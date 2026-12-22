@@ -12,8 +12,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import nodePath from "node:path";
 
+import { attempts } from "./single-flight";
 import {
   getGitMetadataWatchPaths,
   getWorkspaceStatusForDirectory,
@@ -25,9 +26,16 @@ const originalPath = process.env.PATH;
 const originalGitTimeout = process.env.PLANNOTATOR_GIT_TIMEOUT_MS;
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
+};
+
+const git = (cwd: string, ...args: string[]): void => {
+  const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
+  if (result.status !== 0) {
+    throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
+  }
 };
 
 const tempRepo = (): string => {
@@ -37,13 +45,6 @@ const tempRepo = (): string => {
   git(dir, "config", "user.name", "Test");
   return dir;
 };
-
-function git(cwd: string, ...args: string[]): void {
-  const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
-  }
-}
 
 const findGit = (): string => {
   const command = process.platform === "win32" ? "where.exe" : "which";
@@ -55,13 +56,11 @@ const findGit = (): string => {
 };
 
 const waitForFile = async (path: string): Promise<void> => {
-  for (let i = 0; i < 50; i += 1) {
+  for await (const _i of attempts(50)) {
     if (existsSync(path)) {
       return;
     }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    await Bun.sleep(20);
   }
   throw new Error(`Timed out waiting for ${path}`);
 };
@@ -71,7 +70,7 @@ const installDelayedStatusGitWrapper = (
   signalPath: string
 ): void => {
   const realGit = findGit();
-  const scriptPath = join(wrapperDir, "git-wrapper.mjs");
+  const scriptPath = nodePath.join(wrapperDir, "git-wrapper.mjs");
   const releasePath = `${signalPath}.release`;
   writeFileSync(
     scriptPath,
@@ -100,7 +99,7 @@ const installDelayedStatusGitWrapper = (
       "",
     ].join("\n")
   );
-  const gitPath = join(wrapperDir, "git");
+  const gitPath = nodePath.join(wrapperDir, "git");
   writeFileSync(
     gitPath,
     [
@@ -111,10 +110,12 @@ const installDelayedStatusGitWrapper = (
   );
   chmodSync(gitPath, 0o755);
   writeFileSync(
-    join(wrapperDir, "git.cmd"),
+    nodePath.join(wrapperDir, "git.cmd"),
     [`@echo off`, `"${process.execPath}" "${scriptPath}" %*`, ""].join("\r\n")
   );
-  process.env.PATH = [wrapperDir, originalPath].filter(Boolean).join(delimiter);
+  process.env.PATH = [wrapperDir, originalPath]
+    .filter(Boolean)
+    .join(nodePath.delimiter);
 };
 
 const installHangingOnceStatusGitWrapper = (
@@ -122,7 +123,7 @@ const installHangingOnceStatusGitWrapper = (
   markerPath: string
 ): void => {
   const realGit = findGit();
-  const scriptPath = join(wrapperDir, "git-wrapper.mjs");
+  const scriptPath = nodePath.join(wrapperDir, "git-wrapper.mjs");
   writeFileSync(
     scriptPath,
     [
@@ -146,7 +147,7 @@ const installHangingOnceStatusGitWrapper = (
       "",
     ].join("\n")
   );
-  const gitPath = join(wrapperDir, "git");
+  const gitPath = nodePath.join(wrapperDir, "git");
   writeFileSync(
     gitPath,
     [
@@ -157,10 +158,12 @@ const installHangingOnceStatusGitWrapper = (
   );
   chmodSync(gitPath, 0o755);
   writeFileSync(
-    join(wrapperDir, "git.cmd"),
+    nodePath.join(wrapperDir, "git.cmd"),
     [`@echo off`, `"${process.execPath}" "${scriptPath}" %*`, ""].join("\r\n")
   );
-  process.env.PATH = [wrapperDir, originalPath].filter(Boolean).join(delimiter);
+  process.env.PATH = [wrapperDir, originalPath]
+    .filter(Boolean)
+    .join(nodePath.delimiter);
 };
 
 afterEach(() => {
@@ -182,38 +185,44 @@ afterEach(() => {
 describe("workspace status", () => {
   test("reports git changes under the requested directory and clears after commit", async () => {
     const repo = tempRepo();
-    const docs = join(repo, "docs");
+    const docs = nodePath.join(repo, "docs");
     mkdirSync(docs);
-    writeFileSync(join(docs, "plan.md"), "one\ntwo\n");
-    writeFileSync(join(docs, "gone.md"), "remove me\n");
-    writeFileSync(join(repo, "outside.md"), "outside\n");
+    writeFileSync(nodePath.join(docs, "plan.md"), "one\ntwo\n");
+    writeFileSync(nodePath.join(docs, "gone.md"), "remove me\n");
+    writeFileSync(nodePath.join(repo, "outside.md"), "outside\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-m", "init");
 
-    writeFileSync(join(docs, "plan.md"), "one\nTWO\nthree\n");
-    unlinkSync(join(docs, "gone.md"));
-    writeFileSync(join(docs, "new.md"), "alpha\nbeta\n");
-    writeFileSync(join(repo, "outside.md"), "outside changed\n");
+    writeFileSync(nodePath.join(docs, "plan.md"), "one\nTWO\nthree\n");
+    unlinkSync(nodePath.join(docs, "gone.md"));
+    writeFileSync(nodePath.join(docs, "new.md"), "alpha\nbeta\n");
+    writeFileSync(nodePath.join(repo, "outside.md"), "outside changed\n");
 
     const status = await getWorkspaceStatusForDirectory(docs);
     const realDocs = realpathSync(docs);
 
     expect(status.available).toBe(true);
-    expect(Object.keys(status.files).sort()).toEqual(
+    expect(Object.keys(status.files).toSorted()).toEqual(
       [
-        join(realDocs, "gone.md"),
-        join(realDocs, "new.md"),
-        join(realDocs, "plan.md"),
-      ].sort()
+        nodePath.join(realDocs, "gone.md"),
+        nodePath.join(realDocs, "new.md"),
+        nodePath.join(realDocs, "plan.md"),
+      ].toSorted()
     );
-    expect(status.files[join(realDocs, "plan.md")]?.status).toBe("modified");
-    expect(status.files[join(realDocs, "plan.md")]?.additions).toBe(2);
-    expect(status.files[join(realDocs, "plan.md")]?.deletions).toBe(1);
-    expect(status.files[join(realDocs, "gone.md")]?.status).toBe("deleted");
-    expect(status.files[join(realDocs, "gone.md")]?.deletions).toBe(1);
-    expect(status.files[join(realDocs, "new.md")]?.status).toBe("untracked");
-    expect(status.files[join(realDocs, "new.md")]?.additions).toBe(2);
-    expect(getWorkspaceStatusRelativePaths(status, docs).sort()).toEqual([
+    expect(status.files[nodePath.join(realDocs, "plan.md")]?.status).toBe(
+      "modified"
+    );
+    expect(status.files[nodePath.join(realDocs, "plan.md")]?.additions).toBe(2);
+    expect(status.files[nodePath.join(realDocs, "plan.md")]?.deletions).toBe(1);
+    expect(status.files[nodePath.join(realDocs, "gone.md")]?.status).toBe(
+      "deleted"
+    );
+    expect(status.files[nodePath.join(realDocs, "gone.md")]?.deletions).toBe(1);
+    expect(status.files[nodePath.join(realDocs, "new.md")]?.status).toBe(
+      "untracked"
+    );
+    expect(status.files[nodePath.join(realDocs, "new.md")]?.additions).toBe(2);
+    expect(getWorkspaceStatusRelativePaths(status, docs).toSorted()).toEqual([
       "gone.md",
       "new.md",
       "plan.md",
@@ -230,22 +239,27 @@ describe("workspace status", () => {
 
   test("keeps line counts for renamed files with edits", async () => {
     const repo = tempRepo();
-    const docs = join(repo, "docs");
+    const docs = nodePath.join(repo, "docs");
     mkdirSync(docs);
-    writeFileSync(join(docs, "old.md"), "one\ntwo\nthree\n");
+    writeFileSync(nodePath.join(docs, "old.md"), "one\ntwo\nthree\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-m", "init");
 
-    git(repo, "mv", join("docs", "old.md"), join("docs", "new.md"));
-    writeFileSync(join(docs, "new.md"), "one\nTWO\nthree\nfour\n");
+    git(
+      repo,
+      "mv",
+      nodePath.join("docs", "old.md"),
+      nodePath.join("docs", "new.md")
+    );
+    writeFileSync(nodePath.join(docs, "new.md"), "one\nTWO\nthree\nfour\n");
 
     const status = await getWorkspaceStatusForDirectory(docs);
     const realDocs = realpathSync(docs);
-    const change = status.files[join(realDocs, "new.md")];
+    const change = status.files[nodePath.join(realDocs, "new.md")];
 
     expect(status.available).toBe(true);
     expect(change?.status).toBe("renamed");
-    expect(change?.oldPath).toBe(join(realDocs, "old.md"));
+    expect(change?.oldPath).toBe(nodePath.join(realDocs, "old.md"));
     expect(change?.additions).toBe(2);
     expect(change?.deletions).toBe(1);
     expect(status.totals.additions).toBe(2);
@@ -254,31 +268,37 @@ describe("workspace status", () => {
 
   test("uses only bounded exact git metadata targets even when refs is large", () => {
     const repo = tempRepo();
-    const subdir = join(repo, "docs", "sub");
+    const subdir = nodePath.join(repo, "docs", "sub");
     mkdirSync(subdir, { recursive: true });
-    writeFileSync(join(subdir, "plan.md"), "# Plan\n");
+    writeFileSync(nodePath.join(subdir, "plan.md"), "# Plan\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-m", "init");
     for (let i = 0; i < 64; i += 1) {
-      const refDir = join(repo, ".git", "refs", "remotes", `remote-${i}`);
+      const refDir = nodePath.join(
+        repo,
+        ".git",
+        "refs",
+        "remotes",
+        `remote-${i}`
+      );
       mkdirSync(refDir, { recursive: true });
-      writeFileSync(join(refDir, "topic"), `${"0".repeat(40)}\n`);
+      writeFileSync(nodePath.join(refDir, "topic"), `${"0".repeat(40)}\n`);
     }
 
     const paths = getGitMetadataWatchPaths(subdir);
     const realRepo = realpathSync(repo);
-    const gitDir = join(realRepo, ".git");
+    const gitDir = nodePath.join(realRepo, ".git");
 
     expect(new Set(paths)).toEqual(
       new Set([
-        join(gitDir, "HEAD"),
-        join(gitDir, "index"),
-        join(gitDir, "logs", "HEAD"),
-        join(gitDir, "packed-refs"),
-        join(gitDir, "refs", "heads", "main"),
+        nodePath.join(gitDir, "HEAD"),
+        nodePath.join(gitDir, "index"),
+        nodePath.join(gitDir, "logs", "HEAD"),
+        nodePath.join(gitDir, "packed-refs"),
+        nodePath.join(gitDir, "refs", "heads", "main"),
       ])
     );
-    expect(paths).not.toContain(join(gitDir, "refs"));
+    expect(paths).not.toContain(nodePath.join(gitDir, "refs"));
     expect(
       paths.every((path) => !existsSync(path) || statSync(path).isFile())
     ).toBe(true);
@@ -286,12 +306,12 @@ describe("workspace status", () => {
 
   test("keeps the exact current branch target when its ref is packed", () => {
     const repo = tempRepo();
-    writeFileSync(join(repo, "plan.md"), "# Plan\n");
+    writeFileSync(nodePath.join(repo, "plan.md"), "# Plan\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-m", "init");
     git(repo, "pack-refs", "--all", "--prune");
 
-    const currentRef = join(
+    const currentRef = nodePath.join(
       realpathSync(repo),
       ".git",
       "refs",
@@ -304,19 +324,19 @@ describe("workspace status", () => {
 
   test("counts staged and unstaged changes when the net diff against HEAD is empty", async () => {
     const repo = tempRepo();
-    const docs = join(repo, "docs");
+    const docs = nodePath.join(repo, "docs");
     mkdirSync(docs);
-    writeFileSync(join(docs, "plan.md"), "one\ntwo\n");
+    writeFileSync(nodePath.join(docs, "plan.md"), "one\ntwo\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-m", "init");
 
-    writeFileSync(join(docs, "plan.md"), "ONE\ntwo\n");
-    git(repo, "add", join("docs", "plan.md"));
-    writeFileSync(join(docs, "plan.md"), "one\ntwo\n");
+    writeFileSync(nodePath.join(docs, "plan.md"), "ONE\ntwo\n");
+    git(repo, "add", nodePath.join("docs", "plan.md"));
+    writeFileSync(nodePath.join(docs, "plan.md"), "one\ntwo\n");
 
     const status = await getWorkspaceStatusForDirectory(docs);
     const realDocs = realpathSync(docs);
-    const change = status.files[join(realDocs, "plan.md")];
+    const change = status.files[nodePath.join(realDocs, "plan.md")];
 
     expect(status.available).toBe(true);
     expect(change?.status).toBe("modified");
@@ -330,39 +350,41 @@ describe("workspace status", () => {
 
   test("runs a trailing status when a request arrives during an active status", async () => {
     const repo = tempRepo();
-    const docs = join(repo, "docs");
+    const docs = nodePath.join(repo, "docs");
     mkdirSync(docs);
-    writeFileSync(join(docs, "plan.md"), "one\n");
+    writeFileSync(nodePath.join(docs, "plan.md"), "one\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-m", "init");
 
     const wrapperDir = makeTempDir("plannotator-git-wrapper-");
-    const signalPath = join(wrapperDir, "status-started");
+    const signalPath = nodePath.join(wrapperDir, "status-started");
     installDelayedStatusGitWrapper(wrapperDir, signalPath);
 
     const first = getWorkspaceStatusForDirectory(docs);
     await waitForFile(signalPath);
-    writeFileSync(join(docs, "new.md"), "new\n");
+    writeFileSync(nodePath.join(docs, "new.md"), "new\n");
     const second = getWorkspaceStatusForDirectory(docs);
     writeFileSync(`${signalPath}.release`, "go");
 
     const status = await second;
     const realDocs = realpathSync(docs);
 
-    expect(status.files[join(realDocs, "new.md")]?.status).toBe("untracked");
+    expect(status.files[nodePath.join(realDocs, "new.md")]?.status).toBe(
+      "untracked"
+    );
     expect(await first).toBe(status);
   });
 
   test("clears the in-flight status after git times out", async () => {
     const repo = tempRepo();
-    const docs = join(repo, "docs");
+    const docs = nodePath.join(repo, "docs");
     mkdirSync(docs);
-    writeFileSync(join(docs, "plan.md"), "one\n");
+    writeFileSync(nodePath.join(docs, "plan.md"), "one\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-m", "init");
 
     const wrapperDir = makeTempDir("plannotator-git-timeout-");
-    const markerPath = join(wrapperDir, "status-hung");
+    const markerPath = nodePath.join(wrapperDir, "status-hung");
     installHangingOnceStatusGitWrapper(wrapperDir, markerPath);
     process.env.PLANNOTATOR_GIT_TIMEOUT_MS = "1000";
 

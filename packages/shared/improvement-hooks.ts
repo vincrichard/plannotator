@@ -18,9 +18,10 @@
  */
 
 import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
+import { hasValue } from "./project.ts";
 
 /**
  * Hooks subdirectory (preferred location).
@@ -28,7 +29,8 @@ import { getPlannotatorDataDir } from "./data-dir";
  * Resolved per call: PLANNOTATOR_DATA_DIR may be set after this module is
  * imported, so a module-scope capture would freeze the pre-switch path.
  */
-const hooksBaseDir = (): string => join(getPlannotatorDataDir(), "hooks");
+const hooksBaseDir = (): string =>
+  nodePath.join(getPlannotatorDataDir(), "hooks");
 
 /** Maximum file size to read (50 KB) */
 const MAX_FILE_SIZE = 50 * 1024;
@@ -51,10 +53,10 @@ export const getImprovementHookExpectedPath = (
   hookName: ImprovementHookName
 ): string | null => {
   const entry = KNOWN_HOOKS[hookName];
-  if (!entry) {
+  if (!hasValue(entry)) {
     return null;
   }
-  return join(hooksBaseDir(), entry.path);
+  return nodePath.join(hooksBaseDir(), entry.path);
 };
 
 export interface ImprovementHookResult {
@@ -107,11 +109,11 @@ export const readImprovementHook = (
   hookName: ImprovementHookName
 ): ImprovementHookResult | null => {
   const entry = KNOWN_HOOKS[hookName];
-  if (!entry) {
+  if (!hasValue(entry)) {
     return null;
   }
 
-  const newPath = join(hooksBaseDir(), entry.path);
+  const newPath = nodePath.join(hooksBaseDir(), entry.path);
 
   // New path exists — use it exclusively (even if invalid)
   if (fileExists(newPath)) {
@@ -119,6 +121,9 @@ export const readImprovementHook = (
   }
 
   // New path absent — fall back to legacy path (directly in the data dir)
-  const legacyFilePath = join(getPlannotatorDataDir(), entry.legacyPath);
+  const legacyFilePath = nodePath.join(
+    getPlannotatorDataDir(),
+    entry.legacyPath
+  );
   return tryReadHookFile(legacyFilePath, hookName);
 };

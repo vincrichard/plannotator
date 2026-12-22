@@ -211,7 +211,7 @@ describe("plannotatorCommandToToolInput: passed through", () => {
       "plannotator annotate < a.md",
       "plannotator annotate $FILE",
       'plannotator annotate "$FILE"',
-      "plannotator annotate ${FILE}",
+      `plannotator annotate \${FILE}`,
       "plannotator annotate $(ls *.md | head -1)",
       "plannotator annotate `ls`",
       'plannotator annotate "a`x`.md"',

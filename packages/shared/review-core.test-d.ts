@@ -1,9 +1,12 @@
 import type { ReviewGitRuntime } from "./review-core";
 
 type Assert<T extends true> = T;
-type IsRequired<T, K extends keyof T> = {} extends Pick<T, K> ? false : true;
+type IsRequired<T, K extends keyof T> =
+  Partial<Pick<T, K>> extends Pick<T, K> ? false : true;
 
-type RuntimeRequiresFileInfo = Assert<
+export type RuntimeRequiresFileInfo = Assert<
   IsRequired<ReviewGitRuntime, "getFileInfo">
 >;
-type RuntimeRequiresReadLink = Assert<IsRequired<ReviewGitRuntime, "readLink">>;
+export type RuntimeRequiresReadLink = Assert<
+  IsRequired<ReviewGitRuntime, "readLink">
+>;

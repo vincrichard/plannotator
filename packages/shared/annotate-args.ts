@@ -88,7 +88,7 @@ export interface ParseAnnotateArgsOptions {
 }
 
 export const parseAnnotateArgs = (
-  raw: string,
+  raw: string | undefined | null,
   opts?: ParseAnnotateArgsOptions
 ): ParsedAnnotateArgs => {
   const s = (raw ?? "").trim();
@@ -102,9 +102,10 @@ export const parseAnnotateArgs = (
     app: false,
     static: false,
   };
-  const flagMap: Record<string, keyof typeof flags> = opts?.liveFlags
-    ? { ...FLAG_MAP, ...LIVE_FLAG_MAP }
-    : { ...FLAG_MAP };
+  const flagMap: Record<string, keyof typeof flags> =
+    opts?.liveFlags === true
+      ? { ...FLAG_MAP, ...LIVE_FLAG_MAP }
+      : { ...FLAG_MAP };
 
   const segments: Segment[] = [];
   for (let i = 0; i < s.length;) {
@@ -145,7 +146,7 @@ export const parseAnnotateArgs = (
   // downstream callers never see tokenization artifacts.
   const rawFilePath = stripWrappingQuotes(
     segments
-      .filter((_, j) => keep[j])
+      .filter((_, j) => keep[j] === true)
       .map((seg) => seg.text)
       .join("")
       .trim()
@@ -158,46 +159,18 @@ export const parseAnnotateArgs = (
   return { filePath: stripAtPrefix(rawFilePath), rawFilePath, ...flags };
 };
 
-/**
- * The target words of a slash command's raw annotate arguments (the text
- * `parseAnnotateArgs` takes), known flags dropped, for a host that hands them
- * to `plannotator annotate` as separate arguments so the CLI's tolerant
- * resolution reads them one by one (`. notes.md` opens notes.md).
- *
- * Quotes group a path that holds spaces (`"my notes.md" b.md`) and are
- * dropped. A quote groups only when it opens a word and closes at a word's
- * end; anywhere else it is an ordinary character, so the apostrophes of prose
- * stay inside their words (`it's notes.md, don't` keeps `notes.md` a word of
- * its own). A quote left open is prose too, and that input splits on
- * whitespace alone. Nothing is expanded and a backslash is an ordinary
- * character, so a Windows path keeps its separators.
- *
- * Read from the raw text rather than `rawFilePath`, whose wrapping-quote strip
- * turns `"a b.md" "c d.md"` into `a b.md" "c d.md`.
- */
-export const annotateTargetWords = (
-  raw: string,
-  opts?: ParseAnnotateArgsOptions
-): string[] => {
-  const text = (raw ?? "").trim();
-  const scanned = scanAnnotateWords(text);
-  const words = scanned.unterminated ? text.split(/\s+/u) : scanned.words;
-  const flags = new Set<string>([
-    ...Object.keys(FLAG_MAP),
-    ...(opts?.liveFlags ? Object.keys(LIVE_FLAG_MAP) : []),
-  ]);
-  return words.filter((word) => word && !flags.has(word));
-};
+const isSpace = (char: string | undefined) =>
+  char === undefined || /\s/u.test(char);
 
-function scanAnnotateWords(text: string): {
+const scanAnnotateWords = (
+  text: string
+): {
   words: string[];
   unterminated: boolean;
-} {
+} => {
   const words: string[] = [];
   let current = "";
   let quote: "'" | '"' | undefined;
-  const isSpace = (char: string | undefined) =>
-    char === undefined || /\s/u.test(char);
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
     if (char === undefined) {
@@ -232,4 +205,35 @@ function scanAnnotateWords(text: string): {
     words.push(current);
   }
   return { words, unterminated: quote !== undefined };
-}
+};
+
+/**
+ * The target words of a slash command's raw annotate arguments (the text
+ * `parseAnnotateArgs` takes), known flags dropped, for a host that hands them
+ * to `plannotator annotate` as separate arguments so the CLI's tolerant
+ * resolution reads them one by one (`. notes.md` opens notes.md).
+ *
+ * Quotes group a path that holds spaces (`"my notes.md" b.md`) and are
+ * dropped. A quote groups only when it opens a word and closes at a word's
+ * end; anywhere else it is an ordinary character, so the apostrophes of prose
+ * stay inside their words (`it's notes.md, don't` keeps `notes.md` a word of
+ * its own). A quote left open is prose too, and that input splits on
+ * whitespace alone. Nothing is expanded and a backslash is an ordinary
+ * character, so a Windows path keeps its separators.
+ *
+ * Read from the raw text rather than `rawFilePath`, whose wrapping-quote strip
+ * turns `"a b.md" "c d.md"` into `a b.md" "c d.md`.
+ */
+export const annotateTargetWords = (
+  raw: string,
+  opts?: ParseAnnotateArgsOptions
+): string[] => {
+  const text = (raw ?? "").trim();
+  const scanned = scanAnnotateWords(text);
+  const words = scanned.unterminated ? text.split(/\s+/u) : scanned.words;
+  const flags = new Set<string>([
+    ...Object.keys(FLAG_MAP),
+    ...(opts?.liveFlags === true ? Object.keys(LIVE_FLAG_MAP) : []),
+  ]);
+  return words.filter((word) => word !== "" && !flags.has(word));
+};

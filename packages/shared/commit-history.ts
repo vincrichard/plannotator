@@ -12,6 +12,7 @@
  */
 
 import type { ReviewJjRuntime } from "./jj-core";
+import { hasValue } from "./project.ts";
 import {
   BARE_HEX_SHA_RE,
   COMMIT_FIELD_SEP,
@@ -170,15 +171,15 @@ export const listCommitHistory = async (
 
   // --no-optional-locks throughout: read-only queries that may run while the
   // agent stages/commits concurrently.
-  const runReadOnlyGit = (args: string[]) =>
-    runtime.runGit(["--no-optional-locks", ...args], { cwd });
+  const runReadOnlyGit = async (args: string[]) =>
+    await runtime.runGit(["--no-optional-locks", ...args], { cwd });
 
   // A cursor from a rewritten history (rebase/force-push mid-session) still
   // resolves in the object store but is no longer on the branch — paging on
   // from it would walk the orphaned pre-rewrite chain. A non-ancestor (or
   // vanished) cursor ends the pagination with an empty terminal page; the
   // client's freshness poll replaces the list moments later.
-  if (before) {
+  if (hasValue(before)) {
     const onBranch = await runReadOnlyGit([
       "merge-base",
       "--is-ancestor",
@@ -193,7 +194,7 @@ export const listCommitHistory = async (
 
   // Continue the first-parent walk from `before`'s first parent. +1 over the
   // limit so hasMore is observed, not guessed.
-  const startRef = before ? `${before}^` : "HEAD";
+  const startRef = hasValue(before) ? `${before}^` : "HEAD";
   const fmt = ["%H", "%h", "%s", "%ct", "%an", "%ae"].join(COMMIT_FIELD_SEP);
   const log = await runReadOnlyGit([
     "log",
@@ -209,43 +210,21 @@ export const listCommitHistory = async (
     // (no HEAD) is also an empty page, not an error — every other review
     // surface degrades gracefully on a commit-less repo. Anything else
     // (not a repo at all) stays null → the endpoint reports a real error.
-    if (before) {
+    if (hasValue(before)) {
       return emptyPage;
     }
-    const headResolves =
-      (await runReadOnlyGit(["rev-parse", "--verify", "--quiet", "HEAD"]))
-        .exitCode === 0;
+    const readOnlyGitResult = await runReadOnlyGit([
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "HEAD",
+    ]);
+    const headResolves = readOnlyGitResult.exitCode === 0;
     return headResolves ? null : emptyPage;
   }
 
-  const parsed: Omit<CommitListEntry, "isHead" | "isPastBase">[] = [];
-  for (const line of log.stdout.split("\n")) {
-    if (!line) {
-      continue;
-    }
-    const fields = splitCommitFormatFields(line, 2, 3);
-    if (!fields) {
-      continue;
-    }
-    const [sha, shortSha, subject, ct, author, authorEmail] = fields;
-    if (
-      sha === undefined ||
-      shortSha === undefined ||
-      subject === undefined ||
-      author === undefined ||
-      authorEmail === undefined
-    ) {
-      continue;
-    }
-    parsed.push({
-      sha,
-      shortSha,
-      subject,
-      committedAt: (Number(ct) || 0) * 1000,
-      author,
-      authorEmail,
-    });
-  }
+  const parsed = parseCommitLog(log.stdout);
+
   const hasMore = parsed.length > limit;
   const page = parsed.slice(0, limit);
 
@@ -310,7 +289,7 @@ const JJ_NO_DESCRIPTION = "(no description set)";
 
 const parseJjJsonString = (value: string | undefined): string => {
   try {
-    const parsed = JSON.parse(value ?? "");
+    const parsed: unknown = JSON.parse(value ?? "");
     return typeof parsed === "string" ? parsed : "";
   } catch {
     return "";
@@ -388,20 +367,32 @@ export const resolveJjCommitRailBase = (
   const isEvolog =
     context?.jjEvologs?.some((entry) => entry.commitId === currentBase) ??
     false;
-  const target =
-    !currentBase || isEvolog
-      ? context?.defaultBranch || "trunk()"
-      : currentBase;
+  const target = (() => {
+    if (!currentBase || isEvolog) {
+      if (hasValue(context?.defaultBranch)) {
+        return context?.defaultBranch;
+      }
+      return "trunk()";
+    }
+    return currentBase;
+  })();
   const lineBase =
     context?.jjLineBase?.kind === "resolved"
       ? context.jjLineBase.revision
       : null;
-  const label =
-    lineBase && lineBase.commitId === target && lineBase.bookmarks[0]
-      ? lineBase.bookmarks[0]
-      : /^[0-9a-f]{40,64}$/u.test(target)
-        ? target.slice(0, 12)
-        : target;
+  const label = (() => {
+    if (
+      lineBase &&
+      lineBase.commitId === target &&
+      hasValue(lineBase.bookmarks[0])
+    ) {
+      return lineBase.bookmarks[0];
+    }
+    if (/^[0-9a-f]{40,64}$/u.test(target)) {
+      return target.slice(0, 12);
+    }
+    return target;
+  })();
   return { target, label };
 };
 
@@ -436,8 +427,8 @@ export const listJjCommitHistory = async (
     base: label,
   };
 
-  const log = (revset: string, template: string, count: number) =>
-    runtime.runJj(
+  const log = async (revset: string, template: string, count: number) =>
+    await runtime.runJj(
       [
         "log",
         "--no-graph",
@@ -454,7 +445,7 @@ export const listJjCommitHistory = async (
   // A cursor must still be on the rail: history rewritten mid-session
   // (rebase, abandon, squash) leaves the old id resolvable but off `@`'s line.
   // The client's freshness poll replaces the list moments later.
-  if (before) {
+  if (hasValue(before)) {
     const onRail = await log(
       `${jjCommitRevset(before)} & first_ancestors(@)`,
       JJ_COMMIT_ID_TEMPLATE,
@@ -465,7 +456,9 @@ export const listJjCommitHistory = async (
     }
   }
 
-  const start = before ? `first_parent(${jjCommitRevset(before)})` : "@";
+  const start = hasValue(before)
+    ? `first_parent(${jjCommitRevset(before)})`
+    : "@";
   const rail = `first_ancestors(${start}) ~ root()`;
   // +2: one row to observe hasMore, one for the blank working copy the first
   // page drops.
@@ -475,7 +468,7 @@ export const listJjCommitHistory = async (
     if (/Function `?first_ancestors`? doesn't exist/u.test(result.stderr)) {
       throw new Error("The Commits view needs Jujutsu 0.33 or newer.");
     }
-    return before ? emptyPage : null;
+    return hasValue(before) ? emptyPage : null;
   }
 
   const rows = parseJjRailRows(result.stdout).filter(
@@ -564,4 +557,36 @@ export const getJjCommitDiffInfo = async (
     authorEmail: parseJjJsonString(emailField),
     committedAt: (Number(seconds) || 0) * 1000,
   };
+};
+
+const parseCommitLog = (stdout: string) => {
+  const parsed: Omit<CommitListEntry, "isHead" | "isPastBase">[] = [];
+  for (const line of stdout.split("\n")) {
+    if (!line) {
+      continue;
+    }
+    const fields = splitCommitFormatFields(line, 2, 3);
+    if (!fields) {
+      continue;
+    }
+    const [sha, shortSha, subject, ct, author, authorEmail] = fields;
+    if (
+      sha === undefined ||
+      shortSha === undefined ||
+      subject === undefined ||
+      author === undefined ||
+      authorEmail === undefined
+    ) {
+      continue;
+    }
+    parsed.push({
+      sha,
+      shortSha,
+      subject,
+      committedAt: (Number(ct) || 0) * 1000,
+      author,
+      authorEmail,
+    });
+  }
+  return parsed;
 };

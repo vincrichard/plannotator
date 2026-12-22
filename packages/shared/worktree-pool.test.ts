@@ -1,24 +1,27 @@
 import { describe, expect, test } from "bun:test";
 
 import type { PRMetadata } from "./pr-types";
+import { required } from "./project.ts";
 import type { ReviewGitRuntime } from "./review-core";
+import { fromCallback } from "./single-flight";
+import { rethrown } from "./testing/helpers";
 import { createWorktreePool } from "./worktree-pool";
 
 const fakeRuntime = (): { runtime: ReviewGitRuntime; commands: string[][] } => {
   const commands: string[][] = [];
   const runtime: ReviewGitRuntime = {
     async getFileInfo() {
-      return null;
+      return await Promise.resolve(null);
     },
     async readLink() {
-      return null;
+      return await Promise.resolve(null);
     },
     async runGit(args) {
       commands.push(args);
-      return { stdout: "", stderr: "", exitCode: 0 };
+      return await Promise.resolve({ stdout: "", stderr: "", exitCode: 0 });
     },
     async readTextFile() {
-      return null;
+      return await Promise.resolve(null);
     },
   };
   return { runtime, commands };
@@ -100,7 +103,7 @@ describe("worktree-pool", () => {
     // Verify fetch order: baseBranch → baseSha → PR head → worktree add
     expect(commands[0]).toEqual(["fetch", "origin", "--", "main"]);
     // ensureObjectAvailable check
-    expect(commands[1][0]).toBe("cat-file");
+    expect(required(commands[1])[0]).toBe("cat-file");
     expect(commands[2]).toEqual(["fetch", "origin", "--", "refs/pull/5/head"]);
     expect(commands[3]).toEqual([
       "worktree",
@@ -175,7 +178,7 @@ describe("worktree-pool", () => {
       initial
     );
 
-    await expect(pool.ensure(runtime, makeMetadata(5))).rejects.toThrow(
+    expect(await rethrown(pool.ensure(runtime, makeMetadata(5)))).toThrow(
       "Cross-repo pool cannot create worktrees for other PRs"
     );
   });
@@ -188,7 +191,7 @@ describe("worktree-pool", () => {
       isSameRepo: false,
     });
 
-    await expect(pool.ensure(runtime, makeMetadata(5))).rejects.toThrow(
+    expect(await rethrown(pool.ensure(runtime, makeMetadata(5)))).toThrow(
       "Cross-repo pool cannot create worktrees for other PRs"
     );
   });
@@ -244,7 +247,9 @@ describe("worktree-pool", () => {
 
     const fetchPRHead = commands.find(
       (c) =>
-        c[0] === "fetch" && c[2] === "--" && c[3]?.includes("merge-requests")
+        c[0] === "fetch" &&
+        c[2] === "--" &&
+        c[3]?.includes("merge-requests") === true
     );
     expect(fetchPRHead?.[3]).toBe("refs/merge-requests/42/head");
   });
@@ -255,7 +260,7 @@ describe("worktree-pool", () => {
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
   let reject!: (err: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
+  const promise = fromCallback<T>((res, rej) => {
     resolve = res;
     reject = rej;
   });
@@ -400,7 +405,7 @@ describe("worktree-pool seeded warmup", () => {
     warmup.reject(new Error("clone failed"));
     await Bun.sleep(0);
 
-    await expect(pool.ensure(runtime, makeMetadata(3))).rejects.toThrow();
+    expect(await rethrown(pool.ensure(runtime, makeMetadata(3)))).toThrow();
   });
 
   test("creation for another PR queues behind the in-flight warmup (FETCH_HEAD serialization)", async () => {
@@ -432,7 +437,7 @@ describe("worktree-pool seeded warmup", () => {
     const entry = await switched;
 
     expect(entry.path).toBe("/tmp/session/pool/pr-5");
-    expect(commands[commands.length - 1]).toEqual([
+    expect(commands.at(-1)).toEqual([
       "worktree",
       "add",
       "--detach",
@@ -447,10 +452,10 @@ describe("worktree-pool seeded warmup", () => {
     const commands: string[][] = [];
     const runtime: ReviewGitRuntime = {
       async getFileInfo() {
-        return null;
+        return await Promise.resolve(null);
       },
       async readLink() {
-        return null;
+        return await Promise.resolve(null);
       },
       async runGit(args) {
         await Bun.sleep(1);
@@ -458,7 +463,7 @@ describe("worktree-pool seeded warmup", () => {
         return { stdout: "", stderr: "", exitCode: 0 };
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
     const pool = createWorktreePool({

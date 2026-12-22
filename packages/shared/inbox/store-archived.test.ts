@@ -9,10 +9,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { InboxAuthor } from "@plannotator/core/inbox-types";
 
+import { required } from "../project.ts";
 import { inboxRowArchived } from "./list";
 import { InboxError } from "./schema";
 import { InboxStore } from "./store";
@@ -24,14 +25,16 @@ afterEach(() => {
   }
 });
 
-function open(
-  dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-archived-store-"))
-) {
+const open = (
+  dir = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-inbox-archived-store-")
+  )
+) => {
   if (!roots.includes(dir)) {
     roots.push(dir);
   }
   return { store: InboxStore.open(dir), dir };
-}
+};
 
 const AGENT: Extract<InboxAuthor, { kind: "agent" }> = {
   kind: "agent",
@@ -77,20 +80,23 @@ const cameBack = (store: InboxStore, reply = ASK("Ship it today?", true)) => {
 };
 
 /** A pick of "Yes" on a question as the store reads it. */
-const yes = (q: { key: string; kind: string; prompt: string }) =>
-  ({
-    v: 1,
-    key: q.key,
-    kind: q.kind,
-    prompt: q.prompt,
-    selected: ["Yes"],
-  }) as never;
+const yes = (q: {
+  key: string;
+  kind: import("@plannotator/core/inbox-types").InboxQuestion["kind"];
+  prompt: string;
+}) => ({
+  v: 1 as const,
+  key: q.key,
+  kind: q.kind,
+  prompt: q.prompt,
+  selected: ["Yes"],
+});
 
 describe("a thread that came back from the archive", () => {
   test("is back in the list as its reply asks; the archive-closed question stays closed; it stays resolved; replay equals live", () => {
     const { store, dir } = open();
     const { root, after } = cameBack(store);
-    const row = store.listRow(root.id)!;
+    const row = required(store.listRow(root.id));
     expect(row.resolved_at).not.toBeNull();
     expect(row).toMatchObject({
       agent_after_archive: true,
@@ -99,26 +105,28 @@ describe("a thread that came back from the archive", () => {
       unread: true,
     });
     expect(inboxRowArchived(row)).toBe(false);
-    expect(store.questionsOf(root.id)[0].state).toBe("closed");
-    expect(store.questionsOf(after.id)[0].state).toBe("open");
+    expect(required(store.questionsOf(root.id)[0]).state).toBe("closed");
+    expect(required(store.questionsOf(after.id)[0]).state).toBe("open");
     expect(store.messageAnswerable(after.id)).toBe(true);
     expect(store.messageAnswerable(root.id)).toBe(false);
-    const record = store.questionRecord(
-      `${after.id}/${store.questionsOf(after.id)[0].key}`
-    )!;
+    const record = required(
+      store.questionRecord(
+        `${after.id}/${required(store.questionsOf(after.id)[0]).key}`
+      )
+    );
     expect(store.questionWire(record).state).toBe("open");
     // Derived, so a store read again from disk agrees.
     const replay = InboxStore.open(dir);
     expect(replay.listRow(root.id)).toEqual(row);
-    expect(replay.windowThread(root.id)!.archive_seq).toBe(
-      store.windowThread(root.id)!.archive_seq
+    expect(required(replay.windowThread(root.id)).archive_seq).toBe(
+      required(store.windowThread(root.id)).archive_seq
     );
   });
 
   test("its later message is answerable without unarchiving; the archive-closed one is not; the thread stays resolved", () => {
     const { store, dir } = open();
     const { root, after } = cameBack(store);
-    const q = store.questionsOf(after.id)[0];
+    const q = required(store.questionsOf(after.id)[0]);
     store.savePicks(after.id, [{ key: q.key, revision: 0, answer: yes(q) }]);
     const reply = store.sendReply(after.id, {
       idempotency_key: "k-1",
@@ -126,10 +134,10 @@ describe("a thread that came back from the archive", () => {
       questions: [{ key: q.key, revision: 1 }],
     });
     expect(reply.reply?.reply_to).toBe(after.id);
-    expect(store.questionsOf(after.id)[0].state).toBe("sent");
-    expect(store.listRow(root.id)!.resolved_at).not.toBeNull();
+    expect(required(store.questionsOf(after.id)[0]).state).toBe("sent");
+    expect(required(store.listRow(root.id)).resolved_at).not.toBeNull();
     // The archive-closed question refuses.
-    const closed = store.questionsOf(root.id)[0];
+    const closed = required(store.questionsOf(root.id)[0]);
     expect(() =>
       store.savePicks(root.id, [
         { key: closed.key, revision: 0, answer: yes(closed) },
@@ -142,7 +150,7 @@ describe("a thread that came back from the archive", () => {
     });
     // Once the agent read it, nothing waits: back to the archive on its own.
     store.markAgentChecked(root.id);
-    const handled = store.listRow(root.id)!;
+    const handled = required(store.listRow(root.id));
     expect(handled).toMatchObject({
       agent_after_archive: true,
       back_from_archive: false,
@@ -164,7 +172,7 @@ describe("a thread that came back from the archive", () => {
       back_from_archive: false,
       section: "quiet",
     });
-    expect(inboxRowArchived(store.listRow(root.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(root.id)))).toBe(true);
   });
 
   test("Mark read handles the part after the archive (its question set aside), the thread returns to the archive, and Undo brings it back", () => {
@@ -174,7 +182,7 @@ describe("a thread that came back from the archive", () => {
     expect(store.questionsOf(after.id)[0]).toMatchObject({ state: "closed" });
     expect(store.listRow(root.id)).toMatchObject({ back_from_archive: false });
     store.markRead(root.id, false);
-    expect(store.questionsOf(after.id)[0].state).toBe("open");
+    expect(required(store.questionsOf(after.id)[0]).state).toBe("open");
     expect(store.listRow(root.id)).toMatchObject({
       back_from_archive: true,
       section: "stopped",
@@ -193,7 +201,7 @@ describe("a thread that came back from the archive", () => {
       body: "A note.",
     }).message;
     store.resolveThread(root.id, true);
-    expect(inboxRowArchived(store.listRow(root.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(root.id)))).toBe(true);
     expect(() => store.markRead(root.id, true)).toThrow(InboxError);
     store.sendMessage({
       project_id: project.id,
@@ -201,7 +209,7 @@ describe("a thread that came back from the archive", () => {
       body: "Another note.",
       reply_to: root.id,
     });
-    expect(store.listRow(root.id)!.back_from_archive).toBe(true);
+    expect(required(store.listRow(root.id)).back_from_archive).toBe(true);
     store.resolveThread(root.id, false);
     store.resolveThread(root.id, true);
     expect(store.listRow(root.id)).toMatchObject({
@@ -220,8 +228,8 @@ describe("a thread that came back from the archive", () => {
     store.markRead(root.id, true);
     const notes = store.tellSetAside(root.id, 0);
     expect(notes).toHaveLength(1);
-    expect(notes[0].reply_to).toBe(after.id);
-    const row = store.listRow(root.id)!;
+    expect(required(notes[0]).reply_to).toBe(after.id);
+    const row = required(store.listRow(root.id));
     expect(row).toMatchObject({ back_from_archive: false, section: "quiet" });
     expect(inboxRowArchived(row)).toBe(true);
     expect(InboxStore.open(dir).listRow(root.id)).toEqual(row);
@@ -236,10 +244,10 @@ describe("a thread that came back from the archive", () => {
     store.markRead(root.id, true);
     store.tellSetAside(root.id, 0);
     store.resolveThread(root.id, false);
-    const row = store.listRow(root.id)!;
+    const row = required(store.listRow(root.id));
     expect(row.resolved_at).toBeNull();
     expect(row.read_at ?? null).toBeNull();
-    expect(store.questionsOf(root.id)[0].state).toBe("open");
+    expect(required(store.questionsOf(root.id)[0]).state).toBe("open");
     expect(row).toMatchObject({ section: "waiting", unread: true });
     expect(InboxStore.open(dir).listRow(root.id)).toEqual(row);
   });
@@ -256,9 +264,9 @@ describe("a thread that came back from the archive", () => {
       body: "A note.",
     }).message;
     store.markRead(root.id, true);
-    const readSeq = store.message(root.id)!.person_read_seq;
+    const readSeq = required(store.message(root.id)).person_read_seq;
     store.resolveThread(root.id, true);
     store.resolveThread(root.id, false);
-    expect(store.message(root.id)!.person_read_seq).toBe(readSeq);
+    expect(required(store.message(root.id)).person_read_seq).toBe(readSeq);
   });
 });

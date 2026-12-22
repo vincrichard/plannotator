@@ -19,11 +19,10 @@ import {
   renameSync,
   realpathSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type {
   DefaultDiffType,
-  DiffLineBgIntensity,
   DiffOptions,
   ThemeConfig,
 } from "@plannotator/core/config-types";
@@ -33,14 +32,15 @@ import type { AnnotateAgentTerminalSide } from "./agent-terminal";
 import { getPlannotatorDataDir } from "./data-dir";
 import { isFaviconStyle } from "./favicon";
 import type { FaviconStyle } from "./favicon";
+import { hasValue, isRecord } from "./project.ts";
 
 export type {
   DefaultDiffType,
   DiffLineBgIntensity,
   DiffOptions,
   ThemeConfig,
-  FaviconStyle,
-};
+} from "@plannotator/core/config-types";
+export type { FaviconStyle } from "./favicon";
 
 /** Single conventional comment label entry stored in config.json */
 export interface CCLabelConfig {
@@ -104,7 +104,7 @@ export const mergePromptConfig = (
     return undefined;
   }
 
-  const result: Record<string, any> = { ...current, ...partial };
+  const result: Record<string, unknown> = { ...current, ...partial };
 
   for (const section of PROMPT_SECTIONS) {
     const cur = current?.[section];
@@ -121,7 +121,7 @@ export const mergePromptConfig = (
     }
   }
 
-  return result as PromptConfig;
+  return result;
 };
 
 export interface PlannotatorConfig {
@@ -496,10 +496,10 @@ export interface PlannotatorConfig {
 export const parseReviewAnalysisConfig = (
   value: unknown
 ): PlannotatorConfig["reviewAnalysis"] | undefined => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isRecord(value) || Array.isArray(value)) {
     return undefined;
   }
-  const input = value as Record<string, unknown>;
+  const input = value;
   const result: NonNullable<PlannotatorConfig["reviewAnalysis"]> = {};
   if (input.semanticDiff !== undefined) {
     if (typeof input.semanticDiff !== "boolean") {
@@ -521,7 +521,8 @@ export const parseReviewAnalysisConfig = (
 // freeze whatever the env held at first import (bun runs every test file in
 // one process).
 const getConfigDir = (): string => getPlannotatorDataDir();
-const getConfigPath = (): string => join(getConfigDir(), "config.json");
+const getConfigPath = (): string =>
+  nodePath.join(getConfigDir(), "config.json");
 
 /**
  * Load config from ~/.plannotator/config.json.
@@ -534,11 +535,11 @@ export const loadConfig = (): PlannotatorConfig => {
       return {};
     }
     const raw = readFileSync(configPath, "utf-8");
-    const parsed = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null ? parsed : {};
+    const parsed: unknown = JSON.parse(raw);
+    return isRecord(parsed) ? parsed : {};
   } catch (error) {
     process.stderr.write(
-      `[plannotator] Warning: failed to read config.json: ${error}\n`
+      `[plannotator] Warning: failed to read config.json: ${String(error)}\n`
     );
     return {};
   }
@@ -642,7 +643,7 @@ const acquireConfigLock = (lockPath: string): boolean => {
       closeSync(handle);
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") {
+      if ((isRecord(error) ? error : {})?.code !== "EEXIST") {
         // Unwritable directory, read-only fs: locking is not available here,
         // so do not let it block the write it was only meant to serialize.
         return false;
@@ -696,7 +697,7 @@ const writeConfigAtomic = (configPath: string, contents: string): void => {
   let mode = 0o600;
   try {
     if (existsSync(targetPath)) {
-      mode = statSync(targetPath).mode & 0o777;
+      mode = statSync(targetPath).mode % 0o1000;
     }
   } catch {
     /* new file: keep the private default */
@@ -766,10 +767,10 @@ export const saveConfig = (partial: Partial<PlannotatorConfig>): void => {
     writeConfigAtomic(getConfigPath(), `${JSON.stringify(merged, null, 2)}\n`);
   } catch (error) {
     process.stderr.write(
-      `[plannotator] Warning: failed to write config.json: ${error}\n`
+      `[plannotator] Warning: failed to write config.json: ${String(error)}\n`
     );
   } finally {
-    if (locked && lockPath) {
+    if (locked && hasValue(lockPath)) {
       releaseConfigLock(lockPath);
     }
   }
@@ -790,6 +791,172 @@ export const detectGitUser = (cwd?: string): string | null => {
   } catch {
     return null;
   }
+};
+
+/** `coerceConfigBoolean` without a fallback: undefined when the value is not a recognizable boolean. */
+const parseConfigBoolean = (value: unknown): boolean | undefined => {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "string") {
+    const v = value.trim().toLowerCase();
+    if (v === "true" || v === "1") {
+      return true;
+    }
+    if (v === "false" || v === "0") {
+      return false;
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Whether each host registers the `plannotator` agent tool when nothing is
+ * set: the owner's call, and the one place it lives. On for the Claude Code
+ * mod (the tool is deferred behind tool search there, so it costs only its
+ * name until used) and for Oh My Pi (owner's call 2026-10-12: OMP lists an
+ * extension tool as one line in its system prompt, about 50 tokens, and loads
+ * the schema only when the model reads it); off on Pi and OpenCode 2 (a full
+ * tool definition, about 780 tokens, in every request). The mod's mirror
+ * (`apps/hook/hooks/mod/enabled.ts`) is kept equal to the claude-code entry by
+ * `enabled.test.ts`.
+ */
+export const AGENT_TOOL_DEFAULTS: Readonly<Record<AgentToolHost, boolean>> = {
+  "claude-code": true,
+  pi: false,
+  "oh-my-pi": true,
+  opencode: false,
+};
+
+/**
+ * What a Settings toggle or a one-time "turn the tool on" offer needs about
+ * the `plannotator` agent tool (see getServerConfig):
+ *  - agentToolHost: the integration that started this server, when it is one
+ *    that registers the tool (`agentToolIntegration`: the session-bridge host,
+ *    see agentToolHostOf); absent otherwise, and then so are the fields below
+ *    except a value config.json sets;
+ *  - agentTool: the config-file value, or the host's default while unset
+ *    (always explicit when the host is known, like autoUpdate);
+ *  - agentToolConfigured: whether config.json holds an explicit choice;
+ *  - agentToolEnv: PLANNOTATOR_AGENT_TOOL when it overrides the file;
+ *  - agentToolEnabled: the effective value for this host (env, then file,
+ *    then default). It describes the NEXT session: a running session read the
+ *    setting when it started and never re-reads it.
+ */
+const agentToolAdvert = (
+  cfg: PlannotatorConfig,
+  env: boolean | undefined,
+  host: AgentToolHost | null
+): {
+  agentTool?: boolean;
+  agentToolConfigured?: boolean;
+  agentToolEnv?: boolean;
+  agentToolHost?: AgentToolHost;
+  agentToolEnabled?: boolean;
+} => {
+  const configured = parseConfigBoolean(cfg.agentTool);
+  if (!host) {
+    return configured === undefined
+      ? {}
+      : { agentTool: configured, agentToolConfigured: true };
+  }
+  const value = configured ?? AGENT_TOOL_DEFAULTS[host];
+  return {
+    agentTool: value,
+    agentToolConfigured: configured !== undefined,
+    ...(env !== undefined && { agentToolEnv: env }),
+    agentToolHost: host,
+    agentToolEnabled: env ?? value,
+  };
+};
+
+/**
+ * Guard for the annotate Agent TUI placement. config.json is hand-editable, so
+ * a bogus value must simply not be advertised — the client then keeps its own
+ * resolved default instead of adopting a side that does not exist.
+ *
+ * The set of sides has exactly one definition, `AnnotateAgentTerminalSide` in
+ * @plannotator/core: `PlannotatorConfig.agentTerminalSide` IS that type and
+ * this predicate delegates to that module's guard, so neither the union nor
+ * its membership test can drift on one side of the boundary. Direct import
+ * rather than a duplicated literal check: the Pi vendor step rewrites the
+ * relative specifier to the flat `./agent-terminal.ts` it already vendors
+ * from core, so both runtimes end up on the same implementation.
+ */
+export const isAgentTerminalSide = (
+  value: unknown
+): value is NonNullable<PlannotatorConfig["agentTerminalSide"]> =>
+  isAnnotateAgentTerminalSide(value);
+
+/**
+ * Coerce a config.json value that should be a boolean. JSON parsing preserves
+ * whatever type the user typed, so a hand-edited `"false"` (quoted) arrives as
+ * a string and would fail `=== false` checks downstream. Accepts real booleans
+ * plus "true"/"false"/"1"/"0" strings; anything else falls back to the default.
+ */
+const coerceConfigBoolean = (value: unknown, fallback: boolean): boolean =>
+  parseConfigBoolean(value) ?? fallback;
+
+/** The PLANNOTATOR_UPDATE_CHECK override, or undefined when it does not decide. */
+export const parseUpdateCheckEnv = (
+  env: NodeJS.ProcessEnv = process.env
+): boolean | undefined => {
+  const v = env.PLANNOTATOR_UPDATE_CHECK?.trim().toLowerCase();
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
+    return false;
+  }
+  return undefined;
+};
+
+/**
+ * The tool host for a server's launching integration, or null. Callers pass
+ * the session-bridge host that started the server (the Claude Code mod and
+ * the OpenCode 2 plugin hand one to the CLI), or, for the servers that run
+ * inside the Pi extension, the extension's own host (`pi` or `oh-my-pi`).
+ * Never the agent origin: an origin of claude-code or opencode also covers
+ * the classic hook and OpenCode 1, which have no tool, and the CLI's origin
+ * `oh-my-pi` is a `plannotator` run from OMP's shell, which has none either
+ * (the CLI only ever passes a session-bridge host, which is never `oh-my-pi`).
+ */
+export const agentToolHostOf = (
+  host: string | null | undefined
+): AgentToolHost | null =>
+  host === "claude-code" ||
+  host === "pi" ||
+  host === "oh-my-pi" ||
+  host === "opencode"
+    ? host
+    : null;
+
+/** The PLANNOTATOR_AGENT_TOOL override, or undefined when it does not decide. */
+export const parseAgentToolEnv = (
+  env: NodeJS.ProcessEnv = process.env
+): boolean | undefined => {
+  const v = env.PLANNOTATOR_AGENT_TOOL?.trim().toLowerCase();
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
+    return false;
+  }
+  return undefined;
+};
+
+/** The PLANNOTATOR_AUTO_UPDATE override, or undefined when it does not decide. */
+export const parseAutoUpdateEnv = (
+  env: NodeJS.ProcessEnv = process.env
+): boolean | undefined => {
+  const v = env.PLANNOTATOR_AUTO_UPDATE?.trim().toLowerCase();
+  if (v === "1" || v === "true" || v === "on") {
+    return true;
+  }
+  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
+    return false;
+  }
+  return undefined;
 };
 
 /**
@@ -837,7 +1004,7 @@ export const getServerConfig = (
       semanticDiff: cfg.reviewAnalysis?.semanticDiff !== false,
       callFlow: cfg.reviewAnalysis?.callFlow === true,
     },
-    ...(gitUser ? { gitUser } : {}),
+    ...(hasValue(gitUser) ? { gitUser } : {}),
     ...(cfg.conventionalComments !== undefined && {
       conventionalComments: cfg.conventionalComments,
     }),
@@ -865,67 +1032,6 @@ export const getServerConfig = (
 };
 
 /**
- * What a Settings toggle or a one-time "turn the tool on" offer needs about
- * the `plannotator` agent tool (see getServerConfig):
- *  - agentToolHost: the integration that started this server, when it is one
- *    that registers the tool (`agentToolIntegration`: the session-bridge host,
- *    see agentToolHostOf); absent otherwise, and then so are the fields below
- *    except a value config.json sets;
- *  - agentTool: the config-file value, or the host's default while unset
- *    (always explicit when the host is known, like autoUpdate);
- *  - agentToolConfigured: whether config.json holds an explicit choice;
- *  - agentToolEnv: PLANNOTATOR_AGENT_TOOL when it overrides the file;
- *  - agentToolEnabled: the effective value for this host (env, then file,
- *    then default). It describes the NEXT session: a running session read the
- *    setting when it started and never re-reads it.
- */
-function agentToolAdvert(
-  cfg: PlannotatorConfig,
-  env: boolean | undefined,
-  host: AgentToolHost | null
-): {
-  agentTool?: boolean;
-  agentToolConfigured?: boolean;
-  agentToolEnv?: boolean;
-  agentToolHost?: AgentToolHost;
-  agentToolEnabled?: boolean;
-} {
-  const configured = parseConfigBoolean(cfg.agentTool);
-  if (!host) {
-    return configured === undefined
-      ? {}
-      : { agentTool: configured, agentToolConfigured: true };
-  }
-  const value = configured ?? AGENT_TOOL_DEFAULTS[host];
-  return {
-    agentTool: value,
-    agentToolConfigured: configured !== undefined,
-    ...(env !== undefined && { agentToolEnv: env }),
-    agentToolHost: host,
-    agentToolEnabled: env ?? value,
-  };
-}
-
-/**
- * Guard for the annotate Agent TUI placement. config.json is hand-editable, so
- * a bogus value must simply not be advertised — the client then keeps its own
- * resolved default instead of adopting a side that does not exist.
- *
- * The set of sides has exactly one definition, `AnnotateAgentTerminalSide` in
- * @plannotator/core: `PlannotatorConfig.agentTerminalSide` IS that type and
- * this predicate delegates to that module's guard, so neither the union nor
- * its membership test can drift on one side of the boundary. Direct import
- * rather than a duplicated literal check: the Pi vendor step rewrites the
- * relative specifier to the flat `./agent-terminal.ts` it already vendors
- * from core, so both runtimes end up on the same implementation.
- */
-export function isAgentTerminalSide(
-  value: unknown
-): value is NonNullable<PlannotatorConfig["agentTerminalSide"]> {
-  return isAnnotateAgentTerminalSide(value);
-}
-
-/**
  * Read the user's preferred default diff type from config, falling back to
  * 'since-base' (the composite "what would GitHub show" view). Users with an
  * explicit defaultDiffType keep their choice.
@@ -933,7 +1039,7 @@ export function isAgentTerminalSide(
 export const resolveDefaultDiffType = (
   cfg?: PlannotatorConfig
 ): DefaultDiffType => {
-  const v = cfg?.diffOptions?.defaultDiffType as string | undefined;
+  const v: string | undefined = cfg?.diffOptions?.defaultDiffType;
   if (v === "branch") {
     return "merge-base";
   }
@@ -947,33 +1053,6 @@ export const resolveDefaultDiffType = (
     ? v
     : "since-base";
 };
-
-/**
- * Coerce a config.json value that should be a boolean. JSON parsing preserves
- * whatever type the user typed, so a hand-edited `"false"` (quoted) arrives as
- * a string and would fail `=== false` checks downstream. Accepts real booleans
- * plus "true"/"false"/"1"/"0" strings; anything else falls back to the default.
- */
-function coerceConfigBoolean(value: unknown, fallback: boolean): boolean {
-  return parseConfigBoolean(value) ?? fallback;
-}
-
-/** `coerceConfigBoolean` without a fallback: undefined when the value is not a recognizable boolean. */
-function parseConfigBoolean(value: unknown): boolean | undefined {
-  if (typeof value === "boolean") {
-    return value;
-  }
-  if (typeof value === "string") {
-    const v = value.trim().toLowerCase();
-    if (v === "true" || v === "1") {
-      return true;
-    }
-    if (v === "false" || v === "0") {
-      return false;
-    }
-  }
-  return undefined;
-}
 
 /**
  * Resolve whether to use Glimpse native window.
@@ -1108,20 +1187,6 @@ export const resolveUpdateCheck = (
   return coerceConfigBoolean(config.updateCheck, true);
 };
 
-/** The PLANNOTATOR_UPDATE_CHECK override, or undefined when it does not decide. */
-export function parseUpdateCheckEnv(
-  env: NodeJS.ProcessEnv = process.env
-): boolean | undefined {
-  const v = env.PLANNOTATOR_UPDATE_CHECK?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") {
-    return true;
-  }
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
-    return false;
-  }
-  return undefined;
-}
-
 /**
  * Resolve whether the Claude Code mod is on (default on; this is the opt-out).
  *
@@ -1154,59 +1219,6 @@ export const resolveClaudeCodeMod = (
  * extension and the same session bridge (host `pi`), with its own default.
  */
 export type AgentToolHost = "claude-code" | "pi" | "oh-my-pi" | "opencode";
-
-/**
- * Whether each host registers the `plannotator` agent tool when nothing is
- * set: the owner's call, and the one place it lives. On for the Claude Code
- * mod (the tool is deferred behind tool search there, so it costs only its
- * name until used) and for Oh My Pi (owner's call 2026-10-12: OMP lists an
- * extension tool as one line in its system prompt, about 50 tokens, and loads
- * the schema only when the model reads it); off on Pi and OpenCode 2 (a full
- * tool definition, about 780 tokens, in every request). The mod's mirror
- * (`apps/hook/hooks/mod/enabled.ts`) is kept equal to the claude-code entry by
- * `enabled.test.ts`.
- */
-export const AGENT_TOOL_DEFAULTS: Readonly<Record<AgentToolHost, boolean>> = {
-  "claude-code": true,
-  pi: false,
-  "oh-my-pi": true,
-  opencode: false,
-};
-
-/**
- * The tool host for a server's launching integration, or null. Callers pass
- * the session-bridge host that started the server (the Claude Code mod and
- * the OpenCode 2 plugin hand one to the CLI), or, for the servers that run
- * inside the Pi extension, the extension's own host (`pi` or `oh-my-pi`).
- * Never the agent origin: an origin of claude-code or opencode also covers
- * the classic hook and OpenCode 1, which have no tool, and the CLI's origin
- * `oh-my-pi` is a `plannotator` run from OMP's shell, which has none either
- * (the CLI only ever passes a session-bridge host, which is never `oh-my-pi`).
- */
-export function agentToolHostOf(
-  host: string | null | undefined
-): AgentToolHost | null {
-  return host === "claude-code" ||
-    host === "pi" ||
-    host === "oh-my-pi" ||
-    host === "opencode"
-    ? host
-    : null;
-}
-
-/** The PLANNOTATOR_AGENT_TOOL override, or undefined when it does not decide. */
-export function parseAgentToolEnv(
-  env: NodeJS.ProcessEnv = process.env
-): boolean | undefined {
-  const v = env.PLANNOTATOR_AGENT_TOOL?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") {
-    return true;
-  }
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
-    return false;
-  }
-  return undefined;
-}
 
 /**
  * Resolve whether `host` registers the `plannotator` agent tool.
@@ -1275,8 +1287,8 @@ export const configuredInboxTool = (
   host: InboxToolHost
 ): boolean | undefined => {
   const value = config.inboxTool;
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return parseConfigBoolean((value as Record<string, unknown>)[host]);
+  if (isRecord(value) && !Array.isArray(value)) {
+    return parseConfigBoolean(value[host]);
   }
   return parseConfigBoolean(value);
 };
@@ -1302,8 +1314,8 @@ export const configuredInboxReminder = (
   host: InboxToolHost
 ): boolean | undefined => {
   const value = config.inboxReminder;
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return parseConfigBoolean((value as Record<string, unknown>)[host]);
+  if (isRecord(value) && !Array.isArray(value)) {
+    return parseConfigBoolean(value[host]);
   }
   return parseConfigBoolean(value);
 };
@@ -1415,7 +1427,7 @@ export const resolveInboxTailscaleAllow = (
     const login = entry.trim().toLowerCase();
     if (
       login === "" ||
-      /[\s\u0000-\u001F\u007F]/u.test(login) ||
+      /(?![\u0080-\u009F])[\s\p{Cc}]/u.test(login) ||
       out.includes(login)
     ) {
       continue;
@@ -1440,20 +1452,6 @@ export const agentToolSaveFailed = (toSave: {
   }
   return parseConfigBoolean(loadConfig().agentTool) !== toSave.agentTool;
 };
-
-/** The PLANNOTATOR_AUTO_UPDATE override, or undefined when it does not decide. */
-export function parseAutoUpdateEnv(
-  env: NodeJS.ProcessEnv = process.env
-): boolean | undefined {
-  const v = env.PLANNOTATOR_AUTO_UPDATE?.trim().toLowerCase();
-  if (v === "1" || v === "true" || v === "on") {
-    return true;
-  }
-  if (v === "0" || v === "false" || v === "off" || v === "disabled") {
-    return false;
-  }
-  return undefined;
-}
 
 export const resolveUseJina = (
   cliNoJina: boolean,
@@ -1542,7 +1540,7 @@ export const resolveGuideShareUrl = (
     return DEFAULT_GUIDE_SHARE_URL;
   }
   const normalized = normalizeGuideShareUrl(raw);
-  if (normalized) {
+  if (hasValue(normalized)) {
     return normalized;
   }
   if (!warnedInvalidGuideShareUrls.has(raw)) {
@@ -1556,7 +1554,7 @@ export const resolveGuideShareUrl = (
 
 // Bare hostname or IPv4: letters/digits/dots/hyphens, no leading/trailing
 // dot or hyphen. Covers MagicDNS names ("my-machine.tailnet.ts.net").
-const URL_HOST_HOSTNAME_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/u;
+const URL_HOST_HOSTNAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/u;
 // Bracketed IPv6 literal, e.g. [fd7a::1]; dots allow IPv4-mapped forms.
 const URL_HOST_IPV6_RE = /^\[[0-9A-Fa-f:.]+\]$/u;
 
@@ -1592,7 +1590,7 @@ export const resolveUrlHost = (
   config: PlannotatorConfig
 ): string | undefined => {
   const envVal = process.env.PLANNOTATOR_URL_HOST;
-  const raw = envVal === undefined ? config.urlHost : envVal;
+  const raw = envVal ?? config.urlHost;
   if (typeof raw !== "string") {
     return undefined;
   }
@@ -1727,6 +1725,8 @@ export interface BitbucketCredentials {
   email?: string;
   token: string;
 }
+const clean = (v: unknown): string | undefined =>
+  typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
 
 /**
  * Resolve Bitbucket Cloud API credentials.
@@ -1743,20 +1743,20 @@ export const resolveBitbucketCredentials = (
   config: PlannotatorConfig,
   env: Record<string, string | undefined> = process.env
 ): BitbucketCredentials | null => {
-  const clean = (v: unknown): string | undefined =>
-    typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
   const envToken = clean(env.PLANNOTATOR_BITBUCKET_TOKEN);
-  if (envToken) {
+  if (hasValue(envToken)) {
     const email = clean(env.PLANNOTATOR_BITBUCKET_EMAIL);
-    return { token: envToken, ...(email ? { email } : {}) };
+    return { token: envToken, ...(hasValue(email) ? { email } : {}) };
   }
   const cfgToken = clean(config.bitbucketToken);
-  if (cfgToken) {
+  if (hasValue(cfgToken)) {
     const email = clean(config.bitbucketEmail);
-    return { token: cfgToken, ...(email ? { email } : {}) };
+    return { token: cfgToken, ...(hasValue(email) ? { email } : {}) };
   }
   return null;
 };
+
+const warnedBitbucketApiUrls = new Set<string>();
 
 /**
  * Resolve the Bitbucket Cloud REST API base URL. PLANNOTATOR_BITBUCKET_API_URL
@@ -1768,7 +1768,7 @@ export const resolveBitbucketApiUrl = (
   env: Record<string, string | undefined> = process.env
 ): string => {
   const raw = env.PLANNOTATOR_BITBUCKET_API_URL?.trim();
-  if (!raw) {
+  if (!hasValue(raw)) {
     return DEFAULT_BITBUCKET_API_URL;
   }
   try {
@@ -1795,4 +1795,3 @@ export const resolveBitbucketApiUrl = (
   }
   return DEFAULT_BITBUCKET_API_URL;
 };
-const warnedBitbucketApiUrls = new Set<string>();

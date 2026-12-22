@@ -1,3 +1,15 @@
+import {
+  inboxSearchRanges,
+  inboxSearchSnippet,
+  inboxSearchTerms,
+  scanInboxSearchTokens,
+  tokenizeInboxSearchText,
+  INBOX_SEARCH_BROWSE_LIMIT,
+  INBOX_SEARCH_CAPS,
+  INBOX_SEARCH_GROUPS,
+  INBOX_SEARCH_LIMIT_MAX,
+  INBOX_SEARCH_RECENT_THREADS,
+} from "@plannotator/core/inbox-search";
 /**
  * Plannotator Inbox search: an in-memory inverted index over the store,
  * built lazily on the first search in slices that yield, and kept current
@@ -28,19 +40,6 @@
  * first), then open before archived, then the project the person searches
  * from (ties only, never a filter), then the newest.
  */
-
-import {
-  inboxSearchRanges,
-  inboxSearchSnippet,
-  inboxSearchTerms,
-  scanInboxSearchTokens,
-  tokenizeInboxSearchText,
-  INBOX_SEARCH_BROWSE_LIMIT,
-  INBOX_SEARCH_CAPS,
-  INBOX_SEARCH_GROUPS,
-  INBOX_SEARCH_LIMIT_MAX,
-  INBOX_SEARCH_RECENT_THREADS,
-} from "@plannotator/core/inbox-search";
 import type {
   InboxSearchAnswer,
   InboxSearchFrom,
@@ -66,7 +65,16 @@ import {
 } from "@plannotator/core/question-block";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
+import { required, hasValue } from "../project.ts";
+import {
+  intersection,
+  union,
+  fromCallback,
+  sequential,
+  attempts,
+} from "../single-flight";
 import { inboxRowArchived } from "./list";
+import { Bytes } from "./search-bytes";
 import {
   canPrefixId,
   fnvString,
@@ -104,7 +112,8 @@ export {
 // ─────────────────────────────── Text ───────────────────────────────
 
 const ANSWERS_HEADING_LINE = new RegExp(
-  `^#{1,6}\\s+${QUESTION_ANSWERS_HEADING}\\s*$`
+  `^#{1,6}\\s+${QUESTION_ANSWERS_HEADING}\\s*$`,
+  "u"
 );
 
 /** A line with something `plainInline` rewrites. */
@@ -114,36 +123,24 @@ const INLINE_MARKUP = /[[<*_~`|]/u;
 const plainInline = (text: string): string =>
   text
     .replaceAll(/!\[[^\]]*\]\([^)]*\)/gu, "")
-    .replaceAll(/\[([^\]]*)\]\([^)]*\)/gu, "$1")
+    .replaceAll(/\[(?<text>[^\]]*)\]\([^)]*\)/gu, "$1")
     .replaceAll(
-      /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/gu,
+      /\[\[(?<page>[^\]|]*)(?:\|(?<label>[^\]]*))?\]\]/gu,
       (_m, target: string, label?: string) => label ?? target
     )
     .replaceAll(/<(?:https?|mailto):[^>\s]*>/gu, "")
     .replaceAll(/<\/?[A-Za-z][^>]*>/gu, "")
     .replaceAll(
-      /(^|[^\w*~])(\*\*|__|~~|\*)(?=\S)([^\n]*?\S)\2(?=$|[\s,;:!?)\]"'.])/gu,
+      /(?<lead>^|[^\w*~])(?<mark>\*\*|__|~~|\*)(?=\S)(?<text>[^\n]*?\S)\k<mark>(?=$|[\s,;:!?)\]"'.])/gu,
       "$1$3"
     )
     .replaceAll(/`+/gu, "");
 
-/**
- * A message's markdown as the text search reads and snippets show: question
- * blocks out (their prompts, choices and answers are indexed on the
- * question), fences' markers out and their code kept, block marks out,
- * table pipes as spaces, link labels kept and targets dropped, images out.
- */
-export const inboxSearchBodyText = (markdown: string): string => {
-  const out: string[] = [];
-  forEachInboxSearchBodyLine(markdown, (line) => out.push(line));
-  return out.join("\n").trim();
-};
-
 /** `inboxSearchBodyText`'s lines, one at a time (the index tokenizes them without joining them). */
-export function forEachInboxSearchBodyLine(
+export const forEachInboxSearchBodyLine = (
   markdown: string,
   visit: (line: string) => void
-): void {
+): void => {
   const skips = markdown.includes(":::question")
     ? findQuestionBlocks(markdown, { frontmatter: false }).map(
         (b) => [b.startLine, b.endLine] as const
@@ -162,10 +159,8 @@ export function forEachInboxSearchBodyLine(
     if (raw.endsWith("\r")) {
       raw = raw.slice(0, -1);
     }
-    if (
-      skips.length > 0 &&
-      skips.some(([from, to]) => lineNo >= from && lineNo <= to)
-    ) {
+    const currentLine = lineNo;
+    if (skips.some(([from, to]) => currentLine >= from && currentLine <= to)) {
       continue;
     }
     const line = raw.trim();
@@ -180,25 +175,17 @@ export function forEachInboxSearchBodyLine(
     if (line.length === 0) {
       continue;
     }
-    const first = line.charCodeAt(0);
+    const first = line[0]?.codePointAt(0) ?? Number.NaN;
     if (first === 0x60 || first === 0x7e) {
-      const open = /^(`{3,}|~{3,})/u.exec(line);
+      const open = /^(?<fence>`{3,}|~{3,})/u.exec(line);
       if (open) {
-        fence = open[1]!;
+        fence = required(open[1]);
         continue;
       }
     }
     // Most lines are prose: only a line that starts with a mark, or holds inline markup, is rewritten.
-    const marked =
-      first === 0x23 ||
-      first === 0x3e ||
-      first === 0x2d ||
-      first === 0x2a ||
-      first === 0x2b ||
-      first === 0x3a ||
-      first === 0x7c ||
-      first === 0x5f ||
-      (first >= 0x30 && first <= 0x39);
+    const marked = isMarkupStart(first);
+
     if (
       marked &&
       (/^:{3,}/u.test(line) ||
@@ -218,7 +205,21 @@ export function forEachInboxSearchBodyLine(
     }
     visit(text);
   }
-}
+};
+
+/**
+ * A message's markdown as the text search reads and snippets show: question
+ * blocks out (their prompts, choices and answers are indexed on the
+ * question), fences' markers out and their code kept, block marks out,
+ * table pipes as spaces, link labels kept and targets dropped, images out.
+ */
+export const inboxSearchBodyText = (markdown: string): string => {
+  const out: string[] = [];
+  forEachInboxSearchBodyLine(markdown, (line) => {
+    out.push(line);
+  });
+  return out.join("\n").trim();
+};
 
 /** The person's own words in a reply: not the generated first line, not the answers section. */
 export const inboxSearchReplyText = (body: string): string => {
@@ -234,14 +235,14 @@ export const inboxSearchReplyText = (body: string): string => {
 };
 
 const answerText = (answer: QuestionAnswer | null): string => {
-  if (!answer || answer.skipped) {
+  if (!answer || answer.skipped === true) {
     return "";
   }
   const parts = [...answer.selected];
-  if (answer.other) {
+  if (hasValue(answer.other)) {
     parts.push(answer.other);
   }
-  if (answer.text) {
+  if (hasValue(answer.text)) {
     parts.push(answer.text);
   }
   return parts.join(", ");
@@ -249,7 +250,7 @@ const answerText = (answer: QuestionAnswer | null): string => {
 
 const fileFolder = (path: string): string | null => {
   const parts = path.split(/[\\/]+/u).filter(Boolean);
-  return parts.length >= 2 ? (parts[parts.length - 2] ?? null) : null;
+  return parts.length >= 2 ? (parts.at(-2) ?? null) : null;
 };
 
 const extensionOf = (name: string): string => {
@@ -294,34 +295,6 @@ interface Doc {
   sig: string;
 }
 
-/** A growable byte buffer for varints. */
-class Bytes {
-  buf: Uint8Array;
-  len = 0;
-  constructor(size = 16) {
-    this.buf = new Uint8Array(size);
-  }
-  push(value: number): void {
-    if (this.len + 5 > this.buf.length) {
-      const grown = new Uint8Array(
-        Math.max(this.buf.length * 2, this.len + 16)
-      );
-      grown.set(this.buf.subarray(0, this.len));
-      this.buf = grown;
-    }
-    let v = value;
-    while (v >= 0x80) {
-      this.buf[this.len++] = (v & 0x7f) | 0x80;
-      v >>>= 7;
-    }
-    this.buf[this.len++] = v;
-  }
-  /** The bytes, trimmed to what was written (a copy). */
-  take(): Uint8Array {
-    return this.buf.slice(0, this.len);
-  }
-}
-
 /** Facts of a thread that filters and ranking read, from its list row; cached until a line touches the thread. */
 interface ThreadFacts {
   projectId: string;
@@ -350,12 +323,15 @@ export interface InboxSearchIndexOptions {
   now?: () => number;
 }
 
-const defaultYield = (): Promise<void> =>
-  new Promise((resolve) =>
-    typeof setImmediate === "function"
-      ? setImmediate(resolve)
-      : setTimeout(resolve, 0)
-  );
+const defaultYield = async (): Promise<void> => {
+  await fromCallback((resolve) => {
+    if (typeof setImmediate === "function") {
+      setImmediate(resolve);
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+};
 
 /** What a build or a flush measured (the window never sees it; tests and the benchmark read it). */
 export interface InboxSearchBuildStats {
@@ -373,6 +349,394 @@ export interface InboxSearchBuildStats {
   slicesOver8Ms: number;
   totalMs: number;
 }
+
+/** `termOf`'s flag on an id bucket: its token is followed by the id's tail (`ID_TAIL_*`). */
+const BUCKET_FLAG = 0x1_00;
+
+const ID_TAIL_COMPLETE = 0x10;
+
+/**
+ * After an id bucket's token, the id's tail: a flags byte (the number of
+ * characters kept, 0 to 12, plus `ID_TAIL_COMPLETE` when they are the whole
+ * id), then for a number (none kept) the bits of its hash above its bucket's,
+ * for an id longer than 12 characters the high 21 bits of its hash, both as
+ * varints, then the characters.
+ */
+const ID_TAIL_KEPT = 0x0f;
+
+/** Whether `count` bytes at `at` equal `chars`' first `count`. */
+const sameBytes = (
+  bytes: Uint8Array,
+  at: number,
+  chars: Uint8Array,
+  count: number
+): boolean => {
+  for (let k = 0; k < count; k += 1) {
+    if (bytes[at + k] !== chars[k]) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/** What `readIdTail` found: the terms the id matched, and how. */
+const tail = { bits: 0, wholeLast: false, prefix: false, hashOnly: 0 };
+
+/**
+ * Read an id's tail at `p` (`ID_TAIL_*`), compare it with the query's id
+ * terms into `tail`, and return the position after it. Only bucket tokens
+ * come here, so the scanners' loops stay as fast as for words.
+ */
+const readIdTail = (
+  bytes: Uint8Array,
+  offset: number,
+  id: number,
+  ids: IdQuery | null
+): number => {
+  let p = offset;
+  const flags = bytes[p] ?? 0;
+  p += 1;
+  const kept = intersection(flags, ID_TAIL_KEPT);
+  const complete = intersection(flags, ID_TAIL_COMPLETE) !== 0;
+  let high = -1;
+  if (!complete) {
+    high = bytes[p] ?? 0;
+    p += 1;
+    if (high >= 128) {
+      high %= 128;
+      let shift = 7;
+      let b: number;
+      do {
+        b = bytes[p] ?? 0;
+        p += 1;
+        high += (b % 128) * 2 ** shift;
+        shift += 7;
+      } while (b >= 128);
+    }
+  }
+  const at = p;
+  tail.bits = 0;
+  tail.wholeLast = false;
+  tail.prefix = false;
+  tail.hashOnly = 0;
+  if (ids) {
+    for (const w of ids.whole) {
+      if (w.bucket !== id) {
+        continue;
+      }
+      // A number by its hash; a short id by all its characters; a longer one by its first 12 and 21 bits of its hash.
+      const same = (() => {
+        if (kept === 0) {
+          return high === w.high;
+        }
+        if (complete) {
+          return w.length === kept && sameBytes(bytes, at, w.chars, kept);
+        }
+        return (
+          w.length > ID_PREFIX_KEEP &&
+          high === w.hashBits &&
+          sameBytes(bytes, at, w.chars, ID_PREFIX_KEEP)
+        );
+      })();
+      if (!same) {
+        continue;
+      }
+      tail.bits = union(tail.bits, w.bit);
+      if (w.hashOnly) {
+        tail.hashOnly = union(tail.hashOnly, w.bit);
+      }
+      if (w.last) {
+        tail.wholeLast = true;
+      }
+    }
+    const { prefix } = ids;
+    if (
+      prefix !== null &&
+      kept >= prefix.length &&
+      sameBytes(bytes, at, prefix, prefix.length)
+    ) {
+      tail.bits = union(tail.bits, ids.prefixBit);
+      tail.prefix = true;
+    }
+  }
+  return at + kept;
+};
+
+/** Any of the first `titleLen` tokens is a word term (one word, no id terms). */
+const scanTitle = (
+  bytes: Uint8Array,
+  titleLen: number,
+  termOf: Uint16Array
+): boolean => {
+  let p = 0;
+  for (let t = 0; t < titleLen; t += 1) {
+    let id = bytes[p] ?? 0;
+    p += 1;
+    if (id >= 128) {
+      id %= 128;
+      let shift = 7;
+      let b: number;
+      do {
+        b = bytes[p] ?? 0;
+        p += 1;
+        id += (b % 128) * 2 ** shift;
+        shift += 7;
+      } while (b >= 128);
+    }
+    const m = termOf[id] ?? 0;
+    if (m === 0) {
+      continue;
+    }
+    if (m >= BUCKET_FLAG) {
+      p = readIdTail(bytes, p, id, null);
+    } else {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * One pass over a document's tokens for several terms. `termOf[id]` holds,
+ * as bits, the terms a word matches (the last term's bit on every word it
+ * prefixes); an id bucket's bits come from comparing the hash bits and the
+ * first characters after it with the query's (`ids`, `readIdTail`). `run`
+ * holds which prefixes of the query end at the current token, so a phrase is
+ * found without looking ahead. Returns -1 when a term is missing, else the
+ * tier (3 phrase, 2 every term whole, 1 the last as a prefix), plus 4 when
+ * the title fields hold every term, plus 8 when the last term matched only as
+ * the start of an id, plus the bits of the id terms matched by hash bits only
+ * shifted left by 8 (the text confirms those).
+ */
+const scanDocument = (
+  bytes: Uint8Array,
+  titleLen: number,
+  termOf: Uint16Array,
+  lastExact: number,
+  lastBit: number,
+  all: number,
+  ids: IdQuery | null
+): number => {
+  const { length } = bytes;
+  let seen = 0;
+  let seenTitle = 0;
+  let whole = false;
+  let phrase = false;
+  let lastOther = false;
+  let lastAsIdPrefix = false;
+  let hashOnly = 0;
+  let run = 0;
+  let p = 0;
+  let t = 0;
+  const readLongId = (initial: number) => {
+    let id = initial;
+    if (id >= 128) {
+      id %= 128;
+      let shift = 7;
+      let b: number;
+      do {
+        b = bytes[p] ?? 0;
+        p += 1;
+        id += (b % 128) * 2 ** shift;
+        shift += 7;
+      } while (b >= 128);
+    }
+    return id;
+  };
+  const recordMatch = (bits: number) => {
+    if (bits !== 0) {
+      seen = union(seen, bits);
+      if (t < titleLen) {
+        seenTitle = union(seenTitle, bits);
+      }
+      if (intersection(run, lastBit) !== 0 && lastBit > 1) {
+        phrase = true;
+      }
+    }
+  };
+  while (p < length) {
+    let id = bytes[p] ?? 0;
+    p += 1;
+    id = readLongId(id);
+
+    let m = termOf[id] ?? 0;
+    if (m !== 0) {
+      if (m >= BUCKET_FLAG) {
+        p = readIdTail(bytes, p, id, ids);
+        m = tail.bits;
+        if (tail.wholeLast) {
+          whole = true;
+          lastOther = true;
+        }
+        if (tail.prefix) {
+          lastAsIdPrefix = true;
+        }
+        hashOnly = union(hashOnly, tail.hashOnly);
+      } else {
+        if (id === lastExact) {
+          whole = true;
+        }
+        if (intersection(m, lastBit) !== 0) {
+          lastOther = true;
+        }
+      }
+    }
+    run = intersection(run * 2 + 1, m);
+    recordMatch(m);
+
+    t += 1;
+    if (phrase && whole && t >= titleLen && seen === all) {
+      break;
+    }
+  }
+  if (seen !== all) {
+    return -1;
+  }
+  return (
+    (() => {
+      if (phrase) {
+        return 3;
+      }
+      if (whole) {
+        return 2;
+      }
+      return 1;
+    })() +
+    (seenTitle === all ? 4 : 0) +
+    (!lastOther && lastAsIdPrefix ? 8 : 0) +
+    hashOnly * 256
+  );
+};
+
+/**
+ * An ASCII term as a token in text, case-insensitive: a whole token
+ * (`whole`), else a token's start. Tokens end at anything but an ASCII letter
+ * or digit, as the tokenizer's ASCII scan does.
+ */
+const tokenPattern = (term: string, whole: boolean): RegExp => {
+  const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return new RegExp(
+    `(?<![A-Za-z0-9])${escaped}${whole ? "(?![A-Za-z0-9])" : ""}`,
+    "iu"
+  );
+};
+
+/** A body longer than this is read only around its first hit when a row is drawn. */
+const ROW_TEXT_WINDOW_FROM = 64 * 1024;
+
+const ROW_TEXT_WINDOW_SIDE = 4096;
+
+/**
+ * The part of a long message body a row needs: the whole lines about 4 KB
+ * either side of the first place a term appears as a token (case-insensitive;
+ * the last term as a token's start, so `re` centres on `retry`, not `there`),
+ * so a row for a 2 MB log costs what one for a short message does. The whole
+ * body when it is short, when a term is not plain ASCII (folding can match it
+ * in ways a case-insensitive search cannot), or when no term is found as
+ * written.
+ */
+const nearFirstHit = (body: string, terms: readonly string[]): string => {
+  if (body.length <= ROW_TEXT_WINDOW_FROM) {
+    return body;
+  }
+  let first = -1;
+  for (const [i, term] of terms.entries()) {
+    if (!/^[\u0020-\u007E]+$/u.test(term)) {
+      return body;
+    }
+    const at = body.search(tokenPattern(term, i < terms.length - 1));
+    if (at >= 0 && (first < 0 || at < first)) {
+      first = at;
+    }
+  }
+  if (first < 0) {
+    return body;
+  }
+  const start =
+    first <= ROW_TEXT_WINDOW_SIDE
+      ? 0
+      : body.lastIndexOf("\n", first - ROW_TEXT_WINDOW_SIDE) + 1;
+  const end = body.indexOf("\n", first + ROW_TEXT_WINDOW_SIDE);
+  return body.slice(start, end === -1 ? body.length : end);
+};
+const better = (
+  a: { doc: number; score: number },
+  b: { doc: number; score: number }
+) => b.score - a.score || a.doc - b.doc;
+
+/** The best `k` hits, best first (ties: the older document first, so the order is total). A partial selection when `k` is small. */
+const topOf = (
+  list: { doc: number; score: number }[],
+  k: number
+): { doc: number; score: number }[] => {
+  if (k > 64 || list.length <= k * 4) {
+    return list.toSorted(better).slice(0, k);
+  }
+  const best: { doc: number; score: number }[] = [];
+  for (const hit of list) {
+    const worst = best[k - 1];
+    if (best.length === k && worst !== undefined && better(hit, worst) >= 0) {
+      continue;
+    }
+    let i = best.length === k ? k - 1 : best.length;
+    if (best.length < k) {
+      best.push(hit);
+    }
+    while (i > 0) {
+      const prev = best[i - 1];
+      if (prev === undefined || better(hit, prev) >= 0) {
+        break;
+      }
+      best[i] = prev;
+      i -= 1;
+    }
+    best[i] = hit;
+  }
+  return best;
+};
+
+const questionTexts = (question: InboxQuestion): string[] =>
+  [
+    question.prompt,
+    question.context ?? "",
+    ...question.choices.map((c) => c.label),
+    answerText(question.answer),
+  ].filter(Boolean);
+
+/** The kind chip: the file's extension (`md`, `pdf`, `png`, `log`), else its kind. */
+const fileKind = (kind: string, name: string): string => {
+  const extension = extensionOf(name);
+  if (extension !== "file") {
+    return extension;
+  }
+  return kind === "markdown" ? "md" : kind;
+};
+
+/**
+ * Project names as the person reads them: the store's names (`inboxProjectLabels`:
+ * the folder's real name, with its parent folder when two match), never the slug.
+ */
+export const projectLabels = (
+  projects: readonly InboxProject[]
+): Map<string, InboxSearchProjectRef> =>
+  new Map(
+    projects.map((project) => [
+      project.id,
+      { id: project.id, name: project.name },
+    ])
+  );
+
+const score = (
+  tier: number,
+  title: boolean,
+  archived: boolean,
+  current: boolean,
+  at: number
+): number =>
+  (((tier * 2 + (title ? 1 : 0)) * 2 + (archived ? 0 : 1)) * 2 +
+    (current ? 1 : 0)) *
+    1e13 +
+  Math.max(0, Math.min(at, 9.99e12));
 
 export class InboxSearchIndex {
   private readonly store: InboxStore;
@@ -453,20 +817,23 @@ export class InboxSearchIndex {
   }
 
   /** Build (or rebuild after a re-read) unless current; one build at a time, every caller awaits it. */
-  ensureBuilt(): Promise<void> {
+  async ensureBuilt(): Promise<void> {
     if (this.ready()) {
-      return Promise.resolve();
+      await Promise.resolve();
+      return;
     }
     if (this.building) {
-      return this.building;
+      await this.building;
+      return;
     }
-    const generation = ++this.generation;
+    this.generation += 1;
+    const { generation } = this;
     this.building = this.build(generation).finally(() => {
       if (this.generation === generation) {
         this.building = null;
       }
     });
-    return this.building;
+    await this.building;
   }
 
   private tooManyDead(): boolean {
@@ -512,13 +879,16 @@ export class InboxSearchIndex {
       case "annotation": {
         return;
       }
+      default: {
+        break;
+      }
     }
     if (line.kind === "message" || line.kind === "question") {
       const threadId =
         line.kind === "message"
           ? line.record.thread_id
           : this.store.message(line.record.message_id)?.thread_id;
-      if (threadId) {
+      if (hasValue(threadId)) {
         this.facts.delete(threadId);
       }
     }
@@ -580,9 +950,11 @@ export class InboxSearchIndex {
     for (const project of this.store.listProjects()) {
       this.indexProject(project);
     }
-    for (const threadId of threadIds) {
+    for await (const threadId of sequential(threadIds)) {
       // A slice ends between messages, so one thread of long messages never holds the server.
-      for (const id of this.store.threadMessageIds(threadId)) {
+      for await (const id of sequential(
+        this.store.threadMessageIds(threadId)
+      )) {
         const message = this.store.message(id);
         if (message) {
           this.indexMessage(message);
@@ -596,19 +968,29 @@ export class InboxSearchIndex {
         return;
       }
     }
-    for (const decision of [...this.store.allDecisions()]) {
-      this.indexDecision(decision);
-      if (!(await maybeYield())) {
-        return;
+    const indexDecisions = async (): Promise<boolean> => {
+      for await (const decision of sequential([...this.store.allDecisions()])) {
+        this.indexDecision(decision);
+        if (!(await maybeYield())) {
+          return false;
+        }
       }
+      return true;
+    };
+    if (!(await indexDecisions())) {
+      return;
     }
+
     // Finish a growth of the word table still under way, then give back the arrays' growth slack, each step in a slice of its own.
-    while (!this.vocab.settleGrowth(1 << 16)) {
+    for await (const _step of attempts()) {
+      if (this.vocab.settleGrowth(2 ** 16)) {
+        break;
+      }
       if (!(await maybeYield())) {
         return;
       }
     }
-    for (const part of [this.vocab, this.postings]) {
+    for await (const part of sequential([this.vocab, this.postings])) {
       longest = Math.max(longest, this.now() - sliceStart);
       if (this.now() - sliceStart > 8) {
         over += 1;
@@ -719,7 +1101,7 @@ export class InboxSearchIndex {
     const existing = this.byKey.get(key);
     const at = Date.parse(meta.at) || 0;
     if (existing !== undefined) {
-      const doc = this.docs[existing]!;
+      const doc = required(this.docs[existing]);
       if (doc.sig === sig) {
         doc.at = at;
         doc.from = meta.from;
@@ -747,11 +1129,11 @@ export class InboxSearchIndex {
         // no longer, else with 21 bits of its whole hash.
         const keep = vocab.lastPrefixLength;
         const complete = keep > 0 && vocab.lastIdLength === keep;
-        seq.push(keep | (complete ? ID_TAIL_COMPLETE : 0));
+        seq.push(keep + (complete ? ID_TAIL_COMPLETE : 0));
         if (keep === 0) {
           seq.push(Math.floor(vocab.lastHash / ID_BUCKETS));
         } else if (!complete) {
-          seq.push(vocab.lastHash >>> 11);
+          seq.push(Math.floor(vocab.lastHash / 2048));
         }
         for (let k = 0; k < keep; k += 1) {
           seq.push(vocab.lastPrefix[k] ?? 0);
@@ -769,9 +1151,9 @@ export class InboxSearchIndex {
       current = text;
       scanInboxSearchTokens(text, visitSpan, visit);
     };
-    const push = (fields: Field[]) => {
-      for (const field of fields) {
-        if (!field) {
+    const push = (fieldsValue: Field[]) => {
+      for (const field of fieldsValue) {
+        if (!hasValue(field)) {
           continue;
         }
         if (lastWasToken) {
@@ -867,7 +1249,7 @@ export class InboxSearchIndex {
       },
       {
         title: [decision.text],
-        other: decision.reason ? [decision.reason] : [],
+        other: hasValue(decision.reason) ? [decision.reason] : [],
       },
       `${decision.text}\u0001${decision.reason ?? ""}`
     );
@@ -935,7 +1317,7 @@ export class InboxSearchIndex {
     const name = inboxAgentName(message.author);
     const sig = `${message.body.length}\u0001${name}\u0001${questions.join("\u0001")}`;
     const existing = this.byKey.get(`m:${message.id}`);
-    if (existing === undefined || this.docs[existing]!.sig !== sig) {
+    if (existing === undefined || required(this.docs[existing]).sig !== sig) {
       this.put(
         `m:${message.id}`,
         "message",
@@ -944,10 +1326,10 @@ export class InboxSearchIndex {
         sig
       );
     } else {
-      this.docs[existing]!.at = Date.parse(message.created_at) || 0;
+      required(this.docs[existing]).at = Date.parse(message.created_at) || 0;
     }
     for (const attachment of message.attachments ?? []) {
-      const tail = attachment.path
+      const pathTail = attachment.path
         .split(/[\\/]+/u)
         .slice(-2)
         .join("/");
@@ -955,8 +1337,8 @@ export class InboxSearchIndex {
         `f:${attachment.id}`,
         "file",
         { ...meta, ref: attachment.id, from: "agent" },
-        { title: [attachment.name], other: [tail] },
-        `${attachment.name}\u0001${tail}`
+        { title: [attachment.name], other: [pathTail] },
+        `${attachment.name}\u0001${pathTail}`
       );
     }
     if (message.guide) {
@@ -1041,9 +1423,10 @@ export class InboxSearchIndex {
     return {
       bucket,
       high: Math.floor(hash / ID_BUCKETS),
-      hashBits: hash >>> 11,
-      chars: Uint8Array.from(term.slice(0, ID_PREFIX_KEEP), (c) =>
-        c.charCodeAt(0)
+      hashBits: Math.floor(hash / 2048),
+      chars: Uint8Array.from(
+        term.slice(0, ID_PREFIX_KEEP),
+        (c) => c[0]?.codePointAt(0) ?? Number.NaN
       ),
       length: term.length,
       term,
@@ -1090,31 +1473,38 @@ export class InboxSearchIndex {
     const { vocab } = this;
     const exactIds: number[] = [];
     const ids: IdQuery = { whole: [], prefix: null, prefixBit: 0 };
-    for (let i = 0; i < n - 1; i += 1) {
-      const term = terms[i];
-      if (term === undefined) {
-        continue;
-      }
-      if (isIdLikeToken(term)) {
-        const spec = this.wholeIdTerm(term, 1 << i, false);
-        if (!spec) {
-          return [];
+    const prepareExactTerms = (): boolean => {
+      for (let i = 0; i < n - 1; i += 1) {
+        const term = terms[i];
+        if (term === undefined) {
+          continue;
         }
-        exactIds.push(spec.bucket);
-        ids.whole.push(spec);
-        continue;
+        if (isIdLikeToken(term)) {
+          const spec = this.wholeIdTerm(term, 2 ** i, false);
+          if (!spec) {
+            return false;
+          }
+          exactIds.push(spec.bucket);
+          ids.whole.push(spec);
+          continue;
+        }
+        const id = vocab.idOf(term);
+        if (id < 0) {
+          return false;
+        }
+        exactIds.push(id);
       }
-      const id = vocab.idOf(term);
-      if (id < 0) {
-        return [];
-      }
-      exactIds.push(id);
+      return true;
+    };
+    if (!prepareExactTerms()) {
+      return [];
     }
+
     const last = terms[n - 1];
     if (last === undefined) {
       return [];
     }
-    const lastBit = 1 << (n - 1);
+    const lastBit = 2 ** (n - 1);
     const lastIdLike = isIdLikeToken(last);
     const lastExact = lastIdLike ? -1 : vocab.idOf(last);
     // The words the last term starts, then the buckets that may hold it as an id.
@@ -1137,8 +1527,9 @@ export class InboxSearchIndex {
         if (!sources.includes(bucket)) {
           sources.push(bucket);
         }
-        ids.prefix = Uint8Array.from(last.slice(0, ID_PREFIX_KEEP), (c) =>
-          c.charCodeAt(0)
+        ids.prefix = Uint8Array.from(
+          last.slice(0, ID_PREFIX_KEEP),
+          (c) => c[0]?.codePointAt(0) ?? Number.NaN
         );
         ids.prefixBit = lastBit;
         prefixNeedsText = last.length > ID_PREFIX_KEEP;
@@ -1153,17 +1544,17 @@ export class InboxSearchIndex {
     const touched: number[] = [];
     const flag = (id: number, bit: number) => {
       const current = termOf[id] ?? 0;
-      if ((current & BUCKET_FLAG) !== 0) {
+      if (intersection(current, BUCKET_FLAG) !== 0) {
         return;
       }
       if (current === 0) {
         touched.push(id);
       }
-      termOf[id] = current | bit;
+      termOf[id] = union(current, bit);
     };
-    exactIds.forEach((id, i) => {
-      flag(id, 1 << i);
-    });
+    for (const [i, id] of exactIds.entries()) {
+      flag(id, 2 ** i);
+    }
     for (const id of prefix) {
       flag(id, lastBit);
     }
@@ -1172,177 +1563,198 @@ export class InboxSearchIndex {
       let candidates: Int32Array;
       const alive = (list: Int32Array) => {
         let k = 0;
-        for (let i = 0; i < list.length; i += 1) {
-          const docId = list[i];
+        for (const docId of list) {
           if (docId !== undefined && this.docs[docId] !== null) {
-            list[k++] = docId;
+            list[k] = docId;
+            k += 1;
           }
         }
         return list.subarray(0, k);
       };
       if (exactIds.length > 0) {
-        const order = [...exactIds].sort(
-          (a, b) => this.postings.count(a) - this.postings.count(b)
-        );
-        const firstOrderId = order[0];
-        if (firstOrderId === undefined) {
-          return [];
-        }
-        candidates = alive(this.postingsOf(firstOrderId));
-        for (const id of order.slice(1)) {
-          const epoch = this.nextEpoch();
-          const list = this.postingsOf(id);
-          for (let i = 0; i < list.length; i += 1) {
-            const docId = list[i];
-            if (docId !== undefined) {
-              this.mark[docId] = epoch;
-            }
+        const intersectPostings = (): Int32Array => {
+          let candidatesValue: Int32Array;
+          const order = exactIds.toSorted(
+            (a, b) => this.postings.count(a) - this.postings.count(b)
+          );
+          const [firstOrderId] = order;
+          if (firstOrderId === undefined) {
+            return new Int32Array();
           }
-          let k = 0;
-          for (let i = 0; i < candidates.length; i += 1) {
-            const docId = candidates[i];
-            if (docId !== undefined && this.mark[docId] === epoch) {
-              candidates[k++] = docId;
-            }
-          }
-          candidates = candidates.subarray(0, k);
-          if (candidates.length === 0) {
-            return [];
-          }
-        }
-        // The last term: mark its documents, unless they far outnumber the candidates (then each is scanned below anyway).
-        let sourcePostings = 0;
-        for (const id of sources) {
-          sourcePostings += this.postings.count(id);
-        }
-        if (sourcePostings <= candidates.length * 32) {
-          const epoch = this.nextEpoch();
-          for (const id of sources) {
+          candidatesValue = alive(this.postingsOf(firstOrderId));
+          for (const id of order.slice(1)) {
+            const epoch = this.nextEpoch();
             const list = this.postingsOf(id);
-            for (let i = 0; i < list.length; i += 1) {
-              const docId = list[i];
+            for (const docId of list) {
               if (docId !== undefined) {
                 this.mark[docId] = epoch;
               }
             }
-          }
-          let k = 0;
-          for (let i = 0; i < candidates.length; i += 1) {
-            const docId = candidates[i];
-            if (docId !== undefined && this.mark[docId] === epoch) {
-              candidates[k++] = docId;
+            let k = 0;
+            for (const docId of candidatesValue) {
+              if (docId !== undefined && this.mark[docId] === epoch) {
+                candidatesValue[k] = docId;
+                k += 1;
+              }
+            }
+            candidatesValue = candidatesValue.subarray(0, k);
+            if (candidatesValue.length === 0) {
+              return new Int32Array();
             }
           }
-          candidates = candidates.subarray(0, k);
-        }
+          // The last term: mark its documents, unless they far outnumber the candidates (then each is scanned below anyway).
+          let sourcePostings = 0;
+          for (const id of sources) {
+            sourcePostings += this.postings.count(id);
+          }
+          if (sourcePostings <= candidatesValue.length * 32) {
+            const filterByPrefix = () => {
+              const epoch = this.nextEpoch();
+              for (const id of sources) {
+                const list = this.postingsOf(id);
+                for (const docId of list) {
+                  if (docId !== undefined) {
+                    this.mark[docId] = epoch;
+                  }
+                }
+              }
+              let k = 0;
+              for (const docId of candidatesValue) {
+                if (docId !== undefined && this.mark[docId] === epoch) {
+                  candidatesValue[k] = docId;
+                  k += 1;
+                }
+              }
+              candidatesValue = candidatesValue.subarray(0, k);
+            };
+            filterByPrefix();
+          }
+          return candidatesValue;
+        };
+        candidates = intersectPostings();
       } else {
-        const epoch = this.nextEpoch();
-        let total = 0;
-        for (const id of sources) {
-          total += this.postings.count(id);
-        }
-        const out = new Int32Array(total);
-        let k = 0;
-        for (const id of sources) {
-          const list = this.postingsOf(id);
-          for (let i = 0; i < list.length; i += 1) {
-            const d = list[i];
-            if (
-              d === undefined ||
-              this.mark[d] === epoch ||
-              this.docs[d] === null
-            ) {
-              continue;
-            }
-            this.mark[d] = epoch;
-            out[k++] = d;
+        const unionPostings = () => {
+          const epoch = this.nextEpoch();
+          let total = 0;
+          for (const id of sources) {
+            total += this.postings.count(id);
           }
-        }
-        candidates = out.subarray(0, k);
+          const out = new Int32Array(total);
+          let k = 0;
+          for (const id of sources) {
+            const list = this.postingsOf(id);
+            for (const d of list) {
+              if (
+                d === undefined ||
+                this.mark[d] === epoch ||
+                this.docs[d] === null
+              ) {
+                continue;
+              }
+              this.mark[d] = epoch;
+              out[k] = d;
+              k += 1;
+            }
+          }
+          const matchingDocs = out.subarray(0, k);
+          return matchingDocs;
+        };
+        candidates = unionPostings();
       }
 
-      const all = (1 << n) - 1;
+      const all = 2 ** n - 1;
       const out: { doc: number; tier: number; title: boolean }[] = [];
-      let exactEpoch = -1;
-      if (n === 1 && !withIds && lastExact >= 0) {
-        // One word: whole when the exact token is in the document.
-        exactEpoch = this.nextEpoch();
-        const list = this.postingsOf(lastExact);
-        for (let i = 0; i < list.length; i += 1) {
-          const docId = list[i];
-          if (docId !== undefined) {
-            this.mark[docId] = exactEpoch;
+      const rankCandidates = () => {
+        let exactEpoch = -1;
+        if (n === 1 && !withIds && lastExact >= 0) {
+          // One word: whole when the exact token is in the document.
+          exactEpoch = this.nextEpoch();
+          const list = this.postingsOf(lastExact);
+          for (const docId of list) {
+            if (docId !== undefined) {
+              this.mark[docId] = exactEpoch;
+            }
           }
         }
-      }
-      for (let c = 0; c < candidates.length; c += 1) {
-        const d = candidates[c];
-        if (d === undefined) {
-          continue;
-        }
-        const doc = this.docs[d];
-        if (!doc) {
-          continue;
-        }
-        if (n === 1 && !withIds) {
-          // One word: every candidate holds it, and the title needs only the leading tokens.
-          out.push({
-            doc: d,
-            tier: exactEpoch >= 0 && this.mark[d] === exactEpoch ? 2 : 1,
-            title: scanTitle(doc.tokens, doc.titleLen, termOf),
-          });
-          continue;
-        }
-        const found = scanDocument(
-          doc.tokens,
-          doc.titleLen,
-          termOf,
-          lastExact,
-          lastBit,
-          all,
-          withIds ? ids : null
-        );
-        if (found < 0) {
-          continue;
-        }
-        // The last term only as the start of an id, longer than the 12 characters kept: the text decides.
-        if (
-          (found & 8) !== 0 &&
-          prefixNeedsText &&
-          !this.textHasToken(doc, last, false)
-        ) {
-          continue;
-        }
-        let tier = found & 3;
-        // An id told apart by hash bits only matched them (a number, an id longer than 12 characters; rare unless it is
-        // there): the text confirms the exact token. A last term whose whole value is not there may still start an id.
-        const hashOnly = found >> 8;
-        if (hashOnly !== 0) {
-          let holds = true;
-          for (const w of ids.whole) {
-            if (
-              (w.bit & hashOnly) === 0 ||
-              this.textHasToken(doc, w.term, true)
-            ) {
-              continue;
-            }
-            if (
-              w.last &&
-              canPrefixId(last) &&
-              this.textHasToken(doc, last, false)
-            ) {
-              tier = 1;
-              continue;
-            }
-            holds = false;
-            break;
-          }
-          if (!holds) {
+        for (const d of candidates) {
+          if (d === undefined) {
             continue;
           }
+          const doc = this.docs[d];
+          if (!doc) {
+            continue;
+          }
+          if (n === 1 && !withIds) {
+            // One word: every candidate holds it, and the title needs only the leading tokens.
+            out.push({
+              doc: d,
+              tier: exactEpoch >= 0 && this.mark[d] === exactEpoch ? 2 : 1,
+              title: scanTitle(doc.tokens, doc.titleLen, termOf),
+            });
+            continue;
+          }
+          const found = scanDocument(
+            doc.tokens,
+            doc.titleLen,
+            termOf,
+            lastExact,
+            lastBit,
+            all,
+            withIds ? ids : null
+          );
+          if (found < 0) {
+            continue;
+          }
+          // The last term only as the start of an id, longer than the 12 characters kept: the text decides.
+          if (
+            intersection(found, 8) !== 0 &&
+            prefixNeedsText &&
+            !this.textHasToken(doc, last, false)
+          ) {
+            continue;
+          }
+          let tier = intersection(found, 3);
+          // An id told apart by hash bits only matched them (a number, an id longer than 12 characters; rare unless it is
+          // there): the text confirms the exact token. A last term whose whole value is not there may still start an id.
+          const hashOnly = Math.floor(found / 256);
+          const verifyHashedTerms = (): number | null => {
+            if (hashOnly !== 0) {
+              let holds = true;
+              for (const w of ids.whole) {
+                if (
+                  intersection(w.bit, hashOnly) === 0 ||
+                  this.textHasToken(doc, w.term, true)
+                ) {
+                  continue;
+                }
+                if (
+                  w.last &&
+                  canPrefixId(last) &&
+                  this.textHasToken(doc, last, false)
+                ) {
+                  tier = 1;
+                  continue;
+                }
+                holds = false;
+                break;
+              }
+              if (!holds) {
+                return null;
+              }
+            }
+            return tier;
+          };
+          const verified = verifyHashedTerms();
+          if (verified === null) {
+            continue;
+          }
+          tier = verified;
+
+          out.push({ doc: d, tier, title: intersection(found, 4) !== 0 });
         }
-        out.push({ doc: d, tier, title: (found & 4) !== 0 });
-      }
+      };
+      rankCandidates();
+
       return out;
     } finally {
       for (const id of touched) {
@@ -1370,16 +1782,19 @@ export class InboxSearchIndex {
   private docTexts(doc: Doc): string[] {
     switch (doc.type) {
       case "thread": {
-        const root = this.store.message(doc.ref);
-        if (!root) {
-          return [];
-        }
-        const facts = this.factsOf(doc.ref);
-        return [
-          facts?.subject ?? root.subject ?? "",
-          root.thread_name ?? "",
-          this.store.project(root.project_id)?.name ?? "",
-        ];
+        const threadTexts = () => {
+          const root = this.store.message(doc.ref);
+          if (!root) {
+            return [];
+          }
+          const facts = this.factsOf(doc.ref);
+          return [
+            facts?.subject ?? root.subject ?? "",
+            root.thread_name ?? "",
+            this.store.project(root.project_id)?.name ?? "",
+          ];
+        };
+        return threadTexts();
       }
       case "message": {
         const message = this.store.message(doc.ref);
@@ -1418,6 +1833,9 @@ export class InboxSearchIndex {
         const project = this.store.project(doc.ref);
         return project ? [project.name, project.root] : [];
       }
+      default: {
+        throw new Error("Unexpected doc.type");
+      }
     }
   }
 
@@ -1430,7 +1848,9 @@ export class InboxSearchIndex {
     this.flush();
     const q = query.q.trim();
     const terms = inboxSearchTerms(q);
-    const filtered = Boolean(query.project || query.status || query.from);
+    const filtered = Boolean(
+      hasValue(query.project) || hasValue(query.status) || query.from
+    );
     const base = { q, terms, indexing: false, threads: this.threadCount() };
     const labels = projectLabels(this.store.listProjects());
     if (terms.length === 0 && !filtered) {
@@ -1472,14 +1892,16 @@ export class InboxSearchIndex {
         return true;
       }
       if (doc.type === "thread") {
-        return query.from === "me" ? !!facts?.me : !!facts?.agent;
+        return query.from === "me"
+          ? !(facts?.me !== true)
+          : !(facts?.agent !== true);
       }
       return doc.from === query.from;
     };
     const admit = (
       doc: Doc
     ): { group: InboxSearchGroupId; facts: ThreadFacts | null } | null => {
-      if (query.project && doc.projectId !== query.project) {
+      if (hasValue(query.project) && doc.projectId !== query.project) {
         return null;
       }
       let group: InboxSearchGroupId;
@@ -1508,17 +1930,22 @@ export class InboxSearchIndex {
           }
           return { group: "projects", facts: null };
         }
+        default: {
+          throw new Error("Unexpected doc.type");
+        }
       }
       // A decision recorded from no thread (an agent's record_decision) has no section.
-      if (doc.type === "decision" && !doc.threadId) {
-        return query.status
-          ? null
-          : fromOk(doc, null)
-            ? { group, facts: null }
-            : null;
+      if (doc.type === "decision" && !hasValue(doc.threadId)) {
+        if (query.status) {
+          return null;
+        }
+        if (fromOk(doc, null)) {
+          return { group, facts: null };
+        }
+        return null;
       }
-      const facts = doc.threadId ? this.factsOf(doc.threadId) : null;
-      if (doc.threadId && !facts) {
+      const facts = hasValue(doc.threadId) ? this.factsOf(doc.threadId) : null;
+      if (hasValue(doc.threadId) && !facts) {
         return null;
       }
       if (!statusOk(facts) || !fromOk(doc, facts)) {
@@ -1526,56 +1953,55 @@ export class InboxSearchIndex {
       }
       return { group, facts };
     };
-    const score = (
-      tier: number,
-      title: boolean,
-      archived: boolean,
-      current: boolean,
-      at: number
-    ): number =>
-      (((tier * 2 + (title ? 1 : 0)) * 2 + (archived ? 0 : 1)) * 2 +
-        (current ? 1 : 0)) *
-        1e13 +
-      Math.max(0, Math.min(at, 9.99e12));
 
-    if (terms.length === 0) {
-      // Filters with no words: the matching threads, newest first.
-      for (const [key, number] of this.byKey) {
-        if (!key.startsWith("t:")) {
-          continue;
+    const collectMatches = () => {
+      if (terms.length === 0) {
+        // Filters with no words: the matching threads, newest first.
+        for (const [key, number] of this.byKey) {
+          if (!key.startsWith("t:")) {
+            continue;
+          }
+          const doc = required(this.docs[number]);
+          const admitted = admit(doc);
+          if (!admitted) {
+            continue;
+          }
+          groups.threads.push({ doc: number, score: doc.at });
         }
-        const doc = this.docs[number]!;
-        const admitted = admit(doc);
-        if (!admitted) {
-          continue;
+      } else {
+        for (const hit of this.match(terms)) {
+          const doc = required(this.docs[hit.doc]);
+          const admitted = admit(doc);
+          if (!admitted) {
+            continue;
+          }
+          // A decision ranks as its row reads: archived when replaced or retired, whatever its thread's state.
+          const archived =
+            doc.type === "decision"
+              ? this.store.decision(doc.ref)?.state !== "current"
+              : (admitted.facts?.archived ?? false);
+          groups[admitted.group].push({
+            doc: hit.doc,
+            score: score(
+              hit.tier,
+              hit.title,
+              archived,
+              hasValue(query.current) && doc.projectId === query.current,
+              doc.at
+            ),
+          });
         }
-        groups.threads.push({ doc: number, score: doc.at });
       }
-    } else {
-      for (const hit of this.match(terms)) {
-        const doc = this.docs[hit.doc]!;
-        const admitted = admit(doc);
-        if (!admitted) {
-          continue;
-        }
-        // A decision ranks as its row reads: archived when replaced or retired, whatever its thread's state.
-        const archived =
-          doc.type === "decision"
-            ? this.store.decision(doc.ref)?.state !== "current"
-            : (admitted.facts?.archived ?? false);
-        groups[admitted.group].push({
-          doc: hit.doc,
-          score: score(
-            hit.tier,
-            hit.title,
-            archived,
-            !!query.current && doc.projectId === query.current,
-            doc.at
-          ),
-        });
-      }
-    }
-    const totals = {} as Record<InboxSearchGroupId, number>;
+    };
+    collectMatches();
+
+    const totals = {
+      threads: 0,
+      messages: 0,
+      files: 0,
+      decisions: 0,
+      projects: 0,
+    };
     const answer: Partial<Record<InboxSearchGroupId, InboxSearchRow[]>> = {};
     for (const id of INBOX_SEARCH_GROUPS) {
       const list = groups[id];
@@ -1589,11 +2015,15 @@ export class InboxSearchIndex {
       const limit = Math.min(
         INBOX_SEARCH_LIMIT_MAX,
         query.limit ??
-          (query.group
-            ? INBOX_SEARCH_LIMIT_MAX
-            : terms.length === 0
-              ? INBOX_SEARCH_BROWSE_LIMIT
-              : INBOX_SEARCH_CAPS[id])
+          (() => {
+            if (query.group) {
+              return INBOX_SEARCH_LIMIT_MAX;
+            }
+            if (terms.length === 0) {
+              return INBOX_SEARCH_BROWSE_LIMIT;
+            }
+            return INBOX_SEARCH_CAPS[id];
+          })()
       );
       const offset = query.group ? Math.max(0, query.offset ?? 0) : 0;
       const rows: InboxSearchRow[] = [];
@@ -1601,7 +2031,7 @@ export class InboxSearchIndex {
         offset,
         offset + limit
       )) {
-        const row = this.row(this.docs[doc]!, terms, labels);
+        const row = this.row(required(this.docs[doc]), terms, labels);
         if (row) {
           rows.push(row);
         }
@@ -1665,7 +2095,7 @@ export class InboxSearchIndex {
       id: doc.projectId,
       name: "",
     };
-    const facts = doc.threadId ? this.factsOf(doc.threadId) : null;
+    const facts = hasValue(doc.threadId) ? this.factsOf(doc.threadId) : null;
     const where = {
       project,
       section: facts?.section ?? null,
@@ -1689,28 +2119,31 @@ export class InboxSearchIndex {
         };
       }
       case "message": {
-        const message = this.store.message(doc.ref);
-        if (!message || !facts) {
-          return null;
-        }
-        const best = this.bestMessageText(message, terms);
-        return {
-          type: "message",
-          id: message.id,
-          thread_id: message.thread_id,
-          ...where,
-          author:
-            message.author.kind === "agent"
-              ? { kind: "agent", name: inboxAgentName(message.author) }
-              : { kind: "me", name: "You" },
-          title: facts.subject || "(no subject)",
-          snippet: inboxSearchSnippet(
-            best.text,
-            inboxSearchRanges(best.text, terms)
-          ),
-          question: best.question,
-          at: message.created_at,
+        const messageRow = (): InboxSearchRow | null => {
+          const message = this.store.message(doc.ref);
+          if (!message || !facts) {
+            return null;
+          }
+          const best = this.bestMessageText(message, terms);
+          return {
+            type: "message",
+            id: message.id,
+            thread_id: message.thread_id,
+            ...where,
+            author:
+              message.author.kind === "agent"
+                ? { kind: "agent", name: inboxAgentName(message.author) }
+                : { kind: "me", name: "You" },
+            title: facts.subject || "(no subject)",
+            snippet: inboxSearchSnippet(
+              best.text,
+              inboxSearchRanges(best.text, terms)
+            ),
+            question: best.question,
+            at: message.created_at,
+          };
         };
+        return messageRow();
       }
       case "file": {
         const hit = this.store.attachment(doc.ref);
@@ -1733,41 +2166,47 @@ export class InboxSearchIndex {
         };
       }
       case "guide": {
-        const message = this.store.message(doc.ref);
-        if (!message?.guide || !facts) {
-          return null;
-        }
-        const name = message.guide.title;
-        return {
-          type: "guide",
-          id: message.id,
-          thread_id: message.thread_id,
-          message_id: message.id,
-          ...where,
-          name,
-          name_marks: toMarks(inboxSearchRanges(name, terms)),
-          folder: null,
-          kind: "guide",
-          title: facts.subject || "(no subject)",
-          at: message.created_at,
+        const guideRow = (): InboxSearchRow | null => {
+          const message = this.store.message(doc.ref);
+          if (!message?.guide || !facts) {
+            return null;
+          }
+          const name = message.guide.title;
+          return {
+            type: "guide",
+            id: message.id,
+            thread_id: message.thread_id,
+            message_id: message.id,
+            ...where,
+            name,
+            name_marks: toMarks(inboxSearchRanges(name, terms)),
+            folder: null,
+            kind: "guide",
+            title: facts.subject || "(no subject)",
+            at: message.created_at,
+          };
         };
+        return guideRow();
       }
       case "decision": {
-        const decision = this.store.decision(doc.ref);
-        if (!decision) {
-          return null;
-        }
-        return {
-          type: "decision",
-          id: decision.id,
-          ...where,
-          archived: decision.state !== "current",
-          text: decision.text,
-          text_marks: toMarks(inboxSearchRanges(decision.text, terms)),
-          state: decision.state,
-          from: decision.source.kind === "agent" ? "agent" : "me",
-          at: decision.changed_at ?? decision.created_at,
+        const decisionRow = (): InboxSearchRow | null => {
+          const decision = this.store.decision(doc.ref);
+          if (!decision) {
+            return null;
+          }
+          return {
+            type: "decision",
+            id: decision.id,
+            ...where,
+            archived: decision.state !== "current",
+            text: decision.text,
+            text_marks: toMarks(inboxSearchRanges(decision.text, terms)),
+            state: decision.state,
+            from: decision.source.kind === "agent" ? "agent" : "me",
+            at: decision.changed_at ?? decision.created_at,
+          };
         };
+        return decisionRow();
       }
       case "project": {
         const record = this.store.project(doc.ref);
@@ -1783,6 +2222,9 @@ export class InboxSearchIndex {
           root: record.root,
           at: record.created_at,
         };
+      }
+      default: {
+        throw new Error("Unexpected doc.type");
       }
     }
   }
@@ -1823,7 +2265,7 @@ export class InboxSearchIndex {
             question: ref,
           });
         }
-        if (q.context) {
+        if (hasValue(q.context)) {
           candidates.push({ text: q.context, question: ref });
         }
       }
@@ -1842,7 +2284,7 @@ export class InboxSearchIndex {
         tokenizeInboxSearchText(candidate.text).map((t) => t.token)
       );
       let count = 0;
-      terms.forEach((term, i) => {
+      for (const [i, term] of terms.entries()) {
         if (
           tokens.has(term) ||
           (i === terms.length - 1 &&
@@ -1850,7 +2292,7 @@ export class InboxSearchIndex {
         ) {
           count += 1;
         }
-      });
+      }
       if (count === terms.length) {
         return candidate;
       }
@@ -1862,19 +2304,6 @@ export class InboxSearchIndex {
     return best;
   }
 }
-
-/** `termOf`'s flag on an id bucket: its token is followed by the id's tail (`ID_TAIL_*`). */
-const BUCKET_FLAG = 0x1_00;
-
-/**
- * After an id bucket's token, the id's tail: a flags byte (the number of
- * characters kept, 0 to 12, plus `ID_TAIL_COMPLETE` when they are the whole
- * id), then for a number (none kept) the bits of its hash above its bucket's,
- * for an id longer than 12 characters the high 21 bits of its hash, both as
- * varints, then the characters.
- */
-const ID_TAIL_KEPT = 0x0f;
-const ID_TAIL_COMPLETE = 0x10;
 
 /** A whole-value id term: its bucket, and what each tail shape compares. */
 interface WholeIdTerm {
@@ -1892,21 +2321,6 @@ interface WholeIdTerm {
   last: boolean;
 }
 
-/** Whether `count` bytes at `at` equal `chars`' first `count`. */
-const sameBytes = (
-  bytes: Uint8Array,
-  at: number,
-  chars: Uint8Array,
-  count: number
-): boolean => {
-  for (let k = 0; k < count; k += 1) {
-    if (bytes[at + k] !== chars[k]) {
-      return false;
-    }
-  }
-  return true;
-};
-
 /** A query's id-like terms (`match`). */
 interface IdQuery {
   /** Whole values. */
@@ -1916,319 +2330,13 @@ interface IdQuery {
   prefixBit: number;
 }
 
-/** What `readIdTail` found: the terms the id matched, and how. */
-const tail = { bits: 0, wholeLast: false, prefix: false, hashOnly: 0 };
-
-/**
- * Read an id's tail at `p` (`ID_TAIL_*`), compare it with the query's id
- * terms into `tail`, and return the position after it. Only bucket tokens
- * come here, so the scanners' loops stay as fast as for words.
- */
-const readIdTail = (
-  bytes: Uint8Array,
-  p: number,
-  id: number,
-  ids: IdQuery | null
-): number => {
-  const flags = bytes[p++] ?? 0;
-  const kept = flags & ID_TAIL_KEPT;
-  const complete = (flags & ID_TAIL_COMPLETE) !== 0;
-  let high = -1;
-  if (!complete) {
-    high = bytes[p++] ?? 0;
-    if (high & 0x80) {
-      high &= 0x7f;
-      let shift = 7;
-      let b: number;
-      do {
-        b = bytes[p++] ?? 0;
-        high |= (b & 0x7f) << shift;
-        shift += 7;
-      } while (b & 0x80);
-    }
-  }
-  const at = p;
-  tail.bits = 0;
-  tail.wholeLast = false;
-  tail.prefix = false;
-  tail.hashOnly = 0;
-  if (ids) {
-    for (const w of ids.whole) {
-      if (w.bucket !== id) {
-        continue;
-      }
-      // A number by its hash; a short id by all its characters; a longer one by its first 12 and 21 bits of its hash.
-      const same =
-        kept === 0
-          ? high === w.high
-          : complete
-            ? w.length === kept && sameBytes(bytes, at, w.chars, kept)
-            : w.length > ID_PREFIX_KEEP &&
-              high >>> 0 === w.hashBits &&
-              sameBytes(bytes, at, w.chars, ID_PREFIX_KEEP);
-      if (!same) {
-        continue;
-      }
-      tail.bits |= w.bit;
-      if (w.hashOnly) {
-        tail.hashOnly |= w.bit;
-      }
-      if (w.last) {
-        tail.wholeLast = true;
-      }
-    }
-    const { prefix } = ids;
-    if (
-      prefix !== null &&
-      kept >= prefix.length &&
-      sameBytes(bytes, at, prefix, prefix.length)
-    ) {
-      tail.bits |= ids.prefixBit;
-      tail.prefix = true;
-    }
-  }
-  return at + kept;
-};
-
-/** Any of the first `titleLen` tokens is a word term (one word, no id terms). */
-function scanTitle(
-  bytes: Uint8Array,
-  titleLen: number,
-  termOf: Uint16Array
-): boolean {
-  let p = 0;
-  for (let t = 0; t < titleLen; t += 1) {
-    let id = bytes[p++] ?? 0;
-    if (id & 0x80) {
-      id &= 0x7f;
-      let shift = 7;
-      let b: number;
-      do {
-        b = bytes[p++] ?? 0;
-        id |= (b & 0x7f) << shift;
-        shift += 7;
-      } while (b & 0x80);
-    }
-    const m = termOf[id] ?? 0;
-    if (m === 0) {
-      continue;
-    }
-    if (m >= BUCKET_FLAG) {
-      p = readIdTail(bytes, p, id, null);
-    } else {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * One pass over a document's tokens for several terms. `termOf[id]` holds,
- * as bits, the terms a word matches (the last term's bit on every word it
- * prefixes); an id bucket's bits come from comparing the hash bits and the
- * first characters after it with the query's (`ids`, `readIdTail`). `run`
- * holds which prefixes of the query end at the current token, so a phrase is
- * found without looking ahead. Returns -1 when a term is missing, else the
- * tier (3 phrase, 2 every term whole, 1 the last as a prefix), plus 4 when
- * the title fields hold every term, plus 8 when the last term matched only as
- * the start of an id, plus the bits of the id terms matched by hash bits only
- * shifted left by 8 (the text confirms those).
- */
-function scanDocument(
-  bytes: Uint8Array,
-  titleLen: number,
-  termOf: Uint16Array,
-  lastExact: number,
-  lastBit: number,
-  all: number,
-  ids: IdQuery | null
-): number {
-  const { length } = bytes;
-  let seen = 0;
-  let seenTitle = 0;
-  let whole = false;
-  let phrase = false;
-  let lastOther = false;
-  let lastAsIdPrefix = false;
-  let hashOnly = 0;
-  let run = 0;
-  let p = 0;
-  let t = 0;
-  while (p < length) {
-    let id = bytes[p++] ?? 0;
-    if (id & 0x80) {
-      id &= 0x7f;
-      let shift = 7;
-      let b: number;
-      do {
-        b = bytes[p++] ?? 0;
-        id |= (b & 0x7f) << shift;
-        shift += 7;
-      } while (b & 0x80);
-    }
-    let m = termOf[id] ?? 0;
-    if (m !== 0) {
-      if (m >= BUCKET_FLAG) {
-        p = readIdTail(bytes, p, id, ids);
-        m = tail.bits;
-        if (tail.wholeLast) {
-          whole = true;
-          lastOther = true;
-        }
-        if (tail.prefix) {
-          lastAsIdPrefix = true;
-        }
-        hashOnly |= tail.hashOnly;
-      } else {
-        if (id === lastExact) {
-          whole = true;
-        }
-        if ((m & lastBit) !== 0) {
-          lastOther = true;
-        }
-      }
-    }
-    run = ((run << 1) | 1) & m;
-    if (m !== 0) {
-      seen |= m;
-      if (t < titleLen) {
-        seenTitle |= m;
-      }
-      if ((run & lastBit) !== 0 && lastBit > 1) {
-        phrase = true;
-      }
-    }
-    t += 1;
-    if (phrase && whole && t >= titleLen && seen === all) {
-      break;
-    }
-  }
-  if (seen !== all) {
-    return -1;
-  }
-  return (
-    (phrase ? 3 : whole ? 2 : 1) |
-    (seenTitle === all ? 4 : 0) |
-    (!lastOther && lastAsIdPrefix ? 8 : 0) |
-    (hashOnly << 8)
-  );
-}
-
-/**
- * An ASCII term as a token in text, case-insensitive: a whole token
- * (`whole`), else a token's start. Tokens end at anything but an ASCII letter
- * or digit, as the tokenizer's ASCII scan does.
- */
-function tokenPattern(term: string, whole: boolean): RegExp {
-  const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return new RegExp(
-    `(?<![A-Za-z0-9])${escaped}${whole ? "(?![A-Za-z0-9])" : ""}`,
-    "i"
-  );
-}
-
-/** A body longer than this is read only around its first hit when a row is drawn. */
-const ROW_TEXT_WINDOW_FROM = 64 * 1024;
-const ROW_TEXT_WINDOW_SIDE = 4096;
-
-/**
- * The part of a long message body a row needs: the whole lines about 4 KB
- * either side of the first place a term appears as a token (case-insensitive;
- * the last term as a token's start, so `re` centres on `retry`, not `there`),
- * so a row for a 2 MB log costs what one for a short message does. The whole
- * body when it is short, when a term is not plain ASCII (folding can match it
- * in ways a case-insensitive search cannot), or when no term is found as
- * written.
- */
-function nearFirstHit(body: string, terms: readonly string[]): string {
-  if (body.length <= ROW_TEXT_WINDOW_FROM) {
-    return body;
-  }
-  let first = -1;
-  for (const [i, term] of terms.entries()) {
-    if (!/^[\u0020-\u007E]+$/u.test(term)) {
-      return body;
-    }
-    const at = body.search(tokenPattern(term, i < terms.length - 1));
-    if (at >= 0 && (first < 0 || at < first)) {
-      first = at;
-    }
-  }
-  if (first < 0) {
-    return body;
-  }
-  const start =
-    first <= ROW_TEXT_WINDOW_SIDE
-      ? 0
-      : body.lastIndexOf("\n", first - ROW_TEXT_WINDOW_SIDE) + 1;
-  const end = body.indexOf("\n", first + ROW_TEXT_WINDOW_SIDE);
-  return body.slice(start, end === -1 ? body.length : end);
-}
-
-/** The best `k` hits, best first (ties: the older document first, so the order is total). A partial selection when `k` is small. */
-function topOf(
-  list: { doc: number; score: number }[],
-  k: number
-): { doc: number; score: number }[] {
-  const better = (
-    a: { doc: number; score: number },
-    b: { doc: number; score: number }
-  ) => b.score - a.score || a.doc - b.doc;
-  if (k > 64 || list.length <= k * 4) {
-    return list.sort(better).slice(0, k);
-  }
-  const best: { doc: number; score: number }[] = [];
-  for (const hit of list) {
-    const worst = best[k - 1];
-    if (best.length === k && worst !== undefined && better(hit, worst) >= 0) {
-      continue;
-    }
-    let i = best.length === k ? k - 1 : best.length;
-    if (best.length < k) {
-      best.push(hit);
-    }
-    while (i > 0) {
-      const prev = best[i - 1];
-      if (prev === undefined || better(hit, prev) >= 0) {
-        break;
-      }
-      best[i] = prev;
-      i -= 1;
-    }
-    best[i] = hit;
-  }
-  return best;
-}
-
-function questionTexts(question: InboxQuestion): string[] {
-  return [
-    question.prompt,
-    question.context ?? "",
-    ...question.choices.map((c) => c.label),
-    answerText(question.answer),
-  ].filter(Boolean);
-}
-
-/** The kind chip: the file's extension (`md`, `pdf`, `png`, `log`), else its kind. */
-function fileKind(kind: string, name: string): string {
-  const extension = extensionOf(name);
-  if (extension !== "file") {
-    return extension;
-  }
-  return kind === "markdown" ? "md" : kind;
-}
-
-/**
- * Project names as the person reads them: the store's names (`inboxProjectLabels`:
- * the folder's real name, with its parent folder when two match), never the slug.
- */
-export function projectLabels(
-  projects: readonly InboxProject[]
-): Map<string, InboxSearchProjectRef> {
-  return new Map(
-    projects.map((project) => [
-      project.id,
-      { id: project.id, name: project.name },
-    ])
-  );
-}
+const isMarkupStart = (first: number) =>
+  first === 0x23 ||
+  first === 0x3e ||
+  first === 0x2d ||
+  first === 0x2a ||
+  first === 0x2b ||
+  first === 0x3a ||
+  first === 0x7c ||
+  first === 0x5f ||
+  (first >= 0x30 && first <= 0x39);

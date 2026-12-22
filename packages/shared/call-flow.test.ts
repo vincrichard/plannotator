@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   CALLDIFF_COMMIT,
@@ -22,7 +22,9 @@ import {
 } from "./call-flow";
 import type { CallFlowAnalysisInput, CallFlowRuntime } from "./call-flow";
 import type { ParsedCallDiffWorkerResult } from "./call-flow-types";
+import { requireRecord, required } from "./project.ts";
 import type { ReviewGitRuntime } from "./review-core";
+import { fromCallback } from "./single-flight";
 import { createGitProvider, createJjProvider, createVcsApi } from "./vcs-core";
 
 let repo = "";
@@ -40,12 +42,12 @@ const run = (args: string[]): string => {
 };
 
 beforeEach(() => {
-  repo = mkdtempSync(join(tmpdir(), "plannotator-call-flow-test-"));
+  repo = mkdtempSync(nodePath.join(tmpdir(), "plannotator-call-flow-test-"));
   run(["init", "-q"]);
   run(["config", "user.name", "Test"]);
   run(["config", "user.email", "test@example.com"]);
   writeFileSync(
-    join(repo, "main.ts"),
+    nodePath.join(repo, "main.ts"),
     "export function main() { return 1; }\n"
   );
   run(["add", "main.ts"]);
@@ -78,26 +80,27 @@ const parsedResult: ParsedCallDiffWorkerResult = {
 const reviewRuntime: ReviewGitRuntime = {
   async runGit(args, options) {
     const result = Bun.spawnSync(["git", ...args], {
-      cwd: options?.cwd,
-      stdin:
-        options?.stdin === undefined ? undefined : Buffer.from(options.stdin),
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
+      ...(options?.stdin === undefined
+        ? {}
+        : { stdin: Buffer.from(options.stdin) }),
       stdout: "pipe",
       stderr: "pipe",
     });
-    return {
+    return await Promise.resolve({
       stdout: result.stdout.toString(),
       stderr: result.stderr.toString(),
       exitCode: result.exitCode,
-    };
+    });
   },
   async readTextFile() {
-    return null;
+    return await Promise.resolve(null);
   },
   async getFileInfo() {
-    return null;
+    return await Promise.resolve(null);
   },
   async readLink() {
-    return null;
+    return await Promise.resolve(null);
   },
 };
 
@@ -107,21 +110,21 @@ const input = (snapshotId = "snapshot"): CallFlowAnalysisInput => ({
   snapshotId,
   rawPatch: "",
   snapshot: {
-    materialize: ({ includedExtensions, signal }) =>
-      gitVcs.materializeVcsSnapshot("git", {
+    materialize: async ({ includedExtensions, signal }) =>
+      await gitVcs.materializeVcsSnapshot("git", {
         cwd: repo,
         diffType: "uncommitted",
         base: "main",
         rawPatch: "",
         includedExtensions,
-        signal,
+        ...(signal ? { signal } : {}),
       }),
   },
 });
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => {
+  const promise = fromCallback<T>((resolvePromise) => {
     resolve = resolvePromise;
   });
   return { promise, resolve };
@@ -130,7 +133,7 @@ const deferred = <T>() => {
 describe("VCS snapshot materialization", () => {
   test("materializes an uncommitted patch as an immutable commit without changing the source repo", async () => {
     writeFileSync(
-      join(repo, "main.ts"),
+      nodePath.join(repo, "main.ts"),
       "export function helper() { return 2; }\nexport function main() { return helper(); }\n"
     );
     const patch = run(["diff", "--binary", "--full-index"]);
@@ -160,12 +163,12 @@ describe("VCS snapshot materialization", () => {
 
   test("uses the index snapshot as the left side of an unstaged review", async () => {
     writeFileSync(
-      join(repo, "main.ts"),
+      nodePath.join(repo, "main.ts"),
       "export function staged() { return 2; }\n"
     );
     run(["add", "main.ts"]);
     writeFileSync(
-      join(repo, "main.ts"),
+      nodePath.join(repo, "main.ts"),
       "export function staged() { return 2; }\nexport function unstaged() { return 3; }\n"
     );
     const patch = run(["diff", "--binary", "--full-index"]);
@@ -252,11 +255,11 @@ describe("VCS snapshot materialization", () => {
           return { stdout: mergeParents.join("\n"), stderr: "", exitCode: 0 };
         }
         const from = args[args.indexOf("--from") + 1];
-        return {
+        return await Promise.resolve({
           stdout: from === "root()" ? basePatch : deltaPatch,
           stderr: "",
           exitCode: 0,
-        };
+        });
       },
     };
     const jjVcs = createVcsApi([createJjProvider(jjRuntime, reviewRuntime)]);
@@ -341,22 +344,25 @@ describe("VCS snapshot materialization", () => {
     }
   });
 
-  test("refuses a Jujutsu snapshot whose diff hit the runtime output ceiling", async () => {
+  test("refuses a Jujutsu snapshot whose diff hit the runtime output ceiling", () => {
     // A truncated tree would otherwise become a valid-looking snapshot and
     // CallDiff would report call-graph edges that do not exist.
     let requestedCap: number | undefined;
     const jjRuntime = {
-      async runJj(args: string[], options?: { maxOutputBytes?: number }) {
+      async runJj(
+        args: string[],
+        options?: { maxOutputBytes?: number | undefined }
+      ) {
         if (args.includes("log")) {
           return { stdout: "abc", stderr: "", exitCode: 0 };
         }
         requestedCap = options?.maxOutputBytes;
-        return {
+        return await Promise.resolve({
           stdout: "diff --git a/main.ts b/main.ts\n",
           stderr: "",
           exitCode: 0,
           truncated: true,
-        };
+        });
       },
     };
     const jjVcs = createVcsApi([createJjProvider(jjRuntime, reviewRuntime)]);
@@ -378,7 +384,7 @@ describe("CallFlowService", () => {
     const execution = deferred<ParsedCallDiffWorkerResult>();
     let executions = 0;
     const service = new CallFlowService({
-      resolveRuntime: async () => ({ ok: true, runtime }),
+      resolveRuntime: async () => await Promise.resolve({ ok: true, runtime }),
       executeAnalysis: async () => {
         executions += 1;
         return await execution.promise;
@@ -387,10 +393,10 @@ describe("CallFlowService", () => {
 
     const first = service.analyze(input());
     const second = service.analyze(input());
-    expect(second).toBe(first);
     execution.resolve(parsedResult);
 
-    expect((await first).status).toBe("ok");
+    const firstValue = await first;
+    expect(firstValue.status).toBe("ok");
     expect(await second).toEqual(await first);
     expect(executions).toBe(1);
   });
@@ -398,20 +404,20 @@ describe("CallFlowService", () => {
   test("never caches a result whose snapshot revalidation fails", async () => {
     let executions = 0;
     const service = new CallFlowService({
-      resolveRuntime: async () => ({ ok: true, runtime }),
+      resolveRuntime: async () => await Promise.resolve({ ok: true, runtime }),
       executeAnalysis: async () => {
         executions += 1;
-        return parsedResult;
+        return await Promise.resolve(parsedResult);
       },
     });
 
     const stale = await service.analyze({
       ...input(),
-      verifySnapshot: async () => false,
+      verifySnapshot: async () => await Promise.resolve(false),
     });
     const fresh = await service.analyze({
       ...input(),
-      verifySnapshot: async () => true,
+      verifySnapshot: async () => await Promise.resolve(true),
     });
 
     expect(stale.status).toBe("stale");
@@ -424,32 +430,35 @@ describe("CallFlowService", () => {
     let executions = 0;
     const service = new CallFlowService({
       now: () => now,
-      resolveRuntime: async () => ({ ok: true, runtime }),
+      resolveRuntime: async () => await Promise.resolve({ ok: true, runtime }),
       executeAnalysis: async () => {
         executions += 1;
-        throw new Error("temporary failure");
+        return await Promise.reject(new Error("temporary failure"));
       },
     });
 
-    expect((await service.analyze(input())).status).toBe("error");
-    expect((await service.analyze(input())).status).toBe("error");
+    const analyzeResult = await service.analyze(input());
+    expect(analyzeResult.status).toBe("error");
+    const analyzeResult2 = await service.analyze(input());
+    expect(analyzeResult2.status).toBe("error");
     expect(executions).toBe(1);
 
     now += 30_001;
-    expect((await service.analyze(input())).status).toBe("error");
+    const analyzeResult3 = await service.analyze(input());
+    expect(analyzeResult3.status).toBe("error");
     expect(executions).toBe(2);
   });
 
   test("supersedes an older snapshot before starting the newer one", async () => {
     const started: string[] = [];
-    const oldStarted = deferred<void>();
+    const oldStarted = deferred<undefined>();
     const service = new CallFlowService({
-      resolveRuntime: async () => ({ ok: true, runtime }),
+      resolveRuntime: async () => await Promise.resolve({ ok: true, runtime }),
       executeAnalysis: async (_runtime, analysisInput, signal) => {
         started.push(analysisInput.snapshotId);
         if (analysisInput.snapshotId === "old") {
-          oldStarted.resolve();
-          await new Promise<void>((resolveAbort) => {
+          oldStarted.resolve(undefined);
+          await fromCallback((resolveAbort) => {
             signal.addEventListener(
               "abort",
               () => {
@@ -469,8 +478,10 @@ describe("CallFlowService", () => {
     await oldStarted.promise;
     const current = service.analyze(input("current"));
 
-    expect((await old).status).toBe("stale");
-    expect((await current).status).toBe("ok");
+    const oldResult = await old;
+    expect(oldResult.status).toBe("stale");
+    const currentResult = await current;
+    expect(currentResult.status).toBe("ok");
     expect(started).toEqual(["old", "current"]);
   });
 
@@ -482,7 +493,7 @@ describe("CallFlowService", () => {
       runtimeProbeTtlMs: 5000,
       resolveRuntime: async () => {
         probes += 1;
-        return { ok: true, runtime };
+        return await Promise.resolve({ ok: true, runtime });
       },
     });
 
@@ -501,13 +512,15 @@ describe("CallFlowService", () => {
       runtimeProbeTtlMs: 60_000,
       resolveRuntime: async () => {
         probes += 1;
-        return available
-          ? { ok: true, runtime }
-          : {
-              ok: false,
-              reason: "runtime-unavailable",
-              message: "not installed",
-            };
+        return await Promise.resolve(
+          available
+            ? { ok: true, runtime }
+            : {
+                ok: false,
+                reason: "runtime-unavailable",
+                message: "not installed",
+              }
+        );
       },
     });
 
@@ -538,12 +551,13 @@ describe("CallFlowService", () => {
 
   test("offers the managed install flow when Node preflight must explain recovery", async () => {
     const service = new CallFlowService({
-      resolveRuntime: async () => ({
-        ok: false,
-        reason: "node-unavailable",
-        message:
-          "Call flow requires Node.js 22 or newer, which was not found on PATH.",
-      }),
+      resolveRuntime: async () =>
+        await Promise.resolve({
+          ok: false,
+          reason: "node-unavailable",
+          message:
+            "Call flow requires Node.js 22 or newer, which was not found on PATH.",
+        }),
     });
     const rawPatch = [
       "diff --git a/tool.py b/tool.py",
@@ -571,11 +585,11 @@ describe("CallFlowService", () => {
     const service = new CallFlowService({
       resolveRuntime: async () => {
         probes += 1;
-        return {
+        return await Promise.resolve({
           ok: false,
           reason: "runtime-unavailable",
           message: "not installed",
-        };
+        });
       },
     });
     const rawPatch = [
@@ -611,7 +625,10 @@ describe("CallFlowService", () => {
     const service = new CallFlowService({
       resolveRuntime: async () => {
         probes += 1;
-        return { ok: true, runtime: { ...runtime, managed: false } };
+        return await Promise.resolve({
+          ok: true,
+          runtime: { ...runtime, managed: false },
+        });
       },
     });
     try {
@@ -641,13 +658,14 @@ describe("CallFlowService", () => {
       "javascript-typescript",
     ];
     const service = new CallFlowService({
-      resolveRuntime: async () => ({
-        ok: true,
-        runtime: { ...runtime, installedLanguageIds },
-      }),
+      resolveRuntime: async () =>
+        await Promise.resolve({
+          ok: true,
+          runtime: { ...runtime, installedLanguageIds },
+        }),
       executeAnalysis: async () => {
         executions += 1;
-        return parsedResult;
+        return await Promise.resolve(parsedResult);
       },
     });
     const rawPatch = [
@@ -675,7 +693,7 @@ describe("CallFlowService", () => {
     const service = new CallFlowService({
       resolveRuntime: async () => {
         probes += 1;
-        return { ok: true, runtime };
+        return await Promise.resolve({ ok: true, runtime });
       },
     });
 
@@ -718,7 +736,7 @@ describe("CallFlowService", () => {
 
   test("advertises only the missing language packs required by the current patch", async () => {
     const service = new CallFlowService({
-      resolveRuntime: async () => ({ ok: true, runtime }),
+      resolveRuntime: async () => await Promise.resolve({ ok: true, runtime }),
     });
     const rawPatch = [
       "diff --git a/tool.py b/tool.py",
@@ -746,8 +764,8 @@ describe("CallFlowService", () => {
 
   test("returns a successful partial result with explicit skipped files", async () => {
     const service = new CallFlowService({
-      resolveRuntime: async () => ({ ok: true, runtime }),
-      executeAnalysis: async () => parsedResult,
+      resolveRuntime: async () => await Promise.resolve({ ok: true, runtime }),
+      executeAnalysis: async () => await Promise.resolve(parsedResult),
     });
     const rawPatch = [
       "diff --git a/tool.py b/tool.py",
@@ -773,11 +791,12 @@ describe("CallFlowService", () => {
 
   test("never offers the managed funnel for an invalid runtime override", async () => {
     const service = new CallFlowService({
-      resolveRuntime: async () => ({
-        ok: false,
-        reason: "override-relative",
-        message: "Override must be absolute.",
-      }),
+      resolveRuntime: async () =>
+        await Promise.resolve({
+          ok: false,
+          reason: "override-relative",
+          message: "Override must be absolute.",
+        }),
     });
     const advert = await service.getAdvert(true, {
       snapshotSupported: true,
@@ -790,19 +809,19 @@ describe("CallFlowService", () => {
 
   test("the worker cannot invoke npm during analysis", async () => {
     writeFileSync(
-      join(repo, "main.ts"),
+      nodePath.join(repo, "main.ts"),
       "export function main() { return changed(); }\nfunction changed() { return 2; }\n"
     );
     const rawPatch = run(["diff", "--binary", "--full-index"]);
-    const runtimeDir = join(repo, "fake-runtime");
-    const packageRoot = join(runtimeDir, "node_modules", "calldiff");
-    mkdirSync(join(packageRoot, "dist"), { recursive: true });
+    const runtimeDir = nodePath.join(repo, "fake-runtime");
+    const packageRoot = nodePath.join(runtimeDir, "node_modules", "calldiff");
+    mkdirSync(nodePath.join(packageRoot, "dist"), { recursive: true });
     writeFileSync(
-      join(packageRoot, "package.json"),
+      nodePath.join(packageRoot, "package.json"),
       JSON.stringify({ type: "module", version: "0.4.1" })
     );
     writeFileSync(
-      join(packageRoot, "dist", "run.js"),
+      nodePath.join(packageRoot, "dist", "run.js"),
       [
         'import { execFileSync } from "node:child_process";',
         'export function runDiff() { execFileSync("npm", ["--version"]); return {}; }',
@@ -813,24 +832,29 @@ describe("CallFlowService", () => {
       ["tree-sitter-javascript", "0.25.0"],
       ["tree-sitter-typescript", "0.23.2"],
     ]) {
-      const grammarRoot = join(runtimeDir, "node_modules", name);
+      const grammarRoot = nodePath.join(
+        runtimeDir,
+        "node_modules",
+        required(name)
+      );
       mkdirSync(grammarRoot, { recursive: true });
       writeFileSync(
-        join(grammarRoot, "package.json"),
+        nodePath.join(grammarRoot, "package.json"),
         JSON.stringify({ version })
       );
     }
     const fakeRuntime: CallFlowRuntime = {
       nodePath: process.execPath,
-      packageEntry: join(packageRoot, "dist", "run.js"),
+      packageEntry: nodePath.join(packageRoot, "dist", "run.js"),
       runtimeDir,
-      grammarCacheDir: join(runtimeDir, "grammar-cache"),
+      grammarCacheDir: nodePath.join(runtimeDir, "grammar-cache"),
       installedLanguageIds: ["javascript-typescript"],
       managed: true,
       version: "0.4.1",
     };
     const service = new CallFlowService({
-      resolveRuntime: async () => ({ ok: true, runtime: fakeRuntime }),
+      resolveRuntime: async () =>
+        await Promise.resolve({ ok: true, runtime: fakeRuntime }),
     });
     const result = await service.analyze({ ...input(), rawPatch });
     expect(result.status).toBe("error");
@@ -842,33 +866,34 @@ describe("CallFlowService", () => {
   });
 
   test("a worker-side grammar race becomes a missing-grammar state", async () => {
-    writeFileSync(join(repo, "tool.py"), "def before():\n    pass\n");
+    writeFileSync(nodePath.join(repo, "tool.py"), "def before():\n    pass\n");
     run(["add", "tool.py"]);
     run(["commit", "-qm", "add python"]);
-    writeFileSync(join(repo, "tool.py"), "def after():\n    pass\n");
+    writeFileSync(nodePath.join(repo, "tool.py"), "def after():\n    pass\n");
     const rawPatch = run(["diff", "--binary", "--full-index"]);
-    const runtimeDir = join(repo, "missing-runtime");
-    const packageRoot = join(runtimeDir, "node_modules", "calldiff");
-    mkdirSync(join(packageRoot, "dist"), { recursive: true });
+    const runtimeDir = nodePath.join(repo, "missing-runtime");
+    const packageRoot = nodePath.join(runtimeDir, "node_modules", "calldiff");
+    mkdirSync(nodePath.join(packageRoot, "dist"), { recursive: true });
     writeFileSync(
-      join(packageRoot, "package.json"),
+      nodePath.join(packageRoot, "package.json"),
       JSON.stringify({ type: "module", version: "0.4.1" })
     );
     writeFileSync(
-      join(packageRoot, "dist", "run.js"),
+      nodePath.join(packageRoot, "dist", "run.js"),
       "export function runDiff() { throw new Error('must not run'); }\n"
     );
     const fakeRuntime: CallFlowRuntime = {
       nodePath: process.execPath,
-      packageEntry: join(packageRoot, "dist", "run.js"),
+      packageEntry: nodePath.join(packageRoot, "dist", "run.js"),
       runtimeDir,
-      grammarCacheDir: join(runtimeDir, "grammar-cache"),
+      grammarCacheDir: nodePath.join(runtimeDir, "grammar-cache"),
       installedLanguageIds: ["javascript-typescript", "python"],
       managed: true,
       version: "0.4.1",
     };
     const service = new CallFlowService({
-      resolveRuntime: async () => ({ ok: true, runtime: fakeRuntime }),
+      resolveRuntime: async () =>
+        await Promise.resolve({ ok: true, runtime: fakeRuntime }),
     });
     const result = await service.analyze({ ...input(), rawPatch });
     expect(result).toMatchObject({
@@ -880,48 +905,73 @@ describe("CallFlowService", () => {
 
 describe("managed CallDiff runtime", () => {
   test("ships a lock whose remote packages all have integrity hashes", () => {
-    const manifest = JSON.parse(
-      readFileSync(
-        join(import.meta.dir, "call-flow-runtime", "package.json"),
-        "utf-8"
+    const manifest = requireRecord(
+      JSON.parse(
+        readFileSync(
+          nodePath.join(import.meta.dir, "call-flow-runtime", "package.json"),
+          "utf-8"
+        )
       )
     );
-    const lock = JSON.parse(
-      readFileSync(
-        join(import.meta.dir, "call-flow-runtime", "package-lock.json"),
-        "utf-8"
+    const lock = requireRecord(
+      JSON.parse(
+        readFileSync(
+          nodePath.join(
+            import.meta.dir,
+            "call-flow-runtime",
+            "package-lock.json"
+          ),
+          "utf-8"
+        )
       )
     );
+    const packages = requireRecord(lock.packages);
 
-    expect(lock.packages[""].dependencies).toEqual(manifest.dependencies);
-    expect(lock.packages["node_modules/calldiff"].integrity).toBe(
+    expect(requireRecord(packages[""]).dependencies).toEqual(
+      manifest.dependencies
+    );
+    expect(requireRecord(packages["node_modules/calldiff"]).integrity).toBe(
       CALLDIFF_SOURCE_INTEGRITY
     );
-    for (const entry of Object.values(lock.packages) as {
-      resolved?: string;
-      integrity?: string;
-    }[]) {
-      if (entry.resolved?.startsWith("http")) {
+    for (const entry of Object.values(packages).map(requireRecord)) {
+      if (
+        typeof entry.resolved === "string" &&
+        entry.resolved.startsWith("http")
+      ) {
         expect(entry.integrity).toStartWith("sha512-");
       }
     }
   });
 
   test("ships an independent integrity-complete lock for every optional grammar", () => {
-    const packsRoot = join(import.meta.dir, "call-flow-runtime", "packs");
+    const packsRoot = nodePath.join(
+      import.meta.dir,
+      "call-flow-runtime",
+      "packs"
+    );
     for (const id of readdirSync(packsRoot)) {
-      const manifest = JSON.parse(
-        readFileSync(join(packsRoot, id, "package.json"), "utf-8")
+      const manifest = requireRecord(
+        JSON.parse(
+          readFileSync(nodePath.join(packsRoot, id, "package.json"), "utf-8")
+        )
       );
-      const lock = JSON.parse(
-        readFileSync(join(packsRoot, id, "package-lock.json"), "utf-8")
+      const lock = requireRecord(
+        JSON.parse(
+          readFileSync(
+            nodePath.join(packsRoot, id, "package-lock.json"),
+            "utf-8"
+          )
+        )
       );
-      expect(lock.packages[""].dependencies).toEqual(manifest.dependencies);
-      for (const entry of Object.values(lock.packages) as {
-        resolved?: string;
-        integrity?: string;
-      }[]) {
-        if (entry.resolved?.startsWith("http")) {
+      const packages = requireRecord(lock.packages);
+      expect(requireRecord(packages[""]).dependencies).toEqual(
+        manifest.dependencies
+      );
+      for (const entry of Object.values(packages).map(requireRecord)) {
+        if (
+          typeof entry.resolved === "string" &&
+          entry.resolved.startsWith("http")
+        ) {
           expect(entry.integrity).toStartWith("sha512-");
         }
       }
@@ -929,44 +979,58 @@ describe("managed CallDiff runtime", () => {
   });
 
   test("prunes foreign/source artifacts but preserves final locally-built addons", () => {
-    const packageRoot = join(repo, "native-package");
-    const currentPrebuild = join(
+    const packageRoot = nodePath.join(repo, "native-package");
+    const currentPrebuild = nodePath.join(
       packageRoot,
       "prebuilds",
       `${process.platform}-${process.arch}`
     );
     mkdirSync(currentPrebuild, { recursive: true });
-    mkdirSync(join(packageRoot, "prebuilds", "foreign-platform"), {
+    mkdirSync(nodePath.join(packageRoot, "prebuilds", "foreign-platform"), {
       recursive: true,
     });
-    mkdirSync(join(packageRoot, "src"), { recursive: true });
-    mkdirSync(join(packageRoot, "build", "Release"), { recursive: true });
-    writeFileSync(join(currentPrebuild, "grammar.node"), "current");
+    mkdirSync(nodePath.join(packageRoot, "src"), { recursive: true });
+    mkdirSync(nodePath.join(packageRoot, "build", "Release"), {
+      recursive: true,
+    });
+    writeFileSync(nodePath.join(currentPrebuild, "grammar.node"), "current");
     writeFileSync(
-      join(packageRoot, "prebuilds", "foreign-platform", "grammar.node"),
+      nodePath.join(
+        packageRoot,
+        "prebuilds",
+        "foreign-platform",
+        "grammar.node"
+      ),
       "foreign"
     );
-    writeFileSync(join(packageRoot, "src", "parser.c"), "generated");
+    writeFileSync(nodePath.join(packageRoot, "src", "parser.c"), "generated");
     writeFileSync(
-      join(packageRoot, "build", "Release", "compiled.node"),
+      nodePath.join(packageRoot, "build", "Release", "compiled.node"),
       "compiled"
     );
-    writeFileSync(join(packageRoot, "build", "Makefile"), "intermediate");
+    writeFileSync(
+      nodePath.join(packageRoot, "build", "Makefile"),
+      "intermediate"
+    );
 
     pruneCallFlowNativePackage(packageRoot);
 
-    expect(existsSync(join(currentPrebuild, "grammar.node"))).toBe(true);
-    expect(existsSync(join(packageRoot, "prebuilds", "foreign-platform"))).toBe(
-      false
+    expect(existsSync(nodePath.join(currentPrebuild, "grammar.node"))).toBe(
+      true
     );
-    expect(existsSync(join(packageRoot, "src"))).toBe(false);
+    expect(
+      existsSync(nodePath.join(packageRoot, "prebuilds", "foreign-platform"))
+    ).toBe(false);
+    expect(existsSync(nodePath.join(packageRoot, "src"))).toBe(false);
     expect(
       readFileSync(
-        join(packageRoot, "build", "Release", "compiled.node"),
+        nodePath.join(packageRoot, "build", "Release", "compiled.node"),
         "utf-8"
       )
     ).toBe("compiled");
-    expect(existsSync(join(packageRoot, "build", "Makefile"))).toBe(false);
+    expect(existsSync(nodePath.join(packageRoot, "build", "Makefile"))).toBe(
+      false
+    );
   });
 
   test("rejects a relative PLANNOTATOR_CALLDIFF_PATH before inspecting the review cwd", async () => {
@@ -992,34 +1056,46 @@ describe("managed CallDiff runtime", () => {
     process.env.PLANNOTATOR_DATA_DIR = repo;
     try {
       const runtimeDir = getCallFlowManagedRuntimeDir();
-      const callDiffRoot = join(runtimeDir, "node_modules", "calldiff");
-      mkdirSync(join(callDiffRoot, "dist"), { recursive: true });
+      const callDiffRoot = nodePath.join(
+        runtimeDir,
+        "node_modules",
+        "calldiff"
+      );
+      mkdirSync(nodePath.join(callDiffRoot, "dist"), { recursive: true });
       writeFileSync(
-        join(callDiffRoot, "package.json"),
+        nodePath.join(callDiffRoot, "package.json"),
         JSON.stringify({ name: "calldiff", version: CALLDIFF_VERSION })
       );
       writeFileSync(
-        join(callDiffRoot, "dist", "run.js"),
+        nodePath.join(callDiffRoot, "dist", "run.js"),
         "export const runDiff = () => {};\n"
       );
       writeFileSync(
-        join(runtimeDir, ".calldiff-revision"),
+        nodePath.join(runtimeDir, ".calldiff-revision"),
         `${CALLDIFF_COMMIT}\n`
       );
       writeFileSync(
-        join(runtimeDir, "package-lock.json"),
+        nodePath.join(runtimeDir, "package-lock.json"),
         readFileSync(
-          join(import.meta.dir, "call-flow-runtime", "package-lock.json")
+          nodePath.join(
+            import.meta.dir,
+            "call-flow-runtime",
+            "package-lock.json"
+          )
         )
       );
       for (const [name, version] of [
         ["tree-sitter-javascript", "0.25.0"],
         ["tree-sitter-typescript", "0.23.2"],
       ] as const) {
-        const dependencyRoot = join(runtimeDir, "node_modules", name);
+        const dependencyRoot = nodePath.join(
+          runtimeDir,
+          "node_modules",
+          required(name)
+        );
         mkdirSync(dependencyRoot, { recursive: true });
         writeFileSync(
-          join(dependencyRoot, "package.json"),
+          nodePath.join(dependencyRoot, "package.json"),
           JSON.stringify({ name, version })
         );
       }

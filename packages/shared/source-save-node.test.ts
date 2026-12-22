@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   createSourceSaveCapability,
@@ -27,7 +27,7 @@ import {
 const tempDirs: string[] = [];
 
 const tempRoot = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-source-save-"));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-source-save-"));
   tempDirs.push(dir);
   return dir;
 };
@@ -41,7 +41,7 @@ afterEach(() => {
 describe("source-save node helpers", () => {
   test("creates source-save capability for local text files", () => {
     const root = tempRoot();
-    const filePath = join(root, "notes.txt");
+    const filePath = nodePath.join(root, "notes.txt");
     writeFileSync(filePath, "plain text\n");
 
     const capability = createSourceSaveCapability("single-file", filePath);
@@ -57,7 +57,7 @@ describe("source-save node helpers", () => {
 
   test("creates source-save capability from the same snapshot used for displayed text", () => {
     const root = tempRoot();
-    const filePath = join(root, "notes.md");
+    const filePath = nodePath.join(root, "notes.md");
     writeFileSync(filePath, "old\n");
     const snapshot = readSourceFileSnapshot(filePath);
     writeFileSync(filePath, "new\n");
@@ -78,7 +78,7 @@ describe("source-save node helpers", () => {
 
   test("creates source-save capability from in-memory text for a missing file", () => {
     const root = tempRoot();
-    const filePath = join(root, "missing.md");
+    const filePath = nodePath.join(root, "missing.md");
 
     const capability = createSourceSaveCapabilityFromText(
       "single-file",
@@ -90,7 +90,9 @@ describe("source-save node helpers", () => {
     if (!capability.enabled) {
       throw new Error("expected source-save capability");
     }
-    expect(capability.path).toBe(join(realpathSync(root), "missing.md"));
+    expect(capability.path).toBe(
+      nodePath.join(realpathSync(root), "missing.md")
+    );
     expect(capability.hash).toMatch(/^sha256:/u);
     expect(capability.eol).toBe("crlf");
     expect(capability.size).toBe(Buffer.byteLength("Recovered\r\n", "utf-8"));
@@ -98,7 +100,7 @@ describe("source-save node helpers", () => {
 
   test("saves atomically when the base hash matches", () => {
     const root = tempRoot();
-    const filePath = join(root, "plan.md");
+    const filePath = nodePath.join(root, "plan.md");
     writeFileSync(filePath, "# Plan\n\nBefore\n");
     const before = readSourceFileSnapshot(filePath);
 
@@ -114,7 +116,7 @@ describe("source-save node helpers", () => {
 
   test("preserves CRLF files on save", () => {
     const root = tempRoot();
-    const filePath = join(root, "plan.md");
+    const filePath = nodePath.join(root, "plan.md");
     writeFileSync(filePath, "# Plan\r\n\r\nBefore\r\n");
     const before = readSourceFileSnapshot(filePath);
 
@@ -130,7 +132,7 @@ describe("source-save node helpers", () => {
 
   test("detects hash conflicts instead of clobbering external edits", () => {
     const root = tempRoot();
-    const filePath = join(root, "plan.md");
+    const filePath = nodePath.join(root, "plan.md");
     writeFileSync(filePath, "Before\n");
     const before = readSourceFileSnapshot(filePath);
     writeFileSync(filePath, "External change\n");
@@ -154,7 +156,7 @@ describe("source-save node helpers", () => {
 
   test("recreates a missing source file only when explicitly allowed", () => {
     const root = tempRoot();
-    const filePath = join(root, "plan.md");
+    const filePath = nodePath.join(root, "plan.md");
     writeFileSync(filePath, "Before\r\n");
     const before = readSourceFileSnapshot(filePath);
     unlinkSync(filePath);
@@ -176,8 +178,8 @@ describe("source-save node helpers", () => {
   test("refuses to save or recreate files outside the allowed root", () => {
     const root = tempRoot();
     const outside = tempRoot();
-    const existingPath = join(outside, "existing.md");
-    const missingPath = join(outside, "missing.md");
+    const existingPath = nodePath.join(outside, "existing.md");
+    const missingPath = nodePath.join(outside, "missing.md");
     writeFileSync(existingPath, "Before\n");
     const before = readSourceFileSnapshot(existingPath);
 
@@ -215,8 +217,8 @@ describe("source-save node helpers", () => {
     "does not replace an occupied missing path while recreating a file",
     () => {
       const root = tempRoot();
-      const filePath = join(root, "plan.md");
-      symlinkSync(join(root, "missing-target.md"), filePath);
+      const filePath = nodePath.join(root, "plan.md");
+      symlinkSync(nodePath.join(root, "missing-target.md"), filePath);
 
       const result = saveSourceFileAtomic(
         filePath,
@@ -238,7 +240,7 @@ describe("source-save node helpers", () => {
     "does not treat an unreadable existing file as missing",
     () => {
       const root = tempRoot();
-      const filePath = join(root, "plan.md");
+      const filePath = nodePath.join(root, "plan.md");
       writeFileSync(filePath, "Before\n");
       const before = readSourceFileSnapshot(filePath);
 
@@ -263,15 +265,15 @@ describe("source-save node helpers", () => {
 
   test("rejects folder source paths that resolve outside the folder through a symlink", () => {
     const root = tempRoot();
-    const folder = join(root, "docs");
-    const outside = join(root, "outside");
+    const folder = nodePath.join(root, "docs");
+    const outside = nodePath.join(root, "outside");
     mkdirSync(folder);
     mkdirSync(outside);
-    writeFileSync(join(outside, "secret.md"), "secret\n");
-    symlinkSync(outside, join(folder, "linked"));
+    writeFileSync(nodePath.join(outside, "secret.md"), "secret\n");
+    symlinkSync(outside, nodePath.join(folder, "linked"));
 
     const resolved = resolveFolderSourceFile(
-      resolve(folder, "linked/secret.md"),
+      nodePath.resolve(folder, "linked/secret.md"),
       folder
     );
 
@@ -280,17 +282,20 @@ describe("source-save node helpers", () => {
 
   test("resolves missing folder source leaves without following symlinked parents outside the folder", () => {
     const root = tempRoot();
-    const folder = join(root, "docs");
-    const outside = join(root, "outside");
+    const folder = nodePath.join(root, "docs");
+    const outside = nodePath.join(root, "outside");
     mkdirSync(folder);
     mkdirSync(outside);
-    symlinkSync(outside, join(folder, "linked"));
+    symlinkSync(outside, nodePath.join(folder, "linked"));
 
-    expect(resolveFolderSourceFileForSave(join(folder, "new.md"), folder)).toBe(
-      join(realpathSync(folder), "new.md")
-    );
     expect(
-      resolveFolderSourceFileForSave(join(folder, "linked", "new.md"), folder)
+      resolveFolderSourceFileForSave(nodePath.join(folder, "new.md"), folder)
+    ).toBe(nodePath.join(realpathSync(folder), "new.md"));
+    expect(
+      resolveFolderSourceFileForSave(
+        nodePath.join(folder, "linked", "new.md"),
+        folder
+      )
     ).toBeNull();
   });
 });

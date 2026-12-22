@@ -13,6 +13,7 @@ import {
   prRefFromMetadata,
 } from "./pr-types";
 import type { PRMetadata, PRRef } from "./pr-types";
+import { required } from "./project.ts";
 
 describe("pr-provider platform helpers", () => {
   test("parses GitHub PR URLs including nested suffixes", () => {
@@ -235,7 +236,9 @@ describe("PR stack helpers", () => {
       },
     ]);
 
-    expect(getPRDiffScopeOptions(stackedMeta, false)[1].enabled).toBe(false);
+    expect(required(getPRDiffScopeOptions(stackedMeta, false)[1]).enabled).toBe(
+      false
+    );
   });
 });
 

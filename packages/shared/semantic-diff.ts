@@ -2,9 +2,10 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import nodePath from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
+import { hasValue, isRecord } from "./project.ts";
 import type {
   SemanticDiffAvailability,
   SemanticDiffBinaryChange,
@@ -12,6 +13,7 @@ import type {
   SemanticDiffResponse,
   SemanticDiffSummary,
 } from "./semantic-diff-types";
+import { fromCallback, sequential } from "./single-flight";
 
 export const PLANNOTATOR_SEM_VERSION = "v0.8.0";
 
@@ -53,12 +55,12 @@ export interface ResolvedSem {
 
 type SemResolveFailure = Exclude<SemanticDiffResponse, { status: "ok" }>;
 
-const defaultRunCommand = (
+const defaultRunCommand = async (
   command: string,
   args: string[],
   options: { cwd?: string; input?: string; timeoutMs?: number } = {}
 ): Promise<CommandResult> =>
-  new Promise((resolveResult) => {
+  await fromCallback((resolveResult) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let proc: ReturnType<typeof spawn>;
@@ -93,7 +95,7 @@ const defaultRunCommand = (
       resolveResult(result);
     };
 
-    if (options.timeoutMs) {
+    if (hasValue(options.timeoutMs)) {
       timer = setTimeout(() => {
         try {
           proc.kill();
@@ -110,8 +112,12 @@ const defaultRunCommand = (
       }, options.timeoutMs);
     }
 
-    proc.stdout?.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-    proc.stderr?.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    proc.stdout?.on("data", (chunk: Buffer) => {
+      stdoutChunks.push(chunk);
+    });
+    proc.stderr?.on("data", (chunk: Buffer) => {
+      stderrChunks.push(chunk);
+    });
     proc.on("error", (error) => {
       finish({
         stdout: Buffer.concat(stdoutChunks).toString("utf-8"),
@@ -125,7 +131,7 @@ const defaultRunCommand = (
         stdout: Buffer.concat(stdoutChunks).toString("utf-8"),
         stderr: Buffer.concat(stderrChunks).toString("utf-8"),
         exitCode: code ?? 1,
-        ...(stdinError && { error: stdinError }),
+        ...(hasValue(stdinError) && { error: stdinError }),
       });
     });
 
@@ -149,7 +155,7 @@ export const createDefaultSemanticDiffRuntime = (): SemanticDiffRuntime => ({
   env: process.env,
   cwd: process.cwd(),
   dataDir: getPlannotatorDataDir(),
-  pathDelimiter: delimiter,
+  pathDelimiter: nodePath.delimiter,
   platform: process.platform,
 });
 
@@ -160,7 +166,7 @@ export const getManagedSemBinaryPath = (
   dataDir = getPlannotatorDataDir(),
   platform: NodeJS.Platform = process.platform
 ): string =>
-  join(
+  nodePath.join(
     dataDir,
     "vendor",
     "sem",
@@ -171,12 +177,12 @@ export const getManagedSemBinaryPath = (
 export const getSemanticDiffScratchCwd = (
   dataDir = getPlannotatorDataDir()
 ): string => {
-  const primary = join(dataDir, "semantic-diff", "patch-only");
+  const primary = nodePath.join(dataDir, "semantic-diff", "patch-only");
   try {
     mkdirSync(primary, { recursive: true });
     return primary;
   } catch {
-    const fallback = join(tmpdir(), "plannotator-semantic-diff");
+    const fallback = nodePath.join(tmpdir(), "plannotator-semantic-diff");
     try {
       mkdirSync(fallback, { recursive: true });
       return fallback;
@@ -191,13 +197,20 @@ const isPathLike = (value: string): boolean =>
 
 const pathCandidates = (runtime: SemanticDiffRuntime): SemCandidate[] => {
   if (runtime.platform === "win32") {
-    const pathext = (runtime.env.PATHEXT || ".EXE;.CMD;.BAT;.COM")
+    const pathext = (
+      hasValue(runtime.env.PATHEXT)
+        ? runtime.env.PATHEXT
+        : ".EXE;.CMD;.BAT;.COM"
+    )
       .split(";")
       .map((ext) => ext.trim())
       .filter(Boolean);
-    for (const dir of (runtime.env.PATH || "").split(runtime.pathDelimiter)) {
+    for (const dir of (hasValue(runtime.env.PATH)
+      ? runtime.env.PATH
+      : ""
+    ).split(runtime.pathDelimiter)) {
       for (const ext of pathext) {
-        const candidate = join(dir, `sem${ext.toLowerCase()}`);
+        const candidate = nodePath.join(dir, `sem${ext.toLowerCase()}`);
         if (runtime.fileExists(candidate)) {
           return [{ command: candidate, source: "path", explicit: false }];
         }
@@ -213,7 +226,7 @@ const semCandidates = (runtime: SemanticDiffRuntime): SemCandidate[] => {
   const candidates: SemCandidate[] = [];
   const explicit = runtime.env.PLANNOTATOR_SEM_PATH?.trim();
 
-  if (explicit) {
+  if (hasValue(explicit)) {
     candidates.push({ command: explicit, source: "env", explicit: true });
     return candidates;
   }
@@ -228,16 +241,17 @@ const semCandidates = (runtime: SemanticDiffRuntime): SemCandidate[] => {
 };
 
 export const parseSemVersion = (stdout: string): string | null => {
-  const match = stdout
-    .trim()
-    .match(/^sem\s+([0-9]+(?:\.[0-9]+){1,3}(?:[-+][^\s]+)?)/u);
+  const match =
+    /^sem\s+(?<version>[0-9]+(?:\.[0-9]+){1,3}(?:[-+][^\s]+)?)/u.exec(
+      stdout.trim()
+    );
   return match?.[1] ?? null;
 };
 
 const resolveSem = async (
   runtime: SemanticDiffRuntime
 ): Promise<ResolvedSem | SemResolveFailure> => {
-  for (const candidate of semCandidates(runtime)) {
+  for await (const candidate of sequential(semCandidates(runtime))) {
     if (
       candidate.explicit &&
       isPathLike(candidate.command) &&
@@ -258,7 +272,7 @@ const resolveSem = async (
       }
     );
     const version = parseSemVersion(versionResult.stdout);
-    if (versionResult.exitCode === 0 && version) {
+    if (versionResult.exitCode === 0 && hasValue(version)) {
       return { command: candidate.command, source: candidate.source, version };
     }
 
@@ -308,10 +322,7 @@ const valueAsBoolean = (value: unknown): boolean | null =>
   typeof value === "boolean" ? value : null;
 
 const summaryFromJson = (value: unknown): SemanticDiffSummary => {
-  const summary =
-    value && typeof value === "object"
-      ? (value as Record<string, unknown>)
-      : {};
+  const summary = isRecord(value) ? value : {};
   return {
     fileCount: valueAsNumber(summary.fileCount) ?? 0,
     added: valueAsNumber(summary.added) ?? 0,
@@ -327,15 +338,20 @@ const summaryFromJson = (value: unknown): SemanticDiffSummary => {
 };
 
 const changeFromJson = (value: unknown): SemanticDiffChange | null => {
-  if (!value || typeof value !== "object") {
+  if (!isRecord(value)) {
     return null;
   }
-  const change = value as Record<string, unknown>;
+  const change = value;
   const changeType = valueAsString(change.changeType);
   const entityType = valueAsString(change.entityType);
   const entityName = valueAsString(change.entityName);
   const filePath = valueAsString(change.filePath);
-  if (!changeType || !entityType || !entityName || !filePath) {
+  if (
+    !hasValue(changeType) ||
+    !hasValue(entityType) ||
+    !hasValue(entityName) ||
+    !hasValue(filePath)
+  ) {
     return null;
   }
 
@@ -358,12 +374,12 @@ const changeFromJson = (value: unknown): SemanticDiffChange | null => {
 const binaryChangeFromJson = (
   value: unknown
 ): SemanticDiffBinaryChange | null => {
-  if (!value || typeof value !== "object") {
+  if (!isRecord(value)) {
     return null;
   }
-  const change = value as Record<string, unknown>;
+  const change = value;
   const filePath = valueAsString(change.filePath);
-  if (!filePath) {
+  if (!hasValue(filePath)) {
     return null;
   }
   return {
@@ -391,7 +407,7 @@ export const parseSemanticDiffJson = (
     };
   }
 
-  if (!parsed || typeof parsed !== "object") {
+  if (!isRecord(parsed)) {
     return {
       status: "error",
       reason: "invalid-json-shape",
@@ -401,7 +417,7 @@ export const parseSemanticDiffJson = (
     };
   }
 
-  const payload = parsed as Record<string, unknown>;
+  const payload = parsed;
   const changes = Array.isArray(payload.changes)
     ? payload.changes
         .map(changeFromJson)
@@ -466,7 +482,10 @@ export class SemanticDiffResponseCache {
   >();
   private rawPatch: string | null = null;
 
-  constructor(private readonly maxEntries = 8) {}
+  private readonly maxEntries: number;
+  constructor(maxEntries = 8) {
+    this.maxEntries = maxEntries;
+  }
 
   get(cacheKey: string, rawPatch: string): SemanticDiffResponse | undefined {
     this.syncPatch(rawPatch);
@@ -561,7 +580,8 @@ export const runSemanticDiff = async (
   }
 
   const cwd =
-    options.cwd || runtime.cwd || getSemanticDiffScratchCwd(runtime.dataDir);
+    (hasValue(options.cwd) ? options.cwd : runtime.cwd) ||
+    getSemanticDiffScratchCwd(runtime.dataDir);
   const effectiveRuntime = cwd === runtime.cwd ? runtime : { ...runtime, cwd };
   const resolved = await resolveSem(effectiveRuntime);
   if (!("command" in resolved)) {
@@ -580,7 +600,7 @@ export const runSemanticDiff = async (
     timeoutMs: options.timeoutMs ?? SEM_TIMEOUT_MS,
   });
 
-  if (result.timedOut) {
+  if (result.timedOut === true) {
     return {
       status: "error",
       reason: "sem-timeout",
@@ -597,7 +617,7 @@ export const runSemanticDiff = async (
       reason: "sem-exit",
       message:
         trimmedStderr ||
-        result.error ||
+        (result.error ?? "") ||
         `sem exited with code ${result.exitCode}.`,
       exitCode: result.exitCode,
       ...(trimmedStderr ? { stderr: trimmedStderr } : {}),

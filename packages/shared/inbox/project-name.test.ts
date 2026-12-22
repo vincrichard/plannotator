@@ -9,10 +9,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { sanitizeTag } from "@plannotator/core/project";
 
+import { required, hasValue } from "../project.ts";
 import { inboxProjectLabels } from "./project-name";
 import { InboxStore, inboxProjectKey } from "./store";
 
@@ -77,14 +78,14 @@ describe("inboxProjectLabels", () => {
 describe("the store reads the real name, without rewriting the project", () => {
   let dir: string | null = null;
   afterEach(() => {
-    if (dir) {
+    if (hasValue(dir)) {
       rmSync(dir, { recursive: true, force: true });
     }
     dir = null;
   });
 
   test("rows, threads, the project list and Storage name the folder; the key is the slug's", () => {
-    dir = mkdtempSync(join(tmpdir(), "inbox-project-name-"));
+    dir = mkdtempSync(nodePath.join(tmpdir(), "inbox-project-name-"));
     const store = InboxStore.open(dir);
     const root = "/Users/me/src/請求サービス";
     const project = store.ensureProject({ name: "project", root });
@@ -100,12 +101,12 @@ describe("the store reads the real name, without rewriting the project", () => {
         name: "Claude Code",
       },
     });
-    expect(store.listRows()[0].project.name).toBe("請求サービス");
-    expect(store.thread(sent.message.thread_id)!.project.name).toBe(
+    expect(required(store.listRows()[0]).project.name).toBe("請求サービス");
+    expect(required(store.thread(sent.message.thread_id)).project.name).toBe(
       "請求サービス"
     );
-    expect(store.listProjects()[0].name).toBe("請求サービス");
-    expect(store.diskUsage().projects[0].name).toBe("請求サービス");
+    expect(required(store.listProjects()[0]).name).toBe("請求サービス");
+    expect(required(store.diskUsage().projects[0]).name).toBe("請求サービス");
     // A second "api" relabels the first on the next read; a fresh read of the store does the same.
     const work = store.ensureProject({
       name: "api",
@@ -113,9 +114,9 @@ describe("the store reads the real name, without rewriting the project", () => {
     });
     expect(work.name).toBe("api");
     store.ensureProject({ name: "api", root: "/Users/me/personal/api" });
-    expect(store.project(work.id)!.name).toBe("api · work");
+    expect(required(store.project(work.id)).name).toBe("api · work");
     const again = InboxStore.open(dir);
-    expect(again.project(work.id)!.name).toBe("api · work");
-    expect(again.project(project.id)!.name).toBe("請求サービス");
+    expect(required(again.project(work.id)).name).toBe("api · work");
+    expect(required(again.project(project.id)).name).toBe("請求サービス");
   });
 });

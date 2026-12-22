@@ -1,29 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { getServerConfig, resolveAutoUpdate, saveConfig } from "./config";
-import type { PlannotatorConfig } from "./config";
+import { invalidConfig } from "./testing/helpers";
 
 describe("resolveAutoUpdate (#1634)", () => {
   test("defaults to off: absent key, garbage, and no env var", () => {
     expect(resolveAutoUpdate({}, {})).toBe(false);
     for (const v of ["yes", "", 42, null, {}]) {
-      expect(
-        resolveAutoUpdate({ autoUpdate: v } as unknown as PlannotatorConfig, {})
-      ).toBe(false);
+      expect(resolveAutoUpdate(invalidConfig({ autoUpdate: v }), {})).toBe(
+        false
+      );
     }
   });
 
   test("config key turns it on (booleans and quoted booleans)", () => {
     expect(resolveAutoUpdate({ autoUpdate: true }, {})).toBe(true);
-    expect(
-      resolveAutoUpdate(
-        { autoUpdate: "true" } as unknown as PlannotatorConfig,
-        {}
-      )
-    ).toBe(true);
+    expect(resolveAutoUpdate(invalidConfig({ autoUpdate: "true" }), {})).toBe(
+      true
+    );
   });
 
   test("env var wins over config in both directions", () => {
@@ -55,7 +52,7 @@ describe("resolveAutoUpdate (#1634)", () => {
     const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
     const originalEnv = process.env.PLANNOTATOR_AUTO_UPDATE;
     const tempDir = mkdtempSync(
-      join(tmpdir(), "plannotator-auto-update-config-")
+      nodePath.join(tmpdir(), "plannotator-auto-update-config-")
     );
     try {
       process.env.PLANNOTATOR_DATA_DIR = tempDir;

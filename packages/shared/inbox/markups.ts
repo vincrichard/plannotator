@@ -23,8 +23,9 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join, sep } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue, isRecord } from "../project.ts";
 import { sniffImageContentType } from "../review-image";
 import { InboxError } from "./schema";
 
@@ -35,10 +36,10 @@ const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/webp": "webp",
 };
-const NAME_RE = /^[0-9a-f]{64}\.(png|jpg|webp)$/u;
+const NAME_RE = /^[0-9a-f]{64}\.(?:png|jpg|webp)$/u;
 
 export const inboxMarkupsDir = (inboxDirPath: string): string =>
-  join(inboxDirPath, MARKUPS_DIR);
+  nodePath.join(inboxDirPath, MARKUPS_DIR);
 
 export const isInboxMarkupName = (name: string): boolean => NAME_RE.test(name);
 
@@ -48,8 +49,8 @@ export const writeInboxMarkup = (
   bytes: Uint8Array
 ): { path: string; name: string; contentType: string } => {
   const contentType = sniffImageContentType(bytes);
-  const ext = contentType ? EXTENSIONS[contentType] : undefined;
-  if (!contentType || !ext) {
+  const ext = hasValue(contentType) ? EXTENSIONS[contentType] : undefined;
+  if (!hasValue(contentType) || !hasValue(ext)) {
     throw new InboxError(
       "validation_error",
       "body: a PNG, JPEG or WebP image."
@@ -59,7 +60,7 @@ export const writeInboxMarkup = (
   const name = `${sha}.${ext}`;
   const dir = inboxMarkupsDir(inboxDirPath);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const path = join(dir, name);
+  const path = nodePath.join(dir, name);
   if (!existsSync(path)) {
     const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
     writeFileSync(temp, bytes, { mode: 0o600 });
@@ -77,9 +78,11 @@ export const readInboxMarkup = (
     return null;
   }
   try {
-    const bytes = readFileSync(join(inboxMarkupsDir(inboxDirPath), name));
+    const bytes = readFileSync(
+      nodePath.join(inboxMarkupsDir(inboxDirPath), name)
+    );
     const contentType = sniffImageContentType(bytes);
-    return contentType ? { bytes, contentType } : null;
+    return hasValue(contentType) ? { bytes, contentType } : null;
   } catch {
     return null;
   }
@@ -97,11 +100,8 @@ export const inboxMarkupNamesOf = (
   const dir = inboxMarkupsDir(inboxDirPath);
   const out: string[] = [];
   for (const image of images) {
-    const path =
-      image && typeof image === "object"
-        ? (image as { path?: unknown }).path
-        : undefined;
-    if (typeof path !== "string" || !path.startsWith(`${dir}${sep}`)) {
+    const path = isRecord(image) ? image.path : undefined;
+    if (typeof path !== "string" || !path.startsWith(`${dir}${nodePath.sep}`)) {
       continue;
     }
     const name = path.slice(dir.length + 1);
@@ -122,7 +122,7 @@ export const removeInboxMarkups = (
       continue;
     }
     try {
-      unlinkSync(join(inboxMarkupsDir(inboxDirPath), name));
+      unlinkSync(nodePath.join(inboxMarkupsDir(inboxDirPath), name));
     } catch {
       // Already gone.
     }

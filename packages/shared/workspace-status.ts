@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
+import nodePath from "node:path";
 
 import type {
   WorkspaceFileChange,
@@ -10,12 +10,15 @@ import type {
   WorkspaceFileStatus,
 } from "@plannotator/core/workspace-status-types";
 
+import { hasValue } from "./project.ts";
+import { untilAnswered, fromCallback, sequential } from "./single-flight";
+
 export type {
   WorkspaceFileChange,
   WorkspaceStatusPayload,
   GitRepositoryInfo,
   WorkspaceFileStatus,
-};
+} from "@plannotator/core/workspace-status-types";
 
 const TEXT_FILE_MAX_BYTES = 2 * 1024 * 1024;
 const GIT_MAX_BUFFER = 20 * 1024 * 1024;
@@ -28,10 +31,7 @@ interface WorkspaceStatusFlight {
 const workspaceStatusFlights = new Map<string, WorkspaceStatusFlight>();
 
 const getGitTimeoutMs = (): number => {
-  const timeout = Number.parseInt(
-    process.env.PLANNOTATOR_GIT_TIMEOUT_MS ?? "",
-    10
-  );
+  const timeout = parseDecimal(process.env.PLANNOTATOR_GIT_TIMEOUT_MS ?? "");
   return Number.isFinite(timeout) && timeout > 0
     ? timeout
     : DEFAULT_GIT_TIMEOUT_MS;
@@ -56,8 +56,8 @@ const runGit = (cwd: string, args: string[]): GitResult => {
   return { ok: true, stdout: result.stdout ?? "" };
 };
 
-const runGitAsync = (cwd: string, args: string[]): Promise<GitResult> =>
-  new Promise((resolveResult) => {
+const runGitAsync = async (cwd: string, args: string[]): Promise<GitResult> =>
+  await fromCallback((resolveResult) => {
     const child = spawn("git", ["--no-optional-locks", "-C", cwd, ...args], {
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -120,7 +120,7 @@ const runGitAsync = (cwd: string, args: string[]): Promise<GitResult> =>
   });
 
 const resolveGitPath = (cwd: string, value: string): string =>
-  isAbsolute(value) ? value : resolve(cwd, value);
+  nodePath.isAbsolute(value) ? value : nodePath.resolve(cwd, value);
 
 const addLineCounts = (
   target: Map<string, { additions: number; deletions: number }>,
@@ -156,7 +156,7 @@ export const getGitRepositoryInfo = (cwd: string): GitRepositoryInfo | null => {
   }
   let gitCwd: string;
   try {
-    gitCwd = realpathSync(resolve(cwd));
+    gitCwd = realpathSync(nodePath.resolve(cwd));
   } catch {
     return null;
   }
@@ -170,13 +170,16 @@ export const getGitRepositoryInfo = (cwd: string): GitRepositoryInfo | null => {
     gitDir:
       gitDir.ok && gitDir.stdout.trim()
         ? resolveGitPath(gitCwd, gitDir.stdout.trim())
-        : resolve(repoRoot, ".git"),
-    gitCommonDir:
-      gitCommonDir.ok && gitCommonDir.stdout.trim()
-        ? resolveGitPath(gitCwd, gitCommonDir.stdout.trim())
-        : gitDir.ok && gitDir.stdout.trim()
-          ? resolveGitPath(gitCwd, gitDir.stdout.trim())
-          : resolve(repoRoot, ".git"),
+        : nodePath.resolve(repoRoot, ".git"),
+    gitCommonDir: (() => {
+      if (gitCommonDir.ok && gitCommonDir.stdout.trim()) {
+        return resolveGitPath(gitCwd, gitCommonDir.stdout.trim());
+      }
+      if (gitDir.ok && gitDir.stdout.trim()) {
+        return resolveGitPath(gitCwd, gitDir.stdout.trim());
+      }
+      return nodePath.resolve(repoRoot, ".git");
+    })(),
   };
 };
 
@@ -193,7 +196,7 @@ const getGitRepositoryInfoAsync = async (
   }
   let gitCwd: string;
   try {
-    gitCwd = await realpath(resolve(cwd));
+    gitCwd = await realpath(nodePath.resolve(cwd));
   } catch {
     return null;
   }
@@ -214,19 +217,24 @@ const getGitRepositoryInfoAsync = async (
     gitDir:
       gitDir.ok && gitDir.stdout.trim()
         ? resolveGitPath(gitCwd, gitDir.stdout.trim())
-        : resolve(repoRoot, ".git"),
-    gitCommonDir:
-      gitCommonDir.ok && gitCommonDir.stdout.trim()
-        ? resolveGitPath(gitCwd, gitCommonDir.stdout.trim())
-        : gitDir.ok && gitDir.stdout.trim()
-          ? resolveGitPath(gitCwd, gitDir.stdout.trim())
-          : resolve(repoRoot, ".git"),
+        : nodePath.resolve(repoRoot, ".git"),
+    gitCommonDir: (() => {
+      if (gitCommonDir.ok && gitCommonDir.stdout.trim()) {
+        return resolveGitPath(gitCwd, gitCommonDir.stdout.trim());
+      }
+      if (gitDir.ok && gitDir.stdout.trim()) {
+        return resolveGitPath(gitCwd, gitDir.stdout.trim());
+      }
+      return nodePath.resolve(repoRoot, ".git");
+    })(),
   };
 };
 
 const isWithinPath = (candidate: string, root: string): boolean => {
-  const rel = relative(root, candidate);
-  return rel === "" || (!!rel && !rel.startsWith("..") && !isAbsolute(rel));
+  const rel = nodePath.relative(root, candidate);
+  return (
+    rel === "" || (!!rel && !rel.startsWith("..") && !nodePath.isAbsolute(rel))
+  );
 };
 
 const mapStatus = (x: string, y: string): WorkspaceFileStatus => {
@@ -279,7 +287,7 @@ const parsePorcelain = (
 
   for (let i = 0; i < fields.length; i += 1) {
     const record = fields[i];
-    if (!record || record.length < 4) {
+    if (!hasValue(record) || record.length < 4) {
       continue;
     }
     const x = record[0] ?? " ";
@@ -309,17 +317,15 @@ const parseNumstat = (
   const records = output.split("\0");
   for (let i = 0; i < records.length; i += 1) {
     const record = records[i];
-    if (!record) {
+    if (!hasValue(record)) {
       continue;
     }
     const parts = record.split("\t");
     if (parts.length < 3) {
       continue;
     }
-    const additions =
-      parts[0] === "-" ? 0 : Number.parseInt(parts[0] ?? "0", 10);
-    const deletions =
-      parts[1] === "-" ? 0 : Number.parseInt(parts[1] ?? "0", 10);
+    const additions = parts[0] === "-" ? 0 : parseDecimal(parts[0] ?? "0");
+    const deletions = parts[1] === "-" ? 0 : parseDecimal(parts[1] ?? "0");
     let path = parts.slice(2).join("\t");
     if (!path) {
       path = records[i + 2] ?? "";
@@ -342,9 +348,8 @@ const countTextFileLines = async (path: string): Promise<number> => {
     if (!fileStat.isFile() || fileStat.size > TEXT_FILE_MAX_BYTES) {
       return 0;
     }
-    const text = (await readFile(path, "utf-8"))
-      .replaceAll("\r\n", "\n")
-      .replaceAll("\r", "\n");
+    const fileResult = await readFile(path, "utf-8");
+    const text = fileResult.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
     if (text.length === 0) {
       return 0;
     }
@@ -377,7 +382,7 @@ const computeWorkspaceStatusForDirectory = async (
   }
 
   const rootPathspec =
-    relative(repo.repoRoot, rootPath).replaceAll("\\", "/") || ".";
+    nodePath.relative(repo.repoRoot, rootPath).replaceAll("\\", "/") || ".";
   const status = await runGitAsync(repo.repoRoot, [
     "status",
     "--porcelain=v1",
@@ -438,26 +443,34 @@ const computeWorkspaceStatusForDirectory = async (
   let totalAdditions = 0;
   let totalDeletions = 0;
 
-  for (const entry of entries) {
-    const absolutePath = resolve(repo.repoRoot, entry.repoRelativePath);
+  for await (const entry of sequential(entries)) {
+    const absolutePath = nodePath.resolve(
+      repo.repoRoot,
+      entry.repoRelativePath
+    );
     if (!isWithinPath(absolutePath, rootPath)) {
       continue;
     }
 
-    const lineCounts =
-      entry.staged && entry.unstaged && splitLineCounts
-        ? splitLineCounts
-        : headLineCounts;
-    const counts = lineCounts.get(entry.repoRelativePath) ?? {
-      additions: 0,
-      deletions: 0,
+    const getLineCounts = () => {
+      const lineCounts =
+        entry.staged && entry.unstaged && splitLineCounts
+          ? splitLineCounts
+          : headLineCounts;
+      const counts = lineCounts.get(entry.repoRelativePath) ?? {
+        additions: 0,
+        deletions: 0,
+      };
+      const oldCounts = hasValue(entry.oldRepoRelativePath)
+        ? (lineCounts.get(entry.oldRepoRelativePath) ?? {
+            additions: 0,
+            deletions: 0,
+          })
+        : { additions: 0, deletions: 0 };
+      return { counts, oldCounts };
     };
-    const oldCounts = entry.oldRepoRelativePath
-      ? (lineCounts.get(entry.oldRepoRelativePath) ?? {
-          additions: 0,
-          deletions: 0,
-        })
-      : { additions: 0, deletions: 0 };
+    const { counts, oldCounts } = getLineCounts();
+
     const countedAdditions = counts.additions + oldCounts.additions;
     const additions =
       (entry.status === "untracked" || entry.status === "added") &&
@@ -465,8 +478,8 @@ const computeWorkspaceStatusForDirectory = async (
         ? await countTextFileLines(absolutePath)
         : countedAdditions;
     const deletions = counts.deletions + oldCounts.deletions;
-    const oldPath = entry.oldRepoRelativePath
-      ? resolve(repo.repoRoot, entry.oldRepoRelativePath)
+    const oldPath = hasValue(entry.oldRepoRelativePath)
+      ? nodePath.resolve(repo.repoRoot, entry.oldRepoRelativePath)
       : undefined;
 
     files[absolutePath] = {
@@ -501,12 +514,11 @@ const runWorkspaceStatusFlight = async (
   flight: WorkspaceStatusFlight
 ): Promise<WorkspaceStatusPayload> => {
   try {
-    let status: WorkspaceStatusPayload;
-    do {
+    return await untilAnswered(async () => {
       flight.rerunRequested = false;
-      status = await computeWorkspaceStatusForDirectory(rootPath);
-    } while (flight.rerunRequested);
-    return status;
+      const status = await computeWorkspaceStatusForDirectory(rootPath);
+      return flight.rerunRequested ? null : status;
+    });
   } finally {
     if (workspaceStatusFlights.get(rootPath) === flight) {
       workspaceStatusFlights.delete(rootPath);
@@ -519,9 +531,12 @@ export const getWorkspaceStatusForDirectory = async (
 ): Promise<WorkspaceStatusPayload> => {
   let rootPath: string;
   try {
-    rootPath = await realpath(resolve(dirPath));
+    rootPath = await realpath(nodePath.resolve(dirPath));
   } catch {
-    return unavailableWorkspaceStatus(resolve(dirPath), "invalid-directory");
+    return unavailableWorkspaceStatus(
+      nodePath.resolve(dirPath),
+      "invalid-directory"
+    );
   }
 
   const existing = workspaceStatusFlights.get(rootPath);
@@ -544,14 +559,14 @@ export const getWorkspaceStatusRelativePaths = (
 ): string[] => {
   let rootPath: string;
   try {
-    rootPath = realpathSync(resolve(dirPath));
+    rootPath = realpathSync(nodePath.resolve(dirPath));
   } catch {
     return [];
   }
   const paths: string[] = [];
   for (const change of Object.values(status.files)) {
-    const rel = relative(rootPath, change.path).replaceAll("\\", "/");
-    if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+    const rel = nodePath.relative(rootPath, change.path).replaceAll("\\", "/");
+    if (!rel || rel.startsWith("..") || nodePath.isAbsolute(rel)) {
       continue;
     }
     if (filter && !filter(rel, change)) {
@@ -570,9 +585,9 @@ export const filterWorkspaceStatusForDirectory = (
   if (!status.available) {
     return status;
   }
-  let rootPath = status.rootPath || resolve(dirPath);
+  let rootPath = status.rootPath || nodePath.resolve(dirPath);
   try {
-    rootPath = status.rootPath || realpathSync(resolve(dirPath));
+    rootPath = status.rootPath || realpathSync(nodePath.resolve(dirPath));
   } catch {
     // Fall back to the resolved input when the directory disappeared between calls.
   }
@@ -580,8 +595,8 @@ export const filterWorkspaceStatusForDirectory = (
   let additions = 0;
   let deletions = 0;
   for (const change of Object.values(status.files)) {
-    const rel = relative(rootPath, change.path).replaceAll("\\", "/");
-    if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+    const rel = nodePath.relative(rootPath, change.path).replaceAll("\\", "/");
+    if (!rel || rel.startsWith("..") || nodePath.isAbsolute(rel)) {
       continue;
     }
     if (filter && !filter(rel, change)) {
@@ -609,10 +624,13 @@ export const getGitMetadataWatchPaths = (cwd: string): string[] => {
   }
   let currentRefPath: string | null = null;
   try {
-    const head = readFileSync(resolve(repo.gitDir, "HEAD"), "utf-8").trim();
+    const head = readFileSync(
+      nodePath.resolve(repo.gitDir, "HEAD"),
+      "utf-8"
+    ).trim();
     if (head.startsWith("ref: ")) {
-      const refsRoot = resolve(repo.gitCommonDir, "refs");
-      const candidate = resolve(
+      const refsRoot = nodePath.resolve(repo.gitCommonDir, "refs");
+      const candidate = nodePath.resolve(
         repo.gitCommonDir,
         head.slice("ref: ".length).trim()
       );
@@ -624,10 +642,10 @@ export const getGitMetadataWatchPaths = (cwd: string): string[] => {
     // A detached, missing, or concurrently replaced HEAD has no symbolic ref target.
   }
   const candidates = [
-    resolve(repo.gitDir, "HEAD"),
-    resolve(repo.gitDir, "index"),
-    resolve(repo.gitDir, "logs", "HEAD"),
-    resolve(repo.gitCommonDir, "packed-refs"),
+    nodePath.resolve(repo.gitDir, "HEAD"),
+    nodePath.resolve(repo.gitDir, "index"),
+    nodePath.resolve(repo.gitDir, "logs", "HEAD"),
+    nodePath.resolve(repo.gitCommonDir, "packed-refs"),
     currentRefPath,
   ];
   return [...new Set(candidates)].filter((path): path is string => {
@@ -641,3 +659,5 @@ export const getGitMetadataWatchPaths = (cwd: string): string[] => {
     }
   });
 };
+
+const parseDecimal = (text: string) => Number(/^\s*[+-]?\d+/u.exec(text)?.[0]);

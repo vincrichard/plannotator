@@ -18,13 +18,13 @@ import {
   MAX_HTML_ASSET_DOCUMENT_BYTES,
 } from "./html-assets";
 
-describe("rewriteHtmlAssetReferences", () => {
-  const rewrite = (html: string) =>
-    rewriteHtmlAssetReferences(
-      html,
-      (assetPath) => `/api/html-assets/t/${encodeHtmlAssetPath(assetPath)}`
-    );
+const rewrite = (html: string) =>
+  rewriteHtmlAssetReferences(
+    html,
+    (assetPath) => `/api/html-assets/t/${encodeHtmlAssetPath(assetPath)}`
+  );
 
+describe("rewriteHtmlAssetReferences", () => {
   test("rewrites direct local support assets", () => {
     const html = `<!doctype html>
 <html>
@@ -142,10 +142,12 @@ describe("html asset route helpers", () => {
   });
 });
 
-describe("embedded local documents", () => {
-  const rewriteBase = (html: string, baseHref = "/api/html-assets/tok/") =>
-    rewriteHtmlAssetReferences(html, () => null, { baseHref });
+const rewriteBase = (html: string, baseHref = "/api/html-assets/tok/") =>
+  rewriteHtmlAssetReferences(html, () => null, { baseHref });
 
+const mapper = (p: string) => `/api/html-assets/t/${p}`;
+
+describe("embedded local documents", () => {
   // The whole point of the base: it changes RESOLUTION, so a src a script
   // assigns at runtime from data-src is covered too. A serve-time attribute
   // rewrite could never reach that markup.
@@ -185,7 +187,6 @@ describe("embedded local documents", () => {
   test("a rewrite with no base option is byte-identical to the unoptioned rewrite", () => {
     const html =
       '<!doctype html><html><head><title>x</title></head><body><img src="a.png"></body></html>';
-    const mapper = (p: string) => `/api/html-assets/t/${p}`;
     expect(rewriteHtmlAssetReferences(html, mapper, {})).toBe(
       rewriteHtmlAssetReferences(html, mapper)
     );
@@ -209,11 +210,15 @@ describe("embedded local documents", () => {
   });
 });
 
-describe("resolveHtmlAssetRoute", () => {
-  const roots = (token: string) => (token === "tok" ? "/site" : undefined);
-  const resolve = (pathname: string, secFetchDest?: string) =>
-    resolveHtmlAssetRoute({ pathname, secFetchDest }, roots);
+const roots = (token: string) => (token === "tok" ? "/site" : undefined);
 
+const resolve = (pathname: string, secFetchDest?: string) =>
+  resolveHtmlAssetRoute(
+    { pathname, ...(secFetchDest === undefined ? {} : { secFetchDest }) },
+    roots
+  );
+
+describe("resolveHtmlAssetRoute", () => {
   test("serves a sibling HTML file as a sandboxed document under the annotate cap", () => {
     expect(resolve("/api/html-assets/tok/prototype.html")).toMatchObject({
       kind: "serve",

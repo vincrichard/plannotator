@@ -33,6 +33,7 @@ import {
 } from "@plannotator/core/forge-refs";
 import type { ForgePlatform } from "@plannotator/core/forge-refs";
 
+import { hasValue, isRecord, requireRecord } from "./project.ts";
 import { parseRemoteUrl, parseRemoteHost } from "./repo";
 
 export interface CommandResult {
@@ -42,7 +43,7 @@ export interface CommandResult {
 }
 
 export interface CommandRunner {
-  runCommand(cmd: string, args: string[]): Promise<CommandResult>;
+  runCommand: (cmd: string, args: string[]) => Promise<CommandResult>;
 }
 
 export type AvatarPlatform = ForgePlatform;
@@ -67,7 +68,7 @@ export const classifyAvatarRemote = (
 ): AvatarRemote | null => {
   const host = normalizeForgeHost(parseRemoteHost(remoteUrl));
   const path = parseRemoteUrl(remoteUrl);
-  if (!host || !path) {
+  if (!hasValue(host) || !hasValue(path)) {
     return null;
   }
   const platform = classifyForgeHost(host);
@@ -100,17 +101,14 @@ export const buildGitHubEmailAvatarMap = (
     return map;
   }
   for (const entry of payload) {
-    if (typeof entry !== "object" || entry === null) {
+    if (!isRecord(entry)) {
       continue;
     }
-    const e = entry as Record<string, unknown>;
-    const email = (
-      (e.commit as Record<string, unknown> | undefined)?.author as
-        | Record<string, unknown>
-        | undefined
-    )?.email;
-    const avatar = (e.author as Record<string, unknown> | null | undefined)
-      ?.avatar_url;
+    const commitAuthor = isRecord(entry.commit)
+      ? entry.commit.author
+      : undefined;
+    const email = isRecord(commitAuthor) ? commitAuthor.email : undefined;
+    const avatar = isRecord(entry.author) ? entry.author.avatar_url : undefined;
     if (
       typeof email === "string" &&
       email &&
@@ -152,10 +150,10 @@ export interface CommitAvatarResolver {
    * repo at `cwd`. Returns only the emails that resolved; misses are memoized
    * as unresolvable and never re-queried this session.
    */
-  resolve(
+  resolve: (
     cwd: string | undefined,
     emails: readonly string[]
-  ): Promise<Map<string, string>>;
+  ) => Promise<Map<string, string>>;
 }
 
 export const createCommitAvatarResolver = (
@@ -184,7 +182,7 @@ export const createCommitAvatarResolver = (
     let remote: AvatarRemote | null = null;
     try {
       const result = await runner.runCommand("git", [
-        ...(cwd ? ["-C", cwd] : []),
+        ...(hasValue(cwd) ? ["-C", cwd] : []),
         "remote",
         "get-url",
         "origin",
@@ -218,7 +216,7 @@ export const createCommitAvatarResolver = (
       }
       const map = buildGitHubEmailAvatarMap(JSON.parse(result.stdout));
       for (const [email, url] of map) {
-        if (!emailCache.get(email)) {
+        if (!hasValue(emailCache.get(email))) {
           emailCache.set(email, url);
         }
       }
@@ -240,7 +238,7 @@ export const createCommitAvatarResolver = (
         brokenPlatforms.add("gitlab");
         return;
       }
-      const parsed = JSON.parse(result.stdout) as { avatar_url?: unknown };
+      const parsed = requireRecord(JSON.parse(result.stdout));
       if (typeof parsed.avatar_url === "string" && parsed.avatar_url) {
         emailCache.set(
           email,
@@ -258,7 +256,7 @@ export const createCommitAvatarResolver = (
       const collect = (unique: Set<string>) => {
         for (const email of unique) {
           const url = emailCache.get(email);
-          if (url) {
+          if (hasValue(url)) {
             resolved.set(email, url);
           }
         }
@@ -278,7 +276,7 @@ export const createCommitAvatarResolver = (
       // the GitLab per-call cap is a rate limit, not a verdict, so emails
       // past it stay unmemoized and get their lookup on a later call.
       const attempted = new Set<string>();
-      const attempt = (async () => {
+      const covering = (async () => {
         const remote = await classifyRemote(cwd);
         if (!remote || brokenPlatforms.has(remote.platform)) {
           return;
@@ -300,22 +298,25 @@ export const createCommitAvatarResolver = (
             attempted.add(email);
           }
           await Promise.all(
-            batch.map((email) => fetchGitLabAvatar(remote, email))
+            batch.map(async (email) => {
+              await fetchGitLabAvatar(remote, email);
+            })
           );
         }
       })();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = await Promise.race([
-        attempt.then(
-          () => false,
-          () => false
-        ),
-        new Promise<boolean>((res) => {
-          timer = setTimeout(() => {
-            res(true);
-          }, fetchTimeoutMs);
-        }),
-      ]);
+      const settle = async (): Promise<boolean> => {
+        try {
+          await covering;
+        } catch {
+          // A failed attempt settles like any other: nothing more will come.
+        }
+        return false;
+      };
+      const deadline = Promise.withResolvers<boolean>();
+      const timer = setTimeout(() => {
+        deadline.resolve(true);
+      }, fetchTimeoutMs);
+      const timedOut = await Promise.race([settle(), deadline.promise]);
       clearTimeout(timer);
       if (timedOut) {
         // The attempt is still running — nothing was verifiably covered, so

@@ -1,3 +1,11 @@
+import {
+  contentHash,
+  deleteDraft,
+  getDraftGeneration,
+  getDraftTombstoneGeneration,
+  loadDraft,
+  saveDraft,
+} from "./draft";
 /**
  * Code-review draft storage keyed by review TARGET as well as patch content
  * (#1590, PR mode only).
@@ -26,16 +34,8 @@
  *
  * Runtime-agnostic: node:fs via draft.ts only. Vendored to Pi.
  */
-
-import {
-  contentHash,
-  deleteDraft,
-  getDraftGeneration,
-  getDraftTombstoneGeneration,
-  loadDraft,
-  saveDraft,
-} from "./draft";
 import type { PRDiffScope, PRMetadata } from "./pr-types";
+import { requireRecord, isRecord, hasValue } from "./project.ts";
 
 export interface ReviewDraftKeys {
   /** contentHash of the patch on screen — the historical draft key. */
@@ -58,17 +58,20 @@ export const prDraftTargetKey = (
   meta: PRMetadata,
   scope: PRDiffScope
 ): string => {
-  const identity =
-    meta.platform === "github"
-      ? `github|${meta.host.toLowerCase()}|${meta.owner.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`
-      : meta.platform === "bitbucket"
-        ? `bitbucket|${meta.host.toLowerCase()}|${meta.workspace.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`
-        : `gitlab|${meta.host.toLowerCase()}|${meta.projectPath.toLowerCase()}|${meta.iid}`;
+  const identity = (() => {
+    if (meta.platform === "github") {
+      return `github|${meta.host.toLowerCase()}|${meta.owner.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`;
+    }
+    if (meta.platform === "bitbucket") {
+      return `bitbucket|${meta.host.toLowerCase()}|${meta.workspace.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`;
+    }
+    return `gitlab|${meta.host.toLowerCase()}|${meta.projectPath.toLowerCase()}|${meta.iid}`;
+  })();
   return `pr-${contentHash(`v1|${identity}|${scope}`)}`;
 };
 
 const generationOf = (value: unknown): number | null => {
-  const g = (value as { draftGeneration?: unknown } | null)?.draftGeneration;
+  const g = isRecord(value) ? value.draftGeneration : undefined;
   return typeof g === "number" && Number.isInteger(g) && g >= 0 ? g : null;
 };
 
@@ -82,19 +85,19 @@ export const loadReviewDraft = (
   keys: ReviewDraftKeys
 ): ReviewDraftLoadResult => {
   const { patchKey, targetKey } = keys;
-  if (!targetKey) {
-    const draft = loadDraft(patchKey) as Record<string, unknown> | null;
+  if (!hasValue(targetKey)) {
+    const draft = loadDraft(patchKey);
     return draft
       ? { found: true, draft }
       : { found: false, draftGeneration: getDraftGeneration(patchKey) };
   }
 
   const tombstone = getDraftTombstoneGeneration(targetKey);
-  let patchDraft = loadDraft(patchKey) as Record<string, unknown> | null;
+  let patchDraft = loadDraft(patchKey);
   if (patchDraft && killedByTombstone(generationOf(patchDraft), tombstone)) {
     patchDraft = null;
   }
-  const targetDraft = loadDraft(targetKey) as Record<string, unknown> | null;
+  const targetDraft = loadDraft(targetKey);
 
   if (patchDraft) {
     const patchGen = generationOf(patchDraft);
@@ -109,14 +112,7 @@ export const loadReviewDraft = (
   }
 
   if (targetDraft) {
-    const {
-      patchKey: savedOn,
-      patchKeys: _remembered,
-      ...rest
-    } = targetDraft as { patchKey?: unknown; patchKeys?: unknown } & Record<
-      string,
-      unknown
-    >;
+    const { patchKey: savedOn, patchKeys: _remembered, ...rest } = targetDraft;
     return {
       found: true,
       draft: savedOn === patchKey ? rest : { ...rest, patchChanged: true },
@@ -144,7 +140,9 @@ const rememberedPatchKeys = (
   if (!stored) {
     return [];
   }
-  const list = Array.isArray(stored.patchKeys) ? stored.patchKeys : [];
+  const list: unknown[] = Array.isArray(stored.patchKeys)
+    ? stored.patchKeys
+    : [];
   const keys = [...list, stored.patchKey].filter(
     (k): k is string => typeof k === "string" && PATCH_KEY_RE.test(k)
   );
@@ -157,7 +155,7 @@ export const saveReviewDraft = (
   body: object
 ): boolean => {
   const { patchKey, targetKey } = keys;
-  if (!targetKey) {
+  if (!hasValue(targetKey)) {
     return saveDraft(patchKey, body);
   }
 
@@ -175,16 +173,11 @@ export const saveReviewDraft = (
     patchKey: _key,
     patchKeys: _keys,
     ...clean
-  } = body as Record<string, unknown>;
+  } = requireRecord(body);
   // The target copy remembers every patch it was ever saved on, so a delete
   // can reach the patch-key copies of pushes long past, not only the last one.
   const patchKeys = [
-    ...new Set([
-      ...rememberedPatchKeys(
-        loadDraft(targetKey) as Record<string, unknown> | null
-      ),
-      patchKey,
-    ]),
+    ...new Set([...rememberedPatchKeys(loadDraft(targetKey)), patchKey]),
   ].slice(-MAX_REMEMBERED_PATCH_KEYS);
   const savedPatch = saveDraft(patchKey, clean);
   const savedTarget = saveDraft(targetKey, { ...clean, patchKey, patchKeys });
@@ -196,16 +189,14 @@ export const deleteReviewDraft = (
   draftGeneration?: number
 ): void => {
   const { patchKey, targetKey } = keys;
-  if (!targetKey) {
+  if (!hasValue(targetKey)) {
     deleteDraft(patchKey, draftGeneration);
     return;
   }
   // Every patch-key copy the target copy was saved under is part of the same
   // logical draft, so they all go, even when no generation (and so no
   // tombstone) accompanies the delete.
-  const previous = rememberedPatchKeys(
-    loadDraft(targetKey) as Record<string, unknown> | null
-  );
+  const previous = rememberedPatchKeys(loadDraft(targetKey));
   deleteDraft(patchKey, draftGeneration);
   deleteDraft(targetKey, draftGeneration);
   for (const key of previous) {
@@ -233,7 +224,7 @@ export const reviewDraftState = (keys: ReviewDraftKeys): ReviewDraftState => {
   const gens = [
     generationOf(loaded.draft),
     getDraftGeneration(keys.patchKey),
-    keys.targetKey ? getDraftGeneration(keys.targetKey) : null,
+    hasValue(keys.targetKey) ? getDraftGeneration(keys.targetKey) : null,
   ].filter((g): g is number => g !== null);
   return {
     found: true,
@@ -253,7 +244,7 @@ export const reviewDraftState = (keys: ReviewDraftKeys): ReviewDraftState => {
 export const createReviewDraftSession = () => {
   const touched = new Map<string, ReviewDraftKeys>();
   const remember = (keys: ReviewDraftKeys) => {
-    if (keys.targetKey) {
+    if (hasValue(keys.targetKey)) {
       touched.set(`${keys.patchKey}|${keys.targetKey}`, { ...keys });
     }
   };

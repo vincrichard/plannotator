@@ -17,6 +17,8 @@
  */
 
 /** How one bundle file renders, the same values /api/doc names in `renderAs`. */
+import { hasValue, isRecord } from "./project.ts";
+
 export type AnnotateBundleRenderAs =
   | "markdown"
   | "html"
@@ -29,12 +31,11 @@ export interface AnnotateBundleFile {
   renderAs: AnnotateBundleRenderAs;
 }
 
-const RENDER_AS: readonly AnnotateBundleRenderAs[] = [
-  "markdown",
-  "html",
-  "mermaid",
-  "graphviz",
-];
+const isRenderAs = (value: unknown): value is AnnotateBundleRenderAs =>
+  value === "markdown" ||
+  value === "html" ||
+  value === "mermaid" ||
+  value === "graphviz";
 
 const separatorFree = (path: string): string => path.replaceAll("\\", "/");
 
@@ -56,7 +57,7 @@ export const annotateBundleRoot = (paths: readonly string[]): string => {
   const split = paths.map((path) => separatorFree(path).split("/"));
   // Each path's directory segments (the file name is not a directory).
   const dirs = split.map((segments) => segments.slice(0, -1));
-  const first = dirs[0];
+  const [first] = dirs;
   if (!first) {
     return "/";
   }
@@ -122,24 +123,23 @@ export const parseAnnotateBundle = (
   const files: AnnotateBundleFile[] = [];
   const seen = new Set<string>();
   for (const entry of value) {
-    const candidate = entry as { path?: unknown; renderAs?: unknown } | null;
     if (
-      !candidate ||
-      typeof candidate.path !== "string" ||
-      candidate.path.length === 0
+      !isRecord(entry) ||
+      typeof entry.path !== "string" ||
+      entry.path.length === 0
     ) {
       return null;
     }
-    if (!RENDER_AS.includes(candidate.renderAs as AnnotateBundleRenderAs)) {
+    if (!isRenderAs(entry.renderAs)) {
       return null;
     }
-    if (seen.has(candidate.path)) {
+    if (seen.has(entry.path)) {
       return null;
     }
-    seen.add(candidate.path);
+    seen.add(entry.path);
     files.push({
-      path: candidate.path,
-      renderAs: candidate.renderAs as AnnotateBundleRenderAs,
+      path: entry.path,
+      renderAs: entry.renderAs,
     });
   }
   return files;
@@ -172,8 +172,9 @@ export const annotateBundleDocumentCounts = (
 ): AnnotateBundleDocumentCount[] => {
   const counts = new Map<string, number>();
   for (const annotation of annotations) {
-    const documentPath = (annotation as { documentPath?: unknown } | null)
-      ?.documentPath;
+    const documentPath = isRecord(annotation)
+      ? annotation.documentPath
+      : undefined;
     if (typeof documentPath !== "string") {
       continue;
     }
@@ -195,7 +196,7 @@ export const annotateBundleIndexOf = (
   files: readonly AnnotateBundleFile[],
   path: string | null | undefined
 ): number => {
-  if (!path) {
+  if (!hasValue(path)) {
     return -1;
   }
   const wanted = separatorFree(path);

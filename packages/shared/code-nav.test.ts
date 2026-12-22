@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   buildRgArgs,
@@ -21,6 +21,8 @@ import {
   extractChangedFiles,
 } from "./code-nav";
 import type { CodeNavLocation, CodeNavRuntime } from "./code-nav";
+import { required, hasValue } from "./project.ts";
+import { inOrder } from "./single-flight";
 
 // ---------------------------------------------------------------------------
 // classifyMatch
@@ -286,17 +288,17 @@ describe("classifyMatch", () => {
 // rankLocations
 // ---------------------------------------------------------------------------
 
-describe("rankLocations", () => {
-  const loc = (overrides: Partial<CodeNavLocation>): CodeNavLocation => ({
-    kind: "reference",
-    confidence: "possible",
-    filePath: "src/other.ts",
-    line: 1,
-    column: 0,
-    snippet: "some code",
-    ...overrides,
-  });
+const loc = (overrides: Partial<CodeNavLocation>): CodeNavLocation => ({
+  kind: "reference",
+  confidence: "possible",
+  filePath: "src/other.ts",
+  line: 1,
+  column: 0,
+  snippet: "some code",
+  ...overrides,
+});
 
+describe("rankLocations", () => {
   test("same file ranks first", () => {
     const locations = [
       loc({ filePath: "src/other.ts", line: 10 }),
@@ -307,7 +309,7 @@ describe("rankLocations", () => {
       changedFiles: [],
       isTestFile: false,
     });
-    expect(result.references[0].filePath).toBe("src/main.ts");
+    expect(required(result.references[0]).filePath).toBe("src/main.ts");
   });
 
   test("changed files rank above non-changed", () => {
@@ -320,7 +322,7 @@ describe("rankLocations", () => {
       changedFiles: ["src/changed.ts"],
       isTestFile: false,
     });
-    expect(result.references[0].filePath).toBe("src/changed.ts");
+    expect(required(result.references[0]).filePath).toBe("src/changed.ts");
   });
 
   test("definitions rank above references in same tier", () => {
@@ -347,7 +349,7 @@ describe("rankLocations", () => {
       changedFiles: [],
       isTestFile: false,
     });
-    expect(result.references[0].filePath).toBe("src/utils.ts");
+    expect(required(result.references[0]).filePath).toBe("src/utils.ts");
   });
 
   test("test files NOT demoted when source is a test", () => {
@@ -360,7 +362,9 @@ describe("rankLocations", () => {
       changedFiles: [],
       isTestFile: true,
     });
-    expect(result.references[0].filePath).toBe("src/__tests__/main.test.ts");
+    expect(required(result.references[0]).filePath).toBe(
+      "src/__tests__/main.test.ts"
+    );
   });
 
   test("caps results", () => {
@@ -405,7 +409,9 @@ describe("buildRgArgs", () => {
     for (const definitionsOnly of [false, true]) {
       expect(
         buildRgArgs("startServer", "typescript", undefined, definitionsOnly)
-      ).toEqual(expect.arrayContaining(["--no-config", "--no-follow"]));
+      ).toEqual<unknown>(
+        expect.arrayContaining(["--no-config", "--no-follow"])
+      );
     }
   });
 
@@ -428,7 +434,7 @@ describe("buildRgArgs", () => {
 
   test("searches from current directory", () => {
     const args = buildRgArgs("x");
-    expect(args[args.length - 1]).toBe(".");
+    expect(args.at(-1)).toBe(".");
   });
 
   test("adds --type filter for known language", () => {
@@ -453,6 +459,30 @@ describe("buildRgArgs", () => {
 // parseRgJsonOutput
 // ---------------------------------------------------------------------------
 
+const rgMatch = (
+  filePath: string,
+  line: number,
+  text: string,
+  start = 0
+): string =>
+  JSON.stringify({
+    type: "match",
+    data: {
+      path: { text: filePath },
+      lines: { text },
+      line_number: line,
+      submatches: [{ start, end: start + 6 }],
+    },
+  });
+
+const pathOf = (path: string) =>
+  required(parseRgJsonOutput(rgMatch(path, 1, "x"), "x").locations[0]).filePath;
+
+const columnOf = (text: string) =>
+  required(
+    parseRgJsonOutput(rgMatch("a.ts", 1, text), "x", "typescript").locations[0]
+  ).column;
+
 describe("parseRgJsonOutput", () => {
   test("parses match lines", () => {
     const lines = [
@@ -474,11 +504,11 @@ describe("parseRgJsonOutput", () => {
       "typescript"
     );
     expect(result).toHaveLength(1);
-    expect(result[0].filePath).toBe("src/server.ts");
-    expect(result[0].line).toBe(42);
-    expect(result[0].column).toBe(16);
-    expect(result[0].kind).toBe("definition");
-    expect(result[0].confidence).toBe("likely");
+    expect(required(result[0]).filePath).toBe("src/server.ts");
+    expect(required(result[0]).line).toBe(42);
+    expect(required(result[0]).column).toBe(16);
+    expect(required(result[0]).kind).toBe("definition");
+    expect(required(result[0]).confidence).toBe("likely");
   });
 
   test("classifies references correctly", () => {
@@ -497,8 +527,8 @@ describe("parseRgJsonOutput", () => {
       "startServer",
       "typescript"
     );
-    expect(result[0].kind).toBe("reference");
-    expect(result[0].confidence).toBe("possible");
+    expect(required(result[0]).kind).toBe("reference");
+    expect(required(result[0]).confidence).toBe("possible");
   });
 
   test("skips non-JSON lines", () => {
@@ -517,12 +547,10 @@ describe("parseRgJsonOutput", () => {
       },
     });
     const { locations: result } = parseRgJsonOutput(line, "startServer");
-    expect(result[0].filePath).toBe("src/server.ts");
+    expect(required(result[0]).filePath).toBe("src/server.ts");
   });
 
   test("reads Windows paths as repository paths, and keeps a backslash in a POSIX name", () => {
-    const pathOf = (path: string) =>
-      parseRgJsonOutput(rgMatch(path, 1, "x"), "x").locations[0].filePath;
     expect(pathOf(String.raw`.\src\deep\a.ts`)).toBe("src/deep/a.ts");
     expect(pathOf(String.raw`./src/odd\name.ts`)).toBe(
       String.raw`src/odd\name.ts`
@@ -531,9 +559,6 @@ describe("parseRgJsonOutput", () => {
   });
 
   test("the column is the symbol's own, in UTF-16 units", () => {
-    const columnOf = (text: string) =>
-      parseRgJsonOutput(rgMatch("a.ts", 1, text), "x", "typescript")
-        .locations[0].column;
     expect(columnOf("export function x() {}\n")).toBe(16);
     expect(columnOf("x(); export function x() {}\n")).toBe(21);
     expect(columnOf("/* \u00E9\u{1F600} */ ax.x();\n")).toBe(13);
@@ -561,7 +586,7 @@ describe("parseRgJsonOutput", () => {
       },
     });
     const { locations: result } = parseRgJsonOutput(line, "x");
-    expect(result[0].snippet.length).toBeLessThanOrEqual(201);
+    expect(required(result[0]).snippet.length).toBeLessThanOrEqual(201);
   });
 });
 
@@ -669,15 +694,15 @@ rename to src/newName.ts`;
 // classifyMatchDetailed — the kind the classifier used to discard
 // ---------------------------------------------------------------------------
 
-describe("ripgrep matches that are not UTF-8", () => {
-  const base64 = (text: string) =>
-    Buffer.from(text, "latin1").toString("base64");
-  const match = (path: object, lines: object) =>
-    JSON.stringify({
-      type: "match",
-      data: { path, lines, line_number: 2, submatches: [] },
-    });
+const base64 = (text: string) => Buffer.from(text, "latin1").toString("base64");
 
+const match = (path: object, lines: object) =>
+  JSON.stringify({
+    type: "match",
+    data: { path, lines, line_number: 2, submatches: [] },
+  });
+
+describe("ripgrep matches that are not UTF-8", () => {
   test("a Latin-1 line is listed as the file reads, and a name that cannot be spelled is left out", () => {
     const output = [
       match({ bytes: base64("caf\u00E9.py") }, { text: "marker()" }),
@@ -726,7 +751,7 @@ describe("classifyMatchDetailed", () => {
   for (const [snippet, symbol, language, symbolKind] of cases) {
     test(`${language ?? "generic"}: ${snippet.trim()}`, () => {
       const result = classifyMatchDetailed(snippet, symbol, language);
-      expect(result.symbolKind).toBe(symbolKind);
+      expect<string | null>(result.symbolKind).toBe(symbolKind);
       expect(result.kind).toBe(
         symbolKind === null ? "reference" : "definition"
       );
@@ -982,21 +1007,19 @@ describe("scanDocComment", () => {
 
   test("caps at 10 lines and marks the truncation", () => {
     const comment = Array.from({ length: 14 }, (_, i) => `// line ${i + 1}`);
-    const result = scanDocComment(
-      [...comment, "function charge() {}"],
-      14,
-      "typescript"
+    const result = required(
+      scanDocComment([...comment, "function charge() {}"], 14, "typescript")
     );
     expect(result).not.toBeNull();
-    expect(result!.split("\n")).toHaveLength(10);
-    expect(result!.endsWith("…")).toBe(true);
+    expect(result.split("\n")).toHaveLength(10);
+    expect(result.endsWith("…")).toBe(true);
   });
 
   test("caps at 600 characters", () => {
     const lines = [`// ${"a".repeat(900)}`, "function charge() {}"];
-    const result = scanDocComment(lines, 1, "typescript");
+    const result = required(scanDocComment(lines, 1, "typescript"));
     // 600 + the truncation marker
-    expect(result!.length).toBe(601);
+    expect(result.length).toBe(601);
   });
 
   test("an out-of-range definition line scans nothing", () => {
@@ -1031,9 +1054,11 @@ describe("buildSignature", () => {
   });
 
   test("caps at 300 characters", () => {
-    const result = buildSignature([`const x = "${"y".repeat(500)}";`], 0);
+    const result = required(
+      buildSignature([`const x = "${"y".repeat(500)}";`], 0)
+    );
     // 300 + the truncation marker
-    expect(result!.text.length).toBe(301);
+    expect(result.text.length).toBe(301);
   });
 
   test("a blank or missing line has no signature", () => {
@@ -1046,23 +1071,6 @@ describe("buildSignature", () => {
 // resolveCodeNavHover
 // ---------------------------------------------------------------------------
 
-function rgMatch(
-  filePath: string,
-  line: number,
-  text: string,
-  start = 0
-): string {
-  return JSON.stringify({
-    type: "match",
-    data: {
-      path: { text: filePath },
-      lines: { text },
-      line_number: line,
-      submatches: [{ start, end: start + 6 }],
-    },
-  });
-}
-
 const stubRuntime = (
   stdout: string,
   files?: Record<string, string>
@@ -1071,9 +1079,14 @@ const stubRuntime = (
     if (args[0] === "--version") {
       return { stdout: "rg 14", stderr: "", exitCode: 0 };
     }
-    return { stdout, stderr: "", exitCode: 0 };
+    return await Promise.resolve({ stdout, stderr: "", exitCode: 0 });
   },
-  ...(files ? { readFile: async (path: string) => files[path] ?? null } : {}),
+  ...(files
+    ? {
+        readFile: async (path: string) =>
+          await Promise.resolve(files[path] ?? null),
+      }
+    : {}),
 });
 
 const HOVER_REQUEST = {
@@ -1114,18 +1127,18 @@ describe("resolveCodeNavHover", () => {
     expect(result.source).toBe("search");
     expect(result.symbol).toBe("charge");
     expect(result.definition).not.toBeNull();
-    expect(result.definition!.filePath).toBe("src/pay.js");
-    expect(result.definition!.line).toBe(2);
-    expect(result.definition!.symbolKind).toBe("function");
-    expect(result.definition!.signature).toBe(
+    expect(required(result.definition).filePath).toBe("src/pay.js");
+    expect(required(result.definition).line).toBe(2);
+    expect(required(result.definition).symbolKind).toBe("function");
+    expect(required(result.definition).signature).toBe(
       "export function charge(amount, key) {"
     );
-    expect(result.definition!.signatureApproximate).toBe(true);
-    expect(result.definition!.doc).toBe("Charges the card.");
+    expect(required(result.definition).signatureApproximate).toBe(true);
+    expect(required(result.definition).doc).toBe("Charges the card.");
     // Declared in the shape for a later tier, deliberately unpopulated: the
     // card renders the signature, so source lines nothing reads are pure cost.
-    expect(result.definition!.preview).toBeNull();
-    expect(result.definition!.otherCandidateCount).toBe(0);
+    expect(required(result.definition).preview).toBeNull();
+    expect(required(result.definition).otherCandidateCount).toBe(0);
     expect(result.alternateDefinition).toBeNull();
     expect(result.references).toHaveLength(2);
     expect(result.referenceCount).toBe(2);
@@ -1145,12 +1158,12 @@ describe("resolveCodeNavHover", () => {
       []
     );
 
-    expect(result.definition!.line).toBe(2);
-    expect(result.definition!.symbolKind).toBe("function");
-    expect(result.definition!.signature).toBeNull();
-    expect(result.definition!.signatureApproximate).toBe(false);
-    expect(result.definition!.doc).toBeNull();
-    expect(result.definition!.preview).toBeNull();
+    expect(required(result.definition).line).toBe(2);
+    expect(required(result.definition).symbolKind).toBe("function");
+    expect(required(result.definition).signature).toBeNull();
+    expect(required(result.definition).signatureApproximate).toBe(false);
+    expect(required(result.definition).doc).toBeNull();
+    expect(required(result.definition).preview).toBeNull();
   });
 
   test("names the runner-up at exactly two candidates, and never beyond", async () => {
@@ -1172,7 +1185,7 @@ describe("resolveCodeNavHover", () => {
       line: 31,
       column: 9,
     });
-    expect(twoResult.definition!.otherCandidateCount).toBe(1);
+    expect(required(twoResult.definition).otherCandidateCount).toBe(1);
 
     resetRgCache();
     const three = stubRuntime(
@@ -1190,7 +1203,7 @@ describe("resolveCodeNavHover", () => {
     );
     expect(threeResult.definition).not.toBeNull();
     expect(threeResult.alternateDefinition).toBeNull();
-    expect(threeResult.definition!.otherCandidateCount).toBe(2);
+    expect(required(threeResult.definition).otherCandidateCount).toBe(2);
   });
 
   test("references are sampled at five while the count stays honest", async () => {
@@ -1216,7 +1229,11 @@ describe("resolveCodeNavHover", () => {
     resetRgCache();
     const runtime: CodeNavRuntime = {
       async runCommand() {
-        return { stdout: "", stderr: "not found", exitCode: 1 };
+        return await Promise.resolve({
+          stdout: "",
+          stderr: "not found",
+          exitCode: 1,
+        });
       },
     };
 
@@ -1296,13 +1313,21 @@ describe("buildRgArgs directory exclusions (#1558)", () => {
 // ---------------------------------------------------------------------------
 
 const RG_PATH = Bun.which("rg");
-const describeRg = RG_PATH ? describe : describe.skip;
+const describeRg = hasValue(RG_PATH) ? describe : describe.skip;
+
+const javaSource = (className: string) =>
+  [
+    `public class ${className} {`,
+    `    public String fetchContent() { return "example"; }`,
+    "}",
+    "",
+  ].join("\n");
 
 describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
   const realRuntime: CodeNavRuntime = {
     async runCommand(command, args, options) {
       const proc = Bun.spawn([command, ...args], {
-        cwd: options?.cwd,
+        ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -1316,16 +1341,8 @@ describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
 
   let root = "";
 
-  const javaSource = (className: string) =>
-    [
-      `public class ${className} {`,
-      `    public String fetchContent() { return "example"; }`,
-      "}",
-      "",
-    ].join("\n");
-
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), "plannotator-code-nav-"));
+    root = await mkdtemp(nodePath.join(tmpdir(), "plannotator-code-nav-"));
     // First-party Java package whose path contains a `vendor` segment.
     await Bun.write(
       `${root}/src/main/java/com/example/vendor/app/ExampleService.java`,
@@ -1351,9 +1368,9 @@ describeRg("resolveCodeNav against real ripgrep (#1558)", () => {
     }
   });
 
-  const resolve = (filePath: string) => {
+  const resolve = async (filePath: string) => {
     resetRgCache();
-    return resolveCodeNav(
+    return await resolveCodeNav(
       realRuntime,
       {
         symbol: "fetchContent",
@@ -1492,6 +1509,37 @@ describe("isCodeNavPathAllowed", () => {
 // Caller-supplied patch as the corpus
 // ---------------------------------------------------------------------------
 
+const places = (hits: CodeNavLocation[]) =>
+  hits.map((hit) => `${hit.filePath}:${hit.line}`);
+
+/** A checkout whose ripgrep reports `hits` and whose files read as `files`. */
+const checkout = (
+  hits: [string, number, string][],
+  files: Record<string, string>
+): CodeNavRuntime => ({
+  runCommand: async (_command, args) =>
+    await Promise.resolve(
+      args[0] === "--version"
+        ? { stdout: "", stderr: "", exitCode: 0 }
+        : {
+            stdout: hits
+              .map(([path, line, text]) => rgMatch(path, line, text, 0))
+              .join("\n"),
+            stderr: "",
+            exitCode: 0,
+          }
+    ),
+  readFile: async (path) => await Promise.resolve(files[path] ?? null),
+});
+
+const added = (path: string, lines: string[]) =>
+  `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}\n`).join("")}`;
+
+const commit = (id: string, hunks: string) =>
+  `commit ${id.repeat(40)}\n\n    step\n\ndiff --git a/src/pay.ts b/src/pay.ts\n--- a/src/pay.ts\n+++ b/src/pay.ts\n${hunks}\n`;
+const usesCharge = (count: number) =>
+  Array.from({ length: count }, () => "charge();");
+
 describe("patch corpus", () => {
   const patch = [
     "diff --git a/src/pay.ts b/src/pay.ts",
@@ -1515,6 +1563,14 @@ describe("patch corpus", () => {
     "+charge is documented here",
     "",
   ].join("\n");
+  const hoverPatch = async (text: string) =>
+    await resolveCodeNavHover(
+      noCommands,
+      request,
+      { kind: "patch", patch: text },
+      []
+    );
+
   const request = {
     symbol: "charge",
     filePath: "src/pay.ts",
@@ -1523,12 +1579,11 @@ describe("patch corpus", () => {
     side: "new" as const,
     language: "typescript",
   };
-  const places = (hits: CodeNavLocation[]) =>
-    hits.map((hit) => `${hit.filePath}:${hit.line}`);
   const noCommands: CodeNavRuntime = {
-    runCommand: async (command) => {
-      throw new Error(`${command} must not run for a patch alone`);
-    },
+    runCommand: async (command) =>
+      await Promise.reject(
+        new Error(`${command} must not run for a patch alone`)
+      ),
   };
 
   test("searches the patch's new side in process, as whole words, in files of the requested language", async () => {
@@ -1548,7 +1603,7 @@ describe("patch corpus", () => {
 
     const anyLanguage = await resolveCodeNav(
       noCommands,
-      { ...request, language: undefined },
+      requestWithoutLanguage(request),
       { kind: "patch", patch },
       []
     );
@@ -1567,14 +1622,8 @@ describe("patch corpus", () => {
   });
 
   test("hover reads the definition's own hunk and never joins it to the next one", async () => {
-    const hover = (text: string) =>
-      resolveCodeNavHover(
-        noCommands,
-        request,
-        { kind: "patch", patch: text },
-        []
-      );
-    expect((await hover(patch)).definition).toMatchObject({
+    const hoverResult = await hoverPatch(patch);
+    expect(hoverResult.definition).toMatchObject({
       line: 12,
       symbolKind: "function",
       signature: "export function charge(amount: number) {",
@@ -1584,28 +1633,11 @@ describe("patch corpus", () => {
     const cut = patch
       .replace("@@ -10,3 +10,4 @@", "@@ -10,2 +10,3 @@")
       .replace("(amount: number) {\n }\n", "(\n");
-    expect((await hover(cut)).definition).toMatchObject({
+    const hoverResult2 = await hoverPatch(cut);
+    expect(hoverResult2.definition).toMatchObject({
       line: 12,
       signature: "export function charge(",
     });
-  });
-
-  /** A checkout whose ripgrep reports `hits` and whose files read as `files`. */
-  const checkout = (
-    hits: [string, number, string][],
-    files: Record<string, string>
-  ): CodeNavRuntime => ({
-    runCommand: async (_command, args) =>
-      args[0] === "--version"
-        ? { stdout: "", stderr: "", exitCode: 0 }
-        : {
-            stdout: hits
-              .map(([path, line, text]) => rgMatch(path, line, text, 0))
-              .join("\n"),
-            stderr: "",
-            exitCode: 0,
-          },
-    readFile: async (path) => files[path] ?? null,
   });
 
   test("a patched file whose reviewed version cannot be read answers from the patch's lines, never from disk", async () => {
@@ -1662,7 +1694,7 @@ describe("patch corpus", () => {
         if (args[0] === "--version") {
           return { stdout: "", stderr: "", exitCode: 0 };
         }
-        throw new Error("spawn failed");
+        return await Promise.reject(new Error("spawn failed"));
       },
     };
     const result = await resolveCodeNav(
@@ -1677,23 +1709,25 @@ describe("patch corpus", () => {
   });
 
   test("a search of the checkout that was killed is no answer about it, whatever it had printed", async () => {
-    for (const killed of ["search", "check"]) {
+    await inOrder(["search", "check"], async (killed) => {
       resetRgCache();
       const runtime: CodeNavRuntime = {
         runCommand: async (_command, args) =>
-          args[0] === "--version"
-            ? {
-                stdout: "",
-                stderr: "",
-                exitCode: killed === "check" ? 1 : 0,
-                interrupted: killed === "check",
-              }
-            : {
-                stdout: rgMatch("./src/other.ts", 3, "charge(3);", 0),
-                stderr: "",
-                exitCode: 1,
-                interrupted: true,
-              },
+          await Promise.resolve(
+            args[0] === "--version"
+              ? {
+                  stdout: "",
+                  stderr: "",
+                  exitCode: killed === "check" ? 1 : 0,
+                  interrupted: killed === "check",
+                }
+              : {
+                  stdout: rgMatch("./src/other.ts", 3, "charge(3);", 0),
+                  stderr: "",
+                  exitCode: 1,
+                  interrupted: true,
+                }
+          ),
       };
       const inPatch = await resolveCodeNav(
         runtime,
@@ -1730,60 +1764,63 @@ describe("patch corpus", () => {
         []
       );
       expect(next).toMatchObject({ searchScope: "head", complete: true });
-    }
+    });
     resetRgCache();
   });
 
   test("a search that could not look for definitions past the uses it lists is not complete", async () => {
-    for (const failure of [
-      { exitCode: 0, interrupted: true },
-      { exitCode: 2 },
-    ]) {
-      resetRgCache();
-      const uses = Array.from({ length: 101 }, (_, i) =>
-        rgMatch("./src/other.ts", i + 1, "charge();", 0)
-      ).join("\n");
-      const runtime: CodeNavRuntime = {
-        runCommand: async (_command, args) => ({
-          stdout: args.includes("--json") ? uses : "",
-          stderr: "",
-          exitCode: 0,
-          ...(args.includes("--regexp") && failure),
-        }),
-      };
-      const inPatch = await resolveCodeNav(
-        runtime,
-        request,
-        { kind: "patch", patch, checkout: "/repo" },
-        []
-      );
-      expect(inPatch).toMatchObject({
-        searchScope: "patch",
-        complete: false,
-        stats: { capped: false },
-      });
-      expect([places(inPatch.definitions), places(inPatch.references)]).toEqual(
-        [["src/pay.ts:12"], ["src/pay.ts:42"]]
-      );
-      // With no patch to answer instead, the uses that were found are still worth showing.
-      const { complete, references } = await resolveCodeNav(
-        runtime,
-        request,
-        { kind: "checkout", cwd: "/repo" },
-        []
-      );
-      expect({ complete, references: references.length }).toEqual({
-        complete: false,
-        references: 50,
-      });
-    }
+    await inOrder(
+      [{ exitCode: 0, interrupted: true }, { exitCode: 2 }],
+      async (failure) => {
+        resetRgCache();
+        const uses = Array.from({ length: 101 }, (_, i) =>
+          rgMatch("./src/other.ts", i + 1, "charge();", 0)
+        ).join("\n");
+        const runtime: CodeNavRuntime = {
+          runCommand: async (_command, args) =>
+            await Promise.resolve({
+              stdout: args.includes("--json") ? uses : "",
+              stderr: "",
+              exitCode: 0,
+              ...(args.includes("--regexp") && failure),
+            }),
+        };
+        const inPatch = await resolveCodeNav(
+          runtime,
+          request,
+          { kind: "patch", patch, checkout: "/repo" },
+          []
+        );
+        expect(inPatch).toMatchObject({
+          searchScope: "patch",
+          complete: false,
+          stats: { capped: false },
+        });
+        expect([
+          places(inPatch.definitions),
+          places(inPatch.references),
+        ]).toEqual([["src/pay.ts:12"], ["src/pay.ts:42"]]);
+        // With no patch to answer instead, the uses that were found are still worth showing.
+        const { complete, references } = await resolveCodeNav(
+          runtime,
+          request,
+          { kind: "checkout", cwd: "/repo" },
+          []
+        );
+        expect({ complete, references: references.length }).toEqual({
+          complete: false,
+          references: 50,
+        });
+      }
+    );
     resetRgCache();
   });
 
   test("without ripgrep a verified checkout still answers from the patch, and says that is all it searched", async () => {
     resetRgCache();
     const runtime: CodeNavRuntime = {
-      runCommand: async () => ({ stdout: "", stderr: "", exitCode: 1 }),
+      runCommand: async () =>
+        await Promise.resolve({ stdout: "", stderr: "", exitCode: 1 }),
     };
     const result = await resolveCodeNav(
       runtime,
@@ -1796,57 +1833,55 @@ describe("patch corpus", () => {
     expect(places(result.definitions)).toEqual(["src/pay.ts:12"]);
   });
 
-  const added = (path: string, lines: string[]) =>
-    `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}\n`).join("")}`;
-
   test("a definition after more uses than are listed is still found, by a click and by hover", async () => {
-    const uses = (count: number) =>
-      Array.from({ length: count }, () => "charge();");
-    for (const [name, text, capped] of [
+    await inOrder(
       [
-        "in the same file, with nothing left out",
-        added("src/pay.ts", [...uses(50), "function charge() {}"]),
-        false,
-      ],
-      [
-        "in the same file, with uses left out",
-        added("src/pay.ts", [...uses(51), "function charge() {}"]),
-        true,
-      ],
-      [
-        "in another file",
-        added("src/pay.ts", uses(60)) +
-          added("src/z.ts", ["", "function charge() {}"]),
-        true,
-      ],
-    ] as const) {
-      const result = await resolveCodeNav(
-        noCommands,
-        request,
-        { kind: "patch", patch: text },
-        ["src/pay.ts"]
-      );
-      const hover = await resolveCodeNavHover(
-        noCommands,
-        request,
-        { kind: "patch", patch: text },
-        ["src/pay.ts"]
-      );
-      expect({
-        name,
-        definitions: result.definitions.length,
-        references: result.references.length,
-        capped: result.stats.capped,
-      }).toEqual({ name, definitions: 1, references: 50, capped });
-      expect({
-        name,
-        signature: hover.definition?.signature,
-        capped: hover.capped,
-      }).toEqual({ name, signature: "function charge() {}", capped });
-    }
+        [
+          "in the same file, with nothing left out",
+          added("src/pay.ts", [...usesCharge(50), "function charge() {}"]),
+          false,
+        ],
+        [
+          "in the same file, with uses left out",
+          added("src/pay.ts", [...usesCharge(51), "function charge() {}"]),
+          true,
+        ],
+        [
+          "in another file",
+          added("src/pay.ts", usesCharge(60)) +
+            added("src/z.ts", ["", "function charge() {}"]),
+          true,
+        ],
+      ] as const,
+      async ([name, text, capped]) => {
+        const result = await resolveCodeNav(
+          noCommands,
+          request,
+          { kind: "patch", patch: text },
+          ["src/pay.ts"]
+        );
+        const hover = await resolveCodeNavHover(
+          noCommands,
+          request,
+          { kind: "patch", patch: text },
+          ["src/pay.ts"]
+        );
+        expect({
+          name,
+          definitions: result.definitions.length,
+          references: result.references.length,
+          capped: result.stats.capped,
+        }).toEqual({ name, definitions: 1, references: 50, capped });
+        expect({
+          name,
+          signature: hover.definition?.signature,
+          capped: hover.capped,
+        }).toEqual({ name, signature: "function charge() {}", capped });
+      }
+    );
   });
 
-  test.if(!!RG_PATH)(
+  test.if(hasValue(RG_PATH))(
     "searches the same C, C++, TypeScript and JavaScript files as ripgrep",
     async () => {
       const paths = [
@@ -1879,36 +1914,41 @@ describe("patch corpus", () => {
         `${extension}-file.${extension}`,
         `${extension}-in.${extension}.in`,
       ]);
-      const root = mkdtempSync(join(tmpdir(), "plannotator-rg-types-"));
+      const root = mkdtempSync(
+        nodePath.join(tmpdir(), "plannotator-rg-types-")
+      );
       try {
         for (const path of paths) {
-          writeFileSync(join(root, path), "charge();\n");
+          writeFileSync(nodePath.join(root, path), "charge();\n");
         }
         const text = paths.map((path) => added(path, ["charge();"])).join("");
-        for (const [language, type] of [
-          ["c", "c"],
-          ["cpp", "cpp"],
-          ["typescript", "ts"],
-          ["javascript", "js"],
-        ] as const) {
-          const ripgrep = spawnSync(
-            "rg",
-            ["--no-config", "--files", "--type", type],
-            { cwd: root, encoding: "utf-8" }
-          )
-            .stdout.trim()
-            .split("\n");
-          const result = await resolveCodeNav(
-            noCommands,
-            { ...request, language },
-            { kind: "patch", patch: text },
-            []
-          );
-          expect({
-            language,
-            files: result.references.map((hit) => hit.filePath).sort(),
-          }).toEqual({ language, files: ripgrep.sort() });
-        }
+        await inOrder(
+          [
+            ["c", "c"],
+            ["cpp", "cpp"],
+            ["typescript", "ts"],
+            ["javascript", "js"],
+          ] as const,
+          async ([language, type]) => {
+            const ripgrep = spawnSync(
+              "rg",
+              ["--no-config", "--files", "--type", type],
+              { cwd: root, encoding: "utf-8" }
+            )
+              .stdout.trim()
+              .split("\n");
+            const result = await resolveCodeNav(
+              noCommands,
+              { ...request, language },
+              { kind: "patch", patch: text },
+              []
+            );
+            expect({
+              language,
+              files: result.references.map((hit) => hit.filePath).toSorted(),
+            }).toEqual({ language, files: ripgrep.toSorted() });
+          }
+        );
       } finally {
         rmSync(root, { recursive: true, force: true });
       }
@@ -1916,8 +1956,6 @@ describe("patch corpus", () => {
   );
 
   test("a definition from an earlier commit is found at its final line, and one a later commit replaced is not", async () => {
-    const commit = (id: string, hunks: string) =>
-      `commit ${id.repeat(40)}\n\n    step\n\ndiff --git a/src/pay.ts b/src/pay.ts\n--- a/src/pay.ts\n+++ b/src/pay.ts\n${hunks}\n`;
     const define = commit(
       "a",
       "@@ -1 +1,3 @@\n-old\n+// Charges the card.\n+function charge() {}\n+function refund() {}\n"
@@ -1926,8 +1964,8 @@ describe("patch corpus", () => {
       "b",
       "@@ -0,0 +1 @@\n+import x;\n@@ -3 +4 @@\n-function refund() {}\n+function repay() {}\n@@ -20,0 +22 @@\n+charge(); refund();\n"
     );
-    const ask = (symbol: string) =>
-      resolveCodeNav(
+    const ask = async (symbol: string) =>
+      await resolveCodeNav(
         noCommands,
         { ...request, symbol },
         { kind: "patch", patch: use + define },
@@ -1938,7 +1976,8 @@ describe("patch corpus", () => {
       ["src/pay.ts:3"],
       ["src/pay.ts:22"],
     ]);
-    expect((await ask("refund")).definitions).toEqual([]);
+    const askResult = await ask("refund");
+    expect(askResult.definitions).toEqual([]);
     const hover = await resolveCodeNavHover(
       noCommands,
       request,
@@ -1972,24 +2011,21 @@ describe("patch corpus", () => {
       { kind: "patch", patch: text },
       []
     );
-    expect(result.references.map((hit) => hit.filePath).sort()).toEqual(
-      [...paths].sort()
+    expect(result.references.map((hit) => hit.filePath).toSorted()).toEqual(
+      paths.toSorted()
     );
   });
 
   test("a symbol that starts or is a line break finds nothing and ends", async () => {
-    for (const symbol of ["\n", "\ncharge"]) {
-      expect(
-        (
-          await resolveCodeNav(
-            noCommands,
-            { ...request, symbol },
-            { kind: "patch", patch },
-            []
-          )
-        ).references
-      ).toEqual([]);
-    }
+    await inOrder(["\n", "\ncharge"], async (symbol) => {
+      const resolveCodeNavResult = await resolveCodeNav(
+        noCommands,
+        { ...request, symbol },
+        { kind: "patch", patch },
+        []
+      );
+      expect(resolveCodeNavResult.references).toEqual([]);
+    });
   });
 
   test("lines that start the same for 200 characters are told apart by their hash", async () => {
@@ -2008,7 +2044,12 @@ describe("patch corpus", () => {
     expect(hit).toMatchObject({
       line: 2,
       snippet: `${start}…`,
-      lineHash: expect.any(String),
+      lineHash: expect.any(String) as unknown,
     });
   });
 });
+
+const requestWithoutLanguage = <T extends { language?: string }>({
+  language: _language,
+  ...rest
+}: T) => rest;

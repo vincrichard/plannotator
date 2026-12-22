@@ -20,12 +20,14 @@
  *
  * Pure and dependency-free; vendored to Pi (generated/request-origin.ts).
  */
+import { hasValue } from "./project.ts";
+
 export const isSameOriginOrNoOrigin = (
   originHeader: string | null | undefined,
   requestHost: string,
   fetchSite?: string | string[] | null
 ): boolean => {
-  if (!originHeader) {
+  if (!hasValue(originHeader)) {
     return true;
   }
   if (originHeader.trim() === "null") {

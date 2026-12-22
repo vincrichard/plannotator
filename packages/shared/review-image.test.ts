@@ -13,6 +13,7 @@ import type { ReviewJjRuntime } from "./jj-core";
 import { fetchGhPRFileBytes } from "./pr-github";
 import { fetchGlFileBytes } from "./pr-gitlab";
 import type { PRRuntime } from "./pr-types";
+import { requireRecord, required, hasValue } from "./project.ts";
 import {
   findPatchFileEntry,
   resolveDiffSideSources,
@@ -31,6 +32,8 @@ import {
   readPRImageSide,
   sniffImageContentType,
 } from "./review-image";
+import { inOrder, fromCallback } from "./single-flight";
+import { rejection, rethrown } from "./testing/helpers";
 
 const enc = (text: string) => new TextEncoder().encode(text);
 const bytes = (...values: number[]) => new Uint8Array(values);
@@ -44,7 +47,12 @@ const concat = (...parts: Uint8Array[]) => {
   return out;
 };
 const u32be = (n: number) =>
-  bytes((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+  bytes(
+    Math.floor(n / 16_777_216) % 256,
+    Math.floor(n / 65_536) % 256,
+    Math.floor(n / 256) % 256,
+    n % 256
+  );
 
 const pngHeader = (width: number, height: number): Uint8Array =>
   concat(
@@ -150,16 +158,16 @@ describe("readImageDimensions (the decode-bomb guard reads real header fields)",
     // WebP VP8L: 14-bit fields packed after the 0x2f signature byte.
     const w = 639;
     const h = 479;
-    const bits = w | (h << 14);
+    const bits = w + h * 16_384;
     const vp8l = concat(
       enc("RIFF\u0000\u0000\u0000\u0000WEBPVP8L"),
       new Uint8Array(4),
       bytes(
         0x2f,
-        bits & 255,
-        (bits >> 8) & 255,
-        (bits >> 16) & 255,
-        (bits >> 24) & 255
+        bits % 256,
+        Math.floor(bits / 2 ** 8) % 256,
+        Math.floor(bits / 2 ** 16) % 256,
+        Math.floor(bits / 2 ** 24) % 256
       )
     );
     expect(readImageDimensions(vp8l, "image/webp")).toEqual({
@@ -297,13 +305,13 @@ describe("resolveDiffSideSources (bytes and text read the same refs)", () => {
       if (args.includes("@{upstream}")) {
         return { stdout: "origin/feature\n", stderr: "", exitCode: 0 };
       }
-      return { stdout: "", stderr: "", exitCode: 1 };
+      return await Promise.resolve({ stdout: "", stderr: "", exitCode: 1 });
     },
-    readTextFile: async () => null,
-    getFileInfo: async () => null,
-    readLink: async () => null,
+    readTextFile: async () => await Promise.resolve(null),
+    getFileInfo: async () => await Promise.resolve(null),
+    readLink: async () => await Promise.resolve(null),
   };
-  const table: [string, unknown, unknown][] = [
+  const table: [DiffType, unknown, unknown][] = [
     [
       "uncommitted",
       { kind: "object", rev: "HEAD", path: "old.png" },
@@ -355,13 +363,13 @@ describe("resolveDiffSideSources (bytes and text read the same refs)", () => {
     test(diffType, async () => {
       const sources = await resolveDiffSideSources(
         runtime,
-        diffType as DiffType,
+        diffType,
         "main",
         "new.png",
         "old.png",
         "/repo"
       );
-      expect(sources).toEqual({ cwd: "/repo", old, new: next });
+      expect(sources).toEqual<unknown>({ cwd: "/repo", old, new: next });
     });
   }
 
@@ -382,6 +390,8 @@ describe("resolveDiffSideSources (bytes and text read the same refs)", () => {
   });
 });
 
+const params = (q: string) => new URLSearchParams(q);
+
 describe("handleReviewImageRequest (request rules)", () => {
   const PATCH = [
     "diff --git a/a.png b/a.png",
@@ -400,13 +410,15 @@ describe("handleReviewImageRequest (request rules)", () => {
     patch: PATCH,
     isCurrentSnapshot: (s: string) => s === "snap",
   };
-  const params = (q: string) => new URLSearchParams(q);
 
   test("never reads a side for an unavailable session, a stale snapshot, or a file outside the patch", async () => {
     let reads = 0;
     const readSide = async () => {
       reads += 1;
-      return { kind: "ok" as const, bytes: pngHeader(1, 1) };
+      return await Promise.resolve({
+        kind: "ok" as const,
+        bytes: pngHeader(1, 1),
+      });
     };
     const cases: [
       Parameters<typeof handleReviewImageRequest>[0],
@@ -469,11 +481,13 @@ describe("handleReviewImageRequest (request rules)", () => {
         "bad-request",
       ],
     ];
-    for (const [request, status, reason] of cases) {
+    await inOrder(cases, async ([request, status, reason]) => {
       const response = await handleReviewImageRequest(request);
       expect(response.status).toBe(status);
-      expect(JSON.parse(String(response.body)).reason).toBe(reason);
-    }
+      expect(requireRecord(JSON.parse(String(response.body))).reason).toBe(
+        reason
+      );
+    });
     expect(reads).toBe(0);
   });
 
@@ -484,23 +498,25 @@ describe("handleReviewImageRequest (request rules)", () => {
     };
     const failed = await handleReviewImageRequest({
       ...request,
-      readSide: async () => {
-        throw new Error("gh: HTTP 500");
-      },
+      readSide: async () => await Promise.reject(new Error("gh: HTTP 500")),
     });
     expect(failed.status).toBe(502);
     const lfs = await handleReviewImageRequest({
       ...request,
-      readSide: async () => ({
-        kind: "ok",
-        bytes: enc("version https://git-lfs.github.com/spec/v1\n"),
-      }),
+      readSide: async () =>
+        await Promise.resolve({
+          kind: "ok",
+          bytes: enc("version https://git-lfs.github.com/spec/v1\n"),
+        }),
     });
     expect(lfs.status).toBe(415);
-    expect(JSON.parse(String(lfs.body)).reason).toBe("lfs-pointer");
+    expect(requireRecord(JSON.parse(String(lfs.body))).reason).toBe(
+      "lfs-pointer"
+    );
     const bomb = await handleReviewImageRequest({
       ...request,
-      readSide: async () => ({ kind: "ok", bytes: pngHeader(20_000, 20_000) }),
+      readSide: async () =>
+        await Promise.resolve({ kind: "ok", bytes: pngHeader(20_000, 20_000) }),
     });
     expect(bomb.status).toBe(413);
     expect(JSON.parse(String(bomb.body))).toMatchObject({
@@ -512,15 +528,17 @@ describe("handleReviewImageRequest (request rules)", () => {
 
 describe("readPRImageSide (checkout first, platform API second)", () => {
   const noGit: ReviewGitRuntime = {
-    runGit: async () => ({ stdout: "", stderr: "fatal", exitCode: 128 }),
-    runGitBytes: async () => ({
-      stdout: new Uint8Array(0),
-      stderr: "",
-      exitCode: 128,
-    }),
-    readTextFile: async () => null,
-    getFileInfo: async () => null,
-    readLink: async () => null,
+    runGit: async () =>
+      await Promise.resolve({ stdout: "", stderr: "fatal", exitCode: 128 }),
+    runGitBytes: async () =>
+      await Promise.resolve({
+        stdout: new Uint8Array(0),
+        stderr: "",
+        exitCode: 128,
+      }),
+    readTextFile: async () => await Promise.resolve(null),
+    getFileInfo: async () => await Promise.resolve(null),
+    readLink: async () => await Promise.resolve(null),
   };
 
   test("an object missing from a shallow checkout falls back to the API at the same sha", async () => {
@@ -536,13 +554,34 @@ describe("readPRImageSide (checkout first, platform API second)", () => {
       maxBytes: 100,
       fetchBytes: async (sha, path) => {
         calls.push(`${sha}:${path}`);
-        return { kind: "ok", bytes: pngHeader(1, 1) };
+        return await Promise.resolve({ kind: "ok", bytes: pngHeader(1, 1) });
       },
     });
     expect(result.kind).toBe("ok");
     expect(calls).toEqual(["base111:old.png"]);
   });
 });
+
+const b64 = (data: Uint8Array) => btoa(String.fromCodePoint(...data));
+
+const fakeRuntime = (
+  responses: Record<string, string>
+): PRRuntime & { calls: string[] } => {
+  const calls: string[] = [];
+  return {
+    calls,
+    async runCommand(_cmd, args) {
+      const endpoint = required(args[1]);
+      calls.push(endpoint);
+      const key = Object.keys(responses).find((k) => endpoint.includes(k));
+      return await Promise.resolve(
+        hasValue(key)
+          ? { stdout: required(responses[key]), stderr: "", exitCode: 0 }
+          : { stdout: "", stderr: "gh: Not Found (HTTP 404)", exitCode: 1 }
+      );
+    },
+  };
+};
 
 describe("PR platform byte fetchers", () => {
   const ghRef = {
@@ -557,24 +596,6 @@ describe("PR platform byte fetchers", () => {
     host: "gitlab.com",
     projectPath: "g/p",
     iid: 1,
-  };
-  const b64 = (data: Uint8Array) => btoa(String.fromCharCode(...data));
-
-  const fakeRuntime = (
-    responses: Record<string, string>
-  ): PRRuntime & { calls: string[] } => {
-    const calls: string[] = [];
-    return {
-      calls,
-      async runCommand(_cmd, args) {
-        const endpoint = args[1];
-        calls.push(endpoint);
-        const key = Object.keys(responses).find((k) => endpoint.includes(k));
-        return key
-          ? { stdout: responses[key], stderr: "", exitCode: 0 }
-          : { stdout: "", stderr: "gh: Not Found (HTTP 404)", exitCode: 1 };
-      },
-    };
   };
 
   test("GitHub: files over 1 MB (encoding none) come from the blobs API", async () => {
@@ -665,9 +686,11 @@ describe("getJjFileBytesForDiff (jj-current through runJjBytes)", () => {
     const calls: string[][] = [];
     const runtime: ReviewJjRuntime = {
       async runJj(args) {
-        return args[0] === "workspace"
-          ? { stdout: "/repo\n", stderr: "", exitCode: 0 }
-          : { stdout: "", stderr: "", exitCode: 1 };
+        return await Promise.resolve(
+          args[0] === "workspace"
+            ? { stdout: "/repo\n", stderr: "", exitCode: 0 }
+            : { stdout: "", stderr: "", exitCode: 1 }
+        );
       },
       async runJjBytes(args, options) {
         calls.push(args);
@@ -679,7 +702,7 @@ describe("getJjFileBytesForDiff (jj-current through runJjBytes)", () => {
             truncated: true,
           };
         }
-        return { stdout: data, stderr: "", exitCode: 0 };
+        return await Promise.resolve({ stdout: data, stderr: "", exitCode: 0 });
       },
     };
     const old = await getJjFileBytesForDiff(
@@ -738,21 +761,25 @@ describe("request aborts (scrolling past cards must not hold the read slots)", (
     const run = createConcurrencyLimiter(1);
     let releaseFirst!: () => void;
     const started: string[] = [];
-    const first = run(() => {
+    const first = run(async () => {
       started.push("first");
-      return new Promise<void>((resolve) => {
+      await fromCallback((resolve) => {
         releaseFirst = resolve;
       });
     });
     const gone = new AbortController();
     const abandoned = run(async () => {
       started.push("abandoned");
+
+      await Promise.resolve();
     }, gone.signal);
     const visible = run(async () => {
       started.push("visible");
+
+      await Promise.resolve();
     });
     gone.abort();
-    await expect(abandoned).rejects.toBeInstanceOf(ReviewImageAbortError);
+    expect(await rejection(abandoned)).toBeInstanceOf(ReviewImageAbortError);
     releaseFirst();
     await first;
     await visible;
@@ -764,11 +791,15 @@ describe("request aborts (scrolling past cards must not hold the read slots)", (
     const controller = new AbortController();
     controller.abort();
     let ran = false;
-    await expect(
-      run(async () => {
-        ran = true;
-      }, controller.signal)
-    ).rejects.toBeInstanceOf(ReviewImageAbortError);
+    expect(
+      await rejection(
+        run(async () => {
+          ran = true;
+
+          await Promise.resolve();
+        }, controller.signal)
+      )
+    ).toBeInstanceOf(ReviewImageAbortError);
     expect(ran).toBe(false);
   });
 
@@ -776,26 +807,29 @@ describe("request aborts (scrolling past cards must not hold the read slots)", (
     const controller = new AbortController();
     controller.abort();
     let calls = 0;
-    await expect(
-      readPRImageSide({
-        gitRuntime: {
-          runGit: async () => ({ stdout: "", stderr: "", exitCode: 128 }),
-          readTextFile: async () => null,
-          getFileInfo: async () => null,
-          readLink: async () => null,
-        },
-        oldSha: "a",
-        headSha: "b",
-        side: "new",
-        filePath: "x.png",
-        maxBytes: 10,
-        signal: controller.signal,
-        fetchBytes: async () => {
-          calls += 1;
-          return { kind: "missing" };
-        },
-      })
-    ).rejects.toBeInstanceOf(ReviewImageAbortError);
+    expect(
+      await rejection(
+        readPRImageSide({
+          gitRuntime: {
+            runGit: async () =>
+              await Promise.resolve({ stdout: "", stderr: "", exitCode: 128 }),
+            readTextFile: async () => await Promise.resolve(null),
+            getFileInfo: async () => await Promise.resolve(null),
+            readLink: async () => await Promise.resolve(null),
+          },
+          oldSha: "a",
+          headSha: "b",
+          side: "new",
+          filePath: "x.png",
+          maxBytes: 10,
+          signal: controller.signal,
+          fetchBytes: async () => {
+            calls += 1;
+            return await Promise.resolve({ kind: "missing" });
+          },
+        })
+      )
+    ).toBeInstanceOf(ReviewImageAbortError);
     expect(calls).toBe(0);
   });
 
@@ -809,9 +843,7 @@ describe("request aborts (scrolling past cards must not hold the read slots)", (
       isCurrentSnapshot: () => true,
       params: new URLSearchParams("path=a.png&side=new&snapshot=s"),
       signal: controller.signal,
-      readSide: async () => {
-        throw new ReviewImageAbortError();
-      },
+      readSide: async () => await Promise.reject(new ReviewImageAbortError()),
     });
     expect(response.status).toBe(499);
   });
@@ -870,15 +902,16 @@ describe("isNotFoundCommandFailure", () => {
       number: 1,
     };
     const runtime: PRRuntime = {
-      runCommand: async () => ({
-        stdout: "",
-        stderr: "zsh: command not found: gh",
-        exitCode: 127,
-      }),
+      runCommand: async () =>
+        await Promise.resolve({
+          stdout: "",
+          stderr: "zsh: command not found: gh",
+          exitCode: 127,
+        }),
     };
-    await expect(
-      fetchGhPRFileBytes(runtime, ghRef, "sha", "a.png", 10)
-    ).rejects.toThrow();
+    expect(
+      await rethrown(fetchGhPRFileBytes(runtime, ghRef, "sha", "a.png", 10))
+    ).toThrow();
   });
 });
 
@@ -888,16 +921,14 @@ describe("createConcurrencyLimiter", () => {
     let active = 0;
     let peak = 0;
     await Promise.all(
-      Array.from({ length: 12 }, () =>
-        run(async () => {
+      Array.from({ length: 12 }, async () => {
+        await run(async () => {
           active += 1;
           peak = Math.max(peak, active);
-          await new Promise((resolve) => {
-            setTimeout(resolve, 5);
-          });
+          await Bun.sleep(5);
           active -= 1;
-        })
-      )
+        });
+      })
     );
     expect(peak).toBe(4);
   });

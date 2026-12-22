@@ -43,6 +43,101 @@ export interface ReviewOpenState {
   error?: string;
 }
 
+const fail = (error: string): ReviewOpenState => ({ notices: [], error });
+
+/** Levenshtein distance, or undefined when it exceeds `max`. */
+const boundedEditDistance = (
+  a: string,
+  b: string,
+  max: number
+): number | undefined => {
+  if (Math.abs(a.length - b.length) > max) {
+    return undefined;
+  }
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const value = Math.min(
+        (previous[j] ?? max + 1) + 1,
+        (current[j - 1] ?? max + 1) + 1,
+        (previous[j - 1] ?? max + 1) + cost
+      );
+      current.push(value);
+      if (value < rowMin) {
+        rowMin = value;
+      }
+    }
+    if (rowMin > max) {
+      return undefined;
+    }
+    previous = current;
+  }
+  const distance = previous[b.length];
+  return distance !== undefined && distance <= max ? distance : undefined;
+};
+
+/** Rank branch names near `ref`: substring matches first, then small edit distances. */
+export const suggestBaseRefs = (
+  ref: string,
+  availableBranches: AvailableBranches,
+  limit = 5
+): string[] => {
+  const needle = ref.toLowerCase();
+  const scored: { name: string; score: number }[] = [];
+  const seen = new Set<string>();
+  for (const name of [
+    ...availableBranches.local,
+    ...availableBranches.remote,
+  ]) {
+    if (seen.has(name)) {
+      continue;
+    }
+    seen.add(name);
+    const candidate = name.toLowerCase();
+    let score: number | undefined;
+    if (candidate === needle) {
+      score = 0;
+    } else if (candidate.includes(needle) || needle.includes(candidate)) {
+      score = 1;
+    } else {
+      const distance = boundedEditDistance(candidate, needle, 2);
+      if (distance !== undefined) {
+        score = 2 + distance;
+      }
+    }
+    if (score !== undefined) {
+      scored.push({ name, score });
+    }
+  }
+  scored.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name));
+  return scored.slice(0, limit).map((entry) => entry.name);
+};
+
+/**
+ * The fatal message for a `--base` ref the rev-parse probe could not resolve,
+ * with up to five near matches from the already-computed branch lists — the
+ * single most useful thing an agent caller can act on.
+ */
+export const buildBaseNotFoundError = (
+  ref: string,
+  availableBranches?: AvailableBranches
+): string => {
+  const lines = [
+    `Base ref not found: ${ref}`,
+    "Pass a branch, remote branch, tag, or commit that exists in this repository.",
+  ];
+  const suggestions = availableBranches
+    ? suggestBaseRefs(ref, availableBranches)
+    : [];
+  if (suggestions.length > 0) {
+    lines.push(`Did you mean: ${suggestions.join(", ")}?`);
+  }
+  return lines.join("\n");
+};
+
 export const resolveReviewOpenState = (
   input: ReviewOpenStateInput
 ): ReviewOpenState => {
@@ -75,26 +170,33 @@ export const resolveReviewOpenState = (
   // Provider matrix: on jj/gitbutler `resolveInitialBase` hard-returns the
   // detected default and `ownsDiffType` rejects git diff ids, so accepting the
   // flags would silently review against the wrong base. Error honestly instead.
-  if (input.providerId === "gitbutler") {
-    return fail(
-      base === undefined
-        ? "--diff-type is not supported in a GitButler workspace; GitButler modes are selected in the UI."
-        : "--base is not supported in a GitButler workspace; GitButler derives the merge base from the workspace itself."
-    );
-  }
-  if (input.providerId === "jj") {
-    return fail(
-      base === undefined
-        ? "--diff-type is not supported in jj sessions; jj modes are selected in the UI."
-        : "--base is not supported in jj sessions yet (only the jj-line mode has a base)."
-    );
-  }
-  if (input.providerId === "p4") {
-    return fail(
-      base === undefined
-        ? "--diff-type is not supported in Perforce sessions."
-        : "--base is not supported in Perforce sessions."
-    );
+  const unsupportedBase = () => {
+    if (input.providerId === "gitbutler") {
+      return fail(
+        base === undefined
+          ? "--diff-type is not supported in a GitButler workspace; GitButler modes are selected in the UI."
+          : "--base is not supported in a GitButler workspace; GitButler derives the merge base from the workspace itself."
+      );
+    }
+    if (input.providerId === "jj") {
+      return fail(
+        base === undefined
+          ? "--diff-type is not supported in jj sessions; jj modes are selected in the UI."
+          : "--base is not supported in jj sessions yet (only the jj-line mode has a base)."
+      );
+    }
+    if (input.providerId === "p4") {
+      return fail(
+        base === undefined
+          ? "--diff-type is not supported in Perforce sessions."
+          : "--base is not supported in Perforce sessions."
+      );
+    }
+    return null;
+  };
+  const unsupportedBaseResult = unsupportedBase();
+  if (unsupportedBaseResult !== null) {
+    return unsupportedBaseResult;
   }
 
   if (base !== undefined) {
@@ -141,100 +243,3 @@ export const resolveReviewOpenState = (
     notices,
   };
 };
-
-function fail(error: string): ReviewOpenState {
-  return { notices: [], error };
-}
-
-/**
- * The fatal message for a `--base` ref the rev-parse probe could not resolve,
- * with up to five near matches from the already-computed branch lists — the
- * single most useful thing an agent caller can act on.
- */
-export function buildBaseNotFoundError(
-  ref: string,
-  availableBranches?: AvailableBranches
-): string {
-  const lines = [
-    `Base ref not found: ${ref}`,
-    "Pass a branch, remote branch, tag, or commit that exists in this repository.",
-  ];
-  const suggestions = availableBranches
-    ? suggestBaseRefs(ref, availableBranches)
-    : [];
-  if (suggestions.length > 0) {
-    lines.push(`Did you mean: ${suggestions.join(", ")}?`);
-  }
-  return lines.join("\n");
-}
-
-/** Rank branch names near `ref`: substring matches first, then small edit distances. */
-export function suggestBaseRefs(
-  ref: string,
-  availableBranches: AvailableBranches,
-  limit = 5
-): string[] {
-  const needle = ref.toLowerCase();
-  const scored: { name: string; score: number }[] = [];
-  const seen = new Set<string>();
-  for (const name of [
-    ...availableBranches.local,
-    ...availableBranches.remote,
-  ]) {
-    if (seen.has(name)) {
-      continue;
-    }
-    seen.add(name);
-    const candidate = name.toLowerCase();
-    let score: number | undefined;
-    if (candidate === needle) {
-      score = 0;
-    } else if (candidate.includes(needle) || needle.includes(candidate)) {
-      score = 1;
-    } else {
-      const distance = boundedEditDistance(candidate, needle, 2);
-      if (distance !== undefined) {
-        score = 2 + distance;
-      }
-    }
-    if (score !== undefined) {
-      scored.push({ name, score });
-    }
-  }
-  scored.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name));
-  return scored.slice(0, limit).map((entry) => entry.name);
-}
-
-/** Levenshtein distance, or undefined when it exceeds `max`. */
-function boundedEditDistance(
-  a: string,
-  b: string,
-  max: number
-): number | undefined {
-  if (Math.abs(a.length - b.length) > max) {
-    return undefined;
-  }
-  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i += 1) {
-    const current = [i];
-    let rowMin = i;
-    for (let j = 1; j <= b.length; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      const value = Math.min(
-        (previous[j] ?? max + 1) + 1,
-        (current[j - 1] ?? max + 1) + 1,
-        (previous[j - 1] ?? max + 1) + cost
-      );
-      current.push(value);
-      if (value < rowMin) {
-        rowMin = value;
-      }
-    }
-    if (rowMin > max) {
-      return undefined;
-    }
-    previous = current;
-  }
-  const distance = previous[b.length];
-  return distance !== undefined && distance <= max ? distance : undefined;
-}

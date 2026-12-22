@@ -1,15 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import { SingleFlight } from "./single-flight";
+import { SingleFlight, fromCallback } from "./single-flight";
+import { rethrown } from "./testing/helpers";
 
 describe("SingleFlight", () => {
   test("shares concurrent work for the same key without caching the result", async () => {
     const singleFlight = new SingleFlight<number>();
     let resolve: ((value: number) => void) | undefined;
     let calls = 0;
-    const operation = () => {
+    const operation = async () => {
       calls += 1;
-      return new Promise<number>((done) => {
+      return await fromCallback<number>((done) => {
         resolve = done;
       });
     };
@@ -20,7 +21,9 @@ describe("SingleFlight", () => {
     resolve?.(42);
     expect(await Promise.all([first, second])).toEqual([42, 42]);
 
-    expect(await singleFlight.run("snapshot-1", async () => 7)).toBe(7);
+    expect(
+      await singleFlight.run("snapshot-1", async () => await Promise.resolve(7))
+    ).toBe(7);
     expect(calls).toBe(1);
   });
 
@@ -31,19 +34,22 @@ describe("SingleFlight", () => {
 
     const oldWork = singleFlight.run(
       "old",
-      () =>
-        new Promise((done) => {
+      async () =>
+        await fromCallback((done) => {
           resolveOld = done;
         })
     );
     const newWork = singleFlight.run(
       "new",
-      () =>
-        new Promise((done) => {
+      async () =>
+        await fromCallback((done) => {
           resolveNew = done;
         })
     );
-    const joinedNewWork = singleFlight.run("new", async () => "unexpected");
+    const joinedNewWork = singleFlight.run(
+      "new",
+      async () => await Promise.resolve("unexpected")
+    );
 
     resolveOld?.("old result");
     expect(await oldWork).toBe("old result");
@@ -56,27 +62,36 @@ describe("SingleFlight", () => {
 
   test("retries after rejection or explicit clearing", async () => {
     const singleFlight = new SingleFlight<string>();
-    await expect(
-      singleFlight.run("snapshot", async () => {
-        throw new Error("failed");
-      })
-    ).rejects.toThrow("failed");
-    expect(await singleFlight.run("snapshot", async () => "retried")).toBe(
-      "retried"
-    );
+    expect(
+      await rethrown(
+        singleFlight.run(
+          "snapshot",
+          async () => await Promise.reject(new Error("failed"))
+        )
+      )
+    ).toThrow("failed");
+    expect(
+      await singleFlight.run(
+        "snapshot",
+        async () => await Promise.resolve("retried")
+      )
+    ).toBe("retried");
 
     let resolve: ((value: string) => void) | undefined;
     const oldWork = singleFlight.run(
       "snapshot",
-      () =>
-        new Promise((done) => {
+      async () =>
+        await fromCallback((done) => {
           resolve = done;
         })
     );
     singleFlight.clear();
-    expect(await singleFlight.run("snapshot", async () => "replacement")).toBe(
-      "replacement"
-    );
+    expect(
+      await singleFlight.run(
+        "snapshot",
+        async () => await Promise.resolve("replacement")
+      )
+    ).toBe("replacement");
     resolve?.("old result");
     expect(await oldWork).toBe("old result");
   });

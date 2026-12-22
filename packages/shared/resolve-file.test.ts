@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 // Pure predicates (explicit extras) so this file never reads the real user
 // config through the config-aware re-exports.
@@ -22,16 +22,22 @@ const NO_EXTRAS = { extraMarkdownExtensions: [] as const };
 let root: string;
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), "plannotator-resolve-"));
-  mkdirSync(join(root, "packages/editor"), { recursive: true });
-  mkdirSync(join(root, "packages/review-editor"), { recursive: true });
-  mkdirSync(join(root, "packages/ui/components"), { recursive: true });
-  mkdirSync(join(root, "node_modules/junk"), { recursive: true });
-  writeFileSync(join(root, "packages/editor/App.tsx"), "// editor");
-  writeFileSync(join(root, "packages/review-editor/App.tsx"), "// review");
-  writeFileSync(join(root, "packages/ui/components/Button.tsx"), "// btn");
-  writeFileSync(join(root, "packages/ui/index.ts"), "// idx");
-  writeFileSync(join(root, "node_modules/junk/App.tsx"), "// junk");
+  root = mkdtempSync(nodePath.join(tmpdir(), "plannotator-resolve-"));
+  mkdirSync(nodePath.join(root, "packages/editor"), { recursive: true });
+  mkdirSync(nodePath.join(root, "packages/review-editor"), { recursive: true });
+  mkdirSync(nodePath.join(root, "packages/ui/components"), { recursive: true });
+  mkdirSync(nodePath.join(root, "node_modules/junk"), { recursive: true });
+  writeFileSync(nodePath.join(root, "packages/editor/App.tsx"), "// editor");
+  writeFileSync(
+    nodePath.join(root, "packages/review-editor/App.tsx"),
+    "// review"
+  );
+  writeFileSync(
+    nodePath.join(root, "packages/ui/components/Button.tsx"),
+    "// btn"
+  );
+  writeFileSync(nodePath.join(root, "packages/ui/index.ts"), "// idx");
+  writeFileSync(nodePath.join(root, "node_modules/junk/App.tsx"), "// junk");
 });
 
 afterAll(() => {
@@ -43,7 +49,7 @@ describe("resolveCodeFile", () => {
     const r = await resolveCodeFile("packages/editor/App.tsx", root);
     expect(r.kind).toBe("found");
     if (r.kind === "found") {
-      expect(r.path).toBe(join(root, "packages/editor/App.tsx"));
+      expect(r.path).toBe(nodePath.join(root, "packages/editor/App.tsx"));
     }
   });
 
@@ -51,7 +57,7 @@ describe("resolveCodeFile", () => {
     const r = await resolveCodeFile("editor/App.tsx", root);
     expect(r.kind).toBe("found");
     if (r.kind === "found") {
-      expect(r.path).toBe(join(root, "packages/editor/App.tsx"));
+      expect(r.path).toBe(nodePath.join(root, "packages/editor/App.tsx"));
     }
   });
 
@@ -84,7 +90,7 @@ describe("resolveCodeFile", () => {
     const r = await resolveCodeFile("index.ts", root);
     expect(r.kind).toBe("found");
     if (r.kind === "found") {
-      expect(r.path).toBe(join(root, "packages/ui/index.ts"));
+      expect(r.path).toBe(nodePath.join(root, "packages/ui/index.ts"));
     }
   });
 
@@ -94,7 +100,7 @@ describe("resolveCodeFile", () => {
     const r = await resolveCodeFile("./editor/App.tsx", root);
     expect(r.kind).toBe("found");
     if (r.kind === "found") {
-      expect(r.path).toBe(join(root, "packages/editor/App.tsx"));
+      expect(r.path).toBe(nodePath.join(root, "packages/editor/App.tsx"));
     }
   });
 
@@ -108,21 +114,23 @@ describe("resolveCodeFile", () => {
 
   test("resolves via baseDir when input is relative to active doc", async () => {
     // Linked doc at `<root>/packages/review-editor/...` references `../editor/App.tsx`
-    const baseDir = join(root, "packages/review-editor");
+    const baseDir = nodePath.join(root, "packages/review-editor");
     const r = await resolveCodeFile("../editor/App.tsx", root, baseDir);
     expect(r.kind).toBe("found");
     if (r.kind === "found") {
-      expect(r.path).toBe(join(root, "packages/editor/App.tsx"));
+      expect(r.path).toBe(nodePath.join(root, "packages/editor/App.tsx"));
     }
   });
 
   test("baseDir miss falls through to suffix walk", async () => {
     // baseDir doesn't have the file, but cwd tree does — walk catches it.
-    const baseDir = join(root, "packages/review-editor");
+    const baseDir = nodePath.join(root, "packages/review-editor");
     const r = await resolveCodeFile("ui/components/Button.tsx", root, baseDir);
     expect(r.kind).toBe("found");
     if (r.kind === "found") {
-      expect(r.path).toBe(join(root, "packages/ui/components/Button.tsx"));
+      expect(r.path).toBe(
+        nodePath.join(root, "packages/ui/components/Button.tsx")
+      );
     }
   });
 });
@@ -148,11 +156,16 @@ describe("bounded file traversal", () => {
   });
 
   test("caps the async code-file cache warm", async () => {
-    const limitedRoot = mkdtempSync(join(tmpdir(), "plannotator-code-limit-"));
+    const limitedRoot = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-code-limit-")
+    );
     const previousLimit = process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
     try {
       for (let index = 0; index < 5; index += 1) {
-        writeFileSync(join(limitedRoot, `file-${index}.ts`), "export {};\n");
+        writeFileSync(
+          nodePath.join(limitedRoot, `file-${index}.ts`),
+          "export {};\n"
+        );
       }
       process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES = "2";
 
@@ -171,14 +184,14 @@ describe("bounded file traversal", () => {
 
   test("caps fallback markdown discovery", () => {
     const limitedRoot = mkdtempSync(
-      join(tmpdir(), "plannotator-markdown-limit-")
+      nodePath.join(tmpdir(), "plannotator-markdown-limit-")
     );
     const previousLimit = process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
     try {
       for (const directory of ["one", "two", "three"]) {
-        mkdirSync(join(limitedRoot, directory));
+        mkdirSync(nodePath.join(limitedRoot, directory));
         writeFileSync(
-          join(limitedRoot, directory, "plan.md"),
+          nodePath.join(limitedRoot, directory, "plan.md"),
           `# ${directory}\n`
         );
       }
@@ -201,7 +214,7 @@ describe("bounded file traversal", () => {
 
   test("caps folder-target discovery even when no files match", () => {
     const limitedRoot = mkdtempSync(
-      join(tmpdir(), "plannotator-folder-limit-")
+      nodePath.join(tmpdir(), "plannotator-folder-limit-")
     );
     const previousLimit = process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
     class CountingRegExp extends RegExp {
@@ -215,7 +228,10 @@ describe("bounded file traversal", () => {
 
     try {
       for (let index = 0; index < 5; index += 1) {
-        writeFileSync(join(limitedRoot, `file-${index}.txt`), "not markdown\n");
+        writeFileSync(
+          nodePath.join(limitedRoot, `file-${index}.txt`),
+          "not markdown\n"
+        );
       }
       process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES = "2";
       const extensions = new CountingRegExp("^never-match$");
@@ -234,28 +250,33 @@ describe("bounded file traversal", () => {
 
   test("keeps exact and in-budget bare markdown resolution working", () => {
     const exactRoot = mkdtempSync(
-      join(tmpdir(), "plannotator-markdown-exact-")
+      nodePath.join(tmpdir(), "plannotator-markdown-exact-")
     );
-    const bareRoot = mkdtempSync(join(tmpdir(), "plannotator-markdown-bare-"));
+    const bareRoot = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-markdown-bare-")
+    );
     const previousLimit = process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
     try {
-      mkdirSync(join(exactRoot, "docs"));
-      writeFileSync(join(exactRoot, "docs", "plan.md"), "# Exact\n");
-      mkdirSync(join(bareRoot, "notes"));
-      writeFileSync(join(bareRoot, "notes", "Architecture.MD"), "# Bare\n");
+      mkdirSync(nodePath.join(exactRoot, "docs"));
+      writeFileSync(nodePath.join(exactRoot, "docs", "plan.md"), "# Exact\n");
+      mkdirSync(nodePath.join(bareRoot, "notes"));
+      writeFileSync(
+        nodePath.join(bareRoot, "notes", "Architecture.MD"),
+        "# Bare\n"
+      );
       process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES = "1";
 
       expect(resolveMarkdownFile("docs/plan.md", exactRoot, NO_EXTRAS)).toEqual(
         {
           kind: "found",
-          path: join(exactRoot, "docs", "plan.md"),
+          path: nodePath.join(exactRoot, "docs", "plan.md"),
         }
       );
       expect(
         resolveMarkdownFile("architecture.md", bareRoot, NO_EXTRAS)
       ).toEqual({
         kind: "found",
-        path: join(bareRoot, "notes", "Architecture.MD"),
+        path: nodePath.join(bareRoot, "notes", "Architecture.MD"),
       });
     } finally {
       if (previousLimit === undefined) {
@@ -271,18 +292,23 @@ describe("bounded file traversal", () => {
 
 describe("explicit parent-relative markdown paths (#1085)", () => {
   test("resolves a ../ path that escapes the project root", () => {
-    const parent = mkdtempSync(join(tmpdir(), "plannotator-md-parent-"));
+    const parent = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-md-parent-")
+    );
     try {
-      mkdirSync(join(parent, "docs", "radio"), { recursive: true });
-      writeFileSync(join(parent, "docs", "radio", "plan.md"), "# Plan\n");
-      const cwd = join(parent, "work");
+      mkdirSync(nodePath.join(parent, "docs", "radio"), { recursive: true });
+      writeFileSync(
+        nodePath.join(parent, "docs", "radio", "plan.md"),
+        "# Plan\n"
+      );
+      const cwd = nodePath.join(parent, "work");
       mkdirSync(cwd);
 
       expect(
         resolveMarkdownFile("../docs/radio/plan.md", cwd, NO_EXTRAS)
       ).toEqual({
         kind: "found",
-        path: join(parent, "docs", "radio", "plan.md"),
+        path: nodePath.join(parent, "docs", "radio", "plan.md"),
       });
     } finally {
       rmSync(parent, { recursive: true, force: true });
@@ -290,13 +316,13 @@ describe("explicit parent-relative markdown paths (#1085)", () => {
   });
 
   test("resolves a ./ explicit path within the root", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "plannotator-md-dot-"));
+    const cwd = mkdtempSync(nodePath.join(tmpdir(), "plannotator-md-dot-"));
     try {
-      mkdirSync(join(cwd, "sub"));
-      writeFileSync(join(cwd, "sub", "notes.md"), "# Notes\n");
+      mkdirSync(nodePath.join(cwd, "sub"));
+      writeFileSync(nodePath.join(cwd, "sub", "notes.md"), "# Notes\n");
       expect(resolveMarkdownFile("./sub/notes.md", cwd, NO_EXTRAS)).toEqual({
         kind: "found",
-        path: join(cwd, "sub", "notes.md"),
+        path: nodePath.join(cwd, "sub", "notes.md"),
       });
     } finally {
       rmSync(cwd, { recursive: true, force: true });
@@ -304,10 +330,12 @@ describe("explicit parent-relative markdown paths (#1085)", () => {
   });
 
   test("a bare filename does NOT escape into a parent directory", () => {
-    const parent = mkdtempSync(join(tmpdir(), "plannotator-md-bare-esc-"));
+    const parent = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-md-bare-esc-")
+    );
     try {
-      writeFileSync(join(parent, "secret.md"), "# Parent\n");
-      const cwd = join(parent, "work");
+      writeFileSync(nodePath.join(parent, "secret.md"), "# Parent\n");
+      const cwd = nodePath.join(parent, "work");
       mkdirSync(cwd);
       expect(resolveMarkdownFile("secret.md", cwd, NO_EXTRAS)).toEqual({
         kind: "not_found",
@@ -319,7 +347,7 @@ describe("explicit parent-relative markdown paths (#1085)", () => {
   });
 
   test("a ../ path to a missing file is still not_found", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "plannotator-md-missing-"));
+    const cwd = mkdtempSync(nodePath.join(tmpdir(), "plannotator-md-missing-"));
     try {
       expect(resolveMarkdownFile("../nope/absent.md", cwd, NO_EXTRAS)).toEqual({
         kind: "not_found",
@@ -333,13 +361,15 @@ describe("explicit parent-relative markdown paths (#1085)", () => {
 
 describe("annotatable plain-text files (#1029)", () => {
   test("resolves an exact relative .yaml path", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "plannotator-annotatable-yaml-"));
+    const cwd = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-annotatable-yaml-")
+    );
     try {
-      mkdirSync(join(cwd, "config"));
-      writeFileSync(join(cwd, "config", "app.yaml"), "key: value\n");
+      mkdirSync(nodePath.join(cwd, "config"));
+      writeFileSync(nodePath.join(cwd, "config", "app.yaml"), "key: value\n");
       expect(resolveMarkdownFile("config/app.yaml", cwd, NO_EXTRAS)).toEqual({
         kind: "found",
-        path: join(cwd, "config", "app.yaml"),
+        path: nodePath.join(cwd, "config", "app.yaml"),
       });
     } finally {
       rmSync(cwd, { recursive: true, force: true });
@@ -347,13 +377,15 @@ describe("annotatable plain-text files (#1029)", () => {
   });
 
   test("resolves a bare filename in-root for a config format", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "plannotator-annotatable-bare-"));
+    const cwd = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-annotatable-bare-")
+    );
     try {
-      mkdirSync(join(cwd, "nested"));
-      writeFileSync(join(cwd, "nested", "Cargo.toml"), "[package]\n");
+      mkdirSync(nodePath.join(cwd, "nested"));
+      writeFileSync(nodePath.join(cwd, "nested", "Cargo.toml"), "[package]\n");
       expect(resolveMarkdownFile("cargo.toml", cwd, NO_EXTRAS)).toEqual({
         kind: "found",
-        path: join(cwd, "nested", "Cargo.toml"),
+        path: nodePath.join(cwd, "nested", "Cargo.toml"),
       });
     } finally {
       rmSync(cwd, { recursive: true, force: true });
@@ -361,7 +393,9 @@ describe("annotatable plain-text files (#1029)", () => {
   });
 
   test("accepts each newly supported extension", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "plannotator-annotatable-all-"));
+    const cwd = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-annotatable-all-")
+    );
     try {
       const names = [
         "a.yaml",
@@ -381,12 +415,12 @@ describe("annotatable plain-text files (#1029)", () => {
         "sample.env.example",
       ];
       for (const name of names) {
-        writeFileSync(join(cwd, name), "content\n");
+        writeFileSync(nodePath.join(cwd, name), "content\n");
       }
       for (const name of names) {
         expect(resolveMarkdownFile(name, cwd, NO_EXTRAS)).toEqual({
           kind: "found",
-          path: join(cwd, name),
+          path: nodePath.join(cwd, name),
         });
       }
     } finally {
@@ -395,9 +429,11 @@ describe("annotatable plain-text files (#1029)", () => {
   });
 
   test("still rejects source-code extensions", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "plannotator-annotatable-code-"));
+    const cwd = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-annotatable-code-")
+    );
     try {
-      writeFileSync(join(cwd, "script.py"), "print('hi')\n");
+      writeFileSync(nodePath.join(cwd, "script.py"), "print('hi')\n");
       expect(resolveMarkdownFile("script.py", cwd, NO_EXTRAS)).toEqual({
         kind: "not_found",
         input: "script.py",
@@ -408,17 +444,19 @@ describe("annotatable plain-text files (#1029)", () => {
   });
 
   test("rejects .env but accepts .env.example", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "plannotator-annotatable-env-"));
+    const cwd = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-annotatable-env-")
+    );
     try {
-      writeFileSync(join(cwd, ".env"), "SECRET=1\n");
-      writeFileSync(join(cwd, ".env.example"), "SECRET=\n");
+      writeFileSync(nodePath.join(cwd, ".env"), "SECRET=1\n");
+      writeFileSync(nodePath.join(cwd, ".env.example"), "SECRET=\n");
       expect(resolveMarkdownFile(".env", cwd, NO_EXTRAS)).toEqual({
         kind: "not_found",
         input: ".env",
       });
       expect(resolveMarkdownFile(".env.example", cwd, NO_EXTRAS)).toEqual({
         kind: "found",
-        path: join(cwd, ".env.example"),
+        path: nodePath.join(cwd, ".env.example"),
       });
     } finally {
       rmSync(cwd, { recursive: true, force: true });
@@ -429,10 +467,10 @@ describe("annotatable plain-text files (#1029)", () => {
   // resolvable everywhere .md is. The list is threaded in explicitly here so
   // the test never touches the user's real config.json.
   test("configured extra extensions resolve like markdown, and only when configured", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "plannotator-livemd-"));
+    const cwd = mkdtempSync(nodePath.join(tmpdir(), "plannotator-livemd-"));
     try {
-      mkdirSync(join(cwd, "notebooks"), { recursive: true });
-      writeFileSync(join(cwd, "notebooks/tour.livemd"), "# Tour\n");
+      mkdirSync(nodePath.join(cwd, "notebooks"), { recursive: true });
+      writeFileSync(nodePath.join(cwd, "notebooks/tour.livemd"), "# Tour\n");
       const configured = { extraMarkdownExtensions: [".livemd"] };
 
       // Exact relative path, and the fuzzy bare-filename walk.
@@ -440,11 +478,11 @@ describe("annotatable plain-text files (#1029)", () => {
         resolveMarkdownFile("notebooks/tour.livemd", cwd, configured)
       ).toEqual({
         kind: "found",
-        path: join(cwd, "notebooks/tour.livemd"),
+        path: nodePath.join(cwd, "notebooks/tour.livemd"),
       });
       expect(resolveMarkdownFile("tour.livemd", cwd, configured)).toEqual({
         kind: "found",
-        path: join(cwd, "notebooks/tour.livemd"),
+        path: nodePath.join(cwd, "notebooks/tour.livemd"),
       });
 
       // Default (no configuration): unchanged "unsupported type" behavior.

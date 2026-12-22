@@ -5,6 +5,7 @@
  */
 import { expect, test } from "bun:test";
 
+import { requireRecord, required } from "../project.ts";
 import {
   INBOX_AGENT_PROJECT_PATH_DESCRIPTION,
   inboxAgentTool,
@@ -41,13 +42,10 @@ const filled = {
 };
 
 test("the agent's schema offers project_path, optional, and still hides the other filled arguments", () => {
-  const spec = inboxAgentTool(tools)!;
-  const properties = spec.inputSchema.properties as Record<
-    string,
-    { type: string; description: string }
-  >;
-  expect(properties.project_path.type).toBe("string");
-  expect(properties.project_path.description).toContain(
+  const spec = required(inboxAgentTool(tools));
+  const properties = requireRecord(spec.inputSchema.properties);
+  expect(requireRecord(properties.project_path).type).toBe("string");
+  expect(requireRecord(properties.project_path).description).toContain(
     INBOX_AGENT_PROJECT_PATH_DESCRIPTION
   );
   expect(spec.inputSchema.required).toEqual(["action"]);

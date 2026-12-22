@@ -8,6 +8,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { required } from "../project.ts";
 import {
   canPrefixId,
   fnvString,
@@ -61,7 +62,7 @@ describe("id-like tokens", () => {
     expect(vocab.lastWasId).toBe(true);
     expect(vocab.lastHash).toBe(fnvString(hash));
     expect(
-      String.fromCharCode(
+      String.fromCodePoint(
         ...vocab.lastPrefix.subarray(0, vocab.lastPrefixLength)
       )
     ).toBe(hash.slice(0, ID_PREFIX_KEEP));
@@ -89,7 +90,7 @@ describe("id-like tokens", () => {
     // Never more buckets than ID_BUCKETS of each kind, however many ids.
     for (let i = 0; i < 200_000; i += 1) {
       vocab.idOfToken(
-        `${((i * 2_654_435_761) >>> 0).toString(16).padStart(8, "0")}${i}`
+        `${((i * 2_654_435_761) % 2 ** 32).toString(16).padStart(8, "0")}${i}`
       );
       vocab.idOfToken(String(1_760_000_000_000 + i * 7919));
     }
@@ -135,7 +136,8 @@ describe("words", () => {
     const order: string[] = [];
     let seed = 7;
     const random = () =>
-      (seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0) / 2 ** 32;
+      (seed = (Math.imul(seed, 1_103_515_245) + 12_345 + 2 ** 32) % 2 ** 32) /
+      2 ** 32;
     const letters = "abcdefghijklmnopqrstuvwxyz";
     while (words.size < 100_000) {
       const word = Array.from(
@@ -147,8 +149,8 @@ describe("words", () => {
       }
       // A word seen before is found again from a string and from a span, never added twice.
       if (order.length > 0 && words.size % 97 === 0) {
-        const earlier = order[Math.floor(random() * order.length)];
-        expect(vocab.idOfToken(earlier)).toBe(words.get(earlier)!);
+        const earlier = required(order[Math.floor(random() * order.length)]);
+        expect(vocab.idOfToken(earlier)).toBe(required(words.get(earlier)));
         expect(
           vocab.idOfSpan(
             ` ${earlier.toUpperCase()} `,
@@ -156,7 +158,7 @@ describe("words", () => {
             1 + earlier.length,
             true
           )
-        ).toBe(words.get(earlier)!);
+        ).toBe(required(words.get(earlier)));
       }
       words.set(word, vocab.idOfToken(word));
       order.push(word);
@@ -182,11 +184,11 @@ describe("words", () => {
       const expected = [...words]
         .filter(([word]) => word.startsWith(prefix))
         .map(([, id]) => id)
-        .sort((a, b) => a - b);
-      expect([prefix, vocab.prefixIds(prefix).sort((a, b) => a - b)]).toEqual([
+        .toSorted((a, b) => a - b);
+      expect([
         prefix,
-        expected,
-      ]);
+        vocab.prefixIds(prefix).toSorted((a, b) => a - b),
+      ]).toEqual([prefix, expected]);
     }
   });
 });
@@ -197,7 +199,8 @@ describe("postings", () => {
     const model = new Map<number, number[]>();
     let seed = 3;
     const random = () =>
-      (seed = (Math.imul(seed, 1_103_515_245) + 12_345) >>> 0) / 2 ** 32;
+      (seed = (Math.imul(seed, 1_103_515_245) + 12_345 + 2 ** 32) % 2 ** 32) /
+      2 ** 32;
     for (let doc = 0; doc < 20_000; doc += 1 + Math.floor(random() * 300)) {
       const tokens = Array.from({ length: 40 }, () =>
         random() < 0.5
@@ -207,7 +210,7 @@ describe("postings", () => {
       for (const id of tokens) {
         postings.add(id, doc);
         const list = model.get(id) ?? [];
-        if (list[list.length - 1] !== doc) {
+        if (list.at(-1) !== doc) {
           list.push(doc);
         }
         model.set(id, list);

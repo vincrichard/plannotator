@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { resolveUpdateCheck } from "./config";
-import type { PlannotatorConfig } from "./config";
+import { required } from "./project.ts";
+import { ignore, fromCallback, inOrder } from "./single-flight";
+import { invalidConfig } from "./testing/helpers";
 import {
   buildUpdateAdvert,
   extractReleaseNotes,
@@ -58,18 +60,18 @@ const release =
   (tag = "v0.28.11", body = BODY): (() => Promise<FetchReleaseResult>) =>
   async () => {
     fetches += 1;
-    return {
+    return await Promise.resolve({
       ok: true,
       release: { tag, publishedAt: "2026-10-10T15:49:28Z", body },
-    };
+    });
   };
 const failing = (): (() => Promise<FetchReleaseResult>) => async () => {
   fetches += 1;
-  return { ok: false, error: "HTTP 403" };
+  return await Promise.resolve({ ok: false, error: "HTTP 403" });
 };
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-update-check-"));
+  dataDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-update-check-"));
   fetches = 0;
 });
 afterEach(() => {
@@ -104,13 +106,12 @@ describe("resolveUpdateCheck", () => {
       )
     ).toBe(false);
     expect(
-      resolveUpdateCheck(
-        { updateCheck: "maybe" } as unknown as PlannotatorConfig,
-        {}
-      )
+      resolveUpdateCheck(invalidConfig({ updateCheck: "maybe" }), {})
     ).toBe(true);
   });
 });
+
+let release1: (r: FetchReleaseResult) => void = ignore;
 
 describe("the 24h check", () => {
   test("asks once, then answers from the cache for 24h", async () => {
@@ -216,10 +217,11 @@ describe("the 24h check", () => {
   });
 
   test("concurrent starts ask GitHub once: the attempt is claimed before the request", async () => {
-    let release1: (r: FetchReleaseResult) => void = () => {};
-    const slow = () => {
+    const slow = async () => {
       fetches += 1;
-      return new Promise<FetchReleaseResult>((r) => (release1 = r));
+      return await fromCallback<FetchReleaseResult>((r) => {
+        release1 = r;
+      });
     };
     const first = runReleaseCheck({
       dataDir,
@@ -243,20 +245,17 @@ describe("the 24h check", () => {
   });
 
   test("a tag that is not a plain stable version is a failure, never cached", async () => {
-    for (const tag of ["v1.0.0-rc.1", "$(id)", "v1.2.3\nv9.9.9"]) {
+    await inOrder(["v1.0.0-rc.1", "$(id)", "v1.2.3\nv9.9.9"], async (tag) => {
       rmSync(updateCheckPaths(dataDir).state, { force: true });
-      expect(
-        (
-          await runReleaseCheck({
-            dataDir,
-            enabled: () => true,
-            now: () => NOW,
-            fetchRelease: release(tag),
-          })
-        ).outcome
-      ).toBe("failed");
+      const releaseCheckResult = await runReleaseCheck({
+        dataDir,
+        enabled: () => true,
+        now: () => NOW,
+        fetchRelease: release(tag),
+      });
+      expect(releaseCheckResult.outcome).toBe("failed");
       expect(readUpdateState(dataDir).latestRelease).toBeUndefined();
-    }
+    });
   });
 
   test("a clock that moved backwards does not freeze checks", () => {
@@ -288,7 +287,7 @@ describe("release notes", () => {
       now: () => NOW,
       fetchRelease: release(),
     });
-    const notes = readReleaseNotes("0.28.11", dataDir)!;
+    const notes = required(readReleaseNotes("0.28.11", dataDir));
     expect(notes.notes.startsWith("A one-change Inbox release.")).toBe(true);
     expect(notes.notes).toContain("### Detail");
     expect(notes.notes).not.toContain("Install / Update");

@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
-import { dirname } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue } from "./project.ts";
 import { resolveUserPath } from "./resolve-file";
 
 export interface AnnotateReferenceRootOptions {
@@ -22,7 +23,7 @@ export const getAnnotateReferenceRootPaths = (
 ): string[] => {
   const roots: string[] = [];
   const addRoot = (root: string | null | undefined) => {
-    if (!root) {
+    if (!hasValue(root)) {
       return;
     }
     const resolved = resolveUserPath(root);
@@ -39,7 +40,7 @@ export const getAnnotateReferenceRootPaths = (
     }
   };
 
-  if (options.mode === "annotate-folder" && options.folderPath) {
+  if (options.mode === "annotate-folder" && hasValue(options.folderPath)) {
     addRoot(options.folderPath);
     return roots;
   }
@@ -47,12 +48,12 @@ export const getAnnotateReferenceRootPaths = (
   addRoot(process.cwd());
   if (options.mode === "annotate-bundle" && options.bundlePaths) {
     for (const path of options.bundlePaths) {
-      addRoot(dirname(path));
+      addRoot(nodePath.dirname(path));
       // A bundle file that is a symlink is served from where it really
       // lives, so the directory of its target becomes a root too (the
       // whole directory, as for a single-file session on that path).
       try {
-        addRoot(dirname(realpathSync(path)));
+        addRoot(nodePath.dirname(realpathSync(path)));
       } catch {
         /* Missing now: /api/doc reports it when the file is opened. */
       }
@@ -63,10 +64,10 @@ export const getAnnotateReferenceRootPaths = (
     return roots;
   }
 
-  addRoot(dirname(options.filePath));
+  addRoot(nodePath.dirname(options.filePath));
   addRoot(
-    options.initialSingleFileSourcePath
-      ? dirname(options.initialSingleFileSourcePath)
+    hasValue(options.initialSingleFileSourcePath)
+      ? nodePath.dirname(options.initialSingleFileSourcePath)
       : null
   );
   return roots;

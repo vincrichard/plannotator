@@ -14,21 +14,38 @@ const row = (
   thread_id: string,
   resolved_at: string | null,
   back_from_archive?: boolean
-): InboxListRow =>
-  ({
-    thread_id,
-    resolved_at,
-    ...(back_from_archive === undefined ? {} : { back_from_archive }),
-  }) as InboxListRow;
-const facts = (over: Record<string, unknown>) =>
-  ({
-    resolved_at: null,
-    questions: { open: 0, stopped: false, holds_up: [] },
-    answered_not_sent: false,
-    sent: null,
-    unseen: 0,
-    ...over,
-  }) as unknown as Parameters<typeof inboxSectionOf>[0];
+): InboxListRow => ({
+  project_id: "p",
+  project: { id: "p", name: "test" },
+  thread_name: null,
+  author: { kind: "person" },
+  created_at: "",
+  last_at: "",
+  last_author: "person",
+  subject: null,
+  message_count: 1,
+  questions: { open: 0, picked: 0, stopped: false, holds_up: [], prompt: null },
+  waiting_on_person: false,
+  section: "quiet",
+  unread: false,
+  answered_not_sent: false,
+  waiting_since: null,
+  unseen: 0,
+  sent: null,
+  guide: false,
+  thread_id,
+  resolved_at,
+  ...(back_from_archive === undefined ? {} : { back_from_archive }),
+});
+const facts = (over: Record<string, unknown>) => ({
+  ...row("fixture", null),
+  resolved_at: null,
+
+  answered_not_sent: false,
+  sent: null,
+  unseen: 0,
+  ...over,
+});
 
 describe("the archived set", () => {
   test("archived means resolved; it still places in Quiet for callers that keep it in the list", () => {

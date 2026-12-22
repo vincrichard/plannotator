@@ -1,3 +1,5 @@
+import { hasValue } from "./project.ts";
+
 export interface RepoInfo {
   /** Display string (e.g., "backnotprop/plannotator" or "my-project") */
   display: string;
@@ -23,23 +25,25 @@ export const parseRemoteUrl = (url: string): string | null => {
   }
 
   // SSH with port: ssh://git@host:22/path.git — strip scheme+host+port
-  const sshPortMatch = /^ssh:\/\/[^/]+(?::\d+)?\/(.+?)(?:\.git)?$/u.exec(url);
-  if (sshPortMatch?.[1]) {
+  const sshPortMatch = /^ssh:\/\/[^/]+(?::\d+)?\/(?<path>.+?)(?:\.git)?$/u.exec(
+    url
+  );
+  if (hasValue(sshPortMatch?.[1])) {
     return sshPortMatch[1];
   }
 
   // SSH format: git@host:path.git — capture full path after ':'
   // Reject URLs with :// scheme (HTTPS with non-standard ports like :8443)
   if (!url.includes("://")) {
-    const sshMatch = /:([^/][^:]*?)(?:\.git)?$/u.exec(url);
-    if (sshMatch?.[1]) {
+    const sshMatch = /:(?<path>[^/][^:]*?)(?:\.git)?$/u.exec(url);
+    if (hasValue(sshMatch?.[1])) {
       return sshMatch[1];
     }
   }
 
   // HTTPS format: https://host/path.git — capture full path after host
-  const httpsMatch = /^https?:\/\/[^/]+\/(.+?)(?:\.git)?$/u.exec(url);
-  if (httpsMatch?.[1]) {
+  const httpsMatch = /^https?:\/\/[^/]+\/(?<path>.+?)(?:\.git)?$/u.exec(url);
+  if (hasValue(httpsMatch?.[1])) {
     return httpsMatch[1];
   }
 
@@ -57,20 +61,20 @@ export const parseRemoteHost = (url: string): string | null => {
     return null;
   }
   // ssh://git@host:port/path
-  const sshPort = /^ssh:\/\/(?:[^@/]+@)?([^:/?#]+)/iu.exec(url);
-  if (sshPort?.[1]) {
+  const sshPort = /^ssh:\/\/(?:[^@/]+@)?(?<host>[^:/?#]+)/iu.exec(url);
+  if (hasValue(sshPort?.[1])) {
     return sshPort[1];
   }
   // git@host:path
   if (!url.includes("://")) {
-    const ssh = /^[^@\s]+@([^:\s]+):/u.exec(url);
-    if (ssh?.[1]) {
+    const ssh = /^[^@\s]+@(?<host>[^:\s]+):/u.exec(url);
+    if (hasValue(ssh?.[1])) {
       return ssh[1];
     }
   }
   // https://[user[:token]@]host/path — userinfo is not part of the host
-  const https = /^https?:\/\/(?:[^@/]+@)?([^/:?#]+)/iu.exec(url);
-  if (https?.[1]) {
+  const https = /^https?:\/\/(?:[^@/]+@)?(?<host>[^/:?#]+)/iu.exec(url);
+  if (hasValue(https?.[1])) {
     return https[1];
   }
   return null;
@@ -85,5 +89,6 @@ export const getDirName = (path: string): string | null => {
   }
   const trimmed = path.trim().replace(/\/+$/u, "");
   const parts = trimmed.split("/");
-  return parts[parts.length - 1] || null;
+  const name = parts.at(-1);
+  return hasValue(name) ? name : null;
 };

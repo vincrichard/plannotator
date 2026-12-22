@@ -1,3 +1,12 @@
+import type { InboxAgentConnection } from "./inbox/agent-link";
+import {
+  INBOX_BRIDGE_EVENT_PATH,
+  INBOX_BRIDGE_POLL_PATH,
+  inboxWakeText,
+  parseInboxBridgeCommands,
+} from "./inbox/connection";
+import type { InboxReplyCommand } from "./inbox/connection";
+import { isLoopbackHostHeader } from "./loopback-host";
 /**
  * Host-only session control: `GET /api/host/status` and `POST /api/host/close`.
  *
@@ -25,8 +34,8 @@
  * Runtime-agnostic (vendored to Pi): plain data in and out; each server turns
  * the answer into its own response type.
  */
-
-import { isLoopbackHostHeader } from "./loopback-host";
+import { hasValue, isRecord } from "./project.ts";
+import { union, xor, ignore, inOrder } from "./single-flight";
 
 export const HOST_STATUS_PATH = "/api/host/status";
 export const HOST_CLOSE_PATH = "/api/host/close";
@@ -52,10 +61,20 @@ export type HostCloseOutcome =
   | { closed: false; reason: "decided" | "not-closable" };
 
 export interface HostControl {
-  status(): HostSessionStatus;
+  status: () => HostSessionStatus;
   /** Absent: this kind of session cannot be closed by the host (plan review). */
   close?: () => HostCloseOutcome;
 }
+const count = (list: unknown) =>
+  Array.isArray(list)
+    ? list.filter((entry) => {
+        if (!isRecord(entry)) {
+          return false;
+        }
+        const { source } = entry;
+        return typeof source !== "string" || source.length === 0;
+      }).length
+    : 0;
 
 /**
  * The comments a draft holds that the REVIEWER wrote and has not sent:
@@ -65,20 +84,11 @@ export interface HostControl {
  * and are not counted.
  */
 export const countUnsentDraftComments = (draft: unknown): number => {
-  if (!draft || typeof draft !== "object") {
+  if (!isRecord(draft)) {
     return 0;
   }
-  const value = draft as Record<string, unknown>;
-  const count = (list: unknown) =>
-    Array.isArray(list)
-      ? list.filter((entry) => {
-          if (!entry || typeof entry !== "object") {
-            return false;
-          }
-          const { source } = entry as { source?: unknown };
-          return typeof source !== "string" || source.length === 0;
-        }).length
-      : 0;
+  const value = draft;
+
   return (
     count(value.annotations) +
     count(value.codeAnnotations) +
@@ -94,7 +104,13 @@ const tokensEqual = (a: string, b: string): boolean => {
   }
   let diff = 0;
   for (let index = 0; index < a.length; index += 1) {
-    diff |= a.charCodeAt(index) ^ b.charCodeAt(index);
+    diff = union(
+      diff,
+      xor(
+        a[index]?.codePointAt(0) ?? Number.NaN,
+        b[index]?.codePointAt(0) ?? Number.NaN
+      )
+    );
   }
   return diff === 0;
 };
@@ -138,7 +154,7 @@ export const handleHostControlRequest = (
   // path, but with a code, so a host can tell "this Plannotator turned host
   // control off" from "this Plannotator predates it" and not fall back to
   // signalling its process.
-  if (!route.token) {
+  if (!hasValue(route.token)) {
     return {
       status: 404,
       body: { error: "Not found", code: HOST_CONTROL_DISABLED_CODE },
@@ -153,7 +169,7 @@ export const handleHostControlRequest = (
       },
     };
   }
-  if (request.origin) {
+  if (hasValue(request.origin)) {
     return {
       status: 403,
       body: {
@@ -162,8 +178,10 @@ export const handleHostControlRequest = (
       },
     };
   }
-  const match = /^Bearer\s+(\S+)$/iu.exec((request.authorization ?? "").trim());
-  if (!match?.[1] || !tokensEqual(match[1], route.token)) {
+  const match = /^Bearer\s+(?<token>\S+)$/iu.exec(
+    (request.authorization ?? "").trim()
+  );
+  if (!hasValue(match?.[1]) || !tokensEqual(match[1], route.token)) {
     return {
       status: 401,
       body: {
@@ -261,9 +279,7 @@ export type HostCloseAnswer =
 const jsonObjectOf = (text: string): Record<string, unknown> | null => {
   try {
     const value = JSON.parse(text) as unknown;
-    return value && typeof value === "object" && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
+    return isRecord(value) && !Array.isArray(value) ? value : null;
   } catch {
     return null;
   }
@@ -320,3 +336,300 @@ export const readHostStatusAnswer = (
   }
   return { unsent: body.unsentAnnotations, decided: body.decided === true };
 };
+
+// Host session wake. The connection owns the filesystem lease and delivery claims.
+/** Poll wait asked of the bridge (the server holds at most 25 s). */
+export const INBOX_POLL_WAIT_MS = 20_000;
+/** After a failed poll: 5 s, doubling to 60 s while the Inbox stays away, never giving up. */
+export const INBOX_RETRY_MS = { first: 5000, max: 60_000 } as const;
+/** The wake's tick. A reply goes in after two idle ticks in a row. */
+export const INBOX_TICK_MS = 1000;
+/** How often a wake renews or re-reads its session's lease (the mod's 5 s). */
+export const INBOX_LEASE_EVERY_MS = 5000;
+/** A lease not renewed for this long belongs to a process that exited, slept or hung (the mod's 20 s). */
+export const INBOX_LEASE_STALE_MS = 20_000;
+/** What a host gives one session's wake. */
+export interface InboxWakeTarget {
+  /** A turn runs, a prompt waits, or the session cannot take a turn now. */
+  isBusy: () => boolean | Promise<boolean>;
+  /** Put the wake text into the session as a turn; resolves once it entered, rejects when it could not. */
+  deliver: (text: string, command: InboxReplyCommand) => Promise<void>;
+  /** A line for the person, outside the model's context (a toast, a notice). */
+  notify: (message: string) => void;
+}
+/**
+ * The reply wake for one agent session: polls the bridge, waits for idle,
+ * delivers each reply once, acknowledges it. Never interrupts a turn.
+ */
+export class InboxWake {
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private disposed = false;
+  private ticking = false;
+  private polling = false;
+  private delivering = false;
+  private retryAt = 0;
+  private backoffMs = 0;
+  private idleTicks = 0;
+  private readonly abort = new AbortController();
+  /** Handed out by the Inbox and not yet settled here, in arrival order. */
+  private readonly pending = new Map<string, InboxReplyCommand>();
+  /** Settled here: delivered, claimed by another process, or reported. */
+  private readonly settled = new Set<string>();
+  /** Delivered, not yet acknowledged to the Inbox. */
+  private readonly unacked = new Set<string>();
+  /** Names this wake in the session's lease. */
+  private readonly instanceId = crypto.randomUUID();
+  private readonly lease: ReturnType<InboxAgentConnection["leaseFor"]>;
+  private leader = false;
+  private leaseCheckedAt = Number.NEGATIVE_INFINITY;
+  /** When the person last acted in this process; the most recent touch wins the lease. */
+  private touchedAt = 0;
+
+  private readonly connection: InboxAgentConnection;
+  readonly sessionId: string;
+  private readonly target: InboxWakeTarget;
+  private readonly tickMs: number;
+  constructor(
+    connection: InboxAgentConnection,
+    sessionId: string,
+    target: InboxWakeTarget,
+    tickMs = INBOX_TICK_MS
+  ) {
+    this.connection = connection;
+    this.sessionId = sessionId;
+    this.target = target;
+    this.tickMs = tickMs;
+    this.lease = connection.leaseFor(sessionId);
+  }
+  get isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  /** Start the tick. The person is in this process now. */
+  start(): void {
+    if (this.timer || this.disposed) {
+      return;
+    }
+    this.touch();
+    this.timer = setInterval(() => {
+      if (this.ticking) {
+        return;
+      }
+      this.ticking = true;
+      // A throw in a timer would take the host down: every failure is a retry.
+      void this.tick()
+        .catch(ignore)
+        .finally(() => {
+          this.ticking = false;
+        });
+    }, this.tickMs);
+    this.timer.unref?.();
+  }
+
+  dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
+    if (this.timer) {
+      clearInterval(this.timer);
+    }
+    this.timer = null;
+    this.abort.abort();
+    // Let another process on this session take over at once.
+    if (this.leader) {
+      this.lease.write({ owner: null, at: 0, touchedAt: 0 });
+    }
+    this.leader = false;
+  }
+
+  /** The person acted in this process (typed, or its agent called the tool): replies land here from now on. */
+  touch(): void {
+    this.touchedAt = Date.now();
+    if (!this.disposed) {
+      this.holdLease(this.touchedAt);
+    }
+  }
+
+  /**
+   * Whether this process polls and delivers: it holds the session's lease
+   * unless another live process does and the person touched that one at
+   * least as recently.
+   */
+  private holdLease(now: number): boolean {
+    this.leaseCheckedAt = now;
+    const lease = this.lease.read();
+    const foreign =
+      hasValue(lease?.owner) &&
+      lease.owner !== this.instanceId &&
+      Math.abs(now - lease.at) < INBOX_LEASE_STALE_MS;
+    if (foreign && hasValue(lease) && lease.touchedAt >= this.touchedAt) {
+      this.leader = false;
+      return false;
+    }
+    this.lease.write({
+      owner: this.instanceId,
+      at: now,
+      touchedAt: this.touchedAt,
+    });
+    this.leader = true;
+    return true;
+  }
+
+  /** Someone else's prompt is entering the session: the idle count starts over. */
+  onForeignPrompt(): void {
+    this.idleTicks = 0;
+  }
+
+  private async tick(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
+    // The session is only asked while a reply waits: idle for two ticks in a row, then it goes in.
+    this.idleTicks =
+      this.pending.size === 0 || (await this.target.isBusy())
+        ? 0
+        : this.idleTicks + 1;
+    await inOrder([...this.unacked], async (id) => {
+      await this.acknowledge(id);
+    });
+    const now = Date.now();
+    if (now - this.leaseCheckedAt >= INBOX_LEASE_EVERY_MS) {
+      this.holdLease(now);
+    }
+    if (!this.leader) {
+      return;
+    }
+    if (!this.polling && now >= this.retryAt) {
+      void this.poll();
+    }
+    if (!this.delivering && this.pending.size > 0 && this.idleTicks >= 2) {
+      this.delivering = true;
+      try {
+        await this.deliverNext();
+      } finally {
+        this.delivering = false;
+      }
+    }
+  }
+
+  private async pendingNow(
+    waitMs: number
+  ): Promise<InboxReplyCommand[] | null> {
+    const signal = AbortSignal.any([
+      this.abort.signal,
+      AbortSignal.timeout(waitMs + 10_000),
+    ]);
+    const response = await this.connection.bridge(
+      INBOX_BRIDGE_POLL_PATH,
+      this.sessionId,
+      { waitMs },
+      signal
+    );
+    return response && response.status === 200
+      ? parseInboxBridgeCommands(response.text)
+      : null;
+  }
+
+  private async poll(): Promise<void> {
+    this.polling = true;
+    try {
+      const commands = await this.pendingNow(INBOX_POLL_WAIT_MS);
+      if (this.disposed) {
+        return;
+      }
+      if (commands === null) {
+        // No registry, a stopped Inbox, an older one without the route, a
+        // rotated token: wait and try again, longer each time, never for good.
+        this.backoffMs = this.backoffMs
+          ? Math.min(this.backoffMs * 2, INBOX_RETRY_MS.max)
+          : INBOX_RETRY_MS.first;
+        this.retryAt = Date.now() + this.backoffMs;
+        return;
+      }
+      this.backoffMs = 0;
+      this.retryAt = 0;
+      for (const command of commands) {
+        if (!this.settled.has(command.id)) {
+          this.pending.set(command.id, command);
+        }
+      }
+    } finally {
+      this.polling = false;
+    }
+  }
+
+  private settle(id: string): void {
+    this.pending.delete(id);
+    this.settled.add(id);
+  }
+
+  /** Deliver the oldest waiting reply as a turn, once. */
+  private async deliverNext(): Promise<void> {
+    const command = this.pending.values().next().value;
+    if (!command) {
+      return;
+    }
+    // Still waiting? An agent may have read it through the tool meanwhile, or
+    // another process delivered it.
+    const fresh = await this.pendingNow(0);
+    if (fresh === null || this.disposed) {
+      return;
+    }
+    if (!fresh.some((candidate) => candidate.id === command.id)) {
+      this.settle(command.id);
+      return;
+    }
+    if (await this.target.isBusy()) {
+      this.idleTicks = 0;
+      return;
+    }
+    // The person may have moved to another process since the last tick.
+    if (this.disposed || !this.holdLease(Date.now())) {
+      return;
+    }
+    const claim = this.connection.claimReply(command.id);
+    if (claim === "taken") {
+      this.settle(command.id);
+      return;
+    }
+    if (claim === null) {
+      return;
+    }
+    try {
+      await this.target.deliver(inboxWakeText(command), command);
+    } catch (error) {
+      this.settle(command.id);
+      claim("reported", "1");
+      this.target.notify(
+        `A reply in the Plannotator Inbox (${command.subject ?? "a thread"}) could not be delivered to this session (${error instanceof Error ? error.message : String(error)}). Read it in the Inbox: ${command.url}`
+      );
+      return;
+    }
+    claim("delivered", new Date().toISOString());
+    this.settle(command.id);
+    this.unacked.add(command.id);
+    await this.acknowledge(command.id);
+  }
+
+  /** Tell the Inbox a reply was delivered (retried every tick until it answers). */
+  private async acknowledge(id: string): Promise<void> {
+    const response = await this.connection.bridge(
+      INBOX_BRIDGE_EVENT_PATH,
+      this.sessionId,
+      { type: "delivered", id }
+    );
+    if (!response) {
+      return;
+    }
+    // 200, or a refusal that will not change (the reply is gone or not ours): done.
+    if (
+      response.status === 200 ||
+      (response.status >= 400 &&
+        response.status < 500 &&
+        response.status !== 401)
+    ) {
+      this.unacked.delete(id);
+    }
+  }
+}

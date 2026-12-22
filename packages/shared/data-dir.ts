@@ -26,7 +26,32 @@
 
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
+import nodePath from "node:path";
+
+import { hasValue } from "./project.ts";
+
+/**
+ * The data directory Plannotator uses when PLANNOTATOR_DATA_DIR is unset:
+ * ~/.plannotator when it exists, else $XDG_DATA_HOME/plannotator when
+ * XDG_DATA_HOME holds an absolute path, else ~/.plannotator. `home` defaults
+ * to `homedir()`. Tests and dev scripts compare against it to refuse the
+ * person's real data directory (tests/helpers/real-data-dir.ts).
+ */
+export const getDefaultPlannotatorDataDir = (
+  home: string = homedir()
+): string => {
+  const legacyDir = nodePath.join(home, ".plannotator");
+  if (existsSync(legacyDir)) {
+    return legacyDir;
+  }
+
+  const xdgDataHome = process.env.XDG_DATA_HOME?.trim();
+  if (hasValue(xdgDataHome) && nodePath.isAbsolute(xdgDataHome)) {
+    return nodePath.join(xdgDataHome, "plannotator");
+  }
+
+  return legacyDir;
+};
 
 /**
  * Resolve the Plannotator data directory.
@@ -43,37 +68,16 @@ export const getPlannotatorDataDir = (): string => {
   const home = homedir();
 
   const envDir = process.env.PLANNOTATOR_DATA_DIR?.trim();
-  if (envDir) {
+  if (hasValue(envDir)) {
     // Expand ~ to home directory
     if (envDir === "~") {
       return home;
     }
     if (envDir.startsWith("~/") || envDir.startsWith("~\\")) {
-      return join(home, envDir.slice(2));
+      return nodePath.join(home, envDir.slice(2));
     }
-    return resolve(envDir);
+    return nodePath.resolve(envDir);
   }
 
   return getDefaultPlannotatorDataDir(home);
 };
-
-/**
- * The data directory Plannotator uses when PLANNOTATOR_DATA_DIR is unset:
- * ~/.plannotator when it exists, else $XDG_DATA_HOME/plannotator when
- * XDG_DATA_HOME holds an absolute path, else ~/.plannotator. `home` defaults
- * to `homedir()`. Tests and dev scripts compare against it to refuse the
- * person's real data directory (tests/helpers/real-data-dir.ts).
- */
-export function getDefaultPlannotatorDataDir(home: string = homedir()): string {
-  const legacyDir = join(home, ".plannotator");
-  if (existsSync(legacyDir)) {
-    return legacyDir;
-  }
-
-  const xdgDataHome = process.env.XDG_DATA_HOME?.trim();
-  if (xdgDataHome && isAbsolute(xdgDataHome)) {
-    return join(xdgDataHome, "plannotator");
-  }
-
-  return legacyDir;
-}

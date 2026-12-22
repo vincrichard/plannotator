@@ -10,8 +10,9 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue, isRecord } from "./project.ts";
 import { isWithinProjectRoot, resolveUserPath } from "./resolve-file";
 import {
   disabledSourceSave,
@@ -31,10 +32,7 @@ export const hashSourceBytes = (bytes: Uint8Array): string =>
   `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 
 const isFileExistsError = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  (error as { code?: unknown }).code === "EEXIST";
+  isRecord(error) && "code" in error && error.code === "EEXIST";
 
 export const detectSourceEol = (text: string): SourceFileEol => {
   const crlf = (text.match(/\r\n/gu) ?? []).length;
@@ -143,11 +141,14 @@ export const resolveFolderSourceFileForSave = (
       return resolveFolderSourceFile(candidate, root);
     }
 
-    const realParent = realpathSync(dirname(candidate));
+    const realParent = realpathSync(nodePath.dirname(candidate));
     if (!isWithinProjectRoot(realParent, root)) {
       return null;
     }
-    const resolvedMissingLeaf = join(realParent, basename(candidate));
+    const resolvedMissingLeaf = nodePath.join(
+      realParent,
+      nodePath.basename(candidate)
+    );
     if (!isWithinProjectRoot(resolvedMissingLeaf, root)) {
       return null;
     }
@@ -167,11 +168,11 @@ export const resolveExistingSourceSaveFile = (
   }
 
   const resolved =
-    scope === "folder-file" && folderPath
+    scope === "folder-file" && hasValue(folderPath)
       ? resolveFolderSourceFile(filePath, folderPath)
       : resolveUserPath(filePath);
 
-  if (!resolved) {
+  if (!hasValue(resolved)) {
     return null;
   }
   if (!existsSync(resolved)) {
@@ -180,7 +181,7 @@ export const resolveExistingSourceSaveFile = (
 
   try {
     const real = realpathSync(resolved);
-    if (scope === "folder-file" && folderPath) {
+    if (scope === "folder-file" && hasValue(folderPath)) {
       const root = realpathSync(resolveUserPath(folderPath));
       if (!isWithinProjectRoot(real, root)) {
         return null;
@@ -207,7 +208,7 @@ export const createSourceSaveCapabilityFromSnapshot = (
   }
 
   const resolved = resolveExistingSourceSaveFile(scope, filePath, folderPath);
-  if (!resolved) {
+  if (!hasValue(resolved)) {
     return disabledSourceSave("not-local-file");
   }
   return enabledSourceSave(scope, resolved, snapshot);
@@ -227,11 +228,11 @@ export const createSourceSaveCapabilityFromText = (
   }
 
   if (scope === "folder-file") {
-    if (!folderPath) {
+    if (!hasValue(folderPath)) {
       return disabledSourceSave("not-local-file");
     }
     const resolved = resolveFolderSourceFileForSave(filePath, folderPath);
-    if (!resolved) {
+    if (!hasValue(resolved)) {
       return disabledSourceSave("not-local-file");
     }
     return enabledSourceSave(scope, resolved, sourceFileSnapshotFromText(text));
@@ -248,10 +249,10 @@ export const createSourceSaveCapabilityFromText = (
       return enabledSourceSave(scope, real, sourceFileSnapshotFromText(text));
     }
 
-    const realParent = realpathSync(dirname(resolved));
+    const realParent = realpathSync(nodePath.dirname(resolved));
     return enabledSourceSave(
       scope,
-      join(realParent, basename(resolved)),
+      nodePath.join(realParent, nodePath.basename(resolved)),
       sourceFileSnapshotFromText(text)
     );
   } catch {
@@ -269,11 +270,11 @@ export const createSourceSaveCapability = (
   }
 
   const resolved =
-    scope === "folder-file" && folderPath
+    scope === "folder-file" && hasValue(folderPath)
       ? resolveFolderSourceFile(filePath, folderPath)
       : resolveUserPath(filePath);
 
-  if (!resolved) {
+  if (!hasValue(resolved)) {
     return disabledSourceSave("not-local-file");
   }
   if (!existsSync(resolved)) {
@@ -282,7 +283,7 @@ export const createSourceSaveCapability = (
 
   try {
     const real = realpathSync(resolved);
-    if (scope === "folder-file" && folderPath) {
+    if (scope === "folder-file" && hasValue(folderPath)) {
       const root = realpathSync(resolveUserPath(folderPath));
       if (!isWithinProjectRoot(real, root)) {
         return disabledSourceSave("not-local-file");
@@ -318,7 +319,10 @@ const resolveSourceSaveLocation = (filePath: string): string | null => {
     if (existsSync(resolved)) {
       return realpathSync(resolved);
     }
-    return join(realpathSync(dirname(resolved)), basename(resolved));
+    return nodePath.join(
+      realpathSync(nodePath.dirname(resolved)),
+      nodePath.basename(resolved)
+    );
   } catch {
     return null;
   }
@@ -341,7 +345,7 @@ export const resolveBundleSourceSavePaths = (
     // A symlinked entry is writable at its target even when that lies outside
     // every reference root: the user named this file, as a single-file session would write it.
     const real = resolveSourceSaveLocation(path);
-    if (!real || !isSourceSaveFilePath(real)) {
+    if (!hasValue(real) || !isSourceSaveFilePath(real)) {
       continue;
     }
     try {
@@ -365,7 +369,7 @@ export const resolveBundleSourceSaveTarget = (
     return null;
   }
   const real = resolveSourceSaveLocation(filePath);
-  return real && allowed.has(real) ? real : null;
+  return hasValue(real) && allowed.has(real) ? real : null;
 };
 
 /**
@@ -379,7 +383,7 @@ export const createBundleSourceSaveCapability = (
   allowed: ReadonlySet<string>,
   snapshot?: SourceFileSnapshot
 ): SourceSaveCapability | null => {
-  if (!resolveBundleSourceSaveTarget(filePath, allowed)) {
+  if (!hasValue(resolveBundleSourceSaveTarget(filePath, allowed))) {
     return null;
   }
   const capability = snapshot
@@ -389,7 +393,7 @@ export const createBundleSourceSaveCapability = (
 };
 
 export const saveSourceFileAtomic = (
-  filePath: string,
+  requestedPath: string,
   text: string,
   baseHash: string,
   options: {
@@ -400,6 +404,7 @@ export const saveSourceFileAtomic = (
     allowedFiles?: ReadonlySet<string>;
   } = {}
 ): SourceSaveResponse => {
+  let filePath = requestedPath;
   if (!isSourceSaveFilePath(filePath)) {
     return {
       ok: false,
@@ -409,7 +414,7 @@ export const saveSourceFileAtomic = (
   }
 
   let allowedRoot: string | null = null;
-  if (options.allowedRoot) {
+  if (hasValue(options.allowedRoot)) {
     try {
       allowedRoot = realpathSync(resolveUserPath(options.allowedRoot));
     } catch {
@@ -427,7 +432,7 @@ export const saveSourceFileAtomic = (
   let recreateMissingBase = false;
   try {
     const real = realpathSync(filePath);
-    if (allowedRoot && !isWithinProjectRoot(real, allowedRoot)) {
+    if (hasValue(allowedRoot) && !isWithinProjectRoot(real, allowedRoot)) {
       return {
         ok: false,
         code: "not-writable",
@@ -449,60 +454,70 @@ export const saveSourceFileAtomic = (
         message: "This path is not a writable file.",
       };
     }
-    mode = stat.mode;
+    ({ mode } = stat);
     before = readSourceFileSnapshot(real);
     filePath = real;
     outputEol = before.eol;
   } catch {
-    if (existsSync(filePath)) {
-      return {
-        ok: false,
-        code: "not-writable",
-        message: "This file is missing or cannot be read.",
-      };
-    }
-    if (!options.allowMissingBase) {
-      return {
-        ok: false,
-        code: "not-writable",
-        message: "This file is missing or cannot be read.",
-      };
-    }
-    try {
-      const realParent = realpathSync(dirname(filePath));
-      filePath = join(realParent, basename(filePath));
-      if (allowedRoot && !isWithinProjectRoot(filePath, allowedRoot)) {
+    const prepareMissingBase = (): SourceSaveResponse | SourceFileSnapshot => {
+      if (existsSync(filePath)) {
         return {
           ok: false,
           code: "not-writable",
-          message: "This file cannot be saved outside the allowed folder.",
+          message: "This file is missing or cannot be read.",
         };
       }
-      if (options.allowedFiles && !options.allowedFiles.has(filePath)) {
+      if (options.allowMissingBase !== true) {
         return {
           ok: false,
           code: "not-writable",
-          message: "Only the files in this review can be saved.",
+          message: "This file is missing or cannot be read.",
         };
       }
-      before = {
-        text: "",
-        hash: baseHash,
-        mtimeMs: 0,
-        size: 0,
-        eol: isSourceFileEol(options.missingBaseEol)
-          ? options.missingBaseEol
-          : "lf",
-      };
-      outputEol = before.eol;
-      recreateMissingBase = true;
-    } catch {
-      return {
-        ok: false,
-        code: "not-writable",
-        message: "This file is missing or cannot be recreated.",
-      };
+      try {
+        const realParent = realpathSync(nodePath.dirname(filePath));
+        filePath = nodePath.join(realParent, nodePath.basename(filePath));
+        if (
+          hasValue(allowedRoot) &&
+          !isWithinProjectRoot(filePath, allowedRoot)
+        ) {
+          return {
+            ok: false,
+            code: "not-writable",
+            message: "This file cannot be saved outside the allowed folder.",
+          };
+        }
+        if (options.allowedFiles && !options.allowedFiles.has(filePath)) {
+          return {
+            ok: false,
+            code: "not-writable",
+            message: "Only the files in this review can be saved.",
+          };
+        }
+        return {
+          text: "",
+          hash: baseHash,
+          mtimeMs: 0,
+          size: 0,
+          eol: isSourceFileEol(options.missingBaseEol)
+            ? options.missingBaseEol
+            : "lf",
+        };
+      } catch {
+        return {
+          ok: false,
+          code: "not-writable",
+          message: "This file is missing or cannot be recreated.",
+        };
+      }
+    };
+    const prepareMissingBaseResult = prepareMissingBase();
+    if ("ok" in prepareMissingBaseResult) {
+      return prepareMissingBaseResult;
     }
+    before = prepareMissingBaseResult;
+    outputEol = before.eol;
+    recreateMissingBase = true;
   }
 
   if (before.hash !== baseHash) {
@@ -519,8 +534,8 @@ export const saveSourceFileAtomic = (
   }
 
   const output = applySourceEolPolicy(text, outputEol);
-  const dir = dirname(filePath);
-  const tmp = join(
+  const dir = nodePath.dirname(filePath);
+  const tmp = nodePath.join(
     dir,
     `.plannotator-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.tmp`
   );
@@ -530,41 +545,49 @@ export const saveSourceFileAtomic = (
     if (mode !== undefined) {
       chmodSync(tmp, mode);
     }
-    if (recreateMissingBase) {
-      try {
-        // Create the final path only if it is still absent. A plain rename
-        // would overwrite a file recreated by another tool after our first
-        // missing-file check.
-        linkSync(tmp, filePath);
-      } catch (error) {
-        if (isFileExistsError(error)) {
-          const current = readSourceFileSnapshot(filePath);
-          try {
-            unlinkSync(tmp);
-          } catch {
-            /* best effort */
+    const publishFile = (): SourceSaveResponse | null => {
+      if (recreateMissingBase) {
+        try {
+          // Create the final path only if it is still absent. A plain rename
+          // would overwrite a file recreated by another tool after our first
+          // missing-file check.
+          linkSync(tmp, filePath);
+        } catch (error) {
+          if (isFileExistsError(error)) {
+            const current = readSourceFileSnapshot(filePath);
+            try {
+              unlinkSync(tmp);
+            } catch {
+              /* best effort */
+            }
+            return {
+              ok: false,
+              code: "conflict",
+              message: "The file changed on disk since Plannotator opened it.",
+              currentText: current.text,
+              currentHash: current.hash,
+              currentMtimeMs: current.mtimeMs,
+              currentSize: current.size,
+              currentEol: current.eol,
+            };
           }
-          return {
-            ok: false,
-            code: "conflict",
-            message: "The file changed on disk since Plannotator opened it.",
-            currentText: current.text,
-            currentHash: current.hash,
-            currentMtimeMs: current.mtimeMs,
-            currentSize: current.size,
-            currentEol: current.eol,
-          };
+          throw error;
         }
-        throw error;
+        try {
+          unlinkSync(tmp);
+        } catch {
+          /* best effort */
+        }
+      } else {
+        renameSync(tmp, filePath);
       }
-      try {
-        unlinkSync(tmp);
-      } catch {
-        /* best effort */
-      }
-    } else {
-      renameSync(tmp, filePath);
+      return null;
+    };
+    const publishFileResult = publishFile();
+    if (publishFileResult !== null) {
+      return publishFileResult;
     }
+
     const after = readSourceFileSnapshot(filePath);
     return {
       ok: true,

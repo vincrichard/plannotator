@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { requireRecord } from "./project.ts";
 import type { DiffSide, FileBytesRead } from "./review-core";
 import {
   handleReviewMarkdownImageRequest,
@@ -12,6 +13,7 @@ import {
   resolveMarkdownImagePath,
 } from "./review-markdown-image";
 import type { ReviewMarkdownImageRequest } from "./review-markdown-image";
+import { inOrder } from "./single-flight";
 
 const encoder = new TextEncoder();
 
@@ -93,7 +95,7 @@ const makeRequest = (
       if (value instanceof Uint8Array) {
         return { kind: "ok", bytes: value, etag: `"${side}-${path}"` };
       }
-      return value;
+      return await Promise.resolve(value);
     },
     ...overrides,
   };
@@ -109,7 +111,7 @@ const answer = async (
   const response = await handleReviewMarkdownImageRequest(request);
   const reason =
     response.headers["Content-Type"] === "application/json"
-      ? (JSON.parse(String(response.body)) as { reason: string }).reason
+      ? requireRecord(JSON.parse(String(response.body))).reason
       : null;
   return { response, reason, reads };
 };
@@ -130,7 +132,7 @@ describe("markdownImageRefs", () => {
         "![data](data:image/png;base64,AAAA)",
       ].join("\n")
     );
-    expect([...refs].sort()).toEqual([
+    expect([...refs].toSorted()).toEqual([
       "assets/logo.svg",
       "img/a.png",
       "img/c.png",
@@ -299,22 +301,21 @@ describe("handleReviewMarkdownImageRequest", () => {
     expect(renamedOld.reads).toEqual(["old:docs/old.md", "old:docs/shot.png"]);
 
     // `/` is the root; a deleted document's old side; a config extension.
-    expect(
-      (
-        await answer(
-          { doc: "docs/guide.md", side: "new", src: "/assets/r.png" },
-          STORE
-        )
-      ).response.status
-    ).toBe(200);
-    expect(
-      (await answer({ doc: "gone.md", side: "old", src: "g.png" }, STORE))
-        .response.headers["X-Image-Width"]
-    ).toBe("7");
-    expect(
-      (await answer({ doc: "notes.livemd", side: "new", src: "n.png" }, STORE))
-        .response.status
-    ).toBe(200);
+    const answerValue = await answer(
+      { doc: "docs/guide.md", side: "new", src: "/assets/r.png" },
+      STORE
+    );
+    expect(answerValue.response.status).toBe(200);
+    const answerValue2 = await answer(
+      { doc: "gone.md", side: "old", src: "g.png" },
+      STORE
+    );
+    expect(answerValue2.response.headers["X-Image-Width"]).toBe("7");
+    const answerValue3 = await answer(
+      { doc: "notes.livemd", side: "new", src: "n.png" },
+      STORE
+    );
+    expect(answerValue3.response.status).toBe(200);
   });
 
   test("the source is matched as written, whitespace around it dropped on both sides", async () => {
@@ -412,7 +413,7 @@ describe("handleReviewMarkdownImageRequest", () => {
         "bad-request",
       ],
     ];
-    for (const [query, overrides, status, reason] of cases) {
+    await inOrder(cases, async ([query, overrides, status, reason]) => {
       const result = await answer(query, STORE, overrides);
       expect([query, result.response.status, result.reason]).toEqual([
         query,
@@ -420,7 +421,7 @@ describe("handleReviewMarkdownImageRequest", () => {
         reason,
       ]);
       expect(result.reads).toEqual([]);
-    }
+    });
   });
 
   test("an image the document does not show is refused without reading it", async () => {
@@ -436,41 +437,29 @@ describe("handleReviewMarkdownImageRequest", () => {
     expect(result.reads).toEqual(["new:docs/guide.md"]);
 
     // The old document never showed /assets/r.png.
-    expect(
-      (
-        await answer(
-          { doc: "docs/guide.md", side: "old", src: "/assets/r.png" },
-          STORE
-        )
-      ).reason
-    ).toBe("not-referenced");
+    const answerValue4 = await answer(
+      { doc: "docs/guide.md", side: "old", src: "/assets/r.png" },
+      STORE
+    );
+    expect(answerValue4.reason).toBe("not-referenced");
   });
 
   test("the image answer matches /api/review-image: size cap, LFS pointer, sniffed type", async () => {
-    expect(
-      (
-        await answer(
-          { doc: "docs/guide.md", side: "new", src: "img/big.png" },
-          STORE
-        )
-      ).reason
-    ).toBe("too-large");
-    expect(
-      (
-        await answer(
-          { doc: "docs/guide.md", side: "new", src: "img/lfs.png" },
-          STORE
-        )
-      ).reason
-    ).toBe("lfs-pointer");
-    expect(
-      (
-        await answer(
-          { doc: "docs/guide.md", side: "new", src: "img/zip.png" },
-          STORE
-        )
-      ).reason
-    ).toBe("not-image");
+    const answerValue5 = await answer(
+      { doc: "docs/guide.md", side: "new", src: "img/big.png" },
+      STORE
+    );
+    expect(answerValue5.reason).toBe("too-large");
+    const answerValue6 = await answer(
+      { doc: "docs/guide.md", side: "new", src: "img/lfs.png" },
+      STORE
+    );
+    expect(answerValue6.reason).toBe("lfs-pointer");
+    const answerValue7 = await answer(
+      { doc: "docs/guide.md", side: "new", src: "img/zip.png" },
+      STORE
+    );
+    expect(answerValue7.reason).toBe("not-image");
   });
 
   test("a document over the read cap is 413; a missing document is 404", async () => {

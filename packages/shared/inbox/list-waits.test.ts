@@ -7,10 +7,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { InboxAuthor } from "@plannotator/core/inbox-types";
 
+import { required } from "../project.ts";
 import { InboxStore } from "./store";
 
 const roots: string[] = [];
@@ -28,7 +29,7 @@ const AGENT: Extract<InboxAuthor, { kind: "agent" }> = {
 };
 
 const sectionFor = (waitLine: string | null) => {
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-waits-"));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-inbox-waits-"));
   roots.push(dir);
   const store = InboxStore.open(dir, {
     now: () => new Date("2026-10-12T10:00:00.000Z"),
@@ -51,7 +52,7 @@ const sectionFor = (waitLine: string | null) => {
     author: AGENT,
     body,
   }).message;
-  const row = store.listRows().find((r) => r.thread_id === sent.id)!;
+  const row = required(store.listRows().find((r) => r.thread_id === sent.id));
   return { section: row.section, questions: store.questionsOf(sent.id) };
 };
 
@@ -60,9 +61,11 @@ test("a `Stopped: no` question sits in Waiting on you, not Stopped on you", () =
   const negative = sectionFor("Stopped: no");
   expect(plain.section).toBe("waiting");
   expect(negative.section).toBe("waiting");
-  expect(negative.questions[0].stopped).toBeNull();
+  expect(required(negative.questions[0]).stopped).toBeNull();
   // The guard never changes which question it is.
-  expect(negative.questions[0].key).toBe(plain.questions[0].key);
+  expect(required(negative.questions[0]).key).toBe(
+    required(plain.questions[0]).key
+  );
 });
 
 test("other bare negatives and `Holds up: none` leave the thread in Waiting on you", () => {
@@ -74,7 +77,7 @@ test("other bare negatives and `Holds up: none` leave the thread in Waiting on y
 test("a real reason, a negative with a remark, and an empty Stopped: still stop", () => {
   const stopped = sectionFor("Stopped: no API key yet");
   expect(stopped.section).toBe("stopped");
-  expect(stopped.questions[0].stopped).toBe("no API key yet");
+  expect(required(stopped.questions[0]).stopped).toBe("no API key yet");
   expect(sectionFor("Stopped: No; I need the DB password first").section).toBe(
     "stopped"
   );

@@ -14,7 +14,7 @@ export const parsePortSelection = (
   value: string
 ): ParsedPortSelection | null => {
   const trimmed = value.trim();
-  const rangeMatch = /^(\d+)-(\d+)$/u.exec(trimmed);
+  const rangeMatch = /^(?<start>\d+)-(?<end>\d+)$/u.exec(trimmed);
 
   if (rangeMatch) {
     const start = Number(rangeMatch[1]);

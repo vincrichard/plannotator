@@ -131,8 +131,8 @@ export const composeReviewPrompt = (
   profile: ResolvedReviewProfile | undefined,
   userMessage: string
 ): string => {
-  if (profileHasCustomSection(profile)) {
-    return `${(profile as ResolvedReviewProfile).instructions.trim()}\n\n${
+  if (profile && profileHasCustomSection(profile)) {
+    return `${profile.instructions.trim()}\n\n${
       REPORTING_INSTRUCTIONS
     }\n\n---\n\n${userMessage}`;
   }

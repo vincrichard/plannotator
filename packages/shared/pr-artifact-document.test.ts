@@ -11,6 +11,8 @@ import type {
   PRContext,
   PRRuntime,
 } from "./pr-types";
+import { inOrder, fromCallback } from "./single-flight";
+import { rejection, rethrown } from "./testing/helpers";
 
 const context: PRContext = {
   body: [
@@ -168,17 +170,26 @@ describe("fetchPRArtifactDocument", () => {
   test("fetches a GitHub blob link from its raw-content URL", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     let requestedUrl = "";
-    globalThis.fetch = async (input) => {
-      requestedUrl = String(input);
-      return new Response("<main>Review</main>", {
-        headers: { "content-type": "text/html" },
-      });
-    };
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        requestedUrl = input instanceof Request ? input.url : String(input);
+        return await Promise.resolve(
+          new Response("<main>Review</main>", {
+            headers: { "content-type": "text/html" },
+          })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    );
     try {
       const result = await fetchPRArtifactDocument(
         runtime,
@@ -205,19 +216,31 @@ describe("fetchPRArtifactDocument", () => {
       "https://github.example.com:8443/acme/widgets/blob/main/review.md";
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "enterprise-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "enterprise-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     let receivedToken = "";
     let requestedUrl = "";
-    globalThis.fetch = async (input, init) => {
-      requestedUrl = String(input);
-      receivedToken = new Headers(init?.headers).get("authorization") ?? "";
-      return new Response("# Review", {
-        headers: { "content-type": "text/markdown" },
-      });
-    };
+    globalThis.fetch = Object.assign(
+      async (
+        input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1]
+      ) => {
+        requestedUrl = input instanceof Request ? input.url : String(input);
+        receivedToken = new Headers(init?.headers).get("authorization") ?? "";
+        return await Promise.resolve(
+          new Response("# Review", {
+            headers: { "content-type": "text/markdown" },
+          })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    );
     try {
       const result = await fetchPRArtifactDocument(
         runtime,
@@ -240,27 +263,39 @@ describe("fetchPRArtifactDocument", () => {
       "https://github.com/user-attachments/files/123/explainer.html";
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     const authorizations: string[] = [];
-    globalThis.fetch = async (_input, init) => {
-      authorizations.push(
-        new Headers(init?.headers).get("authorization") ?? ""
-      );
-      if (authorizations.length === 1) {
-        return new Response(null, {
-          status: 302,
-          headers: {
-            location: "https://github.com:8443/download/explainer.html",
-          },
-        });
-      }
-      return new Response("<main>Review</main>", {
-        headers: { "content-type": "text/html" },
-      });
-    };
+    globalThis.fetch = Object.assign(
+      async (
+        _input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1]
+      ) => {
+        authorizations.push(
+          new Headers(init?.headers).get("authorization") ?? ""
+        );
+        if (authorizations.length === 1) {
+          return new Response(null, {
+            status: 302,
+            headers: {
+              location: "https://github.com:8443/download/explainer.html",
+            },
+          });
+        }
+        return await Promise.resolve(
+          new Response("<main>Review</main>", {
+            headers: { "content-type": "text/html" },
+          })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    );
     try {
       const result = await fetchPRArtifactDocument(
         runtime,
@@ -293,17 +328,29 @@ describe("fetchPRArtifactDocument", () => {
     const runtime: PRRuntime = {
       async runCommand(command, args) {
         commands.push([command, ...args].join(" "));
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     let receivedToken = "";
-    globalThis.fetch = async (_input, init) => {
-      receivedToken = new Headers(init?.headers).get("PRIVATE-TOKEN") ?? "";
-      return new Response("# Review", {
-        headers: { "content-type": "text/markdown" },
-      });
-    };
+    globalThis.fetch = Object.assign(
+      async (
+        _input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1]
+      ) => {
+        receivedToken = new Headers(init?.headers).get("PRIVATE-TOKEN") ?? "";
+        return await Promise.resolve(
+          new Response("# Review", {
+            headers: { "content-type": "text/markdown" },
+          })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    );
     try {
       const result = await fetchPRArtifactDocument(
         runtime,
@@ -324,36 +371,50 @@ describe("fetchPRArtifactDocument", () => {
   test("fetches GitLab uploads through the token-readable uploads API", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     const requestedUrls: string[] = [];
-    globalThis.fetch = async (input) => {
-      requestedUrls.push(String(input));
-      return new Response("# Review", {
-        headers: { "content-type": "text/markdown" },
-      });
-    };
-    try {
-      for (const rawUrl of [
-        `https://gitlab.example.com/uploads/${uploadSecret}/review.md`,
-        `https://gitlab.example.com/acme/widgets/uploads/${uploadSecret}/review.md`,
-      ]) {
-        const result = await fetchPRArtifactDocument(
-          runtime,
-          gitlabMetadata,
-          {
-            ...context,
-            body: [
-              `[a](/uploads/${uploadSecret}/review.md)`,
-              `[b](/acme/widgets/uploads/${uploadSecret}/review.md)`,
-            ].join("\n"),
-          },
-          rawUrl
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        requestedUrls.push(
+          input instanceof Request ? input.url : String(input)
         );
-        expect(result.content).toBe("# Review");
-      }
+        return await Promise.resolve(
+          new Response("# Review", {
+            headers: { "content-type": "text/markdown" },
+          })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    );
+    try {
+      await inOrder(
+        [
+          `https://gitlab.example.com/uploads/${uploadSecret}/review.md`,
+          `https://gitlab.example.com/acme/widgets/uploads/${uploadSecret}/review.md`,
+        ],
+        async (rawUrl) => {
+          const result = await fetchPRArtifactDocument(
+            runtime,
+            gitlabMetadata,
+            {
+              ...context,
+              body: [
+                `[a](/uploads/${uploadSecret}/review.md)`,
+                `[b](/acme/widgets/uploads/${uploadSecret}/review.md)`,
+              ].join("\n"),
+            },
+            rawUrl
+          );
+          expect(result.content).toBe("# Review");
+        }
+      );
       expect(requestedUrls).toEqual([
         `https://gitlab.example.com/api/v4/projects/acme%2Fwidgets/uploads/${uploadSecret}/review.md`,
         `https://gitlab.example.com/api/v4/projects/acme%2Fwidgets/uploads/${uploadSecret}/review.md`,
@@ -366,17 +427,28 @@ describe("fetchPRArtifactDocument", () => {
   test("rewrites only real upload paths, so a crafted MR link cannot steer the credentialed GET", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     const requestedUrls: string[] = [];
-    globalThis.fetch = async (input) => {
-      requestedUrls.push(String(input));
-      return new Response("# Review", {
-        headers: { "content-type": "text/markdown" },
-      });
-    };
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        requestedUrls.push(
+          input instanceof Request ? input.url : String(input)
+        );
+        return await Promise.resolve(
+          new Response("# Review", {
+            headers: { "content-type": "text/markdown" },
+          })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    );
     const crafted = [
       // Secrets GitLab could never have minted: too short, and not lowercase hex.
       "https://gitlab.example.com/uploads/hash/review.md",
@@ -386,14 +458,14 @@ describe("fetchPRArtifactDocument", () => {
       `https://gitlab.example.com/uploads/${uploadSecret}/nested/review.md`,
     ];
     try {
-      for (const rawUrl of crafted) {
+      await inOrder(crafted, async (rawUrl) => {
         await fetchPRArtifactDocument(
           runtime,
           gitlabMetadata,
           { ...context, body: `[review](${rawUrl})` },
           rawUrl
         );
-      }
+      });
       // Left alone: fetched verbatim as the ordinary web route, never rewritten.
       expect(requestedUrls).toEqual(crafted);
     } finally {
@@ -404,14 +476,23 @@ describe("fetchPRArtifactDocument", () => {
   test("refines the opaque content type the GitLab uploads API returns", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () =>
-      new Response(Uint8Array.from([137, 80, 78, 71]), {
-        headers: { "content-type": "application/octet-stream" },
-      });
+    globalThis.fetch = Object.assign(
+      async () =>
+        await Promise.resolve(
+          new Response(Uint8Array.from([137, 80, 78, 71]), {
+            headers: { "content-type": "application/octet-stream" },
+          })
+        ),
+      { preconnect: fetch.preconnect }
+    );
     try {
       const result = await fetchPRArtifactContent(
         runtime,
@@ -431,19 +512,28 @@ describe("fetchPRArtifactDocument", () => {
   test("never refines an opaque upload into an active content type", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () =>
-      new Response("<script>alert(1)</script>", {
-        headers: { "content-type": "application/octet-stream" },
-      });
+    globalThis.fetch = Object.assign(
+      async () =>
+        await Promise.resolve(
+          new Response("<script>alert(1)</script>", {
+            headers: { "content-type": "application/octet-stream" },
+          })
+        ),
+      { preconnect: fetch.preconnect }
+    );
     try {
       // An HTML artifact is read through the document route, which always serves
       // text/plain, so refining these here would only put an active type on the media
       // route and leave its safety resting on a CSP header.
-      for (const filename of ["payload.html", "payload.js"]) {
+      await inOrder(["payload.html", "payload.js"], async (filename) => {
         const result = await fetchPRArtifactContent(
           runtime,
           gitlabMetadata,
@@ -451,7 +541,7 @@ describe("fetchPRArtifactDocument", () => {
           `https://gitlab.example.com/uploads/${uploadSecret}/${filename}`
         );
         expect(result.contentType).toBe("application/octet-stream");
-      }
+      });
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -460,22 +550,31 @@ describe("fetchPRArtifactDocument", () => {
   test("retries the original upload route once when the uploads API route is absent", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     const requestedUrls: string[] = [];
-    globalThis.fetch = async (input) => {
-      const url = String(input);
-      requestedUrls.push(url);
-      // Pre-17.4 self-hosted GitLab: the uploads API route does not exist, while the
-      // original web route serves a public project without a session.
-      return url.includes("/api/v4/")
-        ? new Response('{"error":"404 Not Found"}', { status: 404 })
-        : new Response("# Review", {
-            headers: { "content-type": "text/markdown" },
-          });
-    };
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        const url = input instanceof Request ? input.url : String(input);
+        requestedUrls.push(url);
+        // Pre-17.4 self-hosted GitLab: the uploads API route does not exist, while the
+        // original web route serves a public project without a session.
+        return await Promise.resolve(
+          url.includes("/api/v4/")
+            ? new Response('{"error":"404 Not Found"}', { status: 404 })
+            : new Response("# Review", {
+                headers: { "content-type": "text/markdown" },
+              })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    );
     try {
       const result = await fetchPRArtifactDocument(
         runtime,
@@ -496,15 +595,22 @@ describe("fetchPRArtifactDocument", () => {
   test("reports the transport status when the fallback route also 404s, without retrying again", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     let requests = 0;
-    globalThis.fetch = async () => {
-      requests += 1;
-      return new Response("missing", { status: 404 });
-    };
+    globalThis.fetch = Object.assign(
+      async () => {
+        requests += 1;
+        return await Promise.resolve(new Response("missing", { status: 404 }));
+      },
+      { preconnect: fetch.preconnect }
+    );
     try {
       const promise = fetchPRArtifactDocument(
         runtime,
@@ -512,7 +618,7 @@ describe("fetchPRArtifactDocument", () => {
         { ...context, body: `[review](/uploads/${uploadSecret}/review.md)` },
         `https://gitlab.example.com/uploads/${uploadSecret}/review.md`
       );
-      await expect(promise).rejects.toMatchObject({ status: 502 });
+      expect(await rejection(promise)).toMatchObject({ status: 502 });
       expect(requests).toBe(2);
     } finally {
       globalThis.fetch = originalFetch;
@@ -522,17 +628,22 @@ describe("fetchPRArtifactDocument", () => {
   test("diagnoses a direct 401 or 403 from the GitLab API as a missing login", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "", stderr: "", exitCode: 1 };
+        return await Promise.resolve({ stdout: "", stderr: "", exitCode: 1 });
       },
     };
     const originalFetch = globalThis.fetch;
     try {
-      for (const status of [401, 403]) {
-        globalThis.fetch = async () =>
-          new Response('{"message":"401 Unauthorized"}', {
-            status,
-            headers: { "content-type": "application/json" },
-          });
+      await inOrder([401, 403], async (status) => {
+        globalThis.fetch = Object.assign(
+          async () =>
+            await Promise.resolve(
+              new Response('{"message":"401 Unauthorized"}', {
+                status,
+                headers: { "content-type": "application/json" },
+              })
+            ),
+          { preconnect: fetch.preconnect }
+        );
         const promise = fetchPRArtifactDocument(
           runtime,
           gitlabMetadata,
@@ -540,11 +651,11 @@ describe("fetchPRArtifactDocument", () => {
           `https://gitlab.example.com/uploads/${uploadSecret}/review.md`
         );
         // The actionable outcome: the reader is told to log in, not that HTTP 401 happened.
-        await expect(promise).rejects.toMatchObject({ status: 401 });
-        await expect(promise).rejects.toThrow(
+        expect(await rejection(promise)).toMatchObject({ status: 401 });
+        expect(await rethrown(promise)).toThrow(
           /glab auth login --hostname gitlab\.example\.com/u
         );
-      }
+      });
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -553,12 +664,19 @@ describe("fetchPRArtifactDocument", () => {
   test("leaves a GitHub 403 as a transport status, since it also covers rate limits", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () =>
-      new Response("rate limited", { status: 403 });
+    globalThis.fetch = Object.assign(
+      async () =>
+        await Promise.resolve(new Response("rate limited", { status: 403 })),
+      { preconnect: fetch.preconnect }
+    );
     try {
       const promise = fetchPRArtifactDocument(
         runtime,
@@ -566,7 +684,7 @@ describe("fetchPRArtifactDocument", () => {
         context,
         "https://github.com/acme/widgets/blob/main/docs/review.html"
       );
-      await expect(promise).rejects.toMatchObject({ status: 502 });
+      expect(await rejection(promise)).toMatchObject({ status: 502 });
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -578,7 +696,11 @@ describe("fetchPRArtifactDocument", () => {
     // does: whether the cache is cold or warm, request one carries that exact token.
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
@@ -586,16 +708,29 @@ describe("fetchPRArtifactDocument", () => {
     const tokens: string[] = [];
     const signedUrl =
       "https://objects.example.net/gitlab/review.md?signature=abc";
-    globalThis.fetch = async (input, init) => {
-      requestedUrls.push(String(input));
-      tokens.push(new Headers(init?.headers).get("private-token") ?? "");
-      // Object storage hands an upload off to a signed URL on an unrelated host.
-      return requestedUrls.length === 1
-        ? new Response(null, { status: 302, headers: { location: signedUrl } })
-        : new Response("# Review", {
-            headers: { "content-type": "text/markdown" },
-          });
-    };
+    globalThis.fetch = Object.assign(
+      async (
+        input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1]
+      ) => {
+        requestedUrls.push(
+          input instanceof Request ? input.url : String(input)
+        );
+        tokens.push(new Headers(init?.headers).get("private-token") ?? "");
+        // Object storage hands an upload off to a signed URL on an unrelated host.
+        return await Promise.resolve(
+          requestedUrls.length === 1
+            ? new Response(null, {
+                status: 302,
+                headers: { location: signedUrl },
+              })
+            : new Response("# Review", {
+                headers: { "content-type": "text/markdown" },
+              })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    );
     try {
       const result = await fetchPRArtifactDocument(
         runtime,
@@ -619,19 +754,28 @@ describe("fetchPRArtifactDocument", () => {
   test("fails loudly instead of rendering a provider sign-in page", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "", stderr: "", exitCode: 1 };
+        return await Promise.resolve({ stdout: "", stderr: "", exitCode: 1 });
       },
     };
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async (input) =>
-      String(input).includes("/api/v4/")
-        ? new Response(null, {
-            status: 302,
-            headers: { location: "https://gitlab.example.com/users/auth/saml" },
-          })
-        : new Response('<form action="/users/auth/saml">', {
-            headers: { "content-type": "text/html" },
-          });
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) =>
+        await Promise.resolve(
+          (input instanceof Request ? input.url : String(input)).includes(
+            "/api/v4/"
+          )
+            ? new Response(null, {
+                status: 302,
+                headers: {
+                  location: "https://gitlab.example.com/users/auth/saml",
+                },
+              })
+            : new Response('<form action="/users/auth/saml">', {
+                headers: { "content-type": "text/html" },
+              })
+        ),
+      { preconnect: fetch.preconnect }
+    );
     try {
       const promise = fetchPRArtifactDocument(
         runtime,
@@ -639,7 +783,7 @@ describe("fetchPRArtifactDocument", () => {
         { ...context, body: `[review](/uploads/${uploadSecret}/review.md)` },
         `https://gitlab.example.com/uploads/${uploadSecret}/review.md`
       );
-      await expect(promise).rejects.toThrow(/requires authentication/u);
+      expect(await rethrown(promise)).toThrow(/requires authentication/u);
     } finally {
       globalThis.fetch = originalFetch;
     }
@@ -650,24 +794,36 @@ describe("fetchPRArtifactContent", () => {
   test("normalizes provider blob media, preserves bytes, and forwards a valid range", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     let requestedUrl = "";
     let receivedRange = "";
-    globalThis.fetch = async (input, init) => {
-      requestedUrl = String(input);
-      receivedRange = new Headers(init?.headers).get("range") ?? "";
-      return new Response(Uint8Array.from([0, 1, 2, 255]), {
-        status: 206,
-        headers: {
-          "content-type": "image/png",
-          "content-range": "bytes 0-3/4",
-          "accept-ranges": "bytes",
-        },
-      });
-    };
+    globalThis.fetch = Object.assign(
+      async (
+        input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1]
+      ) => {
+        requestedUrl = input instanceof Request ? input.url : String(input);
+        receivedRange = new Headers(init?.headers).get("range") ?? "";
+        return await Promise.resolve(
+          new Response(Uint8Array.from([0, 1, 2, 255]), {
+            status: 206,
+            headers: {
+              "content-type": "image/png",
+              "content-range": "bytes 0-3/4",
+              "accept-ranges": "bytes",
+            },
+          })
+        );
+      },
+      { preconnect: fetch.preconnect }
+    );
     try {
       const result = await fetchPRArtifactContent(
         runtime,
@@ -695,18 +851,27 @@ describe("fetchPRArtifactContent", () => {
   test("allows a provider resource derived from a referenced document and rewrites CSS assets", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () =>
-      new Response(
-        [
-          ".hero { background: url(../images/hero.png); }",
-          ".icon { background: url(https://cdn.example.com/icon.svg); }",
-        ].join("\n"),
-        { headers: { "content-type": "text/css" } }
-      );
+    globalThis.fetch = Object.assign(
+      async () =>
+        await Promise.resolve(
+          new Response(
+            [
+              ".hero { background: url(../images/hero.png); }",
+              ".icon { background: url(https://cdn.example.com/icon.svg); }",
+            ].join("\n"),
+            { headers: { "content-type": "text/css" } }
+          )
+        ),
+      { preconnect: fetch.preconnect }
+    );
     try {
       const result = await fetchPRArtifactContent(
         runtime,
@@ -732,29 +897,38 @@ describe("fetchPRArtifactContent", () => {
   test("buffers the complete bounded response before returning it", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "test-token\n", stderr: "", exitCode: 0 };
+        return await Promise.resolve({
+          stdout: "test-token\n",
+          stderr: "",
+          exitCode: 0,
+        });
       },
     };
     const originalFetch = globalThis.fetch;
     let finishBody: (() => void) | undefined;
     let markBodyStarted: (() => void) | undefined;
-    const bodyStarted = new Promise<void>((resolve) => {
+    const bodyStarted = fromCallback((resolve) => {
       markBodyStarted = resolve;
     });
-    globalThis.fetch = async () =>
-      new Response(
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(Uint8Array.from([1, 2]));
-            finishBody = () => {
-              controller.enqueue(Uint8Array.from([3, 4]));
-              controller.close();
-            };
-            markBodyStarted?.();
-          },
-        }),
-        { headers: { "content-type": "video/mp4" } }
-      );
+    globalThis.fetch = Object.assign(
+      async () =>
+        await Promise.resolve(
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(Uint8Array.from([1, 2]));
+                finishBody = () => {
+                  controller.enqueue(Uint8Array.from([3, 4]));
+                  controller.close();
+                };
+                markBodyStarted?.();
+              },
+            }),
+            { headers: { "content-type": "video/mp4" } }
+          )
+        ),
+      { preconnect: fetch.preconnect }
+    );
     try {
       let settled = false;
       const pending = fetchPRArtifactContent(
@@ -782,16 +956,18 @@ describe("fetchPRArtifactContent", () => {
   test("rejects an unreferenced provider resource without a referenced source document", async () => {
     const runtime: PRRuntime = {
       async runCommand() {
-        return { stdout: "", stderr: "", exitCode: 1 };
+        return await Promise.resolve({ stdout: "", stderr: "", exitCode: 1 });
       },
     };
-    await expect(
-      fetchPRArtifactContent(
-        runtime,
-        github,
-        context,
-        "https://raw.githubusercontent.com/acme/widgets/main/private/secret.png"
+    expect(
+      await rejection(
+        fetchPRArtifactContent(
+          runtime,
+          github,
+          context,
+          "https://raw.githubusercontent.com/acme/widgets/main/private/secret.png"
+        )
       )
-    ).rejects.toMatchObject({ status: 403 });
+    ).toMatchObject({ status: 403 });
   });
 });

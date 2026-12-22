@@ -8,6 +8,9 @@ import type {
   PRReviewFileLevelComment,
   PRRuntime,
 } from "./pr-types";
+import { requireRecord, required } from "./project.ts";
+import { ignore } from "./single-flight";
+import { rethrown } from "./testing/helpers";
 
 const REF = {
   platform: "github" as const,
@@ -34,9 +37,9 @@ const FILE_GONE: PRReviewFileLevelComment = {
 
 interface Call {
   args: string[];
-  input?: any;
+  input?: Record<string, unknown>;
 }
-type Handler = (call: Call) => CommandResult | undefined;
+type Handler = (call: Call) => CommandResult | undefined | null;
 
 const ok = (stdout = ""): CommandResult => ({
   stdout,
@@ -60,10 +63,12 @@ const ghRuntime = (handle: Handler): { runtime: PRRuntime; calls: Call[] } => {
     calls,
     runtime: {
       async runCommand(_cmd, args) {
-        return answer({ args });
+        return await Promise.resolve(answer({ args }));
       },
       async runCommandWithInput(_cmd, args, input) {
-        return answer({ args, input: JSON.parse(input) });
+        return await Promise.resolve(
+          answer({ args, input: requireRecord(JSON.parse(input)) })
+        );
       },
     },
   };
@@ -83,9 +88,10 @@ const THREAD_OK = ok(
   })
 );
 
-let errorSpy: ReturnType<typeof spyOn>;
+const spyError = () => spyOn(console, "error").mockImplementation(ignore);
+let errorSpy: ReturnType<typeof spyError>;
 beforeEach(() => {
-  errorSpy = spyOn(console, "error").mockImplementation(() => {});
+  errorSpy = spyError();
 });
 afterEach(() => {
   errorSpy.mockRestore();
@@ -96,11 +102,11 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
     const { runtime, calls } = ghRuntime((c) =>
       isCreate(c) ? ok("{}") : undefined
     );
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "comment", "Body", [LINE])
-    ).resolves.toEqual({ status: "complete" });
+    expect(
+      await submitGhPRReview(runtime, REF, "sha", "comment", "Body", [LINE])
+    ).toEqual({ status: "complete" });
     expect(calls).toHaveLength(1);
-    expect(calls[0].input).toEqual({
+    expect(required(calls[0]).input).toEqual({
       commit_id: "sha",
       body: "Body",
       event: "COMMENT",
@@ -119,9 +125,10 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
       if (isSubmit(c)) {
         return ok("{}");
       }
+      return null;
     });
-    await expect(
-      submitGhPRReview(
+    expect(
+      await submitGhPRReview(
         runtime,
         REF,
         "sha",
@@ -130,24 +137,27 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
         [LINE],
         [FILE_A, FILE_GONE]
       )
-    ).resolves.toEqual({ status: "complete" });
+    ).toEqual({ status: "complete" });
 
     const [create, t1, t2, submit] = calls;
     expect(calls).toHaveLength(4);
     // no event: pending
-    expect(create.input).toEqual({ commit_id: "sha", comments: [LINE] });
+    expect(required(create).input).toEqual({
+      commit_id: "sha",
+      comments: [LINE],
+    });
     for (const [thread, comment] of [
       [t1, FILE_A],
       [t2, FILE_GONE],
     ] as const) {
-      expect(thread.input.query).toContain("subjectType: FILE");
-      expect(thread.input.variables).toEqual({
+      expect(required(thread).input?.query).toContain("subjectType: FILE");
+      expect(required(thread).input?.variables).toEqual({
         reviewId: "PRR_99",
         path: comment.path,
         body: comment.body,
       });
     }
-    expect(submit.input).toEqual({ event: "APPROVE", body: "Body" });
+    expect(required(submit).input).toEqual({ event: "APPROVE", body: "Body" });
   });
 
   test("a file comment GitHub rejects is posted in the review body instead of lost", async () => {
@@ -156,7 +166,7 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
         return PENDING;
       }
       if (isGraphql(c)) {
-        return c.input.variables.path === FILE_GONE.path
+        return requireRecord(c.input?.variables).path === FILE_GONE.path
           ? ok(
               JSON.stringify({
                 data: { addPullRequestReviewThread: null },
@@ -168,6 +178,7 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
       if (isSubmit(c)) {
         return ok("{}");
       }
+      return null;
     });
     await submitGhPRReview(
       runtime,
@@ -178,26 +189,35 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
       [],
       [FILE_A, FILE_GONE]
     );
-    const submit = calls.find(isSubmit)!;
-    expect(submit.input.body).toBe(
+    const submit = required(calls.find(isSubmit));
+    expect(submit.input?.body).toBe(
       "Body\n\n**src/gone.ts:** Why is this here?"
     );
   });
 
   test("when the pending review cannot be created, it falls back to the single call with comments in the body", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c) && c.input.event === undefined) {
+      if (isCreate(c) && c.input?.event === undefined) {
         return fail("HTTP 422: User can only have one pending review");
       }
       if (isCreate(c)) {
         return ok("{}");
       }
+      return null;
     });
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "comment", "Body", [LINE], [FILE_A])
-    ).resolves.toEqual({ status: "complete" });
+    expect(
+      await submitGhPRReview(
+        runtime,
+        REF,
+        "sha",
+        "comment",
+        "Body",
+        [LINE],
+        [FILE_A]
+      )
+    ).toEqual({ status: "complete" });
     expect(calls).toHaveLength(2);
-    expect(calls[1].input).toEqual({
+    expect(required(calls[1]).input).toEqual({
       commit_id: "sha",
       body: "Body\n\n**src/a.ts:** Split this file.",
       event: "COMMENT",
@@ -219,10 +239,13 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
       if (isDelete(c)) {
         return ok("{}");
       }
+      return null;
     });
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "approve", "", [], [FILE_A])
-    ).rejects.toThrow("Can not approve your own pull request");
+    expect(
+      await rethrown(
+        submitGhPRReview(runtime, REF, "sha", "approve", "", [], [FILE_A])
+      )
+    ).toThrow("Can not approve your own pull request");
     expect(calls.some(isDelete)).toBe(true);
   });
 
@@ -240,10 +263,13 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
       if (isDelete(c)) {
         return fail("HTTP 502");
       }
+      return null;
     });
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "comment", "Body", [], [FILE_A])
-    ).rejects.toThrow("pending review remains");
+    expect(
+      await rethrown(
+        submitGhPRReview(runtime, REF, "sha", "comment", "Body", [], [FILE_A])
+      )
+    ).toThrow("pending review remains");
   });
 });
 
@@ -252,9 +278,19 @@ describe("submitGhPRReview file-level edge cases", () => {
     const { runtime, calls } = ghRuntime((c) =>
       isCreate(c) ? ok("not json") : undefined
     );
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "comment", "Body", [LINE], [FILE_A])
-    ).rejects.toThrow(
+    expect(
+      await rethrown(
+        submitGhPRReview(
+          runtime,
+          REF,
+          "sha",
+          "comment",
+          "Body",
+          [LINE],
+          [FILE_A]
+        )
+      )
+    ).toThrow(
       "A pending review remains on the pull request; submit or discard it on GitHub"
     );
     // no second review posted on top of it
@@ -272,9 +308,10 @@ describe("submitGhPRReview file-level edge cases", () => {
       if (isSubmit(c)) {
         return ok("{}");
       }
+      return null;
     });
     await submitGhPRReview(runtime, REF, "sha", "comment", "  ", [], [FILE_A]);
-    expect(calls.find(isSubmit)!.input).toEqual({
+    expect(required(calls.find(isSubmit)).input).toEqual({
       event: "COMMENT",
       body: "See inline comments.",
     });
@@ -294,10 +331,19 @@ describe("submitGhPRReview file-level edge cases", () => {
       if (isGet(c)) {
         return ok(JSON.stringify({ id: 99, state: "COMMENTED" }));
       }
+      return null;
     });
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "comment", "Body", [], [FILE_A])
-    ).resolves.toEqual({ status: "complete" });
+    expect(
+      await submitGhPRReview(
+        runtime,
+        REF,
+        "sha",
+        "comment",
+        "Body",
+        [],
+        [FILE_A]
+      )
+    ).toEqual({ status: "complete" });
     expect(calls.some(isDelete)).toBe(false);
   });
 
@@ -305,9 +351,19 @@ describe("submitGhPRReview file-level edge cases", () => {
     const { runtime } = ghRuntime((c) =>
       isCreate(c) ? fail("HTTP 422: line must be part of the diff") : undefined
     );
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "comment", "Body", [LINE], [FILE_A])
-    ).rejects.toThrow(
+    expect(
+      await rethrown(
+        submitGhPRReview(
+          runtime,
+          REF,
+          "sha",
+          "comment",
+          "Body",
+          [LINE],
+          [FILE_A]
+        )
+      )
+    ).toThrow(
       "Failed to submit PR review: HTTP 422: line must be part of the diff"
     );
     const logged = errorSpy.mock.calls
@@ -349,8 +405,11 @@ describe("GitHub refusal reasons reach the error", () => {
     );
     const error = await submitGhPRReview(runtime, REF, "sha", "approve", "", [
       LINE,
-    ]).catch((error_: Error) => error_);
-    expect((error as Error).message).toBe(
+    ]).catch((error_: unknown) => error_);
+    if (!(error instanceof Error)) {
+      throw new TypeError("Expected an error");
+    }
+    expect(error.message).toBe(
       "Failed to submit PR review: gh: Unprocessable Entity (HTTP 422): Can not approve your own pull request"
     );
   });
@@ -359,9 +418,19 @@ describe("GitHub refusal reasons reach the error", () => {
     const { runtime } = ghRuntime((c) =>
       isCreate(c) ? ONE_PENDING : undefined
     );
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "comment", "Body", [LINE], [FILE_A])
-    ).rejects.toThrow("User can only have one pending review per pull request");
+    expect(
+      await rethrown(
+        submitGhPRReview(
+          runtime,
+          REF,
+          "sha",
+          "comment",
+          "Body",
+          [LINE],
+          [FILE_A]
+        )
+      )
+    ).toThrow("User can only have one pending review per pull request");
   });
 
   test("a refused final submit reports GitHub's reason", async () => {
@@ -381,6 +450,7 @@ describe("GitHub refusal reasons reach the error", () => {
       if (isDelete(c)) {
         return ok("{}");
       }
+      return null;
     });
     const error = await submitGhPRReview(
       runtime,
@@ -390,11 +460,12 @@ describe("GitHub refusal reasons reach the error", () => {
       "",
       [],
       [FILE_A]
-    ).catch((error_: Error) => error_);
-    expect((error as Error).message).toContain(
-      "Can not approve your own pull request"
-    );
-    expect((error as Error).message).not.toContain("documentation_url");
+    ).catch((error_: unknown) => error_);
+    if (!(error instanceof Error)) {
+      throw new TypeError("Expected an error");
+    }
+    expect(error.message).toContain("Can not approve your own pull request");
+    expect(error.message).not.toContain("documentation_url");
   });
 
   test("Validation Failed with object errors surfaces each message", async () => {
@@ -412,11 +483,11 @@ describe("GitHub refusal reasons reach the error", () => {
           )
         : undefined
     );
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "comment", "Body", [LINE])
-    ).rejects.toThrow(
-      "gh: Validation Failed (HTTP 422): Line could not be resolved"
-    );
+    expect(
+      await rethrown(
+        submitGhPRReview(runtime, REF, "sha", "comment", "Body", [LINE])
+      )
+    ).toThrow("gh: Validation Failed (HTTP 422): Line could not be resolved");
   });
 
   test("a GraphQL error on a file thread is logged by its message, not as JSON", async () => {
@@ -441,6 +512,7 @@ describe("GitHub refusal reasons reach the error", () => {
       if (isSubmit(c)) {
         return ok("{}");
       }
+      return null;
     });
     await submitGhPRReview(
       runtime,
@@ -451,9 +523,11 @@ describe("GitHub refusal reasons reach the error", () => {
       [],
       [FILE_GONE]
     );
-    const logged = errorSpy.mock.calls
-      .map((args) => String(args[0]))
-      .find((line) => line.includes(FILE_GONE.path))!;
+    const logged = required(
+      errorSpy.mock.calls
+        .map((args) => String(args[0]))
+        .find((line) => line.includes(FILE_GONE.path))
+    );
     expect(logged).toContain("(Path could not be resolved)");
     expect(logged).not.toContain("{");
   });
@@ -462,7 +536,9 @@ describe("GitHub refusal reasons reach the error", () => {
     expect(githubErrorDetail("gh: not found")).toBeUndefined();
     expect(githubErrorDetail(JSON.stringify({ id: 1 }))).toBeUndefined();
     expect(
-      githubErrorDetail(JSON.stringify({ errors: ["x".repeat(1000)] }))!.length
+      required(
+        githubErrorDetail(JSON.stringify({ errors: ["x".repeat(1000)] }))
+      ).length
     ).toBeLessThanOrEqual(300);
   });
 });
@@ -487,9 +563,21 @@ describe("submitPRReview on GitLab", () => {
       [],
       [FILE_A]
     );
-    expect(calls[0].input.body).toBe("Body\n\n**src/a.ts:** Split this file.");
+    expect(required(calls[0]).input?.body).toBe(
+      "Body\n\n**src/a.ts:** Split this file."
+    );
   });
 });
+
+const respond = (c: Call) =>
+  c.args.some(
+    (a) =>
+      a.endsWith("/notes") ||
+      a.endsWith("/discussions") ||
+      a.endsWith("merge_requests/7")
+  )
+    ? ok("{}")
+    : undefined;
 
 // #1611: every non-approve review used to post as COMMENT, so "Request
 // changes" in the UI never requested changes.
@@ -507,7 +595,7 @@ describe("request_changes review event (#1611)", () => {
       [LINE]
     );
     expect(calls).toHaveLength(1);
-    expect(calls[0].input).toEqual({
+    expect(required(calls[0]).input).toEqual({
       commit_id: "sha",
       body: "Please fix",
       event: "REQUEST_CHANGES",
@@ -526,6 +614,7 @@ describe("request_changes review event (#1611)", () => {
       if (isSubmit(c)) {
         return ok("{}");
       }
+      return null;
     });
     await submitGhPRReview(
       runtime,
@@ -537,8 +626,8 @@ describe("request_changes review event (#1611)", () => {
       [FILE_A]
     );
     // still pending until submit
-    expect(calls.find(isCreate)!.input.event).toBeUndefined();
-    expect(calls.find(isSubmit)!.input).toEqual({
+    expect(required(calls.find(isCreate)).input?.event).toBeUndefined();
+    expect(required(calls.find(isSubmit)).input).toEqual({
       event: "REQUEST_CHANGES",
       body: "See inline comments.",
     });
@@ -546,12 +635,13 @@ describe("request_changes review event (#1611)", () => {
 
   test("the pending-create fallback keeps REQUEST_CHANGES", async () => {
     const { runtime, calls } = ghRuntime((c) => {
-      if (isCreate(c) && c.input.event === undefined) {
+      if (isCreate(c) && c.input?.event === undefined) {
         return ONE_PENDING;
       }
       if (isCreate(c)) {
         return ok("{}");
       }
+      return null;
     });
     await submitGhPRReview(
       runtime,
@@ -562,7 +652,7 @@ describe("request_changes review event (#1611)", () => {
       [LINE],
       [FILE_A]
     );
-    expect(calls[1].input.event).toBe("REQUEST_CHANGES");
+    expect(required(calls[1]).input?.event).toBe("REQUEST_CHANGES");
   });
 
   test("GitHub's refusal on your own pull request reaches the error", async () => {
@@ -571,9 +661,11 @@ describe("request_changes review event (#1611)", () => {
         ? gh422(["Review Can not request changes on your own pull request"])
         : undefined
     );
-    await expect(
-      submitGhPRReview(runtime, REF, "sha", "request_changes", "Body", [LINE])
-    ).rejects.toThrow("Can not request changes on your own pull request");
+    expect(
+      await rethrown(
+        submitGhPRReview(runtime, REF, "sha", "request_changes", "Body", [LINE])
+      )
+    ).toThrow("Can not request changes on your own pull request");
   });
 
   test("GitLab has no request-changes review: it posts exactly what a comment posts", async () => {
@@ -583,15 +675,6 @@ describe("request_changes review event (#1611)", () => {
       projectPath: "o/r",
       iid: 7,
     };
-    const respond = (c: Call) =>
-      c.args.some(
-        (a) =>
-          a.endsWith("/notes") ||
-          a.endsWith("/discussions") ||
-          a.endsWith("merge_requests/7")
-      )
-        ? ok("{}")
-        : undefined;
     const asComment = ghRuntime(respond);
     const asRequest = ghRuntime(respond);
     await submitPRReview(asComment.runtime, GL_REF, "sha", "comment", "Body", [

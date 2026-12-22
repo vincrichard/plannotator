@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 /**
  * Tailscale helpers for remote-friendly sessions.
  *
@@ -14,9 +15,8 @@
  * a shell and is injectable for tests.
  */
 
-import { spawnSync } from "node:child_process";
-
 import { isValidUrlHost } from "./config";
+import { requireRecord, hasValue, isRecord } from "./project.ts";
 
 /** Detection commands answer from local state; keep the wait short. */
 export const TAILSCALE_CLI_TIMEOUT_MS = 3000;
@@ -40,8 +40,8 @@ export const parseTailscaleStatusDnsName = (
   } catch {
     return undefined;
   }
-  const dnsName = (parsed as { Self?: { DNSName?: unknown } } | null)?.Self
-    ?.DNSName;
+  const dnsName =
+    isRecord(parsed) && isRecord(parsed.Self) ? parsed.Self.DNSName : undefined;
   if (typeof dnsName !== "string") {
     return undefined;
   }
@@ -120,7 +120,7 @@ export const describeTailscaleFailure = (
   result: TailscaleRunResult
 ): string => {
   if (result.error) {
-    const { code } = result.error as NodeJS.ErrnoException;
+    const code = "code" in result.error ? result.error.code : undefined;
     if (code === "ENOENT") {
       return "`tailscale` CLI not found on PATH. Install Tailscale (https://tailscale.com/download) and sign in with `tailscale up`.";
     }
@@ -149,13 +149,13 @@ export const detectTailnetHost = (
     return { error: describeTailscaleFailure(status) };
   }
   const dnsName = parseTailscaleStatusDnsName(status.stdout);
-  if (dnsName) {
+  if (hasValue(dnsName)) {
     return { host: dnsName };
   }
   const ip = run(["ip", "-4"], TAILSCALE_CLI_TIMEOUT_MS);
   if (!ip.error && ip.status === 0) {
     const address = parseTailscaleIpv4Output(ip.stdout);
-    if (address) {
+    if (hasValue(address)) {
       return { host: address };
     }
   }
@@ -217,7 +217,7 @@ export const checkServeStatusPort = (
   if (parsed === null) {
     return "free";
   }
-  if (typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed) || Array.isArray(parsed)) {
     return "malformed";
   }
 
@@ -232,12 +232,12 @@ export const checkServeStatusPort = (
     return Object.hasOwn(tcp, key) ? "conflict" : "free";
   };
 
-  const top = checkTcp((parsed as { TCP?: unknown }).TCP);
+  const top = checkTcp(parsed.TCP);
   if (top !== "free") {
     return top;
   }
 
-  const foreground = (parsed as { Foreground?: unknown }).Foreground;
+  const foreground = parsed.Foreground;
   if (foreground === undefined || foreground === null) {
     return "free";
   }
@@ -251,7 +251,7 @@ export const checkServeStatusPort = (
     if (typeof session !== "object" || Array.isArray(session)) {
       return "malformed";
     }
-    const result = checkTcp((session as { TCP?: unknown }).TCP);
+    const result = checkTcp(isRecord(session) ? session.TCP : undefined);
     if (result !== "free") {
       return result;
     }
@@ -278,27 +278,23 @@ export const serveStatusProxy = (
   if (check !== "conflict") {
     return { state: check };
   }
-  const parsed = JSON.parse(stdout.trim()) as Record<string, unknown>;
+  const parsed = requireRecord(JSON.parse(stdout.trim()));
   const configs = [
     parsed,
-    ...Object.values(
-      (parsed.Foreground as Record<string, unknown> | undefined) ?? {}
-    ),
+    ...Object.values(isRecord(parsed.Foreground) ? parsed.Foreground : {}),
   ];
   for (const config of configs) {
-    const web = (config as { Web?: unknown } | null)?.Web;
-    if (!web || typeof web !== "object") {
+    const web = isRecord(config) ? config.Web : undefined;
+    if (!isRecord(web)) {
       continue;
     }
-    for (const [hostPort, entry] of Object.entries(
-      web as Record<string, unknown>
-    )) {
+    for (const [hostPort, entry] of Object.entries(web)) {
       if (!hostPort.endsWith(`:${port}`)) {
         continue;
       }
-      const proxy = (
-        entry as { Handlers?: Record<string, { Proxy?: unknown }> } | null
-      )?.Handlers?.["/"]?.Proxy;
+      const handlers = isRecord(entry) ? entry.Handlers : undefined;
+      const root = isRecord(handlers) ? handlers["/"] : undefined;
+      const proxy = isRecord(root) ? root.Proxy : undefined;
       return { state: "mapped", proxy: typeof proxy === "string" ? proxy : "" };
     }
   }
@@ -327,52 +323,47 @@ export const serveStatusRoutes = (
   if (parsed === null) {
     return [];
   }
-  if (typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed) || Array.isArray(parsed)) {
     return undefined;
   }
   const routes: { port: number; target: string }[] = [];
-  const foreground = (parsed as { Foreground?: unknown }).Foreground;
+  const foreground = parsed.Foreground;
   const configs = [
     parsed,
-    ...(foreground && typeof foreground === "object"
-      ? Object.values(foreground as Record<string, unknown>)
-      : []),
+    ...(isRecord(foreground) ? Object.values(foreground) : []),
   ];
   for (const config of configs) {
-    if (!config || typeof config !== "object") {
+    if (!isRecord(config)) {
       continue;
     }
-    const tcp = (config as { TCP?: unknown }).TCP;
-    if (tcp && typeof tcp === "object") {
-      for (const [port, entry] of Object.entries(
-        tcp as Record<string, unknown>
-      )) {
-        const forward = (entry as { TCPForward?: unknown } | null)?.TCPForward;
+    const tcp = isRecord(config) ? config.TCP : undefined;
+    if (isRecord(tcp)) {
+      for (const [port, entry] of Object.entries(tcp)) {
+        const forward = isRecord(entry) ? entry.TCPForward : undefined;
         if (typeof forward === "string" && /^\d+$/u.test(port)) {
           routes.push({ port: Number(port), target: `tcp://${forward}` });
         }
       }
     }
-    const web = (config as { Web?: unknown }).Web;
-    if (web && typeof web === "object") {
-      for (const [hostPort, entry] of Object.entries(
-        web as Record<string, unknown>
-      )) {
-        const port = /:(\d+)$/u.exec(hostPort)?.[1];
-        const handlers = (entry as { Handlers?: unknown } | null)?.Handlers;
-        if (!port || !handlers || typeof handlers !== "object") {
-          continue;
-        }
-        for (const handler of Object.values(
-          handlers as Record<string, unknown>
-        )) {
-          const proxy = (handler as { Proxy?: unknown } | null)?.Proxy;
-          if (typeof proxy === "string") {
-            routes.push({ port: Number(port), target: proxy });
+    const web = isRecord(config) ? config.Web : undefined;
+    const collectWebRoutes = () => {
+      if (isRecord(web)) {
+        for (const [hostPort, entry] of Object.entries(web)) {
+          const port = /:(?<port>\d+)$/u.exec(hostPort)?.[1];
+          const handlers = isRecord(entry) ? entry.Handlers : undefined;
+          if (!hasValue(port) || !isRecord(handlers)) {
+            continue;
+          }
+          for (const handler of Object.values(handlers)) {
+            const proxy = isRecord(handler) ? handler.Proxy : undefined;
+            if (typeof proxy === "string") {
+              routes.push({ port: Number(port), target: proxy });
+            }
           }
         }
       }
-    }
+    };
+    collectWebRoutes();
   }
   return routes;
 };
@@ -453,29 +444,27 @@ export const parseTailscaleSelfIdentity = (
   } catch {
     return undefined;
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed) || Array.isArray(parsed)) {
     return undefined;
   }
-  const self = (parsed as { Self?: unknown }).Self;
-  if (!self || typeof self !== "object" || Array.isArray(self)) {
+  const self = parsed.Self;
+  if (!isRecord(self) || Array.isArray(self)) {
     return undefined;
   }
-  const tags = (self as { Tags?: unknown }).Tags;
+  const tags = self.Tags;
   if (Array.isArray(tags) && tags.length > 0) {
     return { login: null, tagged: true };
   }
-  const userId = (self as { UserID?: unknown }).UserID;
-  const users = (parsed as { User?: unknown }).User;
+  const userId = self.UserID;
+  const users = parsed.User;
   if (
     (typeof userId !== "number" && typeof userId !== "string") ||
-    !users ||
-    typeof users !== "object"
+    !isRecord(users)
   ) {
     return { login: null, tagged: false };
   }
-  const profile = (users as Record<string, unknown>)[String(userId)];
-  const login = (profile as { LoginName?: unknown } | null | undefined)
-    ?.LoginName;
+  const profile = users[String(userId)];
+  const login = isRecord(profile) ? profile.LoginName : undefined;
   return {
     login:
       typeof login === "string" && login.trim() !== "" ? login.trim() : null,
@@ -498,11 +487,11 @@ export const decodeTailscaleHeaderValue = (value: string): string | null => {
   }
   let out = "";
   for (const word of trimmed.split(/\s+/u)) {
-    const match = /^=\?utf-8\?q\?([^?]*)\?=$/iu.exec(word);
+    const match = /^=\?utf-8\?q\?(?<text>[^?]*)\?=$/iu.exec(word);
     if (!match) {
       return null;
     }
-    const text = match[1];
+    const [, text] = match;
     if (text === undefined) {
       return null;
     }
@@ -522,7 +511,7 @@ export const decodeTailscaleHeaderValue = (value: string): string | null => {
         bytes.push(Number.parseInt(hex, 16));
         i += 2;
       } else {
-        const code = ch.charCodeAt(0);
+        const code = ch[0]?.codePointAt(0) ?? Number.NaN;
         if (code > 0x7e || code < 0x21) {
           return null;
         }
@@ -539,7 +528,7 @@ export const decodeTailscaleHeaderValue = (value: string): string | null => {
   }
   // Serve encodes only non-ASCII values; an all-ASCII encoded word is not
   // what serve writes, so it is compared as it came, never as a login.
-  return /^[\u0000-\u007F]*$/u.test(out) ? trimmed : out;
+  return /^\p{ASCII}*$/u.test(out) ? trimmed : out;
 };
 
 /**

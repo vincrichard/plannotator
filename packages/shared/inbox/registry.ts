@@ -31,11 +31,13 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { isInboxHealth } from "@plannotator/core/inbox-types";
 import type { InboxHealth } from "@plannotator/core/inbox-types";
 
+import { isRecord } from "../project.ts";
+import { fromCallback, repeated } from "../single-flight";
 import { inboxDir } from "./schema";
 
 export const INBOX_REGISTRY_FILE = "inbox.json";
@@ -83,16 +85,16 @@ export interface InboxRegistryEntry {
 }
 
 export const inboxRegistryPath = (dataDir: string): string =>
-  join(inboxDir(dataDir), INBOX_REGISTRY_FILE);
+  nodePath.join(inboxDir(dataDir), INBOX_REGISTRY_FILE);
 
 /** A fresh connection token: 32 random bytes as hex. */
 export const createInboxToken = (): string => randomBytes(32).toString("hex");
 
 const isEntry = (value: unknown): value is InboxRegistryEntry => {
-  if (!value || typeof value !== "object") {
+  if (!isRecord(value)) {
     return false;
   }
-  const v = value as Record<string, unknown>;
+  const v = value;
   return (
     v.v === 1 &&
     typeof v.pid === "number" &&
@@ -116,7 +118,9 @@ export const readInboxRegistry = (
   dataDir: string
 ): InboxRegistryEntry | null => {
   try {
-    const value = JSON.parse(readFileSync(inboxRegistryPath(dataDir), "utf-8"));
+    const value: unknown = JSON.parse(
+      readFileSync(inboxRegistryPath(dataDir), "utf-8")
+    );
     return isEntry(value) ? value : null;
   } catch {
     return null;
@@ -181,7 +185,7 @@ export type InboxDataProbe =
   | { state: "unknown"; detail: string };
 
 const errnoOf = (error: unknown): string | undefined =>
-  (error as NodeJS.ErrnoException | undefined)?.code;
+  isRecord(error) && typeof error.code === "string" ? error.code : undefined;
 
 const isMissing = (code: string | undefined) =>
   code === "ENOENT" || code === "ENOTDIR";
@@ -248,7 +252,7 @@ export const isPidAlive = (pid: number): boolean => {
     return true;
   } catch (error) {
     // EPERM: the process exists but belongs to someone else.
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return (isRecord(error) ? error : {}).code === "EPERM";
   }
 };
 
@@ -275,7 +279,7 @@ const probeInboxHealth = async (
       ? { kind: "health", health: body }
       : { kind: "none" };
   } catch (error) {
-    const name = (error as { name?: string } | null)?.name;
+    const name = isRecord(error) ? error.name : undefined;
     return name === "TimeoutError" || name === "AbortError"
       ? { kind: "timeout" }
       : { kind: "none" };
@@ -341,7 +345,7 @@ export const inboxStatus = async (
 export const acquireInboxStartLock = (dataDir: string): (() => void) | null => {
   const dir = inboxDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const lock = join(dir, INBOX_START_LOCK);
+  const lock = nodePath.join(dir, INBOX_START_LOCK);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       mkdirSync(lock);
@@ -349,7 +353,7 @@ export const acquireInboxStartLock = (dataDir: string): (() => void) | null => {
         rmSync(lock, { recursive: true, force: true });
       };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      if ((isRecord(error) ? error : {}).code !== "EEXIST") {
         throw error;
       }
       try {
@@ -372,18 +376,18 @@ export const waitForInbox = async <T>(
   intervalMs = 100
 ): Promise<T | null> => {
   const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
+  for await (const value of repeated(check)) {
     if (value !== null) {
       return value;
     }
     if (Date.now() >= deadline) {
       return null;
     }
-    await new Promise((resolve) => {
+    await fromCallback((resolve) => {
       setTimeout(resolve, intervalMs);
     });
   }
+  return null;
 };
 
 /**
@@ -428,10 +432,10 @@ export const stopInbox = async (
     // Fall through to the signal below.
   }
   const exited = await waitForInbox(
-    async () => (isPidAlive(entry.pid) ? null : true),
+    async () => await Promise.resolve(isPidAlive(entry.pid) ? null : true),
     timeoutMs
   );
-  if (exited) {
+  if (exited === true) {
     return { state: "stopped", pid: entry.pid };
   }
   const health = await fetchInboxHealth(entry.port);
@@ -446,10 +450,10 @@ export const stopInbox = async (
       // Already gone.
     }
     const killed = await waitForInbox(
-      async () => (isPidAlive(entry.pid) ? null : true),
+      async () => await Promise.resolve(isPidAlive(entry.pid) ? null : true),
       timeoutMs
     );
-    if (killed) {
+    if (killed === true) {
       return { state: "stopped", pid: entry.pid };
     }
   }

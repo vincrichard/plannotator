@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "./guide";
 import {
@@ -24,7 +24,7 @@ let dir: string;
 let priorDataDir: string | undefined;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "pn-guide-instructions-"));
+  dir = mkdtempSync(nodePath.join(tmpdir(), "pn-guide-instructions-"));
   priorDataDir = process.env.PLANNOTATOR_DATA_DIR;
   process.env.PLANNOTATOR_DATA_DIR = dir;
 });
@@ -52,9 +52,9 @@ describe("read/write round trip", () => {
 
   it("blank input deletes the stored file rather than persisting whitespace", () => {
     writeGuideInstructions("keep me");
-    expect(existsSync(join(dir, "guide-instructions.md"))).toBe(true);
+    expect(existsSync(nodePath.join(dir, "guide-instructions.md"))).toBe(true);
     expect(writeGuideInstructions("   \n  ")).toBe("");
-    expect(existsSync(join(dir, "guide-instructions.md"))).toBe(false);
+    expect(existsSync(nodePath.join(dir, "guide-instructions.md"))).toBe(false);
     expect(readGuideInstructions()).toBe("");
   });
 

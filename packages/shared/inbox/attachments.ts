@@ -42,7 +42,7 @@ import {
 import type { Stats } from "node:fs";
 import { open } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   INBOX_VIEW_MAX_BYTES,
@@ -59,11 +59,13 @@ import type {
   InboxAttachmentUnavailable,
 } from "@plannotator/core/inbox-types";
 
+import { required, hasValue } from "../project.ts";
 import {
   isLfsPointer,
   readImageDimensions,
   sniffImageContentType,
 } from "../review-image";
+import { ignore, attempts, sequential } from "../single-flight";
 import { InboxError } from "./schema";
 
 export const BLOBS_DIR = "blobs";
@@ -78,19 +80,19 @@ export const INBOX_LISTING_HASH_MAX_BYTES = 8 * 1024 * 1024;
 export const STALE_SEND_TEMP_MS = 10 * 60_000;
 /** Never follow a final symlink, never block on a FIFO. */
 const OPEN_FLAGS =
-  constants.O_RDONLY |
-  (constants.O_NOFOLLOW ?? 0) |
+  constants.O_RDONLY +
+  (constants.O_NOFOLLOW ?? 0) +
   (constants.O_NONBLOCK ?? 0);
 const SEND_TEMP_RE = /^\.send\..*\.tmp$/u;
 
 export const inboxBlobsDir = (inboxDirPath: string): string =>
-  join(inboxDirPath, BLOBS_DIR);
+  nodePath.join(inboxDirPath, BLOBS_DIR);
 
 export const inboxBlobPath = (inboxDirPath: string, sha256: string): string => {
   if (!SHA256_RE.test(sha256)) {
     throw new InboxError("validation_error", "Not a blob hash.");
   }
-  return join(inboxBlobsDir(inboxDirPath), sha256);
+  return nodePath.join(inboxBlobsDir(inboxDirPath), sha256);
 };
 
 /** Write a blob once (temp file, then rename), owner-only. Also the guided reviews' writer (step 5, packages/server/inbox-guides.ts). */
@@ -145,7 +147,7 @@ export const decideInboxAttachmentKind = (
     return isText && fitsView ? { kind: byName } : { kind: "file" };
   }
   const image = isLfsPointer(head) ? null : sniffImageContentType(head);
-  if (image) {
+  if (hasValue(image)) {
     const dims = readImageDimensions(head, image);
     return {
       kind: "image",
@@ -185,7 +187,7 @@ const scanHandle = async (
   let headSize = 0;
   let size = 0;
   let text = true;
-  for (;;) {
+  for await (const _step of attempts()) {
     const buffer = Buffer.allocUnsafe(CHUNK_BYTES);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, size);
     if (bytesRead === 0) {
@@ -235,7 +237,10 @@ const scanHandle = async (
 const readHead = async (handle: FileHandle): Promise<Buffer> => {
   const buffer = Buffer.alloc(INBOX_ATTACHMENT_HEAD_BYTES);
   let total = 0;
-  while (total < buffer.length) {
+  for await (const _step of attempts()) {
+    if (!(total < buffer.length)) {
+      break;
+    }
     const { bytesRead } = await handle.read(
       buffer,
       total,
@@ -257,7 +262,7 @@ const readAll = async (
 ): Promise<Buffer | null> => {
   const parts: Buffer[] = [];
   let total = 0;
-  for (;;) {
+  for await (const _step of attempts()) {
     const buffer = Buffer.allocUnsafe(Math.min(CHUNK_BYTES, max + 1 - total));
     if (buffer.length === 0) {
       return null;
@@ -292,7 +297,7 @@ export const sweepStaleInboxSendTemps = (
       continue;
     }
     try {
-      const path = join(dir, name);
+      const path = nodePath.join(dir, name);
       if (now - statSync(path).mtimeMs > STALE_SEND_TEMP_MS) {
         unlinkSync(path);
       }
@@ -300,6 +305,31 @@ export const sweepStaleInboxSendTemps = (
       // Gone already.
     }
   }
+};
+
+/** The current file's hash per attachment path, valid while (dev, ino, size, mtime, ctime) stay the same. */
+const currentInfoCache = new Map<string, CurrentInfo>();
+
+const CURRENT_INFO_CACHE_MAX = 2048;
+
+const statKey = (stat: Stats): string =>
+  `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
+
+const cacheKey = (attachment: InboxAttachment, stat: Stats): string =>
+  `${attachment.kind}\0${statKey(stat)}`;
+
+const primeCurrentInfo = (
+  attachment: InboxAttachment,
+  stat: Stats,
+  result: CurrentResult
+): void => {
+  if (currentInfoCache.size >= CURRENT_INFO_CACHE_MAX) {
+    currentInfoCache.delete(required(currentInfoCache.keys().next().value));
+  }
+  currentInfoCache.set(attachment.path, {
+    key: cacheKey(attachment, stat),
+    result,
+  });
 };
 
 /**
@@ -317,9 +347,9 @@ export const recordInboxAttachments = async (
 ): Promise<InboxAttachment[]> => {
   const checked: { named: string; real: string; stat: Stats; field: string }[] =
     [];
-  paths.forEach((value, index) => {
+  for (const [index, value] of paths.entries()) {
     const field = `attachments[${index}]`;
-    const refuse = (message: string): never => {
+    const refuse: (message: string) => never = (message: string): never => {
       throw new InboxError("validation_error", `${field}: ${message}`, {
         field,
       });
@@ -327,30 +357,30 @@ export const recordInboxAttachments = async (
     if (typeof value !== "string" || value.trim() === "") {
       refuse("a file path is required.");
     }
-    const named = isAbsolute(value as string)
-      ? resolve(value as string)
-      : resolve(options.base, value as string);
+    const named = nodePath.isAbsolute(value)
+      ? nodePath.resolve(value)
+      : nodePath.resolve(options.base, value);
     const nameRefusal = inboxAttachmentNameRefusal(named);
-    if (nameRefusal) {
-      refuse(`${basename(named)}: ${nameRefusal}`);
+    if (hasValue(nameRefusal)) {
+      refuse(`${nodePath.basename(named)}: ${nameRefusal}`);
     }
     let real: string;
     try {
       real = realpathSync(named);
     } catch {
-      return refuse(`${named}: no such file.`);
+      refuse(`${named}: no such file.`);
     }
     const realRefusal = inboxAttachmentNameRefusal(real);
-    if (realRefusal) {
+    if (hasValue(realRefusal)) {
       refuse(
-        `${basename(named)} resolves to ${basename(real)}: ${realRefusal}`
+        `${nodePath.basename(named)} resolves to ${nodePath.basename(real)}: ${realRefusal}`
       );
     }
     let stat: Stats;
     try {
       stat = statSync(real);
     } catch {
-      return refuse(`${named}: no such file.`);
+      refuse(`${named}: no such file.`);
     }
     if (stat.isDirectory()) {
       refuse(`${named}: a folder. Attach the files in it, or a zip of them.`);
@@ -359,7 +389,7 @@ export const recordInboxAttachments = async (
       refuse(`${named}: not a regular file.`);
     }
     checked.push({ named, real, stat, field });
-  });
+  }
 
   // Copy each file into a temp blob while hashing it; nothing is committed
   // until every file read.
@@ -380,7 +410,9 @@ export const recordInboxAttachments = async (
       }
     }
   };
-  for (const [index, { named, real, stat, field }] of checked.entries()) {
+  for await (const [index, { named, real, stat, field }] of sequential(
+    checked.entries()
+  )) {
     const refuse = (message: string): never => {
       dropTemps();
       throw new InboxError("validation_error", `${field}: ${message}`, {
@@ -388,7 +420,7 @@ export const recordInboxAttachments = async (
       });
     };
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const temp = join(
+    const temp = nodePath.join(
       dir,
       `.send.${process.pid}.${Date.now()}.${index}.${Math.random().toString(36).slice(2, 8)}.tmp`
     );
@@ -410,16 +442,22 @@ export const recordInboxAttachments = async (
       }
       out = await open(
         temp,
-        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+        constants.O_WRONLY + constants.O_CREAT + constants.O_EXCL,
         0o600
       );
       const target = out;
       const scan = await scanHandle(handle, async (chunk) => {
         let written = 0;
-        while (written < chunk.length) {
-          written += (
-            await target.write(chunk, written, chunk.length - written)
-          ).bytesWritten;
+        for await (const _step of attempts()) {
+          if (!(written < chunk.length)) {
+            break;
+          }
+          const writeResult = await target.write(
+            chunk,
+            written,
+            chunk.length - written
+          );
+          written += writeResult.bytesWritten;
         }
       });
       read.push({ named, real, scan, stat: opened, temp });
@@ -434,9 +472,9 @@ export const recordInboxAttachments = async (
       }
       return refuse(`${named}: could not be read.`);
     } finally {
-      await handle.close().catch(() => {});
+      await handle.close().catch(ignore);
       if (out) {
-        await out.close().catch(() => {});
+        await out.close().catch(ignore);
       }
     }
   }
@@ -458,13 +496,15 @@ export const recordInboxAttachments = async (
       id: inboxAttachmentId(),
       path: real,
       named_path: named === real ? null : named,
-      name: basename(real),
+      name: nodePath.basename(real),
       kind: decided.kind,
       sent_sha256: scan.sha256,
       size: scan.size,
       sent_at: options.at,
       sent_mtime: stat.mtime.toISOString(),
-      ...(decided.media_type ? { media_type: decided.media_type } : {}),
+      ...(hasValue(decided.media_type)
+        ? { media_type: decided.media_type }
+        : {}),
       ...(decided.width !== undefined && decided.height !== undefined
         ? { width: decided.width, height: decided.height }
         : {}),
@@ -515,7 +555,7 @@ const checkCurrent = (attachment: InboxAttachment): CurrentCheck => {
       `${attachment.path} now leads somewhere else (${real}).`
     );
   }
-  if (attachment.named_path) {
+  if (hasValue(attachment.named_path)) {
     let target: string;
     try {
       target = realpathSync(attachment.named_path);
@@ -538,7 +578,7 @@ const checkCurrent = (attachment: InboxAttachment): CurrentCheck => {
     return changedType(`${attachment.path} is no longer a regular file.`);
   }
   const refusal = inboxAttachmentNameRefusal(attachment.path);
-  if (refusal) {
+  if (hasValue(refusal)) {
     return changedType(refusal);
   }
   return { ok: true, stat };
@@ -552,7 +592,7 @@ const headMatchesKind = (
   const kind = readInboxAttachmentKind(attachment.kind);
   if (
     kind === "image" &&
-    (isLfsPointer(head) || !sniffImageContentType(head))
+    (isLfsPointer(head) || !hasValue(sniffImageContentType(head)))
   ) {
     return `${attachment.name} is no longer an image.`;
   }
@@ -590,12 +630,12 @@ const openCurrent = async (
       stat.dev !== check.stat.dev ||
       stat.ino !== check.stat.ino
     ) {
-      await handle.close().catch(() => {});
+      await handle.close().catch(ignore);
       return changedType(`${attachment.name} changed while it was opened.`);
     }
     return { ok: true, handle, stat };
   } catch {
-    await handle.close().catch(() => {});
+    await handle.close().catch(ignore);
     return missing(`${attachment.name} could not be read.`);
   }
 };
@@ -608,32 +648,8 @@ interface CurrentInfo {
   key: string;
   result: CurrentResult;
 }
-
-/** The current file's hash per attachment path, valid while (dev, ino, size, mtime, ctime) stay the same. */
-const currentInfoCache = new Map<string, CurrentInfo>();
 /** One read per path at a time: concurrent listings share it. */
 const currentInfoReads = new Map<string, Promise<CurrentResult>>();
-const CURRENT_INFO_CACHE_MAX = 2048;
-
-const statKey = (stat: Stats): string =>
-  `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
-
-const cacheKey = (attachment: InboxAttachment, stat: Stats): string =>
-  `${attachment.kind}\0${statKey(stat)}`;
-
-function primeCurrentInfo(
-  attachment: InboxAttachment,
-  stat: Stats,
-  result: CurrentResult
-): void {
-  if (currentInfoCache.size >= CURRENT_INFO_CACHE_MAX) {
-    currentInfoCache.delete(currentInfoCache.keys().next().value!);
-  }
-  currentInfoCache.set(attachment.path, {
-    key: cacheKey(attachment, stat),
-    result,
-  });
-}
 
 /**
  * The current file's hash, size and mtime (or why it cannot be read),
@@ -684,7 +700,7 @@ export const inboxAttachmentCurrentInfo = async (
     try {
       const scan = await scanHandle(opened.handle);
       const wrong = headMatchesKind(attachment, scan.head);
-      const result: CurrentResult = wrong
+      const result: CurrentResult = hasValue(wrong)
         ? changedType(wrong)
         : {
             ok: true,
@@ -697,7 +713,7 @@ export const inboxAttachmentCurrentInfo = async (
     } catch {
       return missing(`${attachment.name} could not be read.`);
     } finally {
-      await opened.handle.close().catch(() => {});
+      await opened.handle.close().catch(ignore);
     }
   })();
   currentInfoReads.set(`${attachment.path}\0${key}`, run);
@@ -715,6 +731,87 @@ export type InboxAttachmentRead =
       code: InboxAttachmentUnavailable["code"] | "attachment_too_large";
       message: string;
     };
+const fail = (
+  code: InboxAttachmentUnavailable["code"],
+  message: string
+): InboxAttachmentOpen => ({ ok: false, code, message });
+
+/**
+ * One version of an attachment opened for streaming: the file handle (the
+ * caller closes it, or hands it to a stream that does), its size, its first
+ * bytes for sniffing, and its hash when asked for (`hash: "always"`, the
+ * image route's ETag; the sent version's is its record's). The current
+ * version goes through `openCurrent`, so a swap after the check is refused.
+ */
+export const openInboxAttachmentVersion = async (
+  inboxDirPath: string,
+  attachment: InboxAttachment,
+  version: "current" | "sent",
+  options: { hash?: "always" | "none" } = {}
+): Promise<InboxAttachmentOpen> => {
+  if (version === "sent") {
+    let handle: FileHandle;
+    try {
+      handle = await open(
+        inboxBlobPath(inboxDirPath, attachment.sent_sha256),
+        OPEN_FLAGS
+      );
+    } catch {
+      return fail(
+        "attachment_missing",
+        `The sent version of ${attachment.name} is gone.`
+      );
+    }
+    try {
+      const stat = await handle.stat();
+      return {
+        ok: true,
+        handle,
+        size: stat.size,
+        head: await readHead(handle),
+        sha256: attachment.sent_sha256,
+        mtime: attachment.sent_mtime,
+      };
+    } catch {
+      await handle.close().catch(ignore);
+      return fail(
+        "attachment_missing",
+        `The sent version of ${attachment.name} could not be read.`
+      );
+    }
+  }
+  let sha256: string | null = null;
+  if (options.hash === "always") {
+    const info = await inboxAttachmentCurrentInfo(attachment);
+    if (!info.ok) {
+      return fail(info.unavailable.code, info.unavailable.message);
+    }
+    ({ sha256 } = info);
+  }
+  const opened = await openCurrent(attachment);
+  if (!opened.ok) {
+    return fail(opened.unavailable.code, opened.unavailable.message);
+  }
+  try {
+    const head = await readHead(opened.handle);
+    const wrong = headMatchesKind(attachment, head);
+    if (hasValue(wrong)) {
+      await opened.handle.close().catch(ignore);
+      return fail("attachment_changed_type", wrong);
+    }
+    return {
+      ok: true,
+      handle: opened.handle,
+      size: opened.stat.size,
+      head,
+      sha256,
+      mtime: opened.stat.mtime.toISOString(),
+    };
+  } catch {
+    await opened.handle.close().catch(ignore);
+    return fail("attachment_missing", `${attachment.name} could not be read.`);
+  }
+};
 
 /**
  * One version's whole text, for the text routes: the size is checked on the
@@ -751,7 +848,7 @@ export const readInboxAttachmentText = async (
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     return { ok: true, bytes, sha256, size: bytes.length, mtime: opened.mtime };
   } finally {
-    await opened.handle.close().catch(() => {});
+    await opened.handle.close().catch(ignore);
   }
 };
 
@@ -777,87 +874,6 @@ export type InboxAttachmentOpen =
       mtime: string;
     }
   | { ok: false; code: InboxAttachmentUnavailable["code"]; message: string };
-
-/**
- * One version of an attachment opened for streaming: the file handle (the
- * caller closes it, or hands it to a stream that does), its size, its first
- * bytes for sniffing, and its hash when asked for (`hash: "always"`, the
- * image route's ETag; the sent version's is its record's). The current
- * version goes through `openCurrent`, so a swap after the check is refused.
- */
-export async function openInboxAttachmentVersion(
-  inboxDirPath: string,
-  attachment: InboxAttachment,
-  version: "current" | "sent",
-  options: { hash?: "always" | "none" } = {}
-): Promise<InboxAttachmentOpen> {
-  const fail = (
-    code: InboxAttachmentUnavailable["code"],
-    message: string
-  ): InboxAttachmentOpen => ({ ok: false, code, message });
-  if (version === "sent") {
-    let handle: FileHandle;
-    try {
-      handle = await open(
-        inboxBlobPath(inboxDirPath, attachment.sent_sha256),
-        OPEN_FLAGS
-      );
-    } catch {
-      return fail(
-        "attachment_missing",
-        `The sent version of ${attachment.name} is gone.`
-      );
-    }
-    try {
-      const stat = await handle.stat();
-      return {
-        ok: true,
-        handle,
-        size: stat.size,
-        head: await readHead(handle),
-        sha256: attachment.sent_sha256,
-        mtime: attachment.sent_mtime,
-      };
-    } catch {
-      await handle.close().catch(() => {});
-      return fail(
-        "attachment_missing",
-        `The sent version of ${attachment.name} could not be read.`
-      );
-    }
-  }
-  let sha256: string | null = null;
-  if (options.hash === "always") {
-    const info = await inboxAttachmentCurrentInfo(attachment);
-    if (!info.ok) {
-      return fail(info.unavailable.code, info.unavailable.message);
-    }
-    sha256 = info.sha256;
-  }
-  const opened = await openCurrent(attachment);
-  if (!opened.ok) {
-    return fail(opened.unavailable.code, opened.unavailable.message);
-  }
-  try {
-    const head = await readHead(opened.handle);
-    const wrong = headMatchesKind(attachment, head);
-    if (wrong) {
-      await opened.handle.close().catch(() => {});
-      return fail("attachment_changed_type", wrong);
-    }
-    return {
-      ok: true,
-      handle: opened.handle,
-      size: opened.stat.size,
-      head,
-      sha256,
-      mtime: opened.stat.mtime.toISOString(),
-    };
-  } catch {
-    await opened.handle.close().catch(() => {});
-    return fail("attachment_missing", `${attachment.name} could not be read.`);
-  }
-}
 
 /** The record plus the file as it is now. `hash: "small"` when listing a thread (see inboxAttachmentCurrentInfo). */
 export const inboxAttachmentState = async (
@@ -897,7 +913,7 @@ export const inboxBlobSizes = (inboxDirPath: string): Map<string, number> => {
       continue;
     }
     try {
-      sizes.set(name, statSync(join(dir, name)).size);
+      sizes.set(name, statSync(nodePath.join(dir, name)).size);
     } catch {
       // Gone between the listing and the stat.
     }

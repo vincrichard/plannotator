@@ -1,15 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import type { FSWatcher } from "node:fs";
+import { watch, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { createFileBrowserWatchRegistry } from "./file-browser-watch-core";
 import type {
   FileBrowserChangeEvent,
   FileBrowserWatchTarget,
 } from "./file-browser-watch-core";
+import { ignore, attempts } from "./single-flight";
 
 // Timing note: watcher construction is deferred one macrotask and broadcasts
 // are debounced, so every expectation polls with a deadline instead of
@@ -22,7 +21,7 @@ interface Recorded {
 const makeRegistry = (options?: {
   teardownGraceMs?: number;
   contentWatchBackend?: "auto" | "chokidar" | "native";
-  nativeWatch?: unknown;
+  nativeWatch?: typeof import("node:fs").watch;
 }) => {
   const recorded = new Map<string, Recorded>();
   const registry = createFileBrowserWatchRegistry<string>({
@@ -43,7 +42,7 @@ const makeRegistry = (options?: {
       contentWatchBackend: options.contentWatchBackend,
     }),
     ...(options?.nativeWatch !== undefined && {
-      nativeWatch: options.nativeWatch as never,
+      nativeWatch: options.nativeWatch,
     }),
   });
   const subscribe = (name: string, target: FileBrowserWatchTarget) => {
@@ -66,7 +65,10 @@ const waitFor = async (
   timeoutMs = 3000
 ): Promise<void> => {
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
+  for await (const _step of attempts()) {
+    if (!(Date.now() < deadline)) {
+      break;
+    }
     if (predicate()) {
       return;
     }
@@ -76,14 +78,15 @@ const waitFor = async (
 };
 
 const makeTempDir = (): string =>
-  mkdtempSync(join(tmpdir(), "plannotator-watch-core-"));
+  mkdtempSync(nodePath.join(tmpdir(), "plannotator-watch-core-"));
+
+const throwingNativeWatch = () => {
+  throw new Error("recursive watch unavailable");
+};
 
 describe("file-browser-watch-core", () => {
   test("a native-watch creation failure falls back to chokidar without losing events", async () => {
     const root = makeTempDir();
-    const throwingNativeWatch = () => {
-      throw new Error("recursive watch unavailable");
-    };
     const { registry, recorded, subscribe } = makeRegistry({
       contentWatchBackend: "native",
       nativeWatch: throwingNativeWatch,
@@ -92,7 +95,7 @@ describe("file-browser-watch-core", () => {
       subscribe("client", dirTarget(root));
       // Let the deferred warmup run and chokidar's scan settle.
       await Bun.sleep(250);
-      writeFileSync(join(root, "plan.md"), "created");
+      writeFileSync(nodePath.join(root, "plan.md"), "created");
       await waitFor(() => (recorded.get("client")?.events.length ?? 0) > 0);
       expect(recorded.get("client")?.events[0]).toMatchObject({
         type: "changed",
@@ -107,23 +110,20 @@ describe("file-browser-watch-core", () => {
   test("a native-watch runtime error swaps to chokidar and forces a catch-up refresh", async () => {
     const root = makeTempDir();
     // A fake native watcher: created successfully, then fails at runtime.
-    let created: (EventEmitter & { close: () => void }) | null = null;
-    const fakeNativeWatch = (() => {
-      const emitter = new EventEmitter() as EventEmitter & {
-        close: () => void;
-      };
-      emitter.close = () => {};
-      created = emitter;
-      return emitter;
-    }) as unknown as typeof import("node:fs").watch;
+    const created: ReturnType<typeof watch>[] = [];
+    const fakeNativeWatch = () => {
+      const watcher = watch(root, ignore);
+      created.push(watcher);
+      return watcher;
+    };
     const { registry, recorded, subscribe } = makeRegistry({
       contentWatchBackend: "native",
       nativeWatch: fakeNativeWatch,
     });
     try {
       subscribe("client", dirTarget(root));
-      await waitFor(() => created !== null);
-      (created as unknown as EventEmitter).emit("error", new Error("EMFILE"));
+      await waitFor(() => created.length > 0);
+      created[0]?.emit("error", new Error("EMFILE"));
       // The swap itself forces one refresh so changes made during the
       // gap are not lost.
       await waitFor(() => (recorded.get("client")?.events.length ?? 0) > 0);
@@ -132,7 +132,7 @@ describe("file-browser-watch-core", () => {
       expect(registry.diagnostics().contentWatcherStarts).toBe(2);
       await Bun.sleep(250);
       const before = recorded.get("client")?.events.length ?? 0;
-      writeFileSync(join(root, "after-swap.md"), "x");
+      writeFileSync(nodePath.join(root, "after-swap.md"), "x");
       await waitFor(
         () => (recorded.get("client")?.events.length ?? 0) > before
       );
@@ -169,7 +169,7 @@ describe("file-browser-watch-core", () => {
       });
 
       // The reused watcher still delivers to the new subscriber.
-      writeFileSync(join(root, "reconnect.md"), "x");
+      writeFileSync(nodePath.join(root, "reconnect.md"), "x");
       await waitFor(() => (recorded.get("second")?.events.length ?? 0) > 0);
     } finally {
       registry.closeAll();
@@ -192,7 +192,7 @@ describe("file-browser-watch-core", () => {
     }
   });
 
-  test("closeAll tears down immediately, including entries inside their grace window", async () => {
+  test("closeAll tears down immediately, including entries inside their grace window", () => {
     const root = makeTempDir();
     const { registry, subscribe } = makeRegistry({ teardownGraceMs: 60_000 });
     try {

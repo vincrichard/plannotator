@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { runPRFullStackDiff, runPRLayerLocalDiff } from "./pr-stack";
 import type { PRMetadata } from "./pr-types";
+import { required } from "./project.ts";
 import { MAX_REVIEW_FILE_CONTENT_BYTES } from "./review-core";
 import type { GitCommandResult, ReviewGitRuntime } from "./review-core";
 
@@ -13,10 +14,10 @@ const result = (stdout = "", stderr = "", exitCode = 0): GitCommandResult => ({
 
 const unavailableFileMethods = {
   async getFileInfo() {
-    return null;
+    return await Promise.resolve(null);
   },
   async readLink() {
-    return null;
+    return await Promise.resolve(null);
   },
 };
 
@@ -52,10 +53,10 @@ describe("runPRFullStackDiff", () => {
         if (args[0] === "diff") {
           return result("diff --git a/src/auth.ts b/src/auth.ts\n");
         }
-        return result("", "unexpected", 1);
+        return await Promise.resolve(result("", "unexpected", 1));
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
@@ -91,10 +92,10 @@ describe("runPRFullStackDiff", () => {
         if (args[0] === "diff") {
           return result("local branch patch");
         }
-        return result("", "unexpected", 1);
+        return await Promise.resolve(result("", "unexpected", 1));
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
@@ -110,10 +111,10 @@ describe("runPRFullStackDiff", () => {
     const runtime: ReviewGitRuntime = {
       ...unavailableFileMethods,
       async runGit() {
-        return result("", "", 1);
+        return await Promise.resolve(result("", "", 1));
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
@@ -165,10 +166,10 @@ describe("runPRFullStackDiff", () => {
         if (args[0] === "diff") {
           return result("x".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1));
         }
-        return result("", "unexpected", 1);
+        return await Promise.resolve(result("", "unexpected", 1));
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
@@ -188,6 +189,52 @@ describe("runPRFullStackDiff", () => {
   });
 });
 
+const layerRuntime = (opts: {
+  missingObjects?: Set<string>;
+  /** Objects that become available after a `fetch origin -- <sha>` */
+  fetchable?: Set<string>;
+  diffStdout?: string;
+  diffExitCode?: number;
+  diffStderr?: string;
+}): { runtime: ReviewGitRuntime; calls: string[][] } => {
+  const calls: string[][] = [];
+  const missing = new Set(opts.missingObjects);
+  return {
+    calls,
+    runtime: {
+      ...unavailableFileMethods,
+      async runGit(args) {
+        calls.push(args);
+        if (args[0] === "cat-file") {
+          const sha = required(args.at(-1));
+          return missing.has(sha) ? result("", "missing", 1) : result("commit");
+        }
+        if (args[0] === "fetch") {
+          const sha = required(args.at(-1));
+          if (opts.fetchable?.has(sha) === true) {
+            missing.delete(sha);
+          }
+          return result();
+        }
+        if (args[0] === "diff" && args.includes("--raw")) {
+          return result();
+        }
+        if (args[0] === "diff") {
+          return result(
+            opts.diffStdout ?? "diff --git a/x.ts b/x.ts\n",
+            opts.diffStderr ?? "",
+            opts.diffExitCode ?? 0
+          );
+        }
+        return await Promise.resolve(result("", "unexpected", 1));
+      },
+      async readTextFile() {
+        return await Promise.resolve(null);
+      },
+    },
+  };
+};
+
 describe("runPRLayerLocalDiff", () => {
   const MERGE_BASE = "a".repeat(40);
   const BASE = "b".repeat(40);
@@ -197,54 +244,6 @@ describe("runPRLayerLocalDiff", () => {
     baseSha: BASE,
     headSha: HEAD,
     mergeBaseSha: MERGE_BASE,
-  };
-
-  const layerRuntime = (opts: {
-    missingObjects?: Set<string>;
-    /** Objects that become available after a `fetch origin -- <sha>` */
-    fetchable?: Set<string>;
-    diffStdout?: string;
-    diffExitCode?: number;
-    diffStderr?: string;
-  }): { runtime: ReviewGitRuntime; calls: string[][] } => {
-    const calls: string[][] = [];
-    const missing = new Set(opts.missingObjects ?? []);
-    return {
-      calls,
-      runtime: {
-        ...unavailableFileMethods,
-        async runGit(args) {
-          calls.push(args);
-          if (args[0] === "cat-file") {
-            const sha = args.at(-1)!;
-            return missing.has(sha)
-              ? result("", "missing", 1)
-              : result("commit");
-          }
-          if (args[0] === "fetch") {
-            const sha = args.at(-1)!;
-            if (opts.fetchable?.has(sha)) {
-              missing.delete(sha);
-            }
-            return result();
-          }
-          if (args[0] === "diff" && args.includes("--raw")) {
-            return result();
-          }
-          if (args[0] === "diff") {
-            return result(
-              opts.diffStdout ?? "diff --git a/x.ts b/x.ts\n",
-              opts.diffStderr ?? "",
-              opts.diffExitCode ?? 0
-            );
-          }
-          return result("", "unexpected", 1);
-        },
-        async readTextFile() {
-          return null;
-        },
-      },
-    };
   };
 
   test("diffs the platform merge-base against the PR head (exact layer diff)", async () => {
@@ -305,7 +304,7 @@ describe("runPRLayerLocalDiff", () => {
   test("falls back to three-dot when no merge-base SHA is reported (GitLab)", async () => {
     const { runtime, calls } = layerRuntime({});
     const noMergeBase: PRMetadata = { ...layerMetadata };
-    delete (noMergeBase as { mergeBaseSha?: string }).mergeBaseSha;
+    delete noMergeBase.mergeBaseSha;
     const diff = await runPRLayerLocalDiff(
       runtime,
       noMergeBase,
@@ -419,10 +418,10 @@ describe("runPRLayerLocalDiff", () => {
         if (args[0] === "diff") {
           return result("x".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1));
         }
-        return result("", "unexpected", 1);
+        return await Promise.resolve(result("", "unexpected", 1));
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 

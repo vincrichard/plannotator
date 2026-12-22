@@ -13,6 +13,8 @@
  */
 
 /** The parts of a path, either separator, without empty ones. */
+import { required, hasValue } from "../project.ts";
+
 const segments = (path: string): string[] =>
   path.split(/[\\/]+/u).filter((part) => part.length > 0);
 
@@ -30,10 +32,10 @@ export const inboxProjectLabels = (
   const base = new Map<string, { parts: string[]; name: string }>();
   for (const project of projects) {
     const parts = segments(project.root);
-    const last = parts[parts.length - 1];
+    const last = parts.at(-1);
     base.set(project.id, {
       parts,
-      name: last ? last.normalize("NFC") : project.name,
+      name: hasValue(last) ? last.normalize("NFC") : project.name,
     });
   }
   const groups = new Map<string, string[]>();
@@ -44,7 +46,7 @@ export const inboxProjectLabels = (
   const labels = new Map<string, string>();
   for (const ids of groups.values()) {
     if (ids.length === 1) {
-      const onlyId = ids[0];
+      const [onlyId] = ids;
       const entry = onlyId === undefined ? undefined : base.get(onlyId);
       if (onlyId !== undefined && entry) {
         labels.set(onlyId, entry.name);
@@ -53,11 +55,11 @@ export const inboxProjectLabels = (
     }
     // The fewest parent folders that tell every project of the group apart.
     const parentsOf = (id: string, depth: number) => {
-      const { parts } = base.get(id)!;
+      const { parts } = required(base.get(id));
       return parts.slice(Math.max(0, parts.length - 1 - depth), -1).join("/");
     };
     const deepest = Math.max(
-      ...ids.map((id) => base.get(id)!.parts.length - 1)
+      ...ids.map((id) => required(base.get(id)).parts.length - 1)
     );
     let depth = 1;
     while (
@@ -68,7 +70,7 @@ export const inboxProjectLabels = (
     }
     for (const id of ids) {
       const parents = parentsOf(id, depth);
-      const { name } = base.get(id)!;
+      const { name } = required(base.get(id));
       labels.set(id, parents ? `${name} · ${parents}` : name);
     }
   }

@@ -7,11 +7,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { InboxAuthor, InboxQuestion } from "@plannotator/core/inbox-types";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
+import { requireRecord, required, hasValue } from "../project.ts";
 import { InboxError, parseInboxLine } from "./schema";
 import { InboxStore } from "./store";
 
@@ -23,7 +24,9 @@ afterEach(() => {
 });
 
 const open = (): { store: InboxStore; dir: string } => {
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-supersede-"));
+  const dir = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-inbox-supersede-")
+  );
   roots.push(dir);
   return { store: InboxStore.open(dir), dir };
 };
@@ -62,7 +65,7 @@ const queueBlock = (replaces?: string): string =>
     "You moved the 409 handling into the jobs queue, so this is the one the queue needs.",
     "",
     ":::question",
-    ...(replaces ? [`Replaces: ${replaces}`] : []),
+    ...(hasValue(replaces) ? [`Replaces: ${replaces}`] : []),
     "How many times should the jobs queue retry a Stripe 409?",
     "",
     "Stopped: the queue change cannot merge without this.",
@@ -91,10 +94,9 @@ const setup = () => {
     author: AGENT,
     body: WORKER,
   }).message;
-  const [q1, q2] = store.questionsOf(first.id) as [
-    InboxQuestion,
-    InboxQuestion,
-  ];
+  const questions = store.questionsOf(first.id);
+  const q1 = required(questions[0]);
+  const q2 = required(questions[1]);
   return { store, dir, project, first, q1, q2 };
 };
 
@@ -113,15 +115,15 @@ describe("superseding a question", () => {
       reply_to: first.id,
       supersedes: [`${first.id}/${q1.key}`],
     });
-    const newKey = sent.message.questions![0].key;
+    const newKey = required(required(sent.message.questions)[0]).key;
     const [old1, old2] = store.questionsOf(first.id);
-    expect(old1.state).toBe("superseded");
-    expect(old1.superseded_by).toEqual({
+    expect(required(old1).state).toBe("superseded");
+    expect(required(old1).superseded_by).toEqual({
       message_id: sent.message.id,
       key: newKey,
     });
-    expect(old2.state).toBe("open");
-    expect(old2.superseded_by).toBeNull();
+    expect(required(old2).state).toBe("open");
+    expect(required(old2).superseded_by).toBeNull();
     expect(sent.message.supersedes).toEqual([`${first.id}/${q1.key}`]);
     expect(store.supersededBy(sent.message.id)).toEqual([
       `${first.id}/${q1.key}`,
@@ -155,18 +157,18 @@ describe("superseding a question", () => {
       body: queueBlock(`${first.id}/${q1.key}`),
       reply_to: first.id,
     });
-    const fresh = sent.message.questions![0];
+    const fresh = required(required(sent.message.questions)[0]);
     expect(fresh.prompt).toBe(
       "How many times should the jobs queue retry a Stripe 409?"
     );
     expect(fresh.context ?? "").not.toContain("Replaces");
     expect(fresh.stopped).toBe("the queue change cannot merge without this.");
-    expect(store.questionsOf(first.id)[0].superseded_by).toEqual({
+    expect(required(store.questionsOf(first.id)[0]).superseded_by).toEqual({
       message_id: sent.message.id,
       key: fresh.key,
     });
     // Without the argument the message records no `supersedes` of its own.
-    expect(store.message(sent.message.id)!.supersedes).toBeUndefined();
+    expect(required(store.message(sent.message.id)).supersedes).toBeUndefined();
   });
 
   test("with several new questions, the argument's ids read 'No longer applies' unless a block names them with Replaces:", () => {
@@ -189,11 +191,11 @@ describe("superseding a question", () => {
       supersedes: [first.id],
     });
     const [old1, old2] = store.questionsOf(first.id);
-    expect(old1.superseded_by).toEqual({
+    expect(required(old1).superseded_by).toEqual({
       message_id: sent.message.id,
-      key: sent.message.questions![0].key,
+      key: required(required(sent.message.questions)[0]).key,
     });
-    expect(old2.superseded_by).toEqual({
+    expect(required(old2).superseded_by).toEqual({
       message_id: sent.message.id,
       key: null,
     });
@@ -215,20 +217,18 @@ describe("superseding a question", () => {
     );
     expect(reopened.listSections()).toEqual(store.listSections());
     // Append-only: the supersede is one more question line, the first one untouched.
-    const projects = join(dir, "inbox", "projects");
+    const projects = nodePath.join(dir, "inbox", "projects");
     const lines = readdirSync(projects).flatMap((key) =>
-      readFileSync(join(projects, key, "questions.jsonl"), "utf-8")
+      readFileSync(nodePath.join(projects, key, "questions.jsonl"), "utf-8")
         .split("\n")
         .map((raw) => parseInboxLine(raw))
         .filter((line) => line !== null && line.id === `${first.id}/${q1.key}`)
     );
     expect(lines.length).toBe(2);
     expect(
-      (lines[0]!.record as { superseded_by?: unknown }).superseded_by
+      requireRecord(required(lines[0]).record).superseded_by
     ).toBeUndefined();
-    expect(
-      (lines[1]!.record as { superseded_by?: unknown }).superseded_by
-    ).toBeTruthy();
+    expect(requireRecord(required(lines[1]).record).superseded_by).toBeTruthy();
   });
 
   test("an idempotent retry answers the first message and writes nothing; another list under the same key is refused", () => {
@@ -253,19 +253,19 @@ describe("superseding a question", () => {
   });
 });
 
-describe("refusals: one bad id refuses the whole send and lists the thread's open questions", () => {
-  const refusal = (run: () => unknown): InboxError => {
-    try {
-      run();
-    } catch (error) {
-      if (error instanceof InboxError) {
-        return error;
-      }
-      throw error;
+const refusal = (run: () => unknown): InboxError => {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof InboxError) {
+      return error;
     }
-    throw new Error("expected a refusal");
-  };
+    throw error;
+  }
+  throw new Error("expected a refusal");
+};
 
+describe("refusals: one bad id refuses the whole send and lists the thread's open questions", () => {
   test("an unknown key, a malformed id and a question of another thread", () => {
     const { store, first, q1, q2, project } = setup();
     const other = store.sendMessage({
@@ -293,12 +293,14 @@ describe("refusals: one bad id refuses the whole send and lists the thread's ope
       expect(error.message).toContain(`${first.id}/${q1.key}`);
       expect(error.message).toContain(`${first.id}/${q2.key}`);
       expect(
-        (error.details.open_questions as { id: string }[]).map((q) => q.id)
+        Object.values(requireRecord(error.details.open_questions)).map(
+          (q) => requireRecord(q).id
+        )
       ).toEqual([`${first.id}/${q1.key}`, `${first.id}/${q2.key}`]);
     }
     // Nothing landed: no message, no question line.
     expect(store.cursor()).toBe(cursor);
-    expect(store.thread(first.thread_id)!.messages.length).toBe(1);
+    expect(required(store.thread(first.thread_id)).messages.length).toBe(1);
   });
 
   test("a closed question: one already sent, one already superseded, and a Replaces: line naming one", () => {
@@ -378,7 +380,7 @@ describe("refusals: one bad id refuses the whole send and lists the thread's ope
     expect(error.code).toBe("invalid_supersedes");
     expect(error.message).toContain(`${ref} is named by two questions`);
     expect(store.cursor()).toBe(cursor);
-    expect(store.questionsOf(first.id)[0].state).toBe("open");
+    expect(required(store.questionsOf(first.id)[0]).state).toBe("open");
   });
 
   test("a message that would start a new thread can supersede nothing", () => {
@@ -417,7 +419,7 @@ describe("picks, Send and decisions on a superseded question", () => {
       reply_to: first.id,
       supersedes: [`${first.id}/${q1.key}`],
     });
-    const old = store.questionsOf(first.id)[0];
+    const old = required(store.questionsOf(first.id)[0]);
     expect(old.state).toBe("superseded");
     expect(old.answer?.selected).toEqual([
       "Fail the job and send it to the dead-letter queue",
@@ -452,7 +454,7 @@ describe("picks, Send and decisions on a superseded question", () => {
     expect(reply.reply.body).toContain("Ship the retry behind a flag?");
     expect(reply.reply.body).not.toContain("Which way should the worker go");
     expect(reply.reply.body).not.toContain("dead-letter");
-    expect(store.questionsOf(first.id)[0].state).toBe("superseded");
+    expect(required(store.questionsOf(first.id)[0]).state).toBe("superseded");
   });
 
   test("a decision drafted on it is dropped when it is superseded", () => {
@@ -469,7 +471,7 @@ describe("picks, Send and decisions on a superseded question", () => {
       supersedes: [`${first.id}/${q1.key}`],
     });
     expect(
-      store.questionRecord(`${first.id}/${q1.key}`)!.decision_draft
+      required(store.questionRecord(`${first.id}/${q1.key}`)).decision_draft
     ).toBeNull();
   });
 });
@@ -485,7 +487,7 @@ describe("the list and the subject", () => {
       reply_to: first.id,
       supersedes: [`${first.id}/${q1.key}`],
     });
-    const row = store.listRow(first.thread_id)!;
+    const row = required(store.listRow(first.thread_id));
     expect(row.section).toBe("stopped");
     expect(row.questions.open).toBe(2);
   });
@@ -500,7 +502,7 @@ describe("the list and the subject", () => {
       reply_to: first.id,
       supersedes: [first.id],
     });
-    expect(store.listRow(first.thread_id)!.questions.open).toBe(0);
+    expect(required(store.listRow(first.thread_id)).questions.open).toBe(0);
     expect(sectionOf(store, first.thread_id)).toBe("new");
     store.markSeen(first.thread_id);
     expect(sectionOf(store, first.thread_id)).toBe("quiet");
@@ -517,7 +519,9 @@ describe("the list and the subject", () => {
       { key: q2.key, revision: 0, answer: answerFor(q2, "No") },
     ]);
     store.markSeen(first.thread_id);
-    expect(store.listRow(first.thread_id)!.answered_not_sent).toBe(true);
+    expect(required(store.listRow(first.thread_id)).answered_not_sent).toBe(
+      true
+    );
     // The agent withdraws the whole message: both picks are dropped, so nothing waits for Send.
     store.sendMessage({
       project_id: first.project_id,
@@ -526,14 +530,14 @@ describe("the list and the subject", () => {
       reply_to: first.id,
       supersedes: [first.id],
     });
-    const row = store.listRow(first.thread_id)!;
+    const row = required(store.listRow(first.thread_id));
     expect(row.answered_not_sent).toBe(false);
     expect(row.questions.picked).toBe(0);
   });
 
   test("a subject derived from a question follows its replacement; a withdrawal and an agent's subject keep theirs", () => {
     const { store, first, q1 } = setup();
-    expect(store.thread(first.thread_id)!.subject).toBe(
+    expect(required(store.thread(first.thread_id)).subject).toBe(
       "Which way should the worker go on a Stripe 409?"
     );
     store.sendMessage({
@@ -543,10 +547,10 @@ describe("the list and the subject", () => {
       reply_to: first.id,
       supersedes: [`${first.id}/${q1.key}`],
     });
-    expect(store.thread(first.thread_id)!.subject).toBe(
+    expect(required(store.thread(first.thread_id)).subject).toBe(
       "How many times should the jobs queue retry a Stripe 409?"
     );
-    expect(store.listRow(first.thread_id)!.subject).toBe(
+    expect(required(store.listRow(first.thread_id)).subject).toBe(
       "How many times should the jobs queue retry a Stripe 409?"
     );
 
@@ -558,9 +562,9 @@ describe("the list and the subject", () => {
       reply_to: withdrawn.first.id,
       supersedes: [withdrawn.first.id],
     });
-    expect(withdrawn.store.thread(withdrawn.first.thread_id)!.subject).toBe(
-      "Which way should the worker go on a Stripe 409?"
-    );
+    expect(
+      required(withdrawn.store.thread(withdrawn.first.thread_id)).subject
+    ).toBe("Which way should the worker go on a Stripe 409?");
 
     const given = open();
     const project = given.store.ensureProject({ name: "x", root: "/work/x" });
@@ -570,7 +574,7 @@ describe("the list and the subject", () => {
       body: WORKER,
       subject: "Stripe 409s",
     }).message;
-    const { key } = given.store.questionsOf(root.id)[0];
+    const { key } = required(given.store.questionsOf(root.id)[0]);
     given.store.sendMessage({
       project_id: project.id,
       author: AGENT,
@@ -578,7 +582,9 @@ describe("the list and the subject", () => {
       reply_to: root.id,
       supersedes: [`${root.id}/${key}`],
     });
-    expect(given.store.thread(root.thread_id)!.subject).toBe("Stripe 409s");
+    expect(required(given.store.thread(root.thread_id)).subject).toBe(
+      "Stripe 409s"
+    );
   });
 
   test("the subject follows a chain of replacements", () => {
@@ -590,7 +596,7 @@ describe("the list and the subject", () => {
       reply_to: first.id,
       supersedes: [`${first.id}/${q1.key}`],
     }).message;
-    const secondKey = second.questions![0].key;
+    const secondKey = required(required(second.questions)[0]).key;
     store.sendMessage({
       project_id: first.project_id,
       author: AGENT,
@@ -605,7 +611,9 @@ describe("the list and the subject", () => {
       ].join("\n"),
       reply_to: second.id,
     });
-    expect(store.thread(first.thread_id)!.subject).toBe("Retry a 409 at all?");
+    expect(required(store.thread(first.thread_id)).subject).toBe(
+      "Retry a 409 at all?"
+    );
   });
 });
 
@@ -623,20 +631,22 @@ describe("the window's thread (windowThread)", () => {
       body: "CI is green.",
       reply_to: first.id,
     }).message;
-    const thread = store.windowThread(first.thread_id)!;
+    const thread = required(store.windowThread(first.thread_id));
     expect(thread.messages.map((m) => m.seq)).toEqual([
-      store.messageCursor(first.id)!,
-      store.messageCursor(reply.id)!,
-      store.messageCursor(later.id)!,
+      required(store.messageCursor(first.id)),
+      required(store.messageCursor(reply.id)),
+      required(store.messageCursor(later.id)),
     ]);
     // The look rewrote the root's line (up to the root itself); its seq stays the first line's.
-    expect(thread.messages[0].person_seen_seq).toBe(thread.messages[0].seq);
+    expect(required(thread.messages[0]).person_seen_seq).toBe(
+      required(thread.messages[0]).seq
+    );
     expect(thread.messages.map((m) => m.sent_annotations)).toEqual([
       undefined,
       0,
       undefined,
     ]);
-    for (const message of store.thread(first.thread_id)!.messages) {
+    for (const message of required(store.thread(first.thread_id)).messages) {
       expect("seq" in message).toBe(false);
       expect("sent_annotations" in message).toBe(false);
     }

@@ -17,15 +17,16 @@ import {
   unlinkSync,
   existsSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
+import { isRecord } from "./project.ts";
 
 /**
  * Get the drafts directory, creating it if needed.
  */
 export const getDraftDir = (): string => {
-  const dir = join(getPlannotatorDataDir(), "drafts");
+  const dir = nodePath.join(getPlannotatorDataDir(), "drafts");
   mkdirSync(dir, { recursive: true });
   return dir;
 };
@@ -37,10 +38,11 @@ export const getDraftDir = (): string => {
 export const contentHash = (content: string): string =>
   createHash("sha256").update(content).digest("hex").slice(0, 16);
 
-const draftPath = (key: string): string => join(getDraftDir(), `${key}.json`);
+const draftPath = (key: string): string =>
+  nodePath.join(getDraftDir(), `${key}.json`);
 
 const tombstonePath = (key: string): string =>
-  join(getDraftDir(), `${key}.deleted.json`);
+  nodePath.join(getDraftDir(), `${key}.deleted.json`);
 
 const readGeneration = (value: unknown): number | null =>
   typeof value === "number" && Number.isInteger(value) && value >= 0
@@ -53,10 +55,8 @@ const readTombstoneGeneration = (key: string): number | null => {
     if (!existsSync(filePath)) {
       return null;
     }
-    const parsed = JSON.parse(readFileSync(filePath, "utf-8"));
-    return readGeneration(
-      (parsed as { draftGeneration?: unknown }).draftGeneration
-    );
+    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf-8"));
+    return isRecord(parsed) ? readGeneration(parsed.draftGeneration) : null;
   } catch {
     return null;
   }
@@ -77,10 +77,8 @@ const readStoredDraftGeneration = (key: string): number | null => {
     if (!existsSync(filePath)) {
       return null;
     }
-    const parsed = JSON.parse(readFileSync(filePath, "utf-8"));
-    return readGeneration(
-      (parsed as { draftGeneration?: unknown }).draftGeneration
-    );
+    const parsed: unknown = JSON.parse(readFileSync(filePath, "utf-8"));
+    return isRecord(parsed) ? readGeneration(parsed.draftGeneration) : null;
   } catch {
     return null;
   }
@@ -118,7 +116,7 @@ const clearTombstone = (key: string): void => {
  */
 export const saveDraft = (key: string, data: object): boolean => {
   const draftGeneration = readGeneration(
-    (data as { draftGeneration?: unknown }).draftGeneration
+    isRecord(data) ? data.draftGeneration : undefined
   );
   const deletedGeneration = readTombstoneGeneration(key);
   if (
@@ -153,16 +151,17 @@ export const saveDraft = (key: string, data: object): boolean => {
 /**
  * Load a draft from disk. Returns null if not found.
  */
-export const loadDraft = (key: string): object | null => {
+export const loadDraft = (key: string): Record<string, unknown> | null => {
   const filePath = draftPath(key);
   try {
     if (!existsSync(filePath)) {
       return null;
     }
-    const draft = JSON.parse(readFileSync(filePath, "utf-8"));
-    const draftGeneration = readGeneration(
-      (draft as { draftGeneration?: unknown }).draftGeneration
-    );
+    const draft: unknown = JSON.parse(readFileSync(filePath, "utf-8"));
+    if (!isRecord(draft)) {
+      return null;
+    }
+    const draftGeneration = readGeneration(draft.draftGeneration);
     const deletedGeneration = readTombstoneGeneration(key);
     if (
       draftGeneration !== null &&

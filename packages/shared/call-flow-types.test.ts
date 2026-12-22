@@ -5,6 +5,24 @@ import {
   indexCallFlowImpacts,
   parseCallDiffWorkerResult,
 } from "./call-flow-types";
+import { required } from "./project.ts";
+
+const responseForFile = (file: string) => ({
+  protocol: 1,
+  ok: true,
+  version: "0.4.1",
+  result: {
+    from: "a",
+    to: "b",
+    ascii: "raw",
+    trees: [
+      {
+        entry: "x",
+        tree: { key: "x", label: "x", status: "added", file, children: [] },
+      },
+    ],
+  },
+});
 
 describe("parseCallDiffWorkerResult", () => {
   test("keeps structured trees and the canonical colorless CallDiff output", () => {
@@ -45,7 +63,9 @@ describe("parseCallDiffWorkerResult", () => {
     });
 
     expect(parsed.trees).toHaveLength(1);
-    expect(parsed.trees[0].tree.children[0].status).toBe("added");
+    expect(required(required(parsed.trees[0]).tree.children[0]).status).toBe(
+      "added"
+    );
     expect(parsed.trees[0]).toMatchObject({
       raw: "  main  src/main.ts:1\n+ └─ save  src/main.ts:5",
       rawLineStart: 3,
@@ -149,22 +169,6 @@ describe("parseCallDiffWorkerResult", () => {
   });
 
   test("rejects absolute and parent-traversing source locations", () => {
-    const responseForFile = (file: string) => ({
-      protocol: 1,
-      ok: true,
-      version: "0.4.1",
-      result: {
-        from: "a",
-        to: "b",
-        ascii: "raw",
-        trees: [
-          {
-            entry: "x",
-            tree: { key: "x", label: "x", status: "added", file, children: [] },
-          },
-        ],
-      },
-    });
     expect(() =>
       parseCallDiffWorkerResult(responseForFile("/tmp/source.ts"))
     ).toThrow("unsafe source path");
@@ -321,7 +325,7 @@ describe("indexCallFlowImpacts", () => {
       removed: 1,
       impactedFiles: 2,
     });
-    expect(result.fileImpacts["src/main.ts"][0]).toMatchObject({
+    expect(required(result.fileImpacts["src/main.ts"])[0]).toMatchObject({
       key: "old",
       status: "removed",
     });
@@ -367,10 +371,9 @@ describe("indexCallFlowImpacts", () => {
       added: 1,
     });
     expect(result.fileImpacts["src/order.ts"]).toHaveLength(1);
-    expect(result.fileImpacts["src/order.ts"][0].entries).toEqual([
-      "checkout",
-      "submitOrder",
-    ]);
+    expect(
+      required(required(result.fileImpacts["src/order.ts"])[0]).entries
+    ).toEqual(["checkout", "submitOrder"]);
   });
 });
 
@@ -423,6 +426,8 @@ describe("getCallFlowTreesForFiles", () => {
 
     expect(relevant).toHaveLength(1);
     expect(relevant[0]).toBe(trees[0]);
-    expect(relevant[0].tree.children[0].label).toBe("validate");
+    expect(required(required(relevant[0]).tree.children[0]).label).toBe(
+      "validate"
+    );
   });
 });

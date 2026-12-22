@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   readPlanFile,
@@ -27,7 +27,7 @@ import {
 const tempDirs: string[] = [];
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -42,56 +42,65 @@ describe("isPathAllowed", () => {
   test("serves a file inside the root and denies one outside it", () => {
     const root = makeTempDir("plannotator-gate-root-");
     const outside = makeTempDir("plannotator-gate-outside-");
-    writeFileSync(join(root, "note.md"), "note\n");
-    writeFileSync(join(outside, "secret.md"), "secret\n");
+    writeFileSync(nodePath.join(root, "note.md"), "note\n");
+    writeFileSync(nodePath.join(outside, "secret.md"), "secret\n");
     const roots = getAllowedRootPaths({ rootPaths: [root] });
 
-    expect(isPathAllowed(join(root, "note.md"), roots)).toBe(true);
-    expect(isPathAllowed(join(outside, "secret.md"), roots)).toBe(false);
+    expect(isPathAllowed(nodePath.join(root, "note.md"), roots)).toBe(true);
+    expect(isPathAllowed(nodePath.join(outside, "secret.md"), roots)).toBe(
+      false
+    );
   });
 
   test("denies a symlink that escapes the root, and a file reached through a symlinked directory", () => {
     const root = makeTempDir("plannotator-gate-link-root-");
     const outside = makeTempDir("plannotator-gate-link-outside-");
-    writeFileSync(join(outside, "secret.md"), "secret\n");
-    symlinkSync(join(outside, "secret.md"), join(root, "link.md"));
-    symlinkSync(outside, join(root, "linkdir"));
+    writeFileSync(nodePath.join(outside, "secret.md"), "secret\n");
+    symlinkSync(
+      nodePath.join(outside, "secret.md"),
+      nodePath.join(root, "link.md")
+    );
+    symlinkSync(outside, nodePath.join(root, "linkdir"));
     const roots = getAllowedRootPaths({ rootPaths: [root] });
 
-    expect(isPathAllowed(join(root, "link.md"), roots)).toBe(false);
-    expect(isPathAllowed(join(root, "linkdir", "secret.md"), roots)).toBe(
-      false
-    );
+    expect(isPathAllowed(nodePath.join(root, "link.md"), roots)).toBe(false);
+    expect(
+      isPathAllowed(nodePath.join(root, "linkdir", "secret.md"), roots)
+    ).toBe(false);
   });
 
   test("allows a symlinked root under either spelling", () => {
     const realFolder = makeTempDir("plannotator-gate-real-");
     const linkParent = makeTempDir("plannotator-gate-linkparent-");
-    const linkFolder = join(linkParent, "docs");
-    writeFileSync(join(realFolder, "note.md"), "note\n");
+    const linkFolder = nodePath.join(linkParent, "docs");
+    writeFileSync(nodePath.join(realFolder, "note.md"), "note\n");
     symlinkSync(realFolder, linkFolder);
     const roots = getAllowedRootPaths({ rootPaths: [linkFolder] });
 
-    expect(isPathAllowed(join(linkFolder, "note.md"), roots)).toBe(true);
+    expect(isPathAllowed(nodePath.join(linkFolder, "note.md"), roots)).toBe(
+      true
+    );
     expect(
-      isPathAllowed(realpathSync(join(realFolder, "note.md")), roots)
+      isPathAllowed(realpathSync(nodePath.join(realFolder, "note.md")), roots)
     ).toBe(true);
   });
 
   test("judges a path whose leaf does not exist by its deepest existing ancestor", () => {
     const root = makeTempDir("plannotator-gate-missing-root-");
     const outside = makeTempDir("plannotator-gate-missing-outside-");
-    symlinkSync(outside, join(root, "linkdir"));
-    mkdirSync(join(root, "real"), { recursive: true });
+    symlinkSync(outside, nodePath.join(root, "linkdir"));
+    mkdirSync(nodePath.join(root, "real"), { recursive: true });
     const roots = getAllowedRootPaths({ rootPaths: [root] });
 
-    expect(isPathAllowed(join(root, "real", "absent.md"), roots)).toBe(true);
-    expect(
-      isPathAllowed(join(root, "absent", "deeper", "absent.md"), roots)
-    ).toBe(true);
-    expect(isPathAllowed(join(root, "linkdir", "absent.md"), roots)).toBe(
-      false
+    expect(isPathAllowed(nodePath.join(root, "real", "absent.md"), roots)).toBe(
+      true
     );
+    expect(
+      isPathAllowed(nodePath.join(root, "absent", "deeper", "absent.md"), roots)
+    ).toBe(true);
+    expect(
+      isPathAllowed(nodePath.join(root, "linkdir", "absent.md"), roots)
+    ).toBe(false);
   });
 });
 
@@ -100,7 +109,7 @@ describe("readPlanFile", () => {
 
   test("trusts a plan file whose contents match the plan under review", () => {
     const dir = realpathSync(makeTempDir("plannotator-plan-file-"));
-    const planPath = join(dir, "plan.md");
+    const planPath = nodePath.join(dir, "plan.md");
     writeFileSync(planPath, plan);
 
     expect(readPlanFile(planPath, plan)?.dir).toBe(dir);
@@ -108,43 +117,46 @@ describe("readPlanFile", () => {
 
   test("refuses a path whose file holds something other than the plan", () => {
     const dir = makeTempDir("plannotator-plan-file-mismatch-");
-    const planPath = join(dir, "plan.md");
+    const planPath = nodePath.join(dir, "plan.md");
     writeFileSync(planPath, "# Another plan\n");
 
     expect(readPlanFile(planPath, plan)).toBeNull();
-    expect(readPlanFile(join(dir, "missing.md"), plan)).toBeNull();
+    expect(readPlanFile(nodePath.join(dir, "missing.md"), plan)).toBeNull();
     expect(readPlanFile("plan.md", plan)).toBeNull();
     expect(readPlanFile(42, plan)).toBeNull();
   });
 });
 
-describe("resolvePlanLinkedDoc", () => {
-  const setup = () => {
-    const dir = realpathSync(makeTempDir("plannotator-plan-docs-"));
-    const outside = makeTempDir("plannotator-plan-docs-outside-");
-    const plan =
-      "# Plan\n\n[evidence](evidence.md), [[notes]], [up](../up.md), [link](linked.md)\n";
-    writeFileSync(join(dir, "plan.md"), plan);
-    writeFileSync(join(dir, "evidence.md"), "evidence\n");
-    writeFileSync(join(dir, "notes.md"), "notes\n");
-    writeFileSync(join(dir, "other-plan.md"), "other\n");
-    writeFileSync(join(outside, "secret.md"), "secret\n");
-    symlinkSync(join(outside, "secret.md"), join(dir, "linked.md"));
-    const planFile = readPlanFile(join(dir, "plan.md"), plan);
-    if (!planFile) {
-      throw new Error("plan did not match");
-    }
-    return { dir, planFile };
-  };
+const setup = () => {
+  const dir = realpathSync(makeTempDir("plannotator-plan-docs-"));
+  const outside = makeTempDir("plannotator-plan-docs-outside-");
+  const plan =
+    "# Plan\n\n[evidence](evidence.md), [[notes]], [up](../up.md), [link](linked.md)\n";
+  writeFileSync(nodePath.join(dir, "plan.md"), plan);
+  writeFileSync(nodePath.join(dir, "evidence.md"), "evidence\n");
+  writeFileSync(nodePath.join(dir, "notes.md"), "notes\n");
+  writeFileSync(nodePath.join(dir, "other-plan.md"), "other\n");
+  writeFileSync(nodePath.join(outside, "secret.md"), "secret\n");
+  symlinkSync(
+    nodePath.join(outside, "secret.md"),
+    nodePath.join(dir, "linked.md")
+  );
+  const planFile = readPlanFile(nodePath.join(dir, "plan.md"), plan);
+  if (!planFile) {
+    throw new Error("plan did not match");
+  }
+  return { dir, planFile };
+};
 
+describe("resolvePlanLinkedDoc", () => {
   test("serves a sibling the plan links, including by wikilink", () => {
     const { dir, planFile } = setup();
 
     expect(resolvePlanLinkedDoc("evidence.md", dir, planFile)).toBe(
-      join(dir, "evidence.md")
+      nodePath.join(dir, "evidence.md")
     );
     expect(resolvePlanLinkedDoc("notes.md", dir, planFile)).toBe(
-      join(dir, "notes.md")
+      nodePath.join(dir, "notes.md")
     );
   });
 
@@ -155,7 +167,7 @@ describe("resolvePlanLinkedDoc", () => {
     expect(resolvePlanLinkedDoc("../up.md", dir, planFile)).toBeNull();
     expect(resolvePlanLinkedDoc("linked.md", dir, planFile)).toBeNull();
     expect(
-      resolvePlanLinkedDoc(join(dir, "evidence.md"), dir, planFile)
+      resolvePlanLinkedDoc(nodePath.join(dir, "evidence.md"), dir, planFile)
     ).toBeNull();
   });
 
@@ -163,7 +175,7 @@ describe("resolvePlanLinkedDoc", () => {
     const dir = realpathSync(makeTempDir("plannotator-plan-docs-substring-"));
     const plan =
       "# Plan\n\nSee [evidence](evidence.md) and [[notes-extended]]. Also other-plan.md in prose.\n";
-    writeFileSync(join(dir, "plan.md"), plan);
+    writeFileSync(nodePath.join(dir, "plan.md"), plan);
     for (const name of [
       "evidence.md",
       "e.md",
@@ -171,9 +183,9 @@ describe("resolvePlanLinkedDoc", () => {
       "notes-extended.md",
       "other-plan.md",
     ]) {
-      writeFileSync(join(dir, name), `${name}\n`);
+      writeFileSync(nodePath.join(dir, name), `${name}\n`);
     }
-    const planFile = readPlanFile(join(dir, "plan.md"), plan);
+    const planFile = readPlanFile(nodePath.join(dir, "plan.md"), plan);
     if (!planFile) {
       throw new Error("plan did not match");
     }
@@ -182,10 +194,10 @@ describe("resolvePlanLinkedDoc", () => {
     expect(resolvePlanLinkedDoc("notes.md", dir, planFile)).toBeNull();
     expect(resolvePlanLinkedDoc("other-plan.md", dir, planFile)).toBeNull();
     expect(resolvePlanLinkedDoc("evidence.md", dir, planFile)).toBe(
-      join(dir, "evidence.md")
+      nodePath.join(dir, "evidence.md")
     );
     expect(resolvePlanLinkedDoc("notes-extended.md", dir, planFile)).toBe(
-      join(dir, "notes-extended.md")
+      nodePath.join(dir, "notes-extended.md")
     );
   });
 
@@ -198,27 +210,27 @@ describe("resolvePlanLinkedDoc", () => {
       "evidence.md%3F/../other-plan.md",
     ]) {
       expect(resolvePlanLinkedDoc(path, dir, planFile)).not.toBe(
-        join(dir, "other-plan.md")
+        nodePath.join(dir, "other-plan.md")
       );
     }
     // The suffix is dropped, so the linked target itself is what is served.
     expect(
       resolvePlanLinkedDoc("evidence.md?/../other-plan.md", dir, planFile)
-    ).toBe(join(dir, "evidence.md"));
+    ).toBe(nodePath.join(dir, "evidence.md"));
   });
 
   test("a percent-encoded link opens the decoded file name", () => {
     const dir = realpathSync(makeTempDir("plannotator-plan-docs-encoded-"));
     const plan = "# Plan\n\n[doc](my%20doc.md)\n";
-    writeFileSync(join(dir, "plan.md"), plan);
-    writeFileSync(join(dir, "my doc.md"), "doc\n");
-    const planFile = readPlanFile(join(dir, "plan.md"), plan);
+    writeFileSync(nodePath.join(dir, "plan.md"), plan);
+    writeFileSync(nodePath.join(dir, "my doc.md"), "doc\n");
+    const planFile = readPlanFile(nodePath.join(dir, "plan.md"), plan);
     if (!planFile) {
       throw new Error("plan did not match");
     }
 
     expect(resolvePlanLinkedDoc("my%20doc.md", dir, planFile)).toBe(
-      join(dir, "my doc.md")
+      nodePath.join(dir, "my doc.md")
     );
   });
 
@@ -239,7 +251,7 @@ describe("planLinkTargets", () => {
       '<a href="h.html">h</a> [paren](fn_(x).md) ![img](pic.png)',
     ].join("\n");
 
-    expect([...planLinkTargets(plan)].sort()).toEqual(
+    expect([...planLinkTargets(plan)].toSorted()).toEqual(
       [
         "a.md",
         "b c.md",
@@ -249,7 +261,7 @@ describe("planLinkTargets", () => {
         "page.html",
         "pic.png",
         "wiki.md",
-      ].sort()
+      ].toSorted()
     );
   });
 

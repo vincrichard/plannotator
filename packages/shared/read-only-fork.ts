@@ -1,8 +1,8 @@
 export interface ReadOnlyFork {
-  answer(
+  answer: (
     prompt: string,
     signal: AbortSignal,
     onActivity?: () => void
-  ): Promise<{ sessionId: string; text: string }>;
-  dispose(): void;
+  ) => Promise<{ sessionId: string; text: string }>;
+  dispose: () => void;
 }

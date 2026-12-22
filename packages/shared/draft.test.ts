@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { deleteDraft, getDraftGeneration, loadDraft, saveDraft } from "./draft";
 
@@ -11,7 +11,9 @@ let dataDir = "";
 let previousDataDir: string | undefined;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-draft-generation-"));
+  dataDir = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-draft-generation-")
+  );
   previousDataDir = process.env.PLANNOTATOR_DATA_DIR;
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
 });

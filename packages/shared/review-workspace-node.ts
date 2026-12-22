@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import type { Dirent } from "node:fs";
-import { basename, relative, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   formatDiffMetadataPathToken,
@@ -11,6 +11,7 @@ import {
   parseDiffMetadataPathToken,
   parsePatchPathToken,
 } from "./diff-paths";
+import { hasValue } from "./project.ts";
 import { getFileBrowserMaxFiles } from "./resolve-file";
 import { validateFilePath } from "./review-core";
 
@@ -67,7 +68,7 @@ const rewritePatchLine = (line: string, label: string): string => {
     if (parsed === "/dev/null") {
       return line;
     }
-    if (parsed) {
+    if (hasValue(parsed)) {
       return `--- ${formatPatchPathToken("a", prefixRepoPath(label, parsed))}`;
     }
     return line;
@@ -78,7 +79,7 @@ const rewritePatchLine = (line: string, label: string): string => {
     if (parsed === "/dev/null") {
       return line;
     }
-    if (parsed) {
+    if (hasValue(parsed)) {
       return `+++ ${formatPatchPathToken("b", prefixRepoPath(label, parsed))}`;
     }
     return line;
@@ -130,7 +131,11 @@ const rewritePatchChunk = (chunk: string, label: string): string => {
   const headerOldPath = oldPath ?? newPath;
   const headerNewPath = newPath ?? oldPath;
 
-  if (lines[0]?.startsWith("diff --git ") && headerOldPath && headerNewPath) {
+  if (
+    lines[0]?.startsWith("diff --git ") === true &&
+    hasValue(headerOldPath) &&
+    hasValue(headerNewPath)
+  ) {
     const prefixedOld = prefixRepoPath(label, headerOldPath);
     const prefixedNew = prefixRepoPath(label, headerNewPath);
     lines[0] = `diff --git ${formatPatchPathToken("a", prefixedOld)} ${formatPatchPathToken("b", prefixedNew)}`;
@@ -172,7 +177,7 @@ export const resolveWorkspaceFilePath = <T extends WorkspacePathEntry>(
   const normalizedPath = normalizeWorkspacePath(prefixedPath);
   validateFilePath(normalizedPath);
 
-  const sorted = [...repos].sort((a, b) => b.label.length - a.label.length);
+  const sorted = repos.toSorted((a, b) => b.label.length - a.label.length);
 
   for (const repo of sorted) {
     const label = normalizeWorkspacePath(repo.label);
@@ -193,7 +198,7 @@ export const resolveWorkspaceFilePath = <T extends WorkspacePathEntry>(
 };
 
 const hasVcsMarker = (dirPath: string): boolean =>
-  VCS_MARKERS.some((marker) => existsSync(resolve(dirPath, marker)));
+  VCS_MARKERS.some((marker) => existsSync(nodePath.resolve(dirPath, marker)));
 
 const resolveDirectoryRealPath = (path: string): string | null => {
   try {
@@ -231,14 +236,14 @@ const collectWorkspaceRepos = (
     return;
   }
   const realPath = resolveDirectoryRealPath(current);
-  if (!realPath || state.visitedRealPaths.has(realPath)) {
+  if (!hasValue(realPath) || state.visitedRealPaths.has(realPath)) {
     return;
   }
   state.visitedRealPaths.add(realPath);
 
   let entries: Dirent[];
   try {
-    entries = readdirSync(current, { withFileTypes: true }).sort(
+    entries = readdirSync(current, { withFileTypes: true }).toSorted(
       compareDirentsByName
     );
   } catch {
@@ -260,7 +265,12 @@ const collectWorkspaceRepos = (
     if (!entry.isDirectory() && !entry.isSymbolicLink()) {
       continue;
     }
-    collectWorkspaceRepos(root, resolve(current, entry.name), state, results);
+    collectWorkspaceRepos(
+      root,
+      nodePath.resolve(current, entry.name),
+      state,
+      results
+    );
   }
 };
 
@@ -279,7 +289,7 @@ const collectWorkspaceRepos = (
  * indefinitely before the server starts.
  */
 export const discoverWorkspaceRepoPaths = (root: string): string[] => {
-  const resolvedRoot = resolve(root);
+  const resolvedRoot = nodePath.resolve(root);
   const results: string[] = [];
   collectWorkspaceRepos(
     resolvedRoot,
@@ -287,7 +297,7 @@ export const discoverWorkspaceRepoPaths = (root: string): string[] => {
     { visitedRealPaths: new Set<string>(), limit: getFileBrowserMaxFiles() },
     results
   );
-  return results.sort();
+  return results.toSorted();
 };
 
 const buildRepoLabel = (
@@ -295,14 +305,14 @@ const buildRepoLabel = (
   cwd: string,
   used: Set<string>
 ): string => {
-  const rel = normalizeWorkspacePath(relative(root, cwd));
-  const preferred = rel && rel !== "" ? rel : basename(cwd);
+  const rel = normalizeWorkspacePath(nodePath.relative(root, cwd));
+  const preferred = rel && rel !== "" ? rel : nodePath.basename(cwd);
   if (!used.has(preferred)) {
     used.add(preferred);
     return preferred;
   }
 
-  const fallback = normalizeWorkspacePath(basename(cwd));
+  const fallback = normalizeWorkspacePath(nodePath.basename(cwd));
   if (!used.has(fallback)) {
     used.add(fallback);
     return fallback;
@@ -322,7 +332,7 @@ export const buildWorkspaceRepoLabels = (
   root: string,
   repoPaths: string[]
 ): string[] => {
-  const resolvedRoot = resolve(root);
+  const resolvedRoot = nodePath.resolve(root);
   const usedLabels = new Set<string>();
   return repoPaths.map((cwd) => buildRepoLabel(resolvedRoot, cwd, usedLabels));
 };
@@ -339,11 +349,11 @@ export const aggregateWorkspacePatch = (
     rawPatch: trimmedPatches.join("\n\n"),
     gitRef:
       selected
-        .map((repo) => repo.gitRef || repo.label)
+        .map((repo) => (hasValue(repo.gitRef) ? repo.gitRef : repo.label))
         .filter(Boolean)
         .join(" | ") || "Workspace review",
     errors: repos.flatMap((repo) =>
-      repo.error ? [`${repo.label}: ${repo.error}`] : []
+      hasValue(repo.error) ? [`${repo.label}: ${repo.error}`] : []
     ),
   };
 };

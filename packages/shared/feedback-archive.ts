@@ -12,7 +12,7 @@
  * Layout (per project, mirroring the `history/` project convention):
  *
  *   {DATA_DIR}/feedback/{project}/index.jsonl      append-only, authoritative
- *   {DATA_DIR}/feedback/{project}/records/…​.md      human-readable sidecar
+ *   {DATA_DIR}/feedback/{project}/records/….md      human-readable sidecar
  *
  * The JSONL line is self-contained: an analyzer never has to open a sidecar.
  * The sidecar exists because everything else in the data dir is markdown and
@@ -46,7 +46,7 @@
  */
 
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { parseDiagramAnchor } from "@plannotator/core/diagram-anchor";
 import type { DiagramAnchor } from "@plannotator/core/diagram-anchor";
@@ -54,7 +54,13 @@ import { parseQuestionAnswer } from "@plannotator/core/question-block";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
 import { getPlannotatorDataDir } from "./data-dir";
-import { extractDirName, extractRepoName, sanitizeTag } from "./project";
+import {
+  extractDirName,
+  extractRepoName,
+  sanitizeTag,
+  hasValue,
+  isRecord,
+} from "./project.ts";
 
 /** Schema version carried on every line. Bump only on a breaking shape change. */
 export const FEEDBACK_RECORD_VERSION = 1;
@@ -270,7 +276,7 @@ export interface FeedbackArchiveInput {
 export const normalizeFeedbackProject = (
   project: string | null | undefined
 ): string => {
-  if (!project) {
+  if (!hasValue(project)) {
     return "_unknown";
   }
   if (project === "_unknown") {
@@ -286,14 +292,18 @@ export const normalizeFeedbackProject = (
  * for every local VCS provider.
  */
 export const deriveFeedbackProject = (cwd: string | undefined): string => {
-  if (!cwd) {
+  if (!hasValue(cwd)) {
     return "_unknown";
   }
   return extractDirName(cwd) ?? extractRepoName(cwd) ?? "_unknown";
 };
 
 const feedbackProjectDir = (project: string): string =>
-  join(getPlannotatorDataDir(), "feedback", normalizeFeedbackProject(project));
+  nodePath.join(
+    getPlannotatorDataDir(),
+    "feedback",
+    normalizeFeedbackProject(project)
+  );
 
 /** Filesystem-safe ISO stamp, same convention as `saveAnnotateSubmission`. */
 const stamp = (now: Date): string =>
@@ -316,131 +326,49 @@ const asNumber = (value: unknown): number | undefined =>
  * distinguishable from what the human wrote.
  */
 const normalizeAnnotation = (raw: unknown): FeedbackAnnotationRecord => {
-  if (typeof raw !== "object" || raw === null) {
+  if (!isRecord(raw)) {
     return {};
   }
-  const a = raw as Record<string, unknown>;
+  const a = raw;
   const record: FeedbackAnnotationRecord = {};
   const id = asString(a.id);
-  if (id) {
+  if (hasValue(id)) {
     record.id = id;
   }
   const type = asString(a.type);
-  if (type) {
+  if (hasValue(type)) {
     record.type = type;
   }
   const text = asString(a.text);
-  if (text) {
+  if (hasValue(text)) {
     record.text = text;
   }
   // A code-review comment made in a Markdown preview quotes rendered text.
-  const markdownPreview =
-    typeof a.markdownPreview === "object" && a.markdownPreview !== null
-      ? (a.markdownPreview as Record<string, unknown>)
-      : undefined;
-  const originalText =
-    asString(a.originalText) ??
-    asString(a.selectedText) ??
-    asString(a.tokenText) ??
-    asString(markdownPreview?.originalText);
-  if (originalText) {
-    record.originalText = originalText;
-  }
-  const file = asString(a.filePath) ?? asString(a.file);
-  if (file) {
-    record.file = file;
-  }
-  const lineStart = asNumber(a.lineStart);
-  if (lineStart !== undefined) {
-    record.lineStart = lineStart;
-  }
-  const lineEnd = asNumber(a.lineEnd);
-  if (lineEnd !== undefined) {
-    record.lineEnd = lineEnd;
-  }
-  const side = asString(a.side);
-  if (side) {
-    record.side = side;
-  }
-  const scope = asString(a.scope);
-  if (scope) {
-    record.scope = scope;
-  }
-  const blockId = asString(a.blockId);
-  if (blockId) {
-    record.blockId = blockId;
-  }
-  const diffContext = asString(a.diffContext);
-  if (diffContext) {
-    record.diffContext = diffContext;
-  }
+  copyLocation(a, record);
+
   const severity = asString(a.severity);
-  if (severity) {
+  if (hasValue(severity)) {
     record.severity = severity;
   }
   const inReplyTo = asString(a.inReplyTo);
-  if (inReplyTo) {
+  if (hasValue(inReplyTo)) {
     record.inReplyTo = inReplyTo;
   }
   const source = asString(a.source);
-  if (source) {
+  if (hasValue(source)) {
     record.source = source;
   }
   const author = asString(a.author);
-  if (author) {
+  if (hasValue(author)) {
     record.author = author;
   }
   if (Array.isArray(a.images) && a.images.length > 0) {
     record.images = a.images.length;
   }
-  const anchor =
-    typeof a.htmlAnchor === "object" && a.htmlAnchor !== null
-      ? (a.htmlAnchor as Record<string, unknown>)
-      : undefined;
-  const context =
-    typeof a.elementContext === "object" && a.elementContext !== null
-      ? (a.elementContext as Record<string, unknown>)
-      : undefined;
-  const elementTag = asString(context?.tag) ?? asString(anchor?.tagName);
-  if (elementTag) {
-    record.elementTag = elementTag;
-  }
-  const elementSelector = asString(anchor?.selector);
-  if (elementSelector) {
-    record.elementSelector = elementSelector;
-  }
-  const elementPath = asString(context?.path);
-  if (elementPath) {
-    record.elementPath = elementPath;
-  }
-  const elementRole = asString(context?.role);
-  if (elementRole) {
-    record.elementRole = elementRole;
-  }
-  const elementName = asString(context?.name);
-  if (elementName) {
-    record.elementName = elementName;
-  }
-  const pageUrl = asString(a.pageUrl);
-  if (pageUrl) {
-    record.pageUrl = pageUrl;
-  }
-  const documentPath = asString(a.documentPath);
-  if (documentPath) {
-    record.documentPath = documentPath;
-  }
-  const diagramAnchor =
-    a.diagramAnchor === undefined ? null : parseDiagramAnchor(a.diagramAnchor);
-  if (diagramAnchor !== null) {
-    record.diagramAnchor = diagramAnchor;
-  }
-  const questionAnswer =
-    a.questionAnswer === undefined
-      ? null
-      : parseQuestionAnswer(a.questionAnswer);
-  if (questionAnswer !== null) {
-    record.questionAnswer = questionAnswer;
-  }
+  copyElementContext(a, record);
+
+  copyStructuredFeedback(a, record);
+
   return record;
 };
 
@@ -465,47 +393,51 @@ export const renderFeedbackRecordMarkdown = (
   const lines: string[] = [
     `# ${SURFACE_TITLES[record.surface] ?? "Feedback"}`,
     "",
+    `- Submitted: ${record.ts}`,
+    `- Surface: ${record.surface}`,
+    `- Decision: ${record.decision}`,
+    `- Project: ${record.project}`,
   ];
-  lines.push(`- Submitted: ${record.ts}`);
-  lines.push(`- Surface: ${record.surface}`);
-  lines.push(`- Decision: ${record.decision}`);
-  lines.push(`- Project: ${record.project}`);
-  if (record.origin) {
+  if (hasValue(record.origin)) {
     lines.push(`- Origin: ${record.origin}`);
   }
   const { target } = record;
-  if (target?.filePath) {
-    lines.push(`- File: ${target.filePath}`);
-  }
-  if (target?.url) {
-    lines.push(`- URL: ${target.url}`);
-  }
-  for (const document of target?.documents ?? []) {
-    lines.push(
-      `- File: ${document.path} (${document.annotationCount} ${document.annotationCount === 1 ? "comment" : "comments"})`
-    );
-  }
-  if (target?.slug) {
-    lines.push(
-      `- Plan: ${target.slug}${target.planVersion ? ` (version ${target.planVersion})` : ""}`
-    );
-  }
-  if (target?.planVersionFile) {
-    lines.push(`- Plan version file: ${target.planVersionFile}`);
-  }
+  const appendTargetDetails = () => {
+    if (hasValue(target?.filePath)) {
+      lines.push(`- File: ${target.filePath}`);
+    }
+    if (hasValue(target?.url)) {
+      lines.push(`- URL: ${target.url}`);
+    }
+    for (const document of target?.documents ?? []) {
+      lines.push(
+        `- File: ${document.path} (${document.annotationCount} ${document.annotationCount === 1 ? "comment" : "comments"})`
+      );
+    }
+    if (hasValue(target?.slug)) {
+      lines.push(
+        `- Plan: ${target.slug}${hasValue(target.planVersion) ? ` (version ${target.planVersion})` : ""}`
+      );
+    }
+    if (hasValue(target?.planVersionFile)) {
+      lines.push(`- Plan version file: ${target.planVersionFile}`);
+    }
+  };
+  appendTargetDetails();
+
   const review = target?.review;
   if (review) {
     const bits = [
       review.diffType,
-      review.base ? `base ${review.base}` : null,
-      review.gitRef ? `ref ${review.gitRef}` : null,
+      hasValue(review.base) ? `base ${review.base}` : null,
+      hasValue(review.gitRef) ? `ref ${review.gitRef}` : null,
     ]
       .filter(Boolean)
       .join(", ");
     if (bits) {
       lines.push(`- Diff: ${bits}`);
     }
-    if (review.cwd) {
+    if (hasValue(review.cwd)) {
       lines.push(`- Repository: ${review.cwd}`);
     }
     if (review.pr) {
@@ -515,15 +447,15 @@ export const renderFeedbackRecordMarkdown = (
     }
   }
   lines.push(
-    `- Annotations: ${record.counts.annotations}${record.counts.external > 0 ? ` (${record.counts.external} external)` : ""}`
-  );
-  lines.push("", "---", "");
-  lines.push(
-    record.feedback && record.feedback.trim()
+    `- Annotations: ${record.counts.annotations}${record.counts.external > 0 ? ` (${record.counts.external} external)` : ""}`,
+    "",
+    "---",
+    "",
+    hasValue(record.feedback) && record.feedback.trim()
       ? record.feedback
-      : "_No feedback text submitted._"
+      : "_No feedback text submitted._",
+    ""
   );
-  lines.push("");
   return lines.join("\n");
 };
 
@@ -563,7 +495,7 @@ export const appendFeedbackRecord = (
       ts: now.toISOString(),
       client: FEEDBACK_RECORD_CLIENT,
       project,
-      ...(input.origin ? { origin: input.origin } : {}),
+      ...(hasValue(input.origin) ? { origin: input.origin } : {}),
       surface: input.surface,
       decision: input.decision,
       ...(input.target ? { target: input.target } : {}),
@@ -576,7 +508,7 @@ export const appendFeedbackRecord = (
     mkdirSync(projectDir, { recursive: true });
 
     if (hasContent) {
-      const recordsDir = join(projectDir, "records");
+      const recordsDir = nodePath.join(projectDir, "records");
       mkdirSync(recordsDir, { recursive: true });
       // {stamp}-{surface}-{decision}[-N].md. Other clients writing into this
       // shared archive suffix their own id (plannotator-tui writes
@@ -589,13 +521,13 @@ export const appendFeedbackRecord = (
       const body = renderFeedbackRecordMarkdown(record);
       for (let n = 2; ; n += 1) {
         try {
-          writeFileSync(join(recordsDir, name), body, {
+          writeFileSync(nodePath.join(recordsDir, name), body, {
             encoding: "utf-8",
             flag: "wx",
           });
           break;
         } catch (error) {
-          if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") {
+          if ((isRecord(error) ? error : {})?.code !== "EEXIST") {
             throw error;
           }
           // Exhausting the counter is not an ordinary collision: the stamp is
@@ -616,7 +548,7 @@ export const appendFeedbackRecord = (
       // no rewrite is needed once the final name is known.
     }
 
-    const indexPath = join(projectDir, "index.jsonl");
+    const indexPath = nodePath.join(projectDir, "index.jsonl");
     // JSON.stringify can never emit a raw newline, so one record is always one
     // line, and the whole line is handed to a single append-mode write.
     //
@@ -661,12 +593,8 @@ export const parseFeedbackIndex = (contents: string): FeedbackRecord[] => {
       continue;
     }
     try {
-      const parsed = JSON.parse(trimmed) as FeedbackRecord;
-      if (
-        parsed &&
-        typeof parsed === "object" &&
-        typeof parsed.v === "number"
-      ) {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (isFeedbackRecord(parsed)) {
         records.push(parsed);
       }
     } catch {
@@ -686,11 +614,11 @@ export const parseFeedbackIndex = (contents: string): FeedbackRecord[] => {
  * do not put /dev/null there), so the b side alone is one entry per file.
  */
 export const countChangedFiles = (patch: string | null | undefined): number => {
-  if (!patch) {
+  if (!hasValue(patch)) {
     return 0;
   }
   const files = new Set<string>();
-  const re = /^diff --git a\/(.+?) b\/(.+)$/gmu;
+  const re = /^diff --git a\/(?<before>.+?) b\/(?<after>.+)$/gmu;
   let match: RegExpExecArray | null;
   while ((match = re.exec(patch)) !== null) {
     if (match[2] !== undefined) {
@@ -702,4 +630,105 @@ export const countChangedFiles = (patch: string | null | undefined): number => {
 
 /** Absolute path of a project's archive index (for callers that report it). */
 export const feedbackIndexPath = (project: string): string =>
-  join(feedbackProjectDir(project), "index.jsonl");
+  nodePath.join(feedbackProjectDir(project), "index.jsonl");
+
+// The archive accepts records from other schema versions.
+const isFeedbackRecord = (value: unknown): value is FeedbackRecord =>
+  isRecord(value) && typeof value.v === "number";
+
+const copyLocation = (
+  a: Record<string, unknown>,
+  record: FeedbackAnnotationRecord
+) => {
+  const markdownPreview = isRecord(a.markdownPreview)
+    ? a.markdownPreview
+    : undefined;
+  const originalText =
+    asString(a.originalText) ??
+    asString(a.selectedText) ??
+    asString(a.tokenText) ??
+    asString(markdownPreview?.originalText);
+  if (hasValue(originalText)) {
+    record.originalText = originalText;
+  }
+  const file = asString(a.filePath) ?? asString(a.file);
+  if (hasValue(file)) {
+    record.file = file;
+  }
+  const lineStart = asNumber(a.lineStart);
+  if (lineStart !== undefined) {
+    record.lineStart = lineStart;
+  }
+  const lineEnd = asNumber(a.lineEnd);
+  if (lineEnd !== undefined) {
+    record.lineEnd = lineEnd;
+  }
+  const side = asString(a.side);
+  if (hasValue(side)) {
+    record.side = side;
+  }
+  const scope = asString(a.scope);
+  if (hasValue(scope)) {
+    record.scope = scope;
+  }
+  const blockId = asString(a.blockId);
+  if (hasValue(blockId)) {
+    record.blockId = blockId;
+  }
+  const diffContext = asString(a.diffContext);
+  if (hasValue(diffContext)) {
+    record.diffContext = diffContext;
+  }
+};
+const copyElementContext = (
+  a: Record<string, unknown>,
+  record: FeedbackAnnotationRecord
+) => {
+  const anchor = isRecord(a.htmlAnchor) ? a.htmlAnchor : undefined;
+  const context = isRecord(a.elementContext) ? a.elementContext : undefined;
+  const elementTag = asString(context?.tag) ?? asString(anchor?.tagName);
+  if (hasValue(elementTag)) {
+    record.elementTag = elementTag;
+  }
+  const elementSelector = asString(anchor?.selector);
+  if (hasValue(elementSelector)) {
+    record.elementSelector = elementSelector;
+  }
+  const elementPath = asString(context?.path);
+  if (hasValue(elementPath)) {
+    record.elementPath = elementPath;
+  }
+  const elementRole = asString(context?.role);
+  if (hasValue(elementRole)) {
+    record.elementRole = elementRole;
+  }
+  const elementName = asString(context?.name);
+  if (hasValue(elementName)) {
+    record.elementName = elementName;
+  }
+  const pageUrl = asString(a.pageUrl);
+  if (hasValue(pageUrl)) {
+    record.pageUrl = pageUrl;
+  }
+  const documentPath = asString(a.documentPath);
+  if (hasValue(documentPath)) {
+    record.documentPath = documentPath;
+  }
+};
+const copyStructuredFeedback = (
+  a: Record<string, unknown>,
+  record: FeedbackAnnotationRecord
+) => {
+  const diagramAnchor =
+    a.diagramAnchor === undefined ? null : parseDiagramAnchor(a.diagramAnchor);
+  if (diagramAnchor !== null) {
+    record.diagramAnchor = diagramAnchor;
+  }
+  const questionAnswer =
+    a.questionAnswer === undefined
+      ? null
+      : parseQuestionAnswer(a.questionAnswer);
+  if (questionAnswer !== null) {
+    record.questionAnswer = questionAnswer;
+  }
+};

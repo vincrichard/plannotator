@@ -12,7 +12,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   getJjCommitDiffInfo,
@@ -21,6 +21,7 @@ import {
 } from "./commit-history";
 import type { ReviewJjRuntime } from "./jj-core";
 import { canonicalizeJjCommitDiffType } from "./jj-core";
+import { required } from "./project.ts";
 import type { GitCommandResult, ReviewGitRuntime } from "./review-core";
 import { createGitProvider, createJjProvider, createVcsApi } from "./vcs-core";
 
@@ -38,15 +39,15 @@ const hasJj = (): boolean => {
 const jjRuntime: ReviewJjRuntime = {
   async runJj(args, options): Promise<GitCommandResult> {
     const result = Bun.spawnSync(["jj", ...args], {
-      cwd: options?.cwd,
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
       stdout: "pipe",
       stderr: "pipe",
     });
-    return {
+    return await Promise.resolve({
       stdout: result.stdout.toString(),
       stderr: result.stderr.toString(),
       exitCode: result.exitCode,
-    };
+    });
   },
 };
 
@@ -54,16 +55,16 @@ const jjRuntime: ReviewJjRuntime = {
 // families present; nothing here reaches it.
 const unusedGitRuntime: ReviewGitRuntime = {
   async runGit() {
-    return { stdout: "", stderr: "unused", exitCode: 1 };
+    return await Promise.resolve({ stdout: "", stderr: "unused", exitCode: 1 });
   },
   async readTextFile() {
-    return null;
+    return await Promise.resolve(null);
   },
   async getFileInfo() {
-    return null;
+    return await Promise.resolve(null);
   },
   async readLink() {
-    return null;
+    return await Promise.resolve(null);
   },
 };
 
@@ -102,26 +103,26 @@ const initWorkspace = (): Record<
   "base" | "one" | "two" | "side" | "merge",
   string
 > => {
-  workspace = mkdtempSync(join(tmpdir(), "plannotator-jj-commits-"));
+  workspace = mkdtempSync(nodePath.join(tmpdir(), "plannotator-jj-commits-"));
   jj(["git", "init", "--no-colocate", "."]);
   jj(["config", "set", "--repo", "user.name", "Rail Test"]);
   jj(["config", "set", "--repo", "user.email", "rail-test@example.invalid"]);
 
-  writeFileSync(join(workspace, "base.txt"), "base\n");
+  writeFileSync(nodePath.join(workspace, "base.txt"), "base\n");
   jj(["commit", "-m", "base"]);
   const base = idOf("@-");
   jj(["bookmark", "create", "main", "-r", base]);
 
-  writeFileSync(join(workspace, "one.txt"), "one\n");
+  writeFileSync(nodePath.join(workspace, "one.txt"), "one\n");
   jj(["commit", "-m", "feature one\n\nWhy it matters, in **markdown**.\n"]);
   const one = idOf("@-");
 
-  writeFileSync(join(workspace, "one.txt"), "one, revised\n");
+  writeFileSync(nodePath.join(workspace, "one.txt"), "one, revised\n");
   jj(["commit", "-m", "feature two"]);
   const two = idOf("@-");
 
   jj(["new", base]);
-  writeFileSync(join(workspace, "side.txt"), "side\n");
+  writeFileSync(nodePath.join(workspace, "side.txt"), "side\n");
   jj(["commit", "-m", "side"]);
   const side = idOf("@-");
 
@@ -145,35 +146,39 @@ describe("jj Commits rail against a real repository", () => {
     "walks first parents from @, skips the blank working copy, and marks the base",
     async () => {
       const ids = initWorkspace();
-      const page = await listJjCommitHistory(jjRuntime, "main", workspace, {
-        baseLabel: "main",
-      });
+      const page = required(
+        await listJjCommitHistory(jjRuntime, "main", workspace, {
+          baseLabel: "main",
+        })
+      );
       expect(page).not.toBeNull();
-      expect(page!.commits.map((c) => c.sha)).toEqual([
+      expect(page.commits.map((c) => c.sha)).toEqual([
         ids.merge,
         ids.two,
         ids.one,
         ids.base,
       ]);
-      expect(page!.commits.map((c) => c.subject)).toEqual([
+      expect(page.commits.map((c) => c.subject)).toEqual([
         "merge",
         "feature two",
         "feature one",
         "base",
       ]);
-      expect(page!.commits.map((c) => c.isPastBase)).toEqual([
+      expect(page.commits.map((c) => c.isPastBase)).toEqual([
         false,
         false,
         false,
         true,
       ]);
       // The blank @ is dropped, so no row is the working copy.
-      expect(page!.commits.some((c) => c.isHead)).toBe(false);
-      expect(page!.hasMore).toBe(false);
-      expect(page!.base).toBe("main");
-      expect(page!.commits[0].author).toBe("Rail Test");
-      expect(page!.commits[0].authorEmail).toBe("rail-test@example.invalid");
-      expect(page!.commits[0].committedAt).toBeGreaterThan(
+      expect(page.commits.some((c) => c.isHead)).toBe(false);
+      expect(page.hasMore).toBe(false);
+      expect(page.base).toBe("main");
+      expect(required(page.commits[0]).author).toBe("Rail Test");
+      expect(required(page.commits[0]).authorEmail).toBe(
+        "rail-test@example.invalid"
+      );
+      expect(required(page.commits[0]).committedAt).toBeGreaterThan(
         Date.UTC(2020, 0, 1)
       );
     }
@@ -183,13 +188,15 @@ describe("jj Commits rail against a real repository", () => {
     "keeps a working copy that has changes and marks it as the head",
     async () => {
       const ids = initWorkspace();
-      writeFileSync(join(workspace, "wip.txt"), "wip\n");
-      const page = await listJjCommitHistory(jjRuntime, "main", workspace);
-      const head = page!.commits[0];
+      writeFileSync(nodePath.join(workspace, "wip.txt"), "wip\n");
+      const page = required(
+        await listJjCommitHistory(jjRuntime, "main", workspace)
+      );
+      const head = required(page.commits[0]);
       expect(head.isHead).toBe(true);
       expect(head.sha).toBe(idOf("@"));
       expect(head.subject).toBe("(no description set)");
-      expect(page!.commits[1].sha).toBe(ids.merge);
+      expect(required(page.commits[1]).sha).toBe(ids.merge);
     }
   );
 
@@ -200,10 +207,12 @@ describe("jj Commits rail against a real repository", () => {
       // A fresh `jj new A B`: no changes against the auto-merge, no description,
       // yet diffed against its first parent it carries the other side.
       jj(["new", ids.two, ids.side]);
-      const page = await listJjCommitHistory(jjRuntime, "main", workspace);
-      expect(page!.commits[0].isHead).toBe(true);
-      expect(page!.commits[0].sha).toBe(idOf("@"));
-      expect(page!.commits[1].sha).toBe(ids.two);
+      const page = required(
+        await listJjCommitHistory(jjRuntime, "main", workspace)
+      );
+      expect(required(page.commits[0]).isHead).toBe(true);
+      expect(required(page.commits[0]).sha).toBe(idOf("@"));
+      expect(required(page.commits[1]).sha).toBe(ids.two);
     }
   );
 
@@ -211,16 +220,15 @@ describe("jj Commits rail against a real repository", () => {
     "an opened working copy goes stale on edit, and refresh lands on the new @",
     async () => {
       initWorkspace();
-      writeFileSync(join(workspace, "wip.txt"), "first\n");
-      const opened = `jj-commit:${idOf("@")}`;
+      writeFileSync(nodePath.join(workspace, "wip.txt"), "first\n");
+      const opened: `jj-commit:${string}` = `jj-commit:${idOf("@")}`;
       const before = await vcs.getVcsDiffFingerprint(opened, "main", workspace);
       expect(before).toEndWith(":visible");
-      expect((await vcs.runVcsDiff(opened, "main", workspace)).patch).toContain(
-        "+first"
-      );
+      const vcsDiffResult = await vcs.runVcsDiff(opened, "main", workspace);
+      expect(vcsDiffResult.patch).toContain("+first");
 
       // jj rewrites @ on the next snapshot; the old id still resolves (hidden).
-      writeFileSync(join(workspace, "wip.txt"), "second\n");
+      writeFileSync(nodePath.join(workspace, "wip.txt"), "second\n");
       const after = await vcs.getVcsDiffFingerprint(opened, "main", workspace);
       expect(after).not.toBe(before);
 
@@ -231,9 +239,12 @@ describe("jj Commits rail against a real repository", () => {
       );
       expect(refreshed).toBe(`jj-commit:${idOf("@")}`);
       expect(refreshed).not.toBe(opened);
-      expect(
-        (await vcs.runVcsDiff(refreshed, "main", workspace)).patch
-      ).toContain("+second");
+      const vcsDiffResult2 = await vcs.runVcsDiff(
+        `jj-commit:${refreshed.slice(10)}`,
+        "main",
+        workspace
+      );
+      expect(vcsDiffResult2.patch).toContain("+second");
       // A current revision and any other diff type pass through untouched.
       expect(
         await canonicalizeJjCommitDiffType(jjRuntime, refreshed, workspace)
@@ -248,25 +259,31 @@ describe("jj Commits rail against a real repository", () => {
     "pages with a before cursor and ends on a cursor that left the rail",
     async () => {
       const ids = initWorkspace();
-      const first = await listJjCommitHistory(jjRuntime, "main", workspace, {
-        limit: 2,
-      });
-      expect(first!.commits.map((c) => c.sha)).toEqual([ids.merge, ids.two]);
-      expect(first!.hasMore).toBe(true);
+      const first = required(
+        await listJjCommitHistory(jjRuntime, "main", workspace, {
+          limit: 2,
+        })
+      );
+      expect(first.commits.map((c) => c.sha)).toEqual([ids.merge, ids.two]);
+      expect(first.hasMore).toBe(true);
 
-      const second = await listJjCommitHistory(jjRuntime, "main", workspace, {
-        limit: 2,
-        before: ids.two,
-      });
-      expect(second!.commits.map((c) => c.sha)).toEqual([ids.one, ids.base]);
-      expect(second!.commits.map((c) => c.isPastBase)).toEqual([false, true]);
-      expect(second!.hasMore).toBe(false);
+      const second = required(
+        await listJjCommitHistory(jjRuntime, "main", workspace, {
+          limit: 2,
+          before: ids.two,
+        })
+      );
+      expect(second.commits.map((c) => c.sha)).toEqual([ids.one, ids.base]);
+      expect(second.commits.map((c) => c.isPastBase)).toEqual([false, true]);
+      expect(second.hasMore).toBe(false);
 
       // `side` is an ancestor of @ but not on the first-parent rail.
-      const offRail = await listJjCommitHistory(jjRuntime, "main", workspace, {
-        before: ids.side,
-      });
-      expect(offRail!.commits).toEqual([]);
+      const offRail = required(
+        await listJjCommitHistory(jjRuntime, "main", workspace, {
+          before: ids.side,
+        })
+      );
+      expect(offRail.commits).toEqual([]);
       // Not an id at all: refused before it reaches a revset.
       expect(
         await listJjCommitHistory(jjRuntime, "main", workspace, {
@@ -280,13 +297,11 @@ describe("jj Commits rail against a real repository", () => {
     "draws no divider when the compare target does not resolve",
     async () => {
       initWorkspace();
-      const page = await listJjCommitHistory(
-        jjRuntime,
-        "no-such-bookmark",
-        workspace
+      const page = required(
+        await listJjCommitHistory(jjRuntime, "no-such-bookmark", workspace)
       );
-      expect(page!.commits.length).toBe(4);
-      expect(page!.commits.every((c) => !c.isPastBase)).toBe(true);
+      expect(page.commits.length).toBe(4);
+      expect(page.commits.every((c) => !c.isPastBase)).toBe(true);
     }
   );
 
@@ -294,7 +309,9 @@ describe("jj Commits rail against a real repository", () => {
     "describes one revision for the commit card, body as markdown",
     async () => {
       const ids = initWorkspace();
-      const info = await getJjCommitDiffInfo(jjRuntime, ids.one, workspace);
+      const info = required(
+        await getJjCommitDiffInfo(jjRuntime, ids.one, workspace)
+      );
       expect(info).toMatchObject({
         sha: ids.one,
         subject: "feature one",
@@ -302,7 +319,7 @@ describe("jj Commits rail against a real repository", () => {
         author: "Rail Test",
         authorEmail: "rail-test@example.invalid",
       });
-      expect(info!.shortSha).toMatch(/^[k-z]{8}$/u);
+      expect(info.shortSha).toMatch(/^[k-z]{8}$/u);
       expect(
         await getJjCommitDiffInfo(jjRuntime, `${"0".repeat(39)}1`, workspace)
       ).toBeNull();

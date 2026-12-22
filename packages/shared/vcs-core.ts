@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import nodePath from "node:path";
 
 import {
   detectGitButlerWorkspace,
@@ -25,6 +25,7 @@ import {
   runJjDiff,
 } from "./jj-core";
 import type { ReviewJjRuntime } from "./jj-core";
+import { hasValue } from "./project.ts";
 import {
   detectRemoteDefaultBranch,
   getFileBytesForDiff as getGitFileBytesForDiff,
@@ -53,6 +54,7 @@ import {
   readReviewTurn,
   reviewTurnSession,
 } from "./review-turn";
+import { inOrder, ignore, sequential } from "./single-flight";
 
 export type {
   DiffOption,
@@ -77,27 +79,27 @@ export {
 
 export interface VcsProvider {
   readonly id: string;
-  detect(cwd?: string): Promise<boolean>;
-  getRoot?(cwd?: string): Promise<string | null>;
-  ownsDiffType(diffType: string): boolean;
-  canStageFiles?(diffType: string): boolean;
-  getContext(cwd?: string): Promise<GitContext>;
-  runDiff(
+  detect: (cwd?: string) => Promise<boolean>;
+  getRoot?: (cwd?: string) => Promise<string | null>;
+  ownsDiffType: (diffType: string) => boolean;
+  canStageFiles?: (diffType: string) => boolean;
+  getContext: (cwd?: string) => Promise<GitContext>;
+  runDiff: (
     diffType: DiffType,
     defaultBranch: string,
     cwd?: string,
     options?: GitDiffOptions
-  ): Promise<DiffResult>;
-  getFileContents(
+  ) => Promise<DiffResult>;
+  getFileContents: (
     diffType: DiffType,
     defaultBranch: string,
     filePath: string,
     oldPath?: string,
     cwd?: string
-  ): Promise<{ oldContent: string | null; newContent: string | null }>;
+  ) => Promise<{ oldContent: string | null; newContent: string | null }>;
   /** One side of a changed file as raw bytes (code-review image preview).
    * Providers without it (e.g. p4) report the preview unavailable. */
-  getFileBytes?(
+  getFileBytes?: (
     diffType: DiffType,
     defaultBranch: string,
     filePath: string,
@@ -105,21 +107,21 @@ export interface VcsProvider {
     side: DiffSide,
     maxBytes: number,
     cwd?: string
-  ): Promise<FileBytesRead>;
+  ) => Promise<FileBytesRead>;
   /** Cheap staleness fingerprint for a diff (see review-core/jj-core). Providers
    * without an implementation (e.g. p4) are treated as always-fresh. */
-  getDiffFingerprint?(
+  getDiffFingerprint?: (
     diffType: DiffType,
     defaultBranch: string,
     cwd?: string,
     options?: GitDiffOptions
-  ): Promise<string | null>;
-  stageFile?(filePath: string, cwd?: string): Promise<void>;
-  unstageFile?(filePath: string, cwd?: string): Promise<void>;
-  resolveCwd?(diffType: string, fallbackCwd?: string): string | undefined;
-  detectRemoteDefaultCompareTarget?(cwd?: string): Promise<string | null>;
-  supportsSnapshot?(diffType: string): boolean;
-  materializeSnapshot?(options: VcsSnapshotOptions): Promise<VcsSnapshot>;
+  ) => Promise<string | null>;
+  stageFile?: (filePath: string, cwd?: string) => Promise<void>;
+  unstageFile?: (filePath: string, cwd?: string) => Promise<void>;
+  resolveCwd?: (diffType: string, fallbackCwd?: string) => string | undefined;
+  detectRemoteDefaultCompareTarget?: (cwd?: string) => Promise<string | null>;
+  supportsSnapshot?: (diffType: string) => boolean;
+  materializeSnapshot?: (options: VcsSnapshotOptions) => Promise<VcsSnapshot>;
 }
 
 export interface VcsSnapshotOptions {
@@ -136,43 +138,43 @@ export interface VcsSnapshot {
   cwd: string;
   from: string;
   to: string;
-  cleanup(): void;
+  cleanup: () => void;
 }
 
 export type VcsSelection = "auto" | "git" | "gitbutler" | "jj" | "p4";
 
 export interface VcsApi {
-  detectVcs(cwd?: string): Promise<VcsProvider>;
-  detectManagedVcs(
+  detectVcs: (cwd?: string) => Promise<VcsProvider>;
+  detectManagedVcs: (
     cwd?: string,
     vcsType?: VcsSelection
-  ): Promise<VcsProvider | null>;
-  vcsOwnsDiffType(
+  ) => Promise<VcsProvider | null>;
+  vcsOwnsDiffType: (
     vcsType: Exclude<VcsSelection, "auto">,
     diffType: string
-  ): boolean;
-  getVcsContext(cwd?: string, vcsType?: VcsSelection): Promise<GitContext>;
-  detectRemoteDefaultCompareTarget(
+  ) => boolean;
+  getVcsContext: (cwd?: string, vcsType?: VcsSelection) => Promise<GitContext>;
+  detectRemoteDefaultCompareTarget: (
     cwd?: string,
     vcsType?: VcsSelection
-  ): Promise<string | null>;
-  prepareLocalReviewDiff(
+  ) => Promise<string | null>;
+  prepareLocalReviewDiff: (
     options: PrepareLocalReviewDiffOptions
-  ): Promise<PreparedLocalReviewDiff>;
-  runVcsDiff(
+  ) => Promise<PreparedLocalReviewDiff>;
+  runVcsDiff: (
     diffType: DiffType,
     defaultBranch?: string,
     cwd?: string,
     options?: GitDiffOptions
-  ): Promise<DiffResult>;
-  getVcsFileContentsForDiff(
+  ) => Promise<DiffResult>;
+  getVcsFileContentsForDiff: (
     diffType: DiffType,
     defaultBranch: string,
     filePath: string,
     oldPath?: string,
     cwd?: string
-  ): Promise<{ oldContent: string | null; newContent: string | null }>;
-  getVcsFileBytesForDiff(
+  ) => Promise<{ oldContent: string | null; newContent: string | null }>;
+  getVcsFileBytesForDiff: (
     diffType: DiffType,
     defaultBranch: string,
     filePath: string,
@@ -180,27 +182,35 @@ export interface VcsApi {
     side: DiffSide,
     maxBytes: number,
     cwd?: string
-  ): Promise<FileBytesRead>;
+  ) => Promise<FileBytesRead>;
   /** Best-effort staleness fingerprint for the given diff parameters. `null`
    * means "cannot fingerprint" and must be treated as always-fresh. */
-  getVcsDiffFingerprint(
+  getVcsDiffFingerprint: (
     diffType: DiffType,
     defaultBranch?: string,
     cwd?: string,
     options?: GitDiffOptions
-  ): Promise<string | null>;
-  canStageFiles(diffType: string, cwd?: string): Promise<boolean>;
-  stageFile(diffType: string, filePath: string, cwd?: string): Promise<void>;
-  unstageFile(diffType: string, filePath: string, cwd?: string): Promise<void>;
-  resolveVcsCwd(diffType: string, fallbackCwd?: string): string | undefined;
-  vcsSupportsSnapshot(
+  ) => Promise<string | null>;
+  canStageFiles: (diffType: string, cwd?: string) => Promise<boolean>;
+  stageFile: (
+    diffType: string,
+    filePath: string,
+    cwd?: string
+  ) => Promise<void>;
+  unstageFile: (
+    diffType: string,
+    filePath: string,
+    cwd?: string
+  ) => Promise<void>;
+  resolveVcsCwd: (diffType: string, fallbackCwd?: string) => string | undefined;
+  vcsSupportsSnapshot: (
     vcsType: Exclude<VcsSelection, "auto">,
     diffType: string
-  ): boolean;
-  materializeVcsSnapshot(
+  ) => boolean;
+  materializeVcsSnapshot: (
     vcsType: Exclude<VcsSelection, "auto">,
     options: VcsSnapshotOptions
-  ): Promise<VcsSnapshot>;
+  ) => Promise<VcsSnapshot>;
 }
 
 export interface PrepareLocalReviewDiffOptions {
@@ -246,6 +256,20 @@ const JJ_DIFF_TYPES = new Set([
   "jj-all",
 ]);
 
+const isSameOrAncestor = (root: string, child: string): boolean => {
+  const relativePath = nodePath.relative(nodePath.resolve(root), child);
+  return (
+    relativePath === "" ||
+    (!relativePath.startsWith("..") && !nodePath.isAbsolute(relativePath))
+  );
+};
+
+const vcsRootDepth = (root: string): number =>
+  nodePath
+    .resolve(root)
+    .split(/[\\/]+/u)
+    .filter(Boolean).length;
+
 const selectNearestProvider = (
   candidates: {
     provider: VcsProvider;
@@ -258,16 +282,16 @@ const selectNearestProvider = (
     return null;
   }
 
-  const effectiveCwd = resolve(cwd ?? process.cwd());
+  const effectiveCwd = nodePath.resolve(cwd ?? process.cwd());
   const ranked = candidates
     .map((candidate) => ({
       ...candidate,
-      rootDepth: candidate.root ? vcsRootDepth(candidate.root) : -1,
-      containsCwd: candidate.root
+      rootDepth: hasValue(candidate.root) ? vcsRootDepth(candidate.root) : -1,
+      containsCwd: hasValue(candidate.root)
         ? isSameOrAncestor(candidate.root, effectiveCwd)
         : false,
     }))
-    .sort((a, b) => {
+    .toSorted((a, b) => {
       if (a.containsCwd !== b.containsCwd) {
         return a.containsCwd ? -1 : 1;
       }
@@ -280,19 +304,278 @@ const selectNearestProvider = (
   return ranked[0]?.provider ?? null;
 };
 
-function isSameOrAncestor(root: string, child: string): boolean {
-  const relativePath = relative(resolve(root), child);
+const supportsGitSnapshot = (diffType: string): diffType is DiffType => {
+  const effective = parseWorktreeDiffType(diffType)?.subType ?? diffType;
   return (
-    relativePath === "" ||
-    (!relativePath.startsWith("..") && !isAbsolute(relativePath))
+    effective !== "all" &&
+    (effective === "since-base" ||
+      effective === "local-vs-remote" ||
+      effective === "uncommitted" ||
+      effective === "staged" ||
+      effective === "unstaged" ||
+      effective === "branch" ||
+      effective === "merge-base" ||
+      effective === "last-commit" ||
+      effective.startsWith("commit:"))
   );
-}
+};
 
-function vcsRootDepth(root: string): number {
-  return resolve(root)
-    .split(/[\\/]+/u)
-    .filter(Boolean).length;
-}
+const SNAPSHOT_TIMEOUT_MS = 20_000;
+
+const git = async (
+  runtime: ReviewGitRuntime,
+  cwd: string,
+  args: string[],
+  stdin?: string
+): Promise<string> => {
+  const result = await runtime.runGit(args, {
+    cwd,
+    stdin,
+    timeoutMs: SNAPSHOT_TIMEOUT_MS,
+  });
+  if (result.exitCode !== 0) {
+    throw new Error(
+      (
+        result.stderr.trim() ||
+        result.stdout.trim() ||
+        `git ${args[0]} failed`
+      ).slice(0, 2000)
+    );
+  }
+  return result.stdout.trim();
+};
+
+const resolveCommit = async (
+  runtime: ReviewGitRuntime,
+  cwd: string,
+  ref: string
+): Promise<string> =>
+  await git(runtime, cwd, [
+    "rev-parse",
+    "--verify",
+    "--end-of-options",
+    `${ref}^{commit}`,
+  ]);
+
+const firstParent = async (
+  runtime: ReviewGitRuntime,
+  cwd: string,
+  ref: string
+): Promise<string> => {
+  try {
+    return await resolveCommit(runtime, cwd, `${ref}^`);
+  } catch {
+    throw new Error(
+      "Snapshot materialization requires a commit with a parent."
+    );
+  }
+};
+
+const commitIndex = async (
+  runtime: ReviewGitRuntime,
+  cwd: string,
+  parent: string | undefined,
+  message: string
+): Promise<string> => {
+  const tree = await git(runtime, cwd, ["write-tree"]);
+  return await git(runtime, cwd, [
+    "-c",
+    "user.name=Plannotator",
+    "-c",
+    "user.email=snapshot@plannotator.invalid",
+    "commit-tree",
+    tree,
+    ...(hasValue(parent) ? ["-p", parent] : []),
+    "-m",
+    message,
+  ]);
+};
+
+const applyPatchToIndex = async (
+  runtime: ReviewGitRuntime,
+  cwd: string,
+  patch: string
+): Promise<void> => {
+  if (!patch.trim()) {
+    return;
+  }
+  const normalizedPatch = patch.endsWith("\n") ? patch : `${patch}\n`;
+  await git(
+    runtime,
+    cwd,
+    ["apply", "--cached", "--binary", "--recount", "--whitespace=nowarn", "-"],
+    normalizedPatch
+  );
+};
+
+const removeDirectoryBestEffort = (path: string): void => {
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch {
+    // Snapshot cleanup must never replace the caller-visible analysis result.
+  }
+};
+
+const createSyntheticSnapshot = async (
+  runtime: ReviewGitRuntime,
+  sourceCwd: string,
+  baseCommit: string,
+  patches: readonly string[]
+): Promise<VcsSnapshot> => {
+  const tempRoot = await mkdtemp(
+    nodePath.join(tmpdir(), "plannotator-review-snapshot-")
+  );
+  const snapshotCwd = nodePath.join(tempRoot, "repo");
+  const cleanup = () => {
+    removeDirectoryBestEffort(tempRoot);
+  };
+  try {
+    await git(runtime, sourceCwd, [
+      "clone",
+      "--shared",
+      "--no-checkout",
+      "--quiet",
+      "--",
+      sourceCwd,
+      snapshotCwd,
+    ]);
+    await git(runtime, snapshotCwd, ["read-tree", baseCommit]);
+    let parent = baseCommit;
+    const commits: string[] = [];
+    await inOrder(patches.entries(), async ([index, patch]) => {
+      await applyPatchToIndex(runtime, snapshotCwd, patch);
+      parent = await commitIndex(
+        runtime,
+        snapshotCwd,
+        parent,
+        `Plannotator review snapshot ${index + 1}`
+      );
+      commits.push(parent);
+    });
+    const previousCommit = commits.length > 1 ? commits.at(-2) : undefined;
+    return {
+      cwd: snapshotCwd,
+      from: previousCommit ?? baseCommit,
+      to: commits.at(-1) ?? baseCommit,
+      cleanup,
+    };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+};
+
+const materializeGitSnapshot = async (
+  runtime: ReviewGitRuntime,
+  options: VcsSnapshotOptions
+): Promise<VcsSnapshot> => {
+  if (options.prCommitPair) {
+    return {
+      cwd: options.cwd,
+      from: await resolveCommit(
+        runtime,
+        options.cwd,
+        options.prCommitPair.from
+      ),
+      to: await resolveCommit(runtime, options.cwd, options.prCommitPair.to),
+      cleanup: ignore,
+    };
+  }
+
+  const worktree = parseWorktreeDiffType(options.diffType);
+  const cwd = worktree?.path ?? options.cwd;
+  const diffType = worktree?.subType ?? options.diffType;
+  const commit = diffType.startsWith("commit:")
+    ? diffType.slice("commit:".length)
+    : null;
+  if (hasValue(commit)) {
+    const to = await resolveCommit(runtime, cwd, commit);
+    return {
+      cwd,
+      from: await firstParent(runtime, cwd, to),
+      to,
+      cleanup: ignore,
+    };
+  }
+  if (diffType === "last-commit") {
+    const to = await resolveCommit(runtime, cwd, "HEAD");
+    return {
+      cwd,
+      from: await firstParent(runtime, cwd, to),
+      to,
+      cleanup: ignore,
+    };
+  }
+  if (diffType === "branch") {
+    return {
+      cwd,
+      from: await resolveCommit(runtime, cwd, options.base),
+      to: await resolveCommit(runtime, cwd, "HEAD"),
+      cleanup: ignore,
+    };
+  }
+  if (diffType === "merge-base") {
+    const from = await git(runtime, cwd, [
+      "merge-base",
+      "--",
+      options.base,
+      "HEAD",
+    ]);
+    return {
+      cwd,
+      from,
+      to: await resolveCommit(runtime, cwd, "HEAD"),
+      cleanup: ignore,
+    };
+  }
+  if (!supportsGitSnapshot(diffType)) {
+    throw new Error(
+      `Snapshot materialization does not support the ${diffType} review mode.`
+    );
+  }
+
+  const patch =
+    (await getGitSnapshotMaterializationPatch(
+      runtime,
+      diffType,
+      options.base,
+      cwd
+    )) ?? options.rawPatch;
+  if (diffType === "since-base") {
+    const mergeBase = await git(runtime, cwd, [
+      "merge-base",
+      "--",
+      options.base,
+      "HEAD",
+    ]);
+    return await createSyntheticSnapshot(runtime, cwd, mergeBase, [patch]);
+  }
+  if (diffType === "local-vs-remote") {
+    const upstream = await getCurrentUpstreamBranch(runtime, cwd);
+    if (!hasValue(upstream)) {
+      throw new Error(
+        "The current branch does not have a remote tracking branch."
+      );
+    }
+    const from = await resolveCommit(runtime, cwd, upstream);
+    return await createSyntheticSnapshot(runtime, cwd, from, [patch]);
+  }
+  const head = await resolveCommit(runtime, cwd, "HEAD");
+  if (diffType === "uncommitted" || diffType === "staged") {
+    return await createSyntheticSnapshot(runtime, cwd, head, [patch]);
+  }
+  const stagedPatch = await git(runtime, cwd, [
+    "diff",
+    "--cached",
+    "--binary",
+    "--full-index",
+    "--no-ext-diff",
+  ]);
+  return await createSyntheticSnapshot(runtime, cwd, head, [
+    stagedPatch,
+    patch,
+  ]);
+};
 
 export const createGitProvider = (runtime: ReviewGitRuntime): VcsProvider => ({
   id: "git",
@@ -339,10 +622,10 @@ export const createGitProvider = (runtime: ReviewGitRuntime): VcsProvider => ({
     const context = await getGitContext(runtime, cwd);
     const session = reviewTurnSession();
     const lastTurn =
-      session && context.root
+      hasValue(session) && hasValue(context.root)
         ? await readReviewTurn(context.root, session)
         : null;
-    if (lastTurn) {
+    if (hasValue(lastTurn)) {
       context.diffOptions.splice(
         context.diffOptions.findIndex((option) => option.id === "uncommitted") +
           1,
@@ -353,17 +636,17 @@ export const createGitProvider = (runtime: ReviewGitRuntime): VcsProvider => ({
     return context;
   },
 
-  runDiff(
+  async runDiff(
     diffType: DiffType,
     defaultBranch: string,
     cwd?: string,
     options?: GitDiffOptions
   ): Promise<DiffResult> {
-    return runGitDiff(runtime, diffType, defaultBranch, cwd, options);
+    return await runGitDiff(runtime, diffType, defaultBranch, cwd, options);
   },
 
-  getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?) {
-    return getGitFileContentsForDiff(
+  async getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?) {
+    return await getGitFileContentsForDiff(
       runtime,
       diffType,
       defaultBranch,
@@ -373,7 +656,7 @@ export const createGitProvider = (runtime: ReviewGitRuntime): VcsProvider => ({
     );
   },
 
-  getFileBytes(
+  async getFileBytes(
     diffType,
     defaultBranch,
     filePath,
@@ -382,7 +665,7 @@ export const createGitProvider = (runtime: ReviewGitRuntime): VcsProvider => ({
     maxBytes,
     cwd?
   ) {
-    return getGitFileBytesForDiff(
+    return await getGitFileBytesForDiff(
       runtime,
       diffType,
       defaultBranch,
@@ -394,8 +677,8 @@ export const createGitProvider = (runtime: ReviewGitRuntime): VcsProvider => ({
     );
   },
 
-  getDiffFingerprint(diffType, defaultBranch, cwd?, options?) {
-    return getGitDiffFingerprint(
+  async getDiffFingerprint(diffType, defaultBranch, cwd?, options?) {
+    return await getGitDiffFingerprint(
       runtime,
       diffType,
       defaultBranch,
@@ -404,16 +687,16 @@ export const createGitProvider = (runtime: ReviewGitRuntime): VcsProvider => ({
     );
   },
 
-  stageFile(filePath: string, cwd?: string): Promise<void> {
-    return gitAddFile(runtime, filePath, cwd);
+  async stageFile(filePath: string, cwd?: string): Promise<void> {
+    await gitAddFile(runtime, filePath, cwd);
   },
 
-  unstageFile(filePath: string, cwd?: string): Promise<void> {
-    return gitResetFile(runtime, filePath, cwd);
+  async unstageFile(filePath: string, cwd?: string): Promise<void> {
+    await gitResetFile(runtime, filePath, cwd);
   },
 
-  detectRemoteDefaultCompareTarget(cwd?: string): Promise<string | null> {
-    return detectRemoteDefaultBranch(runtime, cwd);
+  async detectRemoteDefaultCompareTarget(cwd?: string): Promise<string | null> {
+    return await detectRemoteDefaultBranch(runtime, cwd);
   },
 
   resolveCwd(diffType: string, fallbackCwd?: string): string | undefined {
@@ -423,10 +706,187 @@ export const createGitProvider = (runtime: ReviewGitRuntime): VcsProvider => ({
 
   supportsSnapshot: supportsGitSnapshot,
 
-  materializeSnapshot(options: VcsSnapshotOptions): Promise<VcsSnapshot> {
-    return materializeGitSnapshot(runtime, options);
+  async materializeSnapshot(options: VcsSnapshotOptions): Promise<VcsSnapshot> {
+    return await materializeGitSnapshot(runtime, options);
   },
 });
+
+const MAX_JJ_SNAPSHOT_PATCH_BYTES = 64 * 1024 * 1024;
+
+/**
+ * One `jj diff` between two revisions, bounded and stripped of the entries
+ * `git apply` cannot replay.
+ *
+ * The byte cap is passed to the runtime so it stops READING at the limit; the
+ * post-check only covers runtimes that ignore the option, so a 64 MB tree can
+ * never be fully buffered just to be rejected afterwards.
+ */
+const jjSnapshotPatch = async (
+  runtime: ReviewJjRuntime,
+  options: VcsSnapshotOptions,
+  from: string,
+  to: string,
+  filesets: readonly string[]
+): Promise<string> => {
+  if (options.signal?.aborted === true) {
+    throw new Error(
+      "Snapshot materialization was superseded by a newer review snapshot."
+    );
+  }
+  if (filesets.length === 0) {
+    return "";
+  }
+
+  const result = await runtime.runJj(
+    [
+      "--ignore-working-copy",
+      "diff",
+      "--git",
+      "--from",
+      from,
+      "--to",
+      to,
+      ...filesets,
+    ],
+    {
+      cwd: options.cwd,
+      timeoutMs: SNAPSHOT_TIMEOUT_MS,
+      maxOutputBytes: MAX_JJ_SNAPSHOT_PATCH_BYTES,
+    }
+  );
+
+  if (
+    result.truncated === true ||
+    Buffer.byteLength(result.stdout, "utf-8") > MAX_JJ_SNAPSHOT_PATCH_BYTES
+  ) {
+    throw new Error(
+      "Jujutsu snapshot exceeded the 64 MB materialization limit."
+    );
+  }
+  if (result.exitCode !== 0) {
+    throw new Error(
+      (result.stderr.trim() || "Jujutsu diff failed.").slice(0, 2000)
+    );
+  }
+  return result.stdout
+    .split(/(?=^diff --git )/mu)
+    .filter((chunk) => !/^Binary files /mu.test(chunk))
+    .join("");
+};
+
+const materializeJjSnapshot = async (
+  jjRuntime: ReviewJjRuntime,
+  gitRuntime: ReviewGitRuntime,
+  options: VcsSnapshotOptions
+): Promise<VcsSnapshot> => {
+  const endpoints = getJjSnapshotRevsets(options.diffType, options.base);
+  if (!endpoints) {
+    throw new Error(
+      `Snapshot materialization does not support the ${options.diffType} Jujutsu review mode.`
+    );
+  }
+
+  // Parent hops resolve against the repo before any diff runs, so a merge
+  // revision cannot hand `jj diff` an ambiguous `--to`.
+  const fromRevision = await resolveJjSnapshotEndpoint(
+    jjRuntime,
+    endpoints.from,
+    options.cwd
+  );
+  const toRevision = await resolveJjSnapshotEndpoint(
+    jjRuntime,
+    endpoints.to,
+    options.cwd
+  );
+
+  // `root-glob-i:`, not `glob-i:`: plain filesets are relative to the INVOCATION
+  // directory, so reviewing from a subdirectory would silently drop every source
+  // file above it and hand CallDiff a partial repository call graph.
+  const filesets = options.includedExtensions.map(
+    (extension) => `root-glob-i:"**/*${extension}"`
+  );
+
+  const tempRoot = await mkdtemp(
+    nodePath.join(tmpdir(), "plannotator-review-jj-snapshot-")
+  );
+  const snapshotCwd = nodePath.join(tempRoot, "repo");
+  const cleanup = () => {
+    removeDirectoryBestEffort(tempRoot);
+  };
+  try {
+    await git(gitRuntime, tempRoot, ["init", "--quiet", "--", snapshotCwd]);
+    const emptyCommit = await commitIndex(
+      gitRuntime,
+      snapshotCwd,
+      undefined,
+      "Plannotator review empty snapshot"
+    );
+
+    // Only the base side materializes the whole parseable tree.
+    const basePatch = await jjSnapshotPatch(
+      jjRuntime,
+      options,
+      "root()",
+      fromRevision,
+      filesets
+    );
+    await git(gitRuntime, snapshotCwd, ["read-tree", "--empty"]);
+    await applyPatchToIndex(gitRuntime, snapshotCwd, basePatch);
+    const fromCommit = await commitIndex(
+      gitRuntime,
+      snapshotCwd,
+      emptyCommit,
+      "Plannotator review Jujutsu snapshot"
+    );
+
+    // The second side is the base tree plus the CHANGED files, so materialization
+    // cost scales with the review instead of with the repository. Falling back to
+    // a second whole-tree pass keeps a patch git cannot replay from failing the
+    // analysis outright.
+    let toCommit: string;
+    try {
+      const deltaPatch = await jjSnapshotPatch(
+        jjRuntime,
+        options,
+        fromRevision,
+        toRevision,
+        filesets
+      );
+      await git(gitRuntime, snapshotCwd, ["read-tree", fromCommit]);
+      await applyPatchToIndex(gitRuntime, snapshotCwd, deltaPatch);
+      toCommit = await commitIndex(
+        gitRuntime,
+        snapshotCwd,
+        fromCommit,
+        "Plannotator review Jujutsu snapshot"
+      );
+    } catch (error) {
+      if (options.signal?.aborted === true) {
+        throw error;
+      }
+      const wholePatch = await jjSnapshotPatch(
+        jjRuntime,
+        options,
+        "root()",
+        toRevision,
+        filesets
+      );
+      await git(gitRuntime, snapshotCwd, ["read-tree", "--empty"]);
+      await applyPatchToIndex(gitRuntime, snapshotCwd, wholePatch);
+      toCommit = await commitIndex(
+        gitRuntime,
+        snapshotCwd,
+        emptyCommit,
+        "Plannotator review Jujutsu snapshot"
+      );
+    }
+
+    return { cwd: snapshotCwd, from: fromCommit, to: toCommit, cleanup };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+};
 
 export const createJjProvider = (
   runtime: ReviewJjRuntime,
@@ -438,8 +898,8 @@ export const createJjProvider = (
     return (await detectJjWorkspace(runtime, cwd)) !== null;
   },
 
-  getRoot(cwd?: string): Promise<string | null> {
-    return detectJjWorkspace(runtime, cwd);
+  async getRoot(cwd?: string): Promise<string | null> {
+    return await detectJjWorkspace(runtime, cwd);
   },
 
   ownsDiffType(diffType: string): boolean {
@@ -448,21 +908,21 @@ export const createJjProvider = (
     );
   },
 
-  getContext(cwd?: string): Promise<GitContext> {
-    return getJjContext(runtime, cwd);
+  async getContext(cwd?: string): Promise<GitContext> {
+    return await getJjContext(runtime, cwd);
   },
 
-  runDiff(
+  async runDiff(
     diffType: DiffType,
     defaultBranch: string,
     cwd?: string,
     options?: GitDiffOptions
   ): Promise<DiffResult> {
-    return runJjDiff(runtime, diffType, defaultBranch, cwd, options);
+    return await runJjDiff(runtime, diffType, defaultBranch, cwd, options);
   },
 
-  getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?) {
-    return getJjFileContentsForDiff(
+  async getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?) {
+    return await getJjFileContentsForDiff(
       runtime,
       diffType,
       defaultBranch,
@@ -472,7 +932,7 @@ export const createJjProvider = (
     );
   },
 
-  getFileBytes(
+  async getFileBytes(
     diffType,
     defaultBranch,
     filePath,
@@ -481,7 +941,7 @@ export const createJjProvider = (
     maxBytes,
     cwd?
   ) {
-    return getJjFileBytesForDiff(
+    return await getJjFileBytesForDiff(
       runtime,
       diffType,
       defaultBranch,
@@ -493,14 +953,14 @@ export const createJjProvider = (
     );
   },
 
-  getDiffFingerprint(diffType, defaultBranch, cwd?) {
-    return getJjDiffFingerprint(runtime, diffType, defaultBranch, cwd);
+  async getDiffFingerprint(diffType, defaultBranch, cwd?) {
+    return await getJjDiffFingerprint(runtime, diffType, defaultBranch, cwd);
   },
 
   supportsSnapshot: isJjSnapshotDiffType,
 
-  materializeSnapshot(options: VcsSnapshotOptions): Promise<VcsSnapshot> {
-    return materializeJjSnapshot(runtime, gitRuntime, options);
+  async materializeSnapshot(options: VcsSnapshotOptions): Promise<VcsSnapshot> {
+    return await materializeJjSnapshot(runtime, gitRuntime, options);
   },
 });
 
@@ -514,29 +974,29 @@ export const createGitButlerProvider = (
     return (await detectGitButlerWorkspace(runtime, cwd)) !== null;
   },
 
-  getRoot(cwd?: string): Promise<string | null> {
-    return detectGitButlerWorkspace(runtime, cwd);
+  async getRoot(cwd?: string): Promise<string | null> {
+    return await detectGitButlerWorkspace(runtime, cwd);
   },
 
   ownsDiffType(diffType: string): boolean {
     return parseGitButlerDiffType(diffType) !== null;
   },
 
-  getContext(cwd?: string): Promise<GitContext> {
-    return getGitButlerContext(runtime, cwd);
+  async getContext(cwd?: string): Promise<GitContext> {
+    return await getGitButlerContext(runtime, cwd);
   },
 
-  runDiff(
+  async runDiff(
     diffType: DiffType,
     _defaultBranch: string,
     cwd?: string,
     options?: GitDiffOptions
   ): Promise<DiffResult> {
-    return runGitButlerDiff(runtime, diffType, cwd, options);
+    return await runGitButlerDiff(runtime, diffType, cwd, options);
   },
 
-  getFileContents(diffType, _defaultBranch, filePath, oldPath?, cwd?) {
-    return getGitButlerFileContentsForDiff(
+  async getFileContents(diffType, _defaultBranch, filePath, oldPath?, cwd?) {
+    return await getGitButlerFileContentsForDiff(
       runtime,
       diffType,
       filePath,
@@ -545,7 +1005,7 @@ export const createGitButlerProvider = (
     );
   },
 
-  getFileBytes(
+  async getFileBytes(
     diffType,
     _defaultBranch,
     filePath,
@@ -554,7 +1014,7 @@ export const createGitButlerProvider = (
     maxBytes,
     cwd?
   ) {
-    return getGitButlerFileBytesForDiff(
+    return await getGitButlerFileBytesForDiff(
       runtime,
       diffType,
       filePath,
@@ -565,10 +1025,87 @@ export const createGitButlerProvider = (
     );
   },
 
-  getDiffFingerprint(diffType, _defaultBranch, cwd?, options?) {
-    return getGitButlerDiffFingerprint(runtime, diffType, cwd, options);
+  async getDiffFingerprint(diffType, _defaultBranch, cwd?, options?) {
+    return await getGitButlerDiffFingerprint(runtime, diffType, cwd, options);
   },
 });
+
+export const resolveAvailableDiffType = (
+  gitContext: GitContext,
+  requestedDiffType: DiffType,
+  hasExplicitBase = false
+): {
+  diffType: DiffType;
+  fallback?: NonNullable<GitContext["diffAvailability"]>[string];
+} => {
+  const fallback = hasExplicitBase
+    ? undefined
+    : gitContext.diffAvailability?.[requestedDiffType];
+  return {
+    diffType: isDiffType(fallback?.fallbackDiffType)
+      ? fallback.fallbackDiffType
+      : requestedDiffType,
+    ...(fallback && { fallback }),
+  };
+};
+
+export const resolveInitialDiffType = (
+  gitContext: GitContext,
+  configuredDiffType: DiffType
+): DiffType => {
+  if (gitContext.vcsType === "p4") {
+    return "p4-default";
+  }
+  if (gitContext.vcsType === "jj") {
+    return "jj-current";
+  }
+  if (
+    gitContext.diffOptions.some((option) => option.id === configuredDiffType)
+  ) {
+    return configuredDiffType;
+  }
+
+  const fallback = gitContext.diffOptions[0]?.id;
+  return isDiffType(fallback) ? fallback : configuredDiffType;
+};
+const formatVcsName = (id: Exclude<VcsSelection, "auto">): string => {
+  switch (id) {
+    case "git": {
+      return "Git";
+    }
+    case "gitbutler": {
+      return "GitButler";
+    }
+    case "jj": {
+      return "JJ";
+    }
+    case "p4": {
+      return "P4";
+    }
+    default: {
+      throw new Error("Unexpected id");
+    }
+  }
+};
+
+const resolveInitialBase = (
+  gitContext: GitContext,
+  diffType: DiffType,
+  requestedBase: string | undefined,
+  ownsRequestedDiffType: boolean
+): string => {
+  if (gitContext.vcsType === "jj" || gitContext.vcsType === "gitbutler") {
+    if (
+      diffType === "jj-line" &&
+      ownsRequestedDiffType &&
+      hasValue(requestedBase)
+    ) {
+      return requestedBase;
+    }
+    return gitContext.defaultBranch;
+  }
+  return requestedBase ?? gitContext.defaultBranch;
+};
 
 export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
   const providerList = [...providers];
@@ -590,7 +1127,7 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
       root: string | null;
       order: number;
     }[] = [];
-    for (const [index, provider] of providerList.entries()) {
+    for await (const [index, provider] of sequential(providerList.entries())) {
       let root: string | null = null;
       let detected = false;
       try {
@@ -610,10 +1147,15 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
     return candidates;
   };
 
-  async function detectManagedVcs(
+  const getProviderById = (
+    id: Exclude<VcsSelection, "auto">
+  ): VcsProvider | null =>
+    providerList.find((provider) => provider.id === id) ?? null;
+
+  const detectManagedVcs = async (
     cwd?: string,
     vcsType?: VcsSelection
-  ): Promise<VcsProvider | null> {
+  ): Promise<VcsProvider | null> => {
     if (vcsType && vcsType !== "auto") {
       const provider = getProviderById(vcsType);
       let detected = false;
@@ -627,15 +1169,14 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
 
     const candidates = await collectDetectedProviders(cwd);
     return selectNearestProvider(candidates, cwd);
-  }
+  };
 
-  async function detectVcs(cwd?: string): Promise<VcsProvider> {
+  const detectVcs = async (cwd?: string): Promise<VcsProvider> =>
     // OpenCode and Pi keep this module alive across review sessions. Always
     // re-detect at the session boundary so `but setup`/`but teardown`, JJ
     // colocating, or nested-repo changes cannot leave a stale provider with
     // the wrong staging semantics cached for this cwd.
-    return (await detectManagedVcs(cwd)) ?? fallbackProvider;
-  }
+    (await detectManagedVcs(cwd)) ?? fallbackProvider;
 
   const getProviderForDiffType = (diffType: string): VcsProvider | null => {
     for (const provider of providerList) {
@@ -644,29 +1185,6 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
       }
     }
     return null;
-  };
-
-  function getProviderById(
-    id: Exclude<VcsSelection, "auto">
-  ): VcsProvider | null {
-    return providerList.find((provider) => provider.id === id) ?? null;
-  }
-
-  const formatVcsName = (id: Exclude<VcsSelection, "auto">): string => {
-    switch (id) {
-      case "git": {
-        return "Git";
-      }
-      case "gitbutler": {
-        return "GitButler";
-      }
-      case "jj": {
-        return "JJ";
-      }
-      case "p4": {
-        return "P4";
-      }
-    }
   };
 
   const getProviderForSelection = async (
@@ -708,25 +1226,13 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
     requestedDiffType: DiffType | undefined,
     configuredDiffType: DiffType
   ): DiffType => {
-    if (requestedDiffType && provider.ownsDiffType(requestedDiffType)) {
+    if (
+      hasValue(requestedDiffType) &&
+      provider.ownsDiffType(requestedDiffType)
+    ) {
       return requestedDiffType;
     }
     return resolveInitialDiffType(gitContext, configuredDiffType);
-  };
-
-  const resolveInitialBase = (
-    gitContext: GitContext,
-    diffType: DiffType,
-    requestedBase: string | undefined,
-    ownsRequestedDiffType: boolean
-  ): string => {
-    if (gitContext.vcsType === "jj" || gitContext.vcsType === "gitbutler") {
-      if (diffType === "jj-line" && ownsRequestedDiffType && requestedBase) {
-        return requestedBase;
-      }
-      return gitContext.defaultBranch;
-    }
-    return requestedBase ?? gitContext.defaultBranch;
   };
 
   return {
@@ -744,7 +1250,11 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
       cwd?: string,
       vcsType?: VcsSelection
     ): Promise<GitContext> {
-      return (await getContextWithProvider(cwd, vcsType)).gitContext;
+      const contextWithProviderResult = await getContextWithProvider(
+        cwd,
+        vcsType
+      );
+      return contextWithProviderResult.gitContext;
     },
 
     async detectRemoteDefaultCompareTarget(
@@ -763,7 +1273,7 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
         options.cwd
       );
       const session = reviewTurnSession();
-      if (session && provider.id === "git") {
+      if (hasValue(session) && provider.id === "git") {
         try {
           await captureReviewTurn(
             "review",
@@ -842,7 +1352,7 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
 
     async runVcsDiff(
       diffType: DiffType,
-      defaultBranch: string = "main",
+      defaultBranch = "main",
       cwd?: string,
       options?: GitDiffOptions
     ): Promise<DiffResult> {
@@ -893,7 +1403,7 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
 
     async getVcsDiffFingerprint(
       diffType: DiffType,
-      defaultBranch: string = "main",
+      defaultBranch = "main",
       cwd?: string,
       options?: GitDiffOptions
     ): Promise<string | null> {
@@ -984,489 +1494,10 @@ export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
   };
 };
 
-export function resolveAvailableDiffType(
-  gitContext: GitContext,
-  requestedDiffType: DiffType,
-  hasExplicitBase = false
-): {
-  diffType: DiffType;
-  fallback?: NonNullable<GitContext["diffAvailability"]>[string];
-} {
-  const fallback = hasExplicitBase
-    ? undefined
-    : gitContext.diffAvailability?.[requestedDiffType];
-  return {
-    diffType: (fallback?.fallbackDiffType ?? requestedDiffType) as DiffType,
-    ...(fallback && { fallback }),
-  };
-}
-
-export function resolveInitialDiffType(
-  gitContext: GitContext,
-  configuredDiffType: DiffType
-): DiffType {
-  if (gitContext.vcsType === "p4") {
-    return "p4-default";
-  }
-  if (gitContext.vcsType === "jj") {
-    return "jj-current";
-  }
-  if (
-    gitContext.diffOptions.some((option) => option.id === configuredDiffType)
-  ) {
-    return configuredDiffType;
-  }
-
-  const fallback = gitContext.diffOptions[0]?.id;
-  return fallback ? (fallback as DiffType) : configuredDiffType;
-}
-
-const SNAPSHOT_TIMEOUT_MS = 20_000;
-const MAX_JJ_SNAPSHOT_PATCH_BYTES = 64 * 1024 * 1024;
-
-const git = async (
-  runtime: ReviewGitRuntime,
-  cwd: string,
-  args: string[],
-  stdin?: string
-): Promise<string> => {
-  const result = await runtime.runGit(args, {
-    cwd,
-    stdin,
-    timeoutMs: SNAPSHOT_TIMEOUT_MS,
-  });
-  if (result.exitCode !== 0) {
-    throw new Error(
-      (
-        result.stderr.trim() ||
-        result.stdout.trim() ||
-        `git ${args[0]} failed`
-      ).slice(0, 2000)
-    );
-  }
-  return result.stdout.trim();
-};
-
-const resolveCommit = async (
-  runtime: ReviewGitRuntime,
-  cwd: string,
-  ref: string
-): Promise<string> =>
-  await git(runtime, cwd, [
-    "rev-parse",
-    "--verify",
-    "--end-of-options",
-    `${ref}^{commit}`,
-  ]);
-
-const firstParent = async (
-  runtime: ReviewGitRuntime,
-  cwd: string,
-  ref: string
-): Promise<string> => {
-  try {
-    return await resolveCommit(runtime, cwd, `${ref}^`);
-  } catch {
-    throw new Error(
-      "Snapshot materialization requires a commit with a parent."
-    );
-  }
-};
-
-const commitIndex = async (
-  runtime: ReviewGitRuntime,
-  cwd: string,
-  parent: string | undefined,
-  message: string
-): Promise<string> => {
-  const tree = await git(runtime, cwd, ["write-tree"]);
-  return await git(runtime, cwd, [
-    "-c",
-    "user.name=Plannotator",
-    "-c",
-    "user.email=snapshot@plannotator.invalid",
-    "commit-tree",
-    tree,
-    ...(parent ? ["-p", parent] : []),
-    "-m",
-    message,
-  ]);
-};
-
-const applyPatchToIndex = async (
-  runtime: ReviewGitRuntime,
-  cwd: string,
-  patch: string
-): Promise<void> => {
-  if (!patch.trim()) {
-    return;
-  }
-  const normalizedPatch = patch.endsWith("\n") ? patch : `${patch}\n`;
-  await git(
-    runtime,
-    cwd,
-    ["apply", "--cached", "--binary", "--recount", "--whitespace=nowarn", "-"],
-    normalizedPatch
-  );
-};
-
-const removeDirectoryBestEffort = (path: string): void => {
-  try {
-    rmSync(path, { recursive: true, force: true });
-  } catch {
-    // Snapshot cleanup must never replace the caller-visible analysis result.
-  }
-};
-
-const createSyntheticSnapshot = async (
-  runtime: ReviewGitRuntime,
-  sourceCwd: string,
-  baseCommit: string,
-  patches: readonly string[]
-): Promise<VcsSnapshot> => {
-  const tempRoot = await mkdtemp(
-    join(tmpdir(), "plannotator-review-snapshot-")
-  );
-  const snapshotCwd = join(tempRoot, "repo");
-  const cleanup = () => {
-    removeDirectoryBestEffort(tempRoot);
-  };
-  try {
-    await git(runtime, sourceCwd, [
-      "clone",
-      "--shared",
-      "--no-checkout",
-      "--quiet",
-      "--",
-      sourceCwd,
-      snapshotCwd,
-    ]);
-    await git(runtime, snapshotCwd, ["read-tree", baseCommit]);
-    let parent = baseCommit;
-    const commits: string[] = [];
-    for (const [index, patch] of patches.entries()) {
-      await applyPatchToIndex(runtime, snapshotCwd, patch);
-      parent = await commitIndex(
-        runtime,
-        snapshotCwd,
-        parent,
-        `Plannotator review snapshot ${index + 1}`
-      );
-      commits.push(parent);
-    }
-    const previousCommit =
-      commits.length > 1 ? commits[commits.length - 2] : undefined;
-    return {
-      cwd: snapshotCwd,
-      from: previousCommit ?? baseCommit,
-      to: commits[commits.length - 1] ?? baseCommit,
-      cleanup,
-    };
-  } catch (error) {
-    cleanup();
-    throw error;
-  }
-};
-
-function supportsGitSnapshot(diffType: string): boolean {
-  const effective = parseWorktreeDiffType(diffType)?.subType ?? diffType;
-  return (
-    effective !== "all" &&
-    (effective === "since-base" ||
-      effective === "local-vs-remote" ||
-      effective === "uncommitted" ||
-      effective === "staged" ||
-      effective === "unstaged" ||
-      effective === "branch" ||
-      effective === "merge-base" ||
-      effective === "last-commit" ||
-      effective.startsWith("commit:"))
-  );
-}
-
-async function materializeGitSnapshot(
-  runtime: ReviewGitRuntime,
-  options: VcsSnapshotOptions
-): Promise<VcsSnapshot> {
-  if (options.prCommitPair) {
-    return {
-      cwd: options.cwd,
-      from: await resolveCommit(
-        runtime,
-        options.cwd,
-        options.prCommitPair.from
-      ),
-      to: await resolveCommit(runtime, options.cwd, options.prCommitPair.to),
-      cleanup: () => {},
-    };
-  }
-
-  const worktree = parseWorktreeDiffType(options.diffType);
-  const cwd = worktree?.path ?? options.cwd;
-  const diffType = worktree?.subType ?? options.diffType;
-  const commit = diffType.startsWith("commit:")
-    ? diffType.slice("commit:".length)
-    : null;
-  if (commit) {
-    const to = await resolveCommit(runtime, cwd, commit);
-    return {
-      cwd,
-      from: await firstParent(runtime, cwd, to),
-      to,
-      cleanup: () => {},
-    };
-  }
-  if (diffType === "last-commit") {
-    const to = await resolveCommit(runtime, cwd, "HEAD");
-    return {
-      cwd,
-      from: await firstParent(runtime, cwd, to),
-      to,
-      cleanup: () => {},
-    };
-  }
-  if (diffType === "branch") {
-    return {
-      cwd,
-      from: await resolveCommit(runtime, cwd, options.base),
-      to: await resolveCommit(runtime, cwd, "HEAD"),
-      cleanup: () => {},
-    };
-  }
-  if (diffType === "merge-base") {
-    const from = await git(runtime, cwd, [
-      "merge-base",
-      "--",
-      options.base,
-      "HEAD",
-    ]);
-    return {
-      cwd,
-      from,
-      to: await resolveCommit(runtime, cwd, "HEAD"),
-      cleanup: () => {},
-    };
-  }
-  if (!supportsGitSnapshot(diffType)) {
-    throw new Error(
-      `Snapshot materialization does not support the ${diffType} review mode.`
-    );
-  }
-
-  const patch =
-    (await getGitSnapshotMaterializationPatch(
-      runtime,
-      diffType as DiffType,
-      options.base,
-      cwd
-    )) ?? options.rawPatch;
-  if (diffType === "since-base") {
-    const mergeBase = await git(runtime, cwd, [
-      "merge-base",
-      "--",
-      options.base,
-      "HEAD",
-    ]);
-    return await createSyntheticSnapshot(runtime, cwd, mergeBase, [patch]);
-  }
-  if (diffType === "local-vs-remote") {
-    const upstream = await getCurrentUpstreamBranch(runtime, cwd);
-    if (!upstream) {
-      throw new Error(
-        "The current branch does not have a remote tracking branch."
-      );
-    }
-    const from = await resolveCommit(runtime, cwd, upstream);
-    return await createSyntheticSnapshot(runtime, cwd, from, [patch]);
-  }
-  const head = await resolveCommit(runtime, cwd, "HEAD");
-  if (diffType === "uncommitted" || diffType === "staged") {
-    return await createSyntheticSnapshot(runtime, cwd, head, [patch]);
-  }
-  const stagedPatch = await git(runtime, cwd, [
-    "diff",
-    "--cached",
-    "--binary",
-    "--full-index",
-    "--no-ext-diff",
-  ]);
-  return await createSyntheticSnapshot(runtime, cwd, head, [
-    stagedPatch,
-    patch,
-  ]);
-}
-
-/**
- * One `jj diff` between two revisions, bounded and stripped of the entries
- * `git apply` cannot replay.
- *
- * The byte cap is passed to the runtime so it stops READING at the limit; the
- * post-check only covers runtimes that ignore the option, so a 64 MB tree can
- * never be fully buffered just to be rejected afterwards.
- */
-const jjSnapshotPatch = async (
-  runtime: ReviewJjRuntime,
-  options: VcsSnapshotOptions,
-  from: string,
-  to: string,
-  filesets: readonly string[]
-): Promise<string> => {
-  if (options.signal?.aborted) {
-    throw new Error(
-      "Snapshot materialization was superseded by a newer review snapshot."
-    );
-  }
-  if (filesets.length === 0) {
-    return "";
-  }
-
-  const result = await runtime.runJj(
-    [
-      "--ignore-working-copy",
-      "diff",
-      "--git",
-      "--from",
-      from,
-      "--to",
-      to,
-      ...filesets,
-    ],
-    {
-      cwd: options.cwd,
-      timeoutMs: SNAPSHOT_TIMEOUT_MS,
-      maxOutputBytes: MAX_JJ_SNAPSHOT_PATCH_BYTES,
-    }
-  );
-
-  if (
-    result.truncated ||
-    Buffer.byteLength(result.stdout, "utf-8") > MAX_JJ_SNAPSHOT_PATCH_BYTES
-  ) {
-    throw new Error(
-      "Jujutsu snapshot exceeded the 64 MB materialization limit."
-    );
-  }
-  if (result.exitCode !== 0) {
-    throw new Error(
-      (result.stderr.trim() || "Jujutsu diff failed.").slice(0, 2000)
-    );
-  }
-  return result.stdout
-    .split(/(?=^diff --git )/mu)
-    .filter((chunk) => !/^Binary files /mu.test(chunk))
-    .join("");
-};
-
-async function materializeJjSnapshot(
-  jjRuntime: ReviewJjRuntime,
-  gitRuntime: ReviewGitRuntime,
-  options: VcsSnapshotOptions
-): Promise<VcsSnapshot> {
-  const endpoints = getJjSnapshotRevsets(options.diffType, options.base);
-  if (!endpoints) {
-    throw new Error(
-      `Snapshot materialization does not support the ${options.diffType} Jujutsu review mode.`
-    );
-  }
-
-  // Parent hops resolve against the repo before any diff runs, so a merge
-  // revision cannot hand `jj diff` an ambiguous `--to`.
-  const fromRevision = await resolveJjSnapshotEndpoint(
-    jjRuntime,
-    endpoints.from,
-    options.cwd
-  );
-  const toRevision = await resolveJjSnapshotEndpoint(
-    jjRuntime,
-    endpoints.to,
-    options.cwd
-  );
-
-  // `root-glob-i:`, not `glob-i:`: plain filesets are relative to the INVOCATION
-  // directory, so reviewing from a subdirectory would silently drop every source
-  // file above it and hand CallDiff a partial repository call graph.
-  const filesets = options.includedExtensions.map(
-    (extension) => `root-glob-i:"**/*${extension}"`
-  );
-
-  const tempRoot = await mkdtemp(
-    join(tmpdir(), "plannotator-review-jj-snapshot-")
-  );
-  const snapshotCwd = join(tempRoot, "repo");
-  const cleanup = () => {
-    removeDirectoryBestEffort(tempRoot);
-  };
-  try {
-    await git(gitRuntime, tempRoot, ["init", "--quiet", "--", snapshotCwd]);
-    const emptyCommit = await commitIndex(
-      gitRuntime,
-      snapshotCwd,
-      undefined,
-      "Plannotator review empty snapshot"
-    );
-
-    // Only the base side materializes the whole parseable tree.
-    const basePatch = await jjSnapshotPatch(
-      jjRuntime,
-      options,
-      "root()",
-      fromRevision,
-      filesets
-    );
-    await git(gitRuntime, snapshotCwd, ["read-tree", "--empty"]);
-    await applyPatchToIndex(gitRuntime, snapshotCwd, basePatch);
-    const fromCommit = await commitIndex(
-      gitRuntime,
-      snapshotCwd,
-      emptyCommit,
-      "Plannotator review Jujutsu snapshot"
-    );
-
-    // The second side is the base tree plus the CHANGED files, so materialization
-    // cost scales with the review instead of with the repository. Falling back to
-    // a second whole-tree pass keeps a patch git cannot replay from failing the
-    // analysis outright.
-    let toCommit: string;
-    try {
-      const deltaPatch = await jjSnapshotPatch(
-        jjRuntime,
-        options,
-        fromRevision,
-        toRevision,
-        filesets
-      );
-      await git(gitRuntime, snapshotCwd, ["read-tree", fromCommit]);
-      await applyPatchToIndex(gitRuntime, snapshotCwd, deltaPatch);
-      toCommit = await commitIndex(
-        gitRuntime,
-        snapshotCwd,
-        fromCommit,
-        "Plannotator review Jujutsu snapshot"
-      );
-    } catch (error) {
-      if (options.signal?.aborted) {
-        throw error;
-      }
-      const wholePatch = await jjSnapshotPatch(
-        jjRuntime,
-        options,
-        "root()",
-        toRevision,
-        filesets
-      );
-      await git(gitRuntime, snapshotCwd, ["read-tree", "--empty"]);
-      await applyPatchToIndex(gitRuntime, snapshotCwd, wholePatch);
-      toCommit = await commitIndex(
-        gitRuntime,
-        snapshotCwd,
-        emptyCommit,
-        "Plannotator review Jujutsu snapshot"
-      );
-    }
-
-    return { cwd: snapshotCwd, from: fromCommit, to: toCommit, cleanup };
-  } catch (error) {
-    cleanup();
-    throw error;
-  }
-}
+const isDiffType = (id: string | undefined): id is DiffType =>
+  id !== undefined &&
+  (GIT_DIFF_TYPES.has(id) ||
+    /^(?:jj-(?:current|last|line|all|evolog)|static-patch|p4-default)$/u.test(
+      id
+    ) ||
+    /^(?:commit|jj-commit|gitbutler|worktree|p4-changelist):/u.test(id));

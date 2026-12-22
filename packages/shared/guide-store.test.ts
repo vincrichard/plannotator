@@ -8,7 +8,7 @@ import {
   mkdirSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { GuideLaunchReview } from "@plannotator/core/guide-format";
 
@@ -33,6 +33,8 @@ import {
   updateGuideShare,
 } from "./guide-store";
 import type { SavedGuideEnvelope } from "./guide-store";
+import { requireRecord, required } from "./project.ts";
+import { ignore } from "./single-flight";
 
 const REPO_KEY = "github.com__acme__widgets";
 
@@ -67,7 +69,7 @@ let dataDir = "";
 let previousDataDir: string | undefined;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-guide-store-"));
+  dataDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-guide-store-"));
   previousDataDir = process.env.PLANNOTATOR_DATA_DIR;
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
 });
@@ -153,11 +155,11 @@ describe("guide ids", () => {
 describe("save / load / list / delete", () => {
   test("round-trips an envelope", () => {
     expect(saveGuide(REPO_KEY, "1000-test", envelope())).toBe(true);
-    const loaded = loadGuide(REPO_KEY, "1000-test");
+    const loaded = required(loadGuide(REPO_KEY, "1000-test"));
     expect(loaded).not.toBeNull();
-    expect(loaded!.title).toBe(GUIDE.title);
-    expect(loaded!.guide.sections.length).toBe(2);
-    expect(loaded!.reviewed).toEqual([false, false]);
+    expect(loaded.title).toBe(GUIDE.title);
+    expect(loaded.guide.sections.length).toBe(2);
+    expect(loaded.reviewed).toEqual([false, false]);
   });
 
   test("top-level keys this version does not know survive a rewrite", () => {
@@ -165,15 +167,23 @@ describe("save / load / list / delete", () => {
     // top-level record this one cannot read (the way `share` was added, whose
     // only copy of the delete token would otherwise be destroyed by any
     // reviewed-state write from an older binary).
-    saveGuide(REPO_KEY, "1000-test", {
-      ...envelope(),
-      futureRecord: { token: "keep-me" },
-    } as never);
+    saveGuide(
+      REPO_KEY,
+      "1000-test",
+      Object.assign(envelope(), {
+        futureRecord: { token: "keep-me" },
+      })
+    );
     expect(updateGuideReviewed(REPO_KEY, "1000-test", [true, false])).toBe(
       true
     );
-    const raw = JSON.parse(
-      readFileSync(join(dataDir, "guides", REPO_KEY, "1000-test.json"), "utf-8")
+    const raw = requireRecord(
+      JSON.parse(
+        readFileSync(
+          nodePath.join(dataDir, "guides", REPO_KEY, "1000-test.json"),
+          "utf-8"
+        )
+      )
     );
     expect(raw.futureRecord).toEqual({ token: "keep-me" });
     expect(raw.reviewed).toEqual([true, false]);
@@ -181,7 +191,7 @@ describe("save / load / list / delete", () => {
 
   test("atomic write leaves no .tmp file behind", () => {
     saveGuide(REPO_KEY, "1000-test", envelope());
-    const files = readdirSync(join(dataDir, "guides", REPO_KEY));
+    const files = readdirSync(nodePath.join(dataDir, "guides", REPO_KEY));
     expect(files).toEqual(["1000-test.json"]);
   });
 
@@ -190,13 +200,13 @@ describe("save / load / list / delete", () => {
     expect(updateGuideReviewed(REPO_KEY, "1000-test", [true, false])).toBe(
       true
     );
-    const loaded = loadGuide(REPO_KEY, "1000-test");
-    expect(loaded!.reviewed).toEqual([true, false]);
+    const loaded = required(loadGuide(REPO_KEY, "1000-test"));
+    expect(loaded.reviewed).toEqual([true, false]);
     // Untouched fields survive the rewrite.
-    expect(loaded!.headSha).toBe("abc1234");
-    expect(loaded!.label).toBe("feature/locales");
+    expect(loaded.headSha).toBe("abc1234");
+    expect(loaded.label).toBe("feature/locales");
     // Still exactly one file on disk — no stray tmp artifacts.
-    expect(readdirSync(join(dataDir, "guides", REPO_KEY))).toEqual([
+    expect(readdirSync(nodePath.join(dataDir, "guides", REPO_KEY))).toEqual([
       "1000-test.json",
     ]);
   });
@@ -204,20 +214,23 @@ describe("save / load / list / delete", () => {
   test("reviewed arrays are clamped to the section count", () => {
     saveGuide(REPO_KEY, "1000-test", envelope());
     updateGuideReviewed(REPO_KEY, "1000-test", [true, true, true, true]);
-    expect(loadGuide(REPO_KEY, "1000-test")!.reviewed).toEqual([true, true]);
+    expect(required(loadGuide(REPO_KEY, "1000-test")).reviewed).toEqual([
+      true,
+      true,
+    ]);
   });
 
   test("corrupt or invalid files load as no saved guide and are skipped by list", () => {
-    const dir = join(dataDir, "guides", REPO_KEY);
+    const dir = nodePath.join(dataDir, "guides", REPO_KEY);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "1-corrupt.json"), "{ not json", "utf-8");
+    writeFileSync(nodePath.join(dir, "1-corrupt.json"), "{ not json", "utf-8");
     writeFileSync(
-      join(dir, "2-wrong-version.json"),
+      nodePath.join(dir, "2-wrong-version.json"),
       JSON.stringify({ version: 2, guide: GUIDE }),
       "utf-8"
     );
     writeFileSync(
-      join(dir, "3-no-sections.json"),
+      nodePath.join(dir, "3-no-sections.json"),
       JSON.stringify(envelope({ guide: { ...GUIDE, sections: [] } })),
       "utf-8"
     );
@@ -258,28 +271,28 @@ describe("save / load / list / delete", () => {
   });
 });
 
-describe("createGuideStoreSession", () => {
-  const branchSession = (
-    overrides: Partial<Parameters<typeof createGuideStoreSession>[0]> = {}
-  ) =>
-    createGuideStoreSession({
-      runGit: async (args) => {
-        if (args[0] === "remote") {
-          return "git@github.com:acme/widgets.git\n";
-        }
-        if (args[0] === "rev-parse" && args[1] === "HEAD") {
-          return "abc1234\n";
-        }
-        return null;
-      },
-      getGitCwd: () => "/repo",
-      getPRInfo: () => null,
-      getBranchLabel: () => "feature/locales",
-      getFallbackDir: () => "/repo",
-      writesEnabled: () => true,
-      ...overrides,
-    });
+const branchSession = (
+  overrides: Partial<Parameters<typeof createGuideStoreSession>[0]> = {}
+) =>
+  createGuideStoreSession({
+    runGit: async (args) => {
+      if (args[0] === "remote") {
+        return "git@github.com:acme/widgets.git\n";
+      }
+      if (args[0] === "rev-parse" && args[1] === "HEAD") {
+        return "abc1234\n";
+      }
+      return await Promise.resolve(null);
+    },
+    getGitCwd: () => "/repo",
+    getPRInfo: () => null,
+    getBranchLabel: () => "feature/locales",
+    getFallbackDir: () => "/repo",
+    writesEnabled: () => true,
+    ...overrides,
+  });
 
+describe("createGuideStoreSession", () => {
   test("saveForJob persists under the remote-derived repo key and lists back", async () => {
     const session = branchSession();
     await session.saveForJob(
@@ -290,15 +303,15 @@ describe("createGuideStoreSession", () => {
     expect(session.isJobSaved("job-1")).toBe(true);
     const entries = listGuides(REPO_KEY);
     expect(entries.length).toBe(1);
-    expect(entries[0].envelope.label).toBe("feature/locales");
-    expect(entries[0].envelope.headSha).toBe("abc1234");
-    expect(entries[0].envelope.engine).toBe("claude");
+    expect(required(entries[0]).envelope.label).toBe("feature/locales");
+    expect(required(entries[0]).envelope.headSha).toBe("abc1234");
+    expect(required(entries[0]).envelope.engine).toBe("claude");
 
     const listed = await session.listSaved();
     expect(listed.length).toBe(1);
-    expect(listed[0].progress).toEqual({ reviewed: 0, total: 2 });
+    expect(required(listed[0]).progress).toEqual({ reviewed: 0, total: 2 });
     // head still matches
-    expect(listed[0].moved).toBe(false);
+    expect(required(listed[0]).moved).toBe(false);
   });
 
   test("moved flags a guide whose stored head differs from the current head", async () => {
@@ -314,10 +327,11 @@ describe("createGuideStoreSession", () => {
         if (args[0] === "rev-parse" && args[1] === "HEAD") {
           return `${head}\n`;
         }
-        return null;
+        return await Promise.resolve(null);
       },
     });
-    expect((await later.listSaved())[0].moved).toBe(false);
+    const savedResult = await later.listSaved();
+    expect(required(savedResult[0]).moved).toBe(false);
 
     head = "def4567";
     const moved = branchSession({
@@ -328,14 +342,14 @@ describe("createGuideStoreSession", () => {
         if (args[0] === "rev-parse" && args[1] === "HEAD") {
           return `${head}\n`;
         }
-        return null;
+        return await Promise.resolve(null);
       },
     });
     const rows = await moved.listSaved();
-    expect(rows[0].moved).toBe(true);
-    const data = await moved.getSavedGuideData(rows[0].id);
-    expect(data!.moved).toBe(true);
-    expect(data!.saved).toBe(true);
+    expect(required(rows[0]).moved).toBe(true);
+    const data = required(await moved.getSavedGuideData(required(rows[0]).id));
+    expect(data.moved).toBe(true);
+    expect(data.saved).toBe(true);
   });
 
   test("reviewed write-through updates a live job's saved file", async () => {
@@ -344,23 +358,27 @@ describe("createGuideStoreSession", () => {
     await session.writeThroughReviewed("job-1", [true, false]);
 
     const rows = await session.listSaved();
-    expect(rows[0].progress).toEqual({ reviewed: 1, total: 2 });
+    expect(required(rows[0]).progress).toEqual({ reviewed: 1, total: 2 });
 
     // A fresh session (server restart) still sees the persisted state.
     const restarted = branchSession();
     const restartedRows = await restarted.listSaved();
-    expect(restartedRows[0].progress).toEqual({ reviewed: 1, total: 2 });
+    expect(required(restartedRows[0]).progress).toEqual({
+      reviewed: 1,
+      total: 2,
+    });
   });
 
   test("updateSavedReviewed persists and getSavedGuideData reflects it", async () => {
     const session = branchSession();
     await session.saveForJob({ id: "job-1" }, { ...GUIDE });
     const [row] = await session.listSaved();
-    expect(await session.updateSavedReviewed(row.id, [true, true])).toBe(true);
-    expect((await session.getSavedGuideData(row.id))!.reviewed).toEqual([
-      true,
-      true,
-    ]);
+    expect(
+      await session.updateSavedReviewed(required(row).id, [true, true])
+    ).toBe(true);
+    expect(
+      required(await session.getSavedGuideData(required(row).id)).reviewed
+    ).toEqual([true, true]);
     expect(await session.updateSavedReviewed("missing-id", [true])).toBe(false);
   });
 
@@ -379,21 +397,21 @@ describe("createGuideStoreSession", () => {
     const rows = await disabled.listSaved();
     // only the pre-existing guide
     expect(rows.length).toBe(1);
-    expect(rows[0].title).toBe(GUIDE.title);
-    expect((await disabled.getSavedGuideData(rows[0].id))!.title).toBe(
-      GUIDE.title
-    );
+    expect(required(rows[0]).title).toBe(GUIDE.title);
+    expect(
+      required(await disabled.getSavedGuideData(required(rows[0]).id)).title
+    ).toBe(GUIDE.title);
   });
 
   test("PR mode derives the key from the PR url and stamps prUrl + PR head", async () => {
     const session = createGuideStoreSession({
-      getGitCwd: () => {},
+      getGitCwd: ignore,
       getPRInfo: () => ({
         url: "https://github.com/acme/widgets/pull/7",
         headSha: "pr-head-1",
         label: "PR #7",
       }),
-      getBranchLabel: () => {},
+      getBranchLabel: ignore,
       getFallbackDir: () => "/unused",
       writesEnabled: () => true,
     });
@@ -402,20 +420,20 @@ describe("createGuideStoreSession", () => {
     // Same shelf as the branch-mode key for the matching origin remote.
     const entries = listGuides(REPO_KEY);
     expect(entries.length).toBe(1);
-    expect(entries[0].envelope.prUrl).toBe(
+    expect(required(entries[0]).envelope.prUrl).toBe(
       "https://github.com/acme/widgets/pull/7"
     );
-    expect(entries[0].envelope.headSha).toBe("pr-head-1");
-    expect(entries[0].envelope.label).toBe("PR #7");
+    expect(required(entries[0]).envelope.headSha).toBe("pr-head-1");
+    expect(required(entries[0]).envelope.label).toBe("PR #7");
   });
 
   test("no-remote session falls back to the fallback-dir key", async () => {
     const session = createGuideStoreSession({
       // no origin, not a repo
-      runGit: async () => null,
+      runGit: async () => await Promise.resolve(null),
       getGitCwd: () => "/some/where",
       getPRInfo: () => null,
-      getBranchLabel: () => {},
+      getBranchLabel: ignore,
       getFallbackDir: () => "/some/where",
       writesEnabled: () => true,
     });
@@ -424,7 +442,7 @@ describe("createGuideStoreSession", () => {
     const key = deriveGuideRepoKeyFallback("/some/where");
     expect(listGuides(key).length).toBe(1);
     // Label falls back to "local" when no branch is known.
-    expect(listGuides(key)[0].envelope.label).toBe("local");
+    expect(required(listGuides(key)[0]).envelope.label).toBe("local");
   });
 
   test("a job launched under PR A completing after a switch to PR B keeps A's label, url, headSha, and shelf", async () => {
@@ -438,9 +456,9 @@ describe("createGuideStoreSession", () => {
       label: "PR #1",
     };
     const session = createGuideStoreSession({
-      getGitCwd: () => {},
+      getGitCwd: ignore,
       getPRInfo: () => livePR,
-      getBranchLabel: () => {},
+      getBranchLabel: ignore,
       getFallbackDir: () => "/unused",
       writesEnabled: () => true,
     });
@@ -468,17 +486,20 @@ describe("createGuideStoreSession", () => {
     // against — and filed under A's repository shelf, not B's.
     const entries = listGuides(REPO_KEY);
     expect(entries.length).toBe(1);
-    expect(entries[0].envelope.label).toBe("PR #1");
-    expect(entries[0].envelope.prUrl).toBe(
+    expect(required(entries[0]).envelope.label).toBe("PR #1");
+    expect(required(entries[0]).envelope.prUrl).toBe(
       "https://github.com/acme/widgets/pull/1"
     );
-    expect(entries[0].envelope.headSha).toBe("aaaaaaa1");
+    expect(required(entries[0]).envelope.headSha).toBe("aaaaaaa1");
     expect(listGuides("github.com__other__gadgets")).toEqual([]);
 
     // Reviewed write-through follows the launch-time shelf too, even though
     // the live session is still pointed at PR B.
     await session.writeThroughReviewed("job-1", [true, false]);
-    expect(listGuides(REPO_KEY)[0].envelope.reviewed).toEqual([true, false]);
+    expect(required(listGuides(REPO_KEY)[0]).envelope.reviewed).toEqual([
+      true,
+      false,
+    ]);
   });
 
   test("branch-mode launch context survives a mid-run branch/head change", async () => {
@@ -492,7 +513,7 @@ describe("createGuideStoreSession", () => {
         if (args[0] === "rev-parse" && args[1] === "HEAD") {
           return `${head}\n`;
         }
-        return null;
+        return await Promise.resolve(null);
       },
       getBranchLabel: () => branch,
     });
@@ -503,19 +524,20 @@ describe("createGuideStoreSession", () => {
 
     await session.saveForJob({ id: "job-1" }, { ...GUIDE }, launchContext);
     const [entry] = listGuides(REPO_KEY);
-    expect(entry.envelope.label).toBe("feature/locales");
-    expect(entry.envelope.headSha).toBe("abc1234");
+    expect(required(entry).envelope.label).toBe("feature/locales");
+    expect(required(entry).envelope.headSha).toBe("abc1234");
     // The moved flag now reflects that the branch has advanced past the
     // launch-time head the guide was generated on.
-    expect((await session.listSaved())[0].moved).toBe(true);
+    const savedResult2 = await session.listSaved();
+    expect(required(savedResult2[0]).moved).toBe(true);
   });
 
   test("saveForJob without a launch snapshot falls back to the live getters", async () => {
     const session = branchSession();
     await session.saveForJob({ id: "job-1" }, { ...GUIDE });
     const [entry] = listGuides(REPO_KEY);
-    expect(entry.envelope.label).toBe("feature/locales");
-    expect(entry.envelope.headSha).toBe("abc1234");
+    expect(required(entry).envelope.label).toBe("feature/locales");
+    expect(required(entry).envelope.headSha).toBe("abc1234");
   });
 
   test("saving twice for the same job overwrites the same file", async () => {
@@ -528,9 +550,29 @@ describe("createGuideStoreSession", () => {
 
     const entries = listGuides(REPO_KEY);
     expect(entries.length).toBe(1);
-    expect(entries[0].envelope.guide.intent).toBe("Updated intent");
+    expect(required(entries[0]).envelope.guide.intent).toBe("Updated intent");
   });
 });
+const sessionRemote = () =>
+  createGuideStoreSession({
+    runGit: async (args) =>
+      await Promise.resolve(
+        (() => {
+          if (args[0] === "remote") {
+            return "git@github.com:acme/widgets.git\n";
+          }
+          if (args[0] === "rev-parse") {
+            return "abc1234\n";
+          }
+          return null;
+        })()
+      ),
+    getGitCwd: () => "/repo",
+    getPRInfo: () => null,
+    getBranchLabel: () => "feature/locales",
+    getFallbackDir: () => "/repo",
+    writesEnabled: () => true,
+  });
 
 describe("portable export: the launch review persisted beside the guide", () => {
   const PATCH =
@@ -548,23 +590,9 @@ describe("portable export: the launch review persisted beside the guide", () => 
     },
     customInstructions: "Keep it short.",
   };
-  const session = () =>
-    createGuideStoreSession({
-      runGit: async (args) =>
-        args[0] === "remote"
-          ? "git@github.com:acme/widgets.git\n"
-          : args[0] === "rev-parse"
-            ? "abc1234\n"
-            : null,
-      getGitCwd: () => "/repo",
-      getPRInfo: () => null,
-      getBranchLabel: () => "feature/locales",
-      getFallbackDir: () => "/repo",
-      writesEnabled: () => true,
-    });
 
   test("saveForJob writes {id}.patch beside the envelope and the envelope references it", async () => {
-    const s = session();
+    const s = sessionRemote();
     await s.saveForJob(
       { id: "job-1", engine: "claude", model: "sonnet", generatedAt: 5000 },
       { ...GUIDE, reviewed: [true, false] },
@@ -572,23 +600,24 @@ describe("portable export: the launch review persisted beside the guide", () => 
       LAUNCH_REVIEW
     );
     const [entry] = listGuides(REPO_KEY);
-    expect(entry.envelope.review).toEqual({
+    expect(required(entry).envelope.review).toEqual({
       gitRef: "origin/main..HEAD",
       diffType: "since-base",
       base: "origin/main",
       source: LAUNCH_REVIEW.source,
-      patchFile: `${entry.id}.patch`,
+      patchFile: `${required(entry).id}.patch`,
     });
-    expect(entry.envelope.customInstructions).toBe("Keep it short.");
-    expect(entry.envelope.generatedAt).toBe(5000);
-    expect(readdirSync(join(dataDir, "guides", REPO_KEY)).sort()).toEqual([
-      `${entry.id}.json`,
-      `${entry.id}.patch`,
-    ]);
-    expect(loadGuidePatch(REPO_KEY, entry.envelope)).toBe(PATCH);
+    expect(required(entry).envelope.customInstructions).toBe("Keep it short.");
+    expect(required(entry).envelope.generatedAt).toBe(5000);
+    expect(
+      readdirSync(nodePath.join(dataDir, "guides", REPO_KEY)).toSorted()
+    ).toEqual([`${required(entry).id}.json`, `${required(entry).id}.patch`]);
+    expect(loadGuidePatch(REPO_KEY, required(entry).envelope)).toBe(PATCH);
 
     // Snapshot for export: guide + retained diff + provenance, reviewed state included.
-    const snapshot = await s.getSavedGuideSnapshot(entry.id);
+    const snapshot = required(
+      await s.getSavedGuideSnapshot(required(entry).id)
+    );
     expect(snapshot?.review.rawPatch).toBe(PATCH);
     expect(snapshot?.guide.reviewed).toEqual([true, false]);
     expect(snapshot?.generator).toEqual({
@@ -599,14 +628,14 @@ describe("portable export: the launch review persisted beside the guide", () => 
     });
     // `exportedAt` is stamped per build, so compare with it normalized.
     expect({
-      ...(await s.getJobGuideSnapshot("job-1"))!,
-      exportedAt: snapshot!.exportedAt,
-    }).toEqual(snapshot!);
+      ...required(await s.getJobGuideSnapshot("job-1")),
+      exportedAt: snapshot.exportedAt,
+    }).toEqual(snapshot);
     expect(await s.getJobGuideSnapshot("job-unknown")).toBeNull();
   });
 
   test("a re-save of a live job keeps its recorded share link and review", async () => {
-    const s = session();
+    const s = sessionRemote();
     const share = {
       id: "AbC",
       url: "https://guides.show/g/AbC#key=k",
@@ -616,21 +645,23 @@ describe("portable export: the launch review persisted beside the guide", () => 
     };
     await s.saveForJob({ id: "job-1" }, { ...GUIDE }, undefined, LAUNCH_REVIEW);
     const [entry] = listGuides(REPO_KEY);
-    expect(updateGuideShare(REPO_KEY, entry.id, share)).toBe(true);
+    expect(updateGuideShare(REPO_KEY, required(entry).id, share)).toBe(true);
     await s.saveForJob({ id: "job-1" }, { ...GUIDE, reviewed: [true, true] });
-    const again = loadGuide(REPO_KEY, entry.id)!;
+    const again = required(loadGuide(REPO_KEY, required(entry).id));
     expect(again.share).toEqual(share);
-    expect(again.review).toEqual(entry.envelope.review);
+    expect(again.review).toEqual(required(entry).envelope.review);
     expect(again.reviewed).toEqual([true, true]);
   });
 
   test("a guide saved without a launch review is not exportable", async () => {
-    const s = session();
+    const s = sessionRemote();
     await s.saveForJob({ id: "job-1" }, { ...GUIDE });
     const [entry] = listGuides(REPO_KEY);
-    expect(entry.envelope.review).toBeUndefined();
-    expect(buildSavedGuideSnapshot(REPO_KEY, entry.envelope)).toBeNull();
-    expect(await s.getSavedGuideSnapshot(entry.id)).toBeNull();
+    expect(required(entry).envelope.review).toBeUndefined();
+    expect(
+      buildSavedGuideSnapshot(REPO_KEY, required(entry).envelope)
+    ).toBeNull();
+    expect(await s.getSavedGuideSnapshot(required(entry).id)).toBeNull();
   });
 
   test("an envelope whose patch file went missing is not exportable, and delete removes both files", () => {
@@ -647,15 +678,15 @@ describe("portable export: the launch review persisted beside the guide", () => 
       })
     );
     expect(
-      buildSavedGuideSnapshot(REPO_KEY, loadGuide(REPO_KEY, "1000-x")!)
+      buildSavedGuideSnapshot(REPO_KEY, required(loadGuide(REPO_KEY, "1000-x")))
     ).not.toBeNull();
-    rmSync(join(dataDir, "guides", REPO_KEY, "1000-x.patch"));
+    rmSync(nodePath.join(dataDir, "guides", REPO_KEY, "1000-x.patch"));
     expect(
-      buildSavedGuideSnapshot(REPO_KEY, loadGuide(REPO_KEY, "1000-x")!)
+      buildSavedGuideSnapshot(REPO_KEY, required(loadGuide(REPO_KEY, "1000-x")))
     ).toBeNull();
     saveGuidePatch(REPO_KEY, "1000-x", PATCH);
     expect(deleteGuide(REPO_KEY, "1000-x")).toBe(true);
-    expect(readdirSync(join(dataDir, "guides", REPO_KEY))).toEqual([]);
+    expect(readdirSync(nodePath.join(dataDir, "guides", REPO_KEY))).toEqual([]);
   });
 
   test("a patchFile that is not a plain sibling name is ignored on load", () => {
@@ -670,7 +701,7 @@ describe("portable export: the launch review persisted beside the guide", () => 
         },
       })
     );
-    expect(loadGuide(REPO_KEY, "1000-x")!.review).toBeUndefined();
+    expect(required(loadGuide(REPO_KEY, "1000-x")).review).toBeUndefined();
   });
 
   test("findSavedGuideById and listAllSavedGuides span every repo shelf (CLI has no session)", () => {
@@ -702,12 +733,12 @@ describe("share record: a saved guide remembers its link", () => {
   test("updateGuideShare records, round-trips, and clears the link; the rest of the envelope is untouched", () => {
     saveGuide(REPO_KEY, "1000-x", envelope({ reviewed: [true, false] }));
     expect(updateGuideShare(REPO_KEY, "1000-x", SHARE)).toBe(true);
-    const shared = loadGuide(REPO_KEY, "1000-x")!;
+    const shared = required(loadGuide(REPO_KEY, "1000-x"));
     expect(shared.share).toEqual(SHARE);
     expect(shared.reviewed).toEqual([true, false]);
     expect(shared.title).toBe(GUIDE.title);
     expect(updateGuideShare(REPO_KEY, "1000-x", null)).toBe(true);
-    const cleared = loadGuide(REPO_KEY, "1000-x")!;
+    const cleared = required(loadGuide(REPO_KEY, "1000-x"));
     expect(cleared.share).toBeUndefined();
     expect("share" in cleared).toBe(false);
     expect(updateGuideShare(REPO_KEY, "9999-missing", SHARE)).toBe(false);
@@ -717,28 +748,26 @@ describe("share record: a saved guide remembers its link", () => {
     saveGuide(
       REPO_KEY,
       "1000-x",
-      envelope({
+      Object.assign(envelope(), {
         share: {
           id: "x",
           url: "https://guides.show/g/x",
-        } as unknown as SavedGuideEnvelope["share"],
+        },
       })
     );
-    expect(loadGuide(REPO_KEY, "1000-x")!.share).toBeUndefined();
+    expect(required(loadGuide(REPO_KEY, "1000-x")).share).toBeUndefined();
     // Removal goes to the host the link was created on, so a record without one is not a usable link.
     const { serviceUrl: _omitted, ...noHost } = SHARE;
-    saveGuide(
-      REPO_KEY,
-      "1000-y",
-      envelope({ share: noHost as unknown as SavedGuideEnvelope["share"] })
-    );
-    expect(loadGuide(REPO_KEY, "1000-y")!.share).toBeUndefined();
+    saveGuide(REPO_KEY, "1000-y", Object.assign(envelope(), { share: noHost }));
+    expect(required(loadGuide(REPO_KEY, "1000-y")).share).toBeUndefined();
   });
 
   test("locateEnvelope resolves saved: ids on this shelf and autosaved live jobs, null otherwise", async () => {
     const s = createGuideStoreSession({
       runGit: async (args) =>
-        args[0] === "remote" ? "git@github.com:acme/widgets.git\n" : null,
+        await Promise.resolve(
+          args[0] === "remote" ? "git@github.com:acme/widgets.git\n" : null
+        ),
       getGitCwd: () => "/repo",
       getPRInfo: () => null,
       getBranchLabel: () => "feature/locales",
@@ -749,16 +778,16 @@ describe("share record: a saved guide remembers its link", () => {
     expect(await s.locateEnvelope("saved:1000-x")).toEqual({
       repoKey: REPO_KEY,
       id: "1000-x",
-      envelope: loadGuide(REPO_KEY, "1000-x")!,
+      envelope: required(loadGuide(REPO_KEY, "1000-x")),
     });
     expect(await s.locateEnvelope("saved:2000-missing")).toBeNull();
     expect(await s.locateEnvelope("job-1")).toBeNull();
     await s.saveForJob({ id: "job-1" }, { ...GUIDE });
-    const located = await s.locateEnvelope("job-1");
+    const located = required(await s.locateEnvelope("job-1"));
     expect(located?.repoKey).toBe(REPO_KEY);
-    expect(loadGuide(REPO_KEY, located!.id)).not.toBeNull();
+    expect(loadGuide(REPO_KEY, located.id)).not.toBeNull();
     // A job's autosave that was deleted from disk no longer locates.
-    deleteGuide(REPO_KEY, located!.id);
+    deleteGuide(REPO_KEY, located.id);
     expect(await s.locateEnvelope("job-1")).toBeNull();
   });
 });

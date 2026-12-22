@@ -17,10 +17,11 @@
  */
 
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join, posix } from "node:path";
+import nodePath from "node:path";
 
 import { parseCodePath } from "./code-file";
 import type { ParsedCodePath } from "./code-file";
+import { hasValue } from "./project.ts";
 import {
   getAnnotatableDocRegex,
   getExtraMarkdownExtensions,
@@ -69,11 +70,44 @@ export const DOC_TOO_LARGE: DocErrorPayload = {
   body: { error: "File too large (max 2MB)" },
 };
 
+/**
+ * Realpath the deepest existing ancestor and re-join the rest, so a candidate
+ * whose leaf need not exist still resolves through symlinked parents. Any
+ * failure other than a missing entry fails closed.
+ */
+const realpathAllowingMissingLeaf = (candidate: string): string | null => {
+  if (!candidate) {
+    return null;
+  }
+  let current = candidate;
+  const missing: string[] = [];
+  for (;;) {
+    try {
+      const real = realpathSync(current);
+      return missing.length > 0 ? nodePath.join(real, ...missing) : real;
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT"
+      )) {
+        return null;
+      }
+      const parent = nodePath.dirname(current);
+      if (parent === current) {
+        return null;
+      }
+      missing.unshift(nodePath.basename(current));
+      current = parent;
+    }
+  }
+};
+
 export const getAllowedRootPaths = (options?: {
   rootPath?: string;
   rootPaths?: string[];
 }): string[] => {
-  const rawRoots = options?.rootPaths?.length
+  const rawRoots = hasValue(options?.rootPaths?.length)
     ? options.rootPaths
     : [options?.rootPath ?? process.cwd()];
   const roots: string[] = [];
@@ -88,7 +122,7 @@ export const getAllowedRootPaths = (options?: {
     // A root reachable through a symlink contributes both spellings, or a
     // request naming either one fails the half it does not match.
     const real = realpathAllowingMissingLeaf(resolved);
-    if (real && !roots.includes(real)) {
+    if (hasValue(real) && !roots.includes(real)) {
       roots.push(real);
     }
   };
@@ -103,39 +137,6 @@ export const getAllowedRootPaths = (options?: {
   }
   return roots;
 };
-
-/**
- * Realpath the deepest existing ancestor and re-join the rest, so a candidate
- * whose leaf need not exist still resolves through symlinked parents. Any
- * failure other than a missing entry fails closed.
- */
-function realpathAllowingMissingLeaf(candidate: string): string | null {
-  if (!candidate) {
-    return null;
-  }
-  let current = candidate;
-  const missing: string[] = [];
-  for (;;) {
-    try {
-      const real = realpathSync(current);
-      return missing.length > 0 ? join(real, ...missing) : real;
-    } catch (error) {
-      if (!(
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "ENOENT"
-      )) {
-        return null;
-      }
-      const parent = dirname(current);
-      if (parent === current) {
-        return null;
-      }
-      missing.unshift(basename(current));
-      current = parent;
-    }
-  }
-}
 
 /**
  * The containment gate: a path must sit inside an allowed root both as written
@@ -153,7 +154,7 @@ export const isPathAllowed = (candidate: string, roots: string[]): boolean => {
     return false;
   }
   const real = realpathAllowingMissingLeaf(candidate);
-  if (!real) {
+  if (!hasValue(real)) {
     return false;
   }
   return roots.some((root) => isWithinProjectRoot(real, root));
@@ -163,7 +164,7 @@ export const getTrustedBaseDir = (
   base: string | null | undefined,
   roots: string[]
 ): string | null => {
-  if (!base) {
+  if (!hasValue(base)) {
     return null;
   }
   const resolvedBase = resolveUserPath(base);
@@ -179,6 +180,106 @@ export interface PlanFile {
   /** The plan's link targets, computed once (`planLinkTargets`). */
   targets: Set<string>;
 }
+
+// A link target and a requested path compare equal after this: no fragment or
+// query, percent-decoded, and `./` or `a/../` segments collapsed.
+const normalizeLinkTarget = (target: string): string => {
+  let path = target.trim().replace(/[?#].*$/u, "");
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // A malformed escape stays literal.
+  }
+  return path ? nodePath.posix.normalize(path) : "";
+};
+
+// Code renders as text, so a link written inside a fence or a code span is not
+// one. A line scan rather than one regex: a fence regex backtracks
+// quadratically on a long run of backticks or tildes.
+const stripCode = (plan: string): string => {
+  const kept: string[] = [];
+  let fence: string | null = null;
+  for (const line of plan.split("\n")) {
+    const opener = /^ {0,3}(?<fence>`{3,}|~{3,})(?<info>.*)$/u.exec(line);
+    const openFence = opener?.[1];
+    const openInfo = opener?.[2];
+    if (fence !== null) {
+      if (
+        openFence !== undefined &&
+        openInfo !== undefined &&
+        openFence.startsWith(fence.slice(0, 1)) &&
+        openFence.length >= fence.length &&
+        !openInfo.trim()
+      ) {
+        fence = null;
+      }
+      continue;
+    }
+    // A backtick fence's info string cannot contain a backtick (CommonMark).
+    if (
+      openFence !== undefined &&
+      openInfo !== undefined &&
+      !(openFence.startsWith("`") && openInfo.includes("`"))
+    ) {
+      fence = openFence;
+      continue;
+    }
+    kept.push(line);
+  }
+  return kept.join("\n").replaceAll(/`[^`\n]*`/gu, "");
+};
+
+// Wiki-link targets without an extension open as `.md`, as the renderer does.
+const WIKI_LINK_DOC_EXTENSION = /\.(?:mdx?|txt|html?)$/iu;
+
+/**
+ * The link targets the plan text makes clickable: markdown links
+ * `[label](target)`, wiki links `[[target]]` / `[[target|label]]`, and
+ * `href` attributes in raw HTML. Plain mentions of a filename do not count,
+ * and neither does a longer name that contains the requested one, or a link
+ * written inside code.
+ */
+export const planLinkTargets = (plan: string): Set<string> => {
+  const targets = new Set<string>();
+  const text = stripCode(plan);
+  const add = (target: string) => {
+    const normalized = normalizeLinkTarget(target);
+    if (normalized) {
+      targets.add(normalized);
+    }
+  };
+  // One level of balanced parentheses, as the renderer allows in a destination.
+  for (const match of text.matchAll(
+    /\]\((?<target>(?:[^()\n]|\([^()\n]*\))+)\)/gu
+  )) {
+    if (match[1] !== undefined) {
+      add(match[1]);
+    }
+  }
+  for (const match of text.matchAll(
+    /\[\[(?<target>[^\]|[\n]+)(?:\|[^\]\n]+)?\]\]/gu
+  )) {
+    if (match[1] === undefined) {
+      continue;
+    }
+    const target = match[1].trim();
+    const hasExtension =
+      WIKI_LINK_DOC_EXTENSION.test(target) ||
+      getExtraMarkdownExtensions().some((ext) =>
+        target.toLowerCase().endsWith(ext)
+      );
+    add(hasExtension ? target : `${target}.md`);
+  }
+  for (const match of text.matchAll(
+    /\bhref\s*=\s*(?:"(?<double>[^"\n]*)"|'(?<single>[^'\n]*)')/giu
+  )) {
+    const href = match[1] ?? match[2];
+    if (href !== undefined) {
+      add(href);
+    }
+  }
+  return targets;
+};
 
 /**
  * Read a harness-supplied plan path, returning null unless the file holds the
@@ -205,113 +306,26 @@ export const readPlanFile = (
       return null;
     }
     const real = realpathSync(path);
-    return { dir: dirname(real), targets: planLinkTargets(plan) };
+    return { dir: nodePath.dirname(real), targets: planLinkTargets(plan) };
   } catch {
     return null;
   }
 };
 
-// A link target and a requested path compare equal after this: no fragment or
-// query, percent-decoded, and `./` or `a/../` segments collapsed.
-const normalizeLinkTarget = (target: string): string => {
-  let path = target.trim().replace(/[?#].*$/u, "");
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    // A malformed escape stays literal.
-  }
-  return path ? posix.normalize(path) : "";
-};
-
-// Code renders as text, so a link written inside a fence or a code span is not
-// one. A line scan rather than one regex: a fence regex backtracks
-// quadratically on a long run of backticks or tildes.
-const stripCode = (plan: string): string => {
-  const kept: string[] = [];
-  let fence: string | null = null;
-  for (const line of plan.split("\n")) {
-    const opener = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
-    const openFence = opener?.[1];
-    const openInfo = opener?.[2];
-    if (fence) {
-      if (
-        openFence !== undefined &&
-        openInfo !== undefined &&
-        openFence[0] === fence[0] &&
-        openFence.length >= fence.length &&
-        !openInfo.trim()
-      ) {
-        fence = null;
-      }
-      continue;
-    }
-    // A backtick fence's info string cannot contain a backtick (CommonMark).
-    if (
-      openFence !== undefined &&
-      openInfo !== undefined &&
-      !(openFence.startsWith("`") && openInfo.includes("`"))
-    ) {
-      fence = openFence;
-      continue;
-    }
-    kept.push(line);
-  }
-  return kept.join("\n").replaceAll(/`[^`\n]*`/gu, "");
-};
-
-// Wiki-link targets without an extension open as `.md`, as the renderer does.
-const WIKI_LINK_DOC_EXTENSION = /\.(mdx?|txt|html?)$/iu;
-
-/**
- * The link targets the plan text makes clickable: markdown links
- * `[label](target)`, wiki links `[[target]]` / `[[target|label]]`, and
- * `href` attributes in raw HTML. Plain mentions of a filename do not count,
- * and neither does a longer name that contains the requested one, or a link
- * written inside code.
- */
-export function planLinkTargets(plan: string): Set<string> {
-  const targets = new Set<string>();
-  const text = stripCode(plan);
-  const add = (target: string) => {
-    const normalized = normalizeLinkTarget(target);
-    if (normalized) {
-      targets.add(normalized);
-    }
-  };
-  // One level of balanced parentheses, as the renderer allows in a destination.
-  for (const match of text.matchAll(/\]\(((?:[^()\n]|\([^()\n]*\))+)\)/gu)) {
-    if (match[1] !== undefined) {
-      add(match[1]);
-    }
-  }
-  for (const match of text.matchAll(/\[\[([^\]|[\n]+)(?:\|[^\]\n]+)?\]\]/gu)) {
-    if (match[1] === undefined) {
-      continue;
-    }
-    const target = match[1].trim();
-    const hasExtension =
-      WIKI_LINK_DOC_EXTENSION.test(target) ||
-      getExtraMarkdownExtensions().some((ext) =>
-        target.toLowerCase().endsWith(ext)
-      );
-    add(hasExtension ? target : `${target}.md`);
-  }
-  for (const match of text.matchAll(
-    /\bhref\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)')/giu
-  )) {
-    const href = match[1] ?? match[2];
-    if (href !== undefined) {
-      add(href);
-    }
-  }
-  return targets;
-}
-
 /** Whether `base` is the plan file's directory, the base the plan review client sends. */
 export const isPlanDirBase = (
   base: string | null | undefined,
   planFile: PlanFile | null | undefined
-): boolean => !!planFile && !!base && resolveUserPath(base) === planFile.dir;
+): boolean =>
+  !!planFile && hasValue(base) && resolveUserPath(base) === planFile.dir;
+
+const isReadableFile = (path: string): boolean => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
 
 /**
  * A document the plan links relative to its own directory. Only a relative
@@ -389,14 +403,6 @@ export const relativizeToAllowedRoots = (
   return path;
 };
 
-function isReadableFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-}
-
 // A symlinked root is searched under both spellings; the same file found twice
 // that way is one match, not an ambiguity.
 const matchKey = (path: string): string => {
@@ -473,7 +479,9 @@ export const resolveCodeFileInRoots = async (
   const results = await Promise.all(
     roots.map(async (root) => {
       const rootBase =
-        baseDir && isWithinProjectRoot(baseDir, root) ? baseDir : undefined;
+        hasValue(baseDir) && isWithinProjectRoot(baseDir, root)
+          ? baseDir
+          : undefined;
       return { root, result: await resolveCodeFile(input, root, rootBase) };
     })
   );
@@ -504,14 +512,15 @@ export const resolveDocTarget = async (
 ): Promise<DocResolution> => {
   const { roots } = options;
   const base = options.base ?? null;
-  const projectRoot = roots[0];
+  const [projectRoot] = roots;
   const docExtensions = getAnnotatableDocRegex();
   const wantsDocRender = (path: string) =>
-    docExtensions.test(path) && (options.forceDoc || !isCodeFilePath(path));
+    docExtensions.test(path) &&
+    (options.forceDoc === true || !isCodeFilePath(path));
 
   // Relative to the source document's own directory (annotate sibling links).
   if (
-    base &&
+    hasValue(base) &&
     !isAbsoluteUserPath(requestedPath) &&
     wantsDocRender(requestedPath)
   ) {
@@ -527,7 +536,10 @@ export const resolveDocTarget = async (
 
   // resolveMarkdownFile only handles plain text, so HTML resolves directly.
   if (/\.html?$/iu.test(requestedPath)) {
-    const resolvedHtml = resolveUserPath(requestedPath, base || projectRoot);
+    const resolvedHtml = resolveUserPath(
+      requestedPath,
+      hasValue(base) ? base : projectRoot
+    );
     return isReadableFile(resolvedHtml)
       ? { kind: "file", path: resolvedHtml, render: "document" }
       : { kind: "not_found", input: requestedPath, path: resolvedHtml };
@@ -537,39 +549,55 @@ export const resolveDocTarget = async (
   // case-insensitive and suffix matches.
   if (
     isCodeFilePath(requestedPath) &&
-    !(options.forceDoc && isAnnotatableTextPath(requestedPath))
+    !(options.forceDoc === true && isAnnotatableTextPath(requestedPath))
   ) {
-    const parsed = parseCodePath(requestedPath);
-    const cleanPath = parsed.filePath;
-    const literalPath = resolveUserPath(cleanPath, base || projectRoot);
-    if (
-      roots.some((root) => isWithinProjectRoot(literalPath, root)) &&
-      isReadableFile(literalPath)
-    ) {
-      return { kind: "file", path: literalPath, render: "code", code: parsed };
-    }
-    if (isAbsoluteUserPath(cleanPath)) {
-      const absolutePath = resolveUserPath(cleanPath);
-      return isReadableFile(absolutePath)
-        ? { kind: "file", path: absolutePath, render: "code", code: parsed }
-        : { kind: "not_found", input: requestedPath, path: absolutePath };
-    }
-    const search = await resolveCodeFileInRoots(cleanPath, roots, base);
-    if (search.kind === "found") {
-      return { kind: "file", path: search.path, render: "code", code: parsed };
-    }
-    if (search.kind === "ambiguous") {
-      return {
-        kind: "ambiguous",
-        input: requestedPath,
-        matches: search.matches,
-        render: "code",
-      };
-    }
-    if (search.kind === "unavailable") {
-      return { kind: "unavailable", input: requestedPath };
-    }
-    return { kind: "not_found", input: requestedPath };
+    const resolveCodeTarget = async (): Promise<DocResolution> => {
+      const parsed = parseCodePath(requestedPath);
+      const cleanPath = parsed.filePath;
+      const literalPath = resolveUserPath(
+        cleanPath,
+        hasValue(base) ? base : projectRoot
+      );
+      if (
+        roots.some((root) => isWithinProjectRoot(literalPath, root)) &&
+        isReadableFile(literalPath)
+      ) {
+        return {
+          kind: "file",
+          path: literalPath,
+          render: "code",
+          code: parsed,
+        };
+      }
+      if (isAbsoluteUserPath(cleanPath)) {
+        const absolutePath = resolveUserPath(cleanPath);
+        return isReadableFile(absolutePath)
+          ? { kind: "file", path: absolutePath, render: "code", code: parsed }
+          : { kind: "not_found", input: requestedPath, path: absolutePath };
+      }
+      const search = await resolveCodeFileInRoots(cleanPath, roots, base);
+      if (search.kind === "found") {
+        return {
+          kind: "file",
+          path: search.path,
+          render: "code",
+          code: parsed,
+        };
+      }
+      if (search.kind === "ambiguous") {
+        return {
+          kind: "ambiguous",
+          input: requestedPath,
+          matches: search.matches,
+          render: "code",
+        };
+      }
+      if (search.kind === "unavailable") {
+        return { kind: "unavailable", input: requestedPath };
+      }
+      return { kind: "not_found", input: requestedPath };
+    };
+    return await resolveCodeTarget();
   }
 
   // An absolute path names one file, so it skips the fuzzy search.

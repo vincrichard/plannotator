@@ -8,11 +8,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { composeInboxReplyBody } from "@plannotator/core/inbox-questions";
 import type { InboxAuthor } from "@plannotator/core/inbox-types";
 
+import { required } from "../project.ts";
 import { InboxStore } from "./store";
 
 const roots: string[] = [];
@@ -22,11 +23,13 @@ afterEach(() => {
   }
 });
 
-function open() {
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-long-choice-"));
+const open = () => {
+  const dir = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-inbox-long-choice-")
+  );
   roots.push(dir);
   return { store: InboxStore.open(dir), dir };
-}
+};
 
 const AGENT: Extract<InboxAuthor, { kind: "agent" }> = {
   kind: "agent",
@@ -66,28 +69,30 @@ describe("a long choice", () => {
         author: AGENT,
         body: ask(choice),
       });
-      const q = store.questionsOf(message.id)[0];
-      expect(q.choices[0].label).toBe(label);
+      const q = required(store.questionsOf(message.id)[0]);
+      expect(required(q.choices[0]).label).toBe(label);
       expect(label.length).toBeGreaterThan(200);
       const answer = {
-        v: 1,
+        v: 1 as const,
         key: q.key,
         kind: q.kind,
         prompt: q.prompt,
-        selected: [q.choices[0].label],
-      } as never;
+        selected: [required(q.choices[0]).label],
+      };
       const [picked] = store.savePicks(message.id, [
         { key: q.key, revision: 0, answer },
       ]);
-      expect(picked.state).toBe("picked");
-      expect(picked.answer!.selected).toEqual([label]);
+      expect(required(picked).state).toBe("picked");
+      expect(required(required(picked).answer).selected).toEqual([label]);
       const sent = store.sendReply(message.id, {
         idempotency_key: "k-1",
         questions: [{ key: q.key, revision: 1 }],
       });
       expect(sent.reply.body).toContain(label);
       expect(
-        InboxStore.open(dir).questionsOf(message.id)[0].answer!.selected
+        required(
+          required(InboxStore.open(dir).questionsOf(message.id)[0]).answer
+        ).selected
       ).toEqual([label]);
     });
   }
@@ -103,18 +108,18 @@ describe("a long choice", () => {
       author: AGENT,
       body: ask(LONG),
     });
-    const q = store.questionsOf(message.id)[0];
+    const q = required(store.questionsOf(message.id)[0]);
     const answer = {
-      v: 1,
+      v: 1 as const,
       key: q.key,
       kind: q.kind,
       prompt: q.prompt,
       selected: [LONG.slice(0, 200)],
-    } as never;
+    };
     const [picked] = store.savePicks(message.id, [
       { key: q.key, revision: 0, answer },
     ]);
-    expect(picked.answer!.selected).toEqual([LONG]);
+    expect(required(required(picked).answer).selected).toEqual([LONG]);
   });
 
   test("the reply's answers section prints the full label for an answer cut at 200 characters", () => {
@@ -128,10 +133,10 @@ describe("a long choice", () => {
       author: AGENT,
       body: ask(LONG),
     });
-    const q = store.questionsOf(message.id)[0];
-    const record = store.questionRecord(`${message.id}/${q.key}`)!;
+    const q = required(store.questionsOf(message.id)[0]);
+    const record = required(store.questionRecord(`${message.id}/${q.key}`));
     const cut = {
-      v: 1,
+      v: 1 as const,
       key: q.key,
       kind: q.kind,
       prompt: q.prompt,

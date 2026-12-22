@@ -16,7 +16,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { ReviewJjRuntime } from "./jj-core";
 import type { GitCommandResult, ReviewGitRuntime } from "./review-core";
@@ -38,41 +38,42 @@ const hasJj = (): boolean => {
 const gitRuntime: ReviewGitRuntime = {
   async runGit(args, options): Promise<GitCommandResult> {
     const result = Bun.spawnSync(["git", ...args], {
-      cwd: options?.cwd,
-      stdin:
-        options?.stdin === undefined ? undefined : Buffer.from(options.stdin),
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
+      ...(options?.stdin === undefined
+        ? {}
+        : { stdin: Buffer.from(options.stdin) }),
       stdout: "pipe",
       stderr: "pipe",
     });
-    return {
+    return await Promise.resolve({
       stdout: result.stdout.toString(),
       stderr: result.stderr.toString(),
       exitCode: result.exitCode,
-    };
+    });
   },
   async readTextFile() {
-    return null;
+    return await Promise.resolve(null);
   },
   async getFileInfo() {
-    return null;
+    return await Promise.resolve(null);
   },
   async readLink() {
-    return null;
+    return await Promise.resolve(null);
   },
 };
 
 const jjRuntime: ReviewJjRuntime = {
   async runJj(args, options): Promise<GitCommandResult> {
     const result = Bun.spawnSync(["jj", ...args], {
-      cwd: options?.cwd,
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
       stdout: "pipe",
       stderr: "pipe",
     });
-    return {
+    return await Promise.resolve({
       stdout: result.stdout.toString(),
       stderr: result.stderr.toString(),
       exitCode: result.exitCode,
-    };
+    });
   },
 };
 
@@ -105,7 +106,7 @@ const jj = (args: string[]): string => {
  * with a merge in the way.
  */
 const initMergeWorkspace = (): void => {
-  workspace = mkdtempSync(join(tmpdir(), "plannotator-jj-snapshot-"));
+  workspace = mkdtempSync(nodePath.join(tmpdir(), "plannotator-jj-snapshot-"));
   jj(["git", "init", "."]);
   jj(["config", "set", "--repo", "user.name", "Snapshot Test"]);
   jj([
@@ -116,24 +117,33 @@ const initMergeWorkspace = (): void => {
     "snapshot-test@example.invalid",
   ]);
 
-  mkdirSync(join(workspace, "sub"), { recursive: true });
-  writeFileSync(join(workspace, "base.ts"), "export const base = 1;\n");
-  writeFileSync(join(workspace, "sub", "deep.ts"), "export const deep = 1;\n");
-  writeFileSync(join(workspace, "notes.md"), "not source\n");
+  mkdirSync(nodePath.join(workspace, "sub"), { recursive: true });
+  writeFileSync(
+    nodePath.join(workspace, "base.ts"),
+    "export const base = 1;\n"
+  );
+  writeFileSync(
+    nodePath.join(workspace, "sub", "deep.ts"),
+    "export const deep = 1;\n"
+  );
+  writeFileSync(nodePath.join(workspace, "notes.md"), "not source\n");
   jj(["commit", "-m", "base"]);
   const base = jj(["log", "--no-graph", "-r", "@-", "-T", "commit_id"]);
 
-  writeFileSync(join(workspace, "a.ts"), "export const a = 1;\n");
+  writeFileSync(nodePath.join(workspace, "a.ts"), "export const a = 1;\n");
   jj(["commit", "-m", "side A"]);
   const sideA = jj(["log", "--no-graph", "-r", "@-", "-T", "commit_id"]);
 
   jj(["new", base]);
-  writeFileSync(join(workspace, "b.ts"), "export const b = 1;\n");
+  writeFileSync(nodePath.join(workspace, "b.ts"), "export const b = 1;\n");
   jj(["commit", "-m", "side B"]);
   const sideB = jj(["log", "--no-graph", "-r", "@-", "-T", "commit_id"]);
 
   jj(["new", sideA, sideB, "-m", "merge working copy"]);
-  writeFileSync(join(workspace, "merged.ts"), "export const merged = 1;\n");
+  writeFileSync(
+    nodePath.join(workspace, "merged.ts"),
+    "export const merged = 1;\n"
+  );
   // Record the new file so `--ignore-working-copy` materialization can see it.
   jj(["status"]);
 };
@@ -150,7 +160,7 @@ const treeOf = (snapshotCwd: string, commit: string): string[] => {
   if (result.exitCode !== 0) {
     throw new Error(result.stderr.toString());
   }
-  return result.stdout.toString().split("\n").filter(Boolean).sort();
+  return result.stdout.toString().split("\n").filter(Boolean).toSorted();
 };
 
 afterEach(() => {
@@ -232,7 +242,7 @@ describe("Jujutsu Call flow snapshots against a real repository", () => {
       initMergeWorkspace();
 
       const fromSubdirectory = await vcs.materializeVcsSnapshot("jj", {
-        cwd: join(workspace, "sub"),
+        cwd: nodePath.join(workspace, "sub"),
         diffType: "jj-current",
         base: "",
         rawPatch: "",

@@ -37,7 +37,7 @@ describe("parseAnnotateBundle", () => {
       { path: "/r/a.md", renderAs: "markdown" },
       { path: "/r/b.html", renderAs: "html" },
     ];
-    expect(parseAnnotateBundle(files)).toEqual(files as never);
+    expect(parseAnnotateBundle(files)).toEqual<unknown>(files);
     expect(parseAnnotateBundle([files[0]])).toBeNull();
     expect(parseAnnotateBundle([files[0], files[0]])).toBeNull();
     expect(

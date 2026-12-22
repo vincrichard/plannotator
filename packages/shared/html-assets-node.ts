@@ -1,12 +1,5 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import {
-  dirname,
-  isAbsolute,
-  relative,
-  resolve as resolvePath,
-  posix as pathPosix,
-  sep,
-} from "node:path";
+import nodePath from "node:path";
 
 import {
   htmlAssetContentType,
@@ -14,8 +7,39 @@ import {
   rewriteCssAssetReferences,
   rewriteHtmlAssetReferences,
 } from "./html-assets";
+import { hasValue } from "./project.ts";
 
 export const MAX_HTML_ASSET_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Single source of truth for "is this file inside this root?" containment used
+ * by every HTML asset / share-html sink (Bun route handler, share inliner, and
+ * the Pi server via the vendored copy). Resolves symlinks on BOTH the root and
+ * the target so an in-directory symlink pointing outside the root cannot escape.
+ * Keep all sinks importing this — duplicating it is how the escape was missed in
+ * one runtime before (#927/#929).
+ */
+export const isWithinDirectory = (filePath: string, root: string): boolean => {
+  let resolvedRoot: string;
+  try {
+    resolvedRoot = realpathSync(nodePath.resolve(root));
+  } catch {
+    return false;
+  }
+  // Resolve symlinks on the asset so an in-directory symlink pointing outside
+  // the root (e.g. evil.css -> ~/.ssh/id_rsa) is rejected, not followed. A
+  // nonexistent target keeps the lexical path; the later read simply fails.
+  let resolved = nodePath.resolve(filePath);
+  try {
+    resolved = realpathSync(resolved);
+  } catch {
+    // asset does not exist yet — fall through with the lexical path
+  }
+  const rel = nodePath.relative(resolvedRoot, resolved);
+  return (
+    rel === "" || (!!rel && !rel.startsWith("..") && !nodePath.isAbsolute(rel))
+  );
+};
 
 /**
  * Where an HTML document's relative assets are served from. Normally the
@@ -31,18 +55,48 @@ export const htmlAssetContext = (
   htmlFilePath: string,
   folderPath?: string
 ): { root: string; basePath: string; docDir: string | null } => {
-  const directory = dirname(resolvePath(htmlFilePath));
+  const directory = nodePath.dirname(nodePath.resolve(htmlFilePath));
   const ownFolder = { root: directory, basePath: "", docDir: null };
-  if (!folderPath || !isWithinDirectory(htmlFilePath, folderPath)) {
+  if (!hasValue(folderPath) || !isWithinDirectory(htmlFilePath, folderPath)) {
     return ownFolder;
   }
   const root = realpathSync(folderPath);
-  const documentDirectory = dirname(realpathSync(htmlFilePath));
-  const basePath = relative(root, documentDirectory).split(sep).join("/");
+  const documentDirectory = nodePath.dirname(realpathSync(htmlFilePath));
+  const basePath = nodePath
+    .relative(root, documentDirectory)
+    .split(nodePath.sep)
+    .join("/");
   if (basePath.split("/").some((segment) => segment.startsWith("."))) {
     return ownFolder;
   }
   return { root, basePath, docDir: documentDirectory };
+};
+
+/**
+ * Whether `refuse` rejects an asset, judged on the path as requested AND on
+ * where it really leads under the root, so an innocent name symlinked to a
+ * hidden file is refused too. Shared by the Bun route, the Pi route and the
+ * share-link inliner.
+ */
+export const htmlAssetPathRefused = (
+  root: string,
+  assetPath: string,
+  refuse: (relativePath: string) => boolean
+): boolean => {
+  if (refuse(assetPath)) {
+    return true;
+  }
+  let real = nodePath.resolve(root, assetPath);
+  let realRoot = nodePath.resolve(root);
+  try {
+    real = realpathSync(real);
+    realRoot = realpathSync(realRoot);
+  } catch {
+    // Not on disk: the read answers 404 (the inliner skips it).
+  }
+  return refuse(
+    nodePath.relative(realRoot, real).split(nodePath.sep).join("/")
+  );
 };
 
 /**
@@ -59,36 +113,11 @@ export const folderSessionAssetAllowed = (
   docDir: string,
   assetPath: string
 ): boolean => {
-  if (isWithinDirectory(resolvePath(root, assetPath), docDir)) {
+  if (isWithinDirectory(nodePath.resolve(root, assetPath), docDir)) {
     return true;
   }
   return !htmlAssetPathRefused(root, assetPath, refusesHiddenHtmlAssetPath);
 };
-
-/**
- * Whether `refuse` rejects an asset, judged on the path as requested AND on
- * where it really leads under the root, so an innocent name symlinked to a
- * hidden file is refused too. Shared by the Bun route, the Pi route and the
- * share-link inliner.
- */
-export function htmlAssetPathRefused(
-  root: string,
-  assetPath: string,
-  refuse: (relativePath: string) => boolean
-): boolean {
-  if (refuse(assetPath)) {
-    return true;
-  }
-  let real = resolvePath(root, assetPath);
-  let realRoot = resolvePath(root);
-  try {
-    real = realpathSync(real);
-    realRoot = realpathSync(realRoot);
-  } catch {
-    // Not on disk: the read answers 404 (the inliner skips it).
-  }
-  return refuse(relative(realRoot, real).split(sep).join("/"));
-}
 
 export const inlineHtmlLocalAssets = (
   html: string,
@@ -109,15 +138,18 @@ export const inlineHtmlLocalAssets = (
     const dataUrlFor = (assetPath: string): string | null => {
       try {
         const contentType = htmlAssetContentType(assetPath);
-        if (!contentType) {
+        if (!hasValue(contentType)) {
           return null;
         }
 
-        const resolved = resolvePath(root, assetPath);
+        const resolved = nodePath.resolve(root, assetPath);
         if (!isWithinDirectory(resolved, root)) {
           return null;
         }
-        if (docDir && !folderSessionAssetAllowed(root, docDir, assetPath)) {
+        if (
+          hasValue(docDir) &&
+          !folderSessionAssetAllowed(root, docDir, assetPath)
+        ) {
           return null;
         }
         if (!existsSync(resolved)) {
@@ -133,7 +165,7 @@ export const inlineHtmlLocalAssets = (
         if (contentType.startsWith("text/css") && !activeCss.has(assetPath)) {
           activeCss.add(assetPath);
           try {
-            const cssBase = pathPosix.dirname(assetPath);
+            const cssBase = nodePath.posix.dirname(assetPath);
             const rewrittenCss = rewriteCssAssetReferences(
               bytes.toString("utf-8"),
               dataUrlFor,
@@ -167,34 +199,6 @@ export const inlineHtmlLocalAssets = (
 };
 
 /**
- * Single source of truth for "is this file inside this root?" containment used
- * by every HTML asset / share-html sink (Bun route handler, share inliner, and
- * the Pi server via the vendored copy). Resolves symlinks on BOTH the root and
- * the target so an in-directory symlink pointing outside the root cannot escape.
- * Keep all sinks importing this — duplicating it is how the escape was missed in
- * one runtime before (#927/#929).
- */
-export function isWithinDirectory(filePath: string, root: string): boolean {
-  let resolvedRoot: string;
-  try {
-    resolvedRoot = realpathSync(resolvePath(root));
-  } catch {
-    return false;
-  }
-  // Resolve symlinks on the asset so an in-directory symlink pointing outside
-  // the root (e.g. evil.css -> ~/.ssh/id_rsa) is rejected, not followed. A
-  // nonexistent target keeps the lexical path; the later read simply fails.
-  let resolved = resolvePath(filePath);
-  try {
-    resolved = realpathSync(resolved);
-  } catch {
-    // asset does not exist yet — fall through with the lexical path
-  }
-  const rel = relative(resolvedRoot, resolved);
-  return rel === "" || (!!rel && !rel.startsWith("..") && !isAbsolute(rel));
-}
-
-/**
  * Resolve the absolute file an /api/open-in request may launch and confirm it
  * stays within an allowed root — the security boundary for the open-in
  * endpoints, shared by the Bun and Pi servers so the resolve + containment
@@ -214,27 +218,33 @@ export const resolveOpenInTarget = (
   resolveRoot?: () => string | string[]
 ): string | null => {
   const provided = resolveRoot?.();
-  const roots = (
-    provided == null
-      ? [
-          base
-            ? resolvePath(base)
-            : isAbsolute(filePath)
-              ? dirname(resolvePath(filePath))
-              : resolvePath(process.cwd()),
-        ]
-      : Array.isArray(provided)
-        ? provided
-        : [provided]
-  )
+  const roots = (() => {
+    if (provided === null || provided === undefined) {
+      return [
+        (() => {
+          if (hasValue(base)) {
+            return nodePath.resolve(base);
+          }
+          if (nodePath.isAbsolute(filePath)) {
+            return nodePath.dirname(nodePath.resolve(filePath));
+          }
+          return nodePath.resolve(process.cwd());
+        })(),
+      ];
+    }
+    if (Array.isArray(provided)) {
+      return provided;
+    }
+    return [provided];
+  })()
     .filter((r): r is string => !!r)
-    .map((r) => resolvePath(r));
+    .map((r) => nodePath.resolve(r));
   // Resolve against each root and return the first that contains its own
   // resolution. For an absolute filePath the resolution is identical for every
   // root (a pure containment check); for a relative filePath this avoids the
   // duplicate-basename trap of resolving only against roots[0].
   for (const root of roots) {
-    const abs = resolvePath(root, filePath);
+    const abs = nodePath.resolve(root, filePath);
     if (isWithinDirectory(abs, root)) {
       return abs;
     }

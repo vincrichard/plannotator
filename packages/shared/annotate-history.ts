@@ -22,6 +22,7 @@
  */
 
 import { contentHash } from "./draft";
+import { hasValue } from "./project.ts";
 import {
   saveToHistory,
   getPlanVersion,
@@ -54,8 +55,9 @@ export interface AnnotateHistoryResult {
  * other mode opens the same path.
  */
 export const deriveAnnotateHistorySlug = (resolvedFilePath: string): string => {
+  const name = resolvedFilePath.split(/[\\/]/u).pop();
   const base =
-    (resolvedFilePath.split(/[\\/]/u).pop() || "document")
+    (hasValue(name) ? name : "document")
       .toLowerCase()
       .replaceAll(/[^a-z0-9]+/gu, "-")
       .replaceAll(/^-+|-+$/gu, "")
@@ -153,7 +155,7 @@ export const persistAnnotateSubmission = (
       "# Annotate feedback",
       "",
       `- Source: ${input.sessionPath}`,
-      `- Decision: ${input.approved ? "approved (with notes)" : "feedback"}`,
+      `- Decision: ${input.approved === true ? "approved (with notes)" : "feedback"}`,
       `- Submitted: ${new Date().toISOString()}`,
       "",
       "---",

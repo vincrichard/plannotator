@@ -7,6 +7,7 @@ import {
   createCommitAvatarResolver,
 } from "./commit-avatars";
 import type { CommandResult } from "./commit-avatars";
+import { ignore, fromCallback } from "./single-flight";
 
 describe("classifyAvatarRemote", () => {
   test("recognises github.com over ssh and https", () => {
@@ -86,33 +87,36 @@ describe("absolutizeGitLabAvatar", () => {
   });
 });
 
-describe("createCommitAvatarResolver", () => {
-  const ok = (stdout: string): CommandResult => ({
-    stdout,
-    stderr: "",
-    exitCode: 0,
-  });
-  const fail = (stderr = "boom"): CommandResult => ({
-    stdout: "",
-    stderr,
-    exitCode: 1,
-  });
+const ok = (stdout: string): CommandResult => ({
+  stdout,
+  stderr: "",
+  exitCode: 0,
+});
 
-  const makeRunner = (
-    handler: (cmd: string, args: string[]) => CommandResult
-  ) => {
-    const calls: { cmd: string; args: string[] }[] = [];
-    return {
-      calls,
-      runner: {
-        async runCommand(cmd: string, args: string[]) {
-          calls.push({ cmd, args });
-          return handler(cmd, args);
-        },
+const fail = (stderr = "boom"): CommandResult => ({
+  stdout: "",
+  stderr,
+  exitCode: 1,
+});
+
+const makeRunner = (
+  handler: (cmd: string, args: string[]) => CommandResult
+) => {
+  const calls: { cmd: string; args: string[] }[] = [];
+  return {
+    calls,
+    runner: {
+      async runCommand(cmd: string, args: string[]) {
+        calls.push({ cmd, args });
+        return await Promise.resolve(handler(cmd, args));
       },
-    };
+    },
   };
+};
 
+let releaseGh: (r: CommandResult) => void = ignore;
+
+describe("createCommitAvatarResolver", () => {
   test("resolves GitHub avatars by email with one commits-list fetch, memoized across pages", async () => {
     const { calls, runner } = makeRunner((cmd) => {
       if (cmd === "git") {
@@ -158,8 +162,10 @@ describe("createCommitAvatarResolver", () => {
     });
     const resolver = createCommitAvatarResolver(runner);
 
-    expect((await resolver.resolve("/repo", ["a@example.com"])).size).toBe(0);
-    expect((await resolver.resolve("/repo", ["b@example.com"])).size).toBe(0);
+    const resolveResult = await resolver.resolve("/repo", ["a@example.com"]);
+    expect(resolveResult.size).toBe(0);
+    const resolveResult2 = await resolver.resolve("/repo", ["b@example.com"]);
+    expect(resolveResult2.size).toBe(0);
     expect(calls.filter((c) => c.cmd === "gh").length).toBe(1);
   });
 
@@ -212,14 +218,13 @@ describe("createCommitAvatarResolver", () => {
   });
 
   test("a hanging CLI can't hold resolve() past the fetch timeout, and late results serve later calls", async () => {
-    let releaseGh: (r: CommandResult) => void = () => {};
     const runner = {
       async runCommand(cmd: string): Promise<CommandResult> {
         if (cmd === "git") {
           return ok("git@github.com:owner/repo.git\n");
         }
         // gh hangs until the test releases it — a black-holed network.
-        return await new Promise<CommandResult>((res) => {
+        return await fromCallback<CommandResult>((res) => {
           releaseGh = res;
         });
       },
@@ -244,9 +249,7 @@ describe("createCommitAvatarResolver", () => {
         ])
       )
     );
-    await new Promise((r) => {
-      setTimeout(r, 0);
-    });
+    await Bun.sleep(0);
     const second = await resolver.resolve("/repo", ["dev@example.com"]);
     expect(second.get("dev@example.com")).toBe("https://avatars.example/dev");
   });
@@ -260,7 +263,8 @@ describe("createCommitAvatarResolver", () => {
     });
     const resolver = createCommitAvatarResolver(runner);
 
-    expect((await resolver.resolve("/repo", ["a@example.com"])).size).toBe(0);
+    const resolveResult3 = await resolver.resolve("/repo", ["a@example.com"]);
+    expect(resolveResult3.size).toBe(0);
     expect(calls.every((c) => c.cmd === "git")).toBe(true);
   });
 });

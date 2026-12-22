@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   INBOX_REOPENED_HEADING,
@@ -17,6 +17,7 @@ import {
 import type { InboxAuthor, InboxQuestion } from "@plannotator/core/inbox-types";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
+import { required } from "../project.ts";
 import { InboxError } from "./schema";
 import { InboxStore } from "./store";
 
@@ -28,16 +29,16 @@ afterEach(() => {
 });
 
 /** A store under a temp dir on a clock the test moves. */
-function open(
-  dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-markread-"))
-) {
+const open = (
+  dir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-inbox-markread-"))
+) => {
   if (!roots.includes(dir)) {
     roots.push(dir);
   }
   const clock = { now: Date.parse("2026-10-11T15:00:00.000Z") };
   const store = InboxStore.open(dir, { now: () => new Date(clock.now) });
   return { store, dir, clock };
-}
+};
 
 const AGENT: Extract<InboxAuthor, { kind: "agent" }> = {
   kind: "agent",
@@ -83,11 +84,12 @@ const setup = (dir?: string) => {
     author: AGENT,
     body: THREE,
   }).message;
-  const questions = opened.store.questionsOf(asked.id) as [
-    InboxQuestion,
-    InboxQuestion,
-    InboxQuestion,
-  ];
+  const all = opened.store.questionsOf(asked.id);
+  const questions = [
+    required(all[0]),
+    required(all[1]),
+    required(all[2]),
+  ] as const;
   return { ...opened, project, asked, questions };
 };
 
@@ -100,7 +102,7 @@ const pickFor = (q: InboxQuestion, label: string): QuestionAnswer => ({
 });
 
 const rowOf = (store: InboxStore, threadId: string) =>
-  store.listRows().find((r) => r.thread_id === threadId)!;
+  required(store.listRows().find((r) => r.thread_id === threadId));
 
 describe("Mark read", () => {
   test("moves the thread to Quiet and closes every waiting question as a skip; a pick saved is kept for Undo", () => {
@@ -123,12 +125,12 @@ describe("Mark read", () => {
     for (const q of store.questionsOf(asked.id)) {
       expect(q.state).toBe("closed");
       expect(q.answer).toMatchObject({ skipped: true, selected: [] });
-      expect(q.answer!.by_reply).toBeUndefined();
+      expect(required(q.answer).by_reply).toBeUndefined();
       expect(q.set_aside_at).toBe("2026-10-11T15:00:00.000Z");
       expect(q.decision_id).toBeNull();
     }
     // Nothing is sent: no message was written.
-    expect(store.thread(asked.id)!.messages).toHaveLength(1);
+    expect(required(store.thread(asked.id)).messages).toHaveLength(1);
     // A pick on a closed question is refused until Move back.
     expect(() =>
       store.savePicks(asked.id, [
@@ -155,10 +157,14 @@ describe("Mark read", () => {
     expect(back.section).toBe("stopped");
     expect(back.read_at).toBeNull();
     const [q1, q2, q3] = store.questionsOf(asked.id);
-    expect([q1.state, q2.state, q3.state]).toEqual(["open", "picked", "open"]);
-    expect(q2.answer?.selected).toEqual(["Yes"]);
-    expect(q1.answer).toBeNull();
-    expect(q2.set_aside_at).toBeNull();
+    expect([
+      required(q1).state,
+      required(q2).state,
+      required(q3).state,
+    ]).toEqual(["open", "picked", "open"]);
+    expect(required(q2).answer?.selected).toEqual(["Yes"]);
+    expect(required(q1).answer).toBeNull();
+    expect(required(q2).set_aside_at).toBeNull();
   });
 
   test("an agent's next message brings the thread back; the closed questions stay closed", () => {
@@ -218,7 +224,7 @@ describe("Mark read", () => {
     expect(store.setAsideDue(8000)).toEqual([asked.id]);
     const notes = store.tellSetAside(asked.id, 8000);
     expect(notes).toHaveLength(1);
-    const note = notes[0];
+    const note = required(notes[0]);
     expect(note).toMatchObject({
       author: { kind: "person" },
       reply_to: asked.id,
@@ -274,15 +280,15 @@ describe("Mark read", () => {
       .listSections()
       .map((s) => [s.id, s.threads.map((t) => t.thread_id)]);
     // Nothing a pre-Mark-read Inbox would not have written.
-    const folder = join(
+    const folder = nodePath.join(
       dir,
       "inbox",
       "projects",
-      readdirSync(join(dir, "inbox", "projects"))[0]
+      required(readdirSync(nodePath.join(dir, "inbox", "projects"))[0])
     );
     const text =
-      readFileSync(join(folder, "messages.jsonl"), "utf-8") +
-      readFileSync(join(folder, "questions.jsonl"), "utf-8");
+      readFileSync(nodePath.join(folder, "messages.jsonl"), "utf-8") +
+      readFileSync(nodePath.join(folder, "questions.jsonl"), "utf-8");
     expect(text).not.toContain("person_read");
     expect(text).not.toContain("set_aside");
     const again = InboxStore.open(dir);
@@ -347,7 +353,7 @@ describe("a Send skips what it leaves unanswered", () => {
       "sent",
       "sent",
     ]);
-    expect(result.questions[0].answer?.skipped).toBeUndefined();
+    expect(required(result.questions[0]).answer?.skipped).toBeUndefined();
   });
 
   test("without skip_unanswered (Keep open, an older window, the MCP) the questions stay open", () => {
@@ -400,7 +406,7 @@ describe("Undo after the agent was told", () => {
     clock.now += 10_000;
     expect(store.tellSetAside(asked.id, 10_000)).toHaveLength(1);
     store.markRead(asked.id, false);
-    const reopened = store.thread(asked.id)!.messages.at(-1)!;
+    const reopened = required(required(store.thread(asked.id)).messages.at(-1));
     expect(reopened).toMatchObject({
       author: { kind: "person" },
       reply_to: asked.id,
@@ -428,6 +434,6 @@ describe("Undo after the agent was told", () => {
     const { store, asked } = setup();
     store.markRead(asked.id, true);
     store.markRead(asked.id, false);
-    expect(store.thread(asked.id)!.messages).toHaveLength(1);
+    expect(required(store.thread(asked.id)).messages).toHaveLength(1);
   });
 });

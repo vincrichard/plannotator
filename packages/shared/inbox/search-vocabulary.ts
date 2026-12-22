@@ -1,4 +1,11 @@
 /**
+ * How many shared ids the id-like tokens hash into, for ids with a letter and
+ * for numbers each. Enough that a bucket's documents are a small share of an
+ * id-dense store (a log holding 8,000 ids touches about 12% of them), so an
+ * id query reads few documents; allocated as they are first used.
+ */
+import { required } from "../project.ts";
+/**
  * Inbox search's vocabulary and postings, sized for text full of hashes, ids,
  * timestamps and one-off words (the index is packages/shared/inbox/search.ts).
  *
@@ -35,14 +42,10 @@
  * Ids: 0 separates fields; words and buckets get ids in the order they are
  * first seen, so the common words, seen first, keep one-byte varints.
  */
+import { union, xor } from "../single-flight";
+import { growInt32, growUint8 } from "./search-postings";
 
-/**
- * How many shared ids the id-like tokens hash into, for ids with a letter and
- * for numbers each. Enough that a bucket's documents are a small share of an
- * id-dense store (a log holding 8,000 ids touches about 12% of them), so an
- * id query reads few documents; allocated as they are first used.
- */
-export const ID_BUCKETS = 1 << 16;
+export const ID_BUCKETS = 2 ** 16;
 
 /** An id with a letter is also found by its first this many characters and more (git's short SHA). */
 export const ID_PREFIX_LENGTH = 7;
@@ -50,65 +53,19 @@ export const ID_PREFIX_LENGTH = 7;
 /** How many of an id's first characters the index keeps beside it, to confirm a start of up to this length without the text. */
 export const ID_PREFIX_KEEP = 12;
 
-/** Arrays grow by half again, not double: the slack is memory too. */
-const grownLength = (current: number, need: number): number =>
-  Math.max(need, Math.ceil(current * 1.5), 1024);
-
-const growInt32 = (
-  array: Int32Array<ArrayBuffer>,
-  need: number,
-  fill = 0
-): Int32Array<ArrayBuffer> => {
-  if (need <= array.length) {
-    return array;
-  }
-  const grown = new Int32Array(grownLength(array.length, need));
-  grown.set(array);
-  if (fill !== 0) {
-    grown.fill(fill, array.length);
-  }
-  return grown;
-};
-
-const growUint8 = (
-  array: Uint8Array<ArrayBuffer>,
-  need: number
-): Uint8Array<ArrayBuffer> => {
-  if (need <= array.length) {
-    return array;
-  }
-  const grown = new Uint8Array(grownLength(array.length, need));
-  grown.set(array);
-  return grown;
-};
-
 export const fnvString = (text: string): number => {
   let h = 0x81_1c_9d_c5;
   for (let i = 0; i < text.length; i += 1) {
-    h = Math.imul(h ^ text.charCodeAt(i), 0x01_00_01_93);
+    h = Math.imul(
+      xor(h, text.at(i)?.codePointAt(0) ?? Number.NaN),
+      0x01_00_01_93
+    );
   }
-  return h >>> 0;
-};
-
-/**
- * Whether a folded token reads as an identifier rather than a word: 8+ hex
- * characters with both digits and letters (`9fceb02d`, a UUID's parts), more
- * than 8 digits (`1760000000000`), or 16+ letters and digits with 3+ digits
- * that switch between letters and digits 3+ times (`01m4v7jerhr0y3xq…`, not
- * `configuration2026`).
- */
-export const isIdLikeToken = (token: string): boolean => {
-  for (let i = 0; i < token.length; i += 1) {
-    const c = token.charCodeAt(i);
-    if (!((c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x7a))) {
-      return false;
-    }
-  }
-  return isIdLikeSpan(token, 0, token.length);
+  return unsigned(h);
 };
 
 /** The same test over a span of ASCII letters and digits (as the tokenizer's ASCII scan hands it; upper case counts as lower). */
-function isIdLikeSpan(text: string, start: number, end: number): boolean {
+const isIdLikeSpan = (text: string, start: number, end: number): boolean => {
   const length = end - start;
   if (length < 8) {
     return false;
@@ -118,7 +75,7 @@ function isIdLikeSpan(text: string, start: number, end: number): boolean {
   let switches = 0;
   let wasDigit = false;
   for (let i = start; i < end; i += 1) {
-    const c = text.charCodeAt(i) | 0x20;
+    const c = union(text.at(i)?.codePointAt(0) ?? Number.NaN, 32);
     const digit = c <= 0x39;
     if (digit) {
       digits += 1;
@@ -137,7 +94,24 @@ function isIdLikeSpan(text: string, start: number, end: number): boolean {
     return true;
   }
   return length >= 16 && digits >= 3 && switches >= 3;
-}
+};
+
+/**
+ * Whether a folded token reads as an identifier rather than a word: 8+ hex
+ * characters with both digits and letters (`9fceb02d`, a UUID's parts), more
+ * than 8 digits (`1760000000000`), or 16+ letters and digits with 3+ digits
+ * that switch between letters and digits 3+ times (`01m4v7jerhr0y3xq…`, not
+ * `configuration2026`).
+ */
+export const isIdLikeToken = (token: string): boolean => {
+  for (const char of token) {
+    const c = char.codePointAt(0) ?? Number.NaN;
+    if (!((c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x7a))) {
+      return false;
+    }
+  }
+  return isIdLikeSpan(token, 0, token.length);
+};
 
 /**
  * Whether a query's last term may be the start of an id, looked up in the
@@ -152,8 +126,8 @@ export const canPrefixId = (term: string): boolean => {
   let digit = false;
   let letter = false;
   let hex = true;
-  for (let i = 0; i < term.length; i += 1) {
-    const c = term.charCodeAt(i);
+  for (const char of term) {
+    const c = char.codePointAt(0) ?? Number.NaN;
     if (c >= 0x30 && c <= 0x39) {
       digit = true;
     } else if (c >= 0x61 && c <= 0x7a) {
@@ -177,14 +151,14 @@ const MIGRATE_PER_WORD = 8;
 export class Vocabulary {
   /** Next free id (0 is the field separator). */
   size = 1;
-  private pool = new Uint8Array(1 << 16);
+  private pool = new Uint8Array(2 ** 16);
   private poolLength = 0;
   /** Per id: the pooled word's offset, `-1 - i` for `rich[i]`, a bucket's number. */
   private start = new Int32Array(1024);
   /** Per id: the pooled word's length, 0 for a bucket, `RICH` for a string. */
   private length = new Uint8Array(1024);
   private readonly rich: string[] = [];
-  private slots = new Int32Array(1 << 16);
+  private slots = new Int32Array(2 ** 16);
   /** The table before the last growth, while its words move across (`grow`). */
   private old: Int32Array | null = null;
   private oldCursor = 0;
@@ -233,9 +207,9 @@ export class Vocabulary {
     let h = 0x81_1c_9d_c5;
     const end = start + length;
     for (let i = start; i < end; i += 1) {
-      h = Math.imul(h ^ (this.pool[i] ?? 0), 0x01_00_01_93);
+      h = Math.imul(xor(h, this.pool[i] ?? 0), 0x01_00_01_93);
     }
-    return h >>> 0;
+    return unsigned(h);
   }
 
   private sameAsString(id: number, token: string): boolean {
@@ -248,7 +222,7 @@ export class Vocabulary {
       return false;
     }
     for (let i = 0; i < length; i += 1) {
-      if (this.pool[start + i] !== token.charCodeAt(i)) {
+      if (this.pool[start + i] !== (token[i]?.codePointAt(0) ?? Number.NaN)) {
         return false;
       }
     }
@@ -300,7 +274,7 @@ export class Vocabulary {
     this.lastPrefixHash = prefixHash;
     const keep = letter ? Math.min(end - start, ID_PREFIX_KEEP) : 0;
     for (let k = 0; k < keep; k += 1) {
-      let c = text.charCodeAt(start + k);
+      let c = text[start + k]?.codePointAt(0) ?? Number.NaN;
       if (upper && c >= 0x41 && c <= 0x5a) {
         c += 0x20;
       }
@@ -314,7 +288,8 @@ export class Vocabulary {
   }
 
   private newId(): number {
-    const id = this.size++;
+    const id = this.size;
+    this.size += 1;
     this.start = growInt32(this.start, id + 1);
     this.length = growUint8(this.length, id + 1);
     return id;
@@ -323,7 +298,7 @@ export class Vocabulary {
   /** A folded token's id in one table, or -1. */
   private probeString(table: Int32Array, token: string, h: number): number {
     const mask = table.length - 1;
-    for (let i = h & mask; ; i = (i + 1) & mask) {
+    for (let i = h % (mask + 1); ; i = (i + 1) % (mask + 1)) {
       const slot = table[i] ?? 0;
       if (slot === 0) {
         return -1;
@@ -345,7 +320,7 @@ export class Vocabulary {
   ): number {
     const mask = table.length - 1;
     const length = end - start;
-    for (let i = h & mask; ; i = (i + 1) & mask) {
+    for (let i = h % (mask + 1); ; i = (i + 1) % (mask + 1)) {
       const slot = table[i] ?? 0;
       if (slot === 0) {
         return -1 - i;
@@ -356,7 +331,7 @@ export class Vocabulary {
       const at = this.start[slot] ?? 0;
       let same = true;
       for (let k = 0; k < length; k += 1) {
-        let c = text.charCodeAt(start + k);
+        let c = text[start + k]?.codePointAt(0) ?? Number.NaN;
         if (upper && c >= 0x41 && c <= 0x5a) {
           c += 0x20;
         }
@@ -394,19 +369,19 @@ export class Vocabulary {
     let letter = false;
     const prefixEnd = start + ID_PREFIX_LENGTH - 1;
     for (let k = start; k < end; k += 1) {
-      let c = text.charCodeAt(k);
+      let c = text[k]?.codePointAt(0) ?? Number.NaN;
       if (c > 0x39) {
         letter = true;
       }
       if (upper && c >= 0x41 && c <= 0x5a) {
         c += 0x20;
       }
-      h = Math.imul(h ^ c, 0x01_00_01_93);
+      h = Math.imul(xor(h, c), 0x01_00_01_93);
       if (k === prefixEnd) {
-        prefixHash = h >>> 0;
+        prefixHash = unsigned(h);
       }
     }
-    h >>>= 0;
+    h = unsigned(h);
     if (isIdLikeSpan(text, start, end)) {
       return this.idHit(text, start, end, upper, h, prefixHash, letter);
     }
@@ -428,13 +403,17 @@ export class Vocabulary {
     const i = -1 - found;
     this.pool = growUint8(this.pool, this.poolLength + length);
     const at = this.poolLength;
-    for (let k = 0; k < length; k += 1) {
-      let c = text.charCodeAt(start + k);
-      if (upper && c >= 0x41 && c <= 0x5a) {
-        c += 0x20;
+    const copyWord = () => {
+      for (let k = 0; k < length; k += 1) {
+        let c = text[start + k]?.codePointAt(0) ?? Number.NaN;
+        if (upper && c >= 0x41 && c <= 0x5a) {
+          c += 0x20;
+        }
+        this.pool[at + k] = c;
       }
-      this.pool[at + k] = c;
-    }
+    };
+    copyWord();
+
     this.poolLength += length;
     const id = this.newId();
     this.start[id] = at;
@@ -469,7 +448,7 @@ export class Vocabulary {
     const h = fnvString(token);
     let ascii = token.length < RICH;
     for (let i = 0; ascii && i < token.length; i += 1) {
-      if (token.charCodeAt(i) > 0x7f) {
+      if ((token[i]?.codePointAt(0) ?? Number.NaN) > 0x7f) {
         ascii = false;
       }
     }
@@ -481,15 +460,15 @@ export class Vocabulary {
     this.start[id] = -this.rich.length;
     this.length[id] = RICH;
     const mask = this.slots.length - 1;
-    let i = h & mask;
+    let i = h % (mask + 1);
     while (this.slots[i] !== 0) {
-      i = (i + 1) & mask;
+      i = (i + 1) % (mask + 1);
     }
     this.placeWord(
       id,
       i,
-      token.charCodeAt(0),
-      token.length > 1 ? token.charCodeAt(1) : -1
+      token[0]?.codePointAt(0) ?? Number.NaN,
+      token.length > 1 ? (token[1]?.codePointAt(0) ?? Number.NaN) : -1
     );
     return id;
   }
@@ -545,7 +524,7 @@ export class Vocabulary {
   }
 
   private migrate(count: number): void {
-    const old = this.old!;
+    const old = required(this.old);
     const { slots } = this;
     const mask = slots.length - 1;
     const end = Math.min(old.length, this.oldCursor + count);
@@ -554,9 +533,9 @@ export class Vocabulary {
       if (id === 0) {
         continue;
       }
-      let i = this.hashOf(id) & mask;
+      let i = this.hashOf(id) % (mask + 1);
       while (slots[i] !== 0) {
-        i = (i + 1) & mask;
+        i = (i + 1) % (mask + 1);
       }
       slots[i] = id;
     }
@@ -578,7 +557,7 @@ export class Vocabulary {
     }
     let out = "";
     for (let i = start; i < start + length; i += 1) {
-      out += String.fromCharCode(this.pool[i] ?? 0);
+      out += String.fromCodePoint(this.pool[i] ?? 0);
     }
     return out;
   }
@@ -593,7 +572,7 @@ export class Vocabulary {
       return false;
     }
     for (let i = 0; i < prefix.length; i += 1) {
-      if (this.pool[start + i] !== prefix.charCodeAt(i)) {
+      if (this.pool[start + i] !== (prefix[i]?.codePointAt(0) ?? Number.NaN)) {
         return false;
       }
     }
@@ -619,9 +598,9 @@ export class Vocabulary {
         }
       }
     };
-    const c0 = prefix.charCodeAt(0);
+    const c0 = prefix[0]?.codePointAt(0) ?? Number.NaN;
     if (prefix.length >= 2) {
-      scan(c0 * 65_537 + (prefix.charCodeAt(1) + 1));
+      scan(c0 * 65_537 + ((prefix[1]?.codePointAt(0) ?? Number.NaN) + 1));
     } else {
       for (const key of this.byPrefix.keys()) {
         if (Math.floor(key / 65_537) === c0) {
@@ -638,7 +617,7 @@ export class Vocabulary {
     this.start = this.start.slice(0, this.size);
     this.length = this.length.slice(0, this.size);
     for (const [key, list] of this.byPrefix) {
-      const used = this.byPrefixUsed.get(key)!;
+      const used = required(this.byPrefixUsed.get(key));
       if (used < list.length) {
         this.byPrefix.set(key, list.slice(0, used));
       }
@@ -667,174 +646,6 @@ export class Vocabulary {
   }
 }
 
-/**
- * Arena block header. Every block: the next block, its capacity, the bytes
- * used. The first block of an id also: its last block, its last document,
- * its first document and its count.
- */
-const HEADER = 24;
-const NEXT = 0;
-const CAPACITY = 4;
-const USED = 6;
-const TAIL = 8;
-const LAST = 12;
-const FIRST = 16;
-const COUNT = 20;
+export { Postings } from "./search-postings";
 
-/** `slot` value of an id with no document. */
-const NONE = -1;
-
-/**
- * Each id's documents, in increasing document order, in one Int32 per id: a
- * single document is the value itself; more are a block of the shared arena
- * (`-2 - offset`), delta varints chained from it.
- */
-export class Postings {
-  private slot = new Int32Array(1024).fill(NONE);
-  private size = 0;
-  private arena = new Uint8Array(1 << 16);
-  private view = new DataView(this.arena.buffer);
-  private arenaLength = 0;
-
-  count(id: number): number {
-    if (id >= this.size) {
-      return 0;
-    }
-    const v = this.slot[id] ?? NONE;
-    if (v === NONE) {
-      return 0;
-    }
-    if (v >= 0) {
-      return 1;
-    }
-    return this.view.getInt32(-2 - v + COUNT, true);
-  }
-
-  private block(capacity: number): number {
-    const need = HEADER + capacity;
-    if (this.arenaLength + need > this.arena.length) {
-      this.arena = growUint8(this.arena, this.arenaLength + need);
-      this.view = new DataView(this.arena.buffer);
-    }
-    const at = this.arenaLength;
-    this.view.setInt32(at + NEXT, -1, true);
-    this.view.setUint16(at + CAPACITY, capacity, true);
-    this.view.setUint16(at + USED, 0, true);
-    this.arenaLength += need;
-    return at;
-  }
-
-  /** Post `doc` (no smaller than any before) under `id`; a document already last under it is skipped (a word twice in one document). */
-  add(id: number, doc: number): void {
-    if (id >= this.slot.length) {
-      this.slot = growInt32(this.slot, id + 1, NONE);
-    }
-    if (id >= this.size) {
-      this.size = id + 1;
-    }
-    const v = this.slot[id] ?? NONE;
-    if (v === NONE) {
-      this.slot[id] = doc;
-      return;
-    }
-    let head: number;
-    let last: number;
-    if (v >= 0) {
-      if (v === doc) {
-        return;
-      }
-      head = this.block(8);
-      this.view.setInt32(head + TAIL, head, true);
-      this.view.setInt32(head + FIRST, v, true);
-      this.view.setInt32(head + COUNT, 1, true);
-      this.slot[id] = -2 - head;
-      last = v;
-    } else {
-      head = -2 - v;
-      last = this.view.getInt32(head + LAST, true);
-      if (last === doc) {
-        return;
-      }
-    }
-    let delta = doc - last;
-    let tail = this.view.getInt32(head + TAIL, true);
-    let used = this.view.getUint16(tail + USED, true);
-    const capacity = this.view.getUint16(tail + CAPACITY, true);
-    if (used + 5 > capacity) {
-      const next = this.block(Math.min(1024, capacity * 2));
-      this.view.setInt32(tail + NEXT, next, true);
-      this.view.setInt32(head + TAIL, next, true);
-      tail = next;
-      used = 0;
-    }
-    const { arena } = this;
-    let p = tail + HEADER + used;
-    while (delta >= 0x80) {
-      arena[p++] = (delta & 0x7f) | 0x80;
-      delta >>>= 7;
-    }
-    arena[p++] = delta;
-    this.view.setUint16(tail + USED, p - tail - HEADER, true);
-    this.view.setInt32(head + LAST, doc, true);
-    this.view.setInt32(
-      head + COUNT,
-      this.view.getInt32(head + COUNT, true) + 1,
-      true
-    );
-  }
-
-  /** The documents under `id`, in increasing order. */
-  list(id: number): Int32Array {
-    const n = this.count(id);
-    const out = new Int32Array(n);
-    if (n === 0) {
-      return out;
-    }
-    const v = this.slot[id] ?? NONE;
-    if (v >= 0) {
-      out[0] = v;
-      return out;
-    }
-    const { arena } = this;
-    const { view } = this;
-    let doc = view.getInt32(-2 - v + FIRST, true);
-    out[0] = doc;
-    let k = 1;
-    for (
-      let at = -2 - v;
-      at >= 0 && k < n;
-      at = view.getInt32(at + NEXT, true)
-    ) {
-      let p = at + HEADER;
-      const end = p + view.getUint16(at + USED, true);
-      while (p < end) {
-        let value = arena[p++] ?? 0;
-        if (value & 0x80) {
-          value &= 0x7f;
-          let shift = 7;
-          let b: number;
-          do {
-            b = arena[p++] ?? 0;
-            value |= (b & 0x7f) << shift;
-            shift += 7;
-          } while (b & 0x80);
-        }
-        doc += value;
-        out[k++] = doc;
-      }
-    }
-    return out;
-  }
-
-  /** Give back the growth slack (after a build; later growth starts again from the trimmed size). */
-  compact(): void {
-    this.slot = this.slot.slice(0, this.size);
-    this.arena = this.arena.slice(0, this.arenaLength);
-    this.view = new DataView(this.arena.buffer);
-  }
-
-  /** Bytes held (capacity). */
-  bytes(): number {
-    return this.arena.byteLength + this.slot.byteLength;
-  }
-}
+const unsigned = (value: number) => (value < 0 ? value + 4_294_967_296 : value);

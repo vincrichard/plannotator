@@ -222,7 +222,7 @@ describe("parseAnnotateArgs", () => {
   });
 
   test("nullish input is tolerated", () => {
-    expect(parseAnnotateArgs(undefined as unknown as string)).toEqual({
+    expect(parseAnnotateArgs(undefined)).toEqual({
       filePath: "",
       rawFilePath: "",
       gate: false,

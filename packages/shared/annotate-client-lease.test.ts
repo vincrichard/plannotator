@@ -8,6 +8,7 @@ import {
   createAnnotateClientLeaseStreamSession,
   createAnnotateClientLeaseTracker,
 } from "./annotate-client-lease";
+import { ignore } from "./single-flight";
 
 /**
  * Deterministic virtual clock — tests drive expiry by advancing simulated
@@ -21,18 +22,22 @@ const createFakeScheduler = () => {
 
   return {
     setTimer: (callback: () => void, ms: number): number => {
-      const id = nextId++;
+      const id = nextId;
+      nextId += 1;
       timers.set(id, { at: now + ms, callback });
       return id;
     },
-    clearTimer: (id: number): void => {
+    clearTimer: (id: unknown): void => {
+      if (typeof id !== "number") {
+        throw new TypeError("Invalid timer");
+      }
       timers.delete(id);
     },
     advance(ms: number): void {
       now += ms;
       const due = [...timers.entries()]
         .filter(([, timer]) => timer.at <= now)
-        .sort((a, b) => a[1].at - b[1].at);
+        .toSorted((a, b) => a[1].at - b[1].at);
       for (const [id, timer] of due) {
         timers.delete(id);
         timer.callback();
@@ -282,64 +287,64 @@ describe("annotate client-lease tracker: once", () => {
   });
 });
 
-describe("annotate client-lease stream session", () => {
-  const setup = (
-    options: { failReady?: boolean; failHeartbeatAfter?: number } = {}
-  ) => {
-    const scheduler = createFakeScheduler();
-    let expireCalls = 0;
-    const tracker = createAnnotateClientLeaseTracker(
-      () => {
-        expireCalls += 1;
-      },
-      { setTimer: scheduler.setTimer, clearTimer: scheduler.clearTimer }
-    );
+const setup = (
+  options: { failReady?: boolean; failHeartbeatAfter?: number } = {}
+) => {
+  const scheduler = createFakeScheduler();
+  let expireCalls = 0;
+  const tracker = createAnnotateClientLeaseTracker(
+    () => {
+      expireCalls += 1;
+    },
+    { setTimer: scheduler.setTimer, clearTimer: scheduler.clearTimer }
+  );
 
-    const written: string[] = [];
-    let heartbeats = 0;
-    const session = createAnnotateClientLeaseStreamSession({
-      tracker,
-      heartbeatMs: ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS,
-      // The fake scheduler is one-shot, so re-arm to emulate setInterval.
-      setHeartbeat: (callback, ms) => {
-        const repeat = () => {
-          scheduler.setTimer(repeat, ms);
-          callback();
-        };
-        return scheduler.setTimer(repeat, ms);
-      },
-      clearHeartbeat: (handle) => {
-        scheduler.clearTimer(handle as number);
-      },
-      write: (chunk) => {
+  const written: string[] = [];
+  let heartbeats = 0;
+  const session = createAnnotateClientLeaseStreamSession({
+    tracker,
+    heartbeatMs: ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS,
+    // The fake scheduler is one-shot, so re-arm to emulate setInterval.
+    setHeartbeat: (heartbeat, ms) => {
+      const repeat = () => {
+        scheduler.setTimer(repeat, ms);
+        heartbeat();
+      };
+      return scheduler.setTimer(repeat, ms);
+    },
+    clearHeartbeat: (handle) => {
+      scheduler.clearTimer(handle);
+    },
+    write: (chunk) => {
+      if (
+        chunk === ANNOTATE_CLIENT_LEASE_READY_COMMENT &&
+        options.failReady === true
+      ) {
+        throw new Error("peer gone");
+      }
+      if (chunk === ANNOTATE_CLIENT_LEASE_HEARTBEAT_COMMENT) {
+        heartbeats += 1;
         if (
-          chunk === ANNOTATE_CLIENT_LEASE_READY_COMMENT &&
-          options.failReady
+          options.failHeartbeatAfter !== undefined &&
+          heartbeats > options.failHeartbeatAfter
         ) {
           throw new Error("peer gone");
         }
-        if (chunk === ANNOTATE_CLIENT_LEASE_HEARTBEAT_COMMENT) {
-          heartbeats += 1;
-          if (
-            options.failHeartbeatAfter !== undefined &&
-            heartbeats > options.failHeartbeatAfter
-          ) {
-            throw new Error("peer gone");
-          }
-        }
-        written.push(chunk);
-      },
-    });
+      }
+      written.push(chunk);
+    },
+  });
 
-    return {
-      scheduler,
-      tracker,
-      session,
-      written,
-      expireCalls: () => expireCalls,
-    };
+  return {
+    scheduler,
+    tracker,
+    session,
+    written,
+    expireCalls: () => expireCalls,
   };
+};
 
+describe("annotate client-lease stream session", () => {
   test("acquires the slot and writes the ready comment on connect", () => {
     const { tracker, written, session } = setup();
 
@@ -420,14 +425,14 @@ describe("annotate client-lease stream session", () => {
 
   test("close() ends the underlying stream exactly once", () => {
     const scheduler = createFakeScheduler();
-    const tracker = createAnnotateClientLeaseTracker(() => {}, {
+    const tracker = createAnnotateClientLeaseTracker(ignore, {
       setTimer: scheduler.setTimer,
       clearTimer: scheduler.clearTimer,
     });
     let ended = 0;
     const session = createAnnotateClientLeaseStreamSession({
       tracker,
-      write: () => {},
+      write: ignore,
       endStream: () => {
         ended += 1;
       },

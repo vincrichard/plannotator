@@ -1,3 +1,5 @@
+import { isRecord } from "./project.ts";
+
 /**
  * One-shot settlement for an annotate session's decision.
  *
@@ -38,6 +40,9 @@ export const createAnnotateDecisionSettler = <TDecision>(
   };
 };
 
+const isAbsentOrEmpty = (value: unknown) =>
+  value === undefined || (Array.isArray(value) && value.length === 0);
+
 /**
  * Whether an annotate `/api/feedback` body is a Done with nothing to send.
  *
@@ -52,14 +57,13 @@ export const createAnnotateDecisionSettler = <TDecision>(
  * annotations is never "nothing", whatever it claims.
  */
 export const isNothingToSendFeedbackBody = (body: unknown): boolean => {
-  if (!body || typeof body !== "object") {
+  if (!isRecord(body)) {
     return false;
   }
-  const b = body as Record<string, unknown>;
-  if (b.nothingToSend !== true) {
+  if (body.nothingToSend !== true) {
     return false;
   }
-  const empty = (value: unknown) =>
-    value === undefined || (Array.isArray(value) && value.length === 0);
-  return empty(b.annotations) && empty(b.codeAnnotations);
+  return (
+    isAbsentOrEmpty(body.annotations) && isAbsentOrEmpty(body.codeAnnotations)
+  );
 };

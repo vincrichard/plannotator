@@ -1,13 +1,13 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 /**
  * GitLab-specific MR provider implementation.
  *
  * All functions use the `glab` CLI via the PRRuntime abstraction.
  * Self-hosted instances are supported via the --hostname flag.
  */
+import nodePath from "node:path";
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
+import { parsePaginatedArray } from "./cli-pagination";
 import { getPlannotatorDataDir } from "./data-dir";
 import {
   decodeBase64Bytes,
@@ -22,9 +22,9 @@ import type {
   PRReviewCommentFailure,
   PRReviewAction,
   PRReviewSubmissionResult,
-  CommandResult,
   PRFileBytesResult,
 } from "./pr-types";
+import { requireRecord, hasValue } from "./project.ts";
 
 // GitLab-specific MRRef shape (used internally)
 interface GlMRRef {
@@ -66,7 +66,6 @@ interface GitLabDiffEntry {
 }
 
 export { parsePaginatedArray } from "./cli-pagination";
-import { parsePaginatedArray } from "./cli-pagination";
 
 /**
  * Reconstruct a unified patch from GitLab's merge_request diffs API response.
@@ -134,8 +133,8 @@ export const getGlUser = async (
   try {
     const result = await runtime.runCommand("glab", apiArgs(host, "/user"));
     if (result.exitCode === 0 && result.stdout.trim()) {
-      const user = JSON.parse(result.stdout) as { username?: string };
-      return user.username ?? null;
+      const user = requireRecord(JSON.parse(result.stdout));
+      return typeof user.username === "string" ? user.username : null;
     }
     return null;
   } catch {
@@ -161,13 +160,16 @@ const entryMissingContent = (d: GitLabDiffEntry): boolean => {
   if (d.diff.trim() !== "") {
     return false;
   }
-  if (d.too_large || d.collapsed) {
+  if (d.too_large === true || d.collapsed === true) {
     return true;
   }
   // == null catches both absent (old GitLab) and explicit null (GitLab emits
   // null for unknown on sibling fields like generated_file) — either way the
   // flags are inconclusive and the heuristic must decide.
-  if (d.too_large == null && d.collapsed == null) {
+  if (
+    (d.too_large === null || d.too_large === undefined) &&
+    (d.collapsed === null || d.collapsed === undefined)
+  ) {
     return !d.renamed_file && !d.new_file && !d.deleted_file;
   }
   return false;
@@ -246,17 +248,8 @@ export const fetchGlMR = async (
     }
   }
 
-  const raw = JSON.parse(viewResult.stdout) as {
-    title: string;
-    author: { username: string };
-    source_branch: string;
-    target_branch: string;
-    target_project_id?: number;
-    diff_refs: { base_sha: string; head_sha: string; start_sha: string } | null;
-    web_url: string;
-  };
-
-  if (!raw.diff_refs) {
+  const raw = requireRecord(JSON.parse(viewResult.stdout));
+  if (!isRecord(raw.diff_refs)) {
     throw new Error(
       "MR has no diff refs — it may have been merged or the source branch deleted."
     );
@@ -273,10 +266,10 @@ export const fetchGlMR = async (
       apiArgs(ref.host, projectEndpoint)
     );
     if (projectResult.exitCode === 0 && projectResult.stdout.trim()) {
-      const project = JSON.parse(projectResult.stdout) as {
-        default_branch?: string;
-      };
-      defaultBranch = project.default_branch;
+      const project = requireRecord(JSON.parse(projectResult.stdout));
+      if (typeof project.default_branch === "string") {
+        defaultBranch = project.default_branch;
+      }
     }
   } catch {
     /* default branch is best-effort metadata */
@@ -287,14 +280,14 @@ export const fetchGlMR = async (
     host: ref.host,
     projectPath: ref.projectPath,
     iid: ref.iid,
-    title: raw.title,
-    author: raw.author.username,
-    baseBranch: raw.target_branch,
-    headBranch: raw.source_branch,
+    title: stringValue(raw.title),
+    author: stringValue(requireRecord(raw.author).username),
+    baseBranch: stringValue(raw.target_branch),
+    headBranch: stringValue(raw.source_branch),
     ...(defaultBranch === undefined ? {} : { defaultBranch }),
-    baseSha: raw.diff_refs.base_sha,
-    headSha: raw.diff_refs.head_sha,
-    url: raw.web_url,
+    baseSha: stringValue(raw.diff_refs.base_sha),
+    headSha: stringValue(raw.diff_refs.head_sha),
+    url: stringValue(raw.web_url),
   };
 
   return { metadata, rawPatch, ...(patchIncomplete && { patchIncomplete }) };
@@ -310,21 +303,33 @@ export const fetchGlMR = async (
  * `group_<id>_bot…`), a `_bot`/`[bot]` suffix, and the `ghost` placeholder.
  * Conservative on purpose — better to miss a bot than hide a real person.
  */
-const isGitlabBot = (user: any): boolean => {
-  if (!user) {
+const isGitlabBot = (user: unknown): boolean => {
+  if (!isRecord(user)) {
     return false;
   }
   if (user.bot === true) {
     return true;
   }
-  const name = String(user.username ?? "").toLowerCase();
+  const name = stringValue(user.username).toLowerCase();
   return (
-    /^(project|group)_\d+_bot/u.test(name) ||
+    /^(?:project|group)_\d+_bot/u.test(name) ||
     name.endsWith("_bot") ||
     name.endsWith("[bot]") ||
     name === "ghost"
   );
 };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const stringValue = (value: unknown): string =>
+  typeof value === "string" || typeof value === "number" ? String(value) : "";
+
+const numberValue = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 export const fetchGlMRContext = async (
   runtime: PRRuntime,
@@ -366,8 +371,6 @@ export const fetchGlMRContext = async (
     ),
   ]);
 
-  const str = (v: unknown): string => (typeof v === "string" ? v : "");
-  const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
   // GitLab returns avatar URLs that are absolute on gitlab.com but often
   // relative (`/uploads/...`) on self-hosted instances. A relative URL would
   // resolve against our local server, not the GitLab host, so make it absolute.
@@ -403,9 +406,12 @@ export const fetchGlMRContext = async (
 
   const isDraft =
     mr.draft === true ||
-    (typeof mr.title === "string" && /^(Draft:|WIP:)/iu.test(mr.title));
+    (typeof mr.title === "string" && /^(?:Draft:|WIP:)/iu.test(mr.title));
 
-  const labels = arr(mr.labels).map((l: any) => {
+  const labels = arr(mr.labels).map((l) => {
+    if (!isRecord(l) && typeof l !== "string") {
+      return { name: "", color: "" };
+    }
     if (typeof l === "string") {
       return { name: l, color: "" };
     }
@@ -415,14 +421,18 @@ export const fetchGlMRContext = async (
   // GitLab merge_status values
   const mergeStatus = str(mr.merge_status);
   const detailedStatus = str(mr.detailed_merge_status);
-  const mergeable =
-    mergeStatus === "can_be_merged"
-      ? "MERGEABLE"
-      : mergeStatus === "cannot_be_merged"
-        ? "CONFLICTING"
-        : mergeStatus === "unchecked"
-          ? "UNKNOWN"
-          : mergeStatus.toUpperCase();
+  const mergeable = (() => {
+    if (mergeStatus === "can_be_merged") {
+      return "MERGEABLE";
+    }
+    if (mergeStatus === "cannot_be_merged") {
+      return "CONFLICTING";
+    }
+    if (mergeStatus === "unchecked") {
+      return "UNKNOWN";
+    }
+    return mergeStatus.toUpperCase();
+  })();
 
   // Map GitLab detailed_merge_status to GitHub-compatible merge state enums
   const mergeStateMap: Record<string, string> = {
@@ -448,230 +458,252 @@ export const fetchGlMRContext = async (
   // --- Discussions (inline review threads) ---
   const reviewThreads: PRContext["reviewThreads"] = [];
   const discussionNoteIds = new Set<string>();
-  if (discussionsResult.exitCode === 0) {
-    try {
-      const parsed: unknown = parsePaginatedArray<unknown>(
-        discussionsResult.stdout
-      );
-      if (Array.isArray(parsed)) {
-        for (const rawDiscussion of parsed) {
-          if (
-            !isRecord(rawDiscussion) ||
-            rawDiscussion.individual_note === true
-          ) {
-            continue;
-          }
-          const rawDiscussionNotes = Array.isArray(rawDiscussion.notes)
-            ? rawDiscussion.notes.filter(isRecord)
-            : [];
-          const visibleNotes = rawDiscussionNotes.filter(
-            (note) => note.system !== true
-          );
-          const positionNote = visibleNotes.find((note) =>
-            isRecord(note.position)
-          );
-          const resolvableNotes = visibleNotes.filter(
-            (note) => note.resolvable === true
-          );
-          if (positionNote === undefined && resolvableNotes.length === 0) {
-            continue;
-          }
-
-          const position =
-            positionNote && isRecord(positionNote.position)
-              ? positionNote.position
-              : null;
-          const lineRange =
-            position && isRecord(position.line_range)
-              ? position.line_range
-              : null;
-          const rangeStart =
-            lineRange && isRecord(lineRange.start) ? lineRange.start : null;
-          const newLine = position ? numberValue(position.new_line) : null;
-          const oldLine = position ? numberValue(position.old_line) : null;
-          const startNewLine = rangeStart
-            ? numberValue(rangeStart.new_line)
-            : null;
-          const startOldLine = rangeStart
-            ? numberValue(rangeStart.old_line)
-            : null;
-          const comments = visibleNotes.map((note) => {
-            const id = stringValue(note.id);
-            if (id !== "") {
-              discussionNoteIds.add(id);
+  const collectDiscussions = () => {
+    if (discussionsResult.exitCode === 0) {
+      try {
+        const parsed: unknown = parsePaginatedArray<unknown>(
+          discussionsResult.stdout
+        );
+        if (Array.isArray(parsed)) {
+          for (const rawDiscussion of parsed) {
+            if (
+              !isRecord(rawDiscussion) ||
+              rawDiscussion.individual_note === true
+            ) {
+              continue;
             }
-            const author = isRecord(note.author) ? note.author : null;
-            const avatarUrl = resolveAvatar(author?.avatar_url);
-            const fallbackUrl = `${str(mr.web_url)}#note_${id}`;
-            return {
-              id,
-              author: str(author?.username),
-              ...(avatarUrl ? { avatarUrl } : {}),
-              ...(isGitlabBot(author) ? { isBot: true } : {}),
-              body: str(note.body),
-              createdAt: str(note.created_at),
-              url: str(note.web_url) || fallbackUrl,
-            };
-          });
-          if (comments.length === 0) {
-            continue;
-          }
+            const rawDiscussionNotes = Array.isArray(rawDiscussion.notes)
+              ? rawDiscussion.notes.filter(isRecord)
+              : [];
+            const visibleNotes = rawDiscussionNotes.filter(
+              (note) => note.system !== true
+            );
+            const positionNote = visibleNotes.find((note) =>
+              isRecord(note.position)
+            );
+            const resolvableNotes = visibleNotes.filter(
+              (note) => note.resolvable === true
+            );
+            if (positionNote === undefined && resolvableNotes.length === 0) {
+              continue;
+            }
 
-          reviewThreads.push({
-            id: stringValue(rawDiscussion.id),
-            isResolved:
-              resolvableNotes.length > 0 &&
-              resolvableNotes.every((note) => note.resolved === true),
-            // GitLab does not expose an isOutdated equivalent on discussions.
-            isOutdated: false,
-            path: position
-              ? str(position.new_path) || str(position.old_path)
-              : "",
-            line: newLine ?? oldLine,
-            startLine: startNewLine ?? startOldLine,
-            diffSide:
-              newLine === null ? (oldLine === null ? null : "LEFT") : "RIGHT",
-            comments,
-          });
+            const appendDiscussion = () => {
+              const position =
+                positionNote && isRecord(positionNote.position)
+                  ? positionNote.position
+                  : null;
+              const lineRange =
+                position && isRecord(position.line_range)
+                  ? position.line_range
+                  : null;
+              const rangeStart =
+                lineRange && isRecord(lineRange.start) ? lineRange.start : null;
+              const newLine = position ? numberValue(position.new_line) : null;
+              const oldLine = position ? numberValue(position.old_line) : null;
+              const startNewLine = rangeStart
+                ? numberValue(rangeStart.new_line)
+                : null;
+              const startOldLine = rangeStart
+                ? numberValue(rangeStart.old_line)
+                : null;
+              const comments = visibleNotes.map((note) => {
+                const id = stringValue(note.id);
+                if (id !== "") {
+                  discussionNoteIds.add(id);
+                }
+                const author = isRecord(note.author) ? note.author : null;
+                const avatarUrl = resolveAvatar(author?.avatar_url);
+                const fallbackUrl = `${str(mr.web_url)}#note_${id}`;
+                return {
+                  id,
+                  author: str(author?.username),
+                  ...(hasValue(avatarUrl) ? { avatarUrl } : {}),
+                  ...(isGitlabBot(author) ? { isBot: true } : {}),
+                  body: str(note.body),
+                  createdAt: str(note.created_at),
+                  url: str(note.web_url) || fallbackUrl,
+                };
+              });
+              if (comments.length === 0) {
+                return;
+              }
+
+              reviewThreads.push({
+                id: stringValue(rawDiscussion.id),
+                isResolved:
+                  resolvableNotes.length > 0 &&
+                  resolvableNotes.every((note) => note.resolved === true),
+                // GitLab does not expose an isOutdated equivalent on discussions.
+                isOutdated: false,
+                path: position
+                  ? str(position.new_path) || str(position.old_path)
+                  : "",
+                line: newLine ?? oldLine,
+                startLine: startNewLine ?? startOldLine,
+                diffSide: (() => {
+                  if (newLine === null) {
+                    if (oldLine === null) {
+                      return null;
+                    }
+                    return "LEFT";
+                  }
+                  return "RIGHT";
+                })(),
+                comments,
+              });
+            };
+            appendDiscussion();
+          }
         }
+      } catch {
+        /* non-JSON response */
       }
-    } catch {
-      /* non-JSON response */
     }
-  }
+  };
+  collectDiscussions();
 
   // --- Notes (comments) ---
   const notes: PRContext["comments"] = [];
-  if (notesResult.exitCode === 0) {
-    try {
-      const rawNotes = parsePaginatedArray<unknown>(notesResult.stdout);
-      for (const rawNote of rawNotes) {
-        if (!isRecord(rawNote)) {
-          continue;
+  const collectNotes = () => {
+    if (notesResult.exitCode === 0) {
+      try {
+        const rawNotes = parsePaginatedArray<unknown>(notesResult.stdout);
+        for (const rawNote of rawNotes) {
+          if (!isRecord(rawNote)) {
+            continue;
+          }
+          const id = stringValue(rawNote.id);
+          if (rawNote.system === true || discussionNoteIds.has(id)) {
+            continue;
+          }
+          const author = isRecord(rawNote.author) ? rawNote.author : null;
+          const avatarUrl = resolveAvatar(author?.avatar_url);
+          notes.push({
+            id,
+            author: str(author?.username),
+            ...(hasValue(avatarUrl) ? { avatarUrl } : {}),
+            ...(isGitlabBot(author) ? { isBot: true } : {}),
+            body: str(rawNote.body),
+            createdAt: str(rawNote.created_at),
+            url: str(rawNote.web_url) || "",
+          });
         }
-        const id = stringValue(rawNote.id);
-        if (rawNote.system === true || discussionNoteIds.has(id)) {
-          continue;
-        }
-        const author = isRecord(rawNote.author) ? rawNote.author : null;
-        const avatarUrl = resolveAvatar(author?.avatar_url);
-        notes.push({
-          id,
-          author: str(author?.username),
-          ...(avatarUrl ? { avatarUrl } : {}),
-          ...(isGitlabBot(author) ? { isBot: true } : {}),
-          body: str(rawNote.body),
-          createdAt: str(rawNote.created_at),
-          url: str(rawNote.web_url) || "",
-        });
+      } catch {
+        /* non-JSON response */
       }
-    } catch {
-      /* non-JSON response */
     }
-  }
+  };
+  collectNotes();
 
   // --- Approvals ---
   let reviewDecision = "";
   const reviews: PRContext["reviews"] = [];
-  if (approvalsResult.exitCode === 0) {
-    try {
-      const approvals = JSON.parse(approvalsResult.stdout) as Record<
-        string,
-        unknown
-      >;
-      const approvedBy = arr(approvals.approved_by);
-      const approved = approvals.approved === true || approvedBy.length > 0;
-      reviewDecision = approved ? "APPROVED" : "";
+  const collectApprovals = () => {
+    if (approvalsResult.exitCode === 0) {
+      try {
+        const approvals = requireRecord(JSON.parse(approvalsResult.stdout));
+        const approvedBy = arr(approvals.approved_by);
+        const approved = approvals.approved === true || approvedBy.length > 0;
+        reviewDecision = approved ? "APPROVED" : "";
 
-      for (const a of approvedBy) {
-        const user = (a as any)?.user;
-        if (!user) {
-          continue;
+        for (const a of approvedBy) {
+          const user = isRecord(a) ? a.user : undefined;
+          if (!isRecord(user)) {
+            continue;
+          }
+          const avatarUrl = resolveAvatar(user.avatar_url);
+          reviews.push({
+            id: stringValue(user.id),
+            author: str(user.username),
+            ...(hasValue(avatarUrl) ? { avatarUrl } : {}),
+            ...(isGitlabBot(user) ? { isBot: true } : {}),
+            state: "APPROVED",
+            body: "",
+            submittedAt: "",
+          });
         }
-        const avatarUrl = resolveAvatar(user.avatar_url);
-        reviews.push({
-          id: String(user.id ?? ""),
-          author: str(user.username),
-          ...(avatarUrl ? { avatarUrl } : {}),
-          ...(isGitlabBot(user) ? { isBot: true } : {}),
-          state: "APPROVED",
-          body: "",
-          submittedAt: "",
-        });
+      } catch {
+        /* non-JSON response */
       }
-    } catch {
-      /* non-JSON response */
     }
-  }
+  };
+  collectApprovals();
 
   // --- Pipelines → Checks ---
   const checks: PRContext["checks"] = [];
-  if (pipelinesResult.exitCode === 0) {
-    try {
-      const pipelines = JSON.parse(pipelinesResult.stdout) as any[];
-      if (pipelines.length > 0) {
-        const latest = pipelines[0];
-        const jobsResult = await runtime.runCommand(
-          "glab",
-          apiArgs(
-            ref.host,
-            `projects/${encoded}/pipelines/${latest.id}/jobs?per_page=100`
-          )
-        );
-        if (jobsResult.exitCode === 0) {
-          try {
-            const jobs = JSON.parse(jobsResult.stdout) as any[];
-            for (const job of jobs) {
-              const jobStatus = str(job.status);
-              const isComplete = [
-                "success",
-                "failed",
-                "canceled",
-                "skipped",
-              ].includes(jobStatus);
-              // Map GitLab job statuses to GitHub-compatible conclusion enums
-              const conclusionMap: Record<string, string> = {
-                success: "SUCCESS",
-                failed: "FAILURE",
-                canceled: "NEUTRAL",
-                skipped: "SKIPPED",
-              };
-              checks.push({
-                name: str(job.name),
-                status: isComplete ? "COMPLETED" : "IN_PROGRESS",
-                conclusion: isComplete
-                  ? (conclusionMap[jobStatus] ?? jobStatus.toUpperCase())
-                  : null,
-                workflowName: str(latest.ref),
-                detailsUrl: str(job.web_url),
-              });
+  const collectChecks = async () => {
+    if (pipelinesResult.exitCode === 0) {
+      try {
+        const pipelines = records(JSON.parse(pipelinesResult.stdout));
+        const [latest] = pipelines;
+        if (latest) {
+          const jobsResult = await runtime.runCommand(
+            "glab",
+            apiArgs(
+              ref.host,
+              `projects/${encoded}/pipelines/${stringValue(latest.id)}/jobs?per_page=100`
+            )
+          );
+          if (jobsResult.exitCode === 0) {
+            try {
+              const jobs = records(JSON.parse(jobsResult.stdout));
+              for (const job of jobs) {
+                const jobStatus = str(job.status);
+                const isComplete = [
+                  "success",
+                  "failed",
+                  "canceled",
+                  "skipped",
+                ].includes(jobStatus);
+                // Map GitLab job statuses to GitHub-compatible conclusion enums
+                const conclusionMap: Record<string, string> = {
+                  success: "SUCCESS",
+                  failed: "FAILURE",
+                  canceled: "NEUTRAL",
+                  skipped: "SKIPPED",
+                };
+                checks.push({
+                  name: str(job.name),
+                  status: isComplete ? "COMPLETED" : "IN_PROGRESS",
+                  conclusion: isComplete
+                    ? (conclusionMap[jobStatus] ?? jobStatus.toUpperCase())
+                    : null,
+                  workflowName: str(latest.ref),
+                  detailsUrl: str(job.web_url),
+                });
+              }
+            } catch {
+              /* non-JSON jobs response */
             }
-          } catch {
-            /* non-JSON jobs response */
           }
         }
+      } catch {
+        /* non-JSON pipelines response */
       }
-    } catch {
-      /* non-JSON pipelines response */
     }
-  }
+  };
+  await collectChecks();
 
   // --- Linked Issues ---
   const linkedIssues: PRContext["linkedIssues"] = [];
-  if (issuesResult.exitCode === 0) {
-    try {
-      const issues = JSON.parse(issuesResult.stdout) as any[];
-      for (const i of issues) {
-        linkedIssues.push({
-          number: typeof i.iid === "number" ? i.iid : 0,
-          url: str(i.web_url),
-          repo: ref.projectPath,
-        });
+  const collectIssues = () => {
+    if (issuesResult.exitCode === 0) {
+      try {
+        const issues = records(JSON.parse(issuesResult.stdout));
+        for (const i of issues) {
+          linkedIssues.push({
+            number: typeof i.iid === "number" ? i.iid : 0,
+            url: str(i.web_url),
+            repo: ref.projectPath,
+          });
+        }
+      } catch {
+        // Non-critical — some GitLab versions may not support this endpoint
       }
-    } catch {
-      // Non-critical — some GitLab versions may not support this endpoint
     }
-  }
+  };
+  collectIssues();
 
   return {
     body: str(mr.description),
@@ -688,20 +720,6 @@ export const fetchGlMRContext = async (
     linkedIssues,
   };
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function stringValue(value: unknown): string {
-  return typeof value === "string" || typeof value === "number"
-    ? String(value)
-    : "";
-}
-
-function numberValue(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
 
 // --- File Content ---
 
@@ -760,12 +778,7 @@ export const fetchGlFileBytes = async (
       `GitLab files API failed: ${result.stderr.trim() || `exit ${result.exitCode}`}`
     );
   }
-  const body = JSON.parse(result.stdout) as {
-    size?: number;
-    encoding?: string;
-    content?: string;
-    blob_id?: string;
-  };
+  const body = requireRecord(JSON.parse(result.stdout));
   if (typeof body.size !== "number") {
     return { kind: "missing" };
   }
@@ -775,11 +788,14 @@ export const fetchGlFileBytes = async (
   if (body.encoding !== "base64" || typeof body.content !== "string") {
     return { kind: "missing" };
   }
-  const etag = body.blob_id ? `"${body.blob_id}"` : undefined;
+  const etag =
+    typeof body.blob_id === "string" && body.blob_id.length > 0
+      ? `"${body.blob_id}"`
+      : undefined;
   return {
     kind: "ok",
     bytes: decodeBase64Bytes(body.content),
-    ...(etag ? { etag } : {}),
+    ...(hasValue(etag) ? { etag } : {}),
   };
 };
 
@@ -843,172 +859,184 @@ export const submitGlMRReview = async (
   }
 
   // 2. Post inline file comments as discussions with position
-  if (fileComments.length > 0) {
-    // We need the MR's diff_refs for the position SHAs.
-    // fallback
-    let baseSha = headSha;
-    let startSha = headSha;
-    let diffRefsError: string | undefined;
-    try {
-      const mrResult = await runtime.runCommand(
-        "glab",
-        apiArgs(ref.host, mrEndpoint)
-      );
-      if (mrResult.exitCode === 0 && mrResult.stdout.trim()) {
-        try {
-          const mrData = JSON.parse(mrResult.stdout) as {
-            diff_refs?: {
-              base_sha: string;
-              start_sha: string;
-              head_sha: string;
-            };
-          };
-          if (mrData.diff_refs) {
-            baseSha = mrData.diff_refs.base_sha;
-            startSha = mrData.diff_refs.start_sha;
-          }
-        } catch {
-          // Use fallbacks
-        }
-      }
-    } catch (error) {
-      diffRefsError = error instanceof Error ? error.message : String(error);
-    }
-
-    if (diffRefsError) {
-      failedFileComments = fileComments.map((comment) => ({
-        comment,
-        error: `${comment.path}:${comment.line}: Failed to prepare inline comment: ${diffRefsError}`,
-      }));
-    } else {
-      // Submit comments in parallel
-      const results = await Promise.allSettled(
-        fileComments.map(async (comment) => {
-          const isOldSide = comment.side === "LEFT";
-          const position: Record<string, unknown> = {
-            position_type: "text",
-            base_sha: baseSha,
-            head_sha: headSha,
-            start_sha: startSha,
-            new_path: comment.path,
-            old_path: comment.path,
-          };
-
-          if (isOldSide) {
-            position.old_line = comment.line;
-          } else {
-            position.new_line = comment.line;
-          }
-
-          // Multi-line range support
-          if (
-            comment.start_line != null &&
-            comment.start_line !== comment.line
-          ) {
-            const startIsOld = (comment.start_side ?? comment.side) === "LEFT";
-            const startEntry: Record<string, unknown> = {
-              type: startIsOld ? "old" : "new",
-            };
-            if (startIsOld) {
-              startEntry.old_line = comment.start_line;
-            } else {
-              startEntry.new_line = comment.start_line;
-            }
-
-            const endEntry: Record<string, unknown> = {
-              type: isOldSide ? "old" : "new",
-            };
-            if (isOldSide) {
-              endEntry.old_line = comment.line;
-            } else {
-              endEntry.new_line = comment.line;
-            }
-
-            position.line_range = { start: startEntry, end: endEntry };
-          }
-
-          const payload = JSON.stringify({ body: comment.body, position });
-          const res = await runCommandWithInput(
-            "glab",
-            apiArgs(ref.host, `${mrEndpoint}/discussions`, [
-              "--method",
-              "POST",
-              "--input",
-              "-",
-              "-H",
-              "Content-Type:application/json",
-            ]),
-            payload
-          );
-
-          if (res.exitCode !== 0) {
-            const msg =
-              res.stderr.trim() ||
-              res.stdout.trim() ||
-              `exit code ${res.exitCode}`;
-            throw new Error(`${comment.path}:${comment.line}: ${msg}`);
-          }
-        })
-      );
-
-      failedFileComments = results.flatMap((result, index) => {
-        const comment = fileComments[index];
-        return result.status === "rejected" && comment !== undefined
-          ? [
-              {
-                comment,
-                error:
-                  result.reason instanceof Error
-                    ? result.reason.message
-                    : String(result.reason),
-              },
-            ]
-          : [];
-      });
-    }
-    const errors = failedFileComments.map((failure) => failure.error);
-
-    if (errors.length > 0) {
-      // Persist unposted bodies to disk so the work survives transient GitLab errors.
-      const failed = failedFileComments.map((failure) => failure.comment);
-      let savedTo: string | null = null;
+  const postInlineComments = async () => {
+    if (fileComments.length > 0) {
+      // We need the MR's diff_refs for the position SHAs.
+      // fallback
+      let baseSha = headSha;
+      let startSha = headSha;
+      let diffRefsError: string | undefined;
       try {
-        const dir = join(getPlannotatorDataDir(), "failed-comments");
-        mkdirSync(dir, { recursive: true });
-        const slug = `${ref.host}-${ref.projectPath.replaceAll("/", "_")}-mr${ref.iid}-${Date.now()}`;
-        savedTo = join(dir, `${slug}.json`);
-        writeFileSync(
-          savedTo,
-          JSON.stringify(
-            { ref, headSha, baseSha, startSha, errors, failedComments: failed },
-            null,
-            2
-          )
+        const mrResult = await runtime.runCommand(
+          "glab",
+          apiArgs(ref.host, mrEndpoint)
         );
+        if (mrResult.exitCode === 0 && mrResult.stdout.trim()) {
+          try {
+            const refs = requireRecord(JSON.parse(mrResult.stdout)).diff_refs;
+            if (
+              isRecord(refs) &&
+              typeof refs.base_sha === "string" &&
+              typeof refs.start_sha === "string"
+            ) {
+              baseSha = refs.base_sha;
+              startSha = refs.start_sha;
+            }
+          } catch {
+            // Use fallbacks
+          }
+        }
       } catch (error) {
+        diffRefsError = error instanceof Error ? error.message : String(error);
+      }
+
+      if (hasValue(diffRefsError)) {
+        failedFileComments = fileComments.map((comment) => ({
+          comment,
+          error: `${comment.path}:${comment.line}: Failed to prepare inline comment: ${diffRefsError}`,
+        }));
+      } else {
+        // Submit comments in parallel
+        const results = await Promise.allSettled(
+          fileComments.map(async (comment) => {
+            const isOldSide = comment.side === "LEFT";
+            const position: Record<string, unknown> = {
+              position_type: "text",
+              base_sha: baseSha,
+              head_sha: headSha,
+              start_sha: startSha,
+              new_path: comment.path,
+              old_path: comment.path,
+            };
+
+            if (isOldSide) {
+              position.old_line = comment.line;
+            } else {
+              position.new_line = comment.line;
+            }
+
+            // Multi-line range support
+            if (
+              comment.start_line !== null &&
+              comment.start_line !== undefined &&
+              comment.start_line !== comment.line
+            ) {
+              const startIsOld =
+                (comment.start_side ?? comment.side) === "LEFT";
+              const startEntry: Record<string, unknown> = {
+                type: startIsOld ? "old" : "new",
+              };
+              if (startIsOld) {
+                startEntry.old_line = comment.start_line;
+              } else {
+                startEntry.new_line = comment.start_line;
+              }
+
+              const endEntry: Record<string, unknown> = {
+                type: isOldSide ? "old" : "new",
+              };
+              if (isOldSide) {
+                endEntry.old_line = comment.line;
+              } else {
+                endEntry.new_line = comment.line;
+              }
+
+              position.line_range = { start: startEntry, end: endEntry };
+            }
+
+            const payload = JSON.stringify({ body: comment.body, position });
+            const res = await runCommandWithInput(
+              "glab",
+              apiArgs(ref.host, `${mrEndpoint}/discussions`, [
+                "--method",
+                "POST",
+                "--input",
+                "-",
+                "-H",
+                "Content-Type:application/json",
+              ]),
+              payload
+            );
+
+            if (res.exitCode !== 0) {
+              const msg =
+                res.stderr.trim() ||
+                res.stdout.trim() ||
+                `exit code ${res.exitCode}`;
+              throw new Error(`${comment.path}:${comment.line}: ${msg}`);
+            }
+          })
+        );
+
+        failedFileComments = results.flatMap((result, index) => {
+          const comment = fileComments[index];
+          return result.status === "rejected" && comment !== undefined
+            ? [
+                {
+                  comment,
+                  error:
+                    result.reason instanceof Error
+                      ? result.reason.message
+                      : String(result.reason),
+                },
+              ]
+            : [];
+        });
+      }
+      const errors = failedFileComments.map((failure) => failure.error);
+
+      if (errors.length > 0) {
+        // Persist unposted bodies to disk so the work survives transient GitLab errors.
+        const failed = failedFileComments.map((failure) => failure.comment);
+        let savedTo: string | null = null;
+        try {
+          const dir = nodePath.join(getPlannotatorDataDir(), "failed-comments");
+          mkdirSync(dir, { recursive: true });
+          const slug = `${ref.host}-${ref.projectPath.replaceAll("/", "_")}-mr${ref.iid}-${Date.now()}`;
+          savedTo = nodePath.join(dir, `${slug}.json`);
+          writeFileSync(
+            savedTo,
+            JSON.stringify(
+              {
+                ref,
+                headSha,
+                baseSha,
+                startSha,
+                errors,
+                failedComments: failed,
+              },
+              null,
+              2
+            )
+          );
+        } catch (error) {
+          console.error(
+            `[plannotator] Failed to persist unposted comments: ${error instanceof Error ? error.message : String(error)}`
+          );
+        }
+        recoveryFile = savedTo ?? undefined;
+        const suffix = hasValue(savedTo)
+          ? ` (unposted bodies saved to ${savedTo})`
+          : "";
+
+        if (errors.length === fileComments.length && !reviewBodyPosted) {
+          // All failed and there was no review body — safe to throw because the
+          // MR was not mutated. The client can replay the original request.
+          throw new Error(
+            `Failed to post inline comments${suffix}:\n${errors.join("\n")}`
+          );
+        }
+
+        // Some part of the review already exists on GitLab. Keep processing an
+        // approval request, then return the exact safe retry instead of making
+        // callers infer that replaying the original review is safe.
         console.error(
-          `[plannotator] Failed to persist unposted comments: ${error instanceof Error ? error.message : String(error)}`
+          `[plannotator] ${errors.length}/${fileComments.length} inline comments failed${suffix}:\n${errors.join("\n")}`
         );
       }
-      recoveryFile = savedTo ?? undefined;
-      const suffix = savedTo ? ` (unposted bodies saved to ${savedTo})` : "";
-
-      if (errors.length === fileComments.length && !reviewBodyPosted) {
-        // All failed and there was no review body — safe to throw because the
-        // MR was not mutated. The client can replay the original request.
-        throw new Error(
-          `Failed to post inline comments${suffix}:\n${errors.join("\n")}`
-        );
-      }
-
-      // Some part of the review already exists on GitLab. Keep processing an
-      // approval request, then return the exact safe retry instead of making
-      // callers infer that replaying the original review is safe.
-      console.error(
-        `[plannotator] ${errors.length}/${fileComments.length} inline comments failed${suffix}:\n${errors.join("\n")}`
-      );
     }
-  }
+  };
+  await postInlineComments();
 
   // 3. Approve if requested. GitLab has no request-changes review, so a
   //    `request_changes` action posts exactly what `comment` posts (#1611).
@@ -1052,8 +1080,8 @@ export const submitGlMRReview = async (
       failedFileComments,
       reviewBodyPosted,
       approval,
-      ...(approvalError ? { approvalError } : {}),
-      ...(recoveryFile ? { recoveryFile } : {}),
+      ...(hasValue(approvalError) ? { approvalError } : {}),
+      ...(hasValue(recoveryFile) ? { recoveryFile } : {}),
       retry: {
         action: approval === "failed" ? "approve" : "comment",
         fileComments: failedFileComments.map((failure) => failure.comment),
@@ -1063,3 +1091,6 @@ export const submitGlMRReview = async (
 
   return { status: "complete" };
 };
+
+const records = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter(isRecord) : [];

@@ -38,6 +38,7 @@
  */
 
 import { isLoopbackHostname } from "./loopback-host";
+import { hasValue } from "./project.ts";
 
 export const ALLOWED_HOSTS_ENV = "PLANNOTATOR_ALLOWED_HOSTS";
 export const HOST_NOT_ALLOWED_CODE = "host_not_allowed";
@@ -66,36 +67,8 @@ export interface RequestHostPolicy {
   allowed?: AllowedHostsSetting;
 }
 
-/** Parse `PLANNOTATOR_ALLOWED_HOSTS`. Empty or unset allows nothing extra. */
-export const parseAllowedHosts = (
-  value: string | null | undefined
-): AllowedHostsSetting => {
-  const names: string[] = [];
-  let any = false;
-  for (const raw of (value ?? "").split(",")) {
-    const entry = raw.trim().toLowerCase();
-    if (!entry) {
-      continue;
-    }
-    if (entry === "*") {
-      any = true;
-      continue;
-    }
-    // A plain entry may carry a port (`proxy.example.com:8443`); the port is
-    // never compared, so it is dropped rather than voiding the entry.
-    const normalized = entry.startsWith(".")
-      ? normalizeHostname(entry.slice(1))
-      : hostnameFromHostHeader(entry);
-    if (!normalized) {
-      continue;
-    }
-    names.push(entry.startsWith(".") ? `.${normalized}` : normalized);
-  }
-  return { any, names };
-};
-
 /** Lower-case, drop a trailing dot and IPv6 brackets; null when not a plausible hostname. */
-function normalizeHostname(value: string): string | null {
+const normalizeHostname = (value: string): string | null => {
   let host = value.trim().toLowerCase();
   if (host.startsWith("[") && host.endsWith("]")) {
     host = host.slice(1, -1);
@@ -109,16 +82,16 @@ function normalizeHostname(value: string): string | null {
   if (host.includes(":")) {
     return /^[0-9a-f:.]+$/u.test(host) ? host : null;
   }
-  return /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/u.test(host) ? host : null;
-}
+  return /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/u.test(host) ? host : null;
+};
 
 /**
  * The hostname a Host header names: lower-cased, without port, brackets or a
  * trailing dot. `undefined` when there is no header, `null` when malformed.
  */
-export function hostnameFromHostHeader(
+export const hostnameFromHostHeader = (
   header: string | null | undefined
-): string | null | undefined {
+): string | null | undefined => {
   if (header === null || header === undefined) {
     return undefined;
   }
@@ -166,11 +139,42 @@ export function hostnameFromHostHeader(
     return null;
   }
   return normalizeHostname(hostPart);
-}
+};
+
+/** Parse `PLANNOTATOR_ALLOWED_HOSTS`. Empty or unset allows nothing extra. */
+export const parseAllowedHosts = (
+  value: string | null | undefined
+): AllowedHostsSetting => {
+  const names: string[] = [];
+  let any = false;
+  for (const raw of (value ?? "").split(",")) {
+    const entry = raw.trim().toLowerCase();
+    if (!entry) {
+      continue;
+    }
+    if (entry === "*") {
+      any = true;
+      continue;
+    }
+    // A plain entry may carry a port (`proxy.example.com:8443`); the port is
+    // never compared, so it is dropped rather than voiding the entry.
+    const normalized = entry.startsWith(".")
+      ? normalizeHostname(entry.slice(1))
+      : hostnameFromHostHeader(entry);
+    if (!hasValue(normalized)) {
+      continue;
+    }
+    names.push(entry.startsWith(".") ? `.${normalized}` : normalized);
+  }
+  return { any, names };
+};
 
 /** True for an IPv4 dotted-quad or an IPv6 literal (as returned by hostnameFromHostHeader). */
 export const isIpLiteralHostname = (hostname: string): boolean => {
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u.exec(hostname);
+  const v4 =
+    /^(?<first>\d{1,3})\.(?<second>\d{1,3})\.(?<third>\d{1,3})\.(?<fourth>\d{1,3})$/u.exec(
+      hostname
+    );
   if (v4) {
     return v4.slice(1).every((octet) => Number(octet) <= 255);
   }
@@ -201,11 +205,11 @@ export const forwardedPortHostPatterns = (
   if (!value) {
     return [];
   }
-  const match = /^https?:\/\/([^/?#@]+)/iu.exec(value);
+  const match = /^https?:\/\/(?<authority>[^/?#@]+)/iu.exec(value);
   if (!match) {
     return [];
   }
-  const authority = match[1];
+  const [, authority] = match;
   if (authority === undefined) {
     return [];
   }
@@ -217,7 +221,7 @@ export const forwardedPortHostPatterns = (
   const sample = hostnameFromHostHeader(
     authority.replace(PORT_PLACEHOLDER, "1")
   );
-  if (!sample || sample.includes(":")) {
+  if (!hasValue(sample) || sample.includes(":")) {
     return [];
   }
   const host = authority
@@ -268,7 +272,7 @@ export const isAllowedRequestHost = (
   hostHeader: string | null | undefined,
   policy: RequestHostPolicy
 ): boolean => {
-  if (policy.allowed?.any) {
+  if (policy.allowed?.any === true) {
     return true;
   }
   const hostname = hostnameFromHostHeader(hostHeader);
@@ -286,7 +290,7 @@ export const isAllowedRequestHost = (
   }
   for (const extra of policy.extraHosts ?? []) {
     const normalized = normalizeHostname(extra);
-    if (normalized && normalized === hostname) {
+    if (hasValue(normalized) && normalized === hostname) {
       return true;
     }
   }
@@ -308,7 +312,7 @@ export const hostNotAllowedMessage = (
   hostHeader: string | null | undefined
 ): string => {
   const hostname = hostnameFromHostHeader(hostHeader);
-  const named = hostname ? `"${hostname}"` : "in this request";
+  const named = hasValue(hostname) ? `"${hostname}"` : "in this request";
   return (
     `Plannotator refused this request: the hostname ${named} is not one this session answers on. ` +
     `Open the session at the URL Plannotator printed. If you reach it through a proxy or a forwarded ` +
@@ -327,15 +331,15 @@ export const machineHostnames = (
   hostname: string | null | undefined
 ): string[] => {
   const full = normalizeHostname(hostname ?? "");
-  if (!full || full.includes(":") || isIpLiteralHostname(full)) {
+  if (!hasValue(full) || full.includes(":") || isIpLiteralHostname(full)) {
     return [];
   }
-  const short = full.split(".")[0];
+  const [short] = full.split(".");
   const names = [full];
-  if (short && short !== full) {
+  if (hasValue(short) && short !== full) {
     names.push(short);
   }
-  if (short && !names.includes(`${short}.local`)) {
+  if (hasValue(short) && !names.includes(`${short}.local`)) {
     names.push(`${short}.local`);
   }
   return names;

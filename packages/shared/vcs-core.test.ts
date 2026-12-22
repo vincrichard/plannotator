@@ -6,6 +6,7 @@ import type {
   GitContext,
   ReviewGitRuntime,
 } from "./review-core";
+import { rethrown } from "./testing/helpers";
 import {
   createGitProvider,
   createVcsApi,
@@ -27,7 +28,7 @@ const context = (overrides: Partial<GitContext>): GitContext => ({
 });
 
 const provider = (
-  id: string,
+  id: NonNullable<GitContext["vcsType"]> | "custom",
   detected: boolean | (() => boolean),
   ownedTypes: string[],
   contextOverrides: Partial<GitContext> = {},
@@ -38,49 +39,55 @@ const provider = (
   return {
     id,
     async detect() {
-      return isDetected();
+      return await Promise.resolve(isDetected());
     },
     async getRoot() {
-      return isDetected() ? (root ?? "/repo") : null;
+      return await Promise.resolve(isDetected() ? (root ?? "/repo") : null);
     },
     ownsDiffType(diffType: string) {
       return ownedTypes.includes(diffType);
     },
     async getContext() {
-      return context({
-        vcsType: id as GitContext["vcsType"],
-        ...contextOverrides,
-      });
+      return await Promise.resolve(
+        context({
+          ...(id === "custom" ? {} : { vcsType: id }),
+          ...contextOverrides,
+        })
+      );
     },
     async runDiff(
       diffType: DiffType,
       defaultBranch: string
     ): Promise<DiffResult> {
-      return {
+      return await Promise.resolve({
         patch: `${id}:${diffType}:${defaultBranch}`,
         label: `${id}:${defaultBranch}`,
-      };
+      });
     },
     async getFileContents() {
-      return { oldContent: id, newContent: id };
+      return await Promise.resolve({ oldContent: id, newContent: id });
     },
   };
 };
 
 const gitRuntime: ReviewGitRuntime = {
   async getFileInfo() {
-    return null;
+    return await Promise.resolve(null);
   },
   async readLink() {
-    return null;
+    return await Promise.resolve(null);
   },
   async runGit() {
-    return { stdout: "", stderr: "", exitCode: 0 };
+    return await Promise.resolve({ stdout: "", stderr: "", exitCode: 0 });
   },
   async readTextFile() {
-    return null;
+    return await Promise.resolve(null);
   },
 };
+
+const stageFile = async () => {};
+
+const unstageFile = async () => {};
 
 describe("createVcsApi", () => {
   test("detects the first matching provider so jj wins colocated workspaces", async () => {
@@ -88,8 +95,8 @@ describe("createVcsApi", () => {
     const git = provider("git", true, ["uncommitted"], {}, "/repo");
     const api = createVcsApi([jj, git]);
 
-    await expect(api.detectVcs("/repo")).resolves.toBe(jj);
-    await expect(api.getVcsContext("/repo")).resolves.toMatchObject({
+    expect(await api.detectVcs("/repo")).toBe(jj);
+    expect(await api.getVcsContext("/repo")).toMatchObject({
       vcsType: "jj",
     });
   });
@@ -106,14 +113,14 @@ describe("createVcsApi", () => {
     const git = provider("git", true, ["uncommitted"], {}, "/repo");
     const api = createVcsApi([jj, gitButler, git]);
 
-    await expect(api.detectVcs("/repo")).resolves.toBe(gitButler);
-    await expect(api.getVcsContext("/repo")).resolves.toMatchObject({
+    expect(await api.detectVcs("/repo")).toBe(gitButler);
+    expect(await api.getVcsContext("/repo")).toMatchObject({
       vcsType: "gitbutler",
     });
 
     const colocatedJj = provider("jj", true, ["jj-current"], {}, "/repo");
     const jjApi = createVcsApi([colocatedJj, gitButler, git]);
-    await expect(jjApi.detectVcs("/repo")).resolves.toBe(colocatedJj);
+    expect(await jjApi.detectVcs("/repo")).toBe(colocatedJj);
     expect(api.vcsOwnsDiffType("gitbutler", "gitbutler:workspace")).toBe(true);
     expect(api.vcsOwnsDiffType("gitbutler", "uncommitted")).toBe(false);
   });
@@ -137,22 +144,22 @@ describe("createVcsApi", () => {
       "/repo"
     );
     const api = createVcsApi([gitButler, git]);
-    const prepare = () =>
-      api.prepareLocalReviewDiff({
+    const prepare = async () =>
+      await api.prepareLocalReviewDiff({
         cwd: "/repo",
         configuredDiffType: "since-base",
       });
 
-    await expect(prepare()).resolves.toMatchObject({
+    expect(await prepare()).toMatchObject({
       gitContext: { vcsType: "git" },
     });
     gitButlerActive = true;
-    await expect(prepare()).resolves.toMatchObject({
+    expect(await prepare()).toMatchObject({
       gitContext: { vcsType: "gitbutler" },
       diffType: "gitbutler:workspace",
     });
     gitButlerActive = false;
-    await expect(prepare()).resolves.toMatchObject({
+    expect(await prepare()).toMatchObject({
       gitContext: { vcsType: "git" },
     });
   });
@@ -168,10 +175,10 @@ describe("createVcsApi", () => {
     );
     const api = createVcsApi([jj, git]);
 
-    await expect(api.detectVcs("/repo/packages/tool")).resolves.toBe(git);
-    await expect(
-      api.getVcsContext("/repo/packages/tool")
-    ).resolves.toMatchObject({ vcsType: "git" });
+    expect(await api.detectVcs("/repo/packages/tool")).toBe(git);
+    expect(await api.getVcsContext("/repo/packages/tool")).toMatchObject({
+      vcsType: "git",
+    });
   });
 
   test("detects the nearest VCS root so nested JJ workspaces beat outer Git repos", async () => {
@@ -191,24 +198,24 @@ describe("createVcsApi", () => {
     );
     const api = createVcsApi([jj, git]);
 
-    await expect(api.detectVcs("/repo/packages/tool")).resolves.toBe(jj);
-    await expect(
-      api.getVcsContext("/repo/packages/tool")
-    ).resolves.toMatchObject({ vcsType: "jj" });
+    expect(await api.detectVcs("/repo/packages/tool")).toBe(jj);
+    expect(await api.getVcsContext("/repo/packages/tool")).toMatchObject({
+      vcsType: "jj",
+    });
   });
 
   test("continues probing providers when root detection throws", async () => {
     const brokenGit = {
       ...provider("git", true, ["uncommitted"]),
       async getRoot() {
-        throw new Error("git failed");
+        return await Promise.reject(new Error("git failed"));
       },
     };
     const p4 = provider("p4", true, ["p4-default"], {}, "/repo");
     const api = createVcsApi([brokenGit, p4]);
 
-    await expect(api.detectVcs("/repo")).resolves.toBe(p4);
-    await expect(api.getVcsContext("/repo")).resolves.toMatchObject({
+    expect(await api.detectVcs("/repo")).toBe(p4);
+    expect(await api.getVcsContext("/repo")).toMatchObject({
       vcsType: "p4",
     });
   });
@@ -217,8 +224,8 @@ describe("createVcsApi", () => {
     const git = provider("git", false, ["uncommitted"]);
     const api = createVcsApi([git]);
 
-    await expect(api.detectManagedVcs("/not-a-repo")).resolves.toBeNull();
-    await expect(api.detectVcs("/not-a-repo")).resolves.toBe(git);
+    expect(await api.detectManagedVcs("/not-a-repo")).toBeNull();
+    expect(await api.detectVcs("/not-a-repo")).toBe(git);
   });
 
   test("detectManagedVcs respects forced VCS selection without throwing", async () => {
@@ -226,20 +233,20 @@ describe("createVcsApi", () => {
     const git = provider("git", false, ["uncommitted"]);
     const api = createVcsApi([jj, git]);
 
-    await expect(api.detectManagedVcs("/repo", "git")).resolves.toBeNull();
-    await expect(api.detectManagedVcs("/repo", "jj")).resolves.toBe(jj);
+    expect(await api.detectManagedVcs("/repo", "git")).toBeNull();
+    expect(await api.detectManagedVcs("/repo", "jj")).toBe(jj);
   });
 
   test("detectManagedVcs returns null when forced provider detection throws", async () => {
     const git = {
       ...provider("git", true, ["uncommitted"]),
       async detect() {
-        throw new Error("git failed");
+        return await Promise.reject(new Error("git failed"));
       },
     };
     const api = createVcsApi([git]);
 
-    await expect(api.detectManagedVcs("/repo", "git")).resolves.toBeNull();
+    expect(await api.detectManagedVcs("/repo", "git")).toBeNull();
   });
 
   test("routes operations by diff type before falling back to detection", async () => {
@@ -247,14 +254,12 @@ describe("createVcsApi", () => {
     const git = provider("git", true, ["uncommitted"]);
     const api = createVcsApi([jj, git]);
 
-    await expect(
-      api.runVcsDiff("jj-current", "trunk()", "/repo")
-    ).resolves.toMatchObject({
+    expect(
+      await api.runVcsDiff("jj-current", "trunk()", "/repo")
+    ).toMatchObject({
       patch: "jj:jj-current:trunk()",
     });
-    await expect(
-      api.runVcsDiff("uncommitted", "main", "/repo")
-    ).resolves.toMatchObject({
+    expect(await api.runVcsDiff("uncommitted", "main", "/repo")).toMatchObject({
       patch: "git:uncommitted:main",
     });
   });
@@ -262,21 +267,19 @@ describe("createVcsApi", () => {
   test("limits Git staging to working-tree diff modes", async () => {
     const git = createVcsApi([createGitProvider(gitRuntime)]);
 
-    await expect(git.canStageFiles("uncommitted", "/repo")).resolves.toBe(true);
-    await expect(git.canStageFiles("unstaged", "/repo")).resolves.toBe(true);
-    await expect(
-      git.canStageFiles("worktree:/repo:uncommitted", "/repo")
-    ).resolves.toBe(true);
-    await expect(git.canStageFiles("staged", "/repo")).resolves.toBe(false);
-    await expect(git.canStageFiles("branch", "/repo")).resolves.toBe(false);
-    await expect(git.canStageFiles("merge-base", "/repo")).resolves.toBe(false);
-    // Historical commit diffs have nothing stageable — plain and worktree forms.
-    await expect(git.canStageFiles("commit:abc1234", "/repo")).resolves.toBe(
-      false
+    expect(await git.canStageFiles("uncommitted", "/repo")).toBe(true);
+    expect(await git.canStageFiles("unstaged", "/repo")).toBe(true);
+    expect(await git.canStageFiles("worktree:/repo:uncommitted", "/repo")).toBe(
+      true
     );
-    await expect(
-      git.canStageFiles("worktree:/repo:commit:abc1234", "/repo")
-    ).resolves.toBe(false);
+    expect(await git.canStageFiles("staged", "/repo")).toBe(false);
+    expect(await git.canStageFiles("branch", "/repo")).toBe(false);
+    expect(await git.canStageFiles("merge-base", "/repo")).toBe(false);
+    // Historical commit diffs have nothing stageable — plain and worktree forms.
+    expect(await git.canStageFiles("commit:abc1234", "/repo")).toBe(false);
+    expect(
+      await git.canStageFiles("worktree:/repo:commit:abc1234", "/repo")
+    ).toBe(false);
   });
 
   test("the git provider owns commit:<sha> diff types", () => {
@@ -286,8 +289,6 @@ describe("createVcsApi", () => {
   });
 
   test("requires providers to explicitly opt into staging", async () => {
-    const stageFile = async () => {};
-    const unstageFile = async () => {};
     const api = createVcsApi([
       {
         ...provider("custom", true, ["custom-diff"]),
@@ -296,15 +297,13 @@ describe("createVcsApi", () => {
       },
     ]);
 
-    await expect(api.canStageFiles("custom-diff", "/repo")).resolves.toBe(
-      false
-    );
-    await expect(
-      api.stageFile("custom-diff", "tracked.txt", "/repo")
-    ).rejects.toThrow("Staging not available for custom");
-    await expect(
-      api.unstageFile("custom-diff", "tracked.txt", "/repo")
-    ).rejects.toThrow("Unstaging not available for custom");
+    expect(await api.canStageFiles("custom-diff", "/repo")).toBe(false);
+    expect(
+      await rethrown(api.stageFile("custom-diff", "tracked.txt", "/repo"))
+    ).toThrow("Staging not available for custom");
+    expect(
+      await rethrown(api.unstageFile("custom-diff", "tracked.txt", "/repo"))
+    ).toThrow("Unstaging not available for custom");
   });
 
   test("prepares JJ local reviews by ignoring Git-shaped requested options", async () => {
@@ -319,14 +318,14 @@ describe("createVcsApi", () => {
     const git = provider("git", true, ["merge-base", "uncommitted"]);
     const api = createVcsApi([jj, git]);
 
-    await expect(
-      api.prepareLocalReviewDiff({
+    expect(
+      await api.prepareLocalReviewDiff({
         cwd: "/repo",
         requestedDiffType: "merge-base",
         requestedBase: "main",
         configuredDiffType: "unstaged",
       })
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       diffType: "jj-current",
       base: "trunk()",
       rawPatch: "jj:jj-current:trunk()",
@@ -344,14 +343,14 @@ describe("createVcsApi", () => {
     });
     const api = createVcsApi([jj]);
 
-    await expect(
-      api.prepareLocalReviewDiff({
+    expect(
+      await api.prepareLocalReviewDiff({
         cwd: "/repo",
         requestedDiffType: "jj-line",
         requestedBase: "feature@origin",
         configuredDiffType: "unstaged",
       })
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       diffType: "jj-line",
       base: "feature@origin",
       rawPatch: "jj:jj-line:feature@origin",
@@ -378,13 +377,13 @@ describe("createVcsApi", () => {
     });
     const api = createVcsApi([jj]);
 
-    await expect(
-      api.prepareLocalReviewDiff({
+    expect(
+      await api.prepareLocalReviewDiff({
         cwd: "/repo",
         requestedDiffType: "jj-line",
         configuredDiffType: "jj-current",
       })
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       diffType: "jj-current",
       rawPatch: "jj:jj-current:trunk()",
       gitContext: {
@@ -411,25 +410,25 @@ describe("createVcsApi", () => {
     const gitButler: VcsProvider = {
       ...provider("gitbutler", true, ["gitbutler:workspace"]),
       async getContext() {
-        return initialContext;
+        return await Promise.resolve(initialContext);
       },
       async runDiff() {
-        return {
+        return await Promise.resolve({
           patch: "atomic patch",
           label: "Workspace",
           gitContext: patchContext,
           fingerprint: "atomic fingerprint",
-        };
+        });
       },
     };
     const api = createVcsApi([gitButler]);
 
-    await expect(
-      api.prepareLocalReviewDiff({
+    expect(
+      await api.prepareLocalReviewDiff({
         cwd: "/repo",
         configuredDiffType: "since-base",
       })
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       gitContext: patchContext,
       base: patchContext.defaultBranch,
       rawPatch: "atomic patch",
@@ -441,14 +440,14 @@ describe("createVcsApi", () => {
     const git = provider("git", true, ["uncommitted", "merge-base"]);
     const api = createVcsApi([git]);
 
-    await expect(
-      api.prepareLocalReviewDiff({
+    expect(
+      await api.prepareLocalReviewDiff({
         cwd: "/repo",
         requestedDiffType: "jj-line",
         requestedBase: "develop",
         configuredDiffType: "merge-base",
       })
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       diffType: "merge-base",
       base: "develop",
       rawPatch: "git:merge-base:develop",
@@ -464,13 +463,13 @@ describe("createVcsApi", () => {
     const git = provider("git", true, ["uncommitted", "merge-base"]);
     const api = createVcsApi([jj, git]);
 
-    await expect(
-      api.prepareLocalReviewDiff({
+    expect(
+      await api.prepareLocalReviewDiff({
         cwd: "/repo",
         vcsType: "git",
         configuredDiffType: "merge-base",
       })
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       gitContext: { vcsType: "git" },
       diffType: "merge-base",
       base: "main",
@@ -487,15 +486,15 @@ describe("createVcsApi", () => {
     const git = provider("git", true, ["uncommitted", "merge-base"]);
     const api = createVcsApi([gitButler, git]);
 
-    await expect(
-      api.prepareLocalReviewDiff({
+    expect(
+      await api.prepareLocalReviewDiff({
         cwd: "/repo",
         vcsType: "gitbutler",
         requestedDiffType: "merge-base",
         requestedBase: "main",
         configuredDiffType: "unstaged",
       })
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       gitContext: { vcsType: "gitbutler" },
       diffType: "gitbutler:workspace",
       base: "abc1234",
@@ -512,13 +511,15 @@ describe("createVcsApi", () => {
     const git = provider("git", false, ["uncommitted", "merge-base"]);
     const api = createVcsApi([jj, git]);
 
-    await expect(
-      api.prepareLocalReviewDiff({
-        cwd: "/repo",
-        vcsType: "git",
-        configuredDiffType: "merge-base",
-      })
-    ).rejects.toThrow("Git workspace not found.");
+    expect(
+      await rethrown(
+        api.prepareLocalReviewDiff({
+          cwd: "/repo",
+          vcsType: "git",
+          configuredDiffType: "merge-base",
+        })
+      )
+    ).toThrow("Git workspace not found.");
   });
 
   test("refreshes context and remote defaults with the forced VCS", async () => {
@@ -529,17 +530,18 @@ describe("createVcsApi", () => {
     });
     const git = {
       ...provider("git", true, ["uncommitted", "merge-base"]),
-      detectRemoteDefaultCompareTarget: async () => "origin/main",
+      detectRemoteDefaultCompareTarget: async () =>
+        await Promise.resolve("origin/main"),
     };
     const api = createVcsApi([jj, git]);
 
-    await expect(api.getVcsContext("/repo", "git")).resolves.toMatchObject({
+    expect(await api.getVcsContext("/repo", "git")).toMatchObject({
       vcsType: "git",
       defaultBranch: "main",
     });
-    await expect(
-      api.detectRemoteDefaultCompareTarget("/repo", "git")
-    ).resolves.toBe("origin/main");
+    expect(await api.detectRemoteDefaultCompareTarget("/repo", "git")).toBe(
+      "origin/main"
+    );
   });
 });
 

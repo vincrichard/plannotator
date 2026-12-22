@@ -53,7 +53,6 @@ import type {
   BitbucketPRRef,
   GithubPRRef,
   GitlabMRRef,
-  Platform,
   PRFileBytesResult,
   PRRuntime,
   PRRef,
@@ -76,31 +75,31 @@ export * from "./pr-types";
 
 /** One PR platform's server implementation. */
 export interface PRProvider<R extends PRRef = PRRef> {
-  checkAuth(runtime: PRRuntime, ref: R): Promise<void>;
-  getUser(runtime: PRRuntime, ref: R): Promise<string | null>;
-  fetchPR(
+  checkAuth: (runtime: PRRuntime, ref: R) => Promise<void>;
+  getUser: (runtime: PRRuntime, ref: R) => Promise<string | null>;
+  fetchPR: (
     runtime: PRRuntime,
     ref: R
-  ): Promise<{
+  ) => Promise<{
     metadata: PRMetadata;
     rawPatch: string;
     patchIncomplete?: boolean;
   }>;
-  fetchContext(runtime: PRRuntime, ref: R): Promise<PRContext>;
-  fetchFileContent(
+  fetchContext: (runtime: PRRuntime, ref: R) => Promise<PRContext>;
+  fetchFileContent: (
     runtime: PRRuntime,
     ref: R,
     sha: string,
     filePath: string
-  ): Promise<string | null>;
-  fetchFileBytes(
+  ) => Promise<string | null>;
+  fetchFileBytes: (
     runtime: PRRuntime,
     ref: R,
     sha: string,
     filePath: string,
     maxBytes: number
-  ): Promise<PRFileBytesResult>;
-  submitReview(
+  ) => Promise<PRFileBytesResult>;
+  submitReview: (
     runtime: PRRuntime,
     ref: R,
     headSha: string,
@@ -108,32 +107,34 @@ export interface PRProvider<R extends PRRef = PRRef> {
     body: string,
     fileComments: PRReviewFileComment[],
     fileLevelComments: PRReviewFileLevelComment[]
-  ): Promise<PRReviewSubmissionResult>;
+  ) => Promise<PRReviewSubmissionResult>;
   /** Server-side per-file viewed state. Absent: no viewed sync. */
-  fetchViewedFiles?(
+  fetchViewedFiles?: (
     runtime: PRRuntime,
     ref: R
-  ): Promise<Record<string, boolean>>;
-  markFilesViewed?(
+  ) => Promise<Record<string, boolean>>;
+  markFilesViewed?: (
     runtime: PRRuntime,
     ref: R,
     prNodeId: string,
     filePaths: string[],
     viewed: boolean
-  ): Promise<void>;
+  ) => Promise<void>;
   /** Stack discovery. Absent: the client falls back to a branch-inferred stack. */
-  fetchStack?(
+  fetchStack?: (
     runtime: PRRuntime,
     ref: R,
     metadata: PRMetadata
-  ): Promise<PRStackTree | null>;
+  ) => Promise<PRStackTree | null>;
   /** Recent PRs for the switcher. Absent: an empty list. */
-  fetchList?(runtime: PRRuntime, ref: R): Promise<PRListItem[]>;
+  fetchList?: (runtime: PRRuntime, ref: R) => Promise<PRListItem[]>;
 }
 
 const githubProvider: PRProvider<GithubPRRef> = {
-  checkAuth: (runtime, ref) => checkGhAuth(runtime, ref.host),
-  getUser: (runtime, ref) => getGhUser(runtime, ref.host),
+  checkAuth: async (runtime, ref) => {
+    await checkGhAuth(runtime, ref.host);
+  },
+  getUser: async (runtime, ref) => await getGhUser(runtime, ref.host),
   fetchPR: fetchGhPR,
   fetchContext: fetchGhPRContext,
   fetchFileContent: fetchGhPRFileContent,
@@ -146,14 +147,16 @@ const githubProvider: PRProvider<GithubPRRef> = {
 };
 
 const gitlabProvider: PRProvider<GitlabMRRef> = {
-  checkAuth: (runtime, ref) => checkGlAuth(runtime, ref.host),
-  getUser: (runtime, ref) => getGlUser(runtime, ref.host),
+  checkAuth: async (runtime, ref) => {
+    await checkGlAuth(runtime, ref.host);
+  },
+  getUser: async (runtime, ref) => await getGlUser(runtime, ref.host),
   fetchPR: fetchGlMR,
   fetchContext: fetchGlMRContext,
   fetchFileContent: fetchGlFileContent,
   fetchFileBytes: fetchGlFileBytes,
   // GitLab has no file-level discussion: file comments ride the body (#1599).
-  submitReview: (
+  submitReview: async (
     runtime,
     ref,
     headSha,
@@ -162,7 +165,7 @@ const gitlabProvider: PRProvider<GitlabMRRef> = {
     fileComments,
     fileLevelComments
   ) =>
-    submitGlMRReview(
+    await submitGlMRReview(
       runtime,
       ref,
       headSha,
@@ -173,14 +176,16 @@ const gitlabProvider: PRProvider<GitlabMRRef> = {
 };
 
 const bitbucketProvider: PRProvider<BitbucketPRRef> = {
-  checkAuth: (runtime) => checkBbAuth(runtime),
-  getUser: (runtime) => getBbUser(runtime),
+  checkAuth: async (runtime) => {
+    await checkBbAuth(runtime);
+  },
+  getUser: async (runtime) => await getBbUser(runtime),
   fetchPR: fetchBbPR,
   fetchContext: fetchBbPRContext,
   fetchFileContent: fetchBbFileContent,
   fetchFileBytes: fetchBbFileBytes,
   // File comments fold into the body like GitLab (see the capability note).
-  submitReview: (
+  submitReview: async (
     runtime,
     ref,
     headSha,
@@ -189,7 +194,7 @@ const bitbucketProvider: PRProvider<BitbucketPRRef> = {
     fileComments,
     fileLevelComments
   ) =>
-    submitBbPRReview(
+    await submitBbPRReview(
       runtime,
       ref,
       headSha,
@@ -200,48 +205,60 @@ const bitbucketProvider: PRProvider<BitbucketPRRef> = {
   fetchList: fetchBbPRList,
 };
 
-type ProviderRegistry = {
-  [P in Platform]: PRProvider<Extract<PRRef, { platform: P }>>;
+/** Hands `visit` the ref with the provider of its own platform. */
+const withProvider = async <T>(
+  ref: PRRef,
+  visit: <R extends PRRef>(provider: PRProvider<R>, own: R) => Promise<T>
+): Promise<T> => {
+  if (ref.platform === "github") {
+    return await visit(githubProvider, ref);
+  }
+  return ref.platform === "gitlab"
+    ? await visit(gitlabProvider, ref)
+    : await visit(bitbucketProvider, ref);
 };
-
-const PROVIDERS: ProviderRegistry = {
-  github: githubProvider,
-  gitlab: gitlabProvider,
-  bitbucket: bitbucketProvider,
-};
-
-/** The provider for a ref's platform. */
-export const getPRProvider = (ref: PRRef): PRProvider =>
-  PROVIDERS[ref.platform];
 
 // --- Dispatch Functions ---
 
-export async function checkAuth(runtime: PRRuntime, ref: PRRef): Promise<void> {
-  await getPRProvider(ref).checkAuth(runtime, ref);
-}
-
-export async function getUser(
+export const checkAuth = async (
   runtime: PRRuntime,
   ref: PRRef
-): Promise<string | null> {
-  return await getPRProvider(ref).getUser(runtime, ref);
-}
+): Promise<void> => {
+  await withProvider(ref, async (provider, own) => {
+    await provider.checkAuth(runtime, own);
+  });
+};
 
-export async function fetchPR(
+export const getUser = async (
+  runtime: PRRuntime,
+  ref: PRRef
+): Promise<string | null> =>
+  await withProvider(
+    ref,
+    async (provider, own) => await provider.getUser(runtime, own)
+  );
+
+export const fetchPR = async (
   runtime: PRRuntime,
   ref: PRRef
 ): Promise<{
   metadata: PRMetadata;
   rawPatch: string;
   patchIncomplete?: boolean;
-}> {
-  return await getPRProvider(ref).fetchPR(runtime, ref);
-}
+}> =>
+  await withProvider(
+    ref,
+    async (provider, own) => await provider.fetchPR(runtime, own)
+  );
 
 export const fetchPRContext = async (
   runtime: PRRuntime,
   ref: PRRef
-): Promise<PRContext> => await getPRProvider(ref).fetchContext(runtime, ref);
+): Promise<PRContext> =>
+  await withProvider(
+    ref,
+    async (provider, own) => await provider.fetchContext(runtime, own)
+  );
 
 export const fetchPRFileContent = async (
   runtime: PRRuntime,
@@ -249,7 +266,11 @@ export const fetchPRFileContent = async (
   sha: string,
   filePath: string
 ): Promise<string | null> =>
-  await getPRProvider(ref).fetchFileContent(runtime, ref, sha, filePath);
+  await withProvider(
+    ref,
+    async (provider, own) =>
+      await provider.fetchFileContent(runtime, own, sha, filePath)
+  );
 
 /** One file at one commit as raw bytes (image preview), capped at `maxBytes`. */
 export const fetchPRFileBytes = async (
@@ -259,12 +280,10 @@ export const fetchPRFileBytes = async (
   filePath: string,
   maxBytes: number
 ): Promise<PRFileBytesResult> =>
-  await getPRProvider(ref).fetchFileBytes(
-    runtime,
+  await withProvider(
     ref,
-    sha,
-    filePath,
-    maxBytes
+    async (provider, own) =>
+      await provider.fetchFileBytes(runtime, own, sha, filePath, maxBytes)
   );
 
 /** Submit a platform review and preserve any provider-specific partial result. */
@@ -277,14 +296,18 @@ export const submitPRReview = async (
   fileComments: PRReviewFileComment[],
   fileLevelComments: PRReviewFileLevelComment[] = []
 ): Promise<PRReviewSubmissionResult> =>
-  await getPRProvider(ref).submitReview(
-    runtime,
+  await withProvider(
     ref,
-    headSha,
-    action,
-    body,
-    fileComments,
-    fileLevelComments
+    async (provider, own) =>
+      await provider.submitReview(
+        runtime,
+        own,
+        headSha,
+        action,
+        body,
+        fileComments,
+        fileLevelComments
+      )
   );
 
 /**
@@ -295,12 +318,12 @@ export const submitPRReview = async (
 export const fetchPRViewedFiles = async (
   runtime: PRRuntime,
   ref: PRRef
-): Promise<Record<string, boolean>> => {
-  const provider = getPRProvider(ref);
-  return provider.fetchViewedFiles
-    ? await provider.fetchViewedFiles(runtime, ref)
-    : {};
-};
+): Promise<Record<string, boolean>> =>
+  await withProvider(ref, async (provider, own) =>
+    provider.fetchViewedFiles
+      ? await provider.fetchViewedFiles(runtime, own)
+      : {}
+  );
 
 /**
  * Mark or unmark files as viewed in a PR.
@@ -314,11 +337,9 @@ export const markPRFilesViewed = async (
   filePaths: string[],
   viewed: boolean
 ): Promise<void> => {
-  const provider = getPRProvider(ref);
-  if (provider.markFilesViewed) {
-    await provider.markFilesViewed(runtime, ref, prNodeId, filePaths, viewed);
-    return;
-  }
+  await withProvider(ref, async (provider, own) => {
+    await provider.markFilesViewed?.(runtime, own, prNodeId, filePaths, viewed);
+  });
 };
 
 /**
@@ -332,17 +353,17 @@ export const fetchPRStack = async (
   runtime: PRRuntime,
   ref: PRRef,
   metadata: PRMetadata
-): Promise<PRStackTree | null> => {
-  const provider = getPRProvider(ref);
-  return provider.fetchStack
-    ? await provider.fetchStack(runtime, ref, metadata)
-    : null;
-};
+): Promise<PRStackTree | null> =>
+  await withProvider(ref, async (provider, own) =>
+    provider.fetchStack
+      ? await provider.fetchStack(runtime, own, metadata)
+      : null
+  );
 
 export const fetchPRList = async (
   runtime: PRRuntime,
   ref: PRRef
-): Promise<PRListItem[]> => {
-  const provider = getPRProvider(ref);
-  return provider.fetchList ? await provider.fetchList(runtime, ref) : [];
-};
+): Promise<PRListItem[]> =>
+  await withProvider(ref, async (provider, own) =>
+    provider.fetchList ? await provider.fetchList(runtime, own) : []
+  );

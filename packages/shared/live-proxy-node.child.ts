@@ -17,9 +17,10 @@
  */
 
 import { startLiveAppProxyNode } from "./live-proxy-node";
+import { hasValue } from "./project.ts";
 
 const targetUrl = process.env.LIVE_PROXY_TARGET;
-if (!targetUrl) {
+if (!hasValue(targetUrl)) {
   throw new Error("LIVE_PROXY_TARGET is required");
 }
 

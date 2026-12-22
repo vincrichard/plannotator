@@ -8,7 +8,7 @@ import {
   readFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve as resolvePath } from "node:path";
+import nodePath from "node:path";
 
 import {
   detectGeneratedFiles,
@@ -16,6 +16,7 @@ import {
   isDefaultGeneratedPath,
   parseCheckAttrStates,
 } from "./generated-files";
+import { hasValue } from "./project.ts";
 import type { ReviewGitRuntime } from "./review-core";
 
 // Same minimal git harness as review-core.test.ts (per-file test harnesses
@@ -23,7 +24,7 @@ import type { ReviewGitRuntime } from "./review-core";
 const tempDirs: string[] = [];
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -31,7 +32,7 @@ const makeTempDir = (prefix: string): string => {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
-    if (dir) {
+    if (hasValue(dir)) {
       rmSync(dir, { recursive: true, force: true });
     }
   }
@@ -47,26 +48,32 @@ const git = (cwd: string, args: string[]): string => {
 
 const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
   async getFileInfo() {
-    return null;
+    return await Promise.resolve(null);
   },
   async readLink() {
-    return null;
+    return await Promise.resolve(null);
   },
-  async runGit(args: string[], options?: { cwd?: string; stdin?: string }) {
+  async runGit(
+    args: string[],
+    options?: { cwd?: string | undefined; stdin?: string | undefined }
+  ) {
     const result = spawnSync("git", args, {
       cwd: options?.cwd ?? baseCwd,
       encoding: "utf-8",
       input: options?.stdin,
     });
-    return {
+    return await Promise.resolve({
       stdout: result.stdout ?? "",
       stderr: result.stderr ?? "",
       exitCode: result.status ?? (result.error ? 1 : 0),
-    };
+    });
   },
   async readTextFile(path: string) {
+    await Promise.resolve();
     try {
-      const fullPath = path.startsWith("/") ? path : resolvePath(baseCwd, path);
+      const fullPath = path.startsWith("/")
+        ? path
+        : nodePath.resolve(baseCwd, path);
       return readFileSync(fullPath, "utf-8");
     } catch {
       return null;
@@ -84,7 +91,7 @@ describe("detectGeneratedFiles", () => {
   test("resolves bare, =true, negated, and =false rules exactly as git does", async () => {
     const repo = initRepo();
     writeFileSync(
-      join(repo, ".gitattributes"),
+      nodePath.join(repo, ".gitattributes"),
       `${[
         "/CLAUDE.md linguist-generated=true",
         "gen/** linguist-generated",
@@ -94,7 +101,7 @@ describe("detectGeneratedFiles", () => {
         "docs/api.md linguist-generated=false",
       ].join("\n")}\n`
     );
-    mkdirSync(join(repo, "gen"), { recursive: true });
+    mkdirSync(nodePath.join(repo, "gen"), { recursive: true });
 
     const generated = await detectGeneratedFiles(makeRuntime(repo), repo, [
       "CLAUDE.md",
@@ -109,7 +116,10 @@ describe("detectGeneratedFiles", () => {
 
   test("dedupes paths and preserves diff order in the result", async () => {
     const repo = initRepo();
-    writeFileSync(join(repo, ".gitattributes"), "*.lock linguist-generated\n");
+    writeFileSync(
+      nodePath.join(repo, ".gitattributes"),
+      "*.lock linguist-generated\n"
+    );
 
     const generated = await detectGeneratedFiles(makeRuntime(repo), repo, [
       "b.lock",
@@ -125,7 +135,7 @@ describe("detectGeneratedFiles", () => {
     // Quoted-pattern support for spaces in .gitattributes is inconsistent
     // across git versions; a directory rule covers the spaced filename.
     writeFileSync(
-      join(repo, ".gitattributes"),
+      nodePath.join(repo, ".gitattributes"),
       "generated/** linguist-generated\n"
     );
 
@@ -151,7 +161,7 @@ describe("detectGeneratedFiles", () => {
   test("explicit .gitattributes wins over the built-in list in BOTH directions", async () => {
     const repo = initRepo();
     writeFileSync(
-      join(repo, ".gitattributes"),
+      nodePath.join(repo, ".gitattributes"),
       `${[
         // Un-mark a built-in default: the lockfile must render expanded.
         "yarn.lock -linguist-generated",
@@ -177,17 +187,17 @@ describe("detectGeneratedFiles", () => {
     let spawned = false;
     const runtime: ReviewGitRuntime = {
       async getFileInfo() {
-        return null;
+        return await Promise.resolve(null);
       },
       async readLink() {
-        return null;
+        return await Promise.resolve(null);
       },
       async runGit() {
         spawned = true;
-        return { stdout: "", stderr: "", exitCode: 0 };
+        return await Promise.resolve({ stdout: "", stderr: "", exitCode: 0 });
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
     expect(await detectGeneratedFiles(runtime, undefined, ["", ""])).toEqual(

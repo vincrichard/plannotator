@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+
+import { hasValue, isRecord } from "./project.ts";
 
 // --- Types ---
 
@@ -37,21 +39,26 @@ export interface IntegrationResult {
  */
 export const detectObsidianVaults = (): string[] => {
   try {
-    const home = process.env.HOME || process.env.USERPROFILE || "";
+    const home =
+      (hasValue(process.env.HOME)
+        ? process.env.HOME
+        : process.env.USERPROFILE) ?? "";
     let configPath: string;
 
     // Platform-specific config locations
     if (process.platform === "darwin") {
-      configPath = join(
+      configPath = nodePath.join(
         home,
         "Library/Application Support/obsidian/obsidian.json"
       );
     } else if (process.platform === "win32") {
-      const appData = process.env.APPDATA || join(home, "AppData/Roaming");
-      configPath = join(appData, "obsidian/obsidian.json");
+      const appData = hasValue(process.env.APPDATA)
+        ? process.env.APPDATA
+        : nodePath.join(home, "AppData/Roaming");
+      configPath = nodePath.join(appData, "obsidian/obsidian.json");
     } else {
       // Linux
-      configPath = join(home, ".config/obsidian/obsidian.json");
+      configPath = nodePath.join(home, ".config/obsidian/obsidian.json");
     }
 
     if (!existsSync(configPath)) {
@@ -59,9 +66,9 @@ export const detectObsidianVaults = (): string[] => {
     }
 
     const configContent = readFileSync(configPath, "utf-8");
-    const config = JSON.parse(configContent);
+    const config: unknown = JSON.parse(configContent);
 
-    if (!config.vaults || typeof config.vaults !== "object") {
+    if (!isRecord(config) || !isRecord(config.vaults)) {
       return [];
     }
 
@@ -69,7 +76,12 @@ export const detectObsidianVaults = (): string[] => {
     const vaults: string[] = [];
     for (const vaultId of Object.keys(config.vaults)) {
       const vault = config.vaults[vaultId];
-      if (vault.path && existsSync(vault.path)) {
+      if (
+        isRecord(vault) &&
+        typeof vault.path === "string" &&
+        vault.path.length > 0 &&
+        existsSync(vault.path)
+      ) {
         vaults.push(vault.path);
       }
     }
@@ -99,16 +111,15 @@ tags: [${tagList}]
  * Extract title from markdown (first H1 heading)
  */
 export const extractTitle = (markdown: string): string => {
-  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/imu.exec(
-    markdown
-  );
-  if (h1Match?.[1]) {
+  const h1Match =
+    /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(?<title>.+)$/imu.exec(markdown);
+  if (hasValue(h1Match?.[1])) {
     // Clean up the title for use as filename
     return (
       h1Match[1]
         .trim()
         // Remove invalid/problematic filename chars
-        .replaceAll(/[<>:"/\\|?*(){}\[\]#~`]/gu, "")
+        .replaceAll(/[<>:"/\\|?*(){}[\]#~`]/gu, "")
         // Normalize whitespace
         .replaceAll(/\s+/gu, " ")
         // Re-trim after stripping
@@ -186,10 +197,13 @@ export const generateFilename = (
     ampm,
   };
 
-  const template = format?.trim() || DEFAULT_FILENAME_FORMAT;
+  const templateText = format?.trim();
+  const template = hasValue(templateText)
+    ? templateText
+    : DEFAULT_FILENAME_FORMAT;
   const result = template.replaceAll(
-    /\{(\w+)\}/gu,
-    (match, key) => vars[key] ?? match
+    /\{(?<key>\w+)\}/gu,
+    (match: string, key: string) => vars[key] ?? match
   );
 
   // Sanitize: remove characters invalid in filenames
@@ -217,7 +231,7 @@ export const buildHashtags = (
   customTags: string | undefined,
   autoTags: string[]
 ): string => {
-  if (customTags?.trim()) {
+  if (hasValue(customTags?.trim())) {
     return customTags
       .split(",")
       .map((t) => `#${t.trim()}`)

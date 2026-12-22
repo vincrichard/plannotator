@@ -7,6 +7,7 @@ import {
   negotiateAppHtmlEncoding,
   prepareAppHtml,
 } from "./app-html";
+import { inOrder } from "./single-flight";
 
 describe("negotiateAppHtmlEncoding", () => {
   test.each([
@@ -58,11 +59,14 @@ describe("prepareAppHtml", () => {
 
   test("a non-compressing (local) session returns the pre-#1617 response for any header", async () => {
     const html = makeAppHtml("local-unit");
-    for (const header of ["gzip, deflate, br, zstd", "gzip", undefined]) {
-      const prepared = await prepareAppHtml(html, header, false);
-      expect(prepared.body).toBe(html);
-      expect(prepared.headers).toEqual({ "Content-Type": "text/html" });
-    }
+    await inOrder(
+      ["gzip, deflate, br, zstd", "gzip", undefined],
+      async (header) => {
+        const prepared = await prepareAppHtml(html, header, false);
+        expect(prepared.body).toBe(html);
+        expect(prepared.headers).toEqual({ "Content-Type": "text/html" });
+      }
+    );
   });
 
   test("br and gzip bodies decompress to the exact original bytes", async () => {
@@ -70,11 +74,9 @@ describe("prepareAppHtml", () => {
     const original = Buffer.from(html, "utf-8");
     const br = await prepareAppHtml(html, "br", true);
     const gzip = await prepareAppHtml(html, "gzip", true);
-    expect(brotliDecompressSync(br.body as Buffer).equals(original)).toBe(true);
-    expect(gunzipSync(gzip.body as Buffer).equals(original)).toBe(true);
-    expect(br.headers["Content-Length"]).toBe(
-      String((br.body as Buffer).length)
-    );
+    expect(brotliDecompressSync(br.body).equals(original)).toBe(true);
+    expect(gunzipSync(gzip.body).equals(original)).toBe(true);
+    expect(br.headers["Content-Length"]).toBe(String(br.body.length));
     expect(br.headers["Content-Encoding"]).toBe("br");
     expect(gzip.headers["Content-Encoding"]).toBe("gzip");
   });

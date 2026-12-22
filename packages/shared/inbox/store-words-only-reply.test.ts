@@ -8,11 +8,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { InboxAuthor, InboxQuestion } from "@plannotator/core/inbox-types";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
+import { required } from "../project.ts";
 import { inboxWakeText } from "./connection";
 import { InboxStore } from "./store";
 
@@ -52,7 +53,9 @@ const STILL_OPEN_3 =
   "No questions answered yet; all 3 are still open. Don't re-ask them; the person will answer in the Inbox.";
 
 const setup = (body = THREE) => {
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-words-only-"));
+  const dir = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-inbox-words-only-")
+  );
   roots.push(dir);
   const store = InboxStore.open(dir, {
     now: () => new Date("2026-10-13T10:00:00.000Z"),
@@ -157,9 +160,9 @@ describe("a reply that answers nothing", () => {
     const { store, asked, questions } = setup();
     store.savePicks(asked.id, [
       {
-        key: questions[0].key,
+        key: required(questions[0]).key,
         revision: 0,
-        answer: pickFor(questions[0], "Cards"),
+        answer: pickFor(required(questions[0]), "Cards"),
       },
     ]);
     const result = store.sendReply(asked.id, {
@@ -180,9 +183,9 @@ describe("a reply that answers nothing", () => {
       idempotency_key: "k-1",
       questions: [
         {
-          key: questions[0].key,
+          key: required(questions[0]).key,
           revision: 0,
-          answer: pickFor(questions[0], "Cards"),
+          answer: pickFor(required(questions[0]), "Cards"),
         },
       ],
     });
@@ -293,7 +296,7 @@ describe("a session asked, then posted a plain update (the words go to the updat
       reply_to: asked.id,
       body: question("Deploy tonight?", ["Yes", "No"]),
     }).message;
-    const q = store.questionsOf(update.id)[0];
+    const q = required(store.questionsOf(update.id)[0]);
     const result = store.sendReply(update.id, {
       words: "Yes.",
       idempotency_key: "k-1",
@@ -316,9 +319,9 @@ describe("a reply that answers at least one question is unchanged", () => {
       idempotency_key: "k-1",
       questions: [
         {
-          key: questions[0].key,
+          key: required(questions[0]).key,
           revision: 0,
-          answer: pickFor(questions[0], "A dense table"),
+          answer: pickFor(required(questions[0]), "A dense table"),
         },
       ],
       skip_unanswered: true,
@@ -345,9 +348,9 @@ describe("a reply that answers at least one question is unchanged", () => {
       idempotency_key: "k-1",
       questions: [
         {
-          key: questions[0].key,
+          key: required(questions[0]).key,
           revision: 0,
-          answer: pickFor(questions[0], "Cards"),
+          answer: pickFor(required(questions[0]), "Cards"),
         },
       ],
       skip_unanswered: false,

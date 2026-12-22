@@ -97,20 +97,25 @@ describe("parseTailscaleIpv4Output", () => {
     expect(parseTailscaleIpv4Output("")).toBeUndefined();
   });
 });
+const runStatus = (args: string[]) =>
+  args[0] === "status"
+    ? ok(JSON.stringify({ Self: { DNSName: "vps-1.tail1234.ts.net." } }))
+    : ok("100.64.0.9\n");
+
+const runStatus1 = (args: string[]) =>
+  args[0] === "status" ? ok("{}") : ok("100.64.0.9\n");
+
+const runLocal = () => ok("{}");
 
 describe("detectTailnetHost", () => {
   test("prefers the MagicDNS name from status --json", () => {
-    const run = (args: string[]) =>
-      args[0] === "status"
-        ? ok(JSON.stringify({ Self: { DNSName: "vps-1.tail1234.ts.net." } }))
-        : ok("100.64.0.9\n");
-    expect(detectTailnetHost(run)).toEqual({ host: "vps-1.tail1234.ts.net" });
+    expect(detectTailnetHost(runStatus)).toEqual({
+      host: "vps-1.tail1234.ts.net",
+    });
   });
 
   test("falls back to the single tailnet IPv4 when status has no usable DNSName", () => {
-    const run = (args: string[]) =>
-      args[0] === "status" ? ok("{}") : ok("100.64.0.9\n");
-    expect(detectTailnetHost(run)).toEqual({ host: "100.64.0.9" });
+    expect(detectTailnetHost(runStatus1)).toEqual({ host: "100.64.0.9" });
   });
 
   test("reports a missing CLI as an install hint, not a crash", () => {
@@ -136,8 +141,7 @@ describe("detectTailnetHost", () => {
   });
 
   test("errors when neither DNSName nor a single IPv4 is available", () => {
-    const run = () => ok("{}");
-    const result = detectTailnetHost(run);
+    const result = detectTailnetHost(runLocal);
     expect("error" in result).toBe(true);
   });
 });

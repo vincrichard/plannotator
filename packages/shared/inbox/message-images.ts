@@ -40,13 +40,14 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, resolve, sep } from "node:path";
+import nodePath from "node:path";
 
 import {
   MAX_REVIEW_IMAGE_PREVIEW_BYTES,
   MAX_REVIEW_IMAGE_PREVIEW_PIXELS,
   isReviewImagePath,
 } from "../diff-paths";
+import { hasValue, isRecord } from "../project.ts";
 import {
   isLfsPointer,
   readImageDimensions,
@@ -61,10 +62,10 @@ export const INBOX_MESSAGE_IMAGE_CSP =
   "sandbox; default-src 'none'; style-src 'unsafe-inline'";
 
 /** The markdown image grammar the window renders (InlineMarkdown): the src is everything up to the first `)`. */
-const MARKDOWN_IMAGE_RE = /!\[[^\]]*\]\(([^)]+)\)/gu;
+const MARKDOWN_IMAGE_RE = /!\[[^\]]*\]\((?<target>[^)]+)\)/gu;
 /** An `<img>` tag's src attribute, quoted or not. */
 const HTML_IMG_SRC_RE =
-  /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/giu;
+  /<img\b[^>]*?\ssrc\s*=\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)'|(?<bare>[^\s"'=<>`]+))/giu;
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -78,13 +79,13 @@ const NAMED_ENTITIES: Record<string, string> = {
 /** The attribute value as the browser reads it (getAttribute decodes character references). */
 const decodeAttribute = (value: string): string =>
   value.replaceAll(
-    /&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu,
+    /&(?<ref>#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu,
     (whole, ref: string) => {
       if (ref.startsWith("#")) {
         const code =
           ref[1] === "x" || ref[1] === "X"
             ? Number.parseInt(ref.slice(2), 16)
-            : Number.parseInt(ref.slice(1), 10);
+            : Number(ref.slice(1));
         return Number.isFinite(code) && code > 0 && code <= 0x10_ff_ff
           ? String.fromCodePoint(code)
           : whole;
@@ -102,10 +103,10 @@ const decodeAttribute = (value: string): string =>
 export const inboxMessageImageRefs = (body: string): Set<string> => {
   const refs = new Set<string>();
   const add = (src: string | undefined) => {
-    if (!src) {
+    if (!hasValue(src)) {
       return;
     }
-    if (/^(https?:|data:|blob:)/iu.test(src)) {
+    if (/^(?:https?:|data:|blob:)/iu.test(src)) {
       return;
     }
     refs.add(src);
@@ -136,7 +137,10 @@ const refuse = (
 ): InboxMessageImageResult => ({ ok: false, status, code, error });
 
 const isInside = (path: string, root: string): boolean =>
-  path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
+  path === root ||
+  path.startsWith(
+    root.endsWith(nodePath.sep) ? root : `${root}${nodePath.sep}`
+  );
 
 /**
  * The filesystem paths a src may mean, in order: as written, without a
@@ -165,161 +169,37 @@ const pathCandidates = (src: string): string[] => {
 const hasScheme = (src: string): boolean =>
   /^[a-z][a-z0-9+.-]*:/iu.test(src) && !/^[a-z]:[\\/]/iu.test(src);
 
-/**
- * Read one image a message shows. `root` is the project's root (a realpath);
- * `base` the folder relative paths start from (the message's `base_path`, or
- * the root). Never throws.
- */
-export const readInboxMessageImage = (input: {
-  body: string;
-  root: string;
-  base?: string | null;
-  path: string | null;
-}): InboxMessageImageResult => {
-  const src = input.path;
-  if (typeof src !== "string" || src === "") {
-    return refuse(400, "validation_error", "path: required.");
-  }
-  if (
-    src.length > INBOX_MESSAGE_IMAGE_PATH_MAX ||
-    /[\u0000-\u001F\u007F]/u.test(src)
-  ) {
-    return refuse(400, "validation_error", "path: not a usable image path.");
-  }
-  if (!inboxMessageImageRefs(input.body).has(src)) {
-    return refuse(
-      403,
-      "image_not_referenced",
-      "This message does not show that image."
-    );
-  }
-  if (hasScheme(src)) {
-    return refuse(400, "validation_error", "path: not a file path.");
-  }
-
-  let root: string;
-  try {
-    root = realpathSync(input.root);
-  } catch {
-    return refuse(
-      404,
-      "image_missing",
-      "The message's project is no longer on disk."
-    );
-  }
-  let base = root;
-  if (input.base) {
-    try {
-      const real = realpathSync(input.base);
-      if (isInside(real, root)) {
-        base = real;
-      }
-    } catch {
-      // The folder the agent sent from is gone: paths start at the root.
-    }
-  }
-
-  const candidates = pathCandidates(src).filter((candidate) =>
-    isReviewImagePath(candidate)
-  );
-  if (candidates.length === 0) {
-    return refuse(
-      415,
-      "not_an_image",
-      "Only png, jpg, gif, webp, svg, avif, bmp and ico images are shown."
-    );
-  }
-
-  for (const candidate of candidates) {
-    const named = isAbsolute(candidate)
-      ? resolve(candidate)
-      : resolve(base, candidate);
-    let real: string;
-    try {
-      real = realpathSync(named);
-    } catch {
-      // Not on disk under this spelling: one that leaves the project is
-      // refused as such; otherwise the next spelling is tried.
-      if (!isInside(named, root)) {
-        return refuse(
-          403,
-          "outside_project",
-          "That image is outside the message's project."
-        );
-      }
-      continue;
-    }
-    // Judged by where the path really leads, never by its spelling.
-    if (!isInside(real, root)) {
-      return refuse(
-        403,
-        "outside_project",
-        "That image leads outside the message's project."
-      );
-    }
-    const read = readImageFile(real);
-    if (!read.ok) {
-      return read;
-    }
-    const { bytes } = read;
-    if (isLfsPointer(bytes)) {
-      return refuse(415, "not_an_image", "That image is stored in Git LFS.");
-    }
-    const contentType = sniffImageContentType(bytes);
-    if (!contentType) {
-      return refuse(
-        415,
-        "not_an_image",
-        "That file is not a recognized image."
-      );
-    }
-    const dims = readImageDimensions(bytes, contentType);
-    if (dims && dims.width * dims.height > MAX_REVIEW_IMAGE_PREVIEW_PIXELS) {
-      return refuse(
-        413,
-        "image_too_large",
-        "That image has too many pixels to show."
-      );
-    }
-    return {
-      ok: true,
-      bytes,
-      contentType,
-      ...(dims ? { width: dims.width, height: dims.height } : {}),
-    };
-  }
-  return refuse(404, "image_missing", "That image is not on disk.");
-};
-
 const OPEN_FLAGS =
-  constants.O_RDONLY |
-  (constants.O_NOFOLLOW ?? 0) |
+  constants.O_RDONLY +
+  (constants.O_NOFOLLOW ?? 0) +
   (constants.O_NONBLOCK ?? 0);
+
 const TOO_LARGE = "That image is larger than 10 MB.";
+
 const CHANGED = "That image changed while it was read.";
+const fail = (status: number, code: string, error: string) => ({
+  ok: false as const,
+  status,
+  code,
+  error,
+});
 
 /**
  * Read a realpath through one descriptor: never follows a final symlink,
  * never blocks on a FIFO, never buffers more than the cap + 1 bytes, and
  * refuses when the path no longer leads to the file that was read.
  */
-function readImageFile(
+const readImageFile = (
   real: string
 ):
   | { ok: true; bytes: Buffer }
-  | Extract<InboxMessageImageResult, { ok: false }> {
-  const fail = (status: number, code: string, error: string) => ({
-    ok: false as const,
-    status,
-    code,
-    error,
-  });
+  | Extract<InboxMessageImageResult, { ok: false }> => {
   let fd: number;
   try {
     fd = openSync(real, OPEN_FLAGS);
   } catch (error) {
     // ELOOP: the last component became a symlink after it was resolved.
-    if ((error as NodeJS.ErrnoException).code === "ELOOP") {
+    if ((isRecord(error) ? error : {}).code === "ELOOP") {
       return fail(409, "image_changed", CHANGED);
     }
     return fail(404, "image_missing", "That image could not be opened.");
@@ -369,4 +249,134 @@ function readImageFile(
   } finally {
     closeSync(fd);
   }
-}
+};
+
+/**
+ * Read one image a message shows. `root` is the project's root (a realpath);
+ * `base` the folder relative paths start from (the message's `base_path`, or
+ * the root). Never throws.
+ */
+export const readInboxMessageImage = (input: {
+  body: string;
+  root: string;
+  base?: string | null;
+  path: string | null;
+}): InboxMessageImageResult => {
+  const src = input.path;
+  if (typeof src !== "string" || src === "") {
+    return refuse(400, "validation_error", "path: required.");
+  }
+  if (
+    src.length > INBOX_MESSAGE_IMAGE_PATH_MAX ||
+    /(?![\u0080-\u009F])[\p{Cc}]/u.test(src)
+  ) {
+    return refuse(400, "validation_error", "path: not a usable image path.");
+  }
+  if (!inboxMessageImageRefs(input.body).has(src)) {
+    return refuse(
+      403,
+      "image_not_referenced",
+      "This message does not show that image."
+    );
+  }
+  if (hasScheme(src)) {
+    return refuse(400, "validation_error", "path: not a file path.");
+  }
+
+  let root: string;
+  try {
+    root = realpathSync(input.root);
+  } catch {
+    return refuse(
+      404,
+      "image_missing",
+      "The message's project is no longer on disk."
+    );
+  }
+  const resolveImageBase = () => {
+    let base = root;
+    if (hasValue(input.base)) {
+      try {
+        const real = realpathSync(input.base);
+        if (isInside(real, root)) {
+          base = real;
+        }
+      } catch {
+        // The folder the agent sent from is gone: paths start at the root.
+      }
+    }
+    return base;
+  };
+  const base = resolveImageBase();
+
+  const candidates = pathCandidates(src).filter((candidate) =>
+    isReviewImagePath(candidate)
+  );
+  if (candidates.length === 0) {
+    return refuse(
+      415,
+      "not_an_image",
+      "Only png, jpg, gif, webp, svg, avif, bmp and ico images are shown."
+    );
+  }
+
+  for (const candidate of candidates) {
+    const named = nodePath.isAbsolute(candidate)
+      ? nodePath.resolve(candidate)
+      : nodePath.resolve(base, candidate);
+    let real: string;
+    try {
+      real = realpathSync(named);
+    } catch {
+      // Not on disk under this spelling: one that leaves the project is
+      // refused as such; otherwise the next spelling is tried.
+      if (!isInside(named, root)) {
+        return refuse(
+          403,
+          "outside_project",
+          "That image is outside the message's project."
+        );
+      }
+      continue;
+    }
+    // Judged by where the path really leads, never by its spelling.
+    if (!isInside(real, root)) {
+      return refuse(
+        403,
+        "outside_project",
+        "That image leads outside the message's project."
+      );
+    }
+    const read = readImageFile(real);
+    if (!read.ok) {
+      return read;
+    }
+    const { bytes } = read;
+    if (isLfsPointer(bytes)) {
+      return refuse(415, "not_an_image", "That image is stored in Git LFS.");
+    }
+    const contentType = sniffImageContentType(bytes);
+    if (!hasValue(contentType)) {
+      return refuse(
+        415,
+        "not_an_image",
+        "That file is not a recognized image."
+      );
+    }
+    const dims = readImageDimensions(bytes, contentType);
+    if (dims && dims.width * dims.height > MAX_REVIEW_IMAGE_PREVIEW_PIXELS) {
+      return refuse(
+        413,
+        "image_too_large",
+        "That image has too many pixels to show."
+      );
+    }
+    return {
+      ok: true,
+      bytes,
+      contentType,
+      ...(dims ? { width: dims.width, height: dims.height } : {}),
+    };
+  }
+  return refuse(404, "image_missing", "That image is not on disk.");
+};

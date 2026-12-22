@@ -1,4 +1,5 @@
 import type { PRContext, PRMetadata, PRRuntime } from "./pr-types";
+import { repeated, attempts } from "./single-flight";
 
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 const MAX_MEDIA_BYTES = 64 * 1024 * 1024;
@@ -15,7 +16,8 @@ const PRIVATE_IPV6_RE = /^\[(?:::1|::ffff:|fe80:|fc|fd)/iu;
  * the rewritten, credentialed GET at an arbitrary `/api/v4/...` path, leaving the safety of
  * that request to GitLab's router rather than to this allowlist.
  */
-const GITLAB_UPLOAD_RE = /^\/uploads\/([0-9a-f]{32})\/([^/]+)$/u;
+const GITLAB_UPLOAD_RE =
+  /^\/uploads\/(?<secret>[0-9a-f]{32})\/(?<filename>[^/]+)$/u;
 /** Provider sign-in entry points. Landing here means our credentials were not accepted. */
 const SIGN_IN_PATH_RE =
   /^\/(?:users\/(?:sign_in|auth)|login|session|oauth\/authorize)(?:\/|$)/u;
@@ -87,7 +89,7 @@ const decodeHtmlEntities = (value: string): string =>
     }
     const numeric = normalized.startsWith("&#x")
       ? Number.parseInt(normalized.slice(3, -1), 16)
-      : Number.parseInt(normalized.slice(2, -1), 10);
+      : Number(normalized.slice(2, -1));
     return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10_ff_ff
       ? String.fromCodePoint(numeric)
       : entity;
@@ -396,12 +398,15 @@ const shouldSendProviderAuth = (url: URL, metadata: PRMetadata): boolean => {
 const providerAuthRequiredError = (
   metadata: PRMetadata
 ): PRArtifactDocumentError => {
-  const loginHint =
-    metadata.platform === "github"
-      ? `gh auth login --hostname ${metadata.host}`
-      : metadata.platform === "bitbucket"
-        ? "set PLANNOTATOR_BITBUCKET_TOKEN"
-        : `glab auth login --hostname ${metadata.host}`;
+  const loginHint = (() => {
+    if (metadata.platform === "github") {
+      return `gh auth login --hostname ${metadata.host}`;
+    }
+    if (metadata.platform === "bitbucket") {
+      return "set PLANNOTATOR_BITBUCKET_TOKEN";
+    }
+    return `glab auth login --hostname ${metadata.host}`;
+  })();
   return new PRArtifactDocumentError(
     `Artifact host requires authentication: run \`${loginHint}\``,
     401
@@ -467,8 +472,7 @@ const readBytesWithLimit = async (
 
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
-  while (true) {
-    const chunk = await reader.read();
+  for await (const chunk of repeated(async () => await reader.read())) {
     if (chunk.done) {
       break;
     }
@@ -560,14 +564,14 @@ const rewriteCssReferences = (
     }
   };
   const urlsRewritten = css.replaceAll(
-    /url\(\s*(["']?)([^"')]+)\1\s*\)/giu,
+    /url\(\s*(?<quote>["']?)(?<reference>[^"')]+)\k<quote>\s*\)/giu,
     (match, quote: string, rawReference: string) => {
       const rewritten = rewriteReference(rawReference);
       return rewritten === null ? match : `url(${quote}${rewritten}${quote})`;
     }
   );
   return urlsRewritten.replaceAll(
-    /(@import\s+)(["'])([^"']+)\2/giu,
+    /(?<prefix>@import\s+)(?<quote>["'])(?<reference>[^"']+)\k<quote>/giu,
     (match, prefix: string, quote: string, rawReference: string) => {
       const rewritten = rewriteReference(rawReference);
       return rewritten === null
@@ -608,8 +612,9 @@ const fetchArtifactContent = async (
       : null;
   let currentUrl = providerContentUrl(requestedUrl, metadata);
   try {
-    for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
-      const response = await fetch(currentUrl, {
+    for await (const redirects of attempts(MAX_REDIRECTS + 1)) {
+      const url = currentUrl;
+      const response = await fetch(url, {
         redirect: "manual",
         signal: controller.signal,
         headers: {
@@ -624,77 +629,91 @@ const fetchArtifactContent = async (
         },
       });
       if (REDIRECT_STATUSES.has(response.status)) {
-        const location = response.headers.get("location");
-        await response.body?.cancel();
-        if (location === null || redirects === MAX_REDIRECTS) {
-          throw new PRArtifactDocumentError(
-            "Artifact document redirected too many times",
-            502
-          );
-        }
-        const nextUrl = new URL(location, currentUrl);
-        if (!mayFollowProviderRedirect(currentUrl, nextUrl)) {
-          throw new PRArtifactDocumentError(
-            "Artifact document redirected to a blocked address",
-            403
-          );
-        }
-        // A sign-in hop returns HTTP 200 with a login/SSO page. Following it would render
-        // that page as the artifact, so fail loudly instead.
-        if (SIGN_IN_PATH_RE.test(nextUrl.pathname)) {
-          throw providerAuthRequiredError(metadata);
-        }
-        currentUrl = nextUrl;
+        const followRedirect = async () => {
+          const location = response.headers.get("location");
+          await response.body?.cancel();
+          if (location === null || redirects === MAX_REDIRECTS) {
+            throw new PRArtifactDocumentError(
+              "Artifact document redirected too many times",
+              502
+            );
+          }
+          const nextUrl = new URL(location, url);
+          if (!mayFollowProviderRedirect(url, nextUrl)) {
+            throw new PRArtifactDocumentError(
+              "Artifact document redirected to a blocked address",
+              403
+            );
+          }
+          // A sign-in hop returns HTTP 200 with a login/SSO page. Following it would render
+          // that page as the artifact, so fail loudly instead.
+          if (SIGN_IN_PATH_RE.test(nextUrl.pathname)) {
+            throw providerAuthRequiredError(metadata);
+          }
+          return nextUrl;
+        };
+        currentUrl = await followRedirect();
+
         continue;
       }
       if (!response.ok) {
-        await response.body?.cancel();
-        // `GET /projects/:id/uploads/:secret/:filename` landed in GitLab 17.4. An older
-        // self-hosted instance has no such route, while the original web route still reads
-        // a public project anonymously, so retry that route once before giving up. The
-        // retry is same-origin, so it carries credentials on the usual terms.
-        if (
-          response.status === 404 &&
-          uploadApiUrl !== null &&
-          currentUrl.href === uploadApiUrl.href
-        ) {
-          currentUrl = requestedUrl;
-          continue;
-        }
-        if (isProviderAuthRefusal(response.status, metadata)) {
-          throw providerAuthRequiredError(metadata);
-        }
-        throw new PRArtifactDocumentError(
-          `Artifact host returned HTTP ${response.status}`,
-          502
-        );
+        const handleFailure = async () => {
+          await response.body?.cancel();
+          // `GET /projects/:id/uploads/:secret/:filename` landed in GitLab 17.4. An older
+          // self-hosted instance has no such route, while the original web route still reads
+          // a public project anonymously, so retry that route once before giving up. The
+          // retry is same-origin, so it carries credentials on the usual terms.
+          if (
+            response.status === 404 &&
+            uploadApiUrl !== null &&
+            url.href === uploadApiUrl.href
+          ) {
+            return requestedUrl;
+          }
+          if (isProviderAuthRefusal(response.status, metadata)) {
+            throw providerAuthRequiredError(metadata);
+          }
+          throw new PRArtifactDocumentError(
+            `Artifact host returned HTTP ${response.status}`,
+            502
+          );
+        };
+        currentUrl = await handleFailure();
+        continue;
       }
-      const contentType = refineOpaqueContentType(
-        response.headers.get("content-type")?.split(";", 1)[0]?.trim() ||
-          "text/plain",
-        currentUrl
-      );
-      const shouldRewriteCss =
-        contentType === "text/css" && options.sourceUrl !== undefined;
-      let content = await readBytesWithLimit(
-        response,
-        shouldRewriteCss ? Math.min(maxBytes, MAX_DOCUMENT_BYTES) : maxBytes
-      );
-      if (shouldRewriteCss && options.sourceUrl !== undefined) {
-        const css = new TextDecoder().decode(content);
-        content = new TextEncoder().encode(
-          rewriteCssReferences(css, currentUrl, options.sourceUrl, metadata)
+      const readContent = async (): Promise<PRArtifactContent> => {
+        const mime = response.headers
+          .get("content-type")
+          ?.split(";", 1)[0]
+          ?.trim();
+        const contentType = refineOpaqueContentType(
+          mime === undefined || mime === "" ? "text/plain" : mime,
+          url
         );
-      }
-      const contentRange = response.headers.get("content-range");
-      const acceptRanges = response.headers.get("accept-ranges");
-      return {
-        content,
-        contentType,
-        status: response.status,
-        ...(contentRange === null ? {} : { contentRange }),
-        ...(acceptRanges === null ? {} : { acceptRanges }),
+
+        const shouldRewriteCss =
+          contentType === "text/css" && options.sourceUrl !== undefined;
+        let content = await readBytesWithLimit(
+          response,
+          shouldRewriteCss ? Math.min(maxBytes, MAX_DOCUMENT_BYTES) : maxBytes
+        );
+        if (shouldRewriteCss && options.sourceUrl !== undefined) {
+          const css = new TextDecoder().decode(content);
+          content = new TextEncoder().encode(
+            rewriteCssReferences(css, url, options.sourceUrl, metadata)
+          );
+        }
+        const contentRange = response.headers.get("content-range");
+        const acceptRanges = response.headers.get("accept-ranges");
+        return {
+          content,
+          contentType,
+          status: response.status,
+          ...(contentRange === null ? {} : { contentRange }),
+          ...(acceptRanges === null ? {} : { acceptRanges }),
+        };
       };
+      return await readContent();
     }
     throw new PRArtifactDocumentError(
       "Artifact document redirected too many times",
@@ -717,14 +736,14 @@ const fetchArtifactContent = async (
 };
 
 /** Fetch bounded media or a derived document resource with provider authentication. */
-export const fetchPRArtifactContent = (
+export const fetchPRArtifactContent = async (
   runtime: PRRuntime,
   metadata: PRMetadata,
   context: PRContext,
   rawUrl: string,
   options: PRArtifactContentOptions = {}
 ): Promise<PRArtifactContent> =>
-  fetchArtifactContent(
+  await fetchArtifactContent(
     runtime,
     metadata,
     context,

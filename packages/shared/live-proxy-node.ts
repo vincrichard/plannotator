@@ -62,6 +62,8 @@ import type {
   LiveAppProxy,
   LiveAppProxyOptions,
 } from "./live-proxy-core";
+import { hasValue } from "./project.ts";
+import { ignore, fromCallback } from "./single-flight";
 
 // The literal loopback address is the security contract (see header).
 const LOOPBACK_HOST = "127.0.0.1";
@@ -135,7 +137,7 @@ const sendForbidden = (res: ServerResponse): void => {
  * sockets and closes the listener (plus its remaining keep-alive
  * connections).
  */
-export const startLiveAppProxyNode = (
+export const startLiveAppProxyNode = async (
   opts: LiveAppProxyOptions
 ): Promise<LiveAppProxy> => {
   const target = new URL(opts.targetUrl);
@@ -224,7 +226,7 @@ export const startLiveAppProxyNode = (
         const responseHeaders = copyWithoutHopByHop(upstreamRes.headers);
 
         const location = firstHeaderValue(upstreamRes.headers.location);
-        if (location) {
+        if (hasValue(location)) {
           const rewritten = rewriteLoopbackLocation(
             location,
             target,
@@ -245,7 +247,7 @@ export const startLiveAppProxyNode = (
           applyHtmlFramingHeaders(
             {
               delete: (name) => {
-                delete responseHeaders[name];
+                Reflect.deleteProperty(responseHeaders, name);
               },
               set: (name, value) => {
                 responseHeaders[name] = value;
@@ -255,7 +257,7 @@ export const startLiveAppProxyNode = (
           );
         }
 
-        const hasEncoding = !!responseHeaders["content-encoding"];
+        const hasEncoding = hasValue(responseHeaders["content-encoding"]);
         if (!isHtml || hasEncoding) {
           if (isHtml && hasEncoding && !warnedEncodedHtml) {
             // Fail open on rendering, closed on injection: the page renders,
@@ -266,7 +268,7 @@ export const startLiveAppProxyNode = (
             );
           }
           res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
-          pipeline(upstreamRes, res, () => {});
+          pipeline(upstreamRes, res, ignore);
           return;
         }
 
@@ -276,25 +278,25 @@ export const startLiveAppProxyNode = (
           `<script src="${LIVE_PROXY_BRIDGE_PATH}"></script>`
         );
         const inject = new Transform({
-          transform(chunk: Buffer, _encoding, callback) {
+          transform(chunk: Buffer, _encoding, done) {
             for (const part of injector.push(chunk)) {
               if (part.length) {
                 this.push(Buffer.from(part));
               }
             }
-            callback();
+            done();
           },
-          flush(callback) {
+          flush(done) {
             for (const part of injector.flush()) {
               if (part.length) {
                 this.push(Buffer.from(part));
               }
             }
-            callback();
+            done();
           },
         });
         res.writeHead(upstreamRes.statusCode ?? 502, responseHeaders);
-        pipeline(upstreamRes, inject, res, () => {});
+        pipeline(upstreamRes, inject, res, ignore);
       }
     );
 
@@ -314,7 +316,7 @@ export const startLiveAppProxyNode = (
       upstreamReq.end();
       req.resume();
     } else {
-      pipeline(req, upstreamReq, () => {});
+      pipeline(req, upstreamReq, ignore);
     }
   });
 
@@ -440,17 +442,17 @@ export const startLiveAppProxyNode = (
   // mirrors the Bun transport's idleTimeout: 0.
   server.requestTimeout = 0;
 
-  return new Promise((resolve, reject) => {
+  return await fromCallback((resolve, reject) => {
     server.once("error", reject);
     // The literal loopback address is the security contract (see header).
     server.listen(0, LOOPBACK_HOST, () => {
       const address = server.address();
-      if (!address || typeof address === "string") {
+      if (!hasValue(address) || typeof address === "string") {
         server.close();
         reject(new Error("Live app proxy failed to bind a loopback port"));
         return;
       }
-      port = address.port;
+      ({ port } = address);
       resolve({
         port,
         // Always the literal loopback origin: PLANNOTATOR_URL_HOST and
@@ -466,9 +468,7 @@ export const startLiveAppProxyNode = (
           // a stopped session's sockets die immediately (parity with Bun's
           // server.stop(true)). Guarded: jiti can run under hosts whose
           // node:http lacks closeAllConnections.
-          (
-            server as { closeAllConnections?: () => void }
-          ).closeAllConnections?.();
+          server.closeAllConnections?.();
         },
       });
     });

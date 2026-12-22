@@ -8,14 +8,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { required } from "./project.ts";
 import type { GitContext } from "./review-core";
 import {
   captureReviewTurn,
   createReviewTurnPins,
   readReviewTurn,
 } from "./review-turn";
+import { attempts } from "./single-flight";
+import { rethrown } from "./testing/helpers";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -27,12 +30,12 @@ const session = "12345678-1234-1234-1234-123456789abc";
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf-8" }).trim();
 const repo = () => {
-  const cwd = mkdtempSync(join(tmpdir(), "plannotator-turn-test-"));
+  const cwd = mkdtempSync(nodePath.join(tmpdir(), "plannotator-turn-test-"));
   dirs.push(cwd);
   git(cwd, "init", "-q");
   git(cwd, "config", "user.name", "Test");
   git(cwd, "config", "user.email", "test@example.invalid");
-  writeFileSync(join(cwd, "file.txt"), "committed\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "committed\n");
   git(cwd, "add", ".");
   git(cwd, "commit", "-qm", "initial");
   return cwd;
@@ -40,23 +43,23 @@ const repo = () => {
 
 test("last nonempty turn excludes earlier dirty work and survives question-only turns", async () => {
   const cwd = repo();
-  writeFileSync(join(cwd, "file.txt"), "earlier turn\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "earlier turn\n");
   git(cwd, "add", ".");
-  writeFileSync(join(cwd, "preexisting.txt"), "already untracked\n");
-  const index = readFileSync(join(cwd, ".git/index"));
+  writeFileSync(nodePath.join(cwd, "preexisting.txt"), "already untracked\n");
+  const index = readFileSync(nodePath.join(cwd, ".git/index"));
   const head = git(cwd, "rev-parse", "HEAD");
   await captureReviewTurn("start", cwd, session, "edit-turn");
-  writeFileSync(join(cwd, "file.txt"), "latest turn\n");
-  writeFileSync(join(cwd, "new.txt"), "added in this turn\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "latest turn\n");
+  writeFileSync(nodePath.join(cwd, "new.txt"), "added in this turn\n");
   await captureReviewTurn("stop", cwd, session, "edit-turn");
-  const sha = await readReviewTurn(cwd, session);
+  const sha = required(await readReviewTurn(cwd, session));
   expect(sha).toBeTruthy();
-  const diff = git(cwd, "diff", `${sha}^`, sha!);
+  const diff = git(cwd, "diff", `${sha}^`, sha);
   expect(diff).toContain("-earlier turn");
   expect(diff).toContain("+latest turn");
   expect(diff).toContain("new.txt");
   expect(diff).not.toContain("preexisting.txt");
-  expect(readFileSync(join(cwd, ".git/index"))).toEqual(index);
+  expect(readFileSync(nodePath.join(cwd, ".git/index"))).toEqual(index);
   expect(git(cwd, "rev-parse", "HEAD")).toBe(head);
   await captureReviewTurn("start", cwd, session, "question-turn");
   await captureReviewTurn("stop", cwd, session, "question-turn");
@@ -69,19 +72,19 @@ test("last nonempty turn excludes earlier dirty work and survives question-only 
 test("review during a turn captures its edits; stop updates it and later edits cannot change it", async () => {
   const cwd = repo();
   await captureReviewTurn("start", cwd, session, "turn");
-  writeFileSync(join(cwd, "file.txt"), "first edit\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "first edit\n");
   await captureReviewTurn("review", cwd, session);
   const first = await readReviewTurn(cwd, session);
   // duplicate hook keeps the original baseline
   await captureReviewTurn("start", cwd, session, "turn");
-  writeFileSync(join(cwd, "file.txt"), "second edit\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "second edit\n");
   await captureReviewTurn("stop", cwd, session, "stale-turn");
   expect(await readReviewTurn(cwd, session)).toBe(first);
   await captureReviewTurn("stop", cwd, session, "turn");
   const last = await readReviewTurn(cwd, session);
   expect(git(cwd, "show", `${last}^:file.txt`)).toBe("committed");
   expect(git(cwd, "show", `${last}:file.txt`)).toBe("second edit");
-  writeFileSync(join(cwd, "file.txt"), "later human edit\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "later human edit\n");
   await captureReviewTurn("review", cwd, session);
   expect(await readReviewTurn(cwd, session)).toBe(last);
   await captureReviewTurn("stop", cwd, session, "turn");
@@ -94,15 +97,15 @@ test("deletions, ignored files, and missing baselines are handled without invent
   const cwd = repo();
   await captureReviewTurn("stop", cwd, session);
   expect(await readReviewTurn(cwd, session)).toBeNull();
-  writeFileSync(join(cwd, ".gitignore"), "private.txt\n");
-  writeFileSync(join(cwd, "private.txt"), "ignored secret\n");
+  writeFileSync(nodePath.join(cwd, ".gitignore"), "private.txt\n");
+  writeFileSync(nodePath.join(cwd, "private.txt"), "ignored secret\n");
   await captureReviewTurn("start", cwd, session, "delete");
-  rmSync(join(cwd, "file.txt"));
+  rmSync(nodePath.join(cwd, "file.txt"));
   await captureReviewTurn("stop", cwd, session, "delete");
-  const sha = await readReviewTurn(cwd, session);
-  expect(git(cwd, "diff", `${sha}^`, sha!)).toContain("deleted file mode");
-  expect(git(cwd, "ls-tree", "-r", sha!)).not.toContain("private.txt");
-  await expect(captureReviewTurn("start", cwd, "../foreign")).rejects.toThrow(
+  const sha = required(await readReviewTurn(cwd, session));
+  expect(git(cwd, "diff", `${sha}^`, sha)).toContain("deleted file mode");
+  expect(git(cwd, "ls-tree", "-r", sha)).not.toContain("private.txt");
+  expect(await rethrown(captureReviewTurn("start", cwd, "../foreign"))).toThrow(
     "session"
   );
 });
@@ -110,14 +113,14 @@ test("deletions, ignored files, and missing baselines are handled without invent
 test("reverting a previewed turn restores the previous nonempty turn", async () => {
   const cwd = repo();
   await captureReviewTurn("start", cwd, session, "first");
-  writeFileSync(join(cwd, "file.txt"), "first\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "first\n");
   await captureReviewTurn("stop", cwd, session, "first");
   const first = await readReviewTurn(cwd, session);
   await captureReviewTurn("start", cwd, session, "reverted");
-  writeFileSync(join(cwd, "file.txt"), "temporary\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "temporary\n");
   await captureReviewTurn("review", cwd, session);
   expect(await readReviewTurn(cwd, session)).not.toBe(first);
-  writeFileSync(join(cwd, "file.txt"), "first\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "first\n");
   await captureReviewTurn("stop", cwd, session, "reverted");
   expect(await readReviewTurn(cwd, session)).toBe(first);
 });
@@ -139,19 +142,24 @@ test("completed turns retain only the current and rollback snapshots while open 
   const otherReview = createReviewTurnPins();
   let first = "";
   try {
-    for (let turn = 0; turn < 6; turn += 1) {
+    for await (const turn of attempts(6)) {
       await captureReviewTurn("start", cwd, session, `turn-${turn}`);
-      writeFileSync(join(cwd, "file.txt"), `turn ${turn}\n`);
+      writeFileSync(nodePath.join(cwd, "file.txt"), `turn ${turn}\n`);
       await captureReviewTurn("stop", cwd, session, `turn-${turn}`);
       if (turn === 0) {
-        first = (await readReviewTurn(cwd, session))!;
+        first = required(await readReviewTurn(cwd, session));
         pins.retain(turnContext(cwd, first));
         pins.retain(turnContext(cwd, first));
         otherReview.retain(turnContext(cwd, first));
       }
     }
     expect(
-      git(cwd, "rev-list", "--count", (await readReviewTurn(cwd, session))!)
+      git(
+        cwd,
+        "rev-list",
+        "--count",
+        required(await readReviewTurn(cwd, session))
+      )
     ).toBe("2");
     expect(
       git(
@@ -179,19 +187,19 @@ test("completed turns retain only the current and rollback snapshots while open 
 test("rollback survives garbage collection and repeated stop hooks without retaining all older turns", async () => {
   const cwd = repo();
   await captureReviewTurn("start", cwd, session, "first");
-  writeFileSync(join(cwd, "file.txt"), "first\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "first\n");
   await captureReviewTurn("stop", cwd, session, "first");
   const first = await readReviewTurn(cwd, session);
   await captureReviewTurn("start", cwd, session, "second");
-  writeFileSync(join(cwd, "file.txt"), "preview\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "preview\n");
   await captureReviewTurn("review", cwd, session);
   git(cwd, "gc", "--prune=now");
-  writeFileSync(join(cwd, "file.txt"), "first\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "first\n");
   await captureReviewTurn("stop", cwd, session, "second");
   expect(await readReviewTurn(cwd, session)).toBe(first);
-  writeFileSync(join(cwd, "file.txt"), "resumed\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "resumed\n");
   await captureReviewTurn("stop", cwd, session, "second");
-  writeFileSync(join(cwd, "file.txt"), "first\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "first\n");
   await captureReviewTurn("stop", cwd, session, "second");
   expect(await readReviewTurn(cwd, session)).toBe(first);
 });
@@ -200,17 +208,14 @@ for (const chained of [false, true]) {
   test(`upgrading preserves ${chained ? "chained" : "single-turn"} legacy snapshots used by pre-pin reviews`, async () => {
     const cwd = repo();
     await captureReviewTurn("start", cwd, session, "first");
-    writeFileSync(join(cwd, "file.txt"), "first\n");
+    writeFileSync(nodePath.join(cwd, "file.txt"), "first\n");
     await captureReviewTurn("stop", cwd, session, "first");
-    const first = (await readReviewTurn(cwd, session))!;
-    const latestRef = git(
-      cwd,
-      "for-each-ref",
-      "--format=%(refname)",
-      "refs/plannotator/turns"
-    )
-      .split("\n")
-      .find((name) => name.endsWith("/latest"))!;
+    const first = required(await readReviewTurn(cwd, session));
+    const latestRef = required(
+      git(cwd, "for-each-ref", "--format=%(refname)", "refs/plannotator/turns")
+        .split("\n")
+        .find((name) => name.endsWith("/latest"))
+    );
     // Reproduce the old format: every baseline parents the preceding result.
     const tree = git(cwd, "rev-parse", `${first}^{tree}`);
     const oldBaseline = git(
@@ -227,9 +232,9 @@ for (const chained of [false, true]) {
       : first;
     git(cwd, "update-ref", latestRef, legacy);
     git(cwd, "update-ref", "-d", latestRef.replace("/latest", "/bounded"));
-    for (let turn = 0; turn < 4; turn += 1) {
+    for await (const turn of attempts(4)) {
       await captureReviewTurn("start", cwd, session, `new-${turn}`);
-      writeFileSync(join(cwd, "file.txt"), `new ${turn}\n`);
+      writeFileSync(nodePath.join(cwd, "file.txt"), `new ${turn}\n`);
       await captureReviewTurn("stop", cwd, session, `new-${turn}`);
     }
     git(cwd, "gc", "--prune=now");
@@ -238,7 +243,12 @@ for (const chained of [false, true]) {
     );
     expect(git(cwd, "diff", `${first}^`, first)).toContain("+first");
     expect(
-      git(cwd, "rev-list", "--count", (await readReviewTurn(cwd, session))!)
+      git(
+        cwd,
+        "rev-list",
+        "--count",
+        required(await readReviewTurn(cwd, session))
+      )
     ).toBe("2");
   }, 20_000);
 }
@@ -250,25 +260,27 @@ test("native review launch advertises the turn as an immutable selectable diff w
   const env = { ...process.env };
   try {
     process.env.PLANNOTATOR_DISCUSSION_SESSION_ID = session;
-    writeFileSync(join(cwd, "file.txt"), "prior dirty work\n");
+    writeFileSync(nodePath.join(cwd, "file.txt"), "prior dirty work\n");
     await captureReviewTurn("start", cwd, session, "active");
-    writeFileSync(join(cwd, "file.txt"), "turn edit\n");
+    writeFileSync(nodePath.join(cwd, "file.txt"), "turn edit\n");
     const opened = await prepareLocalReviewDiff({
       cwd,
       vcsType: "git",
       requestedDiffType: "uncommitted",
       configuredDiffType: "uncommitted",
     });
-    const option = opened.gitContext.diffOptions.find(
-      (option) => option.label === "Last turn changes"
+    const option = required(
+      opened.gitContext.diffOptions.find(
+        (candidate) => candidate.label === "Last turn changes"
+      )
     );
     expect(option).toBeDefined();
-    const diffType = option!.id as `commit:${string}`;
+    const diffType = `commit:${option.id.slice(7)}` as const;
     const result = await runVcsDiff(diffType, "main", cwd);
     expect(result.error).toBeUndefined();
     expect(result.patch).toContain("-prior dirty work");
     expect(result.patch).toContain("+turn edit");
-    writeFileSync(join(cwd, "file.txt"), "later work\n");
+    writeFileSync(nodePath.join(cwd, "file.txt"), "later work\n");
     const sides = await getVcsFileContentsForDiff(
       diffType,
       "main",
@@ -292,56 +304,56 @@ test("native review launch advertises the turn as an immutable selectable diff w
 
 test("the same session in linked worktrees has separate snapshots, including committed turn edits", async () => {
   const cwd = repo();
-  const other = join(cwd, "..", `${cwd.split("/").at(-1)}-linked`);
+  const other = nodePath.join(cwd, "..", `${cwd.split("/").at(-1)}-linked`);
   dirs.push(other);
   git(cwd, "worktree", "add", "-qb", "linked", other);
   await captureReviewTurn("start", cwd, session, "original");
-  writeFileSync(join(cwd, "file.txt"), "original edit\n");
+  writeFileSync(nodePath.join(cwd, "file.txt"), "original edit\n");
   await captureReviewTurn("stop", cwd, session, "original");
   const original = await readReviewTurn(cwd, session);
   expect(await readReviewTurn(other, session)).toBeNull();
   await captureReviewTurn("start", other, session, "linked");
-  writeFileSync(join(other, "file.txt"), "committed turn edit\n");
+  writeFileSync(nodePath.join(other, "file.txt"), "committed turn edit\n");
   git(other, "add", ".");
   git(other, "commit", "-qm", "agent commit");
   await captureReviewTurn("stop", other, session, "linked");
-  const linked = await readReviewTurn(other, session);
+  const linked = required(await readReviewTurn(other, session));
   expect(await readReviewTurn(cwd, session)).toBe(original);
-  expect(git(other, "diff", `${linked}^`, linked!)).toContain(
+  expect(git(other, "diff", `${linked}^`, linked)).toContain(
     "+committed turn edit"
   );
 });
 
 test("force-staged ignored files stay in the snapshot, including with a split index", async () => {
   const cwd = repo();
-  writeFileSync(join(cwd, ".gitignore"), "forced.txt\n");
-  writeFileSync(join(cwd, "forced.txt"), "before\n");
+  writeFileSync(nodePath.join(cwd, ".gitignore"), "forced.txt\n");
+  writeFileSync(nodePath.join(cwd, "forced.txt"), "before\n");
   git(cwd, "add", "-f", "forced.txt");
   git(cwd, "update-index", "--split-index");
-  const index = readFileSync(join(cwd, ".git/index"));
+  const index = readFileSync(nodePath.join(cwd, ".git/index"));
   await captureReviewTurn("start", cwd, session, "forced");
-  writeFileSync(join(cwd, "forced.txt"), "after\n");
+  writeFileSync(nodePath.join(cwd, "forced.txt"), "after\n");
   await captureReviewTurn("stop", cwd, session, "forced");
-  const sha = await readReviewTurn(cwd, session);
-  expect(git(cwd, "diff", `${sha}^`, sha!)).toContain("+after");
-  expect(readFileSync(join(cwd, ".git/index"))).toEqual(index);
+  const sha = required(await readReviewTurn(cwd, session));
+  expect(git(cwd, "diff", `${sha}^`, sha)).toContain("+after");
+  expect(readFileSync(nodePath.join(cwd, ".git/index"))).toEqual(index);
 });
 
 test("racy index timestamps cannot hide same-size edits in the captured baseline", async () => {
   const cwd = repo();
   git(cwd, "config", "core.trustctime", "false");
   git(cwd, "config", "core.checkstat", "minimal");
-  const file = join(cwd, "file.txt");
+  const file = nodePath.join(cwd, "file.txt");
   const past = new Date("2000-01-01T00:00:00Z");
   utimesSync(file, past, past);
   git(cwd, "add", ".");
-  utimesSync(join(cwd, ".git/index"), past, past);
+  utimesSync(nodePath.join(cwd, ".git/index"), past, past);
   writeFileSync(file, "different\n");
   utimesSync(file, past, past);
   await captureReviewTurn("start", cwd, session, "same-size");
   writeFileSync(file, "last edit\n");
   utimesSync(file, past, past);
   await captureReviewTurn("stop", cwd, session, "same-size");
-  const sha = await readReviewTurn(cwd, session);
-  expect(git(cwd, "diff", `${sha}^`, sha!)).toContain("-different\n+last edit");
+  const sha = required(await readReviewTurn(cwd, session));
+  expect(git(cwd, "diff", `${sha}^`, sha)).toContain("-different\n+last edit");
 });

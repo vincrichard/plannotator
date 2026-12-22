@@ -6,13 +6,13 @@
  * the machine rather than one browser profile.
  */
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
 import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "./guide";
 
 const instructionsPath = (): string =>
-  join(getPlannotatorDataDir(), "guide-instructions.md");
+  nodePath.join(getPlannotatorDataDir(), "guide-instructions.md");
 
 const bound = (value: string): string => {
   const trimmed = value.trim();
@@ -45,7 +45,7 @@ export const writeGuideInstructions = (value: string): string => {
     }
     return "";
   }
-  mkdirSync(dirname(path), { recursive: true });
+  mkdirSync(nodePath.dirname(path), { recursive: true });
   writeFileSync(path, `${bounded}\n`, "utf-8");
   return bounded;
 };

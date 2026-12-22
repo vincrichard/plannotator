@@ -14,8 +14,11 @@ import {
   runGitButlerDiff,
 } from "./gitbutler-core";
 import type { ReviewGitButlerRuntime } from "./gitbutler-core";
+import { required } from "./project.ts";
 import type { GitCommandOptions, GitCommandResult } from "./review-core";
 import { MAX_REVIEW_FILE_CONTENT_BYTES } from "./review-core";
+import { fromCallback } from "./single-flight";
+import { rethrown } from "./testing/helpers";
 import {
   createGitButlerProvider,
   createGitProvider,
@@ -35,49 +38,49 @@ const commandResult = (
   exitCode = 0
 ): GitCommandResult => ({ stdout, stderr, exitCode });
 
-const statusJson = (extraTopBranch = false): string =>
-  JSON.stringify({
-    uncommittedChanges: [],
-    stacks: [
-      {
-        cliId: "i0",
-        assignedChanges: [],
-        branches: [
-          ...(extraTopBranch
-            ? [
-                {
-                  cliId: "f0",
-                  name: "feature-new-top",
-                  commits: [],
-                  upstreamCommits: [],
-                },
-              ]
-            : []),
-          {
-            cliId: "g0",
-            name: "feature/top lane",
-            commits: [{ commitId: TOP_TIP }],
-            upstreamCommits: [],
-          },
-          {
-            cliId: "h0",
-            name: "feature-lower",
-            commits: [{ commitId: LOWER_TIP }],
-            upstreamCommits: [],
-          },
-        ],
-      },
-    ],
-    mergeBase: { commitId: MERGE_BASE },
-    // Additive current/nightly fields must not break the parser.
-    conflictedFiles: [],
-  });
+const statusJson = (extra = false) => JSON.stringify(statusFixture(extra));
+const statusFixture = (extraTopBranch = false) => ({
+  uncommittedChanges: [],
+  stacks: [
+    {
+      cliId: "i0",
+      assignedChanges: [],
+      branches: [
+        ...(extraTopBranch
+          ? [
+              {
+                cliId: "f0",
+                name: "feature-new-top",
+                commits: [],
+                upstreamCommits: [],
+              },
+            ]
+          : []),
+        {
+          cliId: "g0",
+          name: "feature/top lane",
+          commits: [{ commitId: TOP_TIP }],
+          upstreamCommits: [],
+        },
+        {
+          cliId: "h0",
+          name: "feature-lower",
+          commits: [{ commitId: LOWER_TIP }],
+          upstreamCommits: [],
+        },
+      ],
+    },
+  ],
+  mergeBase: { commitId: MERGE_BASE },
+  // Additive current/nightly fields must not break the parser.
+  conflictedFiles: [],
+});
 
 interface RuntimeFixture {
   runtime: ReviewGitButlerRuntime;
   gitCalls: string[][];
   butCalls: string[][];
-  setPatch(value: string): void;
+  setPatch: (value: string) => void;
 }
 
 const createRuntime = (
@@ -96,10 +99,10 @@ const createRuntime = (
 
   const runtime: ReviewGitButlerRuntime = {
     async getFileInfo() {
-      return null;
+      return await Promise.resolve(null);
     },
     async readLink() {
-      return null;
+      return await Promise.resolve(null);
     },
     async runGit(
       args: string[],
@@ -108,40 +111,50 @@ const createRuntime = (
       gitCalls.push(args);
       const commandArgs =
         args[0] === "--no-optional-locks" ? args.slice(1) : args;
-      if (commandArgs[0] === "symbolic-ref") {
-        return commandResult(
-          `${options.activeRef ?? "refs/heads/gitbutler/workspace"}\n`
-        );
+      const resolveRefCommand = (): GitCommandResult | null => {
+        if (commandArgs[0] === "symbolic-ref") {
+          return commandResult(
+            `${options.activeRef ?? "refs/heads/gitbutler/workspace"}\n`
+          );
+        }
+        if (commandArgs[0] === "config") {
+          return options.configured === false
+            ? commandResult("", "", 1)
+            : commandResult("refs/remotes/origin/main\n");
+        }
+        if (
+          commandArgs[0] === "rev-parse" &&
+          commandArgs[1] === "--show-toplevel"
+        ) {
+          return commandResult(`${ROOT}\n`);
+        }
+        if (commandArgs[0] === "rev-parse" && commandArgs.includes("HEAD")) {
+          return commandResult(`${TOP_TIP}\n`);
+        }
+        if (commandArgs[0] === "rev-list" && commandArgs.at(-1) === TOP_TIP) {
+          return (
+            options.topParents ?? commandResult(`${TOP_TIP} ${LOWER_TIP}\n`)
+          );
+        }
+        if (commandArgs[0] === "rev-list" && commandArgs.at(-1) === LOWER_TIP) {
+          return commandResult(`${LOWER_TIP} ${MERGE_BASE}\n`);
+        }
+        if (
+          commandArgs[0] === "merge-base" &&
+          commandArgs[1] === "--is-ancestor"
+        ) {
+          return options.ancestor ?? commandResult();
+        }
+        if (commandArgs[0] === "merge-base") {
+          return commandResult(`${MERGE_BASE}\n`);
+        }
+        return null;
+      };
+      const resolveRefCommandResult = resolveRefCommand();
+      if (resolveRefCommandResult !== null) {
+        return resolveRefCommandResult;
       }
-      if (commandArgs[0] === "config") {
-        return options.configured === false
-          ? commandResult("", "", 1)
-          : commandResult("refs/remotes/origin/main\n");
-      }
-      if (
-        commandArgs[0] === "rev-parse" &&
-        commandArgs[1] === "--show-toplevel"
-      ) {
-        return commandResult(`${ROOT}\n`);
-      }
-      if (commandArgs[0] === "rev-parse" && commandArgs.includes("HEAD")) {
-        return commandResult(`${TOP_TIP}\n`);
-      }
-      if (commandArgs[0] === "rev-list" && commandArgs.at(-1) === TOP_TIP) {
-        return options.topParents ?? commandResult(`${TOP_TIP} ${LOWER_TIP}\n`);
-      }
-      if (commandArgs[0] === "rev-list" && commandArgs.at(-1) === LOWER_TIP) {
-        return commandResult(`${LOWER_TIP} ${MERGE_BASE}\n`);
-      }
-      if (
-        commandArgs[0] === "merge-base" &&
-        commandArgs[1] === "--is-ancestor"
-      ) {
-        return options.ancestor ?? commandResult();
-      }
-      if (commandArgs[0] === "merge-base") {
-        return commandResult(`${MERGE_BASE}\n`);
-      }
+
       if (commandArgs[0] === "cat-file" && commandArgs[1] === "-s") {
         return commandResult("10\n");
       }
@@ -176,7 +189,9 @@ const createRuntime = (
         const refPath = commandArgs.at(-1) ?? "";
         return commandResult(`content:${refPath}`);
       }
-      throw new Error(`Unexpected git command: ${args.join(" ")}`);
+      return await Promise.reject(
+        new Error(`Unexpected git command: ${args.join(" ")}`)
+      );
     },
     async runBut(
       args: string[],
@@ -189,10 +204,12 @@ const createRuntime = (
       if (args.join(" ") === "--format json status") {
         return options.status ?? commandResult(statusJson());
       }
-      throw new Error(`Unexpected but command: ${args.join(" ")}`);
+      return await Promise.reject(
+        new Error(`Unexpected but command: ${args.join(" ")}`)
+      );
     },
     async readTextFile(path: string): Promise<string | null> {
-      return `working:${path}`;
+      return await Promise.resolve(`working:${path}`);
     },
   };
 
@@ -246,10 +263,8 @@ describe("GitButler status contract", () => {
   });
 
   test("accepts anonymous current-schema segments but omits unstable selectors", async () => {
-    const anonymous = JSON.parse(statusJson()) as {
-      stacks: { branches: { name: string }[] }[];
-    };
-    anonymous.stacks[0].branches[0].name = "";
+    const anonymous = statusFixture();
+    required(required(anonymous.stacks[0]).branches[0]).name = "";
     expect(
       parseGitButlerStatus(JSON.stringify(anonymous)).stacks[0]?.branches[0]
         ?.name
@@ -336,13 +351,13 @@ describe("GitButler status JSON flag fallback", () => {
     const fixture = createRuntime({
       status: commandResult("", "database locked", 1),
     });
-    await expect(getGitButlerContext(fixture.runtime, ROOT)).rejects.toThrow(
+    expect(await rethrown(getGitButlerContext(fixture.runtime, ROOT))).toThrow(
       GitButlerContractError
     );
     const failed = createRuntime({
       status: commandResult("", "database locked", 1),
     });
-    await expect(getGitButlerContext(failed.runtime, ROOT)).rejects.toThrow(
+    expect(await rethrown(getGitButlerContext(failed.runtime, ROOT))).toThrow(
       "GitButler status (`but --format json status`) failed: database locked"
     );
     // The fixture's runBut throws for any unexpected invocation, so reaching
@@ -368,8 +383,8 @@ describe("GitButler status JSON flag fallback", () => {
     };
 
     const pending = getGitButlerContext(fixture.runtime, ROOT);
-    await expect(pending).rejects.toThrow(GitButlerContractError);
-    await expect(pending).rejects.toThrow(
+    expect(await rethrown(pending)).toThrow(GitButlerContractError);
+    expect(await rethrown(pending)).toThrow(
       "GitButler rejected both `but --format json status` and `but --json status`; " +
         "Plannotator requires GitButler 0.21.0 or newer."
     );
@@ -383,27 +398,23 @@ describe("GitButler status JSON flag fallback", () => {
 describe("GitButler detection and context", () => {
   test("detects only an active GitButler workspace ref, including from a subdirectory", async () => {
     const fixture = createRuntime();
-    await expect(
-      detectGitButlerWorkspace(fixture.runtime, "/repo/packages/ui")
-    ).resolves.toBe(ROOT);
+    expect(
+      await detectGitButlerWorkspace(fixture.runtime, "/repo/packages/ui")
+    ).toBe(ROOT);
 
     const ordinary = createRuntime({ activeRef: "refs/heads/main" });
-    await expect(
-      detectGitButlerWorkspace(ordinary.runtime, ROOT)
-    ).resolves.toBeNull();
+    expect(await detectGitButlerWorkspace(ordinary.runtime, ROOT)).toBeNull();
     expect(ordinary.butCalls).toEqual([]);
 
     const legacy = createRuntime({
       activeRef: "refs/heads/gitbutler/integration",
     });
-    await expect(detectGitButlerWorkspace(legacy.runtime, ROOT)).resolves.toBe(
-      ROOT
-    );
+    expect(await detectGitButlerWorkspace(legacy.runtime, ROOT)).toBe(ROOT);
 
     const reservedOrdinaryBranch = createRuntime({ configured: false });
-    await expect(
-      detectGitButlerWorkspace(reservedOrdinaryBranch.runtime, ROOT)
-    ).resolves.toBeNull();
+    expect(
+      await detectGitButlerWorkspace(reservedOrdinaryBranch.runtime, ROOT)
+    ).toBeNull();
   });
 
   test("ordinary Git selection never invokes the GitButler CLI", async () => {
@@ -413,7 +424,7 @@ describe("GitButler detection and context", () => {
       createGitProvider(fixture.runtime),
     ]);
 
-    await expect(api.detectManagedVcs(ROOT)).resolves.toMatchObject({
+    expect(await api.detectManagedVcs(ROOT)).toMatchObject({
       id: "git",
     });
     expect(fixture.butCalls).toEqual([]);
@@ -426,7 +437,7 @@ describe("GitButler detection and context", () => {
       createGitProvider(fixture.runtime),
     ]);
 
-    await expect(api.detectManagedVcs(ROOT)).resolves.toMatchObject({
+    expect(await api.detectManagedVcs(ROOT)).toMatchObject({
       id: "git",
     });
     expect(fixture.butCalls).toEqual([]);
@@ -507,7 +518,7 @@ describe("GitButler detection and context", () => {
     const fixture = createRuntime();
     const runBut = fixture.runtime.runBut.bind(fixture.runtime);
     let releaseStatus: (() => void) | undefined;
-    const statusGate = new Promise<void>((resolve) => {
+    const statusGate = fromCallback((resolve) => {
       releaseStatus = resolve;
     });
     fixture.runtime.runBut = async (args, options) => {
@@ -537,28 +548,28 @@ describe("GitButler detection and context", () => {
     const missing = createRuntime({
       version: commandResult("", "but not found", 1),
     });
-    await expect(getGitButlerContext(missing.runtime, ROOT)).rejects.toThrow(
+    expect(await rethrown(getGitButlerContext(missing.runtime, ROOT))).toThrow(
       "not on PATH"
     );
 
     const old = createRuntime({ version: commandResult("but 0.19.7\n") });
-    await expect(getGitButlerContext(old.runtime, ROOT)).rejects.toThrow(
+    expect(await rethrown(getGitButlerContext(old.runtime, ROOT))).toThrow(
       "requires 0.21.0 or newer"
     );
 
     const minimumPrerelease = createRuntime({
       version: commandResult("but 0.21.0-beta.1\n"),
     });
-    await expect(
-      getGitButlerContext(minimumPrerelease.runtime, ROOT)
-    ).rejects.toThrow("requires 0.21.0 or newer");
+    expect(
+      await rethrown(getGitButlerContext(minimumPrerelease.runtime, ROOT))
+    ).toThrow("requires 0.21.0 or newer");
 
     const newerPrerelease = createRuntime({
       version: commandResult("but 0.22.0-beta.1\n"),
     });
-    await expect(
-      getGitButlerContext(newerPrerelease.runtime, ROOT)
-    ).resolves.toMatchObject({
+    expect(
+      await getGitButlerContext(newerPrerelease.runtime, ROOT)
+    ).toMatchObject({
       vcsType: "gitbutler",
     });
   });
@@ -572,12 +583,14 @@ describe("GitButler detection and context", () => {
       createGitProvider(fixture.runtime),
     ]);
 
-    await expect(
-      api.prepareLocalReviewDiff({
-        cwd: ROOT,
-        configuredDiffType: "since-base",
-      })
-    ).rejects.toThrow("not on PATH");
+    expect(
+      await rethrown(
+        api.prepareLocalReviewDiff({
+          cwd: ROOT,
+          configuredDiffType: "since-base",
+        })
+      )
+    ).toThrow("not on PATH");
   });
 });
 
@@ -601,7 +614,7 @@ describe("GitButler diffs and expansion", () => {
         vcsType: "gitbutler",
       },
     });
-    expect(result.fingerprint).toBe(
+    expect(result.fingerprint).toBe<string | null | undefined>(
       getGitButlerPatchFingerprint(
         GITBUTLER_WORKSPACE_DIFF,
         result.patch,
@@ -623,9 +636,9 @@ describe("GitButler diffs and expansion", () => {
     const fixture = createRuntime({
       ancestor: commandResult("", "not an ancestor", 1),
     });
-    await expect(
-      runGitButlerDiff(fixture.runtime, GITBUTLER_WORKSPACE_DIFF, ROOT)
-    ).resolves.toMatchObject({
+    expect(
+      await runGitButlerDiff(fixture.runtime, GITBUTLER_WORKSPACE_DIFF, ROOT)
+    ).toMatchObject({
       patch: "",
       error:
         "GitButler's reported merge base is missing or is not an ancestor of the workspace HEAD.",
@@ -676,12 +689,13 @@ describe("GitButler diffs and expansion", () => {
   });
 
   test("hides conflicted committed selectors and fails old tabs closed", async () => {
-    const conflictedStatus = JSON.parse(statusJson()) as {
-      stacks: {
-        branches: { commits: Record<string, unknown>[] }[];
-      }[];
-    };
-    conflictedStatus.stacks[0].branches[1].commits[0].conflicted = true;
+    const conflictedStatus = statusFixture();
+    Object.assign(
+      required(
+        required(required(conflictedStatus.stacks[0]).branches[1]).commits[0]
+      ),
+      { conflicted: true }
+    );
     const fixture = createRuntime({
       status: commandResult(JSON.stringify(conflictedStatus)),
     });
@@ -693,20 +707,24 @@ describe("GitButler diffs and expansion", () => {
         label: "Workspace (all applied changes)",
       },
     ]);
-    await expect(
-      runGitButlerDiff(fixture.runtime, "gitbutler:stack:feature-lower", ROOT)
-    ).resolves.toMatchObject({
+    expect(
+      await runGitButlerDiff(
+        fixture.runtime,
+        "gitbutler:stack:feature-lower",
+        ROOT
+      )
+    ).toMatchObject({
       patch: "",
       error:
         'GitButler stack "feature-lower → feature/top lane" is conflicted; use the Workspace view until it is resolved.',
     });
-    await expect(
-      runGitButlerDiff(
+    expect(
+      await runGitButlerDiff(
         fixture.runtime,
         "gitbutler:branch:feature%2Ftop%20lane",
         ROOT
       )
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       patch: "",
       error:
         'GitButler branch "feature/top lane" is conflicted; use the Workspace view until its stack is resolved.',
@@ -715,9 +733,7 @@ describe("GitButler diffs and expansion", () => {
   });
 
   test("fails closed when a stack's bottom-branch anchor moves", async () => {
-    const movedStatus = JSON.parse(statusJson()) as {
-      stacks: { branches: Record<string, unknown>[] }[];
-    };
+    const movedStatus = statusFixture();
     movedStatus.stacks[0]?.branches.push({
       cliId: "j0",
       name: "new-lower-branch",
@@ -728,9 +744,13 @@ describe("GitButler diffs and expansion", () => {
       status: commandResult(JSON.stringify(movedStatus)),
     });
 
-    await expect(
-      runGitButlerDiff(fixture.runtime, "gitbutler:stack:feature-lower", ROOT)
-    ).resolves.toMatchObject({
+    expect(
+      await runGitButlerDiff(
+        fixture.runtime,
+        "gitbutler:stack:feature-lower",
+        ROOT
+      )
+    ).toMatchObject({
       patch: "",
       error: 'GitButler stack "feature-lower" no longer exists.',
     });
@@ -759,13 +779,13 @@ describe("GitButler diffs and expansion", () => {
     const fixture = createRuntime({
       topParents: commandResult("", "bad object", 128),
     });
-    await expect(
-      runGitButlerDiff(
+    expect(
+      await runGitButlerDiff(
         fixture.runtime,
         "gitbutler:branch:feature%2Ftop%20lane",
         ROOT
       )
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       patch: "",
       error: `Could not resolve GitButler branch commit ${TOP_TIP}: bad object`,
     });
@@ -778,13 +798,13 @@ describe("GitButler diffs and expansion", () => {
     const fixture = createRuntime({
       topParents: commandResult(`${TOP_TIP} ${MERGE_BASE}\n`),
     });
-    await expect(
-      runGitButlerDiff(
+    expect(
+      await runGitButlerDiff(
         fixture.runtime,
         "gitbutler:branch:feature%2Ftop%20lane",
         ROOT
       )
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       patch: "",
       error:
         'GitButler branch "feature/top lane" no longer matches its reported stack base.',
@@ -803,9 +823,13 @@ describe("GitButler diffs and expansion", () => {
     ].join("\n");
     fixture.setPatch(patch);
 
-    await expect(
-      runGitButlerDiff(fixture.runtime, "gitbutler:stack:feature-lower", ROOT)
-    ).resolves.toMatchObject({ patch });
+    expect(
+      await runGitButlerDiff(
+        fixture.runtime,
+        "gitbutler:stack:feature-lower",
+        ROOT
+      )
+    ).toMatchObject({ patch });
   });
 
   test("omits oversized committed object diffs with a content-sensitive binary stub", async () => {
@@ -876,18 +900,22 @@ describe("GitButler diffs and expansion", () => {
     const failedStatus = createRuntime({
       status: commandResult("", "database locked", 1),
     });
-    await expect(
-      runGitButlerDiff(failedStatus.runtime, GITBUTLER_WORKSPACE_DIFF, ROOT)
-    ).resolves.toMatchObject({
+    expect(
+      await runGitButlerDiff(
+        failedStatus.runtime,
+        GITBUTLER_WORKSPACE_DIFF,
+        ROOT
+      )
+    ).toMatchObject({
       patch: "",
       error:
         "GitButler status (`but --format json status`) failed: database locked",
     });
 
     const fixture = createRuntime();
-    await expect(
-      runGitButlerDiff(fixture.runtime, "gitbutler:branch:deleted", ROOT)
-    ).resolves.toMatchObject({
+    expect(
+      await runGitButlerDiff(fixture.runtime, "gitbutler:branch:deleted", ROOT)
+    ).toMatchObject({
       patch: "",
       error: 'GitButler branch "deleted" no longer exists.',
     });
@@ -895,15 +923,15 @@ describe("GitButler diffs and expansion", () => {
 
   test("expands committed branch files from the exact old and new objects", async () => {
     const fixture = createRuntime();
-    await expect(
-      getGitButlerFileContentsForDiff(
+    expect(
+      await getGitButlerFileContentsForDiff(
         fixture.runtime,
         "gitbutler:branch:feature%2Ftop%20lane",
         "src/new.ts",
         "src/old.ts",
         ROOT
       )
-    ).resolves.toEqual({
+    ).toEqual({
       oldContent: `content:${LOWER_TIP}:src/old.ts`,
       newContent: `content:${TOP_TIP}:src/new.ts`,
     });
@@ -923,15 +951,15 @@ describe("GitButler diffs and expansion", () => {
       return await originalRunGit(args, options);
     };
 
-    await expect(
-      getGitButlerFileContentsForDiff(
+    expect(
+      await getGitButlerFileContentsForDiff(
         fixture.runtime,
         "gitbutler:branch:feature%2Ftop%20lane",
         "src/new.ts",
         "src/old.ts",
         ROOT
       )
-    ).resolves.toEqual({ oldContent: null, newContent: null });
+    ).toEqual({ oldContent: null, newContent: null });
     expect(showCalls).toBe(0);
   });
 
@@ -968,17 +996,15 @@ describe("GitButler diffs and expansion", () => {
     const originalRunBut = fixture.runtime.runBut.bind(fixture.runtime);
     const originalRunGit = fixture.runtime.runGit.bind(fixture.runtime);
     const newerMergeBase = "dddddddddddddddddddddddddddddddddddddddd";
-    const newerStatus = JSON.parse(statusJson()) as {
-      mergeBase: { commitId: string };
-    };
+    const newerStatus = statusFixture();
     newerStatus.mergeBase.commitId = newerMergeBase;
     let currentStatus = statusJson();
     let releaseDiff: (() => void) | undefined;
     let markDiffStarted: (() => void) | undefined;
-    const diffStarted = new Promise<void>((resolve) => {
+    const diffStarted = fromCallback((resolve) => {
       markDiffStarted = resolve;
     });
-    const diffGate = new Promise<void>((resolve) => {
+    const diffGate = fromCallback((resolve) => {
       releaseDiff = resolve;
     });
     let blockNextDiff = true;
@@ -1013,16 +1039,20 @@ describe("GitButler diffs and expansion", () => {
 
     const oldSnapshot = await oldSnapshotPromise;
     expect(oldSnapshot.gitContext?.defaultBranch).toBe(MERGE_BASE);
-    expect(oldSnapshot.fingerprint).toBe(
+    expect(oldSnapshot.fingerprint).toBe<string | null | undefined>(
       getGitButlerPatchFingerprint(
         committedDiffType,
         oldSnapshot.patch,
         oldSnapshot.gitContext
       )
     );
-    await expect(
-      getGitButlerDiffFingerprint(fixture.runtime, committedDiffType, ROOT)
-    ).resolves.not.toBe(oldSnapshot.fingerprint);
+    expect(
+      await getGitButlerDiffFingerprint(
+        fixture.runtime,
+        committedDiffType,
+        ROOT
+      )
+    ).not.toBe(oldSnapshot.fingerprint);
     expect(
       fixture.butCalls.filter((args) => args.includes("status"))
     ).toHaveLength(2);

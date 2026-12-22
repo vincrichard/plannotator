@@ -17,45 +17,52 @@ export const parsePaginatedArray = <T>(stdout: string): T[] => {
   let escape = false;
   let start = -1;
 
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const c = trimmed[i];
-    if (inString) {
-      if (escape) {
-        escape = false;
-      } else if (c === "\\") {
-        escape = true;
-      } else if (c === '"') {
-        inString = false;
+  const collectPages = () => {
+    for (let i = 0; i < trimmed.length; i += 1) {
+      const c = trimmed[i];
+      if (inString) {
+        if (escape) {
+          escape = false;
+        } else if (c === "\\") {
+          escape = true;
+        } else if (c === '"') {
+          inString = false;
+        }
+        continue;
       }
-      continue;
-    }
-    if (c === '"') {
-      inString = true;
-      continue;
-    }
-    if (c === "[" || c === "{") {
-      if (depth === 0 && c === "[") {
-        start = i;
+      if (c === '"') {
+        inString = true;
+        continue;
       }
-      depth += 1;
-    } else if (c === "]" || c === "}") {
-      depth -= 1;
-      if (depth === 0 && c === "]" && start !== -1) {
-        slices.push(trimmed.slice(start, i + 1));
-        start = -1;
+      if (c === "[" || c === "{") {
+        if (depth === 0 && c === "[") {
+          start = i;
+        }
+        depth += 1;
+      } else if (c === "]" || c === "}") {
+        depth -= 1;
+        if (depth === 0 && c === "]" && start !== -1) {
+          slices.push(trimmed.slice(start, i + 1));
+          start = -1;
+        }
       }
     }
-  }
+  };
+  collectPages();
 
   if (slices.length === 0) {
-    return JSON.parse(trimmed) as T[];
+    const page: unknown = JSON.parse(trimmed);
+    if (!Array.isArray(page)) {
+      throw new TypeError("Expected a JSON array");
+    }
+    return page.map((item: T) => item);
   }
 
   const merged: T[] = [];
   for (const slice of slices) {
-    const page = JSON.parse(slice) as T[];
+    const page: unknown = JSON.parse(slice);
     if (Array.isArray(page)) {
-      merged.push(...page);
+      merged.push(...page.map((entry: T) => entry));
     }
   }
   return merged;

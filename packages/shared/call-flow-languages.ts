@@ -1,4 +1,5 @@
 import { parseDiffFilePathLines, parseDiffGitHeader } from "./diff-paths";
+import { hasValue, isRecord } from "./project.ts";
 
 /** Stable identifier for one CallDiff language family. */
 export type CallFlowLanguageId =
@@ -252,9 +253,7 @@ export const getCallFlowLanguage = (
 export const parseCallFlowLanguageId = (
   value: unknown
 ): CallFlowLanguageId | null =>
-  typeof value === "string" && LANGUAGE_BY_ID.has(value as CallFlowLanguageId)
-    ? (value as CallFlowLanguageId)
-    : null;
+  CALL_FLOW_LANGUAGES.find((language) => language.id === value)?.id ?? null;
 
 /** Resolve a repository-relative path to the language CallDiff would load. */
 export const getCallFlowLanguageForPath = (
@@ -282,7 +281,7 @@ export const getCallFlowPatchFiles = (rawPatch: string): string[] => {
       fileLines.oldPath ?? header.oldPath,
       fileLines.newPath ?? header.newPath,
     ]) {
-      if (filePath) {
+      if (hasValue(filePath)) {
         files.add(filePath.replaceAll("\\", "/"));
       }
     }
@@ -319,28 +318,31 @@ export const getCallFlowPatchLanguageUsage = (
 export const parseCallFlowInstallRequest = (
   value: unknown
 ): { languageIds?: CallFlowLanguageId[] } | null => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isRecord(value) || Array.isArray(value)) {
     return null;
   }
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((key) => key !== "languageIds")) {
+  if (Object.keys(value).some((key) => key !== "languageIds")) {
     return null;
   }
-  if (record.languageIds === undefined) {
+  if (value.languageIds === undefined) {
     return {};
   }
   if (
-    !Array.isArray(record.languageIds) ||
-    record.languageIds.length === 0 ||
-    record.languageIds.length > CALL_FLOW_LANGUAGES.length
+    !Array.isArray(value.languageIds) ||
+    value.languageIds.length === 0 ||
+    value.languageIds.length > CALL_FLOW_LANGUAGES.length
   ) {
     return null;
   }
-  const parsed = record.languageIds.map(parseCallFlowLanguageId);
-  if (parsed.some((id) => id === null)) {
-    return null;
+  const parsed = new Set<CallFlowLanguageId>();
+  for (const entry of value.languageIds) {
+    const id = parseCallFlowLanguageId(entry);
+    if (id === null) {
+      return null;
+    }
+    parsed.add(id);
   }
-  return { languageIds: [...new Set(parsed as CallFlowLanguageId[])] };
+  return { languageIds: [...parsed] };
 };
 
 /**
@@ -360,7 +362,9 @@ export const resolveCallFlowInstallTargets = (
     !runtimeAvailable && defaultPlanIds?.includes(CALL_FLOW_CORE_LANGUAGE_ID);
   return [
     ...new Set(
-      needsCore ? [CALL_FLOW_CORE_LANGUAGE_ID, ...requestedIds] : requestedIds
+      needsCore === true
+        ? [CALL_FLOW_CORE_LANGUAGE_ID, ...requestedIds]
+        : requestedIds
     ),
   ];
 };

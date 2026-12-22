@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 /**
  * Feedback archive module — record shape, append durability, failure policy.
  *
@@ -11,8 +12,6 @@
  * tests (the module resolves the data dir per call precisely so this works
  * under Bun's one-process rule), and the env var is restored in afterEach.
  */
-
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdtempSync,
@@ -22,7 +21,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   appendFeedbackRecord,
@@ -32,6 +31,7 @@ import {
   parseFeedbackIndex,
 } from "./feedback-archive";
 import type { FeedbackRecord } from "./feedback-archive";
+import { requireRecord, required } from "./project.ts";
 
 const PROJECT = "archive-test";
 
@@ -39,18 +39,23 @@ let savedDataDir: string | undefined;
 const tempDirs: string[] = [];
 
 const useTempDataDir = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-feedback-archive-"));
+  const dir = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-feedback-archive-")
+  );
   tempDirs.push(dir);
   process.env.PLANNOTATOR_DATA_DIR = dir;
   return dir;
 };
 
 const projectDir = (dataDir: string, project = PROJECT): string =>
-  join(dataDir, "feedback", project);
+  nodePath.join(dataDir, "feedback", project);
 
 const readIndex = (dataDir: string, project = PROJECT): FeedbackRecord[] =>
   parseFeedbackIndex(
-    readFileSync(join(projectDir(dataDir, project), "index.jsonl"), "utf-8")
+    readFileSync(
+      nodePath.join(projectDir(dataDir, project), "index.jsonl"),
+      "utf-8"
+    )
   );
 
 beforeEach(() => {
@@ -100,7 +105,7 @@ describe("feedback archive: record shape", () => {
 
     const records = readIndex(dataDir);
     expect(records.length).toBe(1);
-    const record = records[0];
+    const record = required(records[0]);
     expect(record.v).toBe(1);
     expect(record.client).toBe("plannotator");
     expect(record.surface).toBe("review");
@@ -116,7 +121,7 @@ describe("feedback archive: record shape", () => {
     // The sidecar the index names must exist and carry the same feedback.
     expect(record.recordFile).toBeTruthy();
     const sidecar = readFileSync(
-      join(projectDir(dataDir), record.recordFile!),
+      nodePath.join(projectDir(dataDir), required(record.recordFile)),
       "utf-8"
     );
     expect(sidecar).toContain("Please handle the null case in parse().");
@@ -154,7 +159,7 @@ describe("feedback archive: record shape", () => {
         },
       ],
     });
-    const record = readIndex(dataDir)[0];
+    const record = required(readIndex(dataDir)[0]);
     expect(record.annotations?.find((a) => a.id === "g1")?.scope).toBe(
       "general"
     );
@@ -184,7 +189,7 @@ describe("feedback archive: record shape", () => {
         },
       ],
     });
-    const record = readIndex(dataDir)[0];
+    const record = required(readIndex(dataDir)[0]);
     expect(record.annotations?.[0]?.originalText).toBe("new installer");
     expect(record.annotations?.[0]?.scope).toBe("file");
   });
@@ -215,7 +220,7 @@ describe("feedback archive: record shape", () => {
         },
       ],
     });
-    const record = readIndex(dataDir)[0];
+    const record = required(readIndex(dataDir)[0]);
     expect(record.counts).toEqual({ annotations: 3, external: 2, images: 0 });
     const own = (record.annotations ?? []).filter(
       (a) => a.source === undefined
@@ -232,10 +237,12 @@ describe("feedback archive: record shape", () => {
       surface: "annotate",
       decision: "dismissed",
     });
-    const record = readIndex(dataDir)[0];
+    const record = required(readIndex(dataDir)[0]);
     expect(record.recordFile).toBeUndefined();
     expect(record.counts.annotations).toBe(0);
-    expect(existsSync(join(projectDir(dataDir), "records"))).toBe(false);
+    expect(existsSync(nodePath.join(projectDir(dataDir), "records"))).toBe(
+      false
+    );
   });
 
   test("a review record carries diff identity and size metadata, never the patch bytes", () => {
@@ -260,10 +267,13 @@ describe("feedback archive: record shape", () => {
       },
       feedback: "Too big to review in one pass.",
     });
-    const raw = readFileSync(join(projectDir(dataDir), "index.jsonl"), "utf-8");
+    const raw = readFileSync(
+      nodePath.join(projectDir(dataDir), "index.jsonl"),
+      "utf-8"
+    );
     expect(raw).not.toContain("diff --git");
     expect(raw.length).toBeLessThan(2000);
-    const record = readIndex(dataDir)[0];
+    const record = required(readIndex(dataDir)[0]);
     expect(record.target?.review?.snapshotId).toBe("snap-1");
     expect(record.target?.review?.patchBytes).toBe(patch.length);
   });
@@ -289,7 +299,9 @@ describe("feedback archive: append durability", () => {
       "feedback",
       "approved",
     ]);
-    expect(readdirSync(join(projectDir(dataDir), "records")).length).toBe(3);
+    expect(
+      readdirSync(nodePath.join(projectDir(dataDir), "records")).length
+    ).toBe(3);
   });
 
   test("feedback containing newlines still serializes to exactly one line", () => {
@@ -307,9 +319,12 @@ describe("feedback archive: append durability", () => {
       surface: "annotate",
       decision: "approved",
     });
-    const raw = readFileSync(join(projectDir(dataDir), "index.jsonl"), "utf-8");
+    const raw = readFileSync(
+      nodePath.join(projectDir(dataDir), "index.jsonl"),
+      "utf-8"
+    );
     expect(raw.trimEnd().split("\n").length).toBe(2);
-    expect(readIndex(dataDir)[0].feedback).toContain("const a = 1;");
+    expect(required(readIndex(dataDir)[0]).feedback).toContain("const a = 1;");
   });
 
   test("a torn last line is skipped, and the records before it still read", () => {
@@ -319,7 +334,7 @@ describe("feedback archive: append durability", () => {
       surface: "review",
       decision: "lgtm",
     });
-    const indexPath = join(projectDir(dataDir), "index.jsonl");
+    const indexPath = nodePath.join(projectDir(dataDir), "index.jsonl");
     writeFileSync(
       indexPath,
       `${readFileSync(indexPath, "utf-8")}{"v":1,"ts":"2026`,
@@ -327,7 +342,7 @@ describe("feedback archive: append durability", () => {
     );
     const records = parseFeedbackIndex(readFileSync(indexPath, "utf-8"));
     expect(records.length).toBe(1);
-    expect(records[0].decision).toBe("lgtm");
+    expect(required(records[0]).decision).toBe("lgtm");
   });
 
   test("sidecars written in the same millisecond never overwrite each other", () => {
@@ -349,10 +364,12 @@ describe("feedback archive: append durability", () => {
       feedback: "second",
       now,
     });
-    const recordsDir = join(projectDir(dataDir), "records");
-    const files = readdirSync(recordsDir).sort();
+    const recordsDir = nodePath.join(projectDir(dataDir), "records");
+    const files = readdirSync(recordsDir).toSorted();
     expect(files.length).toBe(2);
-    const bodies = files.map((f) => readFileSync(join(recordsDir, f), "utf-8"));
+    const bodies = files.map((f) =>
+      readFileSync(nodePath.join(recordsDir, f), "utf-8")
+    );
     expect(bodies.some((b) => b.includes("first"))).toBe(true);
     expect(bodies.some((b) => b.includes("second"))).toBe(true);
     // Each index line names its own sidecar.
@@ -364,12 +381,12 @@ describe("feedback archive: append durability", () => {
     // The module is called from inside request handlers; a throw would turn a
     // reviewer's submit into a 500.
     const dir = mkdtempSync(
-      join(tmpdir(), "plannotator-feedback-archive-fail-")
+      nodePath.join(tmpdir(), "plannotator-feedback-archive-fail-")
     );
     tempDirs.push(dir);
-    const blocker = join(dir, "blocker");
+    const blocker = nodePath.join(dir, "blocker");
     writeFileSync(blocker, "not a directory", "utf-8");
-    process.env.PLANNOTATOR_DATA_DIR = join(blocker, "nested");
+    process.env.PLANNOTATOR_DATA_DIR = nodePath.join(blocker, "nested");
     expect(() => {
       expect(
         appendFeedbackRecord({
@@ -395,7 +412,7 @@ describe("feedback archive: shared index", () => {
       surface: "review",
       decision: "lgtm",
     });
-    const indexPath = join(projectDir(dataDir), "index.jsonl");
+    const indexPath = nodePath.join(projectDir(dataDir), "index.jsonl");
     const foreign = {
       v: 1,
       ts: "2026-09-01T09:00:00.000Z",
@@ -431,9 +448,9 @@ describe("feedback archive: shared index", () => {
     ]);
     // The suffixed sidecar name round-trips untouched: recordFile is a handle,
     // never something to parse.
-    expect(records[1].recordFile).toEndWith("-plannotator-tui.md");
-    expect(records[1].target?.agent?.host).toBe("claude-code");
-    expect(records[1].clientVersion).toBe("0.3.1");
+    expect(required(records[1]).recordFile).toEndWith("-plannotator-tui.md");
+    expect(required(records[1]).target?.agent?.host).toBe("claude-code");
+    expect(required(records[1]).clientVersion).toBe("0.3.1");
   });
 });
 
@@ -487,7 +504,7 @@ describe("feedback archive: diagram anchors", () => {
       project: PROJECT,
       origin: "claude-code",
       surface: "plan",
-      decision: "deny",
+      decision: "denied",
       target: { slug: "plan-2026-09-17" },
       feedback: "rename",
       annotations: [
@@ -514,8 +531,8 @@ describe("feedback archive: diagram anchors", () => {
         },
       ],
     });
-    const record = readIndex(dataDir)[0];
-    expect(record.annotations?.[0]?.diagramAnchor).toEqual(anchor);
+    const record = required(readIndex(dataDir)[0]);
+    expect(record.annotations?.[0]?.diagramAnchor).toEqual<unknown>(anchor);
     expect(record.annotations?.[1]).not.toHaveProperty("diagramAnchor");
     expect(record.annotations?.[2]).not.toHaveProperty("diagramAnchor");
   });
@@ -567,8 +584,8 @@ describe("feedback archive: question answers", () => {
         },
       ],
     });
-    const record = readIndex(dataDir)[0];
-    expect(record.annotations?.[0]?.questionAnswer).toEqual(answer);
+    const record = required(readIndex(dataDir)[0]);
+    expect(record.annotations?.[0]?.questionAnswer).toEqual<unknown>(answer);
     expect(record.annotations?.[1]).not.toHaveProperty("questionAnswer");
     expect(record.annotations?.[2]).not.toHaveProperty("questionAnswer");
     // Additive: the existing fields of an answer row are unchanged.
@@ -614,7 +631,7 @@ describe("feedback archive: element identity", () => {
         },
       ],
     });
-    const record = readIndex(dataDir)[0];
+    const record = required(readIndex(dataDir)[0]);
     expect(record.annotations?.[0]).toMatchObject({
       elementTag: "nav",
       elementSelector: "nav#site-nav",
@@ -625,7 +642,7 @@ describe("feedback archive: element identity", () => {
     });
     // Identity only: the skeleton is feedback-sized, not index-sized.
     expect(JSON.stringify(record.annotations?.[0])).not.toContain("<nav>");
-    const plain = record.annotations?.[1] as Record<string, unknown>;
+    const plain = requireRecord(record.annotations?.[1]);
     for (const key of [
       "elementTag",
       "elementSelector",

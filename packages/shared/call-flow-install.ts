@@ -24,8 +24,9 @@ import type {
  * serializes verified publication across server processes.
  */
 import { isSameOriginOrNoOrigin } from "./request-origin";
+import { firstAnswer } from "./single-flight";
 
-export type { CallFlowInstallStatus };
+export type { CallFlowInstallStatus } from "./call-flow-types";
 
 /** Injectable boundaries used by tests; production callers omit them. */
 export interface CallFlowInstallCoordinatorOptions {
@@ -54,10 +55,10 @@ export class CallFlowInstallCoordinator {
   constructor(options: CallFlowInstallCoordinatorOptions = {}) {
     this.install =
       options.install ??
-      ((id, onStage) =>
+      (async (id, onStage) =>
         id === "javascript-typescript"
-          ? installCallFlowRuntime(onStage)
-          : installCallFlowLanguagePack(id, onStage));
+          ? await installCallFlowRuntime(onStage)
+          : await installCallFlowLanguagePack(id, onStage));
     this.preflight = options.preflight ?? preflightCallFlowNode;
     this.onSettled = options.onSettled;
   }
@@ -75,7 +76,7 @@ export class CallFlowInstallCoordinator {
    * running. Resolves as soon as the install is running (or has failed its
    * preflight), never when the download completes.
    */
-  start(
+  async start(
     languageIds: readonly CallFlowLanguageId[]
   ): Promise<CallFlowInstallStatus> {
     for (const id of languageIds) {
@@ -88,14 +89,14 @@ export class CallFlowInstallCoordinator {
       this.requested.add(id);
     }
     if (languageIds.length === 0) {
-      return Promise.resolve(this.status);
+      return await Promise.resolve(this.status);
     }
     if (this.status.state === "running") {
       this.status = { ...this.status, languageIds: [...this.requested] };
-      return Promise.resolve(this.status);
+      return await Promise.resolve(this.status);
     }
     if (this.startGate) {
-      return this.startGate;
+      return await this.startGate;
     }
     const gate = (async (): Promise<CallFlowInstallStatus> => {
       const node = await this.preflight();
@@ -123,18 +124,15 @@ export class CallFlowInstallCoordinator {
       return this.status;
     })();
     this.startGate = gate;
-    return gate;
+    return await gate;
   }
 
   private async runInstall(): Promise<void> {
     let ok = false;
     let currentLanguageId: CallFlowLanguageId | undefined;
     try {
-      while (this.pending.size > 0) {
-        const id = this.pending.values().next().value;
-        if (!id) {
-          break;
-        }
+      // A pack requested while another installs joins the set being walked.
+      const refused = await firstAnswer(this.pending, async (id) => {
         currentLanguageId = id;
         this.pending.delete(id);
         const result = await this.install(id, (stage) => {
@@ -147,15 +145,16 @@ export class CallFlowInstallCoordinator {
             };
           }
         });
-        if (!result.ok) {
-          this.status = {
-            state: "error",
-            error: result.message,
-            languageIds: [...this.requested],
-            currentLanguageId: id,
-          };
-          return;
-        }
+        return result.ok ? null : { id, message: result.message };
+      });
+      if (refused) {
+        this.status = {
+          state: "error",
+          error: refused.message,
+          languageIds: [...this.requested],
+          currentLanguageId: refused.id,
+        };
+        return;
       }
       ok = true;
       this.status = { state: "done", languageIds: [...this.requested] };

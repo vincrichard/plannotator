@@ -1,3 +1,5 @@
+import { ignore } from "./single-flight";
+
 /**
  * Annotate client-lease tracker — pure last-client abandonment detector.
  *
@@ -43,7 +45,10 @@ export const ANNOTATE_CLIENT_LEASE_READY_COMMENT = ": ready\n\n";
 /** Keep-alive comment written every heartbeat interval. */
 export const ANNOTATE_CLIENT_LEASE_HEARTBEAT_COMMENT = ": heartbeat\n\n";
 
-export type AnnotateClientLeaseTimerHandle = unknown;
+/** A real timer, or the number an injected scheduler hands out. */
+export type AnnotateClientLeaseTimerHandle =
+  | ReturnType<typeof setTimeout>
+  | number;
 
 export interface AnnotateClientLeaseTrackerOptions {
   /** Milliseconds to wait after the last client disconnects before expiring. Default 30_000. */
@@ -80,7 +85,7 @@ export interface AnnotateClientLeaseTracker {
   activeCount: () => number;
   /** Whether the one-shot expiry callback has already fired. */
   isExpired: () => boolean;
-  /** @internal Session bookkeeping for `closeSessions`. */
+  /** Internal: session bookkeeping for `closeSessions`. */
   registerSession: (session: { close: () => void }) => () => void;
 }
 
@@ -98,7 +103,7 @@ export const createAnnotateClientLeaseTracker = (
   const clearTimer =
     options.clearTimer ??
     ((handle) => {
-      clearTimeout(handle as ReturnType<typeof setTimeout>);
+      clearTimeout(handle);
     });
 
   let active = 0;
@@ -129,7 +134,7 @@ export const createAnnotateClientLeaseTracker = (
   return {
     acquire() {
       if (cancelled || expired) {
-        return () => {};
+        return ignore;
       }
 
       active += 1;
@@ -160,7 +165,8 @@ export const createAnnotateClientLeaseTracker = (
     },
     closeSessions() {
       // close() unregisters, so iterate a snapshot.
-      for (const session of [...sessions]) {
+      const open = [...sessions];
+      for (const session of open) {
         session.close();
       }
     },
@@ -172,7 +178,9 @@ export const createAnnotateClientLeaseTracker = (
     },
     registerSession(session) {
       sessions.add(session);
-      return () => sessions.delete(session);
+      return () => {
+        sessions.delete(session);
+      };
     },
   };
 };
@@ -227,14 +235,15 @@ export const createAnnotateClientLeaseStreamSession = (
   const clearHeartbeat =
     options.clearHeartbeat ??
     ((handle) => {
-      clearInterval(handle as ReturnType<typeof setInterval>);
+      clearInterval(handle);
     });
 
   const release = options.tracker.acquire();
   let closed = false;
   let heartbeat: AnnotateClientLeaseTimerHandle | null = null;
+  let unregister: (() => void) | null = null;
 
-  function close(): void {
+  const close = (): void => {
     if (closed) {
       return;
     }
@@ -243,7 +252,7 @@ export const createAnnotateClientLeaseStreamSession = (
       clearHeartbeat(heartbeat);
       heartbeat = null;
     }
-    unregister();
+    unregister?.();
     release();
     // Ending an already-dead stream throws in both runtimes; that is exactly
     // the case where there is nothing left to end.
@@ -252,13 +261,9 @@ export const createAnnotateClientLeaseStreamSession = (
     } catch {
       // ignore
     }
-  }
+  };
 
-  const unregister = options.tracker.registerSession({
-    close: () => {
-      close();
-    },
-  });
+  unregister = options.tracker.registerSession({ close });
 
   try {
     options.write(ANNOTATE_CLIENT_LEASE_READY_COMMENT);

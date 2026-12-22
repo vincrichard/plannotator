@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { startFakeBitbucket } from "../../tests/test-fixtures/bitbucket/fake-bitbucket";
 import type {
@@ -29,8 +29,13 @@ import type {
   PRReviewFileComment,
   PRRuntime,
 } from "./pr-types";
+import { isRecord, required, hasValue } from "./project.ts";
+import { rethrown } from "./testing/helpers";
 
-const FIXTURES = join(import.meta.dir, "../../tests/test-fixtures/bitbucket");
+const FIXTURES = nodePath.join(
+  import.meta.dir,
+  "../../tests/test-fixtures/bitbucket"
+);
 const HEAD = "c0a227ce2c516b48f1093561a903bf89f2b4282a";
 const BASE = "6155635443f4e180e6eb5a4b3b9d219e3bd9cfb2";
 const EMAIL = "ada@example.invalid";
@@ -44,7 +49,9 @@ const REF: BitbucketPRRef = {
 };
 const runtime: PRRuntime = {
   async runCommand() {
-    throw new Error("Bitbucket must not shell out to a CLI");
+    return await Promise.reject(
+      new Error("Bitbucket must not shell out to a CLI")
+    );
   },
 };
 
@@ -60,7 +67,7 @@ let fake: FakeBitbucket | undefined;
 
 beforeEach(() => {
   savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-bb-"));
+  dataDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-bb-"));
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
 });
 
@@ -69,7 +76,7 @@ afterEach(() => {
   fake = undefined;
   for (const k of ENV_KEYS) {
     if (savedEnv[k] === undefined) {
-      delete process.env[k];
+      Reflect.deleteProperty(process.env, k);
     } else {
       process.env[k] = savedEnv[k];
     }
@@ -100,7 +107,9 @@ describe("fetchBbPR", () => {
       REF
     );
 
-    expect(rawPatch).toBe(readFileSync(join(FIXTURES, "diff.txt"), "utf-8"));
+    expect(rawPatch).toBe(
+      readFileSync(nodePath.join(FIXTURES, "diff.txt"), "utf-8")
+    );
     expect(patchIncomplete).toBeUndefined();
     expect(metadata).toEqual({
       platform: "bitbucket",
@@ -148,9 +157,14 @@ describe("auth errors", () => {
   test("a missing token names the env vars and scopes, and nothing is requested", async () => {
     const f = useFake();
     delete process.env.PLANNOTATOR_BITBUCKET_TOKEN;
-    const err = await checkBbAuth(runtime).catch((error: Error) => error);
+    const err: unknown = await checkBbAuth(runtime).catch(
+      (error: unknown) => error
+    );
+    if (!(err instanceof Error)) {
+      throw new TypeError("Expected error");
+    }
     expect(err).toBeInstanceOf(Error);
-    const { message } = err as Error;
+    const { message } = err;
     expect(message).toContain("PLANNOTATOR_BITBUCKET_TOKEN");
     expect(message).toContain("PLANNOTATOR_BITBUCKET_EMAIL");
     expect(message).toContain("write:pullrequest:bitbucket");
@@ -159,8 +173,13 @@ describe("auth errors", () => {
 
   test("a rejected token is an actionable error that never echoes the token", async () => {
     useFake({}, { token: "wrong-token-value-abc" });
-    const err = await checkBbAuth(runtime).catch((error: Error) => error);
-    const { message } = err as Error;
+    const err: unknown = await checkBbAuth(runtime).catch(
+      (error: unknown) => error
+    );
+    if (!(err instanceof Error)) {
+      throw new TypeError("Expected error");
+    }
+    const { message } = err;
     expect(message).toContain("HTTP 401");
     expect(message).toContain("PLANNOTATOR_BITBUCKET_EMAIL");
     expect(message).not.toContain("wrong-token-value-abc");
@@ -171,15 +190,24 @@ describe("auth errors", () => {
     process.env.PLANNOTATOR_BITBUCKET_TOKEN = TOKEN;
     const limited: PRRuntime = {
       ...runtime,
-      fetch: async () =>
-        new Response("", {
-          status: 429,
-          headers: { "retry-after": "42" },
-        }),
+      fetch: Object.assign(
+        async () =>
+          await Promise.resolve(
+            new Response("", {
+              status: 429,
+              headers: { "retry-after": "42" },
+            })
+          ),
+        { preconnect: fetch.preconnect }
+      ),
     };
-    const { message } = (await checkBbAuth(limited).catch(
-      (error: Error) => error
-    )) as Error;
+    const err: unknown = await checkBbAuth(limited).catch(
+      (error: unknown) => error
+    );
+    if (!(err instanceof Error)) {
+      throw new TypeError("Expected error");
+    }
+    const { message } = err;
     expect(message).toContain("HTTP 429");
     expect(message).toContain("42s");
   });
@@ -214,10 +242,9 @@ describe("fetchBbPRContext", () => {
       diffSide: "RIGHT",
       isResolved: false,
     });
-    expect(byId.get("873432728")!.comments.map((c) => c.body)).toEqual([
-      "Inline on new line 9.",
-      "Reply in thread.",
-    ]);
+    expect(required(byId.get("873432728")).comments.map((c) => c.body)).toEqual(
+      ["Inline on new line 9.", "Reply in thread."]
+    );
     // Old-side comment on a deleted file, resolved on Bitbucket.
     expect(byId.get("873432736")).toMatchObject({
       path: "notes.txt",
@@ -238,25 +265,27 @@ describe("fetchBbPRContext", () => {
       diffSide: null,
     });
     // Code context cut from the PR diff, in GitHub's diff_hunk shape.
-    expect(byId.get("873432728")!.comments[0].diffHunk).toBe(
+    expect(required(required(byId.get("873432728")).comments[0]).diffHunk).toBe(
       "@@ -5,3 +5,7 @@ export function add(a: number, b: number): number {\n export function sub(a: number, b: number): number {\n   return a - b;\n }\n+\n+export function mul(a: number, b: number): number {"
     );
-    expect(byId.get("873432736")!.comments[0].diffHunk).toBe(
+    expect(required(required(byId.get("873432736")).comments[0]).diffHunk).toBe(
       "@@ -1 +0,0 @@\n-old notes"
     );
-    expect(byId.get("873432728")!.comments[1].diffHunk).toBeUndefined();
-    expect(byId.get("873432728")!.comments[0].url).toBe(
+    expect(
+      required(required(byId.get("873432728")).comments[1]).diffHunk
+    ).toBeUndefined();
+    expect(required(required(byId.get("873432728")).comments[0]).url).toBe(
       "https://bitbucket.org/ws/repo/pull-requests/1/_/diff#comment-873432728"
     );
 
-    expect(ctx.reviews).toEqual([
+    expect(ctx.reviews).toEqual<unknown>([
       expect.objectContaining({
         author: "Ada Reviewer",
         state: "CHANGES_REQUESTED",
       }),
     ]);
     expect(ctx.reviewDecision).toBe("CHANGES_REQUESTED");
-    expect(ctx.checks).toEqual([
+    expect(ctx.checks).toEqual<unknown>([
       expect.objectContaining({
         name: "Unit tests",
         status: "COMPLETED",
@@ -282,7 +311,7 @@ describe("file content", () => {
     const png = await fetchBbFileBytes(runtime, REF, HEAD, "dot.png", 1024);
     expect(png.kind).toBe("ok");
     if (png.kind === "ok") {
-      expect([...png.bytes.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+      expect(png.bytes.slice(1, 4)).toEqual(Uint8Array.of(0x50, 0x4e, 0x47));
       // "PNG"
     }
     expect(await fetchBbFileBytes(runtime, REF, HEAD, "dot.png", 10)).toEqual({
@@ -312,6 +341,14 @@ describe("fetchBbPRList", () => {
   });
 });
 
+const posts = (f: FakeBitbucket) =>
+  f.requests
+    .filter((r) => r.method === "POST")
+    .map((r) => ({
+      path: r.path.replace("/2.0/repositories/ws/repo/pullrequests/1", ""),
+      body: r.body,
+    }));
+
 describe("submitBbPRReview", () => {
   const inline: PRReviewFileComment[] = [
     {
@@ -330,14 +367,6 @@ describe("submitBbPRReview", () => {
       body: "Whole function.",
     },
   ];
-
-  const posts = (f: FakeBitbucket) =>
-    f.requests
-      .filter((r) => r.method === "POST")
-      .map((r) => ({
-        path: r.path.replace("/2.0/repositories/ws/repo/pullrequests/1", ""),
-        body: r.body,
-      }));
 
   // Order is the fix for #1583: Bitbucket's Activity feed lists newest first,
   // so the general comment must be posted AFTER the inline comments to render
@@ -419,18 +448,24 @@ describe("submitBbPRReview", () => {
     expect(result.approval).toBe("succeeded");
     expect(result.retry).toEqual({
       action: "comment",
-      fileComments: [inline[1]],
+      fileComments: [required(inline[1])],
     });
-    expect(result.recoveryFile).toStartWith(join(dataDir, "failed-comments"));
+    expect(result.recoveryFile).toStartWith(
+      nodePath.join(dataDir, "failed-comments")
+    );
   });
 
   test("nothing posted: every inline comment failing throws before the body or decision goes out", async () => {
     const f = useFake({ failInlinePaths: ["src/math.ts", "notes.txt"] });
-    await expect(
-      submitBbPRReview(runtime, REF, HEAD, "approve", "Body.", inline)
-    ).rejects.toThrow("Failed to post inline comments");
+    expect(
+      await rethrown(
+        submitBbPRReview(runtime, REF, HEAD, "approve", "Body.", inline)
+      )
+    ).toThrow("Failed to post inline comments");
     expect(posts(f).some((p) => p.path === "/approve")).toBe(false);
-    expect(posts(f).some((p) => p.body && !(p.body as any).inline)).toBe(false);
+    expect(
+      posts(f).some((p) => isRecord(p.body) && !hasValue(p.body.inline))
+    ).toBe(false);
   });
 
   test("a general comment failing after inline comments landed is carried in the retry", async () => {
@@ -462,9 +497,11 @@ describe("submitBbPRReview", () => {
 
   test("a general comment failing with nothing else posted throws (replay is safe)", async () => {
     const f = useFake({ failGeneralComments: true });
-    await expect(
-      submitBbPRReview(runtime, REF, HEAD, "request_changes", "Body.", [])
-    ).rejects.toThrow();
+    expect(
+      await rethrown(
+        submitBbPRReview(runtime, REF, HEAD, "request_changes", "Body.", [])
+      )
+    ).toThrow();
     expect(posts(f).some((p) => p.path === "/request-changes")).toBe(false);
   });
 

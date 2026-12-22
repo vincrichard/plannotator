@@ -1,3 +1,4 @@
+/// <reference types="./declarations" />
 /**
  * HTML-to-Markdown conversion via Turndown.
  *
@@ -5,7 +6,6 @@
  * on-demand conversion for HTML files in folder mode.
  */
 
-/// <reference path="./declarations.d.ts" />
 import { gfm } from "@joplin/turndown-plugin-gfm";
 import TurndownService from "turndown";
 

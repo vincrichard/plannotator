@@ -1,12 +1,3 @@
-/**
- * Plan Storage Utility
- *
- * Saves plans and annotations to ~/.plannotator/plans/
- * Cross-platform: works on Windows, macOS, and Linux.
- *
- * Runtime-agnostic: uses only node:fs, node:path, node:os.
- */
-
 import {
   mkdirSync,
   writeFileSync,
@@ -15,10 +6,20 @@ import {
   statSync,
   existsSync,
 } from "node:fs";
-import { join, resolve, sep } from "node:path";
+/**
+ * Plan Storage Utility
+ *
+ * Saves plans and annotations to ~/.plannotator/plans/
+ * Cross-platform: works on Windows, macOS, and Linux.
+ *
+ * Runtime-agnostic: uses only node:fs, node:path, node:os.
+ */
+import nodePath from "node:path";
+
+import type { ArchivedPlan } from "@plannotator/core/storage-types";
 
 import { getPlannotatorDataDir } from "./data-dir";
-import { sanitizeTag } from "./project";
+import { sanitizeTag, hasValue } from "./project";
 import { resolveUserPath } from "./resolve-file";
 
 /**
@@ -27,14 +28,9 @@ import { resolveUserPath } from "./resolve-file";
  * @param customPath Optional custom path. Supports ~ for home directory.
  */
 export const getPlanDir = (customPath?: string | null): string => {
-  let planDir: string;
-
-  if (customPath?.trim()) {
-    planDir = resolveUserPath(customPath);
-  } else {
-    planDir = join(getPlannotatorDataDir(), "plans");
-  }
-
+  const planDir = hasValue(customPath?.trim())
+    ? resolveUserPath(customPath)
+    : nodePath.join(getPlannotatorDataDir(), "plans");
   mkdirSync(planDir, { recursive: true });
   return planDir;
 };
@@ -43,8 +39,8 @@ export const getPlanDir = (customPath?: string | null): string => {
  * Extract the first heading from markdown content.
  */
 const extractFirstHeading = (markdown: string): string | null => {
-  const match = /^#\s+(.+)$/mu.exec(markdown);
-  if (!match?.[1]) {
+  const match = /^#\s+(?<heading>.+)$/mu.exec(markdown);
+  if (!hasValue(match?.[1])) {
     return null;
   }
   return match[1].trim();
@@ -56,12 +52,12 @@ const extractFirstHeading = (markdown: string): string | null => {
  */
 export const generateSlug = (plan: string): string => {
   // YYYY-MM-DD
-  const date = new Date().toISOString().split("T")[0];
+  const [date] = new Date().toISOString().split("T");
 
   const heading = extractFirstHeading(plan);
-  const slug = heading ? sanitizeTag(heading) : null;
+  const slug = hasValue(heading) ? sanitizeTag(heading) : null;
 
-  return slug ? `${slug}-${date}` : `plan-${date}`;
+  return hasValue(slug) ? `${slug}-${date}` : `plan-${date}`;
 };
 
 /**
@@ -74,7 +70,7 @@ export const savePlan = (
   customPath?: string | null
 ): string => {
   const planDir = getPlanDir(customPath);
-  const filePath = join(planDir, `${slug}.md`);
+  const filePath = nodePath.join(planDir, `${slug}.md`);
   writeFileSync(filePath, content, "utf-8");
   return filePath;
 };
@@ -89,7 +85,7 @@ export const saveAnnotations = (
   customPath?: string | null
 ): string => {
   const planDir = getPlanDir(customPath);
-  const filePath = join(planDir, `${slug}.annotations.md`);
+  const filePath = nodePath.join(planDir, `${slug}.annotations.md`);
   writeFileSync(filePath, annotationsContent, "utf-8");
   return filePath;
 };
@@ -107,7 +103,7 @@ export const saveFinalSnapshot = (
   customPath?: string | null
 ): string => {
   const planDir = getPlanDir(customPath);
-  const filePath = join(planDir, `${slug}-${status}.md`);
+  const filePath = nodePath.join(planDir, `${slug}-${status}.md`);
 
   // Combine plan with annotations appended
   let content = plan;
@@ -121,9 +117,7 @@ export const saveFinalSnapshot = (
 
 // --- Plan Archive ---
 
-import type { ArchivedPlan } from "@plannotator/core/storage-types";
-
-export type { ArchivedPlan };
+export type { ArchivedPlan } from "@plannotator/core/storage-types";
 
 /**
  * Parse an archive filename into metadata.
@@ -152,7 +146,7 @@ export const parseArchiveFilename = (filename: string): ArchivedPlan | null => {
   }
 
   // Extract date (YYYY-MM-DD) — could be anywhere in the slug
-  const dateMatch = /(\d{4}-\d{2}-\d{2})/u.exec(slug);
+  const dateMatch = /(?<date>\d{4}-\d{2}-\d{2})/u.exec(slug);
   const date = dateMatch?.[1] ?? "";
 
   // Title: remove date, convert hyphens to spaces, trim
@@ -186,7 +180,7 @@ export const listArchivedPlans = (
         continue;
       }
       try {
-        const stat = statSync(join(planDir, entry));
+        const stat = statSync(nodePath.join(planDir, entry));
         parsed.size = stat.size;
         parsed.timestamp = stat.mtime.toISOString();
       } catch {
@@ -194,7 +188,7 @@ export const listArchivedPlans = (
       }
       plans.push(parsed);
     }
-    return plans.sort(
+    return plans.toSorted(
       (a, b) =>
         b.date.localeCompare(a.date) || b.timestamp.localeCompare(a.timestamp)
     );
@@ -212,9 +206,9 @@ export const readArchivedPlan = (
   customPath?: string | null
 ): string | null => {
   const planDir = getPlanDir(customPath);
-  const filePath = resolve(planDir, filename);
+  const filePath = nodePath.resolve(planDir, filename);
   // Guard against path traversal (resolve + trailing separator, matching reference-handlers.ts)
-  if (!filePath.startsWith(planDir + sep)) {
+  if (!filePath.startsWith(planDir + nodePath.sep)) {
     return null;
   }
   try {
@@ -232,7 +226,12 @@ export const readArchivedPlan = (
  * Not affected by the customPath setting (that only affects decision saves).
  */
 export const getHistoryDir = (project: string, slug: string): string => {
-  const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
+  const historyDir = nodePath.join(
+    getPlannotatorDataDir(),
+    "history",
+    project,
+    slug
+  );
   mkdirSync(historyDir, { recursive: true });
   return historyDir;
 };
@@ -246,9 +245,9 @@ const getNextVersionNumber = (historyDir: string): number => {
     const entries = readdirSync(historyDir);
     let max = 0;
     for (const entry of entries) {
-      const match = /^(\d+)\.md$/u.exec(entry);
-      if (match?.[1]) {
-        const num = Number.parseInt(match[1], 10);
+      const match = /^(?<version>\d+)\.md$/u.exec(entry);
+      if (hasValue(match?.[1])) {
+        const num = Number(match[1]);
         if (num > max) {
           max = num;
         }
@@ -275,7 +274,7 @@ export const saveToHistory = (
 
   // Deduplicate: check if latest version has identical content
   if (nextVersion > 1) {
-    const latestPath = join(
+    const latestPath = nodePath.join(
       historyDir,
       `${String(nextVersion - 1).padStart(3, "0")}.md`
     );
@@ -290,7 +289,7 @@ export const saveToHistory = (
   }
 
   const fileName = `${String(nextVersion).padStart(3, "0")}.md`;
-  const filePath = join(historyDir, fileName);
+  const filePath = nodePath.join(historyDir, fileName);
   writeFileSync(filePath, plan, "utf-8");
   return { version: nextVersion, path: filePath, isNew: true };
 };
@@ -320,12 +319,15 @@ export const saveAnnotateSubmission = (
   slug: string,
   content: string
 ): string => {
-  const submissionsDir = join(getHistoryDir(project, slug), "submissions");
+  const submissionsDir = nodePath.join(
+    getHistoryDir(project, slug),
+    "submissions"
+  );
   mkdirSync(submissionsDir, { recursive: true });
   const stamp = new Date().toISOString().replaceAll(/[:.]/gu, "-");
-  let filePath = join(submissionsDir, `${stamp}.md`);
+  let filePath = nodePath.join(submissionsDir, `${stamp}.md`);
   for (let n = 2; existsSync(filePath); n += 1) {
-    filePath = join(submissionsDir, `${stamp}-${n}.md`);
+    filePath = nodePath.join(submissionsDir, `${stamp}-${n}.md`);
   }
   writeFileSync(filePath, content, "utf-8");
   return filePath;
@@ -340,9 +342,14 @@ export const getPlanVersion = (
   slug: string,
   version: number
 ): string | null => {
-  const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
+  const historyDir = nodePath.join(
+    getPlannotatorDataDir(),
+    "history",
+    project,
+    slug
+  );
   const fileName = `${String(version).padStart(3, "0")}.md`;
-  const filePath = join(historyDir, fileName);
+  const filePath = nodePath.join(historyDir, fileName);
 
   try {
     return readFileSync(filePath, "utf-8");
@@ -360,9 +367,14 @@ export const getPlanVersionPath = (
   slug: string,
   version: number
 ): string | null => {
-  const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
+  const historyDir = nodePath.join(
+    getPlannotatorDataDir(),
+    "history",
+    project,
+    slug
+  );
   const fileName = `${String(version).padStart(3, "0")}.md`;
-  const filePath = join(historyDir, fileName);
+  const filePath = nodePath.join(historyDir, fileName);
   return existsSync(filePath) ? filePath : null;
 };
 
@@ -371,7 +383,12 @@ export const getPlanVersionPath = (
  * Returns 0 if the directory doesn't exist.
  */
 export const getVersionCount = (project: string, slug: string): number => {
-  const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
+  const historyDir = nodePath.join(
+    getPlannotatorDataDir(),
+    "history",
+    project,
+    slug
+  );
   try {
     const entries = readdirSync(historyDir);
     return entries.filter((e) => /^\d+\.md$/u.test(e)).length;
@@ -388,15 +405,20 @@ export const listVersions = (
   project: string,
   slug: string
 ): { version: number; timestamp: string }[] => {
-  const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
+  const historyDir = nodePath.join(
+    getPlannotatorDataDir(),
+    "history",
+    project,
+    slug
+  );
   try {
     const entries = readdirSync(historyDir);
     const versions: { version: number; timestamp: string }[] = [];
     for (const entry of entries) {
-      const match = /^(\d+)\.md$/u.exec(entry);
-      if (match?.[1]) {
-        const version = Number.parseInt(match[1], 10);
-        const filePath = join(historyDir, entry);
+      const match = /^(?<version>\d+)\.md$/u.exec(entry);
+      if (hasValue(match?.[1])) {
+        const version = Number(match[1]);
+        const filePath = nodePath.join(historyDir, entry);
         try {
           const stat = statSync(filePath);
           versions.push({ version, timestamp: stat.mtime.toISOString() });
@@ -405,7 +427,7 @@ export const listVersions = (
         }
       }
     }
-    return versions.sort((a, b) => a.version - b.version);
+    return versions.toSorted((a, b) => a.version - b.version);
   } catch {
     return [];
   }
@@ -418,7 +440,7 @@ export const listVersions = (
 export const listProjectPlans = (
   project: string
 ): { slug: string; versions: number; lastModified: string }[] => {
-  const projectDir = join(getPlannotatorDataDir(), "history", project);
+  const projectDir = nodePath.join(getPlannotatorDataDir(), "history", project);
   try {
     const entries = readdirSync(projectDir, { withFileTypes: true });
     const plans: {
@@ -430,7 +452,7 @@ export const listProjectPlans = (
       if (!entry.isDirectory()) {
         continue;
       }
-      const slugDir = join(projectDir, entry.name);
+      const slugDir = nodePath.join(projectDir, entry.name);
       const files = readdirSync(slugDir).filter((f) => /^\d+\.md$/u.test(f));
       if (files.length === 0) {
         continue;
@@ -440,7 +462,7 @@ export const listProjectPlans = (
       let latest = 0;
       for (const file of files) {
         try {
-          const mtime = statSync(join(slugDir, file)).mtime.getTime();
+          const mtime = statSync(nodePath.join(slugDir, file)).mtime.getTime();
           if (mtime > latest) {
             latest = mtime;
           }
@@ -455,7 +477,9 @@ export const listProjectPlans = (
         lastModified: latest ? new Date(latest).toISOString() : "",
       });
     }
-    return plans.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
+    return plans.toSorted((a, b) =>
+      b.lastModified.localeCompare(a.lastModified)
+    );
   } catch {
     return [];
   }

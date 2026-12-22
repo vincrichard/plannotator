@@ -8,7 +8,7 @@ import {
   symlinkSync,
 } from "node:fs";
 import { tmpdir, homedir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   REVIEW_OPEN_DIFF_TYPES,
@@ -21,7 +21,7 @@ import { GIT_DIFF_TYPES } from "./vcs-core";
 
 describe("parseReviewArgs", () => {
   test("defaults to auto VCS and local PR checkout", () => {
-    expect(parseReviewArgs("")).toEqual({
+    expect(parseReviewArgs("")).toEqual<unknown>({
       prUrl: undefined,
       vcsType: undefined,
       useLocal: true,
@@ -30,7 +30,7 @@ describe("parseReviewArgs", () => {
   });
 
   test("parses --git without a PR URL", () => {
-    expect(parseReviewArgs("--git")).toEqual({
+    expect(parseReviewArgs("--git")).toEqual<unknown>({
       prUrl: undefined,
       vcsType: "git",
       useLocal: true,
@@ -39,7 +39,7 @@ describe("parseReviewArgs", () => {
   });
 
   test("parses --gitbutler without a PR URL", () => {
-    expect(parseReviewArgs("--gitbutler")).toEqual({
+    expect(parseReviewArgs("--gitbutler")).toEqual<unknown>({
       prUrl: undefined,
       vcsType: "gitbutler",
       useLocal: true,
@@ -69,7 +69,7 @@ describe("parseReviewArgs", () => {
   test("preserves --no-local for PR review mode", () => {
     expect(
       parseReviewArgs("--no-local https://github.com/acme/repo/pull/12")
-    ).toEqual({
+    ).toEqual<unknown>({
       prUrl: "https://github.com/acme/repo/pull/12",
       vcsType: undefined,
       useLocal: false,
@@ -95,7 +95,7 @@ describe("parseReviewArgs", () => {
     const parsed = parseReviewArgs(
       "--git --base develop --no-git-remote-check"
     );
-    expect(parsed).toEqual({
+    expect(parsed).toEqual<unknown>({
       prUrl: undefined,
       patchFile: undefined,
       vcsType: "git",
@@ -134,7 +134,7 @@ describe("parseReviewArgs", () => {
   test("keeps non-URL positional words for the host's directory resolution", () => {
     // Slash-command hosts forward raw user prose verbatim, so the parser never
     // rejects words; resolveReviewTarget decides what they name.
-    expect(parseReviewArgs("--git not-a-url")).toEqual({
+    expect(parseReviewArgs("--git not-a-url")).toEqual<unknown>({
       prUrl: undefined,
       words: ["not-a-url"],
       vcsType: "git",
@@ -230,7 +230,7 @@ describe("parseReviewArgs", () => {
   test("REVIEW_OPEN_DIFF_TYPES is exactly GIT_DIFF_TYPES", () => {
     // Failure caught: a git diff type added to one set and not the other,
     // making a valid mode unreachable from (or falsely advertised by) the CLI.
-    expect(new Set(REVIEW_OPEN_DIFF_TYPES)).toEqual(GIT_DIFF_TYPES);
+    expect(new Set(REVIEW_OPEN_DIFF_TYPES)).toEqual<unknown>(GIT_DIFF_TYPES);
   });
 
   test("an unknown dashed token cannot shadow a PR URL", () => {
@@ -330,6 +330,30 @@ describe("parseReviewArgs", () => {
   });
 });
 
+const withTree = (run: (root: string) => void) => {
+  const root = realpathSync(
+    mkdtempSync(nodePath.join(tmpdir(), "review-directory-"))
+  );
+  const originalCwd = process.cwd();
+  try {
+    mkdirSync(nodePath.join(root, "repo with spaces"));
+    mkdirSync(nodePath.join(root, "backend"));
+    writeFileSync(nodePath.join(root, "file"), "not a directory");
+    symlinkSync(
+      nodePath.join(root, "repo with spaces"),
+      nodePath.join(root, "link"),
+      "dir"
+    );
+    run(root);
+    expect(process.cwd()).toBe(originalCwd);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+};
+
+const target = (input: string, cwd: string) =>
+  resolveReviewTarget(parseReviewArgs(input), cwd);
+
 describe("review directory targets", () => {
   test("keeps quoted paths intact and consumes flag values separately", () => {
     for (const input of [
@@ -360,33 +384,19 @@ describe("review directory targets", () => {
     ).toHaveLength(1);
   });
 
-  const withTree = (run: (root: string) => void) => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "review-directory-")));
-    const originalCwd = process.cwd();
-    try {
-      mkdirSync(join(root, "repo with spaces"));
-      mkdirSync(join(root, "backend"));
-      writeFileSync(join(root, "file"), "not a directory");
-      symlinkSync(join(root, "repo with spaces"), join(root, "link"), "dir");
-      run(root);
-      expect(process.cwd()).toBe(originalCwd);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  };
-  const target = (input: string, cwd: string) =>
-    resolveReviewTarget(parseReviewArgs(input), cwd);
-
   test("resolves against the caller, accepts symlinked directories, and refuses files", () => {
     withTree((root) => {
       expect(target('"repo with spaces"', root).directory).toBe(
-        join(root, "repo with spaces")
+        nodePath.join(root, "repo with spaces")
       );
       expect(
-        target(`"${join(root, "repo with spaces")}"`, "/elsewhere").directory
-      ).toBe(join(root, "repo with spaces"));
-      expect(target("link", root).directory).toBe(join(root, "link"));
-      expect(target("backend", root).directory).toBe(join(root, "backend"));
+        target(`"${nodePath.join(root, "repo with spaces")}"`, "/elsewhere")
+          .directory
+      ).toBe(nodePath.join(root, "repo with spaces"));
+      expect(target("link", root).directory).toBe(nodePath.join(root, "link"));
+      expect(target("backend", root).directory).toBe(
+        nodePath.join(root, "backend")
+      );
       expect(target("~", root).directory).toBe(homedir());
       expect(target("", root)).toEqual({ ignored: [] });
       expect(() => target("file", root)).toThrow("not a directory");
@@ -421,11 +431,11 @@ describe("review directory targets", () => {
       });
       // An existing directory among the words still selects it.
       expect(target("look at ./backend please", root)).toEqual({
-        directory: join(root, "backend"),
+        directory: nodePath.join(root, "backend"),
         ignored: ["look", "at", "please"],
       });
       expect(target("./missing ./backend", root)).toEqual({
-        directory: join(root, "backend"),
+        directory: nodePath.join(root, "backend"),
         ignored: ["./missing"],
       });
       // A path word next to a PR URL is not a sole target either.
@@ -447,7 +457,7 @@ describe("review directory targets", () => {
         ignored: ["please", "review", "backend"],
       });
       expect(target("please review ./backend", root)).toEqual({
-        directory: join(root, "backend"),
+        directory: nodePath.join(root, "backend"),
         ignored: ["please", "review"],
       });
       expect(target("review https://github.com/a/b/pull/1 now", root)).toEqual({

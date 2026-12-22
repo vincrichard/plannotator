@@ -7,6 +7,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { PFM_REMINDER, composeImproveContext } from "./pfm-reminder";
+import { required } from "./project.ts";
 import { parseQuestionBlock } from "./question-block";
 
 describe("PFM_REMINDER", () => {
@@ -113,10 +114,12 @@ describe("composeImproveContext", () => {
   });
 
   test("composes both with PFM reminder first, separated by a divider", () => {
-    const ctx = composeImproveContext({
-      pfmEnabled: true,
-      improvementHookContent: "1. Always include a test plan section.",
-    })!;
+    const ctx = required(
+      composeImproveContext({
+        pfmEnabled: true,
+        improvementHookContent: "1. Always include a test plan section.",
+      })
+    );
 
     const pfmIdx = ctx.indexOf("[Plannotator Flavored Markdown]");
     const improveIdx = ctx.indexOf("[Plannotator Improvement Hook]");

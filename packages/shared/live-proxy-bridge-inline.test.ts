@@ -9,7 +9,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
 // Relative on purpose: @plannotator/ui is not a dependency of shared; only the
 // CLI and Pi import the bridge module, and this test reads the same file.
@@ -24,8 +24,9 @@ import {
   composeLiveBridgeJs,
 } from "./live-proxy-core";
 
-const root = resolve(import.meta.dir, "../..");
-const read = (path: string) => readFileSync(resolve(root, path), "utf-8");
+const root = nodePath.resolve(import.meta.dir, "../..");
+const read = (path: string) =>
+  readFileSync(nodePath.resolve(root, path), "utf-8");
 
 describe("live proxy bridge delivery", () => {
   test("the proxy-served body carries the inline bridge verbatim", () => {
@@ -72,6 +73,6 @@ describe("live proxy bridge delivery", () => {
     ).toContain("bridgeScript:bridge.BRIDGE_SCRIPT");
     expect(
       normalizeSource(read("packages/shared/live-proxy-core.ts"))
-    ).toContain("+sources.bridgeScript");
+    ).toContain(["$", "{sources.bridgeScript}"].join(""));
   });
 });

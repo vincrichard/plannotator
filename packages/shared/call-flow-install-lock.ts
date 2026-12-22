@@ -1,11 +1,3 @@
-/**
- * Cross-process serialization for the managed Call flow runtime store.
- *
- * Review servers are independent processes but publish into one data-dir
- * runtime. The in-process coordinator cannot prevent their verified candidates
- * from swapping over each other, so every core/pack install holds this lease
- * through validation and atomic publication.
- */
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -16,9 +8,20 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
+/**
+ * Cross-process serialization for the managed Call flow runtime store.
+ *
+ * Review servers are independent processes but publish into one data-dir
+ * runtime. The in-process coordinator cannot prevent their verified candidates
+ * from swapping over each other, so every core/pack install holds this lease
+ * through validation and atomic publication.
+ */
+import { setTimeout } from "node:timers/promises";
 
 import { getPlannotatorDataDir } from "./data-dir";
+import { isRecord } from "./project.ts";
+import { untilAnswered } from "./single-flight";
 
 const DEFAULT_STALE_AFTER_MS = 30 * 60 * 1000;
 const DEFAULT_WAIT_TIMEOUT_MS = 30 * 60 * 1000;
@@ -35,10 +38,7 @@ export interface CallFlowInstallLockOptions {
 }
 
 const hasErrorCode = (error: unknown, code: string): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === code;
+  isRecord(error) && "code" in error && error.code === code;
 
 const removeOwnedLock = (lockPath: string, token: string): void => {
   try {
@@ -57,22 +57,26 @@ export const withCallFlowInstallLock = async <T>(
 ): Promise<T> => {
   const lockPath =
     options.lockPath ??
-    join(getPlannotatorDataDir(), "vendor", "call-flow", ".install.lock");
+    nodePath.join(
+      getPlannotatorDataDir(),
+      "vendor",
+      "call-flow",
+      ".install.lock"
+    );
   const staleAfterMs = options.staleAfterMs ?? DEFAULT_STALE_AFTER_MS;
   const waitTimeoutMs = options.waitTimeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS;
   const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const now = options.now ?? Date.now;
   const sleep =
     options.sleep ??
-    ((milliseconds) =>
-      new Promise((resolve) => {
-        setTimeout(resolve, milliseconds);
-      }));
+    (async (milliseconds) => {
+      await setTimeout(milliseconds);
+    });
   const token = `${process.pid}:${randomUUID()}`;
   const deadline = now() + waitTimeoutMs;
 
-  mkdirSync(dirname(lockPath), { recursive: true });
-  while (true) {
+  mkdirSync(nodePath.dirname(lockPath), { recursive: true });
+  await untilAnswered(async () => {
     try {
       const descriptor = openSync(lockPath, "wx", 0o600);
       try {
@@ -80,7 +84,7 @@ export const withCallFlowInstallLock = async <T>(
       } finally {
         closeSync(descriptor);
       }
-      break;
+      return true;
     } catch (error) {
       if (!hasErrorCode(error, "EEXIST")) {
         throw error;
@@ -89,11 +93,11 @@ export const withCallFlowInstallLock = async <T>(
       try {
         if (now() - statSync(lockPath).mtimeMs > staleAfterMs) {
           rmSync(lockPath);
-          continue;
+          return null;
         }
       } catch (statError) {
         if (hasErrorCode(statError, "ENOENT")) {
-          continue;
+          return null;
         }
         throw statError;
       }
@@ -105,8 +109,9 @@ export const withCallFlowInstallLock = async <T>(
         );
       }
       await sleep(pollIntervalMs);
+      return null;
     }
-  }
+  });
 
   try {
     return await work();

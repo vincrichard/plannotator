@@ -19,6 +19,7 @@ import {
   prRefFromMetadata,
 } from "./pr-types";
 import type { BitbucketPRMetadata, PRMetadata } from "./pr-types";
+import { required } from "./project.ts";
 import { prDraftTargetKey } from "./review-draft";
 
 const bbMeta: BitbucketPRMetadata = {
@@ -73,11 +74,27 @@ describe("parsePRUrl — Bitbucket Cloud", () => {
   });
 });
 
+const pick = (platform: PRMetadata["platform"]) => {
+  const c = getPRPlatformCapabilities({ platform });
+  return [
+    c.requestChanges,
+    c.selfReviewBlocked,
+    c.viewedSync,
+    c.fileLevelComments,
+    c.agentCliAccess,
+    c.artifacts,
+  ];
+};
+
 describe("helpers", () => {
   test("labels, number and repo for all three platforms", () => {
-    const gh = parsePRUrl("https://github.com/o/r/pull/3")!;
-    const gl = parsePRUrl("https://gitlab.com/g/p/-/merge_requests/4")!;
-    const bb = parsePRUrl("https://bitbucket.org/ws/repo/pull-requests/5")!;
+    const gh = required(parsePRUrl("https://github.com/o/r/pull/3"));
+    const gl = required(
+      parsePRUrl("https://gitlab.com/g/p/-/merge_requests/4")
+    );
+    const bb = required(
+      parsePRUrl("https://bitbucket.org/ws/repo/pull-requests/5")
+    );
     expect([gh, gl, bb].map(getMRNumberLabel)).toEqual(["#3", "!4", "#5"]);
     expect([gh, gl, bb].map(getPRNumber)).toEqual([3, 4, 5]);
     expect([gh, gl, bb].map(getDisplayRepo)).toEqual(["o/r", "g/p", "ws/repo"]);
@@ -97,26 +114,22 @@ describe("helpers", () => {
   });
 
   test("isSameProject treats Bitbucket slugs case-insensitively and never matches across platforms", () => {
-    const a = parsePRUrl("https://bitbucket.org/WS/Repo/pull-requests/1")!;
-    const b = parsePRUrl("https://bitbucket.org/ws/repo/pull-requests/2")!;
+    const a = required(
+      parsePRUrl("https://bitbucket.org/WS/Repo/pull-requests/1")
+    );
+    const b = required(
+      parsePRUrl("https://bitbucket.org/ws/repo/pull-requests/2")
+    );
     expect(isSameProject(a, b)).toBe(true);
     expect(
-      isSameProject(a, parsePRUrl("https://github.com/ws/repo/pull/1")!)
+      isSameProject(
+        a,
+        required(parsePRUrl("https://github.com/ws/repo/pull/1"))
+      )
     ).toBe(false);
   });
 
   test("capabilities: what the UI hides or maps per platform", () => {
-    const pick = (platform: PRMetadata["platform"]) => {
-      const c = getPRPlatformCapabilities({ platform });
-      return [
-        c.requestChanges,
-        c.selfReviewBlocked,
-        c.viewedSync,
-        c.fileLevelComments,
-        c.agentCliAccess,
-        c.artifacts,
-      ];
-    };
     expect(pick("github")).toEqual([true, true, true, true, true, true]);
     expect(pick("gitlab")).toEqual([false, true, false, false, true, true]);
     expect(pick("bitbucket")).toEqual([
@@ -135,16 +148,17 @@ describe("local checkout specs", () => {
     const gh = {
       ...bbMeta,
       platform: "github",
+      prNodeId: "node",
       owner: "o",
       repo: "r",
       number: 3,
-    } as unknown as PRMetadata;
+    } as const;
     const gl = {
       ...bbMeta,
       platform: "gitlab",
       projectPath: "g/p",
       iid: 4,
-    } as unknown as PRMetadata;
+    } as const;
     expect(getPRHeadFetchSpec(gh)).toEqual({
       remote: null,
       ref: "refs/pull/3/head",
@@ -200,18 +214,20 @@ describe("local checkout specs", () => {
 describe("prDraftTargetKey", () => {
   test("GitHub and GitLab keys are pinned: a changed key would orphan every saved PR draft", () => {
     const gh = {
+      ...bbMeta,
       platform: "github",
       host: "github.com",
       owner: "Acme",
       repo: "Widgets",
       number: 42,
-    } as PRMetadata;
+    } as const;
     const gl = {
+      ...bbMeta,
       platform: "gitlab",
       host: "gitlab.example.com",
       projectPath: "Group/Sub/Project",
       iid: 7,
-    } as PRMetadata;
+    } as const;
     // Values computed with the pre-Bitbucket implementation on main.
     expect(prDraftTargetKey(gh, "layer")).toBe("pr-89a0481ca8626ebf");
     expect(prDraftTargetKey(gh, "full-stack")).toBe("pr-5bafee1d6456631b");
@@ -227,10 +243,11 @@ describe("prDraftTargetKey", () => {
     const gh = {
       ...bbMeta,
       platform: "github",
+      prNodeId: "node",
       owner: "ws",
       repo: "repo",
       number: 7,
-    } as unknown as PRMetadata;
+    } as const;
     expect(prDraftTargetKey(gh, "layer")).not.toBe(key);
   });
 });

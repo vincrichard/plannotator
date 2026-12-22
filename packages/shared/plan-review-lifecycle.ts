@@ -1,4 +1,6 @@
 /** Options for waiting on a plan-review decision with bounded lifetime signals. */
+import { fromCallback } from "./single-flight";
+
 export interface PlanReviewWaitOptions<T> {
   /** The browser decision owned by the running plan server. */
   waitForDecision: () => Promise<T>;
@@ -23,7 +25,7 @@ export const waitForPlanReviewDecision = async <T>(
   options: PlanReviewWaitOptions<T>
 ): Promise<T> => {
   const { signal } = options;
-  if (signal?.aborted) {
+  if (signal?.aborted === true) {
     throw abortReason(signal);
   }
 
@@ -34,7 +36,7 @@ export const waitForPlanReviewDecision = async <T>(
   const { timeoutMs } = options;
   if (timeoutMs !== null) {
     contenders.push(
-      new Promise<T>((resolve) => {
+      fromCallback<T>((resolve) => {
         timeoutId = setTimeout(() => {
           resolve(options.timeoutResult);
         }, timeoutMs);
@@ -44,7 +46,7 @@ export const waitForPlanReviewDecision = async <T>(
 
   if (signal) {
     contenders.push(
-      new Promise<T>((_resolve, reject) => {
+      fromCallback<T>((_resolve, reject) => {
         abortListener = () => {
           reject(abortReason(signal));
         };
@@ -76,7 +78,7 @@ export const waitForPlanReviewCloseDelay = async (
   delayMs: number,
   signal?: AbortSignal
 ): Promise<void> => {
-  if (signal?.aborted) {
+  if (signal?.aborted === true) {
     throw abortReason(signal);
   }
 
@@ -84,7 +86,7 @@ export const waitForPlanReviewCloseDelay = async (
   let abortListener: (() => void) | undefined;
 
   try {
-    await new Promise<void>((resolve, reject) => {
+    await fromCallback((resolve, reject) => {
       timeoutId = setTimeout(resolve, delayMs);
       if (!signal) {
         return;

@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test, setSystemTime } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { PatchBacking } from "./patch-backing";
+import { requireRecord, required, hasValue } from "./project.ts";
 import { createReviewDiscussions } from "./review-discussions";
+import { fromCallback, inOrder } from "./single-flight";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -14,19 +16,21 @@ afterEach(() => {
   }
 });
 const setup = (provider: "codex" | "claude" | "opencode" = "codex") => {
-  const root = mkdtempSync(join(tmpdir(), "plannotator-discussion-test-"));
+  const root = mkdtempSync(
+    nodePath.join(tmpdir(), "plannotator-discussion-test-")
+  );
   roots.push(root);
   let snapshotId = "review-one";
   let decided = false;
   const calls: {
     prompt: string;
     signal: AbortSignal;
-    complete(text: string): void;
-    activity(): void;
-    sessionId?: string;
+    complete: (text: string) => void;
+    activity: () => void;
+    sessionId?: string | undefined;
   }[] = [];
   const options = {
-    file: join(root, "threads.json"),
+    file: nodePath.join(root, "threads.json"),
     serverSession: "review-session",
     provider,
     getSnapshotId: () => snapshotId,
@@ -47,11 +51,15 @@ const setup = (provider: "codex" | "claude" | "opencode" = "codex") => {
       sessionId,
       onSessionId,
     }: {
-      sessionId?: string;
-      onSessionId(id: string): void;
+      sessionId?: string | undefined;
+      onSessionId: (id: string) => void;
     }) => ({
-      answer: (prompt: string, signal: AbortSignal, onActivity?: () => void) =>
-        new Promise<{ sessionId: string; text: string }>((resolve) => {
+      answer: async (
+        prompt: string,
+        signal: AbortSignal,
+        onActivity?: () => void
+      ) =>
+        await fromCallback<{ sessionId: string; text: string }>((resolve) => {
           onSessionId(sessionId ?? "private-fork");
           calls.push({
             prompt,
@@ -67,12 +75,17 @@ const setup = (provider: "codex" | "claude" | "opencode" = "codex") => {
     }),
   };
   const store = createReviewDiscussions(options);
-  const request = (method: string, path = "", body?: unknown, headers = {}) =>
-    store.handle(
+  const request = async (
+    method: string,
+    path = "",
+    body?: unknown,
+    headers = {}
+  ) =>
+    await store.handle(
       new Request(`http://localhost:1234/api/review-discussions${path}`, {
         method,
         headers: { "content-type": "application/json", ...headers },
-        ...(body
+        ...(hasValue(body)
           ? {
               body: JSON.stringify({
                 serverSession: "review-session",
@@ -104,63 +117,79 @@ const setup = (provider: "codex" | "claude" | "opencode" = "codex") => {
   };
 };
 const settle = async () => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
+  await Bun.sleep(0);
 };
+
+const added = (path: string, count: number, text: (line: number) => string) =>
+  `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${count} @@\n${Array.from({ length: count }, (_, i) => `+${text(i + 1)}\n`).join("")}`;
+
+const mail = (path: string, message: string) =>
+  `From ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: ${message}\n\n- ${message}\n---\n ${path} | 2 +-\n\ndiff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${path} before\n+${path} after\n-- \n2.43.0\n\n`;
 
 describe("review discussions", () => {
   test("saved discussions can resolve, reopen and convert while new agent requests remain unavailable", async () => {
     const f = setup();
     await f.request("POST", "", f.question);
-    f.calls[0].complete("Saved answer");
+    required(f.calls[0]).complete("Saved answer");
     await settle();
     f.options.getUnavailableReason = () =>
       "Refresh the saved review before asking the agent.";
     expect(f.store.snapshot().available).toBe(false);
     expect(
-      (await f.request("PATCH", "/question-1", { action: "resolve" }))!.status
+      required(await f.request("PATCH", "/question-1", { action: "resolve" }))
+        .status
     ).toBe(200);
-    expect(f.store.snapshot().threads[0].status).toBe("resolved");
+    expect(required(f.store.snapshot().threads[0]).status).toBe("resolved");
     expect(
-      (await f.request("PATCH", "/question-1", { action: "reopen" }))!.status
+      required(await f.request("PATCH", "/question-1", { action: "reopen" }))
+        .status
     ).toBe(200);
     expect(
-      (await f.request("POST", "/question-1/messages", {
-        id: "follow-up",
-        text: "More?",
-      }))!.status
+      required(
+        await f.request("POST", "/question-1/messages", {
+          id: "follow-up",
+          text: "More?",
+        })
+      ).status
     ).toBe(503);
     expect(
-      (await f.request("POST", "", { ...f.question, id: "question-2" }))!.status
+      required(await f.request("POST", "", { ...f.question, id: "question-2" }))
+        .status
     ).toBe(503);
     expect(
-      (await f.request("PATCH", "/question-1", {
-        action: "resolve",
-        serverSession: "old-browser",
-      }))!.status
+      required(
+        await f.request("PATCH", "/question-1", {
+          action: "resolve",
+          serverSession: "old-browser",
+        })
+      ).status
     ).toBe(409);
     expect(
-      (await f.request(
-        "PATCH",
-        "/question-1",
-        { action: "resolve" },
-        { Origin: "https://other.test" }
-      ))!.status
+      required(
+        await f.request(
+          "PATCH",
+          "/question-1",
+          { action: "resolve" },
+          { Origin: "https://other.test" }
+        )
+      ).status
     ).toBe(403);
     expect(
-      (await f.request("PATCH", "/question-1", {
-        action: "convert",
-        text: "Keep this request",
-      }))!.status
+      required(
+        await f.request("PATCH", "/question-1", {
+          action: "convert",
+          text: "Keep this request",
+        })
+      ).status
     ).toBe(200);
-    expect(f.store.snapshot().threads[0].annotation?.text).toBe(
+    expect(required(f.store.snapshot().threads[0]).annotation?.text).toBe(
       "Keep this request"
     );
     expect(f.calls).toHaveLength(1);
     f.decide();
     expect(
-      (await f.request("PATCH", "/question-1", { action: "resolve" }))!.status
+      required(await f.request("PATCH", "/question-1", { action: "resolve" }))
+        .status
     ).toBe(409);
     f.store.dispose();
   });
@@ -182,7 +211,7 @@ describe("review discussions", () => {
         guideContext:
           "Guide: lifecycle\nSection: Shutdown\nBlock: Close the worker",
       });
-      const { prompt } = f.calls[0];
+      const { prompt } = required(f.calls[0]);
       expect(prompt).toContain("other.ts:12-14 (old)");
       expect(prompt).toContain("12 - | -removed code");
       expect(prompt).toContain("- 12 | +new");
@@ -207,12 +236,6 @@ describe("review discussions", () => {
       lineEnd: 4000,
       side: "new",
     };
-    const added = (
-      path: string,
-      count: number,
-      text: (line: number) => string
-    ) =>
-      `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${count} @@\n${Array.from({ length: count }, (_, i) => `+${text(i + 1)}\n`).join("")}`;
     const patch =
       added("big.ts", 8000, (line) => `const row${line} = ${line};`) +
       added("other-file.ts", 1, () => "OTHER_FILE");
@@ -226,18 +249,20 @@ describe("review discussions", () => {
         snapshotId: "review-one",
         patch: patch + extraPatch,
         cwd: "/launch",
-        patchBacking,
+        ...(patchBacking ? { patchBacking } : {}),
       });
       expect(
-        (await f.request("POST", "", {
-          ...f.question,
-          anchor,
-          codeContext: undefined,
-          ...body,
-        }))!.status
+        required(
+          await f.request("POST", "", {
+            ...f.question,
+            anchor,
+            codeContext: undefined,
+            ...body,
+          })
+        ).status
       ).toBe(201);
       f.store.dispose();
-      return f.calls[0].prompt;
+      return required(f.calls[0]).prompt;
     };
 
     test("with nothing behind it, the fork gets the patch around the question and is told not to trust its directory", async () => {
@@ -277,7 +302,7 @@ describe("review discussions", () => {
         },
         codeContext: "3 | big()",
       };
-      for (const none of [false, true]) {
+      await inOrder([false, true], async (none) => {
         const prompt = await promptFor(
           none ? { kind: "none" } : backing,
           outside
@@ -286,7 +311,7 @@ describe("review discussions", () => {
         expect(prompt).toContain("- big.ts\n- other-file.ts");
         expect(prompt).not.toContain("patch below");
         expect(prompt).not.toContain("Patch under review");
-      }
+      });
       const crowd = await promptFor(
         backing,
         {},
@@ -319,8 +344,8 @@ describe("review discussions", () => {
       const small =
         "diff --git a/s.ts b/s.ts\n--- a/s.ts\n+++ b/s.ts\n@@ -5,2 +5,2 @@\n five\n-six\n+SIX\n";
       const whole = "line | reviewed file\n6 | SIX\n7 | seven\n17 | seventeen";
-      const ask = (lineEnd: number, codeContext?: string) =>
-        promptFor(
+      const ask = async (lineEnd: number, codeContext?: string) =>
+        await promptFor(
           { kind: "checkout", root: "/work/repo" },
           {
             anchor: { filePath: "s.ts", lineStart: 6, lineEnd, side: "new" },
@@ -386,18 +411,21 @@ describe("review discussions", () => {
         codeContext:
           "old new | diff\n5 5 |  row 5\n6 6 |  row 6\n7 7 |  row 7\n8 8 |  row 8\n9 9 |  row 9\n10 10 |  row 10",
       };
-      for (const [fileOccurrence, own, other] of [
-        [0, "+first", "+second"],
-        [1, "+second", "+first"],
-      ] as const) {
-        const prompt = await promptFor(
-          { kind: "none" },
-          { ...body, fileOccurrence },
-          twice
-        );
-        expect(prompt).toContain(own);
-        expect(prompt).not.toContain(other);
-      }
+      await inOrder(
+        [
+          [0, "+first", "+second"],
+          [1, "+second", "+first"],
+        ] as const,
+        async ([fileOccurrence, own, other]) => {
+          const prompt = await promptFor(
+            { kind: "none" },
+            { ...body, fileOccurrence },
+            twice
+          );
+          expect(prompt).toContain(own);
+          expect(prompt).not.toContain(other);
+        }
+      );
     });
 
     test("a discussion remembers which of a file's diffs it is on, across a retry, a restart and a conversion", async () => {
@@ -415,24 +443,31 @@ describe("review discussions", () => {
         patchBacking: { kind: "none" },
       });
       const at = { filePath: "a.ts", lineStart: 1, lineEnd: 1, side: "new" };
-      const ask = (id: string, extra = {}) =>
-        f.request("POST", "", {
+      const ask = async (id: string, extra = {}) =>
+        await f.request("POST", "", {
           ...f.question,
           id,
           anchor: at,
           codeContext: undefined,
           ...extra,
         });
-      expect((await ask("said", { fileOccurrence: 0 }))!.status).toBe(201);
+      expect(required(await ask("said", { fileOccurrence: 0 })).status).toBe(
+        201
+      );
       expect(
-        (await ask("quoted", {
-          codeContext: "old new | diff\n1 - | -old\n- 1 | +first",
-        }))!.status
+        required(
+          await ask("quoted", {
+            codeContext: "old new | diff\n1 - | -old\n- 1 | +first",
+          })
+        ).status
       ).toBe(201);
       // No such diff.
-      expect((await ask("last", { fileOccurrence: 7 }))!.status).toBe(201);
+      expect(required(await ask("last", { fileOccurrence: 7 })).status).toBe(
+        201
+      );
       expect(
-        (await f.request("POST", "", { ...f.question, id: "only" }))!.status
+        required(await f.request("POST", "", { ...f.question, id: "only" }))
+          .status
       ).toBe(201);
       const occurrences = () =>
         f.store
@@ -444,28 +479,34 @@ describe("review discussions", () => {
         ["last", 1],
         ["only", undefined],
       ];
-      expect(occurrences()).toEqual(expected as ReturnType<typeof occurrences>);
+      expect(occurrences()).toEqual(expected);
       // The same request again is the same question; about another diff it is not.
-      expect((await ask("said", { fileOccurrence: 0 }))!.status).toBe(200);
-      expect((await ask("said", { fileOccurrence: 1 }))!.status).toBe(409);
+      expect(required(await ask("said", { fileOccurrence: 0 })).status).toBe(
+        200
+      );
+      expect(required(await ask("said", { fileOccurrence: 1 })).status).toBe(
+        409
+      );
       expect(
         createReviewDiscussions(f.options)
           .snapshot()
           .threads.map((thread) => thread.anchor.fileOccurrence)
       ).toEqual([0, 0, 1, undefined]);
       expect(
-        (await f.request("PATCH", "/said", {
-          action: "convert",
-          text: "Change it",
-        }))!.status
+        required(
+          await f.request("PATCH", "/said", {
+            action: "convert",
+            text: "Change it",
+          })
+        ).status
       ).toBe(200);
-      expect(f.store.snapshot().threads[0].annotation?.fileOccurrence).toBe(0);
+      expect(
+        required(f.store.snapshot().threads[0]).annotation?.fileOccurrence
+      ).toBe(0);
       f.store.dispose();
     });
 
     test("nothing of the next commit or mail is quoted as the file's code", async () => {
-      const mail = (path: string, message: string) =>
-        `From ${"a".repeat(40)} Mon Sep 17 00:00:00 2001\nSubject: ${message}\n\n- ${message}\n---\n ${path} | 2 +-\n\ndiff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-${path} before\n+${path} after\n-- \n2.43.0\n\n`;
       const text =
         mail("a.ts", "first message") + mail("b.ts", "second message");
       const f = setup();
@@ -477,14 +518,16 @@ describe("review discussions", () => {
       });
       const about = { filePath: "a.ts", lineStart: 1, lineEnd: 1, side: "new" };
       expect(
-        (await f.request("POST", "", {
-          ...f.question,
-          anchor: about,
-          codeContext: undefined,
-        }))!.status
+        required(
+          await f.request("POST", "", {
+            ...f.question,
+            anchor: about,
+            codeContext: undefined,
+          })
+        ).status
       ).toBe(201);
       f.store.dispose();
-      const { prompt } = f.calls[0];
+      const { prompt } = required(f.calls[0]);
       expect(prompt).toContain("+a.ts after");
       for (const other of ["second message", "2.43.0", "b.ts |"]) {
         expect(prompt).not.toContain(other);
@@ -512,10 +555,13 @@ describe("review discussions", () => {
     const f = setup();
     await f.request("POST", "", f.question);
     f.store.dispose();
-    const saved = JSON.parse(readFileSync(f.options.file, "utf-8"));
-    saved.threads[0].context = `Snapshot: review-one\nSelected code from the review:\nremoved code\nReviewed patch (truncated):\n${"UNRELATED_CONTEXT".repeat(
-      15_000
-    )}`;
+    const saved = requireRecord(
+      JSON.parse(readFileSync(f.options.file, "utf-8"))
+    );
+    firstThread(saved).context =
+      `Snapshot: review-one\nSelected code from the review:\nremoved code\nReviewed patch (truncated):\n${"UNRELATED_CONTEXT".repeat(
+        15_000
+      )}`;
     writeFileSync(f.options.file, JSON.stringify(saved));
     const restored = createReviewDiscussions(f.options);
     await restored.handle(
@@ -531,9 +577,9 @@ describe("review discussions", () => {
         }
       )
     );
-    expect(f.calls[1].prompt).toContain("removed code");
-    expect(f.calls[1].prompt).toContain("Snapshot: review-one");
-    expect(f.calls[1].prompt).not.toContain("UNRELATED_CONTEXT");
+    expect(required(f.calls[1]).prompt).toContain("removed code");
+    expect(required(f.calls[1]).prompt).toContain("Snapshot: review-one");
+    expect(required(f.calls[1]).prompt).not.toContain("UNRELATED_CONTEXT");
     restored.dispose();
   });
 
@@ -544,23 +590,25 @@ describe("review discussions", () => {
       role: "assistant",
       text: "This removal loses the retry guard.",
     };
-    expect((await f.request("POST", "", opening))!.status).toBe(201);
+    expect(required(await f.request("POST", "", opening)).status).toBe(201);
     expect(f.calls).toHaveLength(0);
     expect(f.store.snapshot().threads[0]).toMatchObject({
       status: "answered",
       messages: [{ role: "assistant", text: opening.text }],
     });
-    expect((await f.request("POST", "", opening))!.status).toBe(200);
+    expect(required(await f.request("POST", "", opening)).status).toBe(200);
     expect(
-      (await f.request("POST", "", { ...opening, role: "user" }))!.status
+      required(await f.request("POST", "", { ...opening, role: "user" })).status
     ).toBe(409);
     expect(f.store.snapshot().threads).toHaveLength(1);
     f.store.dispose();
     const restored = createReviewDiscussions(f.options);
-    expect(restored.snapshot().threads[0].messages[0].role).toBe("assistant");
+    expect(
+      required(required(restored.snapshot().threads[0]).messages[0]).role
+    ).toBe("assistant");
     f.setSnapshot("later-review");
-    const reply = (id: string, text: string) =>
-      restored.handle(
+    const reply = async (id: string, text: string) =>
+      await restored.handle(
         new Request(
           "http://localhost:1234/api/review-discussions/question-1/messages",
           {
@@ -570,35 +618,33 @@ describe("review discussions", () => {
         )
       );
     expect(
-      (await reply("reply-one", "Can you explain the risk?"))!.status
+      required(await reply("reply-one", "Can you explain the risk?")).status
     ).toBe(200);
     expect(f.calls).toHaveLength(1);
-    expect(f.calls[0].sessionId).toBeUndefined();
-    expect(f.calls[0].prompt).toContain(opening.text);
-    expect(f.calls[0].prompt).toContain("removed code");
-    expect(f.calls[0].prompt).toContain("12 - | -removed code");
-    expect(f.calls[0].prompt).toContain("Snapshot: review-one");
-    expect(f.calls[0].prompt).toContain("Can you explain the risk?");
-    f.calls[0].complete("The retry guard handled transient failures.");
+    expect(required(f.calls[0]).sessionId).toBeUndefined();
+    expect(required(f.calls[0]).prompt).toContain(opening.text);
+    expect(required(f.calls[0]).prompt).toContain("removed code");
+    expect(required(f.calls[0]).prompt).toContain("12 - | -removed code");
+    expect(required(f.calls[0]).prompt).toContain("Snapshot: review-one");
+    expect(required(f.calls[0]).prompt).toContain("Can you explain the risk?");
+    required(f.calls[0]).complete(
+      "The retry guard handled transient failures."
+    );
     await settle();
     await reply("reply-two", "Explain further");
-    expect(f.calls[1].sessionId).toBe("private-fork");
-    expect(f.calls[1].prompt).not.toContain("Reviewed patch");
-    f.calls[1].complete("Second explanation");
+    expect(required(f.calls[1]).sessionId).toBe("private-fork");
+    expect(required(f.calls[1]).prompt).not.toContain("Reviewed patch");
+    required(f.calls[1]).complete("Second explanation");
     await settle();
-    expect(restored.snapshot().threads[0].messages.map((m) => m.role)).toEqual([
-      "assistant",
-      "user",
-      "assistant",
-      "user",
-      "assistant",
-    ]);
+    expect(
+      required(restored.snapshot().threads[0]).messages.map((m) => m.role)
+    ).toEqual(["assistant", "user", "assistant", "user", "assistant"]);
     restored.dispose();
   });
 
   test("agent-opened line, file and general threads resolve or convert without an answer", async () => {
     const f = setup();
-    for (const scope of ["line", "file", "general"]) {
+    await inOrder(["line", "file", "general"], async (scope) => {
       const anchor = {
         ...f.question.anchor,
         scope,
@@ -613,55 +659,65 @@ describe("review discussions", () => {
         anchor,
         text: "Agent finding, not a reviewer instruction",
       };
-      expect((await f.request("POST", "", opening))!.status).toBe(201);
+      expect(required(await f.request("POST", "", opening)).status).toBe(201);
       await f.request("PATCH", `/${scope}`, { action: "resolve" });
       expect(
         f.store.snapshot().threads.find((t) => t.id === scope)?.status
       ).toBe("resolved");
       await f.request("PATCH", `/${scope}`, { action: "reopen" });
-      const result = await (await f.request("PATCH", `/${scope}`, {
-        action: "convert",
-        text: "Please keep the retry guard.",
-      }))!.json();
+      const result = conversion(
+        await required(
+          await f.request("PATCH", `/${scope}`, {
+            action: "convert",
+            text: "Please keep the retry guard.",
+          })
+        ).json()
+      );
       expect(result.annotation).toMatchObject({
         ...anchor,
         type: "comment",
         text: "Please keep the retry guard.",
       });
       expect(JSON.stringify(result.annotation)).not.toContain(opening.text);
-    }
+    });
     expect(f.calls).toHaveLength(0);
     f.store.dispose();
   });
 
   test("agent openings preserve role validation, session, snapshot and origin checks", async () => {
     const f = setup();
-    for (const role of ["system", null, 1, {}]) {
+    await inOrder(["system", null, 1, {}], async (role) => {
       expect(
-        (await f.request("POST", "", { ...f.question, role }))!.status
+        required(await f.request("POST", "", { ...f.question, role })).status
       ).toBe(400);
-    }
+    });
     const opening = { ...f.question, role: "assistant" };
     expect(
-      (await f.request("POST", "", opening, {
-        origin: "https://attacker.test",
-      }))!.status
+      required(
+        await f.request("POST", "", opening, {
+          origin: "https://attacker.test",
+        })
+      ).status
     ).toBe(403);
     expect(
-      (await f.request("POST", "", { ...opening, serverSession: "other" }))!
+      required(
+        await f.request("POST", "", { ...opening, serverSession: "other" })
+      ).status
+    ).toBe(409);
+    expect(
+      required(await f.request("POST", "", { ...opening, snapshotId: "other" }))
         .status
     ).toBe(409);
     expect(
-      (await f.request("POST", "", { ...opening, snapshotId: "other" }))!.status
-    ).toBe(409);
-    expect(
-      (await f.request("POST", "", {
-        ...opening,
-        anchor: { ...opening.anchor, filePath: "../secret" },
-      }))!.status
+      required(
+        await f.request("POST", "", {
+          ...opening,
+          anchor: { ...opening.anchor, filePath: "../secret" },
+        })
+      ).status
     ).toBe(400);
     f.decide();
-    expect((await f.request("POST", "", opening))!.status).toBe(409);
+    expect(required(await f.request("POST", "", opening)).status).toBe(409);
     expect(f.store.snapshot().threads).toHaveLength(0);
     expect(f.calls).toHaveLength(0);
     f.store.dispose();
@@ -669,36 +725,40 @@ describe("review discussions", () => {
 
   test("answers are final-only, anchored, private and persisted; follow-ups resume the same fork", async () => {
     const f = setup();
-    expect((await f.request("POST", "", f.question))!.status).toBe(201);
-    const waiting = await (await f.request("GET"))!.json();
-    expect(waiting.threads[0].status).toBe("answering");
+    expect(required(await f.request("POST", "", f.question)).status).toBe(201);
+    const waiting: unknown = await required(await f.request("GET")).json();
+    expect(firstThread(waiting).status).toBe("answering");
     expect(
-      waiting.threads[0].messages.map((m: { role: string }) => m.role)
+      Object.values(requireRecord(firstThread(waiting).messages)).map(
+        (m) => requireRecord(m).role
+      )
     ).toEqual(["user"]);
     expect(JSON.stringify(waiting)).not.toContain("private-fork");
-    expect(f.calls[0].prompt).toContain("other.ts:12-14 (old)");
-    expect(f.calls[0].prompt).toContain("removed code");
-    f.calls[0].complete("Final explanation");
+    expect(required(f.calls[0]).prompt).toContain("other.ts:12-14 (old)");
+    expect(required(f.calls[0]).prompt).toContain("removed code");
+    required(f.calls[0]).complete("Final explanation");
     await settle();
-    expect(f.store.snapshot().threads[0].messages.at(-1)?.text).toBe(
+    expect(required(f.store.snapshot().threads[0]).messages.at(-1)?.text).toBe(
       "Final explanation"
     );
     expect(
-      JSON.parse(readFileSync(f.options.file, "utf-8")).threads[0].forkId
+      firstThread(JSON.parse(readFileSync(f.options.file, "utf-8"))).forkId
     ).toBe("private-fork");
     expect(
-      (await f.request("POST", "/question-1/messages", {
-        id: "followup",
-        text: "What about errors?",
-      }))!.status
+      required(
+        await f.request("POST", "/question-1/messages", {
+          id: "followup",
+          text: "What about errors?",
+        })
+      ).status
     ).toBe(200);
-    expect(f.calls[1].sessionId).toBe("private-fork");
-    expect(f.calls[1].prompt).not.toContain("Reviewed patch");
-    expect(f.calls[1].prompt).toContain("other.ts:12-14 (old)");
-    f.calls[1].complete("Follow-up answer");
+    expect(required(f.calls[1]).sessionId).toBe("private-fork");
+    expect(required(f.calls[1]).prompt).not.toContain("Reviewed patch");
+    expect(required(f.calls[1]).prompt).toContain("other.ts:12-14 (old)");
+    required(f.calls[1]).complete("Follow-up answer");
     await settle();
     const restored = createReviewDiscussions(f.options);
-    expect(restored.snapshot().threads[0].messages).toHaveLength(4);
+    expect(required(restored.snapshot().threads[0]).messages).toHaveLength(4);
     restored.dispose();
     f.store.dispose();
   });
@@ -709,16 +769,20 @@ describe("review discussions", () => {
     await f.request("POST", "", f.question);
     expect(f.calls).toHaveLength(1);
     expect(
-      (await f.request("POST", "", {
-        ...f.question,
-        text: "Different question",
-      }))!.status
+      required(
+        await f.request("POST", "", {
+          ...f.question,
+          text: "Different question",
+        })
+      ).status
     ).toBe(409);
     expect(
-      (await f.request("POST", "/question-1/messages", {
-        id: "next",
-        text: "too early",
-      }))!.status
+      required(
+        await f.request("POST", "/question-1/messages", {
+          id: "next",
+          text: "too early",
+        })
+      ).status
     ).toBe(409);
     await f.request("POST", "", {
       ...f.question,
@@ -726,10 +790,10 @@ describe("review discussions", () => {
       anchor: { ...f.question.anchor, filePath: "another.ts", side: "new" },
     });
     expect(f.calls).toHaveLength(2);
-    f.calls[1].complete("Second finished first");
+    required(f.calls[1]).complete("Second finished first");
     await settle();
-    expect(f.store.snapshot().threads[0].status).toBe("answering");
-    expect(f.store.snapshot().threads[1].status).toBe("answered");
+    expect(required(f.store.snapshot().threads[0]).status).toBe("answering");
+    expect(required(f.store.snapshot().threads[1]).status).toBe("answered");
     f.store.dispose();
   });
 
@@ -738,73 +802,85 @@ describe("review discussions", () => {
     const start = Date.now();
     setSystemTime(start);
     await f.request("POST", "", f.question);
-    const messageId = f.store.snapshot().threads[0].messages[0].id;
-    expect(f.store.snapshot().threads[0].activity).toEqual({
+    const messageId = required(
+      required(f.store.snapshot().threads[0]).messages[0]
+    ).id;
+    expect(required(f.store.snapshot().threads[0]).activity).toEqual({
       startedAt: start,
     });
     setSystemTime(start + 1000);
-    f.calls[0].activity();
+    required(f.calls[0]).activity();
     const { version } = f.store.snapshot();
-    f.calls[0].activity();
+    required(f.calls[0]).activity();
     expect(f.store.snapshot().version).toBe(version);
     setSystemTime(start + 20 * 60_000);
-    expect(f.store.snapshot().threads[0].status).toBe("answering");
-    expect(f.calls[0].signal.aborted).toBe(false);
+    expect(required(f.store.snapshot().threads[0]).status).toBe("answering");
+    expect(required(f.calls[0]).signal.aborted).toBe(false);
     expect(
-      (await f.request("PATCH", "/question-1", {
-        action: "keep-waiting",
-        messageId,
-      }))!.status
+      required(
+        await f.request("PATCH", "/question-1", {
+          action: "keep-waiting",
+          messageId,
+        })
+      ).status
     ).toBe(200);
-    expect(f.store.snapshot().threads[0].activity).toEqual({
+    expect(required(f.store.snapshot().threads[0]).activity).toEqual({
       startedAt: start,
       lastActivityAt: start + 1000,
       waitRequestedAt: start + 20 * 60_000,
     });
     expect(f.calls).toHaveLength(1);
     expect(
-      (await f.request(
-        "PATCH",
-        "/question-1",
-        { action: "cancel", messageId },
-        { origin: "https://attacker.test" }
-      ))!.status
+      required(
+        await f.request(
+          "PATCH",
+          "/question-1",
+          { action: "cancel", messageId },
+          { origin: "https://attacker.test" }
+        )
+      ).status
     ).toBe(403);
-    expect(f.calls[0].signal.aborted).toBe(false);
+    expect(required(f.calls[0]).signal.aborted).toBe(false);
     expect(
-      (await f.request("PATCH", "/question-1", {
-        action: "cancel",
-        messageId,
-      }))!.status
+      required(
+        await f.request("PATCH", "/question-1", {
+          action: "cancel",
+          messageId,
+        })
+      ).status
     ).toBe(200);
-    expect(f.calls[0].signal.aborted).toBe(true);
+    expect(required(f.calls[0]).signal.aborted).toBe(true);
     await f.request("POST", "/question-1/messages", {
       id: "followup",
       text: "Try again",
     });
     expect(
-      (await f.request("PATCH", "/question-1", {
-        action: "cancel",
-        messageId,
-      }))!.status
+      required(
+        await f.request("PATCH", "/question-1", {
+          action: "cancel",
+          messageId,
+        })
+      ).status
     ).toBe(409);
     expect(
-      (await f.request("PATCH", "/question-1", {
-        action: "keep-waiting",
-        messageId,
-      }))!.status
+      required(
+        await f.request("PATCH", "/question-1", {
+          action: "keep-waiting",
+          messageId,
+        })
+      ).status
     ).toBe(409);
-    f.calls[0].activity();
-    f.calls[0].complete("Late cancelled answer");
+    required(f.calls[0]).activity();
+    required(f.calls[0]).complete("Late cancelled answer");
     await settle();
-    expect(f.calls[1].signal.aborted).toBe(false);
-    expect(f.store.snapshot().threads[0].messages).toHaveLength(2);
-    expect(f.store.snapshot().threads[0].activity).toEqual({
+    expect(required(f.calls[1]).signal.aborted).toBe(false);
+    expect(required(f.store.snapshot().threads[0]).messages).toHaveLength(2);
+    expect(required(f.store.snapshot().threads[0]).activity).toEqual({
       startedAt: start + 20 * 60_000,
     });
-    f.calls[1].complete("New answer");
+    required(f.calls[1]).complete("New answer");
     await settle();
-    expect(f.store.snapshot().threads[0].status).toBe("answered");
+    expect(required(f.store.snapshot().threads[0]).status).toBe("answered");
     f.store.dispose();
   });
 
@@ -813,29 +889,35 @@ describe("review discussions", () => {
     await f.request("POST", "", f.question);
     await f.request("POST", "", { ...f.question, id: "other" });
     expect(
-      (await f.request("PATCH", "/question-1", { action: "resolve" }))!.status
+      required(await f.request("PATCH", "/question-1", { action: "resolve" }))
+        .status
     ).toBe(200);
-    expect(f.calls[0].signal.aborted).toBe(true);
-    expect(f.calls[1].signal.aborted).toBe(false);
-    f.calls[0].complete("Late answer");
+    expect(required(f.calls[0]).signal.aborted).toBe(true);
+    expect(required(f.calls[1]).signal.aborted).toBe(false);
+    required(f.calls[0]).complete("Late answer");
     await settle();
-    expect(f.store.snapshot().threads[0].messages).toHaveLength(1);
+    expect(required(f.store.snapshot().threads[0]).messages).toHaveLength(1);
     expect(
-      (await f.request("PATCH", "/question-1", { action: "reopen" }))!.status
+      required(await f.request("PATCH", "/question-1", { action: "reopen" }))
+        .status
     ).toBe(200);
-    expect(f.store.snapshot().threads[0].status).toBe("answered");
+    expect(required(f.store.snapshot().threads[0]).status).toBe("answered");
     f.store.dispose();
   });
 
   test("conversion retains old-side location and recovery copy until ordinary draft saves it", async () => {
     const f = setup();
     await f.request("POST", "", f.question);
-    f.calls[0].complete("Answer not a change request");
+    required(f.calls[0]).complete("Answer not a change request");
     await settle();
-    const response = await (await f.request("PATCH", "/question-1", {
-      action: "convert",
-      text: "Preserve the error branch.",
-    }))!.json();
+    const response = conversion(
+      await required(
+        await f.request("PATCH", "/question-1", {
+          action: "convert",
+          text: "Preserve the error branch.",
+        })
+      ).json()
+    );
     expect(response.annotation).toMatchObject({
       filePath: "other.ts",
       lineStart: 12,
@@ -847,19 +929,25 @@ describe("review discussions", () => {
     expect(JSON.stringify(response.annotation)).not.toContain(
       "Answer not a change request"
     );
-    const retry = await (await f.request("PATCH", "/question-1", {
-      action: "convert",
-      text: "Preserve the error branch.",
-    }))!.json();
+    const retry = conversion(
+      await required(
+        await f.request("PATCH", "/question-1", {
+          action: "convert",
+          text: "Preserve the error branch.",
+        })
+      ).json()
+    );
     expect(retry.annotation.id).toBe(response.annotation.id);
-    expect(f.store.snapshot().threads[0].conversionSaved).toBe(false);
+    expect(required(f.store.snapshot().threads[0]).conversionSaved).toBe(false);
     f.store.acknowledgeConversions({ codeAnnotations: [response.annotation] });
-    expect(f.store.snapshot().threads[0].conversionSaved).toBe(true);
+    expect(required(f.store.snapshot().threads[0]).conversionSaved).toBe(true);
     expect(
-      (await f.request("POST", "/question-1/messages", {
-        id: "no",
-        text: "followup",
-      }))!.status
+      required(
+        await f.request("POST", "/question-1/messages", {
+          id: "no",
+          text: "followup",
+        })
+      ).status
     ).toBe(409);
     f.store.dispose();
   });
@@ -869,78 +957,101 @@ describe("review discussions", () => {
     await f.request("POST", "", f.question);
     f.setSnapshot("different-review");
     expect(
-      (await f.request("POST", "", { ...f.question, id: "wrong" }))!.status
+      required(await f.request("POST", "", { ...f.question, id: "wrong" }))
+        .status
     ).toBe(409);
     expect(
-      (await f.request("PATCH", "/question-1", {
-        action: "convert",
-        text: "Change it",
-      }))!.status
+      required(
+        await f.request("PATCH", "/question-1", {
+          action: "convert",
+          text: "Change it",
+        })
+      ).status
     ).toBe(409);
-    expect(f.store.snapshot().threads[0].anchor.filePath).toBe("other.ts");
+    expect(required(f.store.snapshot().threads[0]).anchor.filePath).toBe(
+      "other.ts"
+    );
     f.store.dispose();
   });
 
   test("cross-origin, stale sessions, invalid anchors and ended reviews cannot launch agents", async () => {
     const f = setup();
     expect(
-      (await f.request("POST", "", f.question, {
-        origin: "https://attacker.test",
-      }))!.status
+      required(
+        await f.request("POST", "", f.question, {
+          origin: "https://attacker.test",
+        })
+      ).status
     ).toBe(403);
     expect(
-      (await f.request("POST", "", {
-        ...f.question,
-        serverSession: "old-session",
-      }))!.status
+      required(
+        await f.request("POST", "", {
+          ...f.question,
+          serverSession: "old-session",
+        })
+      ).status
     ).toBe(409);
     expect(
-      (await f.request("POST", "", {
-        ...f.question,
-        anchor: { ...f.question.anchor, side: "both" },
-      }))!.status
+      required(
+        await f.request("POST", "", {
+          ...f.question,
+          anchor: { ...f.question.anchor, side: "both" },
+        })
+      ).status
     ).toBe(400);
     expect(
-      (await f.request("POST", "", {
-        ...f.question,
-        anchor: { ...f.question.anchor, lineStart: -1 },
-      }))!.status
+      required(
+        await f.request("POST", "", {
+          ...f.question,
+          anchor: { ...f.question.anchor, lineStart: -1 },
+        })
+      ).status
     ).toBe(400);
     expect(
-      (await f.request("POST", "", {
-        ...f.question,
-        anchor: { ...f.question.anchor, filePath: "../secret" },
-      }))!.status
+      required(
+        await f.request("POST", "", {
+          ...f.question,
+          anchor: { ...f.question.anchor, filePath: "../secret" },
+        })
+      ).status
     ).toBe(400);
     f.decide();
-    expect((await f.request("POST", "", f.question))!.status).toBe(409);
+    expect(required(await f.request("POST", "", f.question)).status).toBe(409);
     expect(f.calls).toHaveLength(0);
     f.store.dispose();
   });
 
   test("unavailable parent does not fall back to an unrelated agent and interrupted state is recoverable", async () => {
     const f = setup();
+    const { provider: _provider, ...noProvider } = f.options;
     const unavailable = createReviewDiscussions({
-      ...f.options,
-      provider: undefined,
+      ...noProvider,
       unavailableReason: "Missing explicit parent",
     });
-    const response = await unavailable.handle(
-      new Request("http://localhost:1234/api/review-discussions", {
-        method: "POST",
-        body: JSON.stringify(f.question),
-      })
+    const response = required(
+      await unavailable.handle(
+        new Request("http://localhost:1234/api/review-discussions", {
+          method: "POST",
+          body: JSON.stringify(f.question),
+        })
+      )
     );
-    expect(response!.status).toBe(503);
+    expect(response.status).toBe(503);
     expect(f.calls).toHaveLength(0);
     await f.request("POST", "", f.question);
     f.store.dispose();
     const restored = createReviewDiscussions(f.options);
-    expect(restored.snapshot().threads[0].status).toBe("error");
-    expect(restored.snapshot().threads[0].messages[0].text).toBe(
-      f.question.text
-    );
+    expect(required(restored.snapshot().threads[0]).status).toBe("error");
+    expect(
+      required(required(restored.snapshot().threads[0]).messages[0]).text
+    ).toBe(f.question.text);
     restored.dispose();
     unavailable.dispose();
   });
+});
+
+const firstThread = (body: unknown) =>
+  requireRecord(requireRecord(requireRecord(body).threads)[0]);
+const conversion = (body: unknown) => ({
+  annotation: requireRecord(requireRecord(body).annotation),
 });

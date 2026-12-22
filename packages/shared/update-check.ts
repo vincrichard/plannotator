@@ -1,3 +1,10 @@
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 /**
  * The one "is there a newer Plannotator?" check, shared by everything that
  * shows an update notice (the Inbox, the plan / annotate / review servers of
@@ -19,17 +26,10 @@
  *
  * Node-only (node:fs + global fetch), vendored to Pi.
  */
-
-import {
-  appendFileSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { getPlannotatorDataDir } from "./data-dir";
+import { requireRecord, required, hasValue, isRecord } from "./project.ts";
 
 export const RELEASE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 /** After a failed check: try again no sooner than this, never in a loop. */
@@ -62,7 +62,9 @@ export const parseStableVersion = (
   if (typeof value !== "string") {
     return null;
   }
-  const m = /^v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})$/u.exec(value.trim());
+  const m = /^v?(?<major>\d{1,9})\.(?<minor>\d{1,9})\.(?<patch>\d{1,9})$/u.exec(
+    value.trim()
+  );
   if (!m) {
     return null;
   }
@@ -149,19 +151,17 @@ export interface UpdateState {
 export const updateCheckPaths = (
   dataDir: string = getPlannotatorDataDir()
 ) => ({
-  state: join(dataDir, "update-state.json"),
-  notes: join(dataDir, "update-notes"),
-  log: join(dataDir, "update.log"),
+  state: nodePath.join(dataDir, "update-state.json"),
+  notes: nodePath.join(dataDir, "update-notes"),
+  log: nodePath.join(dataDir, "update.log"),
 });
 
 export const readUpdateState = (dataDir?: string): UpdateState => {
   try {
-    const raw = JSON.parse(
+    const raw: unknown = JSON.parse(
       readFileSync(updateCheckPaths(dataDir).state, "utf-8")
     );
-    return raw && typeof raw === "object" && !Array.isArray(raw)
-      ? (raw as UpdateState)
-      : {};
+    return isRecord(raw) && !Array.isArray(raw) ? raw : {};
   } catch {
     return {};
   }
@@ -173,7 +173,7 @@ export const writeUpdateState = (
   dataDir?: string
 ): void => {
   const { state: path } = updateCheckPaths(dataDir);
-  mkdirSync(join(path, ".."), { recursive: true });
+  mkdirSync(nodePath.join(path, ".."), { recursive: true });
   const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, "utf-8");
   renameSync(tmp, path);
@@ -196,7 +196,7 @@ export const updateLog = (
 ): void => {
   try {
     const { log: path } = updateCheckPaths(dataDir);
-    mkdirSync(join(path, ".."), { recursive: true });
+    mkdirSync(nodePath.join(path, ".."), { recursive: true });
     appendFileSync(path, `[${new Date().toISOString()}] ${tag}: ${message}\n`);
   } catch {
     // Best-effort: a check must never surface an error.
@@ -209,7 +209,7 @@ export const cachedLatestTag = (
   now: number
 ): string | null => {
   const cached = state.latestRelease;
-  if (!cached || typeof cached !== "object") {
+  if (!isRecord(cached)) {
     return null;
   }
   const at = cached.fetchedAt;
@@ -227,11 +227,11 @@ export const knownLatestRelease = (
   state: UpdateState
 ): { version: string; fetchedAt: number; publishedAt?: string } | null => {
   const cached = state.latestRelease;
-  if (!cached || typeof cached !== "object") {
+  if (!isRecord(cached)) {
     return null;
   }
   const version = normalizeStableVersion(cached.tag);
-  if (!version || typeof cached.fetchedAt !== "number") {
+  if (!hasValue(version) || typeof cached.fetchedAt !== "number") {
     return null;
   }
   return {
@@ -249,7 +249,7 @@ export const knownLatestRelease = (
  * process's request still in flight).
  */
 export const isReleaseCheckDue = (state: UpdateState, now: number): boolean => {
-  if (cachedLatestTag(state, now)) {
+  if (hasValue(cachedLatestTag(state, now))) {
     return false;
   }
   const attempt = state.releaseCheck?.attemptedAt;
@@ -305,10 +305,10 @@ export const extractReleaseNotes = (
   const text = body.replaceAll("\r\n", "\n");
   const highlights: ReleaseHighlight[] = [];
   for (const m of text.matchAll(
-    /^\|\s*\[v?(\d+\.\d+\.\d+)\]\([^)]*\)\s*\|\s*(.+?)\s*\|\s*$/gmu
+    /^\|\s*\[v?(?<version>\d+\.\d+\.\d+)\]\([^)]*\)\s*\|\s*(?<highlight>.+?)\s*\|\s*$/gmu
   )) {
     const version = normalizeStableVersion(m[1]);
-    if (version && m[2] !== undefined && highlights.length < 50) {
+    if (hasValue(version) && m[2] !== undefined && highlights.length < 50) {
       highlights.push({ version, text: m[2].slice(0, 500) });
     }
   }
@@ -327,7 +327,9 @@ export const extractReleaseNotes = (
 
 const notesPath = (version: string, dataDir?: string): string | null => {
   const v = normalizeStableVersion(version);
-  return v ? join(updateCheckPaths(dataDir).notes, `${v}.json`) : null;
+  return hasValue(v)
+    ? nodePath.join(updateCheckPaths(dataDir).notes, `${v}.json`)
+    : null;
 };
 
 export const writeReleaseNotes = (
@@ -335,10 +337,10 @@ export const writeReleaseNotes = (
   dataDir?: string
 ): void => {
   const path = notesPath(notes.version, dataDir);
-  if (!path) {
+  if (!hasValue(path)) {
     return;
   }
-  mkdirSync(join(path, ".."), { recursive: true });
+  mkdirSync(nodePath.join(path, ".."), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(notes)}\n`, "utf-8");
   renameSync(tmp, path);
@@ -349,22 +351,20 @@ export const readReleaseNotes = (
   dataDir?: string
 ): ReleaseNotes | null => {
   const path = notesPath(version, dataDir);
-  if (!path) {
+  if (!hasValue(path)) {
     return null;
   }
   try {
-    const raw = JSON.parse(
-      readFileSync(path, "utf-8")
-    ) as Partial<ReleaseNotes>;
+    const raw = requireRecord(JSON.parse(readFileSync(path, "utf-8")));
     if (
-      !raw ||
+      !hasValue(raw) ||
       typeof raw.notes !== "string" ||
       normalizeStableVersion(raw.version) === null
     ) {
       return null;
     }
     return {
-      version: normalizeStableVersion(raw.version)!,
+      version: required(normalizeStableVersion(raw.version)),
       ...(typeof raw.publishedAt === "string" && {
         publishedAt: raw.publishedAt,
       }),
@@ -372,7 +372,9 @@ export const readReleaseNotes = (
       highlights: Array.isArray(raw.highlights)
         ? raw.highlights.filter(
             (h): h is ReleaseHighlight =>
-              !!h && typeof h.version === "string" && typeof h.text === "string"
+              isRecord(h) &&
+              typeof h.version === "string" &&
+              typeof h.text === "string"
           )
         : [],
     };
@@ -390,7 +392,7 @@ export const hasReleaseNotesContent = (
 export const releaseSummary = (notes: string): string => {
   for (const para of notes.split(/\n{2,}/u)) {
     const t = para.trim();
-    if (!t || /^(#|[-*]\s|\||```|<)/u.test(t)) {
+    if (!t || /^(?:#|[-*]\s|\||```|<)/u.test(t)) {
       continue;
     }
     return t.replaceAll(/\s+/gu, " ").slice(0, 600);
@@ -412,18 +414,8 @@ export type FetchReleaseResult =
   | { ok: true; release: FetchedRelease }
   | { ok: false; error: string };
 
-/**
- * The API URL: PLANNOTATOR_UPDATE_API_URL, a testing / proxy knob like
- * PLANNOTATOR_BITBUCKET_API_URL. Only `https:` or loopback `http:` counts;
- * anything else is ignored.
- */
-export const releaseApiUrl = (env: NodeJS.ProcessEnv = process.env): string => {
-  const raw = env.PLANNOTATOR_UPDATE_API_URL?.trim();
-  return raw && isAllowedOverrideUrl(raw) ? raw : DEFAULT_RELEASE_API_URL;
-};
-
 /** `https:`, or `http:` on a loopback host. */
-export function isAllowedOverrideUrl(raw: string): boolean {
+export const isAllowedOverrideUrl = (raw: string): boolean => {
   try {
     const url = new URL(raw);
     if (url.username || url.password) {
@@ -444,7 +436,19 @@ export function isAllowedOverrideUrl(raw: string): boolean {
   } catch {
     return false;
   }
-}
+};
+
+/**
+ * The API URL: PLANNOTATOR_UPDATE_API_URL, a testing / proxy knob like
+ * PLANNOTATOR_BITBUCKET_API_URL. Only `https:` or loopback `http:` counts;
+ * anything else is ignored.
+ */
+export const releaseApiUrl = (env: NodeJS.ProcessEnv = process.env): string => {
+  const raw = env.PLANNOTATOR_UPDATE_API_URL?.trim();
+  return hasValue(raw) && isAllowedOverrideUrl(raw)
+    ? raw
+    : DEFAULT_RELEASE_API_URL;
+};
 
 /**
  * One release by its tag (`…/releases/tags/vX.Y.Z`): the release API URL with
@@ -456,7 +460,9 @@ export const releaseTagApiUrl = (
   env: NodeJS.ProcessEnv = process.env
 ): string | null => {
   const v = normalizeStableVersion(version);
-  return v ? new URL(`tags/v${v}`, releaseApiUrl(env)).toString() : null;
+  return hasValue(v)
+    ? new URL(`tags/v${v}`, releaseApiUrl(env)).toString()
+    : null;
 };
 
 /** One unauthenticated GET of a release object, read loosely. */
@@ -478,13 +484,7 @@ const fetchReleaseObject = async (
     if (!res.ok) {
       return { ok: false, error: `HTTP ${res.status}` };
     }
-    const body = (await res.json()) as {
-      tag_name?: unknown;
-      draft?: unknown;
-      prerelease?: unknown;
-      published_at?: unknown;
-      body?: unknown;
-    };
+    const body = requireRecord(await res.json());
     if (typeof body.tag_name !== "string") {
       return { ok: false, error: "no tag_name in the answer" };
     }
@@ -532,7 +532,7 @@ export const fetchReleaseByTag = async (
   fetchImpl: typeof fetch = fetch
 ): Promise<FetchReleaseResult> => {
   const url = releaseTagApiUrl(version);
-  if (!url) {
+  if (!hasValue(url)) {
     return { ok: false, error: "not a stable version" };
   }
   const result = await fetchReleaseObject(url, fetchImpl);
@@ -567,13 +567,13 @@ export const runReleaseCheck = async (
 ): Promise<ReleaseCheckOutcome> => {
   const { dataDir } = deps;
   const now = (deps.now ?? Date.now)();
-  if (!deps.force && !deps.enabled()) {
+  if (deps.force !== true && !deps.enabled()) {
     return { outcome: "disabled" };
   }
   let state: UpdateState;
   try {
     state = readUpdateState(dataDir);
-    if (!deps.force && !isReleaseCheckDue(state, now)) {
+    if (deps.force !== true && !isReleaseCheckDue(state, now)) {
       return {
         outcome: "fresh",
         version: knownLatestRelease(state)?.version ?? null,
@@ -589,11 +589,13 @@ export const runReleaseCheck = async (
     updateLog(`could not write update-state.json: ${error}`, dataDir);
     return { outcome: "failed", error };
   }
-  const result = await (deps.fetchRelease ?? (() => fetchLatestRelease()))();
+  const result = await (
+    deps.fetchRelease ?? (async () => await fetchLatestRelease())
+  )();
   // The tag is untrusted input (auto-update passes it to an installer), so it
   // is reduced to a canonical X.Y.Z before anything stores it.
   const version = result.ok ? normalizeStableVersion(result.release.tag) : null;
-  if (!result.ok || !version) {
+  if (!result.ok || !hasValue(version)) {
     const error = result.ok
       ? `not a stable version: ${JSON.stringify(result.release.tag).slice(0, 80)}`
       : result.error;
@@ -613,7 +615,9 @@ export const runReleaseCheck = async (
         }),
         dataDir
       );
-    } catch {}
+    } catch {
+      /* Best-effort cleanup. */
+    }
     return { outcome: "failed", error };
   }
   const { release } = result;
@@ -622,7 +626,9 @@ export const runReleaseCheck = async (
     writeReleaseNotes(
       {
         version,
-        ...(release.publishedAt && { publishedAt: release.publishedAt }),
+        ...(hasValue(release.publishedAt) && {
+          publishedAt: release.publishedAt,
+        }),
         notes,
         highlights,
       },
@@ -644,12 +650,16 @@ export const runReleaseCheck = async (
         latestRelease: {
           tag: version,
           fetchedAt: now,
-          ...(release.publishedAt && { publishedAt: release.publishedAt }),
+          ...(hasValue(release.publishedAt) && {
+            publishedAt: release.publishedAt,
+          }),
         },
         releaseCheck: { attemptedAt: now },
       };
     }, dataDir);
-  } catch {}
+  } catch {
+    /* Best-effort cleanup. */
+  }
   return { outcome: "checked", version };
 };
 
@@ -661,17 +671,21 @@ export const scheduleReleaseCheck = (
   deps: ReleaseCheckDeps,
   then?: (outcome: ReleaseCheckOutcome) => void
 ): void => {
+  const check = async () => {
+    try {
+      const outcome = await runReleaseCheck(deps);
+      then?.(outcome);
+    } catch (error) {
+      updateLog(
+        `check failed: ${error instanceof Error ? error.message : String(error)}`,
+        deps.dataDir
+      );
+    }
+  };
   const timer = setTimeout(() => {
-    runReleaseCheck(deps)
-      .then((outcome) => then?.(outcome))
-      .catch((error) => {
-        updateLog(
-          `check failed: ${error instanceof Error ? error.message : String(error)}`,
-          deps.dataDir
-        );
-      });
+    void check();
   }, 0);
-  (timer as { unref?: () => void }).unref?.();
+  timer.unref?.();
 };
 
 // ---------------------------------------------------------------------------
@@ -699,7 +713,9 @@ export const isNotesFetchDue = (
   }
   return (
     now - at >=
-    (record.failedAt ? RELEASE_CHECK_RETRY_MS : RELEASE_CHECK_INTERVAL_MS)
+    (hasValue(record.failedAt)
+      ? RELEASE_CHECK_RETRY_MS
+      : RELEASE_CHECK_INTERVAL_MS)
   );
 };
 
@@ -730,7 +746,7 @@ export const fetchReleaseNotesFor = async (
 ): Promise<ReleaseNotesFetchOutcome> => {
   const { dataDir } = deps;
   const version = normalizeStableVersion(deps.version);
-  if (!version) {
+  if (!hasValue(version)) {
     return { outcome: "failed", error: "not a stable version" };
   }
   const stored = readReleaseNotes(version, dataDir);
@@ -751,8 +767,8 @@ export const fetchReleaseNotesFor = async (
         ...s.notesFetch,
         [version]: patch,
       })
-        .filter(([, r]) => r && typeof r.attemptedAt === "number")
-        .sort((a, b) => b[1].attemptedAt - a[1].attemptedAt)
+        .filter(([, r]) => hasValue(r) && typeof r.attemptedAt === "number")
+        .toSorted((a, b) => b[1].attemptedAt - a[1].attemptedAt)
         .slice(0, NOTES_FETCH_REMEMBERED);
       return { ...s, notesFetch: Object.fromEntries(entries) };
     }, dataDir);
@@ -768,7 +784,7 @@ export const fetchReleaseNotesFor = async (
     return { outcome: "failed", error };
   }
   const result = await (
-    deps.fetchRelease ?? ((v: string) => fetchReleaseByTag(v))
+    deps.fetchRelease ?? (async (v: string) => await fetchReleaseByTag(v))
   )(version);
   const tag = result.ok ? normalizeStableVersion(result.release.tag) : null;
   if (!result.ok || tag !== version) {
@@ -781,14 +797,16 @@ export const fetchReleaseNotesFor = async (
     );
     try {
       record({ attemptedAt: now, failedAt: now, error: error.slice(0, 200) });
-    } catch {}
+    } catch {
+      /* Best-effort cleanup. */
+    }
     return { outcome: "failed", error };
   }
   const { release } = result;
   const { notes, highlights } = extractReleaseNotes(release.body);
   const saved: ReleaseNotes = {
     version,
-    ...(release.publishedAt && { publishedAt: release.publishedAt }),
+    ...(hasValue(release.publishedAt) && { publishedAt: release.publishedAt }),
     notes,
     highlights,
   };
@@ -862,14 +880,10 @@ export interface InstallFlagsRead {
  * mutually-exclusive pair (which no installer writes) drops both sides.
  */
 export const parseInstallFlags = (raw: unknown): InstallFlagsRead => {
-  if (
-    !raw ||
-    typeof raw !== "object" ||
-    !Array.isArray((raw as { flags?: unknown }).flags)
-  ) {
+  if (!isRecord(raw) || !Array.isArray(raw.flags)) {
     return { flags: [], problem: "install-flags.json is malformed" };
   }
-  const entries = (raw as { flags: unknown[] }).flags;
+  const entries: unknown[] = raw.flags;
   const present = new Set<InstallFlagId>();
   let dropped = 0;
   for (const entry of entries) {
@@ -886,9 +900,9 @@ export const parseInstallFlags = (raw: unknown): InstallFlagsRead => {
       dropped += 2;
     }
   }
-  const flags = (Object.keys(INSTALL_FLAG_SPELLINGS) as InstallFlagId[]).filter(
-    (id) => present.has(id)
-  );
+  const flags = Object.keys(INSTALL_FLAG_SPELLINGS)
+    .filter(isInstallFlagId)
+    .filter((id) => present.has(id));
   return dropped > 0
     ? {
         flags,
@@ -899,7 +913,10 @@ export const parseInstallFlags = (raw: unknown): InstallFlagsRead => {
 
 /** Read install-flags.json; a missing or unreadable file means no flags. */
 export const readInstallFlags = (dataDir?: string): InstallFlagsRead => {
-  const path = join(dataDir ?? getPlannotatorDataDir(), "install-flags.json");
+  const path = nodePath.join(
+    dataDir ?? getPlannotatorDataDir(),
+    "install-flags.json"
+  );
   let text: string;
   try {
     text = readFileSync(path, "utf-8");
@@ -983,7 +1000,7 @@ export const buildUpdateAdvert = (input: {
   flags?: readonly InstallFlagId[];
 }): UpdateAdvert | null => {
   const current = normalizeStableVersion(input.current);
-  if (!current) {
+  if (!hasValue(current)) {
     return null;
   }
   const latest = knownLatestRelease(input.state);
@@ -999,7 +1016,7 @@ export const buildUpdateAdvert = (input: {
       input.action === "pi"
         ? PI_UPDATE_COMMAND
         : installCommandFor(input.platform, input.flags ?? []),
-    ...(latest.publishedAt && { publishedAt: latest.publishedAt }),
+    ...(hasValue(latest.publishedAt) && { publishedAt: latest.publishedAt }),
   };
 };
 
@@ -1017,7 +1034,7 @@ export const takeUpdateHint = (input: {
     return null;
   }
   const current = normalizeStableVersion(input.current);
-  if (!current) {
+  if (!hasValue(current)) {
     return null;
   }
   try {

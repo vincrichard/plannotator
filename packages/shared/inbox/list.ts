@@ -65,7 +65,7 @@ export const inboxSectionOf = (row: InboxSectionFacts): InboxSectionId => {
   if (row.resolved_at !== null && row.back_from_archive !== true) {
     return "quiet";
   }
-  if (row.read_at != null) {
+  if (row.read_at !== null && row.read_at !== undefined) {
     return "quiet";
   }
   if (row.questions.open > 0) {
@@ -109,7 +109,7 @@ export const inboxListSections = (
   INBOX_SECTIONS.map(({ id, label }) => ({
     id,
     label,
-    threads: rows.filter((row) => row.section === id).sort(newestFirst),
+    threads: rows.filter((row) => row.section === id).toSorted(newestFirst),
   }));
 
 /**
@@ -129,4 +129,5 @@ const newestArchivedFirst = (left: InboxListRow, right: InboxListRow): number =>
 /** The archived rows, newest archived first. */
 export const inboxArchivedRows = (
   rows: readonly InboxListRow[]
-): InboxListRow[] => rows.filter(inboxRowArchived).sort(newestArchivedFirst);
+): InboxListRow[] =>
+  rows.filter(inboxRowArchived).toSorted(newestArchivedFirst);

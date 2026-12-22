@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import type { DiffType } from "./review-core";
 import {
   BASE_RELATIVE_DIFF_TYPES,
   buildBaseNotFoundError,
@@ -15,7 +14,9 @@ const input = (
   parsed: {},
   isPRMode: false,
   isWorkspace: false,
-  providerId: "git",
+  ...(overrides.isWorkspace === true || overrides.isPRMode === true
+    ? {}
+    : { providerId: "git" as const }),
   resolvedDefaultDiffType: "since-base",
   ...overrides,
 });
@@ -73,7 +74,7 @@ describe("resolveReviewOpenState", () => {
     const base = resolveReviewOpenState(
       input({
         isWorkspace: true,
-        providerId: undefined,
+
         parsed: { base: "main" },
       })
     );
@@ -81,7 +82,7 @@ describe("resolveReviewOpenState", () => {
     const diffType = resolveReviewOpenState(
       input({
         isWorkspace: true,
-        providerId: undefined,
+
         parsed: { diffType: "uncommitted" },
       })
     );
@@ -90,13 +91,13 @@ describe("resolveReviewOpenState", () => {
 
   test("PR mode + either flag errors (the base comes from the pull request)", () => {
     const base = resolveReviewOpenState(
-      input({ isPRMode: true, providerId: undefined, parsed: { base: "main" } })
+      input({ isPRMode: true, parsed: { base: "main" } })
     );
     expect(base.error).toContain("pull request");
     const diffType = resolveReviewOpenState(
       input({
         isPRMode: true,
-        providerId: undefined,
+
         parsed: { diffType: "merge-base" },
       })
     );

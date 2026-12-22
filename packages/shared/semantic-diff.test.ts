@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { required, hasValue } from "./project.ts";
 import {
   getManagedSemBinaryPath,
   getSemanticDiffAvailability,
@@ -21,7 +22,7 @@ interface MockCommand {
 
 const makeRuntime = (
   options: {
-    cwd?: string;
+    cwd?: string | undefined;
     env?: Record<string, string | undefined>;
     files?: string[];
     commands?: Record<string, MockCommand>;
@@ -29,10 +30,14 @@ const makeRuntime = (
     platform?: NodeJS.Platform;
   } = {}
 ): SemanticDiffRuntime & {
-  calls: { command: string; args: string[]; input?: string }[];
+  calls: { command: string; args: string[]; input?: string | undefined }[];
 } => {
-  const calls: { command: string; args: string[]; input?: string }[] = [];
-  const files = new Set(options.files ?? []);
+  const calls: {
+    command: string;
+    args: string[];
+    input?: string | undefined;
+  }[] = [];
+  const files = new Set(options.files);
   const commands = options.commands ?? {};
 
   return {
@@ -60,14 +65,14 @@ const makeRuntime = (
         return {
           stdout: mock.version ?? "",
           stderr: "",
-          exitCode: mock.version ? 0 : 1,
+          exitCode: hasValue(mock.version) ? 0 : 1,
         };
       }
-      return {
+      return await Promise.resolve({
         stdout: mock.diff ?? "",
         stderr: mock.stderr ?? "",
         exitCode: mock.exitCode ?? 0,
-      };
+      });
     },
   };
 };
@@ -81,7 +86,7 @@ describe("semantic diff runner", () => {
 
   test("reports unavailable when sem cannot be resolved", async () => {
     const runtime = makeRuntime();
-    await expect(getSemanticDiffAvailability(runtime)).resolves.toMatchObject({
+    expect(await getSemanticDiffAvailability(runtime)).toMatchObject({
       available: false,
       reason: "sem-not-found",
     });
@@ -92,9 +97,9 @@ describe("semantic diff runner", () => {
       env: { PLANNOTATOR_SEM_PATH: "/missing/sem" },
     });
 
-    await expect(
-      runSemanticDiff({ rawPatch: "diff --git a/a.ts b/a.ts\n" }, runtime)
-    ).resolves.toMatchObject({
+    expect(
+      await runSemanticDiff({ rawPatch: "diff --git a/a.ts b/a.ts\n" }, runtime)
+    ).toMatchObject({
       status: "unavailable",
       reason: "sem-path-missing",
     });
@@ -159,7 +164,7 @@ describe("semantic diff runner", () => {
         ".ts",
         ".tsx",
       ],
-      input: expect.stringContaining("diff --git"),
+      input: expect.stringContaining("diff --git") as unknown,
     });
   });
 
@@ -227,8 +232,8 @@ describe("semantic diff runner", () => {
       },
     });
 
-    await expect(
-      runSemanticDiff(
+    expect(
+      await runSemanticDiff(
         {
           rawPatch:
             "diff --git a/src/a.ts b/src/a.ts\n@@ -0,0 +1 @@\n+export function fromRepoPackage() {}\n",
@@ -236,7 +241,7 @@ describe("semantic diff runner", () => {
         },
         runtime
       )
-    ).resolves.toMatchObject({
+    ).toMatchObject({
       status: "unavailable",
       reason: "sem-not-found",
     });
@@ -255,9 +260,9 @@ describe("semantic diff runner", () => {
       },
     });
 
-    await expect(
-      runSemanticDiff({ rawPatch: "diff --git a/a.ts b/a.ts\n" }, runtime)
-    ).resolves.toMatchObject({
+    expect(
+      await runSemanticDiff({ rawPatch: "diff --git a/a.ts b/a.ts\n" }, runtime)
+    ).toMatchObject({
       status: "error",
       reason: "sem-exit",
       exitCode: 2,
@@ -276,9 +281,9 @@ describe("semantic diff runner", () => {
       },
     });
 
-    await expect(
-      runSemanticDiff({ rawPatch: "diff --git a/a.ts b/a.ts\n" }, runtime)
-    ).resolves.toMatchObject({
+    expect(
+      await runSemanticDiff({ rawPatch: "diff --git a/a.ts b/a.ts\n" }, runtime)
+    ).toMatchObject({
       status: "error",
       reason: "invalid-json",
     });
@@ -294,12 +299,12 @@ describe("semantic diff runner", () => {
       },
     });
 
-    await expect(getSemanticDiffAvailability(runtime)).resolves.toMatchObject({
+    expect(await getSemanticDiffAvailability(runtime)).toMatchObject({
       available: true,
       semVersion: "0.8.0",
       semSource: "managed",
     });
-    expect(runtime.calls[0].command).toBe(managed);
+    expect(required(runtime.calls[0]).command).toBe(managed);
   });
 
   test("does not fall back to bare sem on Windows when PATH resolution misses", async () => {
@@ -315,7 +320,7 @@ describe("semantic diff runner", () => {
       },
     });
 
-    await expect(getSemanticDiffAvailability(runtime)).resolves.toMatchObject({
+    expect(await getSemanticDiffAvailability(runtime)).toMatchObject({
       available: false,
       reason: "sem-not-found",
     });
@@ -337,12 +342,12 @@ describe("semantic diff runner", () => {
       },
     });
 
-    await expect(getSemanticDiffAvailability(runtime)).resolves.toMatchObject({
+    expect(await getSemanticDiffAvailability(runtime)).toMatchObject({
       available: true,
       semVersion: "0.8.0",
       semSource: "path",
     });
-    expect(runtime.calls[0].command).toBe(semPath);
+    expect(required(runtime.calls[0]).command).toBe(semPath);
   });
 
   test("cache key accounts for patch, cwd, and file extensions", () => {
@@ -418,7 +423,21 @@ describe("semantic diff runner", () => {
       status: "ok",
       changes: [],
       binaryChanges: [],
-    } as unknown as SemanticDiffResponse;
+      summary: {
+        fileCount: 0,
+        added: 0,
+        modified: 0,
+        deleted: 0,
+        moved: 0,
+        renamed: 0,
+        reordered: 0,
+        binary: 0,
+        orphan: 0,
+        total: 0,
+      },
+      semVersion: "test",
+      semSource: "test",
+    } satisfies SemanticDiffResponse;
     cache.setFailure("k3", "patch-a", failure, 60_000);
     cache.set("k3", "patch-a", ok);
     expect(cache.get("k3", "patch-a")).toBe(ok);

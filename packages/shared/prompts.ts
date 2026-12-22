@@ -1,5 +1,6 @@
 import { loadConfig } from "./config";
 import type { PlannotatorConfig, PromptRuntime } from "./config";
+import { hasValue } from "./project.ts";
 
 // ─── Template engine ─────────────────────────────────────────────────────────
 
@@ -7,9 +8,9 @@ export const resolveTemplate = (
   template: string,
   vars: Record<string, string | undefined>
 ): string =>
-  template.replaceAll(/\{\{(\w+)\}\}/gu, (match, key) => {
+  template.replaceAll(/\{\{(?<key>\w+)\}\}/gu, (match: string, key: string) => {
     const val = vars[key];
-    return val === undefined ? match : val;
+    return val ?? match;
   });
 
 // ─── Tool name map ───────────────────────────────────────────────────────────
@@ -29,13 +30,13 @@ export const PLAN_TOOL_NAMES: Record<PromptRuntime, string> = {
 };
 
 export const getPlanToolName = (runtime?: PromptRuntime | null): string =>
-  (runtime && PLAN_TOOL_NAMES[runtime]) || "ExitPlanMode";
+  (runtime ? PLAN_TOOL_NAMES[runtime] : undefined) ?? "ExitPlanMode";
 
 export const buildPlanFileRule = (
   toolName: string,
   planFilePath?: string
 ): string => {
-  if (!planFilePath) {
+  if (!hasValue(planFilePath)) {
     return "";
   }
   return `- Your plan is saved at: ${planFilePath}\n  You can edit this file to make targeted changes, then pass its path to ${toolName}.\n`;
@@ -397,6 +398,7 @@ export const getAnnotateApprovedWithNotesPrompt = (
     ...vars,
     context: vars?.context ?? "",
     contextBlock:
-      vars?.contextBlock ?? (vars?.context ? `${vars.context}\n\n` : ""),
+      vars?.contextBlock ??
+      (hasValue(vars?.context) ? `${vars.context}\n\n` : ""),
   });
 };

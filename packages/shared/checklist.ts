@@ -4,6 +4,8 @@
  * Shared between Pi extension and OpenCode plugin for plan execution tracking.
  */
 
+import { required } from "./project.ts";
+
 export interface ChecklistItem {
   /** 1-based step number, compatible with markCompletedSteps/extractDoneSteps. */
   step: number;
@@ -25,7 +27,8 @@ export interface ChecklistItem {
  * marker with another line's step and let renderCompletedChecklist flip the
  * blank placeholder instead of the real step's box.
  */
-const checklistPattern = /^[-*][^\S\n]*\[([ xX])\][^\S\n]+(.+)$/gmu;
+const checklistPattern =
+  /^[-*][^\S\n]*\[(?<mark>[ xX])\][^\S\n]+(?<text>.+)$/gmu;
 
 export const parseChecklist = (content: string): ChecklistItem[] => {
   const items: ChecklistItem[] = [];
@@ -73,9 +76,10 @@ export const renderCompletedChecklist = (
       continue;
       // mirror parseChecklist's empty-text skip
     }
-    const item = items[step++];
-    if (match[1] === " " && item?.completed) {
-      const [markerStart, markerEnd] = match.indices![1]!;
+    const item = items[step];
+    step += 1;
+    if (match[1] === " " && item?.completed === true) {
+      const [markerStart, markerEnd] = required(required(match.indices)[1]);
       result += `${content.slice(last, markerStart)}x`;
       last = markerEnd;
     }
@@ -85,7 +89,7 @@ export const renderCompletedChecklist = (
 
 export const extractDoneSteps = (message: string): number[] => {
   const steps: number[] = [];
-  for (const match of message.matchAll(/\[DONE:(\d+)\]/giu)) {
+  for (const match of message.matchAll(/\[DONE:(?<step>\d+)\]/giu)) {
     const step = Number(match[1]);
     if (Number.isFinite(step)) {
       steps.push(step);

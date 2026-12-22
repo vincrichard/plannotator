@@ -14,12 +14,15 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
-const TEST_HOME = join(tmpdir(), `prompts-integration-test-${Date.now()}`);
-const CONFIG_DIR = join(TEST_HOME, ".plannotator");
-const CONFIG_PATH = join(CONFIG_DIR, "config.json");
-const PROJECT_ROOT = join(import.meta.dir, "../..");
+const TEST_HOME = nodePath.join(
+  tmpdir(),
+  `prompts-integration-test-${Date.now()}`
+);
+const CONFIG_DIR = nodePath.join(TEST_HOME, ".plannotator");
+const CONFIG_PATH = nodePath.join(CONFIG_DIR, "config.json");
+const PROJECT_ROOT = nodePath.join(import.meta.dir, "../..");
 
 const writeConfig = (config: Record<string, unknown>) => {
   mkdirSync(CONFIG_DIR, { recursive: true });

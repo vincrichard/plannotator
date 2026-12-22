@@ -10,14 +10,15 @@
  */
 
 import { existsSync, readdirSync } from "node:fs";
-import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve, win32 } from "node:path";
+import nodePath from "node:path";
 
 import { buildAnnotatableTextRegex } from "./annotatable";
 import { CODE_FILE_REGEX as CODE_FILE_BASENAME_REGEX } from "./code-file";
 import { getExtraMarkdownExtensions } from "./markdown-extensions";
+import { required, hasValue } from "./project.ts";
+import { sequential } from "./single-flight";
 
 export { CODE_FILE_REGEX, isCodeFilePath } from "./code-file";
 export { MAX_ANNOTATABLE_FILE_BYTES } from "./annotatable";
@@ -38,8 +39,8 @@ export {
 } from "./markdown-extensions";
 
 const WINDOWS_DRIVE_PATH_PATTERNS = [
-  /^\/cygdrive\/([a-zA-Z])\/(.+)$/u,
-  /^\/([a-zA-Z])\/(.+)$/u,
+  /^\/cygdrive\/(?<drive>[a-zA-Z])\/(?<rest>.+)$/u,
+  /^\/(?<drive>[a-zA-Z])\/(?<rest>.+)$/u,
 ];
 
 const IGNORED_DIRS = [
@@ -72,9 +73,10 @@ const DEFAULT_FILE_BROWSER_MAX_FILES = 5000;
  * the default.
  */
 export const getFileBrowserMaxFiles = (): number => {
-  const value = Number.parseInt(
-    process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES ?? "",
-    10
+  const value = Number(
+    /^\s*[+-]?\d+/u.exec(
+      process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES ?? ""
+    )?.[0]
   );
   return Number.isFinite(value) && value > 0
     ? value
@@ -99,7 +101,7 @@ export const expandHomePath = (input: string, home = homedir()): string => {
   }
 
   if (input.startsWith("~/") || input.startsWith("~\\")) {
-    return join(home, input.slice(2));
+    return nodePath.join(home, input.slice(2));
   }
 
   return input;
@@ -110,8 +112,8 @@ export const stripWrappingQuotes = (input: string): string => {
     return input;
   }
 
-  const first = input[0];
-  const last = input[input.length - 1];
+  const [first] = input;
+  const last = input.at(-1);
   if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
     return input.slice(1, -1);
   }
@@ -138,7 +140,7 @@ export const normalizeUserPathInput = (
     }
 
     const [, driveLetter, rest = ""] = match;
-    if (!driveLetter) {
+    if (!hasValue(driveLetter)) {
       continue;
     }
     return `${driveLetter.toUpperCase()}:/${rest}`;
@@ -146,6 +148,10 @@ export const normalizeUserPathInput = (
 
   return expandedInput;
 };
+
+/** Check if a path looks like a Windows absolute path (e.g. C:\ or C:/) */
+const hasWindowsDriveLetter = (input: string): boolean =>
+  /^[a-zA-Z]:[/\\]/u.test(input);
 
 const isAbsoluteNormalizedUserPath = (
   input: string,
@@ -155,7 +161,9 @@ const isAbsoluteNormalizedUserPath = (
     return true;
   }
 
-  return platform === "win32" ? win32.isAbsolute(input) : isAbsolute(input);
+  return platform === "win32"
+    ? nodePath.win32.isAbsolute(input)
+    : nodePath.isAbsolute(input);
 };
 
 export const isAbsoluteUserPath = (
@@ -166,6 +174,15 @@ export const isAbsoluteUserPath = (
     normalizeUserPathInput(input, platform),
     platform
   );
+
+const resolveAbsolutePath = (
+  input: string,
+  platform = process.platform
+): string =>
+  // Use win32.resolve for Windows paths regardless of reported platform
+  platform === "win32" || hasWindowsDriveLetter(input)
+    ? nodePath.win32.resolve(input)
+    : nodePath.resolve(input);
 
 export const resolveUserPath = (
   input: string,
@@ -178,7 +195,7 @@ export const resolveUserPath = (
   }
   return isAbsoluteNormalizedUserPath(normalizedInput, platform)
     ? resolveAbsolutePath(normalizedInput, platform)
-    : resolve(baseDir, normalizedInput);
+    : nodePath.resolve(baseDir, normalizedInput);
 };
 
 const normalizeComparablePath = (input: string): string =>
@@ -198,21 +215,11 @@ export const isWithinProjectRoot = (
 
 const getLowercaseBasename = (input: string): string => {
   const normalizedInput = normalizeSeparators(input);
-  return normalizedInput.split("/").pop()!.toLowerCase();
+  return required(normalizedInput.split("/").pop()).toLowerCase();
 };
 
 const getLookupKey = (input: string, isBareFilename: boolean): string =>
   isBareFilename ? getLowercaseBasename(input) : input.toLowerCase();
-
-function resolveAbsolutePath(
-  input: string,
-  platform = process.platform
-): string {
-  // Use win32.resolve for Windows paths regardless of reported platform
-  return platform === "win32" || hasWindowsDriveLetter(input)
-    ? win32.resolve(input)
-    : resolve(input);
-}
 
 /**
  * The set of files single-file annotate resolution accepts. Wider than
@@ -225,11 +232,6 @@ const isSearchableMarkdownPath = (
   input: string,
   extra: readonly string[]
 ): boolean => buildAnnotatableTextRegex(extra).test(input.trim());
-
-/** Check if a path looks like a Windows absolute path (e.g. C:\ or C:/) */
-function hasWindowsDriveLetter(input: string): boolean {
-  return /^[a-zA-Z]:[/\\]/u.test(input);
-}
 
 /** Cross-platform file existence check using Node fs (more reliable than Bun.file in compiled exes) */
 const fileExists = (filePath: string): boolean => {
@@ -268,7 +270,7 @@ const walkFiles = (
       }
       try {
         walkFiles(
-          join(dir, entry.name),
+          nodePath.join(dir, entry.name),
           root,
           results,
           ignoredDirs,
@@ -281,7 +283,8 @@ const walkFiles = (
     } else if (entry.isFile()) {
       state.visitedFiles += 1;
       if (fileMatcher(entry.name)) {
-        const relative = join(dir, entry.name)
+        const relative = nodePath
+          .join(dir, entry.name)
           .slice(root.length + 1)
           .replaceAll("\\", "/");
         results.push(relative);
@@ -329,7 +332,7 @@ const walkCodeFiles = async (
     return;
   }
   const entries = await readdir(dir, { withFileTypes: true });
-  for (const entry of entries) {
+  for await (const entry of sequential(entries)) {
     if (state.visitedFiles >= state.limit) {
       return;
     }
@@ -338,14 +341,20 @@ const walkCodeFiles = async (
         continue;
       }
       try {
-        await walkCodeFiles(join(dir, entry.name), root, results, state);
+        await walkCodeFiles(
+          nodePath.join(dir, entry.name),
+          root,
+          results,
+          state
+        );
       } catch {
         /* skip dirs we can't read */
       }
     } else if (entry.isFile()) {
       state.visitedFiles += 1;
       if (CODE_FILE_BASENAME_REGEX.test(entry.name)) {
-        const relative = join(dir, entry.name)
+        const relative = nodePath
+          .join(dir, entry.name)
           .slice(root.length + 1)
           .replaceAll("\\", "/");
         results.push(relative);
@@ -374,18 +383,18 @@ const startCodeWalk = async (projectRoot: string): Promise<string[] | null> => {
  *
  * Returns `null` (wrapped in Promise) when the walk fails (perms, etc).
  */
-export const warmFileListCache = (
+export const warmFileListCache = async (
   projectRoot: string,
   kind: "code"
 ): Promise<string[] | null> => {
   const key = fileListCacheKey(projectRoot, kind);
   const entry = fileListCache.get(key);
   if (entry && Date.now() - entry.startedAt < FILE_LIST_CACHE_TTL_MS) {
-    return entry.promise;
+    return await entry.promise;
   }
   const promise = startCodeWalk(projectRoot);
   fileListCache.set(key, { promise, startedAt: Date.now() });
-  return promise;
+  return await promise;
 };
 
 /**
@@ -429,13 +438,13 @@ export const resolveCodeFile = async (
     return { kind: "not_found", input: originalInput };
   }
 
-  const fromRoot = resolve(projectRoot, searchInput);
+  const fromRoot = nodePath.resolve(projectRoot, searchInput);
   if (isWithinProjectRoot(fromRoot, projectRoot) && fileExists(fromRoot)) {
     return { kind: "found", path: fromRoot };
   }
 
-  if (baseDir) {
-    const fromBase = resolve(baseDir, searchInput);
+  if (hasValue(baseDir)) {
+    const fromBase = nodePath.resolve(baseDir, searchInput);
     if (fileExists(fromBase)) {
       return { kind: "found", path: fromBase };
     }
@@ -464,12 +473,10 @@ export const resolveCodeFile = async (
     if (isBareFilename) {
       const base = fl.split("/").pop();
       if (base === target) {
-        matches.push(resolve(projectRoot, f));
+        matches.push(nodePath.resolve(projectRoot, f));
       }
-    } else {
-      if (fl === target || fl.endsWith(`/${target}`)) {
-        matches.push(resolve(projectRoot, f));
-      }
+    } else if (fl === target || fl.endsWith(`/${target}`)) {
+      matches.push(nodePath.resolve(projectRoot, f));
     }
   }
 
@@ -519,7 +526,7 @@ const resolveMarkdownFileCore = (
   //    root) is honored when it exists — the same trust already extended to
   //    absolute paths above. Bare filenames stay restricted to the fuzzy
   //    in-root search below so a stray `notes.md` can't resolve to a parent.
-  const fromRoot = resolve(projectRoot, searchInput);
+  const fromRoot = nodePath.resolve(projectRoot, searchInput);
   if (
     fileExists(fromRoot) &&
     (isWithinProjectRoot(fromRoot, projectRoot) || searchInput.includes("/"))
@@ -537,7 +544,7 @@ const resolveMarkdownFileCore = (
     const matchLookupKey = getLookupKey(normalizedMatch, isBareFilename);
 
     if (matchLookupKey === targetLookupKey) {
-      const full = resolve(projectRoot, normalizedMatch);
+      const full = nodePath.resolve(projectRoot, normalizedMatch);
       if (isWithinProjectRoot(full, projectRoot)) {
         matches.push(full);
       }
@@ -617,7 +624,7 @@ export const resolveMarkdownFile = (
 export const hasMarkdownFiles = (
   dirPath: string,
   excludedDirs: string[] = IGNORED_DIRS,
-  extensions: RegExp = /\.mdx?$/iu
+  extensions = /\.mdx?$/iu
 ): boolean => {
   const state: FileWalkState = {
     visitedFiles: 0,
@@ -642,7 +649,7 @@ export const hasMarkdownFiles = (
         if (excludedDirs.some((d) => d === `${entry.name}/`)) {
           continue;
         }
-        if (walk(join(dir, entry.name))) {
+        if (walk(nodePath.join(dir, entry.name))) {
           return true;
         }
       } else if (entry.isFile()) {

@@ -29,10 +29,12 @@
 
 import { watch as nodeFsWatch, statSync } from "node:fs";
 import type { FSWatcher as NodeWatcher } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
-import chokidar from "chokidar";
+import { watch as chokidarWatch } from "chokidar";
 import type { FSWatcher as ChokidarWatcher } from "chokidar";
+
+import { hasValue } from "./project.ts";
 
 export interface FileBrowserChangeEvent {
   type: "ready" | "changed";
@@ -84,26 +86,30 @@ interface WatchEntry<S> extends WatchEntryHandle {
 }
 
 export interface FileBrowserWatchRegistry<S> {
-  ensure(target: FileBrowserWatchTarget): WatchEntryHandle;
-  attach(handle: WatchEntryHandle, subscriber: S, clientDirPath: string): void;
-  release(handle: WatchEntryHandle, subscriber: S): void;
+  ensure: (target: FileBrowserWatchTarget) => WatchEntryHandle;
+  attach: (
+    handle: WatchEntryHandle,
+    subscriber: S,
+    clientDirPath: string
+  ) => void;
+  release: (handle: WatchEntryHandle, subscriber: S) => void;
   /** Immediate teardown of every entry. Server stop and tests. */
-  closeAll(): void;
+  closeAll: () => void;
   /**
    * Tests only: entry count and how many content watchers were ever
    * constructed. The grace-period test pins that a reconnect does not
    * rebuild (starts stays flat), which is exactly the #1313 regression.
    */
-  diagnostics(): { entries: number; contentWatcherStarts: number };
+  diagnostics: () => { entries: number; contentWatcherStarts: number };
   /** Tests only: override timing/backend without module-scope mutation. */
-  configureForTests(
+  configureForTests: (
     overrides: Partial<
       Pick<
         FileBrowserWatchRegistryOptions<S>,
         "teardownGraceMs" | "debounceMs" | "contentWatchBackend" | "nativeWatch"
       >
     >
-  ): void;
+  ) => void;
 }
 
 const DEFAULT_TEARDOWN_GRACE_MS = 30_000;
@@ -132,8 +138,9 @@ export const createExactFileWatchListener = (
       // Events on the watched directory itself arrive without a filename, as
       // null on some platforms and undefined on others (Bun on Linux).
       const eventMatches =
-        filename == null ||
-        resolve(watchPath, filename.toString()) === exactFilePath;
+        filename === null ||
+        filename === undefined ||
+        nodePath.resolve(watchPath, filename.toString()) === exactFilePath;
       if (eventMatches || nextSignature !== signature) {
         signature = nextSignature;
         onChange();
@@ -157,6 +164,54 @@ export const createFileBrowserWatchRegistry = <S>(
   const teardownGraceMs = () =>
     options.teardownGraceMs ?? DEFAULT_TEARDOWN_GRACE_MS;
   const debounceMs = () => options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
+
+  const closeEntry = (entry: WatchEntry<S>): void => {
+    entry.closed = true;
+    if (entry.debounceTimer) {
+      clearTimeout(entry.debounceTimer);
+    }
+    if (entry.warmupTimer) {
+      clearTimeout(entry.warmupTimer);
+    }
+    if (entry.teardownTimer) {
+      clearTimeout(entry.teardownTimer);
+    }
+    entry.debounceTimer = null;
+    entry.warmupTimer = null;
+    entry.teardownTimer = null;
+    try {
+      void entry.contentWatcher?.close();
+    } catch {
+      // A throwing close must not block the rest of the teardown.
+    }
+    try {
+      void entry.gitWatcher?.close();
+    } catch {
+      // Same.
+    }
+    if (watchers.get(entry.key) === entry) {
+      watchers.delete(entry.key);
+    }
+  };
+
+  const scheduleTeardown = (entry: WatchEntry<S>): void => {
+    if (entry.closed) {
+      return;
+    }
+    if (entry.teardownTimer) {
+      clearTimeout(entry.teardownTimer);
+    }
+    const timer = setTimeout(() => {
+      entry.teardownTimer = null;
+      if (entry.subscribers.size === 0) {
+        closeEntry(entry);
+      }
+    }, teardownGraceMs());
+    // The grace window must never hold the process open after the server
+    // is otherwise done.
+    timer.unref?.();
+    entry.teardownTimer = timer;
+  };
 
   const broadcast = (entry: WatchEntry<S>, reason: "files" | "git"): void => {
     const hadSubscribers = entry.subscribers.size > 0;
@@ -208,7 +263,7 @@ export const createFileBrowserWatchRegistry = <S>(
     entry: WatchEntry<S>,
     target: FileBrowserWatchTarget
   ): ChokidarWatcher => {
-    const watcher = chokidar.watch(target.watchPath, {
+    const watcher = chokidarWatch(target.watchPath, {
       ignoreInitial: true,
       persistent: true,
       ...(target.ignored === undefined ? {} : { ignored: target.ignored }),
@@ -231,7 +286,7 @@ export const createFileBrowserWatchRegistry = <S>(
     target: FileBrowserWatchTarget
   ): void => {
     contentWatcherStarts += 1;
-    if (target.exactFilePath) {
+    if (hasValue(target.exactFilePath)) {
       const { exactFilePath } = target;
       const watcher = (options.nativeWatch ?? nodeFsWatch)(
         target.watchPath,
@@ -259,9 +314,9 @@ export const createFileBrowserWatchRegistry = <S>(
           { recursive: true, persistent: true },
           (_event, filename) => {
             try {
-              if (filename != null) {
-                const abs = resolve(target.watchPath, filename.toString());
-                if (target.ignored?.(abs)) {
+              if (filename !== null && filename !== undefined) {
+                const abs = nodePath.resolve(target.watchPath, filename);
+                if (target.ignored?.(abs) === true) {
                   return;
                 }
               }
@@ -325,7 +380,7 @@ export const createFileBrowserWatchRegistry = <S>(
         ? options.getGitMetadataWatchPaths(target.watchPath)
         : [];
       if (gitWatchPaths.length > 0) {
-        entry.gitWatcher = chokidar.watch(gitWatchPaths, {
+        entry.gitWatcher = chokidarWatch(gitWatchPaths, {
           ignoreInitial: true,
           persistent: true,
           // These are exact metadata files. Keep this non-recursive so a future
@@ -351,54 +406,6 @@ export const createFileBrowserWatchRegistry = <S>(
       );
     }
   };
-
-  const closeEntry = (entry: WatchEntry<S>): void => {
-    entry.closed = true;
-    if (entry.debounceTimer) {
-      clearTimeout(entry.debounceTimer);
-    }
-    if (entry.warmupTimer) {
-      clearTimeout(entry.warmupTimer);
-    }
-    if (entry.teardownTimer) {
-      clearTimeout(entry.teardownTimer);
-    }
-    entry.debounceTimer = null;
-    entry.warmupTimer = null;
-    entry.teardownTimer = null;
-    try {
-      void entry.contentWatcher?.close();
-    } catch {
-      // A throwing close must not block the rest of the teardown.
-    }
-    try {
-      void entry.gitWatcher?.close();
-    } catch {
-      // Same.
-    }
-    if (watchers.get(entry.key) === entry) {
-      watchers.delete(entry.key);
-    }
-  };
-
-  function scheduleTeardown(entry: WatchEntry<S>): void {
-    if (entry.closed) {
-      return;
-    }
-    if (entry.teardownTimer) {
-      clearTimeout(entry.teardownTimer);
-    }
-    const timer = setTimeout(() => {
-      entry.teardownTimer = null;
-      if (entry.subscribers.size === 0) {
-        closeEntry(entry);
-      }
-    }, teardownGraceMs());
-    // The grace window must never hold the process open after the server
-    // is otherwise done.
-    (timer as { unref?: () => void }).unref?.();
-    entry.teardownTimer = timer;
-  }
 
   return {
     ensure(target) {
@@ -449,7 +456,8 @@ export const createFileBrowserWatchRegistry = <S>(
       }
     },
     closeAll() {
-      for (const entry of [...watchers.values()]) {
+      const active = [...watchers.values()];
+      for (const entry of active) {
         closeEntry(entry);
       }
     },

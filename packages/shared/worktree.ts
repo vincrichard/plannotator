@@ -99,7 +99,7 @@ export const createWorktree = async (
   options: CreateWorktreeOptions
 ): Promise<{ worktreePath: string }> => {
   const args = ["worktree", "add"];
-  if (options.detach) {
+  if (options.detach === true) {
     args.push("--detach");
   }
   args.push(options.path, options.ref);
@@ -124,7 +124,7 @@ export const removeWorktree = async (
   options?: RemoveWorktreeOptions
 ): Promise<void> => {
   const args = ["worktree", "remove"];
-  if (options?.force) {
+  if (options?.force === true) {
     args.push("--force");
   }
   args.push(worktreePath);

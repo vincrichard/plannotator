@@ -1,4 +1,4 @@
-import { basename, isAbsolute } from "node:path";
+import nodePath from "node:path";
 
 import { simpleShellCommandWords } from "./plannotator-tool";
 
@@ -44,24 +44,22 @@ export const parseT3HookCommand = (
   }
   const words = simpleShellCommandWords(inner);
   if (!words) {
-    return;
+    return undefined;
   }
-  if (words[0]?.startsWith("PLANNOTATOR_DATA_DIR=")) {
+  if (words[0]?.startsWith("PLANNOTATOR_DATA_DIR=") === true) {
     words.shift();
   }
   if (words.length !== 2 || words[1] !== "t3-hook") {
-    return;
+    return undefined;
   }
-  const executable = words[0];
+  const [executable] = words;
   if (executable === undefined) {
-    return;
+    return undefined;
   }
-  const name = basename(executable);
-  if (
-    executable === "plannotator" ||
-    (isAbsolute(executable) &&
+  const name = nodePath.basename(executable);
+  return executable === "plannotator" ||
+    (nodePath.isAbsolute(executable) &&
       (name === "plannotator" || name === "plannotator.exe"))
-  ) {
-    return { executable };
-  }
+    ? { executable }
+    : undefined;
 };

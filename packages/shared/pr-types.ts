@@ -10,6 +10,8 @@
 
 // --- Runtime Types ---
 
+import { hasValue, isRecord } from "./project.ts";
+
 export interface CommandResult {
   stdout: string;
   stderr: string;
@@ -261,10 +263,10 @@ export const parseFileLevelComments = (
     return [];
   }
   return value.flatMap((item): PRReviewFileLevelComment[] => {
-    if (typeof item !== "object" || item === null) {
+    if (!isRecord(item)) {
       return [];
     }
-    const { path, body } = item as Record<string, unknown>;
+    const { path, body } = item;
     return typeof path === "string" &&
       path.length > 0 &&
       typeof body === "string" &&
@@ -583,7 +585,7 @@ export const getPRHeadFetchSpec = (
   }
   const ref = `refs/heads/${m.headBranch}`;
   if (
-    m.sourceRepo &&
+    hasValue(m.sourceRepo) &&
     m.sourceRepo.toLowerCase() !== `${m.workspace}/${m.repo}`.toLowerCase()
   ) {
     return { remote: `https://${m.host}/${m.sourceRepo}.git`, ref };
@@ -658,7 +660,7 @@ export const decodeBase64Bytes = (value: string): Uint8Array => {
   const binary = atob(clean);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
+    bytes[i] = binary[i]?.codePointAt(0) ?? Number.NaN;
   }
   return bytes;
 };
@@ -700,44 +702,51 @@ export const parsePRUrl = (url: string): PRRef | null => {
 
   // Bitbucket Cloud: https://bitbucket.org/{workspace}/{repo}/pull-requests/{id}[/...]
   const bbMatch =
-    /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/?#]+)\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/iu.exec(
+    /^https?:\/\/(?:www\.)?bitbucket\.org\/(?<workspace>[^/?#]+)\/(?<repo>[^/?#]+)\/pull-requests\/(?<number>\d+)(?:[/?#]|$)/iu.exec(
       url
     );
-  if (bbMatch?.[1] && bbMatch[2] && bbMatch[3]) {
+  if (hasValue(bbMatch?.[1]) && hasValue(bbMatch[2]) && hasValue(bbMatch[3])) {
     return {
       platform: "bitbucket",
       host: "bitbucket.org",
       workspace: bbMatch[1],
       repo: bbMatch[2],
-      number: Number.parseInt(bbMatch[3], 10),
+      number: Number(bbMatch[3]),
     };
   }
 
   // GitLab: https://{host}/{projectPath}/-/merge_requests/{iid}[/...]
   // Checked first — `/-/merge_requests/` is the most specific pattern.
-  const glMatch = /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/u.exec(
-    url
-  );
-  if (glMatch?.[1] && glMatch[2] && glMatch[3]) {
+  const glMatch =
+    /^https?:\/\/(?<host>[^/]+)\/(?<project>.+?)\/-\/merge_requests\/(?<iid>\d+)/u.exec(
+      url
+    );
+  if (hasValue(glMatch?.[1]) && hasValue(glMatch[2]) && hasValue(glMatch[3])) {
     return {
       platform: "gitlab",
       host: glMatch[1],
       projectPath: glMatch[2],
-      iid: Number.parseInt(glMatch[3], 10),
+      iid: Number(glMatch[3]),
     };
   }
 
   // GitHub (including GHE): https://{host}/{owner}/{repo}/pull/{number}[/...]
-  const ghMatch = /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/u.exec(
-    url
-  );
-  if (ghMatch?.[1] && ghMatch[2] && ghMatch[3] && ghMatch[4]) {
+  const ghMatch =
+    /^https?:\/\/(?<host>[^/]+)\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pull\/(?<number>\d+)/u.exec(
+      url
+    );
+  if (
+    hasValue(ghMatch?.[1]) &&
+    hasValue(ghMatch[2]) &&
+    hasValue(ghMatch[3]) &&
+    hasValue(ghMatch[4])
+  ) {
     return {
       platform: "github",
       host: ghMatch[1],
       owner: ghMatch[2],
       repo: ghMatch[3],
-      number: Number.parseInt(ghMatch[4], 10),
+      number: Number(ghMatch[4]),
     };
   }
 

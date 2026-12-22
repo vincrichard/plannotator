@@ -20,9 +20,11 @@
  * line that does not parse (a torn last line after a crash).
  */
 
-import { join } from "node:path";
+import nodePath from "node:path";
 
-import type { InboxLine, InboxRecordKind } from "@plannotator/core/inbox-types";
+import type { InboxLine } from "@plannotator/core/inbox-types";
+
+import { isRecord } from "../project.ts";
 
 export const INBOX_DIR_NAME = "inbox";
 export const INBOX_PROJECTS_DIR = "projects";
@@ -34,9 +36,9 @@ export const ANNOTATIONS_FILE = "annotations.jsonl";
 export const SEQ_FLOOR_FILE = "seq.json";
 
 export const inboxDir = (dataDir: string): string =>
-  join(dataDir, INBOX_DIR_NAME);
+  nodePath.join(dataDir, INBOX_DIR_NAME);
 
-const KINDS: ReadonlySet<InboxRecordKind> = new Set([
+const KINDS: ReadonlySet<string> = new Set([
   "project",
   "message",
   "question",
@@ -60,50 +62,54 @@ export const parseInboxLine = (text: string): InboxLine | null => {
   } catch {
     return null;
   }
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return null;
+  return isInboxLine(value) ? value : null;
+};
+const isInboxLine = (value: unknown): value is InboxLine => {
+  if (!isRecord(value) || Array.isArray(value)) {
+    return false;
   }
-  const line = value as Record<string, unknown>;
+  const line = value;
   if (typeof line.v !== "number") {
-    return null;
+    return false;
   }
   if (
     typeof line.seq !== "number" ||
     !Number.isSafeInteger(line.seq) ||
     line.seq < 1
   ) {
-    return null;
+    return false;
   }
   if (typeof line.at !== "string") {
-    return null;
+    return false;
   }
-  if (
-    typeof line.kind !== "string" ||
-    !KINDS.has(line.kind as InboxRecordKind)
-  ) {
-    return null;
+  if (typeof line.kind !== "string" || !KINDS.has(line.kind)) {
+    return false;
   }
   if (typeof line.id !== "string" || !line.id) {
-    return null;
+    return false;
   }
   const { record } = line;
-  if (!record || typeof record !== "object" || Array.isArray(record)) {
-    return null;
+  if (!isRecord(record) || Array.isArray(record)) {
+    return false;
   }
-  if ((record as Record<string, unknown>).id !== line.id) {
-    return null;
+  if (record.id !== line.id) {
+    return false;
   }
-  return value as InboxLine;
+  return true;
 };
 
 /** An expected refusal from a store operation, with a stable snake_case code. */
 export class InboxError extends Error {
+  readonly code: string;
+  readonly details: Record<string, unknown>;
   constructor(
-    readonly code: string,
+    code: string,
     message: string,
-    readonly details: Record<string, unknown> = {}
+    details: Record<string, unknown> = {}
   ) {
     super(message);
+    this.code = code;
+    this.details = details;
     this.name = "InboxError";
   }
 }

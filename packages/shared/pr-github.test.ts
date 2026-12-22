@@ -6,8 +6,10 @@ import {
   parseDiffMetadataPathLines,
 } from "./diff-paths";
 import { fetchGhPR, reconstructGhPatch } from "./pr-github";
-import type { GitHubFileEntry } from "./pr-github";
 import type { PRRuntime } from "./pr-types";
+import { requireRecord, required } from "./project.ts";
+import { ignore } from "./single-flight";
+import { rethrown } from "./testing/helpers";
 
 const REF = {
   platform: "github" as const,
@@ -41,38 +43,46 @@ const githubRuntime = (opts: {
   const runtime: PRRuntime = {
     async runCommand(command, args) {
       calls.push([command, ...args].join(" "));
-      if (args[0] === "pr" && args[1] === "diff") {
-        return {
-          stdout: opts.prDiff.stdout ?? "",
-          stderr: opts.prDiff.stderr ?? "",
-          exitCode: opts.prDiff.exitCode,
-        };
+      const handlePullRequest = () => {
+        if (args[0] === "pr" && args[1] === "diff") {
+          return {
+            stdout: opts.prDiff.stdout ?? "",
+            stderr: opts.prDiff.stderr ?? "",
+            exitCode: opts.prDiff.exitCode,
+          };
+        }
+        if (args[0] === "pr" && args[1] === "view") {
+          return {
+            stdout: opts.view?.stdout ?? VIEW_JSON,
+            stderr: opts.view?.stderr ?? "",
+            exitCode: opts.view?.exitCode ?? 0,
+          };
+        }
+        return null;
+      };
+      const handlePullRequestResult = handlePullRequest();
+      if (handlePullRequestResult !== null) {
+        return handlePullRequestResult;
       }
-      if (args[0] === "pr" && args[1] === "view") {
-        return {
-          stdout: opts.view?.stdout ?? VIEW_JSON,
-          stderr: opts.view?.stderr ?? "",
-          exitCode: opts.view?.exitCode ?? 0,
-        };
-      }
+
       if (args[0] === "repo" && args[1] === "view") {
         return { stdout: "main\n", stderr: "", exitCode: 0 };
       }
-      if (args[0] === "api" && args[1]?.includes("/compare/")) {
+      if (args[0] === "api" && args[1]?.includes("/compare/") === true) {
         return { stdout: `${"c".repeat(40)}\n`, stderr: "", exitCode: 0 };
       }
-      if (args[0] === "api" && args[1]?.includes("/pulls/123/files")) {
+      if (args[0] === "api" && args[1]?.includes("/pulls/123/files") === true) {
         return {
           stdout: opts.files?.stdout ?? "",
           stderr: opts.files?.stderr ?? "",
           exitCode: opts.files?.exitCode ?? 1,
         };
       }
-      return {
+      return await Promise.resolve({
         stdout: "",
         stderr: `unexpected command: ${args.join(" ")}`,
         exitCode: 1,
-      };
+      });
     },
   };
   return { runtime, calls };
@@ -154,7 +164,7 @@ describe("fetchGhPR", () => {
       files: { exitCode: 0, stdout: entries },
     });
 
-    const errSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errSpy = spyOn(console, "error").mockImplementation(ignore);
     try {
       const result = await fetchGhPR(runtime, REF);
       expect(result.patchIncomplete).toBe(true);
@@ -227,7 +237,7 @@ describe("fetchGhPR", () => {
       files: { exitCode: 1, stderr: "files boom" },
     });
 
-    await expect(fetchGhPR(runtime, REF)).rejects.toThrow(
+    expect(await rethrown(fetchGhPR(runtime, REF))).toThrow(
       /diff too large.*files boom|files boom.*diff too large/su
     );
   });
@@ -238,11 +248,13 @@ describe("fetchGhPR", () => {
       files: { exitCode: 0, stdout: "[]" },
     });
 
-    await expect(fetchGhPR(runtime, REF)).rejects.toThrow(/PR diff is empty/u);
+    expect(await rethrown(fetchGhPR(runtime, REF))).toThrow(
+      /PR diff is empty/u
+    );
   });
 
   test("warns when the files API returns fewer files than the PR reports (3000-file cap)", async () => {
-    const view = JSON.parse(VIEW_JSON);
+    const view = requireRecord(JSON.parse(VIEW_JSON));
     view.changedFiles = 3500;
     const { runtime } = githubRuntime({
       prDiff: { exitCode: 1, stderr: "406" },
@@ -259,7 +271,7 @@ describe("fetchGhPR", () => {
       view: { exitCode: 0, stdout: JSON.stringify(view) },
     });
 
-    const errSpy = spyOn(console, "error").mockImplementation(() => {});
+    const errSpy = spyOn(console, "error").mockImplementation(ignore);
     try {
       const result = await fetchGhPR(runtime, REF);
       // partial diff still served
@@ -282,7 +294,7 @@ describe("fetchGhPR", () => {
       view: { exitCode: 1, stderr: "no such PR" },
     });
 
-    await expect(fetchGhPR(runtime, REF)).rejects.toThrow(
+    expect(await rethrown(fetchGhPR(runtime, REF))).toThrow(
       /Failed to fetch PR metadata/u
     );
     expect(calls.some((c) => c.includes("/pulls/123/files"))).toBe(false);
@@ -301,7 +313,7 @@ describe("reconstructGhPatch", () => {
 
     const lines = patch.split("\n");
     expect(lines[0]).toBe("diff --git a/src/app.ts b/src/app.ts");
-    expect(parseDiffGitHeader(lines[0])).toEqual({
+    expect(parseDiffGitHeader(required(lines[0]))).toEqual({
       oldPath: "src/app.ts",
       newPath: "src/app.ts",
     });
@@ -347,7 +359,7 @@ describe("reconstructGhPatch", () => {
 
     const lines = patch.split("\n");
     expect(lines[0]).toBe("diff --git a/before.ts b/after.ts");
-    expect(parseDiffGitHeader(lines[0])).toEqual({
+    expect(parseDiffGitHeader(required(lines[0]))).toEqual({
       oldPath: "before.ts",
       newPath: "after.ts",
     });
@@ -419,9 +431,9 @@ describe("reconstructGhPatch", () => {
       },
     ]);
 
-    const headerLine = patch.split("\n")[0];
+    const [headerLine] = patch.split("\n");
     expect(headerLine).toBe("diff --git a/docs/my file.md b/docs/my file.md");
-    expect(parseDiffGitHeader(headerLine)).toEqual({
+    expect(parseDiffGitHeader(required(headerLine))).toEqual({
       oldPath: "docs/my file.md",
       newPath: "docs/my file.md",
     });
@@ -438,9 +450,9 @@ describe("reconstructGhPatch", () => {
       },
     ]);
 
-    const headerLine = patch.split("\n")[0];
+    const [headerLine] = patch.split("\n");
     expect(headerLine).toBe("diff --git a/docs/roadmap.md b/docs/road map.md");
-    expect(parseDiffGitHeader(headerLine)).toEqual({
+    expect(parseDiffGitHeader(required(headerLine))).toEqual({
       oldPath: "docs/roadmap.md",
       newPath: "docs/road map.md",
     });
@@ -455,9 +467,9 @@ describe("reconstructGhPatch", () => {
       },
     ]);
 
-    const headerLine = patch.split("\n")[0];
+    const [headerLine] = patch.split("\n");
     expect(headerLine).toBe('diff --git "a/he\\"llo.ts" "b/he\\"llo.ts"');
-    expect(parseDiffGitHeader(headerLine)).toEqual({
+    expect(parseDiffGitHeader(required(headerLine))).toEqual({
       oldPath: 'he"llo.ts',
       newPath: 'he"llo.ts',
     });

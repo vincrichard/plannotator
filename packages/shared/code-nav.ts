@@ -11,6 +11,7 @@ import type { SourceLineQuote } from "@plannotator/core/source-line";
 import { readPatchSectionFiles, readPatchSections } from "./patch-backing";
 import { shownLines } from "./patch-sections";
 import type { PatchSection } from "./patch-sections";
+import { hasValue, isRecord } from "./project.ts";
 import type { ReviewGitRuntime } from "./review-core";
 
 const validateFilePath = (filePath: string): void => {
@@ -363,16 +364,32 @@ const isTestFile = (filePath: string): boolean =>
 // rg argument construction
 // ---------------------------------------------------------------------------
 
+/** Ordered path segments, `/` and `\` alike, with `.` and empties dropped. */
+const splitPath = (filePath: string): string[] =>
+  filePath
+    .split(/[/\\]/u)
+    .filter((segment) => segment.length > 0 && segment !== ".");
+
 /** Path segments of a repo-relative file path, `/` and `\` alike. */
 const pathSegments = (filePath: string): Set<string> =>
   new Set(splitPath(filePath));
 
-/** Ordered path segments, `/` and `\` alike, with `.` and empties dropped. */
-function splitPath(filePath: string): string[] {
-  return filePath
-    .split(/[/\\]/u)
-    .filter((segment) => segment && segment !== ".");
-}
+/** Do `segments[0..i]` name the same directory the origin sits under? */
+const isAncestorOfOrigin = (
+  segments: string[],
+  origin: string[],
+  i: number
+): boolean => {
+  if (origin.length <= i + 1) {
+    return false;
+  }
+  for (let j = 0; j <= i; j += 1) {
+    if (origin[j] !== segments[j]) {
+      return false;
+    }
+  }
+  return true;
+};
 
 /**
  * Is `matchPath` allowed for a request that came from `originFilePath`?
@@ -394,7 +411,7 @@ export const isCodeNavPathAllowed = (
   originFilePath?: string
 ): boolean => {
   const segments = splitPath(matchPath);
-  const origin = originFilePath ? splitPath(originFilePath) : [];
+  const origin = hasValue(originFilePath) ? splitPath(originFilePath) : [];
   // Only directory segments can be excluded; the last segment is the file.
   for (let i = 0; i < segments.length - 1; i += 1) {
     const name = segments[i];
@@ -414,22 +431,47 @@ export const isCodeNavPathAllowed = (
   return true;
 };
 
-/** Do `segments[0..i]` name the same directory the origin sits under? */
-function isAncestorOfOrigin(
-  segments: string[],
-  origin: string[],
-  i: number
-): boolean {
-  if (origin.length <= i + 1) {
-    return false;
+/** Locations of each kind kept per file. */
+const MAX_MATCHES_PER_FILE = 50;
+
+/** Lines ripgrep reports per file: one that reaches it has more than is kept of one kind or the other, so no cut goes unseen. */
+const RG_MAX_COUNT = 2 * MAX_MATCHES_PER_FILE + 1;
+
+let lastMatchers: {
+  symbol: string;
+  language?: string | undefined;
+  matchers: { matcher: RegExp; kind: SymbolKind }[];
+} | null = null;
+
+/** Compiled once per lookup: every line that names the symbol is classified. */
+const definitionMatchers = (symbol: string, language?: string) => {
+  if (
+    !lastMatchers ||
+    lastMatchers.symbol !== symbol ||
+    lastMatchers.language !== language
+  ) {
+    const escaped = escapeRegex(symbol);
+    const own = hasValue(language)
+      ? DEFINITION_PATTERNS.find((set) => set.languages.includes(language))
+          ?.patterns
+      : undefined;
+    lastMatchers = {
+      symbol,
+      language,
+      matchers: [...(own ?? []), ...GENERIC_DEFINITION_PATTERNS].map(
+        ({ pattern, kind }) => ({
+          // A function, so a `$&` in the symbol is not a replacement pattern.
+          matcher: new RegExp(
+            pattern.replace("SYMBOL", () => escaped),
+            "u"
+          ),
+          kind,
+        })
+      ),
+    };
   }
-  for (let j = 0; j <= i; j += 1) {
-    if (origin[j] !== segments[j]) {
-      return false;
-    }
-  }
-  return true;
-}
+  return lastMatchers.matchers;
+};
 
 export const buildRgArgs = (
   symbol: string,
@@ -458,7 +500,7 @@ export const buildRgArgs = (
     "--no-messages",
   ];
 
-  const originSegments = originFilePath
+  const originSegments = hasValue(originFilePath)
     ? pathSegments(originFilePath)
     : new Set<string>();
   // Which directory the origin file sits at the TOP of, if any. A root-only
@@ -466,7 +508,9 @@ export const buildRgArgs = (
   // under that root directory needs the exclusion lifted — a first-party
   // package deeper in the tree (`src/…/vendor/app/`) was never pruned by it,
   // and lifting it for that request un-excluded the real `vendor/` (#1559).
-  const originRoot = originFilePath ? (splitPath(originFilePath)[0] ?? "") : "";
+  const originRoot = hasValue(originFilePath)
+    ? (splitPath(originFilePath)[0] ?? "")
+    : "";
 
   for (const dir of CODE_NAV_ALWAYS_IGNORED_DIRS) {
     if (originSegments.has(dir)) {
@@ -484,9 +528,9 @@ export const buildRgArgs = (
     args.push("--glob", `!/${dir}`);
   }
 
-  if (language) {
+  if (hasValue(language)) {
     const rgType = RG_TYPE_MAP[language];
-    if (rgType) {
+    if (hasValue(rgType)) {
       args.push("--type", rgType);
     }
   }
@@ -518,10 +562,38 @@ interface RgMatchData {
 
 /** Locations of each kind kept from a whole search. */
 const PARSE_CAP = 500;
-/** Locations of each kind kept per file. */
-const MAX_MATCHES_PER_FILE = 50;
-/** Lines ripgrep reports per file: one that reaches it has more than is kept of one kind or the other, so no cut goes unseen. */
-const RG_MAX_COUNT = 2 * MAX_MATCHES_PER_FILE + 1;
+
+let lastWord: { symbol: string; matcher: RegExp } | null = null;
+
+/** The symbol as a whole word, as ripgrep's `--word-regexp` sees one. */
+const wordMatcher = (symbol: string): RegExp => {
+  if (lastWord?.symbol !== symbol) {
+    const word = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}]`;
+    lastWord = {
+      symbol,
+      matcher: new RegExp(`(?<!${word})${escapeRegex(symbol)}(?!${word})`, "u"),
+    };
+  }
+  return lastWord.matcher;
+};
+
+/** What a line says about the symbol, and where: the name being defined, else its first use. */
+const matchLine = (line: string, symbol: string, language?: string) => {
+  for (const { matcher, kind } of definitionMatchers(symbol, language)) {
+    const match = matcher.exec(line);
+    // Patterns end in the symbol and at most a `=`, `:`, `(`, `<` or space, so its last occurrence is the name.
+    if (match) {
+      return {
+        kind: "definition" as const,
+        symbolKind: kind,
+        column: match.index + match[0].lastIndexOf(symbol),
+      };
+    }
+  }
+  const column =
+    wordMatcher(symbol).exec(line)?.index ?? Math.max(0, line.indexOf(symbol));
+  return { kind: "reference" as const, symbolKind: null, column };
+};
 
 /** The column comes from the line alone, so it is the same whichever search found it. */
 const toLocation = (
@@ -555,6 +627,20 @@ const repoPath = (path: string): string => {
   return path.startsWith("./") ? path.slice(2) : path;
 };
 
+/**
+ * Same decision as {@link classifyMatch}, but it also reports WHICH pattern
+ * fired. The kind is free information the classifier already computed and
+ * used to throw away; the hover card renders it as a badge.
+ */
+export const classifyMatchDetailed = (
+  snippet: string,
+  symbol: string,
+  language?: string
+): { kind: "definition" | "reference"; symbolKind: SymbolKind | null } => {
+  const { kind, symbolKind } = matchLine(snippet, symbol, language);
+  return { kind, symbolKind };
+};
+
 export const parseRgJsonOutput = (
   stdout: string,
   symbol: string,
@@ -573,14 +659,18 @@ export const parseRgJsonOutput = (
       continue;
     }
 
-    let parsed: { type: string; data: RgMatchData };
+    let parsed: unknown;
     try {
       parsed = JSON.parse(line);
     } catch {
       continue;
     }
 
-    if (parsed.type !== "match") {
+    if (
+      !isRecord(parsed) ||
+      parsed.type !== "match" ||
+      !isMatchData(parsed.data)
+    ) {
       continue;
     }
 
@@ -622,85 +712,6 @@ export const parseRgJsonOutput = (
 // ---------------------------------------------------------------------------
 // Match classification
 // ---------------------------------------------------------------------------
-
-/**
- * Same decision as {@link classifyMatch}, but it also reports WHICH pattern
- * fired. The kind is free information the classifier already computed and
- * used to throw away; the hover card renders it as a badge.
- */
-export function classifyMatchDetailed(
-  snippet: string,
-  symbol: string,
-  language?: string
-): { kind: "definition" | "reference"; symbolKind: SymbolKind | null } {
-  const { kind, symbolKind } = matchLine(snippet, symbol, language);
-  return { kind, symbolKind };
-}
-
-/** What a line says about the symbol, and where: the name being defined, else its first use. */
-function matchLine(line: string, symbol: string, language?: string) {
-  for (const { matcher, kind } of definitionMatchers(symbol, language)) {
-    const match = matcher.exec(line);
-    // Patterns end in the symbol and at most a `=`, `:`, `(`, `<` or space, so its last occurrence is the name.
-    if (match) {
-      return {
-        kind: "definition" as const,
-        symbolKind: kind,
-        column: match.index + match[0].lastIndexOf(symbol),
-      };
-    }
-  }
-  const column =
-    wordMatcher(symbol).exec(line)?.index ?? Math.max(0, line.indexOf(symbol));
-  return { kind: "reference" as const, symbolKind: null, column };
-}
-
-let lastWord: { symbol: string; matcher: RegExp } | null = null;
-
-/** The symbol as a whole word, as ripgrep's `--word-regexp` sees one. */
-function wordMatcher(symbol: string): RegExp {
-  if (lastWord?.symbol !== symbol) {
-    const word = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}]`;
-    lastWord = {
-      symbol,
-      matcher: new RegExp(`(?<!${word})${escapeRegex(symbol)}(?!${word})`, "u"),
-    };
-  }
-  return lastWord.matcher;
-}
-
-let lastMatchers: {
-  symbol: string;
-  language?: string | undefined;
-  matchers: { matcher: RegExp; kind: SymbolKind }[];
-} | null = null;
-
-/** Compiled once per lookup: every line that names the symbol is classified. */
-function definitionMatchers(symbol: string, language?: string) {
-  if (
-    !lastMatchers ||
-    lastMatchers.symbol !== symbol ||
-    lastMatchers.language !== language
-  ) {
-    const escaped = escapeRegex(symbol);
-    const own = language
-      ? DEFINITION_PATTERNS.find((set) => set.languages.includes(language))
-          ?.patterns
-      : undefined;
-    lastMatchers = {
-      symbol,
-      language,
-      matchers: [...(own ?? []), ...GENERIC_DEFINITION_PATTERNS].map(
-        ({ pattern, kind }) => ({
-          // A function, so a `$&` in the symbol is not a replacement pattern.
-          matcher: new RegExp(pattern.replace("SYMBOL", () => escaped)),
-          kind,
-        })
-      ),
-    };
-  }
-  return lastMatchers.matchers;
-}
 
 export const classifyMatch = (
   snippet: string,
@@ -753,7 +764,7 @@ export const rankLocations = (
     return s;
   };
 
-  const sorted = [...locations].sort((a, b) => score(b) - score(a));
+  const sorted = locations.toSorted((a, b) => score(b) - score(a));
   // Each kind has its own cap, so many uses never push out the definition.
   const definitions = sorted.filter((l) => l.kind === "definition");
   const references = sorted.filter((l) => l.kind === "reference");
@@ -769,11 +780,11 @@ export const rankLocations = (
 // ---------------------------------------------------------------------------
 
 export const extractChangedFiles = (patch: string | null): string[] => {
-  if (!patch) {
+  if (!hasValue(patch)) {
     return [];
   }
   const set = new Set<string>();
-  const re = /^diff --git a\/(.+?) b\/(.+)$/gmu;
+  const re = /^diff --git a\/(?<before>.+?) b\/(?<after>.+)$/gmu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(patch)) !== null) {
     if (m[1] !== undefined) {
@@ -791,10 +802,10 @@ export const extractChangedFiles = (patch: string | null): string[] => {
 // ---------------------------------------------------------------------------
 
 export const validateCodeNavRequest = (body: unknown): string | null => {
-  if (!body || typeof body !== "object") {
+  if (!isRecord(body)) {
     return "Invalid request body";
   }
-  const b = body as Record<string, unknown>;
+  const b = body;
 
   if (typeof b.symbol !== "string" || !b.symbol.trim()) {
     return "Missing or empty symbol";
@@ -826,6 +837,8 @@ interface RgSearch {
   /** The search itself left hits out, before any ranking. */
   capped: boolean;
 }
+const key = (location: CodeNavLocation) =>
+  `${location.line}:${location.filePath}`;
 
 const searchCheckout = async (
   runtime: CodeNavRuntime,
@@ -840,7 +853,7 @@ const searchCheckout = async (
       timeoutMs: 2000,
     });
     // A check that ran out of time is no answer to remember.
-    if (check.interrupted) {
+    if (check.interrupted === true) {
       return { status: "failed", locations: [], capped: false };
     }
     rgAvailable = check.exitCode === 0;
@@ -862,7 +875,7 @@ const searchCheckout = async (
       timeoutMs: Math.max(1, deadline - Date.now()),
     });
     // Exit code 1 = no matches (normal); anything above it is an error.
-    if (result.interrupted || result.exitCode > 1) {
+    if (result.interrupted === true || result.exitCode > 1) {
       return null;
     }
     return parseRgJsonOutput(
@@ -885,8 +898,7 @@ const searchCheckout = async (
   if (!definitions) {
     return { status: "failed", ...found };
   }
-  const key = (location: CodeNavLocation) =>
-    `${location.line}:${location.filePath}`;
+
   const known = new Set(found.locations.map(key));
   const more = definitions.locations.filter(
     (location) => location.kind === "definition" && !known.has(key(location))
@@ -924,9 +936,9 @@ const searchText = (
 ): { locations: CodeNavLocation[]; capped: boolean } => {
   const { symbol, language } = request;
   const word = wordMatcher(symbol);
-  const found = {
-    definition: [] as CodeNavLocation[],
-    reference: [] as CodeNavLocation[],
+  const found: Record<"definition" | "reference", CodeNavLocation[]> = {
+    definition: [],
+    reference: [],
   };
   let capped = false;
   let line = firstLine;
@@ -958,6 +970,56 @@ const searchText = (
   return { locations: [...found.definition, ...found.reference], capped };
 };
 
+/** Only the lines around it without a gap: the next ones the patch shows are not next to it in the file. */
+const shownLinesAt = (
+  section: PatchSection | undefined,
+  loc: CodeNavLocation
+): { lines: string[]; index: number } | null => {
+  const run =
+    section &&
+    shownLines(section).find(
+      ({ start, lines }) => loc.line >= start && loc.line < start + lines.length
+    );
+  return run ? { lines: run.lines, index: loc.line - run.start } : null;
+};
+
+/** Mirrors rg's own `--max-filesize 1M`: never read what rg would not search. */
+export const CODE_NAV_MAX_FILE_BYTES = 1024 * 1024;
+
+const readSourceLines = async (
+  runtime: CodeNavRuntime,
+  filePath: string,
+  cwd: string
+): Promise<string[] | null> => {
+  if (!runtime.readFile) {
+    return null;
+  }
+  try {
+    validateFilePath(filePath);
+  } catch {
+    return null;
+  }
+  let content: string | null = null;
+  try {
+    content = await runtime.readFile(filePath, { cwd });
+  } catch {
+    return null;
+  }
+  if (content === null || content.length > CODE_NAV_MAX_FILE_BYTES) {
+    return null;
+  }
+  return content.split("\n");
+};
+
+const diskLinesAt = async (
+  runtime: CodeNavRuntime,
+  loc: CodeNavLocation,
+  cwd: string
+) => {
+  const lines = await readSourceLines(runtime, loc.filePath, cwd);
+  return lines && { lines, index: loc.line - 1 };
+};
+
 /**
  * Searches the code a caller-supplied patch leads to: the new side of its own
  * lines, plus the rest of a verified checkout.
@@ -976,7 +1038,9 @@ const searchPatch = async (
 ): Promise<CorpusSearch> => {
   const { checkout, patch } = corpus;
   const sections = readPatchSections(patch);
-  const named = request.language ? LANGUAGE_FILES[request.language] : undefined;
+  const named = hasValue(request.language)
+    ? LANGUAGE_FILES[request.language]
+    : undefined;
   // A file that lost its name to a later one is gone, though it still speaks for the names it had before.
   const wanted = [...sections.owners].flatMap(([path, section]) =>
     path === section.file.path &&
@@ -988,7 +1052,7 @@ const searchPatch = async (
   );
 
   // Whatever goes wrong on disk, the patch can still answer for itself.
-  const onDisk: RgSearch = checkout
+  const onDisk: RgSearch = hasValue(checkout)
     ? await searchCheckout(
         runtime,
         request,
@@ -1010,8 +1074,10 @@ const searchPatch = async (
   };
 
   // Without ripgrep the patch's own lines are still a complete answer about the patch.
-  if (!checkout || onDisk.status !== "ok") {
-    wanted.forEach(searchShown);
+  if (!hasValue(checkout) || onDisk.status !== "ok") {
+    for (const symbol of wanted) {
+      searchShown(symbol);
+    }
     return {
       status: "ok",
       complete: onDisk.status !== "failed",
@@ -1019,7 +1085,9 @@ const searchPatch = async (
       capped,
       searchScope: "patch",
       linesAt: async (loc) =>
-        shownLinesAt(sections.owners.get(loc.filePath), loc),
+        await Promise.resolve(
+          shownLinesAt(sections.owners.get(loc.filePath), loc)
+        ),
     };
   }
 
@@ -1043,7 +1111,9 @@ const searchPatch = async (
     }
   };
   if (!git) {
-    wanted.forEach(searchUnread);
+    for (const symbol of wanted) {
+      searchUnread(symbol);
+    }
   }
   for await (const { section, file } of versions(wanted)) {
     if (file.newContent === null) {
@@ -1077,28 +1147,6 @@ const searchPatch = async (
   };
 };
 
-/** Only the lines around it without a gap: the next ones the patch shows are not next to it in the file. */
-function shownLinesAt(
-  section: PatchSection | undefined,
-  loc: CodeNavLocation
-): { lines: string[]; index: number } | null {
-  const run =
-    section &&
-    shownLines(section).find(
-      ({ start, lines }) => loc.line >= start && loc.line < start + lines.length
-    );
-  return run ? { lines: run.lines, index: loc.line - run.start } : null;
-}
-
-async function diskLinesAt(
-  runtime: CodeNavRuntime,
-  loc: CodeNavLocation,
-  cwd: string
-) {
-  const lines = await readSourceLines(runtime, loc.filePath, cwd);
-  return lines && { lines, index: loc.line - 1 };
-}
-
 const locate = async (
   runtime: CodeNavRuntime,
   request: CodeNavRequest,
@@ -1113,7 +1161,7 @@ const locate = async (
       ...found,
       complete: found.status !== "failed",
       searchScope: "head",
-      linesAt: (loc) => diskLinesAt(runtime, loc, cwd),
+      linesAt: async (loc) => await diskLinesAt(runtime, loc, cwd),
     };
   };
   const search =
@@ -1134,7 +1182,7 @@ const locate = async (
       definitions: ranked.definitions,
       references: ranked.references,
       searchScope: search.searchScope,
-      ...(search.unsearchedFiles
+      ...(hasValue(search.unsearchedFiles)
         ? { unsearchedFiles: search.unsearchedFiles }
         : {}),
       stats: {
@@ -1146,14 +1194,23 @@ const locate = async (
   };
 };
 
+const RESOLVE_TIMEOUT_MS = 5000;
+
 export const resolveCodeNav = async (
   runtime: CodeNavRuntime,
   request: CodeNavRequest,
   corpus: CodeNavCorpus,
   changedFiles: string[]
-): Promise<CodeNavResponse> =>
-  (await locate(runtime, request, corpus, changedFiles, RESOLVE_TIMEOUT_MS))
-    .response;
+): Promise<CodeNavResponse> => {
+  const locateResult = await locate(
+    runtime,
+    request,
+    corpus,
+    changedFiles,
+    RESOLVE_TIMEOUT_MS
+  );
+  return locateResult.response;
+};
 
 export const resetRgCache = (): void => {
   rgAvailable = null;
@@ -1163,12 +1220,8 @@ export const resetRgCache = (): void => {
 // Hover enrichment (Tier 0)
 // ---------------------------------------------------------------------------
 
-/** Mirrors rg's own `--max-filesize 1M`: never read what rg would not search. */
-export const CODE_NAV_MAX_FILE_BYTES = 1024 * 1024;
-
 /** A hover answer that arrives after this is worse than no answer at all, so it waits less than a click. */
 const HOVER_RG_TIMEOUT_MS = 3000;
-const RESOLVE_TIMEOUT_MS = 5000;
 const HOVER_REFERENCE_LIMIT = 5;
 const SIGNATURE_MAX_CHARS = 300;
 const SIGNATURE_READ_AHEAD_LINES = 2;
@@ -1249,7 +1302,7 @@ const scanLineCommentRun = (
     const trimmed = line.trim();
     const prefix = prefixes.find((p) => trimmed.startsWith(p));
     // A blank line (or anything that is not a comment) breaks the association.
-    if (!prefix) {
+    if (!hasValue(prefix)) {
       break;
     }
     collected.unshift(trimmed.slice(prefix.length).trim());
@@ -1280,7 +1333,7 @@ const scanJsDocComment = (lines: string[], defLineIdx: number): string[] => {
     }
     // Only a real doc block (`/** … */`) counts; a plain `/* … */` is as
     // likely to be commented-out code as documentation.
-    if (j < 0 || !block[0]?.trim().startsWith("/**")) {
+    if (j < 0 || block[0]?.trim().startsWith("/**") !== true) {
       return [];
     }
     return block.map((line) =>
@@ -1304,11 +1357,15 @@ const scanPythonDocstring = (lines: string[], defLineIdx: number): string[] => {
       i += 1;
     }
     const opening = lines[i]?.trim() ?? "";
-    const quote = opening.startsWith('"""')
-      ? '"""'
-      : opening.startsWith("'''")
-        ? "'''"
-        : null;
+    const quote = (() => {
+      if (opening.startsWith('"""')) {
+        return '"""';
+      }
+      if (opening.startsWith("'''")) {
+        return "'''";
+      }
+      return null;
+    })();
     if (quote) {
       const head = opening.slice(quote.length);
       if (head.endsWith(quote)) {
@@ -1363,6 +1420,10 @@ const isToolingDirective = (line: string): boolean => {
   // Triple-slash directives survive `//` stripping as `/ <reference … />`.
   return /^\/*\s*<reference\b/u.test(line);
 };
+const isDroppable = (line: string): boolean => {
+  const trimmed = line.trim();
+  return trimmed === "" || isToolingDirective(trimmed);
+};
 
 /**
  * Drop directives from BOTH ENDS of the run, never from the middle.
@@ -1374,11 +1435,6 @@ const isToolingDirective = (line: string): boolean => {
  * inside documentation whose shape we would have to interpret to cut safely.
  */
 const stripEdgeDirectives = (lines: string[]): string[] => {
-  const isDroppable = (line: string): boolean => {
-    const trimmed = line.trim();
-    return trimmed === "" || isToolingDirective(trimmed);
-  };
-
   let start = 0;
   while (start < lines.length) {
     const line = lines[start];
@@ -1441,57 +1497,25 @@ export const scanDocComment = (
     return null;
   }
 
-  switch (language) {
-    case "typescript":
-    case "javascript": {
-      return finishDoc(scanJsDocComment(lines, defLineIdx));
-    }
-    case "python": {
-      return finishDoc(scanPythonDocstring(lines, defLineIdx));
-    }
-    case "go": {
-      // godoc convention: the comment run directly above the declaration.
-      return finishDoc(
-        scanLineCommentRun(lines, defLineIdx, ["//"], () => false)
-      );
-    }
-    case "rust": {
-      return finishDoc(
-        scanLineCommentRun(lines, defLineIdx, ["///", "//!"], (t) =>
-          t.startsWith("#[")
-        )
-      );
-    }
-    default: {
-      return null;
-    }
+  if (language === "typescript" || language === "javascript") {
+    return finishDoc(scanJsDocComment(lines, defLineIdx));
+  } else if (language === "python") {
+    return finishDoc(scanPythonDocstring(lines, defLineIdx));
+  } else if (language === "go") {
+    // godoc convention: the comment run directly above the declaration.
+    return finishDoc(
+      scanLineCommentRun(lines, defLineIdx, ["//"], () => false)
+    );
+  } else if (language === "rust") {
+    return finishDoc(
+      scanLineCommentRun(lines, defLineIdx, ["///", "//!"], (t) =>
+        t.startsWith("#[")
+      )
+    );
   }
-};
 
-async function readSourceLines(
-  runtime: CodeNavRuntime,
-  filePath: string,
-  cwd: string
-): Promise<string[] | null> {
-  if (!runtime.readFile) {
-    return null;
-  }
-  try {
-    validateFilePath(filePath);
-  } catch {
-    return null;
-  }
-  let content: string | null = null;
-  try {
-    content = await runtime.readFile(filePath, { cwd });
-  } catch {
-    return null;
-  }
-  if (content === null || content.length > CODE_NAV_MAX_FILE_BYTES) {
-    return null;
-  }
-  return content.split("\n");
-}
+  return null;
+};
 
 /**
  * The hover answer: the search pipeline `/resolve` already runs, plus the
@@ -1589,3 +1613,11 @@ export const resolveCodeNavHover = async (
     capped: resolved.stats.capped,
   };
 };
+
+const isRgText = (v: unknown): v is RgText =>
+  isRecord(v) && (typeof v.text === "string" || typeof v.bytes === "string");
+const isMatchData = (v: unknown): v is RgMatchData =>
+  isRecord(v) &&
+  isRgText(v.path) &&
+  isRgText(v.lines) &&
+  typeof v.line_number === "number";

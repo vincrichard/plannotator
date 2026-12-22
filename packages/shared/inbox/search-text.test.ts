@@ -18,7 +18,7 @@ import {
   middleCutInboxName,
   tokenizeInboxSearchText,
 } from "@plannotator/core/inbox-search";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 const tokens = (text: string) =>
   tokenizeInboxSearchText(text).map((t) => t.token);
@@ -66,7 +66,9 @@ describe("tokens", () => {
     expect(japanese).toContain("エラー");
     expect(japanese).toContain("の");
     expect(japanese).toContain("deploy");
-    expect(tokens("支付网关超时")).toEqual(expect.arrayContaining(["支付"]));
+    expect(tokens("支付网关超时")).toEqual<unknown>(
+      expect.arrayContaining(["支付"])
+    );
   });
 
   test("Arabic and Hebrew work as written", () => {

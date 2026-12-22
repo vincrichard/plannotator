@@ -14,7 +14,12 @@ import { parseRemoteHost, parseRemoteUrl } from "./repo";
 const issueLink = (remote: string): string | null => {
   const display = parseRemoteUrl(remote) ?? undefined;
   const host = parseRemoteHost(remote) ?? undefined;
-  return forgeRefLinks({ display, host })?.issue(1) ?? null;
+  return (
+    forgeRefLinks({
+      ...(display === undefined ? {} : { display }),
+      ...(host === undefined ? {} : { host }),
+    })?.issue(1) ?? null
+  );
 };
 
 describe("remote URL → issue link", () => {

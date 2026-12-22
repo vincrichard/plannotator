@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   buildAnnotatableDocRegex,
@@ -150,11 +150,11 @@ describe("configured extensions in the annotatable predicates", () => {
 describe("config-file integration (sandboxed data dir)", () => {
   test("memoized config read feeds the predicates, once per process", () => {
     const prevDataDir = process.env.PLANNOTATOR_DATA_DIR;
-    const dataDir = mkdtempSync(join(tmpdir(), "plannotator-mdext-"));
+    const dataDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-mdext-"));
     try {
       process.env.PLANNOTATOR_DATA_DIR = dataDir;
       writeFileSync(
-        join(dataDir, "config.json"),
+        nodePath.join(dataDir, "config.json"),
         JSON.stringify({ markdownExtensions: [".livemd"] })
       );
       resetMarkdownExtensionsCache();
@@ -166,7 +166,7 @@ describe("config-file integration (sandboxed data dir)", () => {
       // Memoized: a mid-session config edit must not change the accepted
       // set until the next process (or an explicit reset).
       writeFileSync(
-        join(dataDir, "config.json"),
+        nodePath.join(dataDir, "config.json"),
         JSON.stringify({ markdownExtensions: [".qmd"] })
       );
       expect(getExtraMarkdownExtensions()).toEqual([".livemd"]);

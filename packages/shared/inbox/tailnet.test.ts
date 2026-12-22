@@ -13,6 +13,7 @@ import {
   serveStatusRoutes,
   serveTargetIsLoopbackPort,
 } from "../tailscale";
+import { invalidConfig } from "../testing/helpers";
 import {
   checkTailnetIdentity,
   isServedTailnetHost,
@@ -21,8 +22,12 @@ import {
 
 const status = (
   self: Record<string, unknown>,
-  users: Record<string, unknown> = { "42": { LoginName: "me@example.com" } }
-) => JSON.stringify({ Self: self, User: users });
+  users?: Record<string, unknown>
+) =>
+  JSON.stringify({
+    Self: self,
+    User: users ?? { "42": { LoginName: "me@example.com" } },
+  });
 
 describe("parseTailscaleSelfIdentity", () => {
   test("the owner is Self.UserID looked up in User (keyed by the id as a string)", () => {
@@ -103,9 +108,10 @@ describe("decodeTailscaleHeaderValue", () => {
   });
 });
 
+const headers = (init: Record<string, string>) => new Headers(init);
+
 describe("checkTailnetIdentity", () => {
   const allowed = ["me@example.com"];
-  const headers = (init: Record<string, string>) => new Headers(init);
   test("the owner's login, in any case or Q-encoded, is let in", () => {
     expect(
       checkTailnetIdentity(
@@ -201,8 +207,9 @@ describe("isServedTailnetHost", () => {
   });
 });
 
+const h = (init: Record<string, string>) => new Headers(init);
+
 describe("tailnetFetchSiteAllowed", () => {
-  const h = (init: Record<string, string>) => new Headers(init);
   test("same-origin, a direct visit and a non-browser client pass", () => {
     expect(
       tailnetFetchSiteAllowed(
@@ -271,7 +278,7 @@ describe("tailnetFetchSiteAllowed", () => {
 });
 
 describe("serve routes that land on the window's port", () => {
-  const status = JSON.stringify({
+  const statusJson = JSON.stringify({
     TCP: {
       "443": { HTTPS: true },
       "52817": { HTTPS: true },
@@ -300,7 +307,7 @@ describe("serve routes that land on the window's port", () => {
   });
   test("every web handler and TCP forward, background and foreground", () => {
     expect(
-      serveStatusRoutes(status)?.sort(
+      serveStatusRoutes(statusJson)?.toSorted(
         (a, b) => a.port - b.port || a.target.localeCompare(b.target)
       )
     ).toEqual([
@@ -367,7 +374,7 @@ describe("resolveInboxTailscale", () => {
       source: "config",
     });
     expect(
-      resolveInboxTailscale({ inboxTailscale: "true" as never }, {})
+      resolveInboxTailscale(invalidConfig({ inboxTailscale: "true" }), {})
     ).toEqual({ on: true, source: "config" });
     expect(
       resolveInboxTailscale(
@@ -399,21 +406,25 @@ describe("resolveInboxTailscale", () => {
   });
   test("inboxTailscaleAllow: trimmed, lower-cased, deduplicated; non-strings and logins with spaces dropped", () => {
     expect(
-      resolveInboxTailscaleAllow({
-        inboxTailscaleAllow: [
-          " Me@Example.com",
-          "me@example.com",
-          "two words",
-          "",
-          3 as never,
-          "b@github",
-        ],
-      })
+      resolveInboxTailscaleAllow(
+        invalidConfig({
+          inboxTailscaleAllow: [
+            " Me@Example.com",
+            "me@example.com",
+            "two words",
+            "",
+            3,
+            "b@github",
+          ],
+        })
+      )
     ).toEqual(["me@example.com", "b@github"]);
     expect(
-      resolveInboxTailscaleAllow({
-        inboxTailscaleAllow: "me@example.com" as never,
-      })
+      resolveInboxTailscaleAllow(
+        invalidConfig({
+          inboxTailscaleAllow: "me@example.com",
+        })
+      )
     ).toEqual([]);
     expect(resolveInboxTailscaleAllow({})).toEqual([]);
   });

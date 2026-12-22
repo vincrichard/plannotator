@@ -2,9 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve as resolvePath } from "node:path";
+import nodePath from "node:path";
 
 import { getCommitDiffInfo, listCommitHistory } from "./commit-history";
+import { required } from "./project.ts";
 import type { ReviewGitRuntime } from "./review-core";
 
 // Same minimal git harness as review-core.test.ts (per-file test harnesses
@@ -12,7 +13,7 @@ import type { ReviewGitRuntime } from "./review-core";
 const tempDirs: string[] = [];
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -27,25 +28,28 @@ const git = (cwd: string, args: string[]): string => {
 
 const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
   async getFileInfo() {
-    return null;
+    return await Promise.resolve(null);
   },
   async readLink() {
-    return null;
+    return await Promise.resolve(null);
   },
-  async runGit(args: string[], options?: { cwd?: string }) {
+  async runGit(args: string[], options?: { cwd?: string | undefined }) {
     const result = spawnSync("git", args, {
       cwd: options?.cwd ?? baseCwd,
       encoding: "utf-8",
     });
-    return {
+    return await Promise.resolve({
       stdout: result.stdout ?? "",
       stderr: result.stderr ?? "",
       exitCode: result.status ?? (result.error ? 1 : 0),
-    };
+    });
   },
   async readTextFile(path: string) {
+    await Promise.resolve();
     try {
-      const fullPath = path.startsWith("/") ? path : resolvePath(baseCwd, path);
+      const fullPath = path.startsWith("/")
+        ? path
+        : nodePath.resolve(baseCwd, path);
       return readFileSync(fullPath, "utf-8");
     } catch {
       return null;
@@ -59,7 +63,7 @@ const initRepo = (initialBranch = "main"): string => {
   git(repoDir, ["branch", "-M", initialBranch]);
   git(repoDir, ["config", "user.email", "review-core@example.com"]);
   git(repoDir, ["config", "user.name", "Review Core"]);
-  writeFileSync(join(repoDir, "tracked.txt"), "before\n", "utf-8");
+  writeFileSync(nodePath.join(repoDir, "tracked.txt"), "before\n", "utf-8");
   git(repoDir, ["add", "tracked.txt"]);
   git(repoDir, ["commit", "-m", "initial"]);
   return repoDir;
@@ -87,15 +91,15 @@ describe("getCommitDiffInfo", () => {
     ]);
     const sha = git(repoDir, ["rev-parse", "HEAD"]);
 
-    const info = await getCommitDiffInfo(runtime, sha, repoDir);
+    const info = required(await getCommitDiffInfo(runtime, sha, repoDir));
 
     expect(info).not.toBeNull();
-    expect(info!.sha).toBe(sha);
-    expect(info!.subject).toBe("feat: subject line");
-    expect(info!.body).toBe(body);
-    expect(info!.author).toBe("Review Core");
-    expect(info!.authorEmail).toBe("review-core@example.com");
-    expect(info!.committedAt).toBeGreaterThan(0);
+    expect(info.sha).toBe(sha);
+    expect(info.subject).toBe("feat: subject line");
+    expect(info.body).toBe(body);
+    expect(info.author).toBe("Review Core");
+    expect(info.authorEmail).toBe("review-core@example.com");
+    expect(info.committedAt).toBeGreaterThan(0);
     // Non-hex or unresolvable shas fail closed.
     expect(await getCommitDiffInfo(runtime, "HEAD", repoDir)).toBeNull();
     expect(
@@ -104,13 +108,13 @@ describe("getCommitDiffInfo", () => {
   });
 });
 
-describe("listCommitHistory", () => {
-  /** Commit an empty marker commit with a given subject and return its sha. */
-  const commit = (repoDir: string, subject: string): string => {
-    git(repoDir, ["commit", "--allow-empty", "-m", subject]);
-    return git(repoDir, ["rev-parse", "HEAD"]);
-  };
+/** Commit an empty marker commit with a given subject and return its sha. */
+const commit = (repoDir: string, subject: string): string => {
+  git(repoDir, ["commit", "--allow-empty", "-m", subject]);
+  return git(repoDir, ["rev-parse", "HEAD"]);
+};
 
+describe("listCommitHistory", () => {
   test("marks HEAD, carries authors, and marks where the branch meets the base", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
@@ -121,35 +125,39 @@ describe("listCommitHistory", () => {
     const branch2 = commit(repoDir, "branch work 2");
     git(repoDir, ["config", "user.name", "Review Core"]);
 
-    const page = await listCommitHistory(runtime, "main", repoDir);
+    const page = required(await listCommitHistory(runtime, "main", repoDir));
 
     expect(page).not.toBeNull();
-    expect(page!.base).toBe("main");
-    expect(page!.hasMore).toBe(false);
-    expect(page!.commits.map((c) => c.subject)).toEqual([
+    expect(page.base).toBe("main");
+    expect(page.hasMore).toBe(false);
+    expect(page.commits.map((c) => c.subject)).toEqual([
       "branch work 2",
       "branch work 1",
       "on main",
       "initial",
     ]);
-    expect(page!.commits[0].sha).toBe(branch2);
-    expect(page!.commits[0].isHead).toBe(true);
-    expect(page!.commits[1].isHead).toBe(false);
+    expect(required(page.commits[0]).sha).toBe(branch2);
+    expect(required(page.commits[0]).isHead).toBe(true);
+    expect(required(page.commits[1]).isHead).toBe(false);
     // Divider: branch-local commits above, base history below.
-    expect(page!.commits.map((c) => c.isPastBase)).toEqual([
+    expect(page.commits.map((c) => c.isPastBase)).toEqual([
       false,
       false,
       true,
       true,
     ]);
     // Author name + email ride along (email is the avatar resolver's key).
-    expect(page!.commits[0].author).toBe("Someone Else");
-    expect(page!.commits[1].author).toBe("Review Core");
-    expect(page!.commits[0].authorEmail).toBe("review-core@example.com");
+    expect(required(page.commits[0]).author).toBe("Someone Else");
+    expect(required(page.commits[1]).author).toBe("Review Core");
+    expect(required(page.commits[0]).authorEmail).toBe(
+      "review-core@example.com"
+    );
     // Committer time is a locale-proof epoch (ms) the client formats itself.
-    expect(page!.commits[0].committedAt).toBeGreaterThan(0);
-    expect(page!.commits[0].committedAt).toBeLessThanOrEqual(Date.now() + 1000);
-    expect(branch1).toBe(page!.commits[1].sha);
+    expect(required(page.commits[0]).committedAt).toBeGreaterThan(0);
+    expect(required(page.commits[0]).committedAt).toBeLessThanOrEqual(
+      Date.now() + 1000
+    );
+    expect(branch1).toBe(required(page.commits[1]).sha);
   });
 
   test("pages with before and reports hasMore honestly", async () => {
@@ -159,37 +167,47 @@ describe("listCommitHistory", () => {
       commit(repoDir, `commit ${i}`);
     }
 
-    const first = await listCommitHistory(runtime, "main", repoDir, {
-      limit: 2,
-    });
-    expect(first!.commits.map((c) => c.subject)).toEqual([
+    const first = required(
+      required(
+        await listCommitHistory(runtime, "main", repoDir, {
+          limit: 2,
+        })
+      )
+    );
+    expect(first.commits.map((c) => c.subject)).toEqual([
       "commit 5",
       "commit 4",
     ]);
-    expect(first!.hasMore).toBe(true);
+    expect(first.hasMore).toBe(true);
 
-    const second = await listCommitHistory(runtime, "main", repoDir, {
-      limit: 2,
-      before: first!.commits[1].sha,
-    });
-    expect(second!.commits.map((c) => c.subject)).toEqual([
+    const second = required(
+      required(
+        await listCommitHistory(runtime, "main", repoDir, {
+          limit: 2,
+          before: required(first.commits[1]).sha,
+        })
+      )
+    );
+    expect(second.commits.map((c) => c.subject)).toEqual([
       "commit 3",
       "commit 2",
     ]);
-    expect(second!.hasMore).toBe(true);
-    expect(second!.commits.every((c) => !c.isHead)).toBe(true);
+    expect(second.hasMore).toBe(true);
+    expect(second.commits.every((c) => !c.isHead)).toBe(true);
 
-    const last = await listCommitHistory(runtime, "main", repoDir, {
-      limit: 2,
-      before: second!.commits[1].sha,
-    });
-    expect(last!.commits.map((c) => c.subject)).toEqual(["initial"]);
-    expect(last!.hasMore).toBe(false);
+    const last = required(
+      await listCommitHistory(runtime, "main", repoDir, {
+        limit: 2,
+        before: required(second.commits[1]).sha,
+      })
+    );
+    expect(last.commits.map((c) => c.subject)).toEqual(["initial"]);
+    expect(last.hasMore).toBe(false);
 
     // Paging past the root commit yields an empty terminal page, not an error.
     const past = await listCommitHistory(runtime, "main", repoDir, {
       limit: 2,
-      before: last!.commits[0].sha,
+      before: required(last.commits[0]).sha,
     });
     expect(past).toEqual({ commits: [], hasMore: false, base: "main" });
   });
@@ -201,11 +219,13 @@ describe("listCommitHistory", () => {
       commit(repoDir, `commit ${i}`);
     }
 
-    const first = await listCommitHistory(runtime, "main", repoDir, {
-      limit: 2,
-    });
+    const first = required(
+      await listCommitHistory(runtime, "main", repoDir, {
+        limit: 2,
+      })
+    );
     // commit 3
-    const cursor = first!.commits[1].sha;
+    const cursor = required(first.commits[1]).sha;
 
     // Rewrite history: drop commits 3-4, add different ones. The cursor still
     // resolves in the object store but is no longer on the branch — paging
@@ -226,10 +246,12 @@ describe("listCommitHistory", () => {
     const runtime = makeRuntime(repoDir);
     commit(repoDir, "second");
 
-    const page = await listCommitHistory(runtime, "no-such-branch", repoDir);
+    const page = required(
+      await listCommitHistory(runtime, "no-such-branch", repoDir)
+    );
     expect(page).not.toBeNull();
-    expect(page!.commits.length).toBe(2);
-    expect(page!.commits.every((c) => !c.isPastBase)).toBe(true);
+    expect(page.commits.length).toBe(2);
+    expect(page.commits.every((c) => !c.isPastBase)).toBe(true);
   });
 
   test("rejects a non-hex before cursor", async () => {

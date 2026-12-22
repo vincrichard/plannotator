@@ -33,7 +33,7 @@ import {
 import { loadConfig } from "./config";
 import type { PlannotatorConfig } from "./config";
 
-export { normalizeMarkdownExtensions };
+export { normalizeMarkdownExtensions } from "./annotatable";
 
 /**
  * Resolve the configured extra markdown extensions from an explicit config
@@ -57,9 +57,7 @@ export const getExtraMarkdownExtensions = (
   if (config) {
     return resolveMarkdownExtensions(config);
   }
-  if (cached === null) {
-    cached = resolveMarkdownExtensions(loadConfig());
-  }
+  cached ??= resolveMarkdownExtensions(loadConfig());
   return cached;
 };
 
@@ -85,18 +83,14 @@ export const getAnnotatableExtensionsHint = (): string =>
  * document, honoring the configured extras. Drop-in replacement for the pure
  * core predicate of the same name — server code should import this one.
  */
-export function isAnnotatableTextPath(input: string): boolean {
-  return isAnnotatableTextPathWith(input, getExtraMarkdownExtensions());
-}
+export const isAnnotatableTextPath = (input: string): boolean =>
+  isAnnotatableTextPathWith(input, getExtraMarkdownExtensions());
 
 /** True when annotate can open `input` at all, honoring the configured extras. */
-export function isAnnotatableDocPath(input: string): boolean {
-  return isAnnotatableDocPathWith(input, getExtraMarkdownExtensions());
-}
+export const isAnnotatableDocPath = (input: string): boolean =>
+  isAnnotatableDocPathWith(input, getExtraMarkdownExtensions());
 
 /** Frontmatter stripping decision honoring the configured extras (extras are markdown). */
-export function shouldStripFrontmatter(
+export const shouldStripFrontmatter = (
   path: string | null | undefined
-): boolean {
-  return shouldStripFrontmatterWith(path, getExtraMarkdownExtensions());
-}
+): boolean => shouldStripFrontmatterWith(path, getExtraMarkdownExtensions());

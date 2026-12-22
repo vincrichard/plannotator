@@ -14,6 +14,7 @@ import {
   MAX_REVIEW_IMAGE_PREVIEW_PIXELS,
   isReviewImagePath,
 } from "./diff-paths";
+import { required, hasValue } from "./project.ts";
 import {
   findPatchFileEntry,
   readDiffSideBytes,
@@ -25,6 +26,7 @@ import type {
   PatchFileEntry,
   ReviewGitRuntime,
 } from "./review-core";
+import { fromCallback } from "./single-flight";
 
 export const REVIEW_IMAGE_ENDPOINT = "/api/review-image";
 
@@ -83,7 +85,7 @@ const startsWith = (
 const ascii = (bytes: Uint8Array, start: number, end: number): string => {
   let out = "";
   for (let i = start; i < Math.min(end, bytes.byteLength); i += 1) {
-    out += String.fromCharCode(bytes[i] ?? 0);
+    out += String.fromCodePoint(bytes[i] ?? 0);
   }
   return out;
 };
@@ -91,6 +93,12 @@ const ascii = (bytes: Uint8Array, start: number, end: number): string => {
 /** True when the bytes are a Git LFS pointer rather than the file itself. */
 export const isLfsPointer = (bytes: Uint8Array): boolean =>
   ascii(bytes, 0, LFS_POINTER_PREFIX.length) === LFS_POINTER_PREFIX;
+
+const u32be = (b: Uint8Array, o: number) =>
+  (b[o] ?? 0) * 16_777_216 +
+  (b[o + 1] ?? 0) * 65_536 +
+  (b[o + 2] ?? 0) * 256 +
+  (b[o + 3] ?? 0);
 
 const isIsoBmffAvif = (bytes: Uint8Array): boolean => {
   if (bytes.byteLength < 12 || ascii(bytes, 4, 8) !== "ftyp") {
@@ -120,7 +128,7 @@ const isSvg = (bytes: Uint8Array): boolean => {
   let text = new TextDecoder("utf-8", { fatal: false }).decode(
     bytes.subarray(0, 64 * 1024)
   );
-  if (text.charCodeAt(0) === 0xfe_ff) {
+  if ((text[0]?.codePointAt(0) ?? Number.NaN) === 0xfe_ff) {
     text = text.slice(1);
   }
   let i = 0;
@@ -203,23 +211,12 @@ export interface ImageDimensions {
   height: number;
 }
 
-const u16be = (b: Uint8Array, o: number) =>
-  ((b[o] ?? 0) << 8) | (b[o + 1] ?? 0);
-const u16le = (b: Uint8Array, o: number) =>
-  (b[o] ?? 0) | ((b[o + 1] ?? 0) << 8);
+const u16be = (b: Uint8Array, o: number) => (b[o] ?? 0) * 256 + (b[o + 1] ?? 0);
+const u16le = (b: Uint8Array, o: number) => (b[o] ?? 0) + (b[o + 1] ?? 0) * 256;
 const u24le = (b: Uint8Array, o: number) =>
-  (b[o] ?? 0) | ((b[o + 1] ?? 0) << 8) | ((b[o + 2] ?? 0) << 16);
-const u32be = (b: Uint8Array, o: number) =>
-  (((b[o] ?? 0) << 24) |
-    ((b[o + 1] ?? 0) << 16) |
-    ((b[o + 2] ?? 0) << 8) |
-    (b[o + 3] ?? 0)) >>>
-  0;
+  u16le(b, o) + (b[o + 2] ?? 0) * 65_536;
 const i32le = (b: Uint8Array, o: number) =>
-  (b[o] ?? 0) |
-  ((b[o + 1] ?? 0) << 8) |
-  ((b[o + 2] ?? 0) << 16) |
-  ((b[o + 3] ?? 0) << 24);
+  u24le(b, o) + Math.imul(b[o + 3] ?? 0, 16_777_216);
 
 const jpegDimensions = (b: Uint8Array): ImageDimensions | null => {
   let offset = 2;
@@ -307,24 +304,8 @@ export const readImageDimensions = (
       break;
     }
     case "image/webp": {
-      const chunk = ascii(b, 12, 16);
-      if (chunk === "VP8 " && b.byteLength >= 30) {
-        dims = {
-          width: u16le(b, 26) & 0x3f_ff,
-          height: u16le(b, 28) & 0x3f_ff,
-        };
-      } else if (chunk === "VP8L" && b.byteLength >= 25 && b[20] === 0x2f) {
-        const b21 = b[21] ?? 0;
-        const b22 = b[22] ?? 0;
-        const b23 = b[23] ?? 0;
-        const b24 = b[24] ?? 0;
-        dims = {
-          width: 1 + (((b22 & 0x3f) << 8) | b21),
-          height: 1 + (((b24 & 0x0f) << 10) | (b23 << 2) | ((b22 & 0xc0) >> 6)),
-        };
-      } else if (chunk === "VP8X" && b.byteLength >= 30) {
-        dims = { width: 1 + u24le(b, 24), height: 1 + u24le(b, 27) };
-      }
+      dims = webpDimensions(b);
+
       break;
     }
     case "image/avif": {
@@ -332,21 +313,20 @@ export const readImageDimensions = (
       break;
     }
     case "image/bmp": {
-      const headerSize = b.byteLength >= 18 ? i32le(b, 14) : 0;
-      if (headerSize === 12 && b.byteLength >= 22) {
-        dims = { width: u16le(b, 18), height: u16le(b, 20) };
-      } else if (headerSize >= 40 && b.byteLength >= 26) {
-        dims = {
-          width: Math.abs(i32le(b, 18)),
-          height: Math.abs(i32le(b, 22)),
-        };
-      }
+      dims = bitmapDimensions(b);
+
       break;
     }
     case "image/x-icon": {
       if (b.byteLength >= 8) {
-        dims = { width: b[6] || 256, height: b[7] || 256 };
+        dims = {
+          width: hasValue(b[6]) ? b[6] : 256,
+          height: hasValue(b[7]) ? b[7] : 256,
+        };
       }
+      break;
+    }
+    default: {
       break;
     }
   }
@@ -356,7 +336,7 @@ export const readImageDimensions = (
 // --- Concurrency -----------------------------------------------------------------
 
 /** Thrown for work whose request went away before it ran. */
-export class ReviewImageAbortError extends Error {
+class AbortError extends Error {
   constructor() {
     super("The image request was aborted");
     this.name = "AbortError";
@@ -365,8 +345,8 @@ export class ReviewImageAbortError extends Error {
 
 /** Throw when the request that asked for this work is already gone. */
 export const throwIfReviewImageAborted = (signal?: AbortSignal): void => {
-  if (signal?.aborted) {
-    throw new ReviewImageAbortError();
+  if (signal?.aborted === true) {
+    throw new AbortError();
   }
 };
 
@@ -384,47 +364,56 @@ export const createConcurrencyLimiter = (limit: number) => {
     signal?: AbortSignal | undefined;
   }[] = [];
   const pump = () => {
-    while (active < limit && queue.length > 0) {
-      const entry = queue.shift()!;
-      if (entry.signal?.aborted) {
+    for (;;) {
+      if (!(active < limit) || queue.length === 0) {
+        break;
+      }
+      const entry = required(queue.shift());
+      if (entry.signal?.aborted === true) {
         entry.cancel();
       } else {
         entry.start();
       }
     }
   };
-  return function run<T>(
+  return async function run<T>(
     task: () => Promise<T>,
     signal?: AbortSignal
   ): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      if (signal?.aborted) {
-        reject(new ReviewImageAbortError());
+    return await fromCallback<T>((resolve, reject) => {
+      if (signal?.aborted === true) {
+        reject(new AbortError());
         return;
       }
-      const onAbort = () => {
-        const index = queue.indexOf(entry);
-        if (index !== -1) {
-          queue.splice(index, 1);
-          reject(new ReviewImageAbortError());
-        }
-      };
       const entry = {
         signal,
         cancel: () => {
           signal?.removeEventListener("abort", onAbort);
-          reject(new ReviewImageAbortError());
+          reject(new AbortError());
         },
         start: () => {
           signal?.removeEventListener("abort", onAbort);
           active += 1;
-          task()
-            .then(resolve, reject)
-            .finally(() => {
+          const execute = async () => {
+            try {
+              resolve(await task());
+            } catch (error) {
+              reject(error);
+            } finally {
               active -= 1;
               pump();
-            });
+            }
+          };
+          void execute();
         },
+      };
+
+      const onAbort = () => {
+        const index = queue.indexOf(entry);
+        if (index !== -1) {
+          queue.splice(index, 1);
+          reject(new AbortError());
+        }
       };
       signal?.addEventListener("abort", onAbort, { once: true });
       queue.push(entry);
@@ -463,7 +452,7 @@ export const readPRImageSide = async (options: {
     options.side === "old"
       ? (options.oldPath ?? options.filePath)
       : options.filePath;
-  if (options.poolCwd) {
+  if (hasValue(options.poolCwd)) {
     const local = await readDiffSideBytes(
       options.gitRuntime,
       { kind: "object", rev: sha, path },
@@ -530,86 +519,6 @@ const isEligibleEntry = (entry: PatchFileEntry): boolean =>
   !entry.hasHunks &&
   (isReviewImagePath(entry.newPath) || isReviewImagePath(entry.oldPath));
 
-/** Resolve one `GET /api/review-image` request to a transport-neutral response. */
-export const handleReviewImageRequest = async (
-  request: ReviewImageRequest
-): Promise<ReviewImageResponse> => {
-  if (!request.available) {
-    return reviewImageErrorResponse(400, {
-      reason: "unavailable",
-      error: "Image preview is unavailable for this review",
-    });
-  }
-  const path = request.params.get("path");
-  const side = request.params.get("side");
-  const snapshot = request.params.get("snapshot");
-  if (!path || (side !== "old" && side !== "new") || !snapshot) {
-    return reviewImageErrorResponse(400, {
-      reason: "bad-request",
-      error: "Expected path, side=old|new and snapshot",
-    });
-  }
-  if (!request.isCurrentSnapshot(snapshot)) {
-    return reviewImageErrorResponse(409, {
-      reason: "stale",
-      error: "Diff snapshot is stale; refresh the review",
-    });
-  }
-
-  const entry = findPatchFileEntry(request.patch, path);
-  if (!entry || !isEligibleEntry(entry)) {
-    return reviewImageErrorResponse(404, {
-      reason: "not-in-diff",
-      error: "No previewable image by that path in this diff",
-    });
-  }
-  const sidePath = side === "old" ? entry.oldPath : entry.newPath;
-  if (!sidePath) {
-    return reviewImageErrorResponse(404, {
-      reason: "absent",
-      error: `This file has no ${side === "old" ? "before" : "after"} version`,
-    });
-  }
-  try {
-    validateFilePath(sidePath);
-    if (entry.newPath) {
-      validateFilePath(entry.newPath);
-    }
-  } catch {
-    return reviewImageErrorResponse(404, {
-      reason: "not-in-diff",
-      error: "Invalid file path",
-    });
-  }
-
-  let read: FileBytesRead;
-  try {
-    // The display path keys the new side; a deleted file's only path is its old one.
-    read = await request.readSide(
-      side,
-      entry.newPath ?? sidePath,
-      entry.oldPath,
-      MAX_REVIEW_IMAGE_PREVIEW_BYTES,
-      request.signal
-    );
-  } catch (error) {
-    if (error instanceof ReviewImageAbortError || request.signal?.aborted) {
-      // Nobody is listening; the status only matters to logs.
-      return reviewImageErrorResponse(499, {
-        reason: "aborted",
-        error: "The request was aborted",
-      });
-    }
-    return reviewImageErrorResponse(502, {
-      reason: "fetch-failed",
-      error:
-        error instanceof Error ? error.message : "Failed to read the image",
-    });
-  }
-
-  return reviewImageBytesResponse(read, request.ifNoneMatch);
-};
-
 /**
  * The image answer for bytes a side reader returned: the read's own refusals,
  * the byte and pixel caps, the LFS-pointer refusal, the magic-byte content
@@ -617,30 +526,26 @@ export const handleReviewImageRequest = async (
  * ETag / 304 path). Shared by `/api/review-image` and the Markdown preview's
  * `/api/review-markdown-image`, so both answer an image exactly alike.
  */
-export function reviewImageBytesResponse(
+export const reviewImageBytesResponse = (
   read: FileBytesRead,
   ifNoneMatch?: string | null
-): ReviewImageResponse {
-  switch (read.kind) {
-    case "unavailable": {
-      return reviewImageErrorResponse(400, {
-        reason: "unavailable",
-        error: "Image preview is unavailable for this review",
-      });
-    }
-    case "missing": {
-      return reviewImageErrorResponse(404, {
-        reason: "missing",
-        error: "The file could not be found at this version",
-      });
-    }
-    case "too-large": {
-      return reviewImageErrorResponse(413, {
-        reason: "too-large",
-        error: `The file is larger than ${formatMegabytes(MAX_REVIEW_IMAGE_PREVIEW_BYTES)}`,
-        bytes: read.size,
-      });
-    }
+): ReviewImageResponse => {
+  if (read.kind === "unavailable") {
+    return reviewImageErrorResponse(400, {
+      reason: "unavailable",
+      error: "Image preview is unavailable for this review",
+    });
+  } else if (read.kind === "missing") {
+    return reviewImageErrorResponse(404, {
+      reason: "missing",
+      error: "The file could not be found at this version",
+    });
+  } else if (read.kind === "too-large") {
+    return reviewImageErrorResponse(413, {
+      reason: "too-large",
+      error: `The file is larger than ${formatMegabytes(MAX_REVIEW_IMAGE_PREVIEW_BYTES)}`,
+      bytes: read.size,
+    });
   }
 
   const { bytes } = read;
@@ -658,7 +563,7 @@ export function reviewImageBytesResponse(
     });
   }
   const contentType = sniffImageContentType(bytes);
-  if (!contentType) {
+  if (!hasValue(contentType)) {
     return reviewImageErrorResponse(415, {
       reason: "not-image",
       error: "The file is not a recognized image format",
@@ -681,7 +586,7 @@ export function reviewImageBytesResponse(
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": IMAGE_RESPONSE_CSP,
     "Cross-Origin-Resource-Policy": "same-origin",
-    ...(read.etag ? { ETag: read.etag } : {}),
+    ...(hasValue(read.etag) ? { ETag: read.etag } : {}),
     ...(dims
       ? {
           "X-Image-Width": String(dims.width),
@@ -689,9 +594,133 @@ export function reviewImageBytesResponse(
         }
       : {}),
   };
-  if (read.etag && ifNoneMatch && ifNoneMatch === read.etag) {
+  if (
+    hasValue(read.etag) &&
+    hasValue(ifNoneMatch) &&
+    ifNoneMatch === read.etag
+  ) {
     const { "Content-Length": _length, ...rest } = headers;
     return { status: 304, headers: rest, body: null };
   }
   return { status: 200, headers, body: bytes };
-}
+};
+
+/** Resolve one `GET /api/review-image` request to a transport-neutral response. */
+export const handleReviewImageRequest = async (
+  request: ReviewImageRequest
+): Promise<ReviewImageResponse> => {
+  if (!request.available) {
+    return reviewImageErrorResponse(400, {
+      reason: "unavailable",
+      error: "Image preview is unavailable for this review",
+    });
+  }
+  const path = request.params.get("path");
+  const side = request.params.get("side");
+  const snapshot = request.params.get("snapshot");
+  if (
+    !hasValue(path) ||
+    (side !== "old" && side !== "new") ||
+    !hasValue(snapshot)
+  ) {
+    return reviewImageErrorResponse(400, {
+      reason: "bad-request",
+      error: "Expected path, side=old|new and snapshot",
+    });
+  }
+  if (!request.isCurrentSnapshot(snapshot)) {
+    return reviewImageErrorResponse(409, {
+      reason: "stale",
+      error: "Diff snapshot is stale; refresh the review",
+    });
+  }
+
+  const entry = findPatchFileEntry(request.patch, path);
+  if (!entry || !isEligibleEntry(entry)) {
+    return reviewImageErrorResponse(404, {
+      reason: "not-in-diff",
+      error: "No previewable image by that path in this diff",
+    });
+  }
+  const sidePath = side === "old" ? entry.oldPath : entry.newPath;
+  if (!hasValue(sidePath)) {
+    return reviewImageErrorResponse(404, {
+      reason: "absent",
+      error: `This file has no ${side === "old" ? "before" : "after"} version`,
+    });
+  }
+  try {
+    validateFilePath(sidePath);
+    if (hasValue(entry.newPath)) {
+      validateFilePath(entry.newPath);
+    }
+  } catch {
+    return reviewImageErrorResponse(404, {
+      reason: "not-in-diff",
+      error: "Invalid file path",
+    });
+  }
+
+  let read: FileBytesRead;
+  try {
+    // The display path keys the new side; a deleted file's only path is its old one.
+    read = await request.readSide(
+      side,
+      entry.newPath ?? sidePath,
+      entry.oldPath,
+      MAX_REVIEW_IMAGE_PREVIEW_BYTES,
+      request.signal
+    );
+  } catch (error) {
+    if (error instanceof AbortError || request.signal?.aborted === true) {
+      // Nobody is listening; the status only matters to logs.
+      return reviewImageErrorResponse(499, {
+        reason: "aborted",
+        error: "The request was aborted",
+      });
+    }
+    return reviewImageErrorResponse(502, {
+      reason: "fetch-failed",
+      error:
+        error instanceof Error ? error.message : "Failed to read the image",
+    });
+  }
+
+  return reviewImageBytesResponse(read, request.ifNoneMatch);
+};
+
+const webpDimensions = (b: Uint8Array): ImageDimensions | null => {
+  const chunk = ascii(b, 12, 16);
+  if (chunk === "VP8 " && b.byteLength >= 30) {
+    return {
+      width: u16le(b, 26) % 16_384,
+      height: u16le(b, 28) % 16_384,
+    };
+  } else if (chunk === "VP8L" && b.byteLength >= 25 && b[20] === 0x2f) {
+    const b21 = b[21] ?? 0;
+    const b22 = b[22] ?? 0;
+    const b23 = b[23] ?? 0;
+    const b24 = b[24] ?? 0;
+    return {
+      width: 1 + (b22 % 64) * 256 + b21,
+      height: 1 + (b24 % 16) * 1024 + b23 * 4 + Math.floor(b22 / 64),
+    };
+  } else if (chunk === "VP8X" && b.byteLength >= 30) {
+    return { width: 1 + u24le(b, 24), height: 1 + u24le(b, 27) };
+  }
+  return null;
+};
+const bitmapDimensions = (b: Uint8Array): ImageDimensions | null => {
+  const headerSize = b.byteLength >= 18 ? i32le(b, 14) : 0;
+  if (headerSize === 12 && b.byteLength >= 22) {
+    return { width: u16le(b, 18), height: u16le(b, 20) };
+  } else if (headerSize >= 40 && b.byteLength >= 26) {
+    return {
+      width: Math.abs(i32le(b, 18)),
+      height: Math.abs(i32le(b, 22)),
+    };
+  }
+  return null;
+};
+
+export { AbortError as ReviewImageAbortError };

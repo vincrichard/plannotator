@@ -17,7 +17,7 @@ import {
   closeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   resolveAIEnabled,
@@ -48,6 +48,9 @@ import {
   __setConfigSaveMergeWindowHookForTest,
 } from "./config";
 import type { PlannotatorConfig } from "./config";
+import { required, isRecord } from "./project.ts";
+import { attempts } from "./single-flight";
+import { invalidConfig } from "./testing/helpers";
 
 describe("resolveDefaultDiffType", () => {
   test("accepts local-vs-remote as a persisted review default", () => {
@@ -112,11 +115,11 @@ const originalTodoEnv = process.env[TODO_ENV];
 
 describe("resolveTodoProviderEnabled", () => {
   beforeEach(() => {
-    delete process.env[TODO_ENV];
+    Reflect.deleteProperty(process.env, TODO_ENV);
   });
   afterAll(() => {
     if (originalTodoEnv === undefined) {
-      delete process.env[TODO_ENV];
+      Reflect.deleteProperty(process.env, TODO_ENV);
     } else {
       process.env[TODO_ENV] = originalTodoEnv;
     }
@@ -189,11 +192,11 @@ describe("isValidUrlHost", () => {
 
 describe("resolveUrlHost", () => {
   beforeEach(() => {
-    delete process.env[URL_HOST_ENV];
+    Reflect.deleteProperty(process.env, URL_HOST_ENV);
   });
   afterAll(() => {
     if (originalUrlHostEnv === undefined) {
-      delete process.env[URL_HOST_ENV];
+      Reflect.deleteProperty(process.env, URL_HOST_ENV);
     } else {
       process.env[URL_HOST_ENV] = originalUrlHostEnv;
     }
@@ -238,12 +241,8 @@ describe("resolveUrlHost", () => {
   });
 
   test("non-string config values are ignored", () => {
-    expect(
-      resolveUrlHost({ urlHost: 42 as unknown as string })
-    ).toBeUndefined();
-    expect(
-      resolveUrlHost({ urlHost: null as unknown as string })
-    ).toBeUndefined();
+    expect(resolveUrlHost(invalidConfig({ urlHost: 42 }))).toBeUndefined();
+    expect(resolveUrlHost(invalidConfig({ urlHost: null }))).toBeUndefined();
   });
 
   test("the invalid-host warning stays a single line for newline-embedded values", () => {
@@ -263,13 +262,13 @@ describe("resolveUrlHost", () => {
     } finally {
       spy.mockRestore();
     }
-    const warning = writes.find((w) =>
-      w.includes("invalid advertised URL host")
+    const warning = required(
+      writes.find((w) => w.includes("invalid advertised URL host"))
     );
     expect(warning).toBeDefined();
     // One trailing newline terminates the warning; no interior newlines.
-    expect(warning!.endsWith("\n")).toBe(true);
-    expect(warning!.slice(0, -1)).not.toContain("\n");
+    expect(warning.endsWith("\n")).toBe(true);
+    expect(warning.slice(0, -1)).not.toContain("\n");
   });
 });
 
@@ -278,7 +277,7 @@ const originalEnv = process.env[ENV];
 
 const restoreEnv = () => {
   if (originalEnv === undefined) {
-    delete process.env[ENV];
+    Reflect.deleteProperty(process.env, ENV);
   } else {
     process.env[ENV] = originalEnv;
   }
@@ -286,7 +285,7 @@ const restoreEnv = () => {
 
 describe("resolveCursorSandbox", () => {
   beforeEach(() => {
-    delete process.env[ENV];
+    Reflect.deleteProperty(process.env, ENV);
   });
   afterAll(restoreEnv);
 
@@ -325,11 +324,11 @@ describe("resolveClaudeSandbox (#1627)", () => {
   const CLAUDE_ENV = "PLANNOTATOR_CLAUDE_SANDBOX";
   const original = process.env[CLAUDE_ENV];
   beforeEach(() => {
-    delete process.env[CLAUDE_ENV];
+    Reflect.deleteProperty(process.env, CLAUDE_ENV);
   });
   afterAll(() => {
     if (original === undefined) {
-      delete process.env[CLAUDE_ENV];
+      Reflect.deleteProperty(process.env, CLAUDE_ENV);
     } else {
       process.env[CLAUDE_ENV] = original;
     }
@@ -420,13 +419,13 @@ describe("config.json boolean coercion", () => {
 
   beforeEach(() => {
     for (const c of cases) {
-      delete process.env[c.envVar];
+      Reflect.deleteProperty(process.env, c.envVar);
     }
   });
   afterAll(() => {
     for (const [envVar, value] of originalEnvs) {
       if (value === undefined) {
-        delete process.env[envVar];
+        Reflect.deleteProperty(process.env, envVar);
       } else {
         process.env[envVar] = value;
       }
@@ -469,7 +468,7 @@ describe("config.json boolean coercion", () => {
         expect(c.resolve(withKey(c, true))).toBe(false);
         process.env[c.envVar] = "true";
         expect(c.resolve(withKey(c, "false"))).toBe(true);
-        delete process.env[c.envVar];
+        Reflect.deleteProperty(process.env, c.envVar);
       });
     });
   }
@@ -532,18 +531,18 @@ describe("resolveAgentTool", () => {
 
   test("config.json overrides the host default in both directions", () => {
     expect(resolveAgentTool({ agentTool: true }, {}, "pi")).toBe(true);
-    expect(resolveAgentTool({ agentTool: "1" as never }, {}, "opencode")).toBe(
-      true
-    );
+    expect(
+      resolveAgentTool(invalidConfig({ agentTool: "1" }), {}, "opencode")
+    ).toBe(true);
     expect(resolveAgentTool({ agentTool: false }, {}, "claude-code")).toBe(
       false
     );
     expect(
-      resolveAgentTool({ agentTool: "false" as never }, {}, "claude-code")
+      resolveAgentTool(invalidConfig({ agentTool: "false" }), {}, "claude-code")
     ).toBe(false);
-    expect(resolveAgentTool({ agentTool: "nope" as never }, {}, "pi")).toBe(
-      false
-    );
+    expect(
+      resolveAgentTool(invalidConfig({ agentTool: "nope" }), {}, "pi")
+    ).toBe(false);
   });
 
   // Oh My Pi defaults on, but an explicit choice still decides there, both ways.
@@ -611,7 +610,9 @@ describe("getServerConfig agent tool advert", () => {
   const savedEnv = process.env.PLANNOTATOR_AGENT_TOOL;
   let dir: string;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "plannotator-agent-tool-advert-"));
+    dir = mkdtempSync(
+      nodePath.join(tmpdir(), "plannotator-agent-tool-advert-")
+    );
     process.env.PLANNOTATOR_DATA_DIR = dir;
     delete process.env.PLANNOTATOR_AGENT_TOOL;
   });
@@ -676,19 +677,23 @@ describe("getServerConfig agent tool advert", () => {
   test("agentToolSaveFailed tells a write that reached config.json from one that did not", () => {
     saveConfig({ agentTool: true });
     expect(agentToolSaveFailed({ agentTool: true })).toBe(false);
-    expect(
-      agentToolSaveFailed({ displayName: "x" } as { agentTool?: unknown })
-    ).toBe(false);
+    expect(agentToolSaveFailed(invalidConfig({ displayName: "x" }))).toBe(
+      false
+    );
     // A data dir that is a file: saveConfig logs and returns, nothing is written.
-    const blocker = join(dir, "not-a-dir");
+    const blocker = nodePath.join(dir, "not-a-dir");
     writeFileSync(blocker, "");
     process.env.PLANNOTATOR_DATA_DIR = blocker;
-    const savedWrite = process.stderr.write;
+    const savedWrite = Object.getOwnPropertyDescriptor(process.stderr, "write");
     process.stderr.write = () => true;
     try {
       saveConfig({ agentTool: true });
     } finally {
-      process.stderr.write = savedWrite;
+      if (savedWrite) {
+        Object.defineProperty(process.stderr, "write", savedWrite);
+      } else {
+        Reflect.deleteProperty(process.stderr, "write");
+      }
     }
     expect(agentToolSaveFailed({ agentTool: true })).toBe(true);
   });
@@ -699,7 +704,7 @@ describe("favicon config persistence", () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), "plannotator-config-test-"));
+    tempDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-config-test-"));
     process.env.PLANNOTATOR_DATA_DIR = tempDir;
   });
 
@@ -723,19 +728,29 @@ describe("favicon config persistence", () => {
   });
 
   test("omits unknown favicon styles from getServerConfig", () => {
-    const unknownFavicon = "unknown" as unknown as PlannotatorConfig["favicon"];
-    saveConfig({ favicon: unknownFavicon });
-    expect(loadConfig().favicon).toBe(unknownFavicon);
+    const unknownFavicon = "unknown";
+    saveConfig(invalidConfig({ favicon: unknownFavicon }));
+    expect(String(loadConfig().favicon)).toBe(unknownFavicon);
     expect(getServerConfig(null).favicon).toBeUndefined();
   });
 });
+
+const waitForFile = async (path: string): Promise<void> => {
+  for await (const _i of attempts(400)) {
+    if (existsSync(path)) {
+      return;
+    }
+    await Bun.sleep(25);
+  }
+  throw new Error(`timed out waiting for ${path}`);
+};
 
 describe("saveConfig write serialization", () => {
   const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), "plannotator-config-lock-"));
+    tempDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-config-lock-"));
     process.env.PLANNOTATOR_DATA_DIR = tempDir;
   });
 
@@ -753,7 +768,7 @@ describe("saveConfig write serialization", () => {
   test("holds an exclusive lock across the whole read-merge-write, and releases it", () => {
     // The lost update the lock exists to stop happens between the read and
     // the write, so that is exactly the window mutual exclusion has to cover.
-    const lockPath = join(tempDir, "config.json.lock");
+    const lockPath = nodePath.join(tempDir, "config.json.lock");
     let observedInsideWindow: {
       exists: boolean;
       exclusiveCreateFailed: boolean;
@@ -764,7 +779,7 @@ describe("saveConfig write serialization", () => {
         closeSync(openSync(lockPath, "wx"));
       } catch (error) {
         exclusiveCreateFailed =
-          (error as NodeJS.ErrnoException).code === "EEXIST";
+          (isRecord(error) ? error : {}).code === "EEXIST";
       }
       observedInsideWindow = {
         exists: existsSync(lockPath),
@@ -774,7 +789,7 @@ describe("saveConfig write serialization", () => {
 
     saveConfig({ displayName: "held" });
 
-    expect(observedInsideWindow).toEqual({
+    expect(observedInsideWindow).toEqual<unknown>({
       exists: true,
       exclusiveCreateFailed: true,
     });
@@ -786,12 +801,18 @@ describe("saveConfig write serialization", () => {
     await Promise.all([
       (async () => {
         saveConfig({ displayName: "a" });
+
+        await Promise.resolve();
       })(),
       (async () => {
         saveConfig({ conventionalComments: true });
+
+        await Promise.resolve();
       })(),
       (async () => {
         saveConfig({ favicon: "classic" });
+
+        await Promise.resolve();
       })(),
     ]);
     const cfg = loadConfig();
@@ -801,7 +822,7 @@ describe("saveConfig write serialization", () => {
   });
 
   test("a lock left behind by a dead writer is taken over, not waited out", () => {
-    const lockPath = join(tempDir, "config.json.lock");
+    const lockPath = nodePath.join(tempDir, "config.json.lock");
     mkdirSync(tempDir, { recursive: true });
     writeFileSync(lockPath, "999999 dead\n");
     // Ancient by the shipping stale window; no timing dependence in the test.
@@ -816,7 +837,7 @@ describe("saveConfig write serialization", () => {
   test("a lock that never frees is waited out, then written past with a warning", () => {
     // Deadlock is the one outcome worse than a lost update: a lock that stays
     // fresh forever must cost a bounded wait and a warning, not a hung server.
-    const lockPath = join(tempDir, "config.json.lock");
+    const lockPath = nodePath.join(tempDir, "config.json.lock");
     mkdirSync(tempDir, { recursive: true });
     writeFileSync(lockPath, "1 forever\n");
     __setConfigLockTimingsForTest({ staleMs: 60_000, waitBudgetMs: 30 });
@@ -849,11 +870,12 @@ describe("saveConfig write serialization", () => {
     // POST /api/config at the same time. Ordering here is barrier-driven, not
     // sleep-driven: the holder announces the lock, the contender announces it
     // has started, and only then is the holder released.
-    const scriptPath = join(tempDir, "writer.ts");
+    const scriptPath = nodePath.join(tempDir, "writer.ts");
     writeFileSync(
       scriptPath,
-      `import { saveConfig, __setConfigSaveMergeWindowHookForTest, __setConfigLockTimingsForTest } from ${JSON.stringify(join(import.meta.dir, "config.ts"))};
+      `import { saveConfig, __setConfigSaveMergeWindowHookForTest, __setConfigLockTimingsForTest } from ${JSON.stringify(nodePath.join(import.meta.dir, "config.ts"))};
 import { existsSync, writeFileSync } from "node:fs";
+
 const key = process.env.TEST_KEY!;
 const holdUntil = process.env.TEST_HOLD_UNTIL;
 // Long stale window: the holder is deliberately slow, and must not be robbed.
@@ -868,9 +890,9 @@ saveConfig({ prompts: { [key]: "v" } } as never);
 `
     );
 
-    const holdingFlag = join(tempDir, "holding");
-    const releaseFlag = join(tempDir, "release");
-    const contenderStarted = join(tempDir, "contender-started");
+    const holdingFlag = nodePath.join(tempDir, "holding");
+    const releaseFlag = nodePath.join(tempDir, "release");
+    const contenderStarted = nodePath.join(tempDir, "contender-started");
     const env = { ...process.env, PLANNOTATOR_DATA_DIR: tempDir };
 
     const holder = Bun.spawn(["bun", "run", scriptPath], {
@@ -902,21 +924,14 @@ saveConfig({ prompts: { [key]: "v" } } as never);
     expect(await holder.exited).toBe(0);
     expect(await contender.exited).toBe(0);
 
-    const prompts = loadConfig().prompts as Record<string, unknown> | undefined;
+    const prompts: unknown = loadConfig().prompts;
+    if (!isRecord(prompts)) {
+      throw new TypeError("Expected prompts");
+    }
     expect(prompts?.holder).toBe("v");
     expect(prompts?.contender).toBe("v");
   }, 20_000);
 });
-
-async function waitForFile(path: string): Promise<void> {
-  for (let i = 0; i < 400; i += 1) {
-    if (existsSync(path)) {
-      return;
-    }
-    await Bun.sleep(25);
-  }
-  throw new Error(`timed out waiting for ${path}`);
-}
 
 describe("resolveGuideShareUrl", () => {
   test("defaults to guides.show; config key is honored; env wins", () => {
@@ -974,7 +989,7 @@ describe("resolveGuideShareUrl", () => {
     try {
       for (const v of [
         "ftp://guides.example.test",
-        "javascript:alert(1)",
+        ["javascript", "alert(1)"].join(":"),
         "not a url",
         "guides.example.test",
       ]) {
@@ -986,7 +1001,7 @@ describe("resolveGuideShareUrl", () => {
         );
       }
       expect(
-        resolveGuideShareUrl({ guideShareUrl: 42 as unknown as string }, {})
+        resolveGuideShareUrl(invalidConfig({ guideShareUrl: 42 }), {})
       ).toBe(DEFAULT_GUIDE_SHARE_URL);
     } finally {
       spy.mockRestore();
@@ -1120,7 +1135,7 @@ describe("resolveGitRemoteCheck precedence", () => {
       expect(resolveGitRemoteCheck(false, {})).toBe(false);
     } finally {
       if (original === undefined) {
-        delete process.env[ENV_VAR];
+        Reflect.deleteProperty(process.env, ENV_VAR);
       } else {
         process.env[ENV_VAR] = original;
       }

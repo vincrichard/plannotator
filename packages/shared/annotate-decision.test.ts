@@ -4,13 +4,14 @@ import {
   createAnnotateDecisionSettler,
   isNothingToSendFeedbackBody,
 } from "./annotate-decision";
+import { ignore } from "./single-flight";
 
 describe("annotate decision settler", () => {
   test("the first producer wins and resolves exactly once", () => {
     const resolved: string[] = [];
-    const decision = createAnnotateDecisionSettler<string>((d) =>
-      resolved.push(d)
-    );
+    const decision = createAnnotateDecisionSettler<string>((d) => {
+      resolved.push(d);
+    });
 
     expect(decision.settle("approved")).toBe(true);
     expect(decision.isSettled()).toBe(true);
@@ -19,9 +20,9 @@ describe("annotate decision settler", () => {
 
   test("a later producer loses and cannot resolve", () => {
     const resolved: string[] = [];
-    const decision = createAnnotateDecisionSettler<string>((d) =>
-      resolved.push(d)
-    );
+    const decision = createAnnotateDecisionSettler<string>((d) => {
+      resolved.push(d);
+    });
 
     decision.settle("dismissed");
 
@@ -31,7 +32,7 @@ describe("annotate decision settler", () => {
   });
 
   test("nothing is settled before the first producer", () => {
-    const decision = createAnnotateDecisionSettler<string>(() => {});
+    const decision = createAnnotateDecisionSettler<string>(ignore);
     expect(decision.isSettled()).toBe(false);
   });
 });

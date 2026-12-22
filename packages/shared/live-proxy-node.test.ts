@@ -1,3 +1,4 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 /**
  * Live app proxy contract — Node transport.
  *
@@ -19,15 +20,22 @@
  * an 'upgrade' event's socket, which would fail the WS tests against code
  * that works in production.
  */
-
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { LIVE_PROXY_BRIDGE_PATH } from "./live-proxy-core";
 import { startLiveAppProxyNode } from "./live-proxy-node";
+import { requireRecord, required, hasValue } from "./project.ts";
+import {
+  ignore,
+  inOrder,
+  fromCallback,
+  attempts,
+  repeated,
+} from "./single-flight";
+import { rejection } from "./testing/helpers";
 
 const INJECT_TAG = `<script src="${LIVE_PROXY_BRIDGE_PATH}"></script>`;
 const BRIDGE_BODY =
@@ -41,9 +49,14 @@ const BANNER_COMMENT_PAGE =
   "<!doctype html><!-- @generated: do not edit <head> manually --><html><head><title>Gen</title></head><body>ok</body></html>";
 const BINARY_BYTES = new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253, 254, 255]);
 
+// Bun accepts request headers in its WebSocket constructor.
+declare const WebSocket: new (
+  url: string,
+  options?: { headers: Record<string, string> }
+) => WebSocket;
 let upstreamHits: string[] = [];
 let recordedHeaders: Record<string, string | null> = {};
-let upstream: ReturnType<typeof Bun.serve<{ hits: number }, object>>;
+let upstream: ReturnType<typeof Bun.serve<{ hits: number }, string>>;
 let proxy: { port: number; origin: string };
 let proxyChild: ReturnType<typeof Bun.spawn> | null = null;
 let childDir: string | null = null;
@@ -56,7 +69,7 @@ const spawnNodeProxyChild = async (
   targetUrl: string
 ): Promise<{ port: number; origin: string }> => {
   const build = await Bun.build({
-    entrypoints: [join(import.meta.dir, "live-proxy-node.child.ts")],
+    entrypoints: [nodePath.join(import.meta.dir, "live-proxy-node.child.ts")],
     target: "node",
     format: "esm",
   });
@@ -65,9 +78,9 @@ const spawnNodeProxyChild = async (
       `child build failed: ${build.logs.map((l) => l.message).join("; ")}`
     );
   }
-  childDir = mkdtempSync(join(tmpdir(), "live-proxy-node-test-"));
-  const entry = join(childDir, "child.mjs");
-  writeFileSync(entry, await build.outputs[0].text());
+  childDir = mkdtempSync(nodePath.join(tmpdir(), "live-proxy-node-test-"));
+  const entry = nodePath.join(childDir, "child.mjs");
+  writeFileSync(entry, await required(build.outputs[0]).text());
   proxyChild = Bun.spawn(["node", entry], {
     env: {
       ...process.env,
@@ -78,11 +91,19 @@ const spawnNodeProxyChild = async (
     stdout: "pipe",
     stderr: "inherit",
   });
-  const reader = (proxyChild.stdout as ReadableStream<Uint8Array>).getReader();
+  if (!(proxyChild.stdout instanceof ReadableStream)) {
+    throw new TypeError("Expected child output");
+  }
+  const reader = proxyChild.stdout.getReader();
   let banner = "";
-  const timeout = setTimeout(() => reader.cancel().catch(() => {}), 10_000);
+  const timeout = setTimeout(() => {
+    reader.cancel().catch(ignore);
+  }, 10_000);
   try {
-    while (!banner.includes("\n")) {
+    for await (const _step of attempts()) {
+      if (banner.includes("\n")) {
+        break;
+      }
       const { done, value } = await reader.read();
       if (done) {
         break;
@@ -94,12 +115,15 @@ const spawnNodeProxyChild = async (
     reader.releaseLock();
   }
   const line = banner.split("\n")[0] ?? "";
-  const parsed = JSON.parse(line) as { port: number };
+  const parsed = requireRecord(JSON.parse(line));
+  if (typeof parsed.port !== "number") {
+    throw new TypeError("Expected port");
+  }
   return { port: parsed.port, origin: `http://127.0.0.1:${parsed.port}` };
 };
 
 beforeAll(async () => {
-  upstream = Bun.serve<{ hits: number }, object>({
+  upstream = Bun.serve<{ hits: number }, string>({
     hostname: "127.0.0.1",
     port: 0,
     idleTimeout: 0,
@@ -109,10 +133,9 @@ beforeAll(async () => {
 
       if (url.pathname === "/ws-echo") {
         recordedHeaders["ws-origin"] = req.headers.get("origin");
-        if (srv.upgrade(req, { data: { hits: 0 } })) {
-          return;
-        }
-        return new Response("not ws", { status: 400 });
+        return srv.upgrade(req, { data: { hits: 0 } })
+          ? undefined
+          : new Response("not ws", { status: 400 });
       }
 
       switch (url.pathname) {
@@ -134,10 +157,10 @@ beforeAll(async () => {
           ];
           const stream = new ReadableStream<Uint8Array>({
             async start(controller) {
-              for (const part of parts) {
+              await inOrder(parts, async (part) => {
                 controller.enqueue(new TextEncoder().encode(part));
                 await Bun.sleep(10);
-              }
+              });
               controller.close();
             },
           });
@@ -272,7 +295,7 @@ beforeAll(async () => {
     websocket: {
       message(ws, raw) {
         // Echo both text and binary frames.
-        ws.send(typeof raw === "string" ? raw : raw);
+        ws.send(raw);
       },
     },
   });
@@ -280,17 +303,18 @@ beforeAll(async () => {
   proxy = await spawnNodeProxyChild(`http://127.0.0.1:${upstream.port}`);
 });
 
-afterAll(() => {
+afterAll(async () => {
   proxyChild?.kill();
-  if (childDir) {
+  if (hasValue(childDir)) {
     rmSync(childDir, { recursive: true, force: true });
   }
-  upstream.stop(true);
+  await upstream.stop(true);
 });
 
 describe("node live proxy: HTML injection", () => {
   test("injects exactly one bridge script tag immediately after the head open tag", async () => {
-    const html = await (await fetch(proxyUrl("/"))).text();
+    const fetchResult = await fetch(proxyUrl("/"));
+    const html = await fetchResult.text();
     expect(html).toContain(INJECT_TAG);
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     expect(html.indexOf(`<head>${INJECT_TAG}`)).toBeGreaterThanOrEqual(0);
@@ -299,19 +323,22 @@ describe("node live proxy: HTML injection", () => {
   });
 
   test("no head open tag: appends the tag at end of stream", async () => {
-    const html = await (await fetch(proxyUrl("/no-head"))).text();
+    const fetchResult2 = await fetch(proxyUrl("/no-head"));
+    const html = await fetchResult2.text();
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     expect(html).toBe(NO_HEAD_PAGE + INJECT_TAG);
   });
 
   test("head open tag split across upstream chunks still injects once, after the tag", async () => {
-    const html = await (await fetch(proxyUrl("/chunked-head-open"))).text();
+    const fetchResult3 = await fetch(proxyUrl("/chunked-head-open"));
+    const html = await fetchResult3.text();
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     expect(html).toContain(`<head data-x="1">${INJECT_TAG}`);
   });
 
   test("a comment naming <head> before the real head does not capture the injection", async () => {
-    const html = await (await fetch(proxyUrl("/banner-comment"))).text();
+    const fetchResult4 = await fetch(proxyUrl("/banner-comment"));
+    const html = await fetchResult4.text();
     expect(html.split(INJECT_TAG).length - 1).toBe(1);
     expect(html).toContain(`<html><head>${INJECT_TAG}`);
     expect(html.replace(INJECT_TAG, "")).toBe(BANNER_COMMENT_PAGE);
@@ -331,11 +358,10 @@ describe("node live proxy: HTML injection", () => {
 describe("node live proxy: header hygiene", () => {
   test("upstream sees its own Host, forwarded headers, and no Accept-Encoding on documents", async () => {
     recordedHeaders = {};
-    await (
-      await fetch(proxyUrl("/headers"), {
-        headers: { Accept: "text/html", "Accept-Encoding": "gzip, br" },
-      })
-    ).text();
+    const fetchResult5 = await fetch(proxyUrl("/headers"), {
+      headers: { Accept: "text/html", "Accept-Encoding": "gzip, br" },
+    });
+    await fetchResult5.text();
     expect(recordedHeaders["doc-host"]).toBe(`127.0.0.1:${upstream.port}`);
     expect(recordedHeaders["doc-accept-encoding"]).toBe("identity");
     expect(recordedHeaders["doc-x-forwarded-host"]).toBe(
@@ -346,11 +372,10 @@ describe("node live proxy: header hygiene", () => {
 
   test("asset requests keep their Accept-Encoding", async () => {
     recordedHeaders = {};
-    await (
-      await fetch(proxyUrl("/asset.js"), {
-        headers: { Accept: "*/*", "Accept-Encoding": "gzip" },
-      })
-    ).text();
+    const fetchResult6 = await fetch(proxyUrl("/asset.js"), {
+      headers: { Accept: "*/*", "Accept-Encoding": "gzip" },
+    });
+    await fetchResult6.text();
     expect(recordedHeaders["asset-accept-encoding"]).toBe("gzip");
   });
 
@@ -375,6 +400,86 @@ describe("node live proxy: header hygiene", () => {
   });
 });
 
+const decodeChunked = (body: Uint8Array): Uint8Array => {
+  const parts: Uint8Array[] = [];
+  let offset = 0;
+  const buffer = Buffer.from(body);
+  for (;;) {
+    const lineEnd = buffer.indexOf("\r\n", offset);
+    if (lineEnd === -1) {
+      break;
+    }
+    const size = Number.parseInt(
+      buffer.subarray(offset, lineEnd).toString("ascii"),
+      16
+    );
+    if (!Number.isFinite(size) || size === 0) {
+      break;
+    }
+    const start = lineEnd + 2;
+    parts.push(new Uint8Array(buffer.subarray(start, start + size)));
+    offset = start + size + 2;
+  }
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  const out = new Uint8Array(total);
+  let cursor = 0;
+  for (const part of parts) {
+    out.set(part, cursor);
+    cursor += part.length;
+  }
+  return out;
+};
+
+/** Minimal raw HTTP/1.1 client: needed to send a forged Host header and to
+ * observe exact relayed bytes without fetch's transparent decompression. */
+const rawHttpRequest = async (
+  port: number,
+  requestLines: string[]
+): Promise<{ head: string; body: Uint8Array }> =>
+  await fromCallback((resolve, reject) => {
+    const socket = connect(port, "127.0.0.1", () => {
+      socket.write(`${requestLines.join("\r\n")}\r\n\r\n`);
+    });
+    const chunks: Buffer[] = [];
+    socket.on("data", (chunk) => {
+      chunks.push(Buffer.from(chunk));
+      const all = Buffer.concat(chunks);
+      const split = all.indexOf("\r\n\r\n");
+      if (split === -1) {
+        return;
+      }
+      const head = all.subarray(0, split).toString("utf-8").toLowerCase();
+      const match = /content-length: (?<length>\d+)/u.exec(head);
+      if (match && all.length >= split + 4 + Number(match[1])) {
+        socket.destroy();
+      }
+      if (
+        head.includes("transfer-encoding: chunked") &&
+        all.includes("\r\n0\r\n")
+      ) {
+        socket.destroy();
+      }
+    });
+    socket.on("error", reject);
+    socket.on("close", () => {
+      const all = Buffer.concat(chunks);
+      const split = all.indexOf("\r\n\r\n");
+      if (split === -1) {
+        reject(new Error("malformed HTTP response"));
+        return;
+      }
+      const head = all.subarray(0, split).toString("utf-8").toLowerCase();
+      let body = new Uint8Array(all.subarray(split + 4));
+      if (head.includes("transfer-encoding: chunked")) {
+        body = new Uint8Array(decodeChunked(body));
+      }
+      resolve({ head, body });
+    });
+    setTimeout(() => {
+      socket.destroy();
+    }, 2000);
+  });
+
 describe("node live proxy: passthrough fidelity", () => {
   test("content-encoded HTML passes through unmodified (no injection, body intact)", async () => {
     const raw = await rawHttpRequest(proxy.port, [
@@ -387,7 +492,9 @@ describe("node live proxy: passthrough fidelity", () => {
     const expected = Bun.gzipSync(new TextEncoder().encode(HTML_PAGE));
     expect(raw.body.byteLength).toBe(expected.byteLength);
     expect(Buffer.from(raw.body).equals(Buffer.from(expected))).toBe(true);
-    const decoded = new TextDecoder().decode(Bun.gunzipSync(raw.body));
+    const decoded = new TextDecoder().decode(
+      Bun.gunzipSync(new Uint8Array(raw.body))
+    );
     expect(decoded).toBe(HTML_PAGE);
     expect(decoded).not.toContain(INJECT_TAG);
   });
@@ -408,7 +515,7 @@ describe("node live proxy: passthrough fidelity", () => {
 
   test("SSE: the first event is readable before the stream completes", async () => {
     const res = await fetch(proxyUrl("/sse"));
-    const reader = res.body!.getReader();
+    const reader = required(res.body).getReader();
     const started = Date.now();
     const first = await reader.read();
     const firstLatency = Date.now() - started;
@@ -417,8 +524,9 @@ describe("node live proxy: passthrough fidelity", () => {
     // well under that proves streaming (no full-body buffering).
     expect(firstLatency).toBeLessThan(140);
     let rest = "";
-    for (;;) {
-      const { done, value } = await reader.read();
+    for await (const { done, value } of repeated(
+      async () => await reader.read()
+    )) {
       if (done) {
         break;
       }
@@ -456,18 +564,21 @@ describe("node live proxy: passthrough fidelity", () => {
 describe("node live proxy: WebSocket passthrough", () => {
   test("text and binary frames echo through the raw-socket upgrade pipe", async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${proxy.port}/ws-echo`);
+    ws.binaryType = "arraybuffer";
     const received: (string | Uint8Array)[] = [];
-    const gotBoth = new Promise<void>((resolve, reject) => {
+    const gotBoth = fromCallback((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error("ws echo timed out"));
       }, 5000);
-      ws.addEventListener("message", async (event) => {
-        if (typeof event.data === "string") {
-          received.push(event.data);
-        } else if (event.data instanceof Blob) {
-          received.push(new Uint8Array(await event.data.arrayBuffer()));
+      ws.addEventListener("message", (event: MessageEvent<unknown>) => {
+        const { data } = event;
+        if (typeof data === "string") {
+          received.push(data);
+        } else if (data instanceof ArrayBuffer || data instanceof Uint8Array) {
+          received.push(new Uint8Array(data));
         } else {
-          received.push(new Uint8Array(event.data as ArrayBuffer));
+          reject(new TypeError("Unexpected frame"));
+          return;
         }
         if (received.length === 2) {
           clearTimeout(timer);
@@ -486,9 +597,9 @@ describe("node live proxy: WebSocket passthrough", () => {
     await gotBoth;
     expect(received[0]).toBe("hello-through-node-proxy");
     expect(
-      Buffer.from(received[1] as Uint8Array).equals(Buffer.from([9, 8, 7]))
+      Buffer.from(required(received[1])).equals(Buffer.from([9, 8, 7]))
     ).toBe(true);
-    const closed = new Promise<void>((resolve) => {
+    const closed = fromCallback((resolve) => {
       ws.addEventListener("close", () => {
         resolve();
       });
@@ -516,8 +627,8 @@ describe("node live proxy: WebSocket passthrough", () => {
     recordedHeaders = {};
     const ws = new WebSocket(`ws://127.0.0.1:${proxy.port}/ws-echo`, {
       headers: { origin: `http://127.0.0.1:${proxy.port}` },
-    } as unknown as string[]);
-    const echoed = await new Promise<string>((resolve, reject) => {
+    });
+    const echoed = await fromCallback<string>((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new Error("ws echo timed out"));
       }, 5000);
@@ -537,7 +648,7 @@ describe("node live proxy: WebSocket passthrough", () => {
     // The upstream connect must be origin-less (the gated, non-browser shape
     // the Bun transport's fresh WebSocket also produces).
     expect(recordedHeaders["ws-origin"]).toBeNull();
-    const closed = new Promise<void>((resolve) => {
+    const closed = fromCallback((resolve) => {
       ws.addEventListener("close", () => {
         resolve();
       });
@@ -576,7 +687,7 @@ describe("node live proxy: security posture", () => {
     // The bind is a source-level contract: the literal loopback constant,
     // never getServerHostname() or any env-dependent interface.
     const source = readFileSync(
-      join(import.meta.dir, "live-proxy-node.ts"),
+      nodePath.join(import.meta.dir, "live-proxy-node.ts"),
       "utf-8"
     );
     expect(source).toContain('const LOOPBACK_HOST = "127.0.0.1";');
@@ -611,9 +722,9 @@ describe("node live proxy: security posture", () => {
     const before = await fetch(`${local.origin}${LIVE_PROXY_BRIDGE_PATH}`);
     expect(before.status).toBe(200);
     local.stop();
-    await expect(
-      fetch(`${local.origin}${LIVE_PROXY_BRIDGE_PATH}`)
-    ).rejects.toBeDefined();
+    expect(
+      await rejection(fetch(`${local.origin}${LIVE_PROXY_BRIDGE_PATH}`))
+    ).toBeDefined();
   });
 
   test("bridge.js refuses cross-site and same-site subresource fetches (token exposure)", async () => {
@@ -635,84 +746,3 @@ describe("node live proxy: security posture", () => {
     expect(navigation.status).toBe(200);
   });
 });
-
-/** Minimal raw HTTP/1.1 client: needed to send a forged Host header and to
- * observe exact relayed bytes without fetch's transparent decompression. */
-function rawHttpRequest(
-  port: number,
-  requestLines: string[]
-): Promise<{ head: string; body: Uint8Array }> {
-  return new Promise((resolve, reject) => {
-    const socket = connect(port, "127.0.0.1", () => {
-      socket.write(`${requestLines.join("\r\n")}\r\n\r\n`);
-    });
-    const chunks: Buffer[] = [];
-    socket.on("data", (chunk) => {
-      chunks.push(chunk);
-      const all = Buffer.concat(chunks);
-      const split = all.indexOf("\r\n\r\n");
-      if (split === -1) {
-        return;
-      }
-      const head = all.subarray(0, split).toString("utf-8").toLowerCase();
-      const match = /content-length: (\d+)/u.exec(head);
-      if (match && all.length >= split + 4 + Number(match[1])) {
-        socket.destroy();
-      }
-      if (
-        head.includes("transfer-encoding: chunked") &&
-        all.includes("\r\n0\r\n")
-      ) {
-        socket.destroy();
-      }
-    });
-    socket.on("error", reject);
-    socket.on("close", () => {
-      const all = Buffer.concat(chunks);
-      const split = all.indexOf("\r\n\r\n");
-      if (split === -1) {
-        reject(new Error("malformed HTTP response"));
-        return;
-      }
-      const head = all.subarray(0, split).toString("utf-8").toLowerCase();
-      let body = new Uint8Array(all.subarray(split + 4));
-      if (head.includes("transfer-encoding: chunked")) {
-        body = decodeChunked(body);
-      }
-      resolve({ head, body });
-    });
-    setTimeout(() => {
-      socket.destroy();
-    }, 2000);
-  });
-}
-
-function decodeChunked(body: Uint8Array): Uint8Array {
-  const parts: Uint8Array[] = [];
-  let offset = 0;
-  const buffer = Buffer.from(body);
-  for (;;) {
-    const lineEnd = buffer.indexOf("\r\n", offset);
-    if (lineEnd === -1) {
-      break;
-    }
-    const size = Number.parseInt(
-      buffer.subarray(offset, lineEnd).toString("ascii"),
-      16
-    );
-    if (!Number.isFinite(size) || size === 0) {
-      break;
-    }
-    const start = lineEnd + 2;
-    parts.push(new Uint8Array(buffer.subarray(start, start + size)));
-    offset = start + size + 2;
-  }
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  const out = new Uint8Array(total);
-  let cursor = 0;
-  for (const part of parts) {
-    out.set(part, cursor);
-    cursor += part.length;
-  }
-  return out;
-}

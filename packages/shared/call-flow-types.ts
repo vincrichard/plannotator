@@ -1,6 +1,7 @@
 /** Browser-safe contracts for Plannotator's optional CallDiff integration. */
 
 import type { CallFlowLanguageId } from "./call-flow-languages";
+import { hasValue } from "./project.ts";
 
 export type CallFlowNodeStatus = "same" | "added" | "removed";
 export type CallFlowNodeKind = "call" | "branch";
@@ -207,8 +208,8 @@ const boundedRaw = (value: unknown): string => {
 };
 
 const optionalPositiveInteger = (value: unknown): number | undefined =>
-  Number.isInteger(value) && (value as number) > 0
-    ? (value as number)
+  typeof value === "number" && Number.isInteger(value) && value > 0
+    ? value
     : undefined;
 
 const boundedRelativeFile = (value: unknown): string | undefined => {
@@ -257,7 +258,7 @@ export const parseCallDiffWorkerResult = (
     if (
       !isRecord(candidate) ||
       depth > MAX_TREE_DEPTH ||
-      ++nodeCount > MAX_NODES
+      (nodeCount += 1) > MAX_NODES
     ) {
       throw new Error("CallDiff result exceeded Plannotator's tree limits.");
     }
@@ -280,9 +281,9 @@ export const parseCallDiffWorkerResult = (
       label: boundedString(candidate.label, "node label"),
       status,
       ...(kind && { kind }),
-      ...(file && { file }),
-      ...(line && { line }),
-      ...(endLine && { endLine }),
+      ...(hasValue(file) && { file }),
+      ...(hasValue(line) && { line }),
+      ...(hasValue(endLine) && { endLine }),
       children: candidate.children.map((child) => parseNode(child, depth + 1)),
     };
   };
@@ -300,13 +301,13 @@ export const parseCallDiffWorkerResult = (
       candidate.ascii.length <= MAX_RAW_LENGTH
         ? candidate.ascii
         : undefined;
-    const rawOffset = treeRaw ? raw.indexOf(treeRaw) : -1;
+    const rawOffset = hasValue(treeRaw) ? raw.indexOf(treeRaw) : -1;
     if (treeRaw === undefined || rawOffset === -1) {
       return { entry, tree };
     }
     let rawLineStart = 1;
     for (let index = 0; index < rawOffset; index += 1) {
-      if (raw.charCodeAt(index) === 10) {
+      if ((raw[index]?.codePointAt(0) ?? Number.NaN) === 10) {
         rawLineStart += 1;
       }
     }
@@ -355,7 +356,7 @@ const treeContainsChangedNodeInFiles = (
   node: CallFlowNode,
   files: ReadonlySet<string>
 ): boolean => {
-  if (node.status !== "same" && node.file && files.has(node.file)) {
+  if (node.status !== "same" && hasValue(node.file) && files.has(node.file)) {
     return true;
   }
   return node.children.some((child) =>
@@ -412,7 +413,7 @@ export const indexCallFlowImpacts = (
           removed += 1;
         }
       }
-      if (node.file) {
+      if (hasValue(node.file)) {
         const existing = impactByLocation.get(identity);
         if (existing) {
           if (!existing.entries.includes(entry)) {
@@ -427,8 +428,8 @@ export const indexCallFlowImpacts = (
             status: node.status,
             ...(node.kind && { kind: node.kind }),
             file: node.file,
-            ...(node.line && { line: node.line }),
-            ...(node.endLine && { endLine: node.endLine }),
+            ...(hasValue(node.line) && { line: node.line }),
+            ...(hasValue(node.endLine) && { endLine: node.endLine }),
             depth,
           };
           (fileImpacts[node.file] ??= []).push(impact);
@@ -456,3 +457,8 @@ export const indexCallFlowImpacts = (
     },
   };
 };
+
+export class CallFlowMissingGrammarError extends Error {
+  override name = "CallFlowMissingGrammarError";
+  readonly reason = "missing-grammar";
+}

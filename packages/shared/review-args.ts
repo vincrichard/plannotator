@@ -1,5 +1,6 @@
 import { statSync } from "node:fs";
 
+import { hasValue } from "./project.ts";
 import { resolveUserPath, stripWrappingQuotes } from "./resolve-file";
 import type { DiffType } from "./review-core";
 import type { VcsSelection } from "./vcs-core";
@@ -58,6 +59,56 @@ export interface ParsedReviewArgs {
   errors: string[];
 }
 
+const isReviewUrl = (value: string): boolean =>
+  value.startsWith("http://") || value.startsWith("https://");
+
+const tokenizeReviewArgs = (input: string): string[] => {
+  const raw = input.trim();
+  if (!raw) {
+    return [];
+  }
+
+  const tokens: string[] = [];
+  let current = "";
+  let quote: "'" | '"' | undefined;
+
+  for (const char of raw) {
+    if (char === undefined) {
+      continue;
+    }
+    if (quote) {
+      if (char === quote) {
+        quote = undefined;
+      } else {
+        current += char;
+      }
+      continue;
+    }
+
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+
+    if (/\s/u.test(char)) {
+      if (current) {
+        tokens.push(current);
+        current = "";
+      }
+      continue;
+    }
+
+    current += char;
+  }
+
+  if (current) {
+    tokens.push(current);
+  }
+  return tokens
+    .map((token) => stripWrappingQuotes(token.trim()))
+    .filter(Boolean);
+};
+
 export const parseReviewArgs = (input: string | string[]): ParsedReviewArgs => {
   const tokens = Array.isArray(input)
     ? input.map((token) => stripWrappingQuotes(token.trim())).filter(Boolean)
@@ -80,131 +131,148 @@ export const parseReviewArgs = (input: string | string[]): ParsedReviewArgs => {
   // Index-based so value-taking flags consume their value token before the
   // positional collector sees it — otherwise `--base main <PR_URL>` would put
   // "main" in positional[0] and lose the URL.
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i];
-    if (token === undefined) {
-      continue;
+  const parseOptions = () => {
+    let i = 0;
+    const parseBase = () => {
+      const value = tokens[i + 1];
+      if (value === undefined || value.startsWith("-")) {
+        errors.push("Missing value for --base");
+        return;
+      }
+      i += 1;
+      if (base !== undefined) {
+        errors.push("--base may only be specified once");
+        return;
+      }
+      // Belt-and-braces before the ref ever reaches git (`--end-of-options`
+      // on the rev-parse probe is the primary guard): no whitespace, no
+      // range syntax.
+      if (/\s/u.test(value) || value.includes("..")) {
+        errors.push(`Invalid base ref: ${value}`);
+        return;
+      }
+      base = value;
+    };
+    const parseDiffType = () => {
+      const value = tokens[i + 1];
+      if (value === undefined || value.startsWith("-")) {
+        errors.push("Missing value for --diff-type");
+        return;
+      }
+      i += 1;
+      if (diffType !== undefined) {
+        errors.push("--diff-type may only be specified once");
+        return;
+      }
+      const known = REVIEW_OPEN_DIFF_TYPES.find((type) => type === value);
+      if (known === undefined) {
+        errors.push(
+          `Unknown diff type: ${value}. Expected one of: ${REVIEW_OPEN_DIFF_TYPES.join(", ")}`
+        );
+        return;
+      }
+      diffType = known;
+    };
+    for (; i < tokens.length; i += 1) {
+      const token = tokens[i];
+      if (token === undefined) {
+        continue;
+      }
+      switch (token) {
+        case "--git": {
+          vcsType = "git";
+          break;
+        }
+        case "--gitbutler": {
+          vcsType = "gitbutler";
+          break;
+        }
+        case "--patch-file": {
+          const value = tokens[i + 1];
+          if (value === undefined || value.startsWith("--")) {
+            errors.push("--patch-file requires a path or -");
+            break;
+          }
+          i += 1;
+          if (patchFile !== undefined) {
+            errors.push("--patch-file may only be specified once");
+            break;
+          }
+          patchFile = value;
+          break;
+        }
+        case "--no-git-remote-check": {
+          gitRemoteCheck = false;
+          break;
+        }
+        case "--local": {
+          useLocal = true;
+          localFlagSeen = true;
+          break;
+        }
+        case "--no-local": {
+          useLocal = false;
+          localFlagSeen = true;
+          break;
+        }
+        case "--base": {
+          parseBase();
+
+          break;
+        }
+        case "--diff-type": {
+          parseDiffType();
+
+          break;
+        }
+        default: {
+          if (token.startsWith("-")) {
+            // Unknown dash-prefixed tokens error loudly, matching the annotate
+            // contract ("a typo'd flag errors the way it always did"). Silently
+            // dropping them meant a mistyped flag vanished on every host — and a
+            // dashed token in positional[0] could even shadow a PR URL.
+            errors.push(`Unknown review option: ${token}`);
+          } else {
+            positional.push(token);
+          }
+          break;
+        }
+      }
     }
-    switch (token) {
-      case "--git": {
-        vcsType = "git";
-        break;
-      }
-      case "--gitbutler": {
-        vcsType = "gitbutler";
-        break;
-      }
-      case "--patch-file": {
-        const value = tokens[i + 1];
-        if (value === undefined || value.startsWith("--")) {
-          errors.push("--patch-file requires a path or -");
-          break;
-        }
-        i += 1;
-        if (patchFile !== undefined) {
-          errors.push("--patch-file may only be specified once");
-          break;
-        }
-        patchFile = value;
-        break;
-      }
-      case "--no-git-remote-check": {
-        gitRemoteCheck = false;
-        break;
-      }
-      case "--local": {
-        useLocal = true;
-        localFlagSeen = true;
-        break;
-      }
-      case "--no-local": {
-        useLocal = false;
-        localFlagSeen = true;
-        break;
-      }
-      case "--base": {
-        const value = tokens[i + 1];
-        if (value === undefined || value.startsWith("-")) {
-          errors.push("Missing value for --base");
-          break;
-        }
-        i += 1;
-        if (base !== undefined) {
-          errors.push("--base may only be specified once");
-          break;
-        }
-        // Belt-and-braces before the ref ever reaches git (`--end-of-options`
-        // on the rev-parse probe is the primary guard): no whitespace, no
-        // range syntax.
-        if (/\s/u.test(value) || value.includes("..")) {
-          errors.push(`Invalid base ref: ${value}`);
-          break;
-        }
-        base = value;
-        break;
-      }
-      case "--diff-type": {
-        const value = tokens[i + 1];
-        if (value === undefined || value.startsWith("-")) {
-          errors.push("Missing value for --diff-type");
-          break;
-        }
-        i += 1;
-        if (diffType !== undefined) {
-          errors.push("--diff-type may only be specified once");
-          break;
-        }
-        if (!(REVIEW_OPEN_DIFF_TYPES as readonly string[]).includes(value)) {
-          errors.push(
-            `Unknown diff type: ${value}. Expected one of: ${REVIEW_OPEN_DIFF_TYPES.join(", ")}`
-          );
-          break;
-        }
-        diffType = value as DiffType;
-        break;
-      }
-      default: {
-        if (token.startsWith("-")) {
-          // Unknown dash-prefixed tokens error loudly, matching the annotate
-          // contract ("a typo'd flag errors the way it always did"). Silently
-          // dropping them meant a mistyped flag vanished on every host — and a
-          // dashed token in positional[0] could even shadow a PR URL.
-          errors.push(`Unknown review option: ${token}`);
-        } else {
-          positional.push(token);
-        }
-        break;
-      }
-    }
-  }
+  };
+  parseOptions();
 
   const urls = positional.filter(isReviewUrl);
   const words = positional.filter((token) => !isReviewUrl(token));
   if (urls.length > 1) {
     errors.push("Review accepts only one PR/MR URL");
   }
-  const prUrl = urls[0];
+  const [prUrl] = urls;
   // Static patch mode wins over VCS detection entirely, so every VCS/PR
   // selector combined with it is a usage error — fail loudly in one place
   // rather than silently ignoring the flag in each runtime. (A directory
   // target is refused by resolveReviewTarget, which knows what the words name.)
-  if (patchFile !== undefined) {
-    if (prUrl) {
-      errors.push("--patch-file cannot be combined with a PR/MR URL");
+  const validatePatchFlags = () => {
+    if (patchFile !== undefined) {
+      if (hasValue(prUrl)) {
+        errors.push("--patch-file cannot be combined with a PR/MR URL");
+      }
+      if (hasValue(base)) {
+        errors.push("--patch-file cannot be combined with --base");
+      }
+      if (hasValue(diffType)) {
+        errors.push("--patch-file cannot be combined with --diff-type");
+      }
+      if (vcsType) {
+        errors.push("--patch-file cannot be combined with --git/--gitbutler");
+      }
+      if (localFlagSeen) {
+        errors.push("--patch-file cannot be combined with --local/--no-local");
+      }
     }
-    if (base) {
-      errors.push("--patch-file cannot be combined with --base");
-    }
-    if (diffType) {
-      errors.push("--patch-file cannot be combined with --diff-type");
-    }
-    if (vcsType) {
-      errors.push("--patch-file cannot be combined with --git/--gitbutler");
-    }
-    if (localFlagSeen) {
-      errors.push("--patch-file cannot be combined with --local/--no-local");
-    }
-  }
+  };
+  validatePatchFlags();
+
   return {
     ...(prUrl === undefined ? {} : { prUrl }),
     ...(words.length === 0 ? {} : { words }),
@@ -266,7 +334,7 @@ export const resolveReviewTarget = (
     } catch {
       isDirectory = undefined;
     }
-    if (!sole && !isDirectory) {
+    if (!sole && isDirectory !== true) {
       ignored.push(word);
       continue;
     }
@@ -284,7 +352,7 @@ export const resolveReviewTarget = (
     }
     directories.push(resolved);
   }
-  if (directories.length + (parsed.prUrl ? 1 : 0) > 1) {
+  if (directories.length + (hasValue(parsed.prUrl) ? 1 : 0) > 1) {
     throw new Error(
       "Review accepts only one directory or PR/MR URL. Quote paths containing spaces."
     );
@@ -311,58 +379,6 @@ export const withReviewDirectory = (
   feedback: string,
   directory?: string
 ): string =>
-  directory && feedback.trim()
+  hasValue(directory) && feedback.trim()
     ? `Review directory: ${directory}\n\n${feedback}`
     : feedback;
-
-function isReviewUrl(value: string): boolean {
-  return value.startsWith("http://") || value.startsWith("https://");
-}
-
-function tokenizeReviewArgs(input: string): string[] {
-  const raw = input.trim();
-  if (!raw) {
-    return [];
-  }
-
-  const tokens: string[] = [];
-  let current = "";
-  let quote: "'" | '"' | undefined;
-
-  for (let i = 0; i < raw.length; i += 1) {
-    const char = raw[i];
-    if (char === undefined) {
-      continue;
-    }
-    if (quote) {
-      if (char === quote) {
-        quote = undefined;
-      } else {
-        current += char;
-      }
-      continue;
-    }
-
-    if (char === "'" || char === '"') {
-      quote = char;
-      continue;
-    }
-
-    if (/\s/u.test(char)) {
-      if (current) {
-        tokens.push(current);
-        current = "";
-      }
-      continue;
-    }
-
-    current += char;
-  }
-
-  if (current) {
-    tokens.push(current);
-  }
-  return tokens
-    .map((token) => stripWrappingQuotes(token.trim()))
-    .filter(Boolean);
-}

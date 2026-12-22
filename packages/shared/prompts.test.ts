@@ -5,14 +5,9 @@ import type { PromptRuntime } from "./config";
 import { planDenyFeedback } from "./feedback-templates";
 import {
   DEFAULT_REVIEW_APPROVED_PROMPT,
-  DEFAULT_PLAN_DENIED_PROMPT,
   DEFAULT_PLAN_ANSWERED_PROMPT,
-  DEFAULT_PLAN_APPROVED_PROMPT,
-  DEFAULT_PLAN_APPROVED_WITH_NOTES_PROMPT,
-  DEFAULT_PLAN_AUTO_APPROVED_PROMPT,
   DEFAULT_ANNOTATE_FILE_FEEDBACK_PROMPT,
   DEFAULT_ANNOTATE_MESSAGE_FEEDBACK_PROMPT,
-  DEFAULT_ANNOTATE_APPROVED_PROMPT,
   DEFAULT_ANNOTATE_APPROVED_WITH_NOTES_PROMPT,
   DEFAULT_REVIEW_APPROVED_WITH_NOTES_PROMPT,
   DEFAULT_REVIEW_DENIED_SUFFIX,
@@ -155,6 +150,25 @@ describe("composePlanDeniedMessage (plan.answered)", () => {
   });
 });
 
+const normalize = (s: string) =>
+  s.replaceAll(
+    /ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/gu,
+    "TOOL"
+  );
+
+const make = (rt: PromptRuntime) =>
+  normalize(
+    getPlanDeniedPrompt(
+      rt,
+      {},
+      {
+        toolName: getPlanToolName(rt),
+        planFileRule: "",
+        feedback: "## Fix auth",
+      }
+    )
+  );
+
 describe("getPlanDeniedPrompt", () => {
   test("falls back to built-in default when no config", () => {
     const result = getPlanDeniedPrompt(
@@ -269,25 +283,6 @@ describe("getPlanDeniedPrompt", () => {
   });
 
   test("output is identical across runtimes modulo toolName (parity)", () => {
-    const normalize = (s: string) =>
-      s.replaceAll(
-        /ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/gu,
-        "TOOL"
-      );
-
-    const make = (rt: PromptRuntime) =>
-      normalize(
-        getPlanDeniedPrompt(
-          rt,
-          {},
-          {
-            toolName: getPlanToolName(rt),
-            planFileRule: "",
-            feedback: "## Fix auth",
-          }
-        )
-      );
-
     const cc = make("claude-code");
     expect(make("opencode")).toBe(cc);
     expect(make("pi")).toBe(cc);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Plannotator Inbox: the phones paired with this Inbox
  * (adr/implementation/inbox-mobile.md, section 2).
@@ -14,18 +15,17 @@
  * The token is never stored, only its SHA-256, so a revoked record still
  * tells a removed phone (`device_revoked`) from a token nobody issued.
  */
-
-import { createHash } from "node:crypto";
 import {
-  appendFileSync,
   chmodSync,
   mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { hasValue, isRecord } from "../project.ts";
+import { JsonLines } from "./json-lines";
 import { inboxDir } from "./schema";
 
 export const INBOX_DEVICES_FILE = "devices.jsonl";
@@ -60,66 +60,20 @@ export const publicDevice = (device: InboxDevice): InboxDevicePublic => {
 export const sha256Hex = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
 
-/**
- * Append-only JSON lines with the store's torn-line rule: a file whose last
- * line was cut short gets a newline before the next write.
- */
-export class JsonLines<T> {
-  private torn = false;
-  constructor(readonly path: string) {}
-
-  /** Every line that parses, in file order. */
-  read(): T[] {
-    let text: string;
-    try {
-      text = readFileSync(this.path, "utf-8");
-    } catch {
-      return [];
-    }
-    this.torn = text.length > 0 && !text.endsWith("\n");
-    const out: T[] = [];
-    for (const raw of text.split("\n")) {
-      if (!raw.trim()) {
-        continue;
-      }
-      try {
-        const value = JSON.parse(raw);
-        if (value && typeof value === "object" && !Array.isArray(value)) {
-          out.push(value as T);
-        }
-      } catch {
-        // A torn line: skipped.
-      }
-    }
-    return out;
-  }
-
-  append(line: T): void {
-    const prefix = this.torn ? "\n" : "";
-    try {
-      appendFileSync(this.path, `${prefix}${JSON.stringify(line)}\n`, {
-        mode: 0o600,
-      });
-    } catch (error) {
-      this.torn = true;
-      throw error;
-    }
-    this.torn = false;
-  }
-}
+export { JsonLines } from "./json-lines";
 
 interface DeviceLine {
   v: 1;
   at: string;
   id: string;
-  record: InboxDevice;
+  record: Omit<InboxDevice, "carriage"> & { carriage?: boolean };
 }
 
-const isDevice = (value: unknown): value is InboxDevice => {
-  if (!value || typeof value !== "object") {
+const isDevice = (value: unknown): value is DeviceLine["record"] => {
+  if (!isRecord(value)) {
     return false;
   }
-  const d = value as Record<string, unknown>;
+  const d = value;
   return (
     typeof d.id === "string" &&
     typeof d.name === "string" &&
@@ -131,6 +85,11 @@ const isDevice = (value: unknown): value is InboxDevice => {
   );
 };
 
+const isDeviceLine = (line: unknown): line is DeviceLine =>
+  isRecord(line) &&
+  line.v === 1 &&
+  isDevice(line.record) &&
+  line.record.id === line.id;
 /** The paired devices: read once at start, then kept in memory by the one writer, the server. */
 export class InboxDevices {
   private readonly devices = new Map<string, InboxDevice>();
@@ -140,16 +99,11 @@ export class InboxDevices {
 
   private constructor(dir: string) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    this.lines = new JsonLines(join(dir, INBOX_DEVICES_FILE));
-    this.secretsDir = join(dir, INBOX_DEVICE_SECRETS_DIR);
-    for (const line of this.lines.read()) {
-      if (
-        line.v !== 1 ||
-        !isDevice(line.record) ||
-        line.record.id !== line.id
-      ) {
-        continue;
-      }
+    this.lines = new JsonLines<DeviceLine>(
+      nodePath.join(dir, INBOX_DEVICES_FILE)
+    );
+    this.secretsDir = nodePath.join(dir, INBOX_DEVICE_SECRETS_DIR);
+    for (const line of this.lines.read(isDeviceLine)) {
       // Fields are only added: a line from before `carriage` existed reads as on.
       this.remember({
         ...line.record,
@@ -177,7 +131,7 @@ export class InboxDevices {
   list(): InboxDevice[] {
     return [...this.devices.values()]
       .filter((d) => d.revoked_at === null)
-      .sort(
+      .toSorted(
         (a, b) =>
           b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)
       );
@@ -190,7 +144,7 @@ export class InboxDevices {
   /** The device a token was issued to, revoked or not. */
   byToken(token: string): InboxDevice | null {
     const id = this.byHash.get(sha256Hex(token));
-    return id ? (this.devices.get(id) ?? null) : null;
+    return hasValue(id) ? (this.devices.get(id) ?? null) : null;
   }
 
   /** A new paired device, with its pairing secret kept beside it (0600 in a 0700 folder). */
@@ -208,7 +162,7 @@ export class InboxDevices {
     } catch {
       // Best effort where the filesystem has no modes.
     }
-    writeFileSync(join(this.secretsDir, input.id), input.secret, {
+    writeFileSync(nodePath.join(this.secretsDir, input.id), input.secret, {
       mode: 0o600,
     });
     return this.write(
@@ -232,7 +186,7 @@ export class InboxDevices {
     if (!device) {
       return null;
     }
-    rmSync(join(this.secretsDir, id), { force: true });
+    rmSync(nodePath.join(this.secretsDir, id), { force: true });
     if (device.revoked_at !== null) {
       return device;
     }
@@ -242,7 +196,9 @@ export class InboxDevices {
   /** The device's pairing secret (base64url), for its relay keys; null once revoked. */
   secret(id: string): string | null {
     try {
-      return readFileSync(join(this.secretsDir, id), "utf-8").trim() || null;
+      return (
+        readFileSync(nodePath.join(this.secretsDir, id), "utf-8").trim() || null
+      );
     } catch {
       return null;
     }

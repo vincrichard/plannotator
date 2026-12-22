@@ -7,8 +7,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
+import { required } from "./project.ts";
 import {
   DEFAULT_RELEASE_API_URL,
   fetchReleaseNotesFor,
@@ -47,15 +48,15 @@ let server: ReturnType<typeof Bun.serve>;
 let savedUrl: string | undefined;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-update-notes-"));
+  dataDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-update-notes-"));
   seen = [];
   answer = (path) => {
-    const m = /\/tags\/v(\d+\.\d+\.\d+)$/u.exec(path);
+    const m = /\/tags\/v(?<version>\d+\.\d+\.\d+)$/u.exec(path);
     return m
       ? Response.json({
           tag_name: `v${m[1]}`,
           published_at: "2026-10-14T09:00:00Z",
-          body: bodyFor(m[1]),
+          body: bodyFor(required(m[1])),
         })
       : new Response("not found", { status: 404 });
   };
@@ -73,7 +74,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  server.stop(true);
+  void server.stop(true);
   if (savedUrl === undefined) {
     delete process.env.PLANNOTATOR_UPDATE_API_URL;
   } else {
@@ -82,11 +83,11 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-const fetchNotes = (
+const fetchNotes = async (
   version: string,
   overrides: { now?: number; enabled?: boolean } = {}
 ) =>
-  fetchReleaseNotesFor({
+  await fetchReleaseNotesFor({
     version,
     dataDir,
     now: () => overrides.now ?? NOW,
@@ -118,18 +119,18 @@ describe("fetchReleaseNotesFor", () => {
         userAgent: "plannotator-update-check",
       },
     ]);
-    const saved = readReleaseNotes("0.28.19", dataDir)!;
+    const saved = required(readReleaseNotes("0.28.19", dataDir));
     expect(saved.notes).toBe("Notes the person reads.");
     expect(saved.publishedAt).toBe("2026-10-14T09:00:00Z");
     expect(saved.highlights.map((h) => h.version)).toEqual(["0.28.18"]);
-    expect((await fetchNotes("0.28.19")).outcome).toBe("present");
+    const notesResult = await fetchNotes("0.28.19");
+    expect(notesResult.outcome).toBe("present");
     expect(seen.length).toBe(1);
   });
 
   test("update checks off: no request at all", async () => {
-    expect((await fetchNotes("0.28.19", { enabled: false })).outcome).toBe(
-      "disabled"
-    );
+    const notesResult2 = await fetchNotes("0.28.19", { enabled: false });
+    expect(notesResult2.outcome).toBe("disabled");
     expect(seen.length).toBe(0);
     expect(readUpdateState(dataDir).notesFetch).toBeUndefined();
   });
@@ -145,27 +146,27 @@ describe("fetchReleaseNotesFor", () => {
       failedAt: NOW,
       error: "HTTP 403",
     });
-    expect((await fetchNotes("0.28.19", { now: NOW + 60_000 })).outcome).toBe(
-      "not-due"
-    );
-    expect(
-      (await fetchNotes("0.28.19", { now: NOW + RELEASE_CHECK_RETRY_MS - 1 }))
-        .outcome
-    ).toBe("not-due");
+    const notesResult3 = await fetchNotes("0.28.19", { now: NOW + 60_000 });
+    expect(notesResult3.outcome).toBe("not-due");
+    const notesResult4 = await fetchNotes("0.28.19", {
+      now: NOW + RELEASE_CHECK_RETRY_MS - 1,
+    });
+    expect(notesResult4.outcome).toBe("not-due");
     expect(seen.length).toBe(1);
     answer = (path) =>
       Response.json({ tag_name: "v0.28.19", body: bodyFor("0.28.19"), path });
-    expect(
-      (await fetchNotes("0.28.19", { now: NOW + RELEASE_CHECK_RETRY_MS }))
-        .outcome
-    ).toBe("fetched");
+    const notesResult5 = await fetchNotes("0.28.19", {
+      now: NOW + RELEASE_CHECK_RETRY_MS,
+    });
+    expect(notesResult5.outcome).toBe("fetched");
     expect(seen.length).toBe(2);
   });
 
   test("an answer for another tag is a failure and saves nothing", async () => {
     answer = () =>
       Response.json({ tag_name: "v0.28.18", body: bodyFor("0.28.18") });
-    expect((await fetchNotes("0.28.19")).outcome).toBe("failed");
+    const notesResult6 = await fetchNotes("0.28.19");
+    expect(notesResult6.outcome).toBe("failed");
     expect(readReleaseNotes("0.28.19", dataDir)).toBeNull();
   });
 
@@ -175,8 +176,9 @@ describe("fetchReleaseNotesFor", () => {
       { version: "0.28.19", notes: "", highlights: [] },
       dataDir
     );
-    expect((await fetchNotes("0.28.19")).outcome).toBe("fetched");
-    expect(readReleaseNotes("0.28.19", dataDir)!.notes).toBe(
+    const notesResult7 = await fetchNotes("0.28.19");
+    expect(notesResult7.outcome).toBe("fetched");
+    expect(required(readReleaseNotes("0.28.19", dataDir)).notes).toBe(
       "Notes the person reads."
     );
     expect(seen.length).toBe(1);
@@ -191,19 +193,18 @@ describe("fetchReleaseNotesFor", () => {
         tag_name: "v0.28.20",
         body: "## What's Changed\n\n* a PR",
       });
-    expect((await fetchNotes("0.28.20")).outcome).toBe("fetched");
-    expect(
-      (
-        await fetchNotes("0.28.20", {
-          now: NOW + RELEASE_CHECK_INTERVAL_MS - 1,
-        })
-      ).outcome
-    ).toBe("not-due");
+    const notesResult8 = await fetchNotes("0.28.20");
+    expect(notesResult8.outcome).toBe("fetched");
+    const notesResult9 = await fetchNotes("0.28.20", {
+      now: NOW + RELEASE_CHECK_INTERVAL_MS - 1,
+    });
+    expect(notesResult9.outcome).toBe("not-due");
     expect(seen.length).toBe(2);
   });
 
   test("not a version: nothing asked", async () => {
-    expect((await fetchNotes("../../etc/passwd")).outcome).toBe("failed");
+    const notesResult10 = await fetchNotes("../../etc/passwd");
+    expect(notesResult10.outcome).toBe("failed");
     expect(seen.length).toBe(0);
   });
 });

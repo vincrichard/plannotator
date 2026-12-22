@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   getJjSnapshotRevsets,
@@ -22,6 +22,17 @@ import {
   selectDefaultJjCompareTarget,
 } from "./jj-core";
 import type { ReviewJjRuntime } from "./jj-core";
+import { required } from "./project.ts";
+
+const runtimeForPatch = (stdout: string): ReviewJjRuntime => ({
+  async runJj() {
+    return await Promise.resolve({
+      stdout,
+      stderr: "",
+      exitCode: 0,
+    });
+  },
+});
 
 describe("jj diff args", () => {
   test("maps Call flow modes to the revsets used by each visible Jujutsu diff", () => {
@@ -56,13 +67,13 @@ describe("jj diff args", () => {
     const asked: string[] = [];
     const runtime = {
       async runJj(args: string[]) {
-        const revision = args[args.indexOf("-r") + 1];
+        const revision = required(args[args.indexOf("-r") + 1]);
         asked.push(revision);
-        return {
+        return await Promise.resolve({
           stdout: (parentsOf[revision] ?? []).join("\n"),
           stderr: "",
           exitCode: 0,
-        };
+        });
       },
     };
 
@@ -96,7 +107,7 @@ describe("jj diff args", () => {
     const runtime = {
       async runJj() {
         calls += 1;
-        return { stdout: "", stderr: "", exitCode: 0 };
+        return await Promise.resolve({ stdout: "", stderr: "", exitCode: 0 });
       },
     };
     expect(
@@ -161,16 +172,6 @@ describe("jj diff args", () => {
   });
 
   test("drops hunk-less file chunks after hide-whitespace filtering", async () => {
-    const runtimeForPatch = (stdout: string): ReviewJjRuntime => ({
-      async runJj() {
-        return {
-          stdout,
-          stderr: "",
-          exitCode: 0,
-        };
-      },
-    });
-
     const hunklessChunk = [
       "diff --git a/spacey.ts b/spacey.ts",
       "index 1111111..2222222 100644",
@@ -212,6 +213,82 @@ describe("jj diff args", () => {
   });
 });
 
+// Every `jj` process below runs against a throwaway JJ_CONFIG. Reading the
+// developer's real config is banned outright by CLAUDE.md, and it is also
+// what makes these fixtures reproducible: commit signing, a custom
+// `immutable_heads()` alias or a non-default `git.push-bookmark-prefix` in a
+// real config would otherwise fail or silently reshape them.
+const createJjSandbox = () => {
+  const root = mkdtempSync(nodePath.join(tmpdir(), "plannotator-jj-base-"));
+  const configPath = nodePath.join(root, "jj-config.toml");
+  writeFileSync(
+    configPath,
+    '[user]\nname = "Plannotator Test"\nemail = "test@plannotator.invalid"\n'
+  );
+  const env = { ...process.env, JJ_CONFIG: configPath };
+
+  const jj = (
+    args: string[],
+    options?: { cwd?: string | undefined; config?: string[] | undefined }
+  ) => {
+    const result = Bun.spawnSync(["jj", ...(options?.config ?? []), ...args], {
+      cwd: options?.cwd ?? root,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (result.exitCode !== 0) {
+      throw new Error(result.stderr.toString());
+    }
+    return result.stdout.toString();
+  };
+
+  const runtime = (config: string[] = []): ReviewJjRuntime => ({
+    async runJj(args, options) {
+      const result = Bun.spawnSync(["jj", ...config, ...args], {
+        ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
+        env,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      return await Promise.resolve({
+        stdout: result.stdout.toString(),
+        stderr: result.stderr.toString(),
+        exitCode: result.exitCode,
+      });
+    },
+  });
+
+  return {
+    root,
+    jj,
+    runtime,
+    cleanup: () => {
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+};
+
+const immutableHeadsAlias = (revset: string) => [
+  "--config",
+  `revset-aliases."immutable_heads()"=${revset}`,
+];
+const runtimeForLocal = (stdout: string): ReviewJjRuntime => ({
+  async runJj() {
+    return await Promise.resolve({ stdout, stderr: "", exitCode: 0 });
+  },
+});
+
+const runtimeForLocal1 = (
+  stdout: string,
+  stderr = "",
+  exitCode = 0
+): ReviewJjRuntime => ({
+  async runJj() {
+    return await Promise.resolve({ stdout, stderr, exitCode });
+  },
+});
+
 describe("jj compare targets", () => {
   const testIfJj = (() => {
     try {
@@ -226,73 +303,9 @@ describe("jj compare targets", () => {
     ? test
     : test.skip;
 
-  // Every `jj` process below runs against a throwaway JJ_CONFIG. Reading the
-  // developer's real config is banned outright by CLAUDE.md, and it is also
-  // what makes these fixtures reproducible: commit signing, a custom
-  // `immutable_heads()` alias or a non-default `git.push-bookmark-prefix` in a
-  // real config would otherwise fail or silently reshape them.
-  const createJjSandbox = () => {
-    const root = mkdtempSync(join(tmpdir(), "plannotator-jj-base-"));
-    const configPath = join(root, "jj-config.toml");
-    writeFileSync(
-      configPath,
-      '[user]\nname = "Plannotator Test"\nemail = "test@plannotator.invalid"\n'
-    );
-    const env = { ...process.env, JJ_CONFIG: configPath };
-
-    const jj = (
-      args: string[],
-      options?: { cwd?: string; config?: string[] }
-    ) => {
-      const result = Bun.spawnSync(
-        ["jj", ...(options?.config ?? []), ...args],
-        {
-          cwd: options?.cwd ?? root,
-          env,
-          stdout: "pipe",
-          stderr: "pipe",
-        }
-      );
-      if (result.exitCode !== 0) {
-        throw new Error(result.stderr.toString());
-      }
-      return result.stdout.toString();
-    };
-
-    const runtime = (config: string[] = []): ReviewJjRuntime => ({
-      async runJj(args, options) {
-        const result = Bun.spawnSync(["jj", ...config, ...args], {
-          cwd: options?.cwd,
-          env,
-          stdout: "pipe",
-          stderr: "pipe",
-        });
-        return {
-          stdout: result.stdout.toString(),
-          stderr: result.stderr.toString(),
-          exitCode: result.exitCode,
-        };
-      },
-    });
-
-    return {
-      root,
-      jj,
-      runtime,
-      cleanup: () => {
-        rmSync(root, { recursive: true, force: true });
-      },
-    };
-  };
-
-  const immutableHeadsAlias = (revset: string) => [
-    "--config",
-    `revset-aliases."immutable_heads()"=${revset}`,
-  ];
-
   testIfJj("uses the parent of the current mutable line of work", async () => {
     const sandbox = createJjSandbox();
-    const workspace = join(sandbox.root, "repo");
+    const workspace = nodePath.join(sandbox.root, "repo");
     const immutable = immutableHeadsAlias('bookmarks(exact:"development")');
     const jj = (args: string[], config?: string[]) =>
       sandbox.jj(args, { cwd: workspace, config });
@@ -300,14 +313,14 @@ describe("jj compare targets", () => {
     try {
       mkdirSync(workspace);
       jj(["git", "init", "."]);
-      writeFileSync(join(workspace, "history.txt"), "development\n");
+      writeFileSync(nodePath.join(workspace, "history.txt"), "development\n");
       jj(["commit", "-m", "development"]);
       jj(["bookmark", "create", "development", "-r", "@-"]);
 
       jj(["new", "development"]);
-      appendFileSync(join(workspace, "history.txt"), "feature one\n");
+      appendFileSync(nodePath.join(workspace, "history.txt"), "feature one\n");
       jj(["commit", "-m", "feature one"]);
-      appendFileSync(join(workspace, "history.txt"), "feature two\n");
+      appendFileSync(nodePath.join(workspace, "history.txt"), "feature two\n");
       jj(["commit", "-m", "feature two"]);
       jj(["bookmark", "create", "feature", "-r", "@-"]);
 
@@ -329,9 +342,12 @@ describe("jj compare targets", () => {
         ["log", "--no-graph", "-r", "development", "-T", "commit_id"],
         immutable
       ).trim();
-      await expect(
-        selectDefaultJjCompareTarget(sandbox.runtime(immutable), workspace)
-      ).resolves.toBe(developmentCommitId);
+      expect(
+        await selectDefaultJjCompareTarget(
+          sandbox.runtime(immutable),
+          workspace
+        )
+      ).toBe(developmentCommitId);
     } finally {
       sandbox.cleanup();
     }
@@ -339,7 +355,7 @@ describe("jj compare targets", () => {
 
   testIfJj("keeps the resolved base when its bookmark moves", async () => {
     const sandbox = createJjSandbox();
-    const workspace = join(sandbox.root, "repo");
+    const workspace = nodePath.join(sandbox.root, "repo");
     const immutable = immutableHeadsAlias('bookmarks(exact:"development")');
     const jj = (args: string[], config?: string[]) =>
       sandbox.jj(args, { cwd: workspace, config });
@@ -347,11 +363,11 @@ describe("jj compare targets", () => {
     try {
       mkdirSync(workspace);
       jj(["git", "init", "."]);
-      writeFileSync(join(workspace, "history.txt"), "development\n");
+      writeFileSync(nodePath.join(workspace, "history.txt"), "development\n");
       jj(["commit", "-m", "development"]);
       jj(["bookmark", "create", "development", "-r", "@-"]);
       jj(["new", "development"]);
-      appendFileSync(join(workspace, "history.txt"), "feature\n");
+      appendFileSync(nodePath.join(workspace, "history.txt"), "feature\n");
       jj(["commit", "-m", "feature"]);
 
       const resolvedBase = await selectDefaultJjCompareTarget(
@@ -387,7 +403,7 @@ describe("jj compare targets", () => {
     "keeps the full line of work when the stack carries generated push bookmarks",
     async () => {
       const sandbox = createJjSandbox();
-      const workspace = join(sandbox.root, "repo");
+      const workspace = nodePath.join(sandbox.root, "repo");
       const immutable = immutableHeadsAlias('bookmarks(exact:"main")');
       const jj = (args: string[], config?: string[]) =>
         sandbox.jj(args, { cwd: workspace, config });
@@ -395,12 +411,15 @@ describe("jj compare targets", () => {
       try {
         mkdirSync(workspace);
         jj(["git", "init", "."]);
-        writeFileSync(join(workspace, "history.txt"), "main\n");
+        writeFileSync(nodePath.join(workspace, "history.txt"), "main\n");
         jj(["commit", "-m", "main"]);
         jj(["bookmark", "create", "main", "-r", "@-"]);
 
         for (const change of ["push-aaaa", "push-bbbb", "push-cccc"]) {
-          appendFileSync(join(workspace, "history.txt"), `${change}\n`);
+          appendFileSync(
+            nodePath.join(workspace, "history.txt"),
+            `${change}\n`
+          );
           jj(["commit", "-m", change]);
           jj(["bookmark", "create", change, "-r", "@-"]);
         }
@@ -409,9 +428,12 @@ describe("jj compare targets", () => {
           ["log", "--no-graph", "-r", "main", "-T", "commit_id"],
           immutable
         ).trim();
-        await expect(
-          selectDefaultJjCompareTarget(sandbox.runtime(immutable), workspace)
-        ).resolves.toBe(mainCommitId);
+        expect(
+          await selectDefaultJjCompareTarget(
+            sandbox.runtime(immutable),
+            workspace
+          )
+        ).toBe(mainCommitId);
       } finally {
         sandbox.cleanup();
       }
@@ -425,9 +447,9 @@ describe("jj compare targets", () => {
     "does not name the base after an untracked remote push bookmark",
     async () => {
       const sandbox = createJjSandbox();
-      const remote = join(sandbox.root, "remote.git");
-      const colleague = join(sandbox.root, "colleague");
-      const workspace = join(sandbox.root, "repo");
+      const remote = nodePath.join(sandbox.root, "remote.git");
+      const colleague = nodePath.join(sandbox.root, "colleague");
+      const workspace = nodePath.join(sandbox.root, "repo");
 
       try {
         expect(
@@ -442,27 +464,32 @@ describe("jj compare targets", () => {
           sandbox.jj(args, { cwd: colleague });
         asColleague(["git", "init", "--colocate"]);
         asColleague(["git", "remote", "add", "origin", remote]);
-        writeFileSync(join(colleague, "history.txt"), "main\n");
+        writeFileSync(nodePath.join(colleague, "history.txt"), "main\n");
         asColleague(["commit", "-m", "main"]);
         asColleague(["bookmark", "create", "main", "-r", "@-"]);
         asColleague(["git", "push", "-b", "main"]);
-        appendFileSync(join(colleague, "history.txt"), "colleague work\n");
+        appendFileSync(
+          nodePath.join(colleague, "history.txt"),
+          "colleague work\n"
+        );
         asColleague(["commit", "-m", "colleague work"]);
         asColleague(["git", "push", "--change", "@-"]);
 
         sandbox.jj(["git", "clone", remote, workspace, "--colocate"]);
         const jj = (args: string[]) => sandbox.jj(args, { cwd: workspace });
 
-        const pushBookmark = jj([
-          "bookmark",
-          "list",
-          "--all-remotes",
-          "-T",
-          'if(remote, name ++ "\\n", "")',
-        ])
-          .split("\n")
-          .map((line) => line.trim())
-          .find((name) => name.startsWith("push-"));
+        const pushBookmark = required(
+          jj([
+            "bookmark",
+            "list",
+            "--all-remotes",
+            "-T",
+            'if(remote, name ++ "\\n", "")',
+          ])
+            .split("\n")
+            .map((line) => line.trim())
+            .find((name) => name.startsWith("push-"))
+        );
         expect(pushBookmark).toBeDefined();
 
         // The fixture only reproduces the defect while that bookmark is untracked,
@@ -475,10 +502,10 @@ describe("jj compare targets", () => {
             "-T",
             'if(remote && !tracked, name ++ "\\n", "")',
           ]).trim()
-        ).toContain(pushBookmark!);
+        ).toContain(pushBookmark);
 
         jj(["new", `${pushBookmark}@origin`]);
-        appendFileSync(join(workspace, "history.txt"), "my work\n");
+        appendFileSync(nodePath.join(workspace, "history.txt"), "my work\n");
         jj(["commit", "-m", "my work"]);
 
         const baseCommitId = jj([
@@ -523,7 +550,7 @@ describe("jj compare targets", () => {
     "treats a stacked local bookmark as part of the line of work",
     async () => {
       const sandbox = createJjSandbox();
-      const workspace = join(sandbox.root, "repo");
+      const workspace = nodePath.join(sandbox.root, "repo");
       const immutable = immutableHeadsAlias('bookmarks(exact:"main")');
       const jj = (args: string[], config?: string[]) =>
         sandbox.jj(args, { cwd: workspace, config });
@@ -531,12 +558,15 @@ describe("jj compare targets", () => {
       try {
         mkdirSync(workspace);
         jj(["git", "init", "."]);
-        writeFileSync(join(workspace, "history.txt"), "main\n");
+        writeFileSync(nodePath.join(workspace, "history.txt"), "main\n");
         jj(["commit", "-m", "main"]);
         jj(["bookmark", "create", "main", "-r", "@-"]);
 
         for (const feature of ["featA", "featB"]) {
-          appendFileSync(join(workspace, "history.txt"), `${feature}\n`);
+          appendFileSync(
+            nodePath.join(workspace, "history.txt"),
+            `${feature}\n`
+          );
           jj(["commit", "-m", feature]);
           jj(["bookmark", "create", feature, "-r", "@-"]);
         }
@@ -545,9 +575,12 @@ describe("jj compare targets", () => {
           ["log", "--no-graph", "-r", "main", "-T", "commit_id"],
           immutable
         ).trim();
-        await expect(
-          selectDefaultJjCompareTarget(sandbox.runtime(immutable), workspace)
-        ).resolves.toBe(mainCommitId);
+        expect(
+          await selectDefaultJjCompareTarget(
+            sandbox.runtime(immutable),
+            workspace
+          )
+        ).toBe(mainCommitId);
       } finally {
         sandbox.cleanup();
       }
@@ -559,16 +592,16 @@ describe("jj compare targets", () => {
     const runtime: ReviewJjRuntime = {
       async runJj(args) {
         calls.push(args);
-        return {
+        return await Promise.resolve({
           stdout:
             '[{"name":"development"},{"name":"development","remote":"origin"}]\\t0123456789abcdef\\t"Develop the feature"\\n',
           stderr: "",
           exitCode: 0,
-        };
+        });
       },
     };
 
-    await expect(resolveJjLineBase(runtime, "/repo")).resolves.toEqual({
+    expect(await resolveJjLineBase(runtime, "/repo")).toEqual({
       kind: "resolved",
       revision: {
         commitId: "0123456789abcdef",
@@ -602,7 +635,7 @@ describe("jj compare targets", () => {
             exitCode: 1,
           };
         }
-        return {
+        return await Promise.resolve({
           stdout:
             `[{"name":"left"}]\\t${"a".repeat(40)}\\t"Merge left"\\n` +
             `[{"name":"right","remote":"origin"}]\\t${"b".repeat(
@@ -610,11 +643,11 @@ describe("jj compare targets", () => {
             )}\\t"Merge right"\\n`,
           stderr: "",
           exitCode: 0,
-        };
+        });
       },
     };
 
-    await expect(resolveJjLineBase(runtime)).resolves.toEqual({
+    expect(await resolveJjLineBase(runtime)).toEqual({
       kind: "ambiguous",
       candidates: [
         {
@@ -632,52 +665,40 @@ describe("jj compare targets", () => {
   });
 
   test("uses the base commit id when it has no usable bookmark", async () => {
-    const runtimeFor = (stdout: string): ReviewJjRuntime => ({
-      async runJj() {
-        return { stdout, stderr: "", exitCode: 0 };
-      },
-    });
-
-    await expect(
-      selectDefaultJjCompareTarget(
-        runtimeFor('[]\\t0123456789abcdef\\t"Base"\\n')
+    expect(
+      await selectDefaultJjCompareTarget(
+        runtimeForLocal('[]\\t0123456789abcdef\\t"Base"\\n')
       )
-    ).resolves.toBe("0123456789abcdef");
+    ).toBe("0123456789abcdef");
     // A generated push bookmark is not a usable name, so the id is used instead.
-    await expect(
-      selectDefaultJjCompareTarget(
-        runtimeFor(
+    expect(
+      await selectDefaultJjCompareTarget(
+        runtimeForLocal(
           '[{"name":"push-vmopwunwxopv","remote":"origin"}]\\t0123456789abcdef\\t"Base"\\n'
         )
       )
-    ).resolves.toBe("0123456789abcdef");
+    ).toBe("0123456789abcdef");
   });
 
   // The only live caller runs on the review startup path with no handler above
   // it, so an unresolvable base has to degrade to the previous default instead
   // of aborting `plannotator review`.
   test("falls back to the trunk revset when JJ cannot resolve a line base", async () => {
-    const runtimeFor = (
-      stdout: string,
-      stderr = "",
-      exitCode = 0
-    ): ReviewJjRuntime => ({
-      async runJj() {
-        return { stdout, stderr, exitCode };
-      },
-    });
-
-    await expect(selectDefaultJjCompareTarget(runtimeFor(""))).resolves.toBe(
+    expect(await selectDefaultJjCompareTarget(runtimeForLocal1(""))).toBe(
       "trunk()"
     );
     // e.g. a jj too old for `fork_point`/`reachable`.
-    await expect(
-      selectDefaultJjCompareTarget(runtimeFor("", "unknown function", 1))
-    ).resolves.toBe("trunk()");
+    expect(
+      await selectDefaultJjCompareTarget(
+        runtimeForLocal1("", "unknown function", 1)
+      )
+    ).toBe("trunk()");
     // A repo with no immutable history forks at the all-zero root commit.
-    await expect(
-      selectDefaultJjCompareTarget(runtimeFor(`[]\\t${"0".repeat(40)}\\t""\\n`))
-    ).resolves.toBe("trunk()");
+    expect(
+      await selectDefaultJjCompareTarget(
+        runtimeForLocal1(`[]\\t${"0".repeat(40)}\\t""\\n`)
+      )
+    ).toBe("trunk()");
   });
 
   test("treats bookmarks and revsets correctly in line-of-work revsets", () => {
@@ -716,7 +737,7 @@ describe("jj evolog", () => {
   test("parses evolog output correctly (commit.* template fields)", async () => {
     const runtime: ReviewJjRuntime = {
       async runJj() {
-        return {
+        return await Promise.resolve({
           stdout: [
             "abc123456789\tAdd login form\t2 minutes ago",
             "def456789012\tAdd login form\t10 minutes ago",
@@ -725,7 +746,7 @@ describe("jj evolog", () => {
           ].join("\n"),
           stderr: "",
           exitCode: 0,
-        };
+        });
       },
     };
     const entries = await getJjEvoLogEntries(runtime);
@@ -750,7 +771,11 @@ describe("jj evolog", () => {
   test("returns empty array when evolog exits non-zero", async () => {
     const runtime: ReviewJjRuntime = {
       async runJj() {
-        return { stdout: "", stderr: "error: no such revision", exitCode: 1 };
+        return await Promise.resolve({
+          stdout: "",
+          stderr: "error: no such revision",
+          exitCode: 1,
+        });
       },
     };
     const entries = await getJjEvoLogEntries(runtime);
@@ -775,11 +800,11 @@ describe("jj evolog", () => {
             exitCode: 0,
           };
         }
-        return {
+        return await Promise.resolve({
           stdout: "diff --git a/foo.ts b/foo.ts\n",
           stderr: "",
           exitCode: 0,
-        };
+        });
       },
     };
     const result = await runJjDiff(runtime, "jj-evolog", "");
@@ -807,7 +832,7 @@ describe("jj evolog", () => {
             exitCode: 0,
           };
         }
-        return { stdout: "", stderr: "", exitCode: 0 };
+        return await Promise.resolve({ stdout: "", stderr: "", exitCode: 0 });
       },
     };
     const result = await runJjDiff(runtime, "jj-evolog", "");

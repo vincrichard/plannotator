@@ -9,13 +9,14 @@ import {
   callFlowInstallOriginAllowed,
 } from "./call-flow-install";
 import type { CallFlowLanguageId } from "./call-flow-languages";
+import { fromCallback } from "./single-flight";
 
 const deferred = <T>(): {
   promise: Promise<T>;
   resolve: (value: T) => void;
 } => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((resolvePromise) => {
+  const promise = fromCallback<T>((resolvePromise) => {
     resolve = resolvePromise;
   });
   return { promise, resolve };
@@ -34,10 +35,10 @@ describe("CallFlowInstallCoordinator", () => {
     let installs = 0;
     const gate = deferred<CallFlowRuntimeInstallResult>();
     const coordinator = new CallFlowInstallCoordinator({
-      preflight: async () => ({ ok: true }),
-      install: () => {
+      preflight: async () => await Promise.resolve({ ok: true }),
+      install: async () => {
         installs += 1;
-        return gate.promise;
+        return await gate.promise;
       },
     });
 
@@ -76,10 +77,10 @@ describe("CallFlowInstallCoordinator", () => {
     let emit: ((stage: CallFlowInstallStage) => void) | undefined;
     const gate = deferred<CallFlowRuntimeInstallResult>();
     const coordinator = new CallFlowInstallCoordinator({
-      preflight: async () => ({ ok: true }),
-      install: (_id, onStage) => {
+      preflight: async () => await Promise.resolve({ ok: true }),
+      install: async (_id, onStage) => {
         emit = onStage;
-        return gate.promise;
+        return await gate.promise;
       },
     });
 
@@ -128,14 +129,15 @@ describe("CallFlowInstallCoordinator", () => {
   test("a failed Node preflight reports a distinct error before any install work", async () => {
     let installs = 0;
     const coordinator = new CallFlowInstallCoordinator({
-      preflight: async () => ({
-        ok: false,
-        reason: "node-unavailable",
-        message: "Node.js was not found.",
-      }),
+      preflight: async () =>
+        await Promise.resolve({
+          ok: false,
+          reason: "node-unavailable",
+          message: "Node.js was not found.",
+        }),
       install: async () => {
         installs += 1;
-        return installed;
+        return await Promise.resolve(installed);
       },
     });
 
@@ -156,16 +158,18 @@ describe("CallFlowInstallCoordinator", () => {
     const installedIds: CallFlowLanguageId[] = [];
     const coordinator = new CallFlowInstallCoordinator({
       preflight: async () =>
-        ++preflights === 1
-          ? {
-              ok: false,
-              reason: "node-unavailable",
-              message: "Node.js was not found.",
-            }
-          : { ok: true },
+        await Promise.resolve(
+          (preflights += 1) === 1
+            ? {
+                ok: false,
+                reason: "node-unavailable",
+                message: "Node.js was not found.",
+              }
+            : { ok: true }
+        ),
       install: async (id) => {
         installedIds.push(id);
-        return { ...installed, languageId: id };
+        return await Promise.resolve({ ...installed, languageId: id });
       },
     });
 
@@ -184,7 +188,7 @@ describe("CallFlowInstallCoordinator", () => {
     let installs = 0;
     const settled: boolean[] = [];
     const coordinator = new CallFlowInstallCoordinator({
-      preflight: async () => ({ ok: true }),
+      preflight: async () => await Promise.resolve({ ok: true }),
       install: async () => {
         installs += 1;
         if (installs === 1) {
@@ -195,9 +199,11 @@ describe("CallFlowInstallCoordinator", () => {
             message: "npm ci failed",
           };
         }
-        return installed;
+        return await Promise.resolve(installed);
       },
-      onSettled: (ok) => settled.push(ok),
+      onSettled: (ok) => {
+        settled.push(ok);
+      },
     });
 
     await coordinator.start(["python"]);
@@ -222,10 +228,8 @@ describe("CallFlowInstallCoordinator", () => {
 
   test("a throwing install settles as error instead of leaving running forever", async () => {
     const coordinator = new CallFlowInstallCoordinator({
-      preflight: async () => ({ ok: true }),
-      install: async () => {
-        throw new Error("unexpected crash");
-      },
+      preflight: async () => await Promise.resolve({ ok: true }),
+      install: async () => await Promise.reject(new Error("unexpected crash")),
     });
     await coordinator.start(["python"]);
     await Bun.sleep(0);
@@ -241,7 +245,7 @@ describe("CallFlowInstallCoordinator", () => {
     const calls: string[] = [];
     const first = deferred<CallFlowRuntimeInstallResult>();
     const coordinator = new CallFlowInstallCoordinator({
-      preflight: async () => ({ ok: true }),
+      preflight: async () => await Promise.resolve({ ok: true }),
       install: async (id) => {
         calls.push(id);
         if (id === "python") {

@@ -24,13 +24,13 @@ const args = (value: unknown): string[] => {
   return plannotatorToolArgs(parsed.input);
 };
 
-function error(value: unknown): string {
+const error = (value: unknown): string => {
   const parsed = parsePlannotatorToolInput(value);
   if (parsed.ok) {
     throw new Error(`accepted ${JSON.stringify(value)}`);
   }
   return parsed.error;
-}
+};
 
 describe("plannotator tool: arguments", () => {
   // The failure: a call maps to argv the slash command would not produce
@@ -104,15 +104,15 @@ describe("plannotator tool: strict validation", () => {
 
   test("the schema names exactly the fields the validator accepts", () => {
     expect(
-      Object.keys(PLANNOTATOR_TOOL_INPUT_SCHEMA.properties).sort()
+      Object.keys(PLANNOTATOR_TOOL_INPUT_SCHEMA.properties).toSorted()
     ).toEqual(["action", "gate", "options", "session", "target"]);
     expect(
-      [...PLANNOTATOR_TOOL_INPUT_SCHEMA.properties.action.enum].sort()
+      [...PLANNOTATOR_TOOL_INPUT_SCHEMA.properties.action.enum].toSorted()
     ).toEqual(["annotate", "close", "last", "list", "review"]);
     expect(
       Object.keys(
         PLANNOTATOR_TOOL_INPUT_SCHEMA.properties.options.properties
-      ).sort()
+      ).toSorted()
     ).toEqual(["base", "markdown"]);
   });
 });
@@ -377,10 +377,10 @@ describe("plannotator tool v2: texts name the session id", () => {
       },
     ]);
     const lines = text.split("\n");
-    expect(lines.filter((line) => line.startsWith("pn-aaaaaa"))[0]).toContain(
+    expect(lines.find((line) => line.startsWith("pn-aaaaaa"))).toContain(
       "unsent: 2"
     );
-    expect(lines.filter((line) => line.startsWith("pn-bbbbbb"))[0]).toContain(
+    expect(lines.find((line) => line.startsWith("pn-bbbbbb"))).toContain(
       "unsent: unknown"
     );
     expect(text).toContain("5 min");

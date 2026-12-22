@@ -6,6 +6,7 @@ import type {
   PRStackTree,
   PRStackNode,
 } from "./pr-types";
+import { required, hasValue } from "./project.ts";
 import { runBoundedTrackedDiff } from "./review-core";
 import type { DiffResult, ReviewGitRuntime } from "./review-core";
 import { ensureObjectAvailable } from "./worktree";
@@ -32,7 +33,7 @@ const diffFailureMessage = (error: unknown): string => {
 export const getPRStackInfo = (
   metadata: PRMetadata | undefined
 ): PRStackInfo | null => {
-  if (!metadata?.defaultBranch) {
+  if (!hasValue(metadata?.defaultBranch)) {
     return null;
   }
   if (metadata.baseBranch === metadata.defaultBranch) {
@@ -66,7 +67,7 @@ export const resolveStackInfo = (
     getPRStackInfo(metadata) ?? {
       isStacked: true,
       baseBranch: metadata.baseBranch,
-      defaultBranch: metadata.defaultBranch!,
+      defaultBranch: required(metadata.defaultBranch),
       label: `Root of stack — ${metadata.headBranch}`,
       source: "tree-discovered",
     }
@@ -83,7 +84,7 @@ export const getPRDiffScopeOptions = (
     {
       id: "layer",
       label: "Layer",
-      description: metadata?.baseBranch
+      description: hasValue(metadata?.baseBranch)
         ? `Only changes relative to ${metadata.baseBranch}.`
         : "Only changes from this review.",
       enabled: true,
@@ -91,7 +92,7 @@ export const getPRDiffScopeOptions = (
     {
       id: "full-stack",
       label: "Full stack",
-      description: stackInfo?.defaultBranch
+      description: hasValue(stackInfo?.defaultBranch)
         ? `All changes from ${stackInfo.defaultBranch} to HEAD in the local checkout.`
         : "All changes from the default branch to HEAD in the local checkout.",
       enabled: Boolean(stackInfo && hasLocalCheckout),
@@ -130,7 +131,7 @@ export const runPRFullStackDiff = async (
   cwd?: string
 ): Promise<DiffResult> => {
   const { defaultBranch } = metadata;
-  if (!defaultBranch || !branchNameIsSafe(defaultBranch)) {
+  if (!hasValue(defaultBranch) || !branchNameIsSafe(defaultBranch)) {
     return {
       patch: "",
       label: "Full stack diff unavailable",
@@ -139,7 +140,7 @@ export const runPRFullStackDiff = async (
   }
 
   const baseRef = await resolvePRFullStackBaseRef(runtime, defaultBranch, cwd);
-  if (!baseRef) {
+  if (!hasValue(baseRef)) {
     return {
       patch: "",
       label: "Full stack diff unavailable",
@@ -175,6 +176,26 @@ export const runPRFullStackDiff = async (
 };
 
 const FULL_SHA_RE = /^[0-9a-f]{40,64}$/iu;
+const unavailable = (error: string): DiffResult => ({
+  patch: "",
+  label: "PR diff unavailable",
+  error,
+});
+
+const diffArgsFor = (range: string[]): string[] => [
+  "diff",
+  "--no-ext-diff",
+  // Lift diff.renameLimit: on the multi-thousand-file PRs this path exists
+  // for, the default limit (~1000) silently downgrades rename detection and
+  // renamed+edited files would render as delete+add pairs. A large literal
+  // instead of -l0 because "0 = unlimited" only holds on git >= 2.29.
+  "--find-renames",
+  "-l100000",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+  "--end-of-options",
+  ...range,
+];
 
 /**
  * Recompute the PR's LAYER diff locally — the same merge-base..head diff the
@@ -192,20 +213,14 @@ export const runPRLayerLocalDiff = async (
   metadata: PRMetadata,
   cwd: string
 ): Promise<DiffResult> => {
-  const unavailable = (error: string): DiffResult => ({
-    patch: "",
-    label: "PR diff unavailable",
-    error,
-  });
-
   if (!FULL_SHA_RE.test(metadata.headSha)) {
     return unavailable(`Invalid PR head SHA: ${metadata.headSha}`);
   }
 
   // Shallow warmup clones may lack an object; both GitHub and GitLab allow
   // fetching reachable commits by SHA (the warmup already relies on this).
-  const ensureObject = (sha: string): Promise<boolean> =>
-    ensureObjectAvailable(runtime, sha, { cwd });
+  const ensureObject = async (sha: string): Promise<boolean> =>
+    await ensureObjectAvailable(runtime, sha, { cwd });
 
   if (!(await ensureObject(metadata.headSha))) {
     return unavailable(
@@ -213,24 +228,9 @@ export const runPRLayerLocalDiff = async (
     );
   }
 
-  const diffArgsFor = (range: string[]): string[] => [
-    "diff",
-    "--no-ext-diff",
-    // Lift diff.renameLimit: on the multi-thousand-file PRs this path exists
-    // for, the default limit (~1000) silently downgrades rename detection and
-    // renamed+edited files would render as delete+add pairs. A large literal
-    // instead of -l0 because "0 = unlimited" only holds on git >= 2.29.
-    "--find-renames",
-    "-l100000",
-    "--src-prefix=a/",
-    "--dst-prefix=b/",
-    "--end-of-options",
-    ...range,
-  ];
-
   let range: string[] | null = null;
   if (
-    metadata.mergeBaseSha &&
+    hasValue(metadata.mergeBaseSha) &&
     FULL_SHA_RE.test(metadata.mergeBaseSha) &&
     (await ensureObject(metadata.mergeBaseSha))
   ) {
@@ -279,11 +279,11 @@ export const getPRFullStackFingerprint = async (
   cwd?: string
 ): Promise<string | null> => {
   const { defaultBranch } = metadata;
-  if (!defaultBranch || !branchNameIsSafe(defaultBranch)) {
+  if (!hasValue(defaultBranch) || !branchNameIsSafe(defaultBranch)) {
     return null;
   }
   const baseRef = await resolvePRFullStackBaseRef(runtime, defaultBranch, cwd);
-  if (!baseRef) {
+  if (!hasValue(baseRef)) {
     return null;
   }
 
@@ -344,7 +344,7 @@ export const buildMinimalStackTree = (
 ): PRStackTree => {
   const nodes: PRStackNode[] = [];
 
-  if (stackInfo.defaultBranch) {
+  if (hasValue(stackInfo.defaultBranch)) {
     nodes.push({
       branch: stackInfo.defaultBranch,
       isCurrent: false,

@@ -163,7 +163,7 @@ export const detectGeneratedFiles = async (
         interaction: "forbid",
       }
     );
-    if (result.exitCode === 0 && !result.truncated) {
+    if (result.exitCode === 0 && result.truncated !== true) {
       for (const [path, state] of parseCheckAttrStates(result.stdout)) {
         if (state === "set") {
           marked.add(path);

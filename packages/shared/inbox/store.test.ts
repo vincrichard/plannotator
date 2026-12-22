@@ -31,7 +31,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { parseInboxQuestionBlocks } from "@plannotator/core/inbox-questions";
 import {
@@ -45,7 +45,7 @@ import type {
 } from "@plannotator/core/inbox-types";
 import { questionKey } from "@plannotator/core/question-block";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 // The sidebar's counts and the decisions the Send route records, from the code that computes them.
 import { waitingCount } from "../../inbox/held";
@@ -53,6 +53,8 @@ import {
   recordDecisionsForReply,
   waitingDecisionCount,
 } from "../../server/inbox-decisions";
+import { isRecord, requireRecord, required, hasValue } from "../project.ts";
+import { TraceLabels } from "../testing/trace-labels";
 import { inboxArchivedRows, inboxListSections, inboxRowArchived } from "./list";
 import { InboxError, parseInboxLine } from "./schema";
 import { InboxStore } from "./store";
@@ -65,7 +67,7 @@ afterEach(() => {
 });
 
 const dataDir = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "plannotator-inbox-store-"));
+  const root = mkdtempSync(nodePath.join(tmpdir(), "plannotator-inbox-store-"));
   roots.push(root);
   return root;
 };
@@ -84,7 +86,7 @@ const view = (store: InboxStore) => ({
 });
 
 const storeFiles = (dir: string): string[] => {
-  const projects = join(dir, "inbox", "projects");
+  const projects = nodePath.join(dir, "inbox", "projects");
   const out: string[] = [];
   let keys: string[] = [];
   try {
@@ -93,8 +95,8 @@ const storeFiles = (dir: string): string[] => {
     return out;
   }
   for (const key of keys) {
-    for (const name of readdirSync(join(projects, key))) {
-      out.push(join(projects, key, name));
+    for (const name of readdirSync(nodePath.join(projects, key))) {
+      out.push(nodePath.join(projects, key, name));
     }
   }
   return out;
@@ -244,36 +246,39 @@ const targetOf = (op: Op, messageIds: readonly string[]): string | undefined =>
  */
 const run = (store: InboxStore, op: Op, messageIds: string[]): Outcome => {
   const target = targetOf(op, messageIds);
-  const threadOf = (id: string) => store.message(id)!.thread_id;
+  const threadOf = (id: string) => required(store.message(id)).thread_id;
   try {
     switch (op.op) {
       case "send": {
-        const project = store.ensureProject({
-          name: `repo${op.root}`,
-          root: `/work/repo${op.root}`,
-        });
-        const result = store.sendMessage({
-          project_id: project.id,
-          author: {
-            kind: "agent",
-            host: "test",
-            session: op.session === undefined ? "ses_x" : op.session,
-            name: null,
-          },
-          body: op.body,
-          idempotency_key: op.key,
-        });
-        if (result.replayed) {
-          return "replayed";
-        }
-        messageIds.push(result.message.id);
-        return "ok";
+        const send = (): Outcome => {
+          const project = store.ensureProject({
+            name: `repo${op.root}`,
+            root: `/work/repo${op.root}`,
+          });
+          const result = store.sendMessage({
+            project_id: project.id,
+            author: {
+              kind: "agent",
+              host: "test",
+              session: op.session === undefined ? "ses_x" : op.session,
+              name: null,
+            },
+            body: op.body,
+            idempotency_key: op.key,
+          });
+          if (result.replayed) {
+            return "replayed";
+          }
+          messageIds.push(result.message.id);
+          return "ok";
+        };
+        return send();
       }
       case "reply": {
-        if (!target) {
+        if (!hasValue(target)) {
           return "noop";
         }
-        const message = store.message(target)!;
+        const message = required(store.message(target));
         const result = store.sendMessage({
           project_id: message.project_id,
           author: { kind: "agent", host: "test", session: "ses_x", name: null },
@@ -284,41 +289,46 @@ const run = (store: InboxStore, op: Op, messageIds: string[]): Outcome => {
         return "ok";
       }
       case "pick": {
-        if (!target) {
-          return "noop";
-        }
-        const questions = store.questionsOf(target);
-        const question =
-          questions[(op.question ?? 0) % Math.max(1, questions.length)];
-        if (!question) {
-          return "noop";
-        }
-        const answer: QuestionAnswer =
-          question.kind === "text"
-            ? {
-                v: 1,
-                key: question.key,
-                kind: question.kind,
-                prompt: question.prompt,
-                selected: [],
-                text: "free",
-              }
-            : {
-                v: 1,
-                key: question.key,
-                kind: question.kind,
-                prompt: question.prompt,
-                selected: [
-                  question.choices[op.choice % question.choices.length].label,
-                ],
-              };
-        store.savePicks(target, [
-          { key: question.key, revision: question.revision, answer },
-        ]);
-        return "ok";
+        const pick = (): Outcome => {
+          if (!hasValue(target)) {
+            return "noop";
+          }
+          const questions = store.questionsOf(target);
+          const question =
+            questions[(op.question ?? 0) % Math.max(1, questions.length)];
+          if (!question) {
+            return "noop";
+          }
+          const answer: QuestionAnswer =
+            question.kind === "text"
+              ? {
+                  v: 1,
+                  key: question.key,
+                  kind: question.kind,
+                  prompt: question.prompt,
+                  selected: [],
+                  text: "free",
+                }
+              : {
+                  v: 1,
+                  key: question.key,
+                  kind: question.kind,
+                  prompt: question.prompt,
+                  selected: [
+                    required(
+                      question.choices[op.choice % question.choices.length]
+                    ).label,
+                  ],
+                };
+          store.savePicks(target, [
+            { key: question.key, revision: question.revision, answer },
+          ]);
+          return "ok";
+        };
+        return pick();
       }
       case "personSend": {
-        if (!target) {
+        if (!hasValue(target)) {
           return "noop";
         }
         const picked = store
@@ -337,64 +347,80 @@ const run = (store: InboxStore, op: Op, messageIds: string[]): Outcome => {
         return "ok";
       }
       case "resolve": {
-        if (!target) {
+        if (!hasValue(target)) {
           return "noop";
         }
         store.resolveThread(target, op.resolved);
         return "ok";
       }
       case "supersede": {
-        if (!target) {
-          return "noop";
-        }
-        const message = store.message(target)!;
-        const first = store.questionsOf(target)[0];
-        const result = store.sendMessage({
-          project_id: message.project_id,
-          author: { kind: "agent", host: "test", session: "ses_x", name: null },
-          body: op.body,
-          reply_to: target,
-          supersedes: [op.whole || !first ? target : `${target}/${first.key}`],
-        });
-        messageIds.push(result.message.id);
-        return "ok";
+        const supersede = (): Outcome => {
+          if (!hasValue(target)) {
+            return "noop";
+          }
+          const message = required(store.message(target));
+          const [first] = store.questionsOf(target);
+          const result = store.sendMessage({
+            project_id: message.project_id,
+            author: {
+              kind: "agent",
+              host: "test",
+              session: "ses_x",
+              name: null,
+            },
+            body: op.body,
+            reply_to: target,
+            supersedes: [
+              op.whole || !first ? target : `${target}/${first.key}`,
+            ],
+          });
+          messageIds.push(result.message.id);
+          return "ok";
+        };
+        return supersede();
       }
       case "seen": {
-        if (!target) {
-          return "noop";
-        }
-        const through =
-          op.through === undefined
-            ? undefined
-            : messageIds[op.through % messageIds.length];
-        store.markSeen(
-          threadOf(target),
-          through === undefined
-            ? undefined
-            : (store.messageCursor(through) ?? undefined)
-        );
-        return "ok";
+        const markSeen = (): Outcome => {
+          if (!hasValue(target)) {
+            return "noop";
+          }
+          const through =
+            op.through === undefined
+              ? undefined
+              : messageIds[op.through % messageIds.length];
+          store.markSeen(
+            threadOf(target),
+            through === undefined
+              ? undefined
+              : (store.messageCursor(through) ?? undefined)
+          );
+          return "ok";
+        };
+        return markSeen();
       }
       case "read": {
-        if (!target) {
+        if (!hasValue(target)) {
           return "noop";
         }
         store.markRead(threadOf(target), op.read);
         return "ok";
       }
       case "agentRead": {
-        if (!target) {
+        if (!hasValue(target)) {
           return "noop";
         }
         store.markAgentChecked(threadOf(target));
         return "ok";
       }
       case "tell": {
-        if (!target) {
+        if (!hasValue(target)) {
           return "noop";
         }
         store.tellSetAside(threadOf(target), 0);
         return "ok";
+      }
+      default: {
+        throw new Error("Unexpected op.op");
       }
     }
   } catch (error) {
@@ -430,23 +456,27 @@ describe("InboxStore invariants", () => {
         const dir = dataDir();
         const store = InboxStore.open(dir);
         const written: number[] = [];
-        store.subscribe((line) => written.push(line.seq));
+        store.subscribe((line) => {
+          written.push(line.seq);
+        });
         const ids: string[] = [];
         for (const op of ops) {
           run(store, op, ids);
         }
         for (let i = 1; i < written.length; i += 1) {
-          expect(written[i]).toBe(written[i - 1] + 1);
+          expect(written[i]).toBe(required(written[i - 1]) + 1);
         }
         const onDisk = allLines(dir)
           .map((l) => l.seq)
-          .sort((a, b) => a - b);
+          .toSorted((a, b) => a - b);
         expect(onDisk).toEqual(written);
         expect(store.cursor()).toBe(written.at(-1) ?? 0);
         // Later writes continue the counter after a reopen.
         const reopened = InboxStore.open(dir);
         const next: number[] = [];
-        reopened.subscribe((line) => next.push(line.seq));
+        reopened.subscribe((line) => {
+          next.push(line.seq);
+        });
         run(
           reopened,
           { op: "send", root: 0, body: "after reopen", key: null },
@@ -476,11 +506,11 @@ describe("InboxStore invariants", () => {
           if (jsonl.length === 0) {
             return;
           }
-          const file = jsonl[0];
+          const file = required(jsonl[0]);
           const text = readFileSync(file, "utf-8");
           const lastStart = text.lastIndexOf("\n", text.length - 2) + 1;
           const lastLength = text.length - 1 - lastStart;
-          const tornLine = parseInboxLine(text.slice(lastStart))!;
+          const tornLine = required(parseInboxLine(text.slice(lastStart)));
           // Crash mid-append: keep only part of the last line, no newline.
           truncateSync(
             file,
@@ -496,8 +526,10 @@ describe("InboxStore invariants", () => {
 
           // The next write to THAT file (a message, with a question, in the torn
           // file's project) lands on its own line and reads back whole.
-          const key = file.split("/").at(-2)!;
-          const project = recovered.listProjects().find((p) => p.key === key)!;
+          const key = required(file.split("/").at(-2));
+          const project = required(
+            recovered.listProjects().find((p) => p.key === key)
+          );
           const before = recovered.cursor();
           const body =
             ":::question\nWritten after the crash?\n\n- [ ] Yes\n- [ ] No\n:::";
@@ -586,7 +618,8 @@ describe("InboxStore invariants", () => {
         }
         expect(store.cursor()).toBe(afterSend);
         expect(
-          InboxStore.open(dir).thread(first.message.thread_id)!.messages
+          required(InboxStore.open(dir).thread(first.message.thread_id))
+            .messages
         ).toHaveLength(2);
       }),
       { numRuns: 40 }
@@ -611,7 +644,7 @@ describe("InboxStore invariants", () => {
         author,
         body: ":::question\nShip it?\n\n- [ ] Yes\n- [ ] No\n:::",
       });
-      const q = store.questionsOf(sent.message.id)[0];
+      const q = required(store.questionsOf(sent.message.id)[0]);
       store.savePicks(sent.message.id, [
         {
           key: q.key,
@@ -625,7 +658,7 @@ describe("InboxStore invariants", () => {
           },
         },
       ]);
-      const messagesFile = join(
+      const messagesFile = nodePath.join(
         dir,
         "inbox",
         "projects",
@@ -647,13 +680,17 @@ describe("InboxStore invariants", () => {
         chmodSync(messagesFile, 0o600);
       }
       // Live and after a restart: picked, not "sent" with nothing sent.
-      expect(store.questionsOf(sent.message.id)[0].state).toBe("picked");
+      expect(required(store.questionsOf(sent.message.id)[0]).state).toBe(
+        "picked"
+      );
       const reopened = InboxStore.open(dir);
       expect(reopened.questionsOf(sent.message.id)[0]).toMatchObject({
         state: "picked",
         sent_reply_id: null,
       });
-      expect(reopened.thread(sent.message.thread_id)!.messages).toHaveLength(1);
+      expect(
+        required(reopened.thread(sent.message.thread_id)).messages
+      ).toHaveLength(1);
 
       // The person's retry of the same Send now goes through, once.
       const retry = reopened.sendReply(sent.message.id, {
@@ -681,7 +718,7 @@ describe("InboxStore invariants", () => {
       const root = `/work/${i}/api`;
       const short = createHash("sha256").update(root).digest("hex").slice(0, 6);
       const other = seen.get(short);
-      if (other) {
+      if (hasValue(other)) {
         pair = [other, root];
       } else {
         seen.set(short, root);
@@ -700,8 +737,8 @@ describe("InboxStore invariants", () => {
       reopened
         .listProjects()
         .map((p) => p.root)
-        .sort()
-    ).toEqual([...pair].sort());
+        .toSorted()
+    ).toEqual([...pair].toSorted());
     expect(reopened.threadsOf(a.id)).toHaveLength(1);
   });
 
@@ -773,121 +810,138 @@ describe("InboxStore invariants", () => {
         const store = InboxStore.open(dir);
         const ids: string[] = [];
         const pick = (n: number) => ids[n % Math.max(1, ids.length)];
-        for (const op of ops) {
-          try {
-            if (op.op === "send") {
-              const project = store.ensureProject({
-                name: `repo${op.project}`,
-                root: `/work/repo${op.project}`,
-              });
-              const r = store.sendMessage({
-                project_id: project.id,
-                author: {
-                  kind: "agent",
-                  host: null,
-                  session: op.session,
-                  name: null,
-                },
-                body: op.body,
-                thread: op.thread,
-                idempotency_key: op.key,
-              });
-              if (!r.replayed) {
-                ids.push(r.message.id);
-              }
-            } else if (op.op === "reply") {
-              const target = pick(op.target);
-              if (!target) {
-                continue;
-              }
-              const r = store.sendMessage({
-                project_id: store.message(target)!.project_id,
-                author: {
-                  kind: "agent",
-                  host: null,
-                  session: op.session,
-                  name: null,
-                },
-                body: "reply",
-                reply_to: target,
-                thread: op.thread,
-              });
-              ids.push(r.message.id);
-            } else if (op.op === "resolve") {
-              const target = pick(op.target);
-              if (target) {
-                store.resolveThread(target, op.resolved);
-              }
-            } else if (op.op === "seen") {
-              const target = pick(op.target);
-              if (target) {
-                store.markSeen(store.message(target)!.thread_id);
-              }
-            } else {
-              const target = pick(op.target);
-              if (target) {
-                store.sendReply(target, {
-                  words: "ok",
+        const applyOperations = () => {
+          for (const op of ops) {
+            try {
+              if (op.op === "send") {
+                const project = store.ensureProject({
+                  name: `repo${op.project}`,
+                  root: `/work/repo${op.project}`,
+                });
+                const r = store.sendMessage({
+                  project_id: project.id,
+                  author: {
+                    kind: "agent",
+                    host: null,
+                    session: op.session,
+                    name: null,
+                  },
+                  body: op.body,
+                  thread: op.thread,
                   idempotency_key: op.key,
                 });
+                if (!r.replayed) {
+                  ids.push(r.message.id);
+                }
+              } else if (op.op === "reply") {
+                const target = pick(op.target);
+                if (!hasValue(target)) {
+                  continue;
+                }
+                const r = store.sendMessage({
+                  project_id: required(store.message(target)).project_id,
+                  author: {
+                    kind: "agent",
+                    host: null,
+                    session: op.session,
+                    name: null,
+                  },
+                  body: "reply",
+                  reply_to: target,
+                  thread: op.thread,
+                });
+                ids.push(r.message.id);
+              } else if (op.op === "resolve") {
+                const target = pick(op.target);
+                if (hasValue(target)) {
+                  store.resolveThread(target, op.resolved);
+                }
+              } else if (op.op === "seen") {
+                const target = pick(op.target);
+                if (hasValue(target)) {
+                  store.markSeen(required(store.message(target)).thread_id);
+                }
+              } else {
+                const target = pick(op.target);
+                if (hasValue(target)) {
+                  store.sendReply(target, {
+                    words: "ok",
+                    idempotency_key: op.key,
+                  });
+                }
+              }
+            } catch (error) {
+              if (!(error instanceof InboxError)) {
+                throw error;
               }
             }
-          } catch (error) {
-            if (!(error instanceof InboxError)) {
-              throw error;
-            }
           }
-        }
+        };
+        applyOperations();
 
         // The oracle: walk the lines in seq order with only what the log says
         // at that point, and apply the routing rules from scratch.
-        const lines = allLines(dir).sort((a, b) => a.seq - b.seq);
+        const lines = allLines(dir).toSorted((a, b) => a.seq - b.seq);
         const threadOf = new Map<string, string>();
         const resolved = new Map<string, boolean>();
         const bySession = new Map<string, string>();
         // Every root of a name, oldest first: a name joins its newest OPEN one.
         const byName = new Map<string, string[]>();
         const nameKey = inboxThreadNameKey;
-        for (const line of lines) {
-          if (line.kind !== "message") {
-            continue;
-          }
-          const m = line.record;
-          if (threadOf.has(m.id)) {
+        const checkRouting = () => {
+          for (const line of lines) {
+            if (line.kind !== "message") {
+              continue;
+            }
+            const m = line.record;
+            if (threadOf.has(m.id)) {
+              if (m.id === m.thread_id) {
+                resolved.set(m.id, m.resolved_at !== null);
+              }
+              continue;
+            }
+            let expected: string;
+            if (hasValue(m.reply_to)) {
+              expected = required(threadOf.get(m.reply_to));
+            } else if (m.author.kind === "person") {
+              throw new Error("a person's message always replies");
+            } else {
+              const name = m.thread_name ?? null;
+              const candidate = (() => {
+                if (name === null) {
+                  if (hasValue(m.author.session)) {
+                    return bySession.get(
+                      `${m.project_id}\0${m.author.session}`
+                    );
+                  }
+                  return null;
+                }
+                return (
+                  byName.get(`${m.project_id}\0${nameKey(name)}`) ?? []
+                ).findLast((root) => resolved.get(root) !== true);
+              })();
+              expected =
+                hasValue(candidate) && resolved.get(candidate) !== true
+                  ? candidate
+                  : m.id;
+            }
+            expect(m.thread_id).toBe(expected);
+            threadOf.set(m.id, m.thread_id);
             if (m.id === m.thread_id) {
               resolved.set(m.id, m.resolved_at !== null);
-            }
-            continue;
-          }
-          let expected: string;
-          if (m.reply_to) {
-            expected = threadOf.get(m.reply_to)!;
-          } else if (m.author.kind === "person") {
-            throw new Error("a person's message always replies");
-          } else {
-            const name = m.thread_name ?? null;
-            const candidate =
-              name === null
-                ? m.author.session
-                  ? bySession.get(`${m.project_id}\0${m.author.session}`)
-                  : undefined
-                : (byName.get(`${m.project_id}\0${nameKey(name)}`) ?? [])
-                    .filter((root) => !resolved.get(root))
-                    .at(-1);
-            expected = candidate && !resolved.get(candidate) ? candidate : m.id;
-          }
-          expect(m.thread_id).toBe(expected);
-          threadOf.set(m.id, m.thread_id);
-          if (m.id === m.thread_id) {
-            resolved.set(m.id, m.resolved_at !== null);
-            if (m.thread_name != null) {
-              const key = `${m.project_id}\0${nameKey(m.thread_name)}`;
-              byName.set(key, [...(byName.get(key) ?? []), m.id]);
-            } else if (m.author.kind === "agent" && m.author.session) {
-              bySession.set(`${m.project_id}\0${m.author.session}`, m.id);
+              if (m.thread_name !== null && m.thread_name !== undefined) {
+                const key = `${m.project_id}\0${nameKey(m.thread_name)}`;
+                byName.set(key, [...(byName.get(key) ?? []), m.id]);
+              } else if (
+                m.author.kind === "agent" &&
+                hasValue(m.author.session)
+              ) {
+                bySession.set(`${m.project_id}\0${m.author.session}`, m.id);
+              }
             }
           }
-        }
+        };
+        checkRouting();
 
         // And the store replayed from disk (a copy, so each has one writer)
         // routes every next send exactly as the live one does.
@@ -937,12 +991,15 @@ describe("InboxStore invariants", () => {
         promptArb,
         fc.constantFrom("question", "question-multi", "question-text"),
         (prompt, directive) => {
-          const kind =
-            directive === "question"
-              ? "single"
-              : directive === "question-multi"
-                ? "multi"
-                : "text";
+          const kind = (() => {
+            if (directive === "question") {
+              return "single";
+            }
+            if (directive === "question-multi") {
+              return "multi";
+            }
+            return "text";
+          })();
           const choices = kind === "text" ? [] : ["", "- [ ] One", "- [ ] Two"];
           const block = [`:::${directive}`, prompt, ...choices, ":::"].join(
             "\n"
@@ -959,9 +1016,11 @@ describe("InboxStore invariants", () => {
       questionKey("single", "Which way should the worker go on a Stripe 409?")
     ).toMatch(/^q-[0-9a-f]{8}$/u);
     expect(
-      parseInboxQuestionBlocks(
-        ":::question\nWhich way should the worker go on a Stripe 409?\n\n- [ ] A\n- [ ] B\n:::"
-      )[0].key
+      required(
+        parseInboxQuestionBlocks(
+          ":::question\nWhich way should the worker go on a Stripe 409?\n\n- [ ] A\n- [ ] B\n:::"
+        )[0]
+      ).key
     ).toBe(
       questionKey("single", "Which way should the worker go on a Stripe 409?")
     );
@@ -1251,12 +1310,12 @@ class ThreadStateModel {
 
   // ── what the model derives ──
 
-  closedByArchive(t: ModelThread, m: ModelMessage): boolean {
+  static closedByArchive(t: ModelThread, m: ModelMessage): boolean {
     return t.resolved && m.tick < t.archive;
   }
 
   /** A question's state ignoring the archive (Mark read and Send read questions this way). */
-  private recordState(q: ModelQuestion): QState {
+  private static recordState(q: ModelQuestion): QState {
     if (q.superseded) {
       return "superseded";
     }
@@ -1269,21 +1328,21 @@ class ThreadStateModel {
     return q.sent ? "sent" : "picked";
   }
 
-  state(t: ModelThread, m: ModelMessage, q: ModelQuestion): QState {
-    if (!q.superseded && this.closedByArchive(t, m)) {
+  static state(t: ModelThread, m: ModelMessage, q: ModelQuestion): QState {
+    if (!q.superseded && ThreadStateModel.closedByArchive(t, m)) {
       return "closed";
     }
-    return this.recordState(q);
+    return ThreadStateModel.recordState(q);
   }
 
-  private counts(t: ModelThread) {
+  private static counts(t: ModelThread) {
     let open = 0;
     let picked = 0;
     let stopped = false;
     let holds = false;
     for (const m of t.messages) {
       for (const q of m.questions) {
-        const s = this.state(t, m, q);
+        const s = ThreadStateModel.state(t, m, q);
         if (s === "picked") {
           picked += 1;
         }
@@ -1302,7 +1361,7 @@ class ThreadStateModel {
    * Where "new since you looked" starts: the last look, or the person's
    * latest real reply. The Inbox's own notes are not a look.
    */
-  private lookTick(t: ModelThread): number {
+  private static lookTick(t: ModelThread): number {
     let look = t.seen;
     for (const m of t.messages) {
       if (m.author === "person" && m.note === null) {
@@ -1312,8 +1371,8 @@ class ThreadStateModel {
     return look;
   }
 
-  unseen(t: ModelThread): number {
-    const look = this.lookTick(t);
+  static unseen(t: ModelThread): number {
+    const look = ThreadStateModel.lookTick(t);
     return t.messages.filter((m) => m.author === "agent" && m.tick > look)
       .length;
   }
@@ -1322,12 +1381,14 @@ class ThreadStateModel {
    * The summary's `waiting_on_person`: open (not archived), the last word
    * (the Inbox's notes read past) is an agent's, and no Mark read stands.
    */
-  waitingOnPerson(t: ModelThread): boolean {
-    const last = [...t.messages].reverse().find((m) => m.note === null)!;
-    return !t.resolved && last.author === "agent" && !this.readHolds(t);
+  static waitingOnPerson(t: ModelThread): boolean {
+    const last = required(t.messages.toReversed().find((m) => m.note === null));
+    return (
+      !t.resolved && last.author === "agent" && !ThreadStateModel.readHolds(t)
+    );
   }
 
-  agentAfter(t: ModelThread): boolean {
+  static agentAfter(t: ModelThread): boolean {
     return (
       t.resolved &&
       t.messages.some((m) => m.author === "agent" && m.tick > t.archive)
@@ -1335,9 +1396,9 @@ class ThreadStateModel {
   }
 
   /** The person's latest real reply (not an Inbox note) came after the archive line and no agent has read it. */
-  replyUnreadAfterArchive(t: ModelThread): boolean {
-    const real = [...t.messages]
-      .reverse()
+  static replyUnreadAfterArchive(t: ModelThread): boolean {
+    const real = t.messages
+      .toReversed()
       .find((m) => !(m.author === "person" && m.note !== null));
     return (
       real !== undefined &&
@@ -1348,7 +1409,7 @@ class ThreadStateModel {
   }
 
   /** Mark read still stands: no message after it but its own set-aside notes, and (archived) made after the archive line. */
-  readHolds(t: ModelThread): boolean {
+  static readHolds(t: ModelThread): boolean {
     if (t.read === null) {
       return false;
     }
@@ -1357,16 +1418,17 @@ class ThreadStateModel {
     }
     return t.messages.every(
       (m) =>
-        m.tick < t.read! || (m.author === "person" && m.note === "set_aside")
+        m.tick < required(t.read) ||
+        (m.author === "person" && m.note === "set_aside")
     );
   }
 
-  back(t: ModelThread): boolean {
-    if (!this.agentAfter(t)) {
+  static back(t: ModelThread): boolean {
+    if (!ThreadStateModel.agentAfter(t)) {
       return false;
     }
-    const look = this.lookTick(t);
-    const c = this.counts(t);
+    const look = ThreadStateModel.lookTick(t);
+    const c = ThreadStateModel.counts(t);
     return (
       t.messages.some(
         (m) => m.author === "agent" && m.tick > t.archive && m.tick > look
@@ -1374,35 +1436,42 @@ class ThreadStateModel {
       c.open > 0 ||
       c.picked > 0 ||
       // A Mark read made after it (still standing) sends the thread back to the archive.
-      (this.replyUnreadAfterArchive(t) && !this.readHolds(t))
+      (ThreadStateModel.replyUnreadAfterArchive(t) &&
+        !ThreadStateModel.readHolds(t))
     );
   }
 
-  archived(t: ModelThread): boolean {
-    return t.resolved && !this.back(t);
+  static archived(t: ModelThread): boolean {
+    return t.resolved && !ThreadStateModel.back(t);
   }
 
   /** The section, strongest reason first (the doc's table "Sections"). */
-  section(t: ModelThread): InboxSectionId {
-    if (this.archived(t)) {
+  static section(t: ModelThread): InboxSectionId {
+    if (ThreadStateModel.archived(t)) {
       return "quiet";
     }
-    if (this.readHolds(t)) {
+    if (ThreadStateModel.readHolds(t)) {
       return "quiet";
     }
-    const c = this.counts(t);
+    const c = ThreadStateModel.counts(t);
     if (c.open > 0) {
-      return c.stopped ? "stopped" : c.holds ? "holding" : "waiting";
+      if (c.stopped) {
+        return "stopped";
+      }
+      if (c.holds) {
+        return "holding";
+      }
+      return "waiting";
     }
     if (c.picked > 0) {
       return "new";
     }
     // The person's reply is the last message, the Inbox's notes read past.
-    const last = [...t.messages].reverse().find((m) => m.note === null)!;
+    const last = required(t.messages.toReversed().find((m) => m.note === null));
     if (last.author === "person" && t.checked < last.tick) {
       return "sent";
     }
-    if (this.unseen(t) > 0) {
+    if (ThreadStateModel.unseen(t) > 0) {
       return "new";
     }
     return "quiet";
@@ -1413,7 +1482,7 @@ class ThreadStateModel {
     for (const t of this.threads.values()) {
       for (const m of t.messages) {
         for (const q of m.questions) {
-          const s = this.state(t, m, q);
+          const s = ThreadStateModel.state(t, m, q);
           if (q.decision && !q.decided && (s === "open" || s === "picked")) {
             n += 1;
           }
@@ -1430,7 +1499,7 @@ class ThreadStateModel {
   // ── the events ──
 
   private take(): string {
-    const id = this.created[this.used];
+    const id = required(this.created[this.used]);
     if (id === undefined) {
       throw new Error(
         "the model expected the store to write a message it did not write"
@@ -1521,269 +1590,318 @@ class ThreadStateModel {
     tick: number
   ): Outcome {
     if (op.op === "send") {
-      const project = `repo${op.root}`;
-      const key = op.key?.trim() || null;
-      if (key !== null) {
-        const body = this.keyed.get(`${project}\0${key}`);
-        if (body !== undefined) {
-          return body === op.body
-            ? "replayed"
-            : "refused:idempotency_key_reused";
+      const sendMessage = (): Outcome => {
+        const project = `repo${op.root}`;
+        const keyText = op.key?.trim();
+        const key = hasValue(keyText) ? keyText : null;
+        if (key !== null) {
+          const body = this.keyed.get(`${project}\0${key}`);
+          if (body !== undefined) {
+            return body === op.body
+              ? "replayed"
+              : "refused:idempotency_key_reused";
+          }
         }
-      }
-      const session = op.session === undefined ? "ses_x" : op.session;
-      const route = session ? `${project}\0${session}` : null;
-      const joined = route ? this.sessionRoots.get(route) : undefined;
-      let thread = joined ? this.threads.get(joined) : undefined;
-      if (!thread || thread.resolved) {
-        // Resolved means done: the next message starts a new thread.
-        const id = this.created[this.used];
-        thread = {
-          id,
-          messages: [],
-          seen: 0,
-          read: null,
-          seenBeforeRead: undefined,
-          resolved: false,
-          archive: 0,
-          checked: 0,
-          told: new Set(),
-        };
-        this.threads.set(id, thread);
-        if (route) {
-          this.sessionRoots.set(route, id);
+        const session = op.session === undefined ? "ses_x" : op.session;
+        const route = hasValue(session) ? `${project}\0${session}` : null;
+        const joined = hasValue(route)
+          ? this.sessionRoots.get(route)
+          : undefined;
+        let thread = hasValue(joined) ? this.threads.get(joined) : undefined;
+        if (!thread || thread.resolved) {
+          // Resolved means done: the next message starts a new thread.
+          const id = required(this.created[this.used]);
+          thread = {
+            id,
+            messages: [],
+            seen: 0,
+            read: null,
+            seenBeforeRead: undefined,
+            resolved: false,
+            archive: 0,
+            checked: 0,
+            told: new Set(),
+          };
+          this.threads.set(id, thread);
+          if (hasValue(route)) {
+            this.sessionRoots.set(route, id);
+          }
         }
-      }
-      this.addAgent(thread, tick, store);
-      if (key !== null) {
-        this.keyed.set(`${project}\0${key}`, op.body);
-      }
-      return "ok";
+        this.addAgent(thread, tick, store);
+        if (key !== null) {
+          this.keyed.set(`${project}\0${key}`, op.body);
+        }
+        return "ok";
+      };
+      return sendMessage();
     }
-    if (!target) {
+    if (!hasValue(target)) {
       return "noop";
     }
-    const { thread, message } = this.byMessage.get(target)!;
+    const { thread, message } = required(this.byMessage.get(target));
     switch (op.op) {
       case "reply": {
         this.addAgent(thread, tick, store);
         return "ok";
       }
       case "supersede": {
-        if (message.author !== "agent") {
-          return "refused:invalid_supersedes";
-        }
-        const first = message.questions[0];
-        const named = op.whole || !first ? message.questions : [first];
-        const open = named.filter((q) => {
-          const s = this.state(thread, message, q);
-          return s === "open" || s === "picked";
-        });
-        if (open.length === 0) {
-          return "refused:invalid_supersedes";
-        }
-        this.addAgent(thread, tick, store);
-        for (const q of open) {
-          q.superseded = true;
-        }
-        return "ok";
+        const supersede = (): Outcome => {
+          if (message.author !== "agent") {
+            return "refused:invalid_supersedes";
+          }
+          const [first] = message.questions;
+          const named = op.whole || !first ? message.questions : [first];
+          const open = named.filter((q) => {
+            const s = ThreadStateModel.state(thread, message, q);
+            return s === "open" || s === "picked";
+          });
+          if (open.length === 0) {
+            return "refused:invalid_supersedes";
+          }
+          this.addAgent(thread, tick, store);
+          for (const q of open) {
+            q.superseded = true;
+          }
+          return "ok";
+        };
+        return supersede();
       }
       case "pick": {
-        if (message.questions.length === 0) {
-          return "noop";
-        }
-        const q =
-          message.questions[(op.question ?? 0) % message.questions.length];
-        if (this.closedByArchive(thread, message)) {
-          return "refused:thread_resolved";
-        }
-        if (q.superseded) {
-          return "refused:question_superseded";
-        }
-        if (q.setAside) {
-          return "refused:question_set_aside";
-        }
-        q.answer = "pick";
-        q.sent = false;
-        return "ok";
+        const pick = (): Outcome => {
+          if (message.questions.length === 0) {
+            return "noop";
+          }
+          const q = required(
+            message.questions[(op.question ?? 0) % message.questions.length]
+          );
+          if (ThreadStateModel.closedByArchive(thread, message)) {
+            return "refused:thread_resolved";
+          }
+          if (q.superseded) {
+            return "refused:question_superseded";
+          }
+          if (q.setAside) {
+            return "refused:question_set_aside";
+          }
+          q.answer = "pick";
+          q.sent = false;
+          return "ok";
+        };
+        return pick();
       }
       case "personSend": {
-        if (message.replyKeys.has(op.key)) {
-          return "replayed";
-        }
-        if (this.closedByArchive(thread, message)) {
-          return "refused:thread_resolved";
-        }
-        const picks = message.questions.filter(
-          (q) => this.recordState(q) === "picked"
-        );
-        const skips = op.skip
-          ? message.questions.filter((q) => this.recordState(q) === "open")
-          : [];
-        if (
-          picks.length === 0 &&
-          skips.length === 0 &&
-          op.words.trim() === ""
-        ) {
-          return op.skip
-            ? "refused:nothing_to_send"
-            : "refused:validation_error";
-        }
-        for (const q of picks) {
-          q.sent = true;
-          // The Send route records a decision for a sent pick whose question records one.
-          if (q.decision) {
-            q.decided = true;
+        const sendReply = (): Outcome => {
+          if (message.replyKeys.has(op.key)) {
+            return "replayed";
           }
-        }
-        for (const q of skips) {
-          q.answer = "skip";
-          q.sent = true;
-        }
-        message.replyKeys.add(op.key);
-        this.addPerson(thread, tick, null);
-        return "ok";
+          if (ThreadStateModel.closedByArchive(thread, message)) {
+            return "refused:thread_resolved";
+          }
+          const picks = message.questions.filter(
+            (q) => ThreadStateModel.recordState(q) === "picked"
+          );
+          const skips =
+            op.skip === true
+              ? message.questions.filter(
+                  (q) => ThreadStateModel.recordState(q) === "open"
+                )
+              : [];
+          if (
+            picks.length === 0 &&
+            skips.length === 0 &&
+            op.words.trim() === ""
+          ) {
+            return op.skip === true
+              ? "refused:nothing_to_send"
+              : "refused:validation_error";
+          }
+          for (const q of picks) {
+            q.sent = true;
+            // The Send route records a decision for a sent pick whose question records one.
+            if (q.decision) {
+              q.decided = true;
+            }
+          }
+          for (const q of skips) {
+            q.answer = "skip";
+            q.sent = true;
+          }
+          message.replyKeys.add(op.key);
+          this.addPerson(thread, tick, null);
+          return "ok";
+        };
+        return sendReply();
       }
       case "resolve": {
-        if (thread.resolved === op.resolved) {
+        const resolve = (): Outcome => {
+          if (thread.resolved === op.resolved) {
+            return "ok";
+          }
+          if (op.resolved) {
+            thread.resolved = true;
+            thread.archive = tick;
+          } else {
+            // Unarchive drops a Mark read made while archived.
+            if (thread.read !== null && thread.read > thread.archive) {
+              thread.read = null;
+              thread.seenBeforeRead = undefined;
+            }
+            thread.resolved = false;
+            thread.archive = 0;
+          }
           return "ok";
-        }
-        if (op.resolved) {
-          thread.resolved = true;
-          thread.archive = tick;
-        } else {
-          // Unarchive drops a Mark read made while archived.
-          if (thread.read !== null && thread.read > thread.archive) {
+        };
+        return resolve();
+      }
+      case "seen": {
+        const markSeen = (): Outcome => {
+          // A look covers every agent message so far, or, capped (`through_seq`),
+          // those written at or before the message it names (any thread's: a seq
+          // is one counter across the Inbox). It never goes back.
+          const cap =
+            op.through === undefined
+              ? Number.POSITIVE_INFINITY
+              : this.tickOfAgent(op.through);
+          let latestAgent = 0;
+          for (const m of thread.messages) {
+            if (m.author === "agent" && m.tick <= cap) {
+              latestAgent = Math.max(latestAgent, m.tick);
+            }
+          }
+          if (latestAgent > ThreadStateModel.lookTick(thread)) {
+            thread.seen = latestAgent;
+          }
+          return "ok";
+        };
+        return markSeen();
+      }
+      case "read": {
+        const changeReadState = (): Outcome => {
+          if (thread.resolved && !ThreadStateModel.agentAfter(thread)) {
+            return "refused:thread_resolved";
+          }
+          const live = thread.messages.filter(
+            (m) =>
+              m.author === "agent" &&
+              !ThreadStateModel.closedByArchive(thread, m)
+          );
+          if (op.read) {
+            const markRead = (): Outcome => {
+              const waiting = live
+                .flatMap((m) => m.questions)
+                .filter((q) => {
+                  const s = ThreadStateModel.recordState(q);
+                  return s === "open" || s === "picked";
+                });
+              if (!ThreadStateModel.readHolds(thread) || waiting.length > 0) {
+                let latestAgent = 0;
+                for (const m of thread.messages) {
+                  if (m.author === "agent") {
+                    latestAgent = Math.max(latestAgent, m.tick);
+                  }
+                }
+                thread.seenBeforeRead = thread.seen;
+                thread.read = tick;
+                thread.seen = Math.max(thread.seen, latestAgent);
+                for (const q of waiting) {
+                  q.setAside = { answer: q.answer, sent: q.sent, by: tick };
+                  q.answer = "skip";
+                }
+              }
+              return "ok";
+            };
+            return markRead();
+          }
+          // The ruling: Undo reopens only what its own Mark read closed; a
+          // question an earlier Mark read set aside stays closed. With no Mark
+          // read on the thread there is nothing to undo.
+          const ownRead = thread.read;
+          const own = (q: ModelQuestion) =>
+            q.setAside !== null && q.setAside.by === ownRead;
+          const closed = live.flatMap((m) => m.questions).filter(own);
+          if (ownRead === null && closed.length === 0) {
+            return "ok";
+          }
+          if (ownRead !== null) {
+            if (
+              ThreadStateModel.readHolds(thread) &&
+              thread.seenBeforeRead !== undefined
+            ) {
+              thread.seen = thread.seenBeforeRead;
+            }
             thread.read = null;
             thread.seenBeforeRead = undefined;
           }
-          thread.resolved = false;
-          thread.archive = 0;
-        }
-        return "ok";
-      }
-      case "seen": {
-        // A look covers every agent message so far, or, capped (`through_seq`),
-        // those written at or before the message it names (any thread's: a seq
-        // is one counter across the Inbox). It never goes back.
-        const cap =
-          op.through === undefined
-            ? Number.POSITIVE_INFINITY
-            : this.tickOfAgent(op.through);
-        let latestAgent = 0;
-        for (const m of thread.messages) {
-          if (m.author === "agent" && m.tick <= cap) {
-            latestAgent = Math.max(latestAgent, m.tick);
-          }
-        }
-        if (latestAgent > this.lookTick(thread)) {
-          thread.seen = latestAgent;
-        }
-        return "ok";
-      }
-      case "read": {
-        if (thread.resolved && !this.agentAfter(thread)) {
-          return "refused:thread_resolved";
-        }
-        const live = thread.messages.filter(
-          (m) => m.author === "agent" && !this.closedByArchive(thread, m)
-        );
-        if (op.read) {
-          const waiting = live
-            .flatMap((m) => m.questions)
-            .filter((q) => {
-              const s = this.recordState(q);
-              return s === "open" || s === "picked";
-            });
-          if (!this.readHolds(thread) || waiting.length > 0) {
-            let latestAgent = 0;
-            for (const m of thread.messages) {
-              if (m.author === "agent") {
-                latestAgent = Math.max(latestAgent, m.tick);
+          const reopened = new Map<ModelMessage, ModelQuestion[]>();
+          for (const m of live) {
+            for (const q of m.questions) {
+              if (!own(q)) {
+                continue;
               }
-            }
-            thread.seenBeforeRead = thread.seen;
-            thread.read = tick;
-            thread.seen = Math.max(thread.seen, latestAgent);
-            for (const q of waiting) {
-              q.setAside = { answer: q.answer, sent: q.sent, by: tick };
-              q.answer = "skip";
+              if (thread.told.has(q.id) && !q.superseded) {
+                reopened.set(m, [...(reopened.get(m) ?? []), q]);
+              }
+              q.answer = required(q.setAside).answer;
+              q.sent = required(q.setAside).sent;
+              q.setAside = null;
             }
           }
-          return "ok";
-        }
-        // The ruling: Undo reopens only what its own Mark read closed; a
-        // question an earlier Mark read set aside stays closed. With no Mark
-        // read on the thread there is nothing to undo.
-        const ownRead = thread.read;
-        const own = (q: ModelQuestion) =>
-          q.setAside !== null && q.setAside.by === ownRead;
-        const closed = live.flatMap((m) => m.questions).filter(own);
-        if (ownRead === null && closed.length === 0) {
-          return "ok";
-        }
-        if (ownRead !== null) {
-          if (this.readHolds(thread) && thread.seenBeforeRead !== undefined) {
-            thread.seen = thread.seenBeforeRead;
-          }
-          thread.read = null;
-          thread.seenBeforeRead = undefined;
-        }
-        const reopened = new Map<ModelMessage, ModelQuestion[]>();
-        for (const m of live) {
-          for (const q of m.questions) {
-            if (!own(q)) {
+          for (const m of thread.messages) {
+            const qs = reopened.get(m);
+            if (!qs) {
               continue;
             }
-            if (thread.told.has(q.id) && !q.superseded) {
-              reopened.set(m, [...(reopened.get(m) ?? []), q]);
+            this.addPerson(thread, tick, "reopened");
+            for (const q of qs) {
+              thread.told.delete(q.id);
             }
-            q.answer = q.setAside.answer;
-            q.sent = q.setAside.sent;
-            q.setAside = null;
           }
-        }
-        for (const m of thread.messages) {
-          const qs = reopened.get(m);
-          if (!qs) {
-            continue;
-          }
-          this.addPerson(thread, tick, "reopened");
-          for (const q of qs) {
-            thread.told.delete(q.id);
-          }
-        }
-        return "ok";
+          return "ok";
+        };
+        return changeReadState();
       }
       case "agentRead": {
-        let latestPerson = 0;
-        for (const m of thread.messages) {
-          if (m.author === "person") {
-            latestPerson = Math.max(latestPerson, m.tick);
+        const markAgentRead = (): Outcome => {
+          let latestPerson = 0;
+          for (const m of thread.messages) {
+            if (m.author === "person") {
+              latestPerson = Math.max(latestPerson, m.tick);
+            }
           }
-        }
-        if (latestPerson > thread.checked) {
-          thread.checked = latestPerson;
-        }
-        return "ok";
+          if (latestPerson > thread.checked) {
+            thread.checked = latestPerson;
+          }
+          return "ok";
+        };
+        return markAgentRead();
       }
       case "tell": {
-        for (const m of thread.messages) {
-          if (m.author !== "agent" || this.closedByArchive(thread, m)) {
-            continue;
+        const tell = (): Outcome => {
+          for (const m of thread.messages) {
+            if (
+              m.author !== "agent" ||
+              ThreadStateModel.closedByArchive(thread, m)
+            ) {
+              continue;
+            }
+            const qs = m.questions.filter(
+              (q) =>
+                q.setAside !== null && !q.superseded && !thread.told.has(q.id)
+            );
+            if (qs.length === 0) {
+              continue;
+            }
+            this.addPerson(thread, tick, "set_aside");
+            for (const q of qs) {
+              thread.told.add(q.id);
+            }
           }
-          const qs = m.questions.filter(
-            (q) => q.setAside && !q.superseded && !thread.told.has(q.id)
-          );
-          if (qs.length === 0) {
-            continue;
-          }
-          this.addPerson(thread, tick, "set_aside");
-          for (const q of qs) {
-            thread.told.add(q.id);
-          }
-        }
-        return "ok";
+          return "ok";
+        };
+        return tell();
+      }
+      default: {
+        throw new Error("Unexpected op.op");
       }
     }
   }
@@ -1845,19 +1963,24 @@ const stateWorld = (): StateWorld => {
 };
 
 /** A thread's questions and row as a Mark read then Undo must give them back (revisions move by two; nothing else may). */
-function readSnapshot(world: StateWorld, threadId: string) {
-  const row = world.store.listRow(threadId)!;
+const readSnapshot = (world: StateWorld, threadId: string) => {
+  const row = required(world.store.listRow(threadId));
   return {
     section: row.section,
     unseen: row.unseen,
     read_at: row.read_at ?? null,
-    questions: world.store
-      .thread(threadId)!
-      .messages.map((m) =>
-        (m.questions ?? []).map((q) => ({ ...q, revision: 0 }))
-      ),
+    questions: required(world.store.thread(threadId)).messages.map((m) =>
+      (m.questions ?? []).map((q) => ({ ...q, revision: 0 }))
+    ),
   };
-}
+};
+const inSections = (
+  sections: readonly InboxListSection[],
+  ids: readonly InboxSectionId[]
+) =>
+  sections
+    .filter((s) => ids.includes(s.id))
+    .reduce((n, s) => n + s.threads.length, 0);
 
 /**
  * The invariants of the doc's "Invariants", on the store's own output, plus
@@ -1867,52 +1990,54 @@ const checkThreadState = (world: StateWorld): void => {
   const { store, model } = world;
   const rows = store.listRows();
   const views = listViews(rows);
-  const all = [...model.threads.keys()].sort();
-  expect(rows.map((r) => r.thread_id).sort()).toEqual(all);
-  const order = INBOX_SECTIONS.map((s) => s.id);
-  for (const sections of [views.include, views.exclude]) {
-    // Sections in the fixed order; each thread in exactly one; newest first, ties on the thread id.
-    expect(sections.map((s) => s.id)).toEqual(order);
-    const ids = placedIds(sections);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (const section of sections) {
-      for (const row of section.threads) {
-        expect(row.section).toBe(section.id);
-      }
-      for (let i = 1; i < section.threads.length; i += 1) {
-        const a = section.threads[i - 1];
-        const b = section.threads[i];
-        if (a.last_at === b.last_at) {
-          world.ties.sections += 1;
+  const all = [...model.threads.keys()].toSorted();
+  expect(rows.map((r) => r.thread_id).toSorted()).toEqual(all);
+  const checkSectionOrder = () => {
+    const order = INBOX_SECTIONS.map((s) => s.id);
+    for (const sections of [views.include, views.exclude]) {
+      // Sections in the fixed order; each thread in exactly one; newest first, ties on the thread id.
+      expect(sections.map((s) => s.id)).toEqual(order);
+      const ids = placedIds(sections);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const section of sections) {
+        for (const row of section.threads) {
+          expect(row.section).toBe(section.id);
         }
-        expect(
-          a.last_at > b.last_at ||
-            (a.last_at === b.last_at && a.thread_id < b.thread_id)
-        ).toBe(true);
+        for (let i = 1; i < section.threads.length; i += 1) {
+          const a = required(section.threads[i - 1]);
+          const b = required(section.threads[i]);
+          if (a.last_at === b.last_at) {
+            world.ties.sections += 1;
+          }
+          expect(
+            a.last_at > b.last_at ||
+              (a.last_at === b.last_at && a.thread_id < b.thread_id)
+          ).toBe(true);
+        }
       }
     }
-  }
+  };
+  checkSectionOrder();
+
   // No thread disappears: every thread is in the default list, and in the window's list or the archived block (never both).
-  expect(placedIds(views.include).sort()).toEqual(all);
+  expect(placedIds(views.include).toSorted()).toEqual(all);
   const archivedIds = views.archived.map((r) => r.thread_id);
-  expect([...placedIds(views.exclude), ...archivedIds].sort()).toEqual(all);
+  expect([...placedIds(views.exclude), ...archivedIds].toSorted()).toEqual(all);
   for (let i = 1; i < views.archived.length; i += 1) {
-    const a = views.archived[i - 1];
-    const b = views.archived[i];
+    const a = required(views.archived[i - 1]);
+    const b = required(views.archived[i]);
     if (a.resolved_at === b.resolved_at) {
       world.ties.archived += 1;
     }
     expect(
-      a.resolved_at! > b.resolved_at! ||
+      required(a.resolved_at) > required(b.resolved_at) ||
         (a.resolved_at === b.resolved_at && a.thread_id < b.thread_id)
     ).toBe(true);
   }
   for (const row of rows) {
-    const t = model.threads.get(row.thread_id)!;
+    const t = required(model.threads.get(row.thread_id));
     // The store matches the model exactly, on every field...
-    const lastAgent = [...t.messages]
-      .reverse()
-      .find((m) => m.author === "agent");
+    const lastAgent = t.messages.toReversed().find((m) => m.author === "agent");
     expect({
       section: row.section,
       archived: inboxRowArchived(row),
@@ -1925,26 +2050,26 @@ const checkThreadState = (world: StateWorld): void => {
       waiting_on_person: row.waiting_on_person,
       messages: row.message_count,
     }).toEqual({
-      section: model.section(t),
-      archived: model.archived(t),
-      read: model.readHolds(t),
-      back: model.back(t),
-      after: model.agentAfter(t),
-      unseen: model.unseen(t),
+      section: ThreadStateModel.section(t),
+      archived: ThreadStateModel.archived(t),
+      read: ThreadStateModel.readHolds(t),
+      back: ThreadStateModel.back(t),
+      after: ThreadStateModel.agentAfter(t),
+      unseen: ThreadStateModel.unseen(t),
       last_at: new Date(
-        world.timeOf.get(t.messages.at(-1)!.tick)!
+        required(world.timeOf.get(required(t.messages.at(-1)).tick))
       ).toISOString(),
       last_agent_at: lastAgent
-        ? new Date(world.timeOf.get(lastAgent.tick)!).toISOString()
+        ? new Date(required(world.timeOf.get(lastAgent.tick))).toISOString()
         : null,
-      waiting_on_person: model.waitingOnPerson(t),
+      waiting_on_person: ThreadStateModel.waitingOnPerson(t),
       messages: t.messages.length,
     });
     // ...on where each message landed and on every question's state.
     for (const m of t.messages) {
       expect(store.message(m.id)?.thread_id).toBe(t.id);
       expect(store.questionsOf(m.id).map((q) => q.state)).toEqual(
-        m.questions.map((q) => model.state(t, m, q))
+        m.questions.map((q) => ThreadStateModel.state(t, m, q))
       );
     }
     // A question still waiting on the person keeps its thread in Stopped, Holding or Waiting.
@@ -1964,13 +2089,7 @@ const checkThreadState = (world: StateWorld): void => {
   // sidebar counts the rows in Stopped, Holding and Waiting; `unread` is
   // defined from the section), so they guard the counting code more than the
   // rules. The Decisions count is checked against the model's own account.
-  const inSections = (
-    sections: readonly InboxListSection[],
-    ids: readonly InboxSectionId[]
-  ) =>
-    sections
-      .filter((s) => ids.includes(s.id))
-      .reduce((n, s) => n + s.threads.length, 0);
+
   const waiting = rows.filter((r) => SHW.includes(r.section)).length;
   expect(waitingCount(views.include)).toBe(waiting);
   expect(waitingCount(views.exclude)).toBe(waiting);
@@ -2001,13 +2120,14 @@ interface StepResult {
  * time, so `last_at` and `resolved_at` can tie.
  */
 const stateStep = (world: StateWorld, op: Op, sameTick = false): StepResult => {
-  const tick = ++world.tick;
+  world.tick += 1;
+  const { tick } = world;
   if (!sameTick || tick === 1) {
     world.clock.now += STATE_STEP_MS;
   }
   world.timeOf.set(tick, world.clock.now);
   const target = targetOf(op, world.ids);
-  const thread = target ? world.model.threadOf(target) : undefined;
+  const thread = hasValue(target) ? world.model.threadOf(target) : undefined;
   const wasResolved = thread?.resolved ?? false;
   const readAfterArchive =
     thread !== undefined &&
@@ -2041,65 +2161,271 @@ const stateStep = (world: StateWorld, op: Op, sameTick = false): StepResult => {
   if (outcome !== "ok" || !thread) {
     return { outcome, target, created };
   }
-  const row = world.store.listRow(thread.id)!;
+  const row = required(world.store.listRow(thread.id));
   const inList = () =>
     placedIds(listViews(world.store.listRows()).exclude).includes(thread.id);
-  if ((op.op === "reply" || op.op === "supersede") && wasResolved) {
-    // An agent message after the archive line brings the thread back into the list while something waits.
-    expect(row.back_from_archive).toBe(true);
-    expect(inList()).toBe(true);
-  }
-  if (
-    op.op === "read" &&
-    op.read &&
-    wasResolved &&
-    thread.messages.some((m) => m.author === "agent" && m.tick > thread.archive)
-  ) {
-    // Mark read on a came-back thread returns it to Archived, even while the
-    // person's own reply there waits on the agent (once violation B).
-    expect(inboxRowArchived(row)).toBe(true);
-    expect(inList()).toBe(false);
-  }
-  if (
-    op.op === "read" &&
-    op.read &&
-    readBefore &&
-    readBefore.read_at === null
-  ) {
-    // Kept for the Mark read then Undo check. Questions an earlier Mark read
-    // set aside stay closed through both (once violation C), so they need no exception.
-    world.lastRead = { threadId: thread.id, before: readBefore };
-  }
-  if (op.op === "read" && !op.read) {
-    // Undo clears the read fields; a question stays set aside exactly when the
-    // model says an earlier Mark read closed it (Undo reopens only its own).
-    const root = world.store.message(thread.id)!;
-    expect(root.person_read_seq ?? null).toBeNull();
-    expect(root.person_read_at ?? null).toBeNull();
-    expect(row.read_at ?? null).toBeNull();
-    for (const m of thread.messages) {
-      if (m.author !== "agent" || world.model.closedByArchive(thread, m)) {
-        continue;
+  const checkArchiveVisibility = () => {
+    if ((op.op === "reply" || op.op === "supersede") && wasResolved) {
+      // An agent message after the archive line brings the thread back into the list while something waits.
+      expect(row.back_from_archive).toBe(true);
+      expect(inList()).toBe(true);
+    }
+    if (
+      op.op === "read" &&
+      op.read &&
+      wasResolved &&
+      thread.messages.some(
+        (m) => m.author === "agent" && m.tick > thread.archive
+      )
+    ) {
+      // Mark read on a came-back thread returns it to Archived, even while the
+      // person's own reply there waits on the agent (once violation B).
+      expect(inboxRowArchived(row)).toBe(true);
+      expect(inList()).toBe(false);
+    }
+    if (
+      op.op === "read" &&
+      op.read &&
+      readBefore &&
+      readBefore.read_at === null
+    ) {
+      // Kept for the Mark read then Undo check. Questions an earlier Mark read
+      // set aside stay closed through both (once violation C), so they need no exception.
+      world.lastRead = { threadId: thread.id, before: readBefore };
+    }
+  };
+  checkArchiveVisibility();
+
+  const checkReadState = () => {
+    if (op.op === "read" && !op.read) {
+      // Undo clears the read fields; a question stays set aside exactly when the
+      // model says an earlier Mark read closed it (Undo reopens only its own).
+      const root = required(world.store.message(thread.id));
+      expect(root.person_read_seq ?? null).toBeNull();
+      expect(root.person_read_at ?? null).toBeNull();
+      expect(row.read_at ?? null).toBeNull();
+      for (const m of thread.messages) {
+        if (
+          m.author !== "agent" ||
+          ThreadStateModel.closedByArchive(thread, m)
+        ) {
+          continue;
+        }
+        expect(
+          world.store.questionsOf(m.id).map((q) => q.set_aside_at !== null)
+        ).toEqual(m.questions.map((q) => q.setAside !== null));
       }
+      // Mark read then Undo, back to back, gives the thread back exactly as it was.
+      if (lastRead?.threadId === thread.id) {
+        expect(readSnapshot(world, thread.id)).toEqual(lastRead.before);
+      }
+    }
+    if (op.op === "resolve" && !op.resolved && readAfterArchive) {
+      // Unarchive clears a read made while archived, in the same root line.
       expect(
-        world.store.questionsOf(m.id).map((q) => q.set_aside_at !== null)
-      ).toEqual(m.questions.map((q) => q.setAside !== null));
+        required(world.store.message(thread.id)).person_read_seq ?? null
+      ).toBeNull();
     }
-    // Mark read then Undo, back to back, gives the thread back exactly as it was.
-    if (lastRead?.threadId === thread.id) {
-      expect(readSnapshot(world, thread.id)).toEqual(lastRead.before);
-    }
-  }
-  if (op.op === "resolve" && !op.resolved && readAfterArchive) {
-    // Unarchive clears a read made while archived, in the same root line.
-    expect(world.store.message(thread.id)!.person_read_seq ?? null).toBeNull();
-  }
+  };
+  checkReadState();
+
   return { outcome, target, created };
 };
 
 /** The index in `ids` of a thread's first message, so an op can aim at the thread. */
 const rootIndex = (world: StateWorld, threadId: string) =>
   world.ids.indexOf(threadId);
+
+/** The op a trace event is, aimed by index at the store's agent messages. */
+const traceOp = (
+  event: TraceEvent,
+  world: StateWorld,
+  labels: TraceLabels,
+  step: number
+): Op => {
+  const at = (label: string) => {
+    const i = world.ids.indexOf(labels.id(label));
+    if (i === -1) {
+      throw new Error(`${label} is not an agent message`);
+    }
+    return i;
+  };
+  switch (event.type) {
+    case "agent_message": {
+      const agentMessage = (): Op => {
+        if (event.reply_to === null) {
+          const root = /^repo(?<index>\d)$/u.exec(event.project);
+          if (!root) {
+            throw new Error(`project ${event.project}: repo0 or repo1`);
+          }
+          return {
+            op: "send",
+            root: Number(root[1]),
+            body: event.body,
+            key: null,
+            session: event.session ?? null,
+          };
+        }
+        if (!event.supersedes) {
+          return {
+            op: "reply",
+            target: at(event.reply_to),
+            body: event.body,
+          };
+        }
+        const [ref] = event.supersedes;
+        const [first] = world.store.questionsOf(labels.id(event.reply_to));
+        if (
+          event.supersedes.length !== 1 ||
+          (ref !== event.reply_to && ref !== `${event.reply_to}/${first?.key}`)
+        ) {
+          throw new Error(
+            "supersedes: the message replied to, or its first question"
+          );
+        }
+        return {
+          op: "supersede",
+          target: at(event.reply_to),
+          whole: ref === event.reply_to,
+          body: event.body,
+        };
+      };
+      return agentMessage();
+    }
+
+    case "pick": {
+      const questions = world.store.questionsOf(labels.id(event.message));
+      const question = questions.findIndex((q) => q.key === event.key);
+      const q = questions[question];
+      if (!q) {
+        throw new Error(`${event.message} has no question ${event.key}`);
+      }
+      const choice =
+        q.kind === "text"
+          ? 0
+          : q.choices.findIndex((c) => c.label === event.choice);
+      if (choice < 0) {
+        throw new Error(`${event.key} has no choice ${event.choice}`);
+      }
+      return { op: "pick", target: at(event.message), question, choice };
+    }
+    case "send": {
+      return {
+        op: "personSend",
+        target: at(event.message),
+        key: `send-${step}`,
+        words: event.words,
+        skip: event.skip_unanswered,
+      };
+    }
+    case "seen": {
+      return event.through === undefined
+        ? { op: "seen", target: at(event.thread) }
+        : { op: "seen", target: at(event.thread), through: at(event.through) };
+    }
+    case "mark_read": {
+      return { op: "read", target: at(event.thread), read: true };
+    }
+    case "unread": {
+      return { op: "read", target: at(event.thread), read: false };
+    }
+    case "archive": {
+      return { op: "resolve", target: at(event.thread), resolved: true };
+    }
+    case "unarchive": {
+      return { op: "resolve", target: at(event.thread), resolved: false };
+    }
+    case "agent_read": {
+      return { op: "agentRead", target: at(event.thread) };
+    }
+    case "set_aside_note": {
+      return { op: "tell", target: at(event.thread) };
+    }
+    default: {
+      throw new Error("Unexpected event.type");
+    }
+  }
+};
+
+/** What a phone kit checks after a step. */
+const traceExpect = (world: StateWorld, labels: TraceLabels) => {
+  const { store } = world;
+  const rows = store.listRows();
+  const views = listViews(rows);
+  const sections = (list: readonly InboxListSection[]) =>
+    Object.fromEntries(
+      list.map((s) => [
+        s.id,
+        s.threads.map((r) => labels.threadLabel(r.thread_id)),
+      ])
+    );
+  const byLabel = rows.toSorted(
+    (a, b) =>
+      Number(labels.threadLabel(a.thread_id).slice(1)) -
+      Number(labels.threadLabel(b.thread_id).slice(1))
+  );
+  return {
+    sections: sections(views.include),
+    sections_exclude_archived: sections(views.exclude),
+    archived: views.archived.map((r) => labels.threadLabel(r.thread_id)),
+    counts: {
+      waiting: waitingCount(views.exclude),
+      unread: rows.filter((r) => r.unread).length,
+      decisions_waiting: waitingDecisionCount(store),
+    },
+    threads: Object.fromEntries(
+      byLabel.map((row) => {
+        const { messages } = required(store.thread(row.thread_id));
+        return [
+          labels.threadLabel(row.thread_id),
+          {
+            section: row.section,
+            unread: row.unread,
+            unseen: row.unseen,
+            read: (row.read_at ?? null) !== null,
+            archived: inboxRowArchived(row),
+            agent_after_archive: row.agent_after_archive === true,
+            back_from_archive: row.back_from_archive === true,
+            last: labels.label(required(messages.at(-1)).id),
+            questions: Object.fromEntries(
+              messages.flatMap((m) =>
+                (m.questions ?? []).map((q) => [
+                  `${labels.label(m.id)}/${q.key}`,
+                  q.state,
+                ])
+              )
+            ),
+          },
+        ];
+      })
+    ),
+  };
+};
+
+/** Run a trace's events through checked steps on a fresh store; returns each step as the fixture records it. */
+const runTrace = (events: readonly TraceEvent[]) => {
+  const world = stateWorld();
+  const labels = new TraceLabels();
+  const steps = events.map((event, i) => {
+    const op = traceOp(event, world, labels, i + 1);
+    const result = stateStep(world, op);
+    const names = result.created.map((id) => labels.name(id, world.store));
+    const landsIn =
+      event.type === "agent_message" && result.outcome === "ok"
+        ? labels.threadLabel(
+            required(world.store.message(required(result.created[0]))).thread_id
+          )
+        : undefined;
+    return {
+      event,
+      outcome: result.outcome,
+      created: names,
+      ...(hasValue(landsIn) ? { lands_in: landsIn } : {}),
+      expect: traceExpect(world, labels),
+    };
+  });
+  return { steps };
+};
 
 describe("the thread-state model", () => {
   // Deterministic: the seeds are fixed, so a failure names a seed and a path to rerun.
@@ -2139,8 +2465,9 @@ describe("the thread-state model", () => {
             stateStep(world, op);
           }
           let first = true;
-          for (const threadId of [...world.model.threads.keys()]) {
-            if (world.store.message(threadId)!.resolved_at !== null) {
+          const threadIds = [...world.model.threads.keys()];
+          for (const threadId of threadIds) {
+            if (required(world.store.message(threadId)).resolved_at !== null) {
               continue;
             }
             stateStep(
@@ -2171,7 +2498,8 @@ describe("the thread-state model", () => {
           for (const op of ops) {
             stateStep(world, op);
           }
-          for (const threadId of [...world.model.threads.keys()]) {
+          const threadIds = [...world.model.threads.keys()];
+          for (const threadId of threadIds) {
             const target = rootIndex(world, threadId);
             const read = stateStep(world, { op: "read", target, read: true });
             if (read.outcome === "ok") {
@@ -2193,8 +2521,9 @@ describe("the thread-state model", () => {
           for (const op of ops) {
             stateStep(world, op);
           }
-          for (const threadId of [...world.model.threads.keys()]) {
-            if (world.store.message(threadId)!.resolved_at !== null) {
+          const threadIds = [...world.model.threads.keys()];
+          for (const threadId of threadIds) {
+            if (required(world.store.message(threadId)).resolved_at !== null) {
               continue;
             }
             const before = {
@@ -2271,146 +2600,6 @@ interface TraceDef {
   events: TraceEvent[];
 }
 
-/** The labels a trace uses: m1, m2, … for messages in the order they were written; t1, t2, … for threads. */
-class TraceLabels {
-  private readonly toId = new Map<string, string>();
-  private readonly toLabel = new Map<string, string>();
-  private messages = 0;
-  private threads = 0;
-
-  name(id: string, store: InboxStore): string {
-    const known = this.toLabel.get(id);
-    if (known) {
-      return known;
-    }
-    const label = `m${++this.messages}`;
-    this.toLabel.set(id, label);
-    this.toId.set(label, id);
-    if (store.message(id)!.thread_id === id) {
-      const thread = `t${++this.threads}`;
-      this.toLabel.set(`thread:${id}`, thread);
-      this.toId.set(thread, id);
-    }
-    return label;
-  }
-
-  label(id: string): string {
-    return this.toLabel.get(id)!;
-  }
-
-  threadLabel(threadId: string): string {
-    return this.toLabel.get(`thread:${threadId}`)!;
-  }
-
-  id(label: string): string {
-    const id = this.toId.get(label);
-    if (!id) {
-      throw new Error(`the trace names ${label} before it exists`);
-    }
-    return id;
-  }
-}
-
-/** The op a trace event is, aimed by index at the store's agent messages. */
-const traceOp = (
-  event: TraceEvent,
-  world: StateWorld,
-  labels: TraceLabels,
-  step: number
-): Op => {
-  const at = (label: string) => {
-    const i = world.ids.indexOf(labels.id(label));
-    if (i === -1) {
-      throw new Error(`${label} is not an agent message`);
-    }
-    return i;
-  };
-  switch (event.type) {
-    case "agent_message": {
-      if (event.reply_to === null) {
-        const root = /^repo(\d)$/u.exec(event.project);
-        if (!root) {
-          throw new Error(`project ${event.project}: repo0 or repo1`);
-        }
-        return {
-          op: "send",
-          root: Number(root[1]),
-          body: event.body,
-          key: null,
-          session: event.session ?? null,
-        };
-      }
-      if (!event.supersedes) {
-        return { op: "reply", target: at(event.reply_to), body: event.body };
-      }
-      const ref = event.supersedes[0];
-      const first = world.store.questionsOf(labels.id(event.reply_to))[0];
-      if (
-        event.supersedes.length !== 1 ||
-        (ref !== event.reply_to && ref !== `${event.reply_to}/${first?.key}`)
-      ) {
-        throw new Error(
-          "supersedes: the message replied to, or its first question"
-        );
-      }
-      return {
-        op: "supersede",
-        target: at(event.reply_to),
-        whole: ref === event.reply_to,
-        body: event.body,
-      };
-    }
-    case "pick": {
-      const questions = world.store.questionsOf(labels.id(event.message));
-      const question = questions.findIndex((q) => q.key === event.key);
-      const q = questions[question];
-      if (!q) {
-        throw new Error(`${event.message} has no question ${event.key}`);
-      }
-      const choice =
-        q.kind === "text"
-          ? 0
-          : q.choices.findIndex((c) => c.label === event.choice);
-      if (choice < 0) {
-        throw new Error(`${event.key} has no choice ${event.choice}`);
-      }
-      return { op: "pick", target: at(event.message), question, choice };
-    }
-    case "send": {
-      return {
-        op: "personSend",
-        target: at(event.message),
-        key: `send-${step}`,
-        words: event.words,
-        skip: event.skip_unanswered,
-      };
-    }
-    case "seen": {
-      return event.through === undefined
-        ? { op: "seen", target: at(event.thread) }
-        : { op: "seen", target: at(event.thread), through: at(event.through) };
-    }
-    case "mark_read": {
-      return { op: "read", target: at(event.thread), read: true };
-    }
-    case "unread": {
-      return { op: "read", target: at(event.thread), read: false };
-    }
-    case "archive": {
-      return { op: "resolve", target: at(event.thread), resolved: true };
-    }
-    case "unarchive": {
-      return { op: "resolve", target: at(event.thread), resolved: false };
-    }
-    case "agent_read": {
-      return { op: "agentRead", target: at(event.thread) };
-    }
-    case "set_aside_note": {
-      return { op: "tell", target: at(event.thread) };
-    }
-  }
-};
-
 /** The trace event a generated op is, before it runs (null for an op that aims at nothing). */
 const traceEventOf = (
   op: Op,
@@ -2427,12 +2616,12 @@ const traceEventOf = (
     };
   }
   const target = targetOf(op, world.ids);
-  if (!target) {
+  if (!hasValue(target)) {
     return null;
   }
-  const message = world.store.message(target)!;
+  const message = required(world.store.message(target));
   const thread = labels.threadLabel(message.thread_id);
-  const project = world.store.project(message.project_id)!.name;
+  const project = required(world.store.project(message.project_id)).name;
   switch (op.op) {
     case "reply": {
       return {
@@ -2443,7 +2632,7 @@ const traceEventOf = (
       };
     }
     case "supersede": {
-      const first = world.store.questionsOf(target)[0];
+      const [first] = world.store.questionsOf(target);
       const ref =
         op.whole || !first
           ? labels.label(target)
@@ -2457,24 +2646,27 @@ const traceEventOf = (
       };
     }
     case "pick": {
-      const questions = world.store.questionsOf(target);
-      const q = questions[(op.question ?? 0) % Math.max(1, questions.length)];
-      if (!q) {
-        return null;
-      }
-      return q.kind === "text"
-        ? {
-            type: "pick",
-            message: labels.label(target),
-            key: q.key,
-            text: "free",
-          }
-        : {
-            type: "pick",
-            message: labels.label(target),
-            key: q.key,
-            choice: q.choices[op.choice % q.choices.length].label,
-          };
+      const pickEvent = (): TraceEvent | null => {
+        const questions = world.store.questionsOf(target);
+        const q = questions[(op.question ?? 0) % Math.max(1, questions.length)];
+        if (!q) {
+          return null;
+        }
+        return q.kind === "text"
+          ? {
+              type: "pick",
+              message: labels.label(target),
+              key: q.key,
+              text: "free",
+            }
+          : {
+              type: "pick",
+              message: labels.label(target),
+              key: q.key,
+              choice: required(q.choices[op.choice % q.choices.length]).label,
+            };
+      };
+      return pickEvent();
     }
     case "personSend": {
       return {
@@ -2490,7 +2682,9 @@ const traceEventOf = (
         : {
             type: "seen",
             thread,
-            through: labels.label(world.ids[op.through % world.ids.length]),
+            through: labels.label(
+              required(world.ids[op.through % world.ids.length])
+            ),
           };
     }
     case "read": {
@@ -2505,86 +2699,11 @@ const traceEventOf = (
     case "tell": {
       return { type: "set_aside_note", thread };
     }
+    default: {
+      throw new Error("Unexpected op.op");
+    }
   }
 };
-
-/** What a phone kit checks after a step. */
-const traceExpect = (world: StateWorld, labels: TraceLabels) => {
-  const { store } = world;
-  const rows = store.listRows();
-  const views = listViews(rows);
-  const sections = (list: readonly InboxListSection[]) =>
-    Object.fromEntries(
-      list.map((s) => [
-        s.id,
-        s.threads.map((r) => labels.threadLabel(r.thread_id)),
-      ])
-    );
-  const byLabel = [...rows].sort(
-    (a, b) =>
-      Number(labels.threadLabel(a.thread_id).slice(1)) -
-      Number(labels.threadLabel(b.thread_id).slice(1))
-  );
-  return {
-    sections: sections(views.include),
-    sections_exclude_archived: sections(views.exclude),
-    archived: views.archived.map((r) => labels.threadLabel(r.thread_id)),
-    counts: {
-      waiting: waitingCount(views.exclude),
-      unread: rows.filter((r) => r.unread).length,
-      decisions_waiting: waitingDecisionCount(store),
-    },
-    threads: Object.fromEntries(
-      byLabel.map((row) => {
-        const { messages } = store.thread(row.thread_id)!;
-        return [
-          labels.threadLabel(row.thread_id),
-          {
-            section: row.section,
-            unread: row.unread,
-            unseen: row.unseen,
-            read: (row.read_at ?? null) !== null,
-            archived: inboxRowArchived(row),
-            agent_after_archive: row.agent_after_archive === true,
-            back_from_archive: row.back_from_archive === true,
-            last: labels.label(messages.at(-1)!.id),
-            questions: Object.fromEntries(
-              messages.flatMap((m) =>
-                (m.questions ?? []).map((q) => [
-                  `${labels.label(m.id)}/${q.key}`,
-                  q.state,
-                ])
-              )
-            ),
-          },
-        ];
-      })
-    ),
-  };
-};
-
-/** Run a trace's events through checked steps on a fresh store; returns each step as the fixture records it. */
-function runTrace(events: readonly TraceEvent[]) {
-  const world = stateWorld();
-  const labels = new TraceLabels();
-  const steps = events.map((event, i) => {
-    const op = traceOp(event, world, labels, i + 1);
-    const result = stateStep(world, op);
-    const names = result.created.map((id) => labels.name(id, world.store));
-    const landsIn =
-      event.type === "agent_message" && result.outcome === "ok"
-        ? labels.threadLabel(world.store.message(result.created[0])!.thread_id)
-        : undefined;
-    return {
-      event,
-      outcome: result.outcome,
-      created: names,
-      ...(landsIn ? { lands_in: landsIn } : {}),
-      expect: traceExpect(world, labels),
-    };
-  });
-  return { steps };
-}
 
 /**
  * A generated sequence as trace events: a root first (so no trace is
@@ -2607,7 +2726,7 @@ const generatedEvents = (seed: number): TraceEvent[] => {
   const world = stateWorld();
   const labels = new TraceLabels();
   const kept: TraceEvent[] = [];
-  for (const op of [first, ...ops]) {
+  for (const op of [first, ...required(ops)]) {
     const event = traceEventOf(op, world, labels);
     const { outcome, created } = stateStep(world, op);
     for (const id of created) {
@@ -2913,37 +3032,48 @@ const HAND_TRACES: TraceDef[] = [
 /** The generated traces' seeds (fast-check's `fc.sample`, one sequence each). */
 const TRACE_SEEDS = Array.from({ length: 24 }, (_, i) => 1001 + i);
 
-const TRACE_DIR = join(import.meta.dir, "fixtures", "thread-state", "v1");
+const TRACE_DIR = nodePath.join(
+  import.meta.dir,
+  "fixtures",
+  "thread-state",
+  "v1"
+);
 
 /** The events of a generated trace already on disk (its data), or null when the file is missing. */
 const generatedEventsOnDisk = (name: string): TraceEvent[] | null => {
-  const file = join(TRACE_DIR, `${name}.json`);
+  const file = nodePath.join(TRACE_DIR, `${name}.json`);
   if (!existsSync(file)) {
     return null;
   }
-  return (
-    JSON.parse(readFileSync(file, "utf-8")) as {
-      steps: { event: TraceEvent }[];
-    }
-  ).steps.map((step) => step.event);
+  const { steps } = requireRecord(JSON.parse(readFileSync(file, "utf-8")));
+  if (!Array.isArray(steps)) {
+    throw new TypeError("Invalid trace");
+  }
+  return steps
+    .map((step: unknown) => requireRecord(step).event)
+    .filter(
+      (event: unknown): event is TraceEvent =>
+        isRecord(event) && typeof event.type === "string"
+    );
 };
+const head = (
+  name: string,
+  description: string,
+  source: "hand" | "generated",
+  seed: number | null
+) => ({
+  format: "plannotator-inbox-thread-state",
+  version: 1,
+  name,
+  description,
+  source,
+  seed,
+  clock: { start: isoAt(0), step_ms: STATE_STEP_MS },
+});
 
 const buildTraceFiles = (resample: boolean): Map<string, unknown> => {
   const files = new Map<string, unknown>();
-  const head = (
-    name: string,
-    description: string,
-    source: "hand" | "generated",
-    seed: number | null
-  ) => ({
-    format: "plannotator-inbox-thread-state",
-    version: 1,
-    name,
-    description,
-    source,
-    seed,
-    clock: { start: isoAt(0), step_ms: STATE_STEP_MS },
-  });
+
   // No rule of the model is broken any more (A, B and C were fixed), so every
   // trace's `known_violations` is empty; the field stays in the format.
   for (const trace of HAND_TRACES) {
@@ -2957,7 +3087,7 @@ const buildTraceFiles = (resample: boolean): Map<string, unknown> => {
   for (const seed of TRACE_SEEDS) {
     const name = `gen-seed-${seed}`;
     const events =
-      (!resample && generatedEventsOnDisk(name)) || generatedEvents(seed);
+      (resample ? null : generatedEventsOnDisk(name)) ?? generatedEvents(seed);
     const { steps } = runTrace(events);
     files.set(`${name}.json`, {
       ...head(
@@ -2973,7 +3103,7 @@ const buildTraceFiles = (resample: boolean): Map<string, unknown> => {
   files.set("index.json", {
     format: "plannotator-inbox-thread-state",
     version: 1,
-    traces: [...files.keys()].sort(),
+    traces: [...files.keys()].toSorted(),
   });
   return files;
 };
@@ -2989,12 +3119,12 @@ describe("thread-state trace fixtures (fixtures/thread-state/v1)", () => {
       mkdirSync(TRACE_DIR, { recursive: true });
       for (const name of readdirSync(TRACE_DIR)) {
         if (name.endsWith(".json") && !files.has(name)) {
-          rmSync(join(TRACE_DIR, name));
+          rmSync(nodePath.join(TRACE_DIR, name));
         }
       }
       for (const [name, body] of files) {
         writeFileSync(
-          join(TRACE_DIR, name),
+          nodePath.join(TRACE_DIR, name),
           `${JSON.stringify(body, null, 2)}\n`
         );
       }
@@ -3002,12 +3132,12 @@ describe("thread-state trace fixtures (fixtures/thread-state/v1)", () => {
     expect(existsSync(TRACE_DIR)).toBe(true);
     const onDisk = readdirSync(TRACE_DIR)
       .filter((name) => name.endsWith(".json"))
-      .sort();
-    expect(onDisk).toEqual([...files.keys()].sort());
+      .toSorted();
+    expect(onDisk).toEqual([...files.keys()].toSorted());
     for (const [name, body] of files) {
-      expect(JSON.parse(readFileSync(join(TRACE_DIR, name), "utf-8"))).toEqual(
-        body
-      );
+      expect(
+        JSON.parse(readFileSync(nodePath.join(TRACE_DIR, name), "utf-8"))
+      ).toEqual(body);
     }
   });
 });
@@ -3037,10 +3167,10 @@ const knownStore = () => {
       project_id: project.id,
       author: agent,
       body,
-      ...(reply_to ? { reply_to } : {}),
+      ...(hasValue(reply_to) ? { reply_to } : {}),
     }).message;
   const pick = (messageId: string, label: string) => {
-    const q = store.questionsOf(messageId)[0];
+    const q = required(store.questionsOf(messageId)[0]);
     store.savePicks(messageId, [
       {
         key: q.key,
@@ -3174,19 +3304,17 @@ describe("the thread-state model: fixed violations", () => {
     test(`A (was ${c.signature}): ${c.sequence}`, () => {
       const k = knownStore();
       const threadId = c.run(k);
-      const row = k.store.listRow(threadId)!;
+      const row = required(k.store.listRow(threadId));
       expect({ section: row.section, unseen: row.unseen }).toEqual(c.spec);
       // The note is still written as before: a person-authored reply to the asking message.
-      const notes = k.store
-        .thread(threadId)!
-        .messages.filter(
-          (m) => (m.set_aside?.length ?? 0) > 0 || (m.reopened?.length ?? 0) > 0
-        );
+      const notes = required(k.store.thread(threadId)).messages.filter(
+        (m) => (m.set_aside?.length ?? 0) > 0 || (m.reopened?.length ?? 0) > 0
+      );
       expect(notes.length).toBeGreaterThan(0);
       for (const note of notes) {
         expect(note).toMatchObject({
           author: { kind: "person" },
-          reply_to: expect.any(String),
+          reply_to: expect.any(String) as unknown,
         });
       }
     });
@@ -3229,10 +3357,10 @@ describe("the thread-state model: fixed violations", () => {
     const m2 = say(STATE_BODIES.ask, m1.id);
     store.sendReply(m2.id, { words: "thinking", idempotency_key: "k1" });
     store.markRead(m1.id, true);
-    expect(inboxRowArchived(store.listRow(m1.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(m1.id)))).toBe(true);
     // The agent reading the reply changes nothing; Undo brings it back as it was (Waiting).
     store.markAgentChecked(m1.id);
-    expect(inboxRowArchived(store.listRow(m1.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(m1.id)))).toBe(true);
     store.markRead(m1.id, false);
     expect(store.listRow(m1.id)).toMatchObject({
       section: "waiting",
@@ -3246,7 +3374,7 @@ describe("the thread-state model: fixed violations", () => {
     store.resolveThread(m1.id, true);
     const m2 = say(STATE_BODIES.ask, m1.id);
     store.markRead(m1.id, true);
-    expect(inboxRowArchived(store.listRow(m1.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(m1.id)))).toBe(true);
     store.sendReply(m2.id, { words: "one more thing", idempotency_key: "k2" });
     expect(store.listRow(m1.id)).toMatchObject({
       section: "sent",
@@ -3267,8 +3395,8 @@ describe("the thread-state model: fixed violations", () => {
     say(STATE_BODIES.news, m1.id);
     store.markRead(m1.id, true);
     store.markRead(m1.id, false);
-    expect(store.listRow(m1.id)!.section).toBe("new");
-    expect(store.questionsOf(m1.id)[0].state).toBe("closed");
+    expect(required(store.listRow(m1.id)).section).toBe("new");
+    expect(required(store.questionsOf(m1.id)[0]).state).toBe("closed");
   });
 
   test("C: each Mark read's Undo reopens its own questions, and a reopened note names only those", () => {
@@ -3279,25 +3407,25 @@ describe("the thread-state model: fixed violations", () => {
     const m2 = say(STATE_BODIES.stop, m1.id);
     store.markRead(m1.id, true);
     store.tellSetAside(m1.id, 0);
-    const q1 = store.questionsOf(m1.id)[0];
-    const q2 = store.questionsOf(m2.id)[0];
+    const q1 = required(store.questionsOf(m1.id)[0]);
+    const q2 = required(store.questionsOf(m2.id)[0]);
     expect([q1.state, q2.state]).toEqual(["closed", "closed"]);
-    const before = store.thread(m1.id)!.messages.length;
+    const before = required(store.thread(m1.id)).messages.length;
     store.markRead(m1.id, false);
     expect([
-      store.questionsOf(m1.id)[0].state,
-      store.questionsOf(m2.id)[0].state,
+      required(store.questionsOf(m1.id)[0]).state,
+      required(store.questionsOf(m2.id)[0]).state,
     ]).toEqual(["closed", "open"]);
-    const added = store.thread(m1.id)!.messages.slice(before);
+    const added = required(store.thread(m1.id)).messages.slice(before);
     expect(
       added.map((m) => ({ reply_to: m.reply_to, reopened: m.reopened }))
     ).toEqual([{ reply_to: m2.id, reopened: [`${m2.id}/${q2.key}`] }]);
-    expect(store.listRow(m1.id)!.section).toBe("stopped");
+    expect(required(store.listRow(m1.id)).section).toBe("stopped");
     // A second Undo has no Mark read to undo: nothing is written, q1 stays closed.
     const cursor = store.cursor();
     store.markRead(m1.id, false);
     expect(store.cursor()).toBe(cursor);
-    expect(store.questionsOf(m1.id)[0].state).toBe("closed");
+    expect(required(store.questionsOf(m1.id)[0]).state).toBe("closed");
   });
 
   test("C: a set-aside record older than read_seq is matched to its Mark read by time", () => {
@@ -3309,15 +3437,16 @@ describe("the thread-state model: fixed violations", () => {
     store.markRead(m1.id, true);
     // Rewrite the store's lines as an Inbox before the field wrote them: no read_seq.
     const { dir } = store;
-    for (const project of readdirSync(join(dir, "projects"))) {
-      const file = join(dir, "projects", project, "questions.jsonl");
+    for (const project of readdirSync(nodePath.join(dir, "projects"))) {
+      const file = nodePath.join(dir, "projects", project, "questions.jsonl");
       const lines = readFileSync(file, "utf-8")
         .split("\n")
         .filter(Boolean)
-        .map((raw) => JSON.parse(raw));
+        .map((raw): unknown => JSON.parse(raw));
       for (const line of lines) {
-        if (line.record.set_aside) {
-          delete line.record.set_aside.read_seq;
+        const aside = requireRecord(requireRecord(line).record).set_aside;
+        if (isRecord(aside)) {
+          delete aside.read_seq;
         }
       }
       writeFileSync(
@@ -3328,26 +3457,26 @@ describe("the thread-state model: fixed violations", () => {
     const old = InboxStore.open(dir.replace(/\/inbox$/u, ""));
     old.markRead(m1.id, false);
     expect([
-      old.questionsOf(m1.id)[0].state,
-      old.questionsOf(m3.id)[0].state,
+      required(old.questionsOf(m1.id)[0]).state,
+      required(old.questionsOf(m3.id)[0]).state,
     ]).toEqual(["closed", "open"]);
   });
 });
+
+const refused = (f: () => unknown) => {
+  try {
+    f();
+    return null;
+  } catch (error) {
+    return error instanceof InboxError ? error.code : String(error);
+  }
+};
 
 // The Archived column of the doc's transition table, on a real store: an
 // archived thread refuses the person's writes only while no agent wrote
 // after the archive line. One that came back and returned to the archive
 // takes Mark read, Undo, and picks and Sends on its later messages.
 describe("the thread-state model: the Archived column", () => {
-  const refused = (f: () => unknown) => {
-    try {
-      f();
-      return null;
-    } catch (error) {
-      return error instanceof InboxError ? error.code : String(error);
-    }
-  };
-
   test("no agent wrote after the archive line: pick, Send, Mark read and Undo are refused", () => {
     const { store, say, pick } = knownStore();
     const m1 = say(STATE_BODIES.ask);
@@ -3364,7 +3493,7 @@ describe("the thread-state model: the Archived column", () => {
     ).toBe("thread_resolved");
     expect(refused(() => store.markRead(m1.id, true))).toBe("thread_resolved");
     expect(refused(() => store.markRead(m1.id, false))).toBe("thread_resolved");
-    expect(inboxRowArchived(store.listRow(m1.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(m1.id)))).toBe(true);
   });
 
   test("came back and returned: Mark read and Undo are taken and it stays Archived; a Send on the later message brings it back as Sent", () => {
@@ -3373,14 +3502,14 @@ describe("the thread-state model: the Archived column", () => {
     store.resolveThread(m1.id, true);
     const m2 = say(STATE_BODIES.news, m1.id);
     store.markSeen(m1.id);
-    expect(inboxRowArchived(store.listRow(m1.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(m1.id)))).toBe(true);
     expect(refused(() => store.markRead(m1.id, true))).toBeNull();
     expect(store.listRow(m1.id)).toMatchObject({
       section: "quiet",
       back_from_archive: false,
     });
     expect(refused(() => store.markRead(m1.id, false))).toBeNull();
-    expect(inboxRowArchived(store.listRow(m1.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(m1.id)))).toBe(true);
     // The message before the line still refuses; the later one takes the Send.
     expect(
       refused(() =>
@@ -3404,13 +3533,13 @@ describe("the thread-state model: the Archived column", () => {
     store.resolveThread(m1.id, true);
     const m2 = say(STATE_BODIES.ask, m1.id);
     pick(m2.id, "Yes");
-    const q = store.questionsOf(m2.id)[0];
+    const q = required(store.questionsOf(m2.id)[0]);
     store.sendReply(m2.id, {
       idempotency_key: "k1",
       questions: [{ key: q.key, revision: q.revision }],
     });
     store.markAgentChecked(m1.id);
-    expect(inboxRowArchived(store.listRow(m1.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(m1.id)))).toBe(true);
     expect(
       refused(() => {
         pick(m2.id, "No");
@@ -3427,14 +3556,14 @@ describe("the thread-state model: the Archived column", () => {
     const m1 = say(STATE_BODIES.news);
     store.resolveThread(m1.id, true);
     say(STATE_BODIES.ask, m1.id);
-    const before = store.listRow(m1.id)!;
+    const before = required(store.listRow(m1.id));
     expect(before).toMatchObject({
       section: "waiting",
       back_from_archive: true,
       unseen: 2,
     });
     store.markRead(m1.id, true);
-    expect(inboxRowArchived(store.listRow(m1.id)!)).toBe(true);
+    expect(inboxRowArchived(required(store.listRow(m1.id)))).toBe(true);
     store.markRead(m1.id, false);
     expect(store.listRow(m1.id)).toMatchObject({
       section: "waiting",

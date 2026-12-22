@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { inboxId } from "@plannotator/core/inbox-types";
 import type {
@@ -19,18 +19,14 @@ import type {
   InboxAttachment,
 } from "@plannotator/core/inbox-types";
 
+import { required } from "../project.ts";
+import { fromCallback } from "../single-flight";
 import {
   InboxSearchIndex,
   inboxSearchBodyText,
   inboxSearchReplyText,
 } from "./search";
-import type {
-  InboxSearchAnswer,
-  InboxSearchFileRow,
-  InboxSearchMessageRow,
-  InboxSearchQuery,
-  InboxSearchThreadRow,
-} from "./search";
+import type { InboxSearchAnswer, InboxSearchQuery } from "./search";
 import { fnvString, ID_BUCKETS } from "./search-vocabulary";
 import { InboxStore } from "./store";
 
@@ -41,12 +37,12 @@ afterEach(() => {
   }
 });
 
-function open() {
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-search-"));
+const open = () => {
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-inbox-search-"));
   roots.push(dir);
   // Each record a minute after the last, so "newest first" is never a tie.
   return InboxStore.open(dir, { now: () => new Date((clock += 60_000)) });
-}
+};
 
 const CLAUDE: Extract<InboxAuthor, { kind: "agent" }> = {
   kind: "agent",
@@ -92,7 +88,7 @@ const marked = (text: string, marks: [number, number][]) =>
   marks.map(([a, l]) => text.slice(a, a + l));
 
 const attachment = (name: string, path: string): InboxAttachment => ({
-  id: inboxId("att"),
+  id: inboxId("msg").replace(/^msg/u, "att"),
   path,
   named_path: null,
   name,
@@ -196,18 +192,27 @@ describe("groups and rows", () => {
     const answer = search(index, "rate lim");
     expect(answer.indexing).toBe(false);
     expect(threadIds(answer)).toEqual([root.id]);
-    const thread = answer.groups!.threads![0] as InboxSearchThreadRow;
+    const thread = required(required(required(answer.groups).threads)[0]);
+    if (thread.type !== "thread") {
+      throw new TypeError("Expected Thread row");
+    }
     expect(marked(thread.title, thread.title_marks)).toEqual(["rate", "lim"]);
     // The message once, from its question (the body has no "rate").
     expect(messageIds(answer)).toEqual([root.id]);
-    const message = answer.groups!.messages![0] as InboxSearchMessageRow;
+    const message = required(required(required(answer.groups).messages)[0]);
+    if (message.type !== "message") {
+      throw new TypeError("Expected Message row");
+    }
     expect(message.question?.key).toBeTruthy();
     expect(marked(message.snippet.text, message.snippet.marks)).toEqual([
       "rate",
       "lim",
     ]);
     expect(message.author).toEqual({ kind: "agent", name: "Claude Code" });
-    const file = answer.groups!.files![0] as InboxSearchFileRow;
+    const file = required(required(required(answer.groups).files)[0]);
+    if (file.type !== "file") {
+      throw new TypeError("Expected File row");
+    }
     expect(file).toMatchObject({
       type: "file",
       name: "relay-rate-limits.md",
@@ -216,7 +221,7 @@ describe("groups and rows", () => {
       thread_id: root.id,
     });
     expect(marked(file.name, file.name_marks)).toEqual(["rate", "lim"]);
-    expect(answer.groups!.decisions).toHaveLength(1);
+    expect(required(answer.groups).decisions).toHaveLength(1);
     expect(answer.totals).toEqual({
       threads: 1,
       messages: 1,
@@ -225,7 +230,9 @@ describe("groups and rows", () => {
       projects: 0,
     });
     expect(
-      search(index, "plannotator").groups!.projects!.map((p) => p.id)
+      required(required(search(index, "plannotator").groups).projects).map(
+        (p) => p.id
+      )
     ).toEqual([relay.id]);
   });
 
@@ -253,7 +260,7 @@ describe("groups and rows", () => {
       subject: "Retry storm",
       body: `Phones reconnect at once.${ASK("Add jitter?", ["Yes", "No"])}`,
     }).message;
-    const q = store.questionsOf(root.id)[0];
+    const q = required(store.questionsOf(root.id)[0]);
     store.savePicks(root.id, [
       {
         key: q.key,
@@ -274,9 +281,12 @@ describe("groups and rows", () => {
     });
     const index = await built(store);
     const answer = search(index, "spread retry");
-    const row = answer.groups!.messages!.find(
-      (m) => m.id === reply.id
-    ) as InboxSearchMessageRow;
+    const row = required(
+      required(required(answer.groups).messages).find((m) => m.id === reply.id)
+    );
+    if (row.type !== "message") {
+      throw new TypeError("Expected Message row");
+    }
     expect(row.author).toEqual({ kind: "me", name: "You" });
     // The generated line is not the person's words.
     expect(messageIds(search(index, "answered"))).toEqual([]);
@@ -301,8 +311,12 @@ describe("groups and rows", () => {
     });
     const index = await built(store);
     for (const q of ["replica lag", "REPLICA-LAG exceeded"]) {
-      const row = search(index, q).groups!
-        .messages![0] as InboxSearchMessageRow;
+      const row = required(
+        required(required(search(index, q).groups).messages)[0]
+      );
+      if (row.type !== "message") {
+        throw new TypeError("Expected Message row");
+      }
       expect(row.id).toBe(message.id);
       expect(row.snippet.text).toContain("Replica-Lag exceeded");
       expect(
@@ -332,9 +346,14 @@ describe("groups and rows", () => {
       body: `\`\`\`\n${lines.join("\n")}\n\`\`\``,
     });
     const index = await built(store);
-    const row = search(index, "re").groups!.messages!.find(
-      (m) => m.id === message.id
-    ) as InboxSearchMessageRow;
+    const row = required(
+      required(required(search(index, "re").groups).messages).find(
+        (m) => m.id === message.id
+      )
+    );
+    if (row.type !== "message") {
+      throw new TypeError("Expected Message row");
+    }
     expect(row.snippet.text).toContain("Retry storm");
     expect(marked(row.snippet.text, row.snippet.marks)).toEqual(["Re"]);
   });
@@ -353,15 +372,15 @@ describe("groups and rows", () => {
     }
     const index = await built(store);
     const first = search(index, "deploy");
-    expect(first.totals!.messages).toBe(23);
-    expect(first.groups!.messages).toHaveLength(8);
+    expect(required(first.totals).messages).toBe(23);
+    expect(required(first.groups).messages).toHaveLength(8);
     const all = search(index, "deploy", {
       group: "messages",
       offset: 8,
       limit: 50,
     });
-    expect(Object.keys(all.groups!)).toEqual(["messages"]);
-    expect(all.groups!.messages).toHaveLength(15);
+    expect(Object.keys(required(all.groups))).toEqual(["messages"]);
+    expect(required(all.groups).messages).toHaveLength(15);
     expect(new Set([...messageIds(first), ...messageIds(all)]).size).toBe(23);
   });
 
@@ -381,16 +400,20 @@ describe("groups and rows", () => {
       );
     }
     for (const id of [ids[2], ids[5], ids[0]]) {
-      store.markSeen(id);
+      store.markSeen(required(id));
     }
     const index = await built(store);
     const empty = search(index, "");
     expect(empty.groups).toBeNull();
     // person_seen_seq is the seq the look covered (the brief's "no new storage"): the newer thread first.
-    expect(empty.recent!.map((r) => r.id)).toEqual([ids[5], ids[2], ids[0]]);
+    expect(required(empty.recent).map((r) => r.id)).toEqual([
+      required(ids[5]),
+      required(ids[2]),
+      required(ids[0]),
+    ]);
     const browse = search(index, "", { project: project.id });
-    expect(browse.groups!.threads!.map((r) => r.id)).toEqual(
-      [...ids].reverse()
+    expect(required(required(browse.groups).threads).map((r) => r.id)).toEqual(
+      ids.toReversed()
     );
     expect(browse.recent).toBeNull();
   });
@@ -436,7 +459,9 @@ describe("ranking", () => {
       body: "Nothing here.",
     });
     expect(
-      search(index, "rate limit").groups!.threads!.map((t) => t.title)
+      required(required(search(index, "rate limit").groups).threads).map((t) =>
+        t.type === "thread" ? t.title : undefined
+      )
     ).toEqual(["Rate limit decided"]);
   });
 
@@ -463,10 +488,14 @@ describe("ranking", () => {
     // The archived thread is newer, yet ranks after the open one.
     expect(threadIds(answer)).toEqual([old.id, archived.id]);
     expect(
-      answer.groups!.threads!.map((t) => (t as InboxSearchThreadRow).archived)
+      required(required(answer.groups).threads).map(
+        (t) => "archived" in t && t.archived
+      )
     ).toEqual([false, true]);
     expect(
-      answer.groups!.messages!.map((m) => (m as InboxSearchMessageRow).archived)
+      required(required(answer.groups).messages).map(
+        (m) => "archived" in m && m.archived
+      )
     ).toEqual([false, true]);
   });
 
@@ -535,33 +564,39 @@ describe("ranking", () => {
       state: "replaced",
     });
     const index = await built(store);
-    const rows = search(index, "deploy relay").groups!.decisions!;
+    const rows = required(
+      required(search(index, "deploy relay").groups).decisions
+    );
     expect(rows.map((r) => r.id)).toEqual([current.id, replaced.id]);
-    expect(rows.map((r) => r.archived)).toEqual([false, true]);
+    expect(rows.map((r) => "archived" in r && r.archived)).toEqual([
+      false,
+      true,
+    ]);
   });
 });
 
-describe("identifiers", () => {
-  const hex40 = (seed: string) =>
-    (
-      Bun.hash(`${seed}a`).toString(16).padStart(16, "0") +
-      Bun.hash(`${seed}b`).toString(16).padStart(16, "0") +
-      Bun.hash(`${seed}c`).toString(16).padStart(16, "0")
-    ).slice(0, 40);
-  /** Two different ids whose whole-value hashes fall in one bucket (a birthday search). */
-  const collidingIds = (): [string, string] => {
-    const seen = new Map<number, string>();
-    for (let i = 0; ; i += 1) {
-      const id = hex40(`c${i}`);
-      const hash = fnvString(id);
-      const other = seen.get(hash % ID_BUCKETS);
-      if (other !== undefined && fnvString(other) !== hash) {
-        return [other, id];
-      }
-      seen.set(hash % ID_BUCKETS, id);
-    }
-  };
+const hex40 = (seed: string) =>
+  (
+    Bun.hash(`${seed}a`).toString(16).padStart(16, "0") +
+    Bun.hash(`${seed}b`).toString(16).padStart(16, "0") +
+    Bun.hash(`${seed}c`).toString(16).padStart(16, "0")
+  ).slice(0, 40);
 
+/** Two different ids whose whole-value hashes fall in one bucket (a birthday search). */
+const collidingIds = (): [string, string] => {
+  const seen = new Map<number, string>();
+  for (let i = 0; ; i += 1) {
+    const id = hex40(`c${i}`);
+    const hash = fnvString(id);
+    const other = seen.get(hash % ID_BUCKETS);
+    if (other !== undefined && fnvString(other) !== hash) {
+      return [other, id];
+    }
+    seen.set(hash % ID_BUCKETS, id);
+  }
+};
+
+describe("identifiers", () => {
   test("hashes, ULIDs, UUIDs and timestamps are found by their whole value among thousands", async () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
@@ -587,14 +622,14 @@ describe("identifiers", () => {
       }
     }
     const index = await built(store);
-    expect(index.lastBuildStats()!.idBuckets).toBeLessThanOrEqual(
+    expect(required(index.lastBuildStats()).idBuckets).toBeLessThanOrEqual(
       2 * ID_BUCKETS
     );
     for (const { id, message } of ids.filter((_, i) => i % 7 === 0)) {
       expect([id, messageIds(search(index, id))]).toEqual([id, [message]]);
     }
     // With other words, in either order, and upper or lower case.
-    const { id, message } = ids[40];
+    const { id, message } = required(ids[40]);
     expect(messageIds(search(index, `commit ${id.toLowerCase()}`))).toEqual([
       message,
     ]);
@@ -625,8 +660,8 @@ describe("identifiers", () => {
       body: `Reverted ${sibling}.`,
     }).message;
     const index = await built(store);
-    expect(messageIds(search(index, "9fceb02")).sort()).toEqual(
-      [a.id, b.id].sort()
+    expect(messageIds(search(index, "9fceb02")).toSorted()).toEqual(
+      [a.id, b.id].toSorted()
     );
     expect(messageIds(search(index, "9fceb02d"))).toEqual([a.id]);
     expect(messageIds(search(index, "9fceb02d0ae5"))).toEqual([a.id]);
@@ -649,9 +684,14 @@ describe("identifiers", () => {
     }).message;
     expect(messageIds(search(index, "9fceb02d0ae5"))).toEqual([exact.id, a.id]);
     // The snippet marks the start of the full id.
-    const row = search(index, "9fceb02d0ae5").groups!.messages!.find(
-      (m) => m.id === a.id
-    ) as InboxSearchMessageRow;
+    const row = required(
+      required(required(search(index, "9fceb02d0ae5").groups).messages).find(
+        (m) => m.id === a.id
+      )
+    );
+    if (row.type !== "message") {
+      throw new TypeError("Expected Message row");
+    }
     expect(
       marked(row.snippet.text, row.snippet.marks).map((m) => m.toLowerCase())
     ).toEqual(["9fceb02d0ae5"]);
@@ -665,8 +705,12 @@ describe("identifiers", () => {
       ["1760137283784", "1760462493357"],
       ["01m4v7jerhr00000000000014g", "01m4v7jerhr0000000000008gb"],
     ];
-    expect(fnvString(pairs[0][0])).toBe(fnvString(pairs[0][1]));
-    expect(fnvString(pairs[1][0]) >>> 11).toBe(fnvString(pairs[1][1]) >>> 11);
+    expect(fnvString(required(pairs[0])[0])).toBe(
+      fnvString(required(pairs[0])[1])
+    );
+    expect(Math.floor(fnvString(required(pairs[1])[0]) / 2048)).toBe(
+      Math.floor(fnvString(required(pairs[1])[1]) / 2048)
+    );
     const ids = new Map<string, string>();
     for (const [i, pair] of pairs.entries()) {
       for (const [k, id] of pair.entries()) {
@@ -703,7 +747,7 @@ describe("identifiers", () => {
     });
     const index = await built(store);
     const rows = (q: string) =>
-      search(index, q).groups!.decisions!.map((r) => r.id);
+      required(required(search(index, q).groups).decisions).map((r) => r.id);
     // idB: both, the title match first even though it is older (a bucket match in the newer one's title used to count).
     expect(rows(idB)).toEqual([older.id, newer.id]);
     // idA: only the decision that holds it.
@@ -737,9 +781,9 @@ describe("identifiers", () => {
     }
     const index = await built(store);
     let reads = 0;
-    const own = index as unknown as { docTexts: (doc: unknown) => string[] };
-    const docTexts = own.docTexts.bind(index);
-    own.docTexts = (doc) => {
+    const readMethod = "docTexts";
+    const docTexts = index[readMethod].bind(index);
+    index[readMethod] = (doc) => {
       reads += 1;
       return docTexts(doc);
     };
@@ -754,87 +798,91 @@ describe("identifiers", () => {
       sample.slice(0, 10),
       `worker ${sample.slice(0, 9)}`,
     ]) {
-      expect(search(index, q).totals!.messages).toBeGreaterThanOrEqual(0);
+      expect(required(search(index, q).totals).messages).toBeGreaterThanOrEqual(
+        0
+      );
       expect([q, reads]).toEqual([q, 0]);
     }
-    expect(search(index, sample).totals!.messages).toBe(1);
-    expect(search(index, "1760003000149").totals!.messages).toBe(0);
-    expect(search(index, sample.slice(0, 10)).totals!.messages).toBe(1);
+    expect(required(search(index, sample).totals).messages).toBe(1);
+    expect(required(search(index, "1760003000149").totals).messages).toBe(0);
+    expect(required(search(index, sample.slice(0, 10)).totals).messages).toBe(
+      1
+    );
     // Numbers are found by their whole value only.
-    expect(search(index, "1760003").totals!.messages).toBe(0);
+    expect(required(search(index, "1760003").totals).messages).toBe(0);
     expect(reads).toBe(0);
     // A number is told apart by hash bits only: the one document whose kept hash matches is read to confirm it.
-    expect(search(index, "1760003000148").totals!.messages).toBe(1);
+    expect(required(search(index, "1760003000148").totals).messages).toBe(1);
     expect(reads).toBe(1);
   });
 });
 
-describe("filters", () => {
-  const world = async () => {
-    const store = open();
-    const api = store.ensureProject({ name: "api", root: "/w/api" });
-    const web = store.ensureProject({ name: "web", root: "/w/web" });
-    const waiting = store.sendMessage({
-      project_id: api.id,
-      author: CLAUDE,
-      subject: "Deploy order",
-      thread: "a",
-      body: `Deploy order?${ASK("Relay first?", ["Yes", "No"])}`,
-    }).message;
-    const sent = store.sendMessage({
-      project_id: web.id,
-      author: PI,
-      subject: "Deploy preview",
-      thread: "b",
-      body: "The deploy preview is up.",
-    }).message;
-    const sentReply = store.sendReply(sent.id, {
-      idempotency_key: "k",
-      words: "Thanks, deploy it.",
-    }).reply;
-    const quiet = store.sendMessage({
-      project_id: api.id,
-      author: CLAUDE,
-      subject: "Deploy log",
-      thread: "c",
-      body: "The deploy log is attached.",
-    }).message;
-    store.markSeen(quiet.id);
-    const fresh = store.sendMessage({
-      project_id: web.id,
-      author: CLAUDE,
-      subject: "Deploy finished",
-      thread: "d",
-      body: "The deploy finished.",
-    }).message;
-    const archived = store.sendMessage({
-      project_id: api.id,
-      author: CLAUDE,
-      subject: "Deploy rollback",
-      thread: "e",
-      body: "We rolled the deploy back.",
-    }).message;
-    store.resolveThread(archived.id, true);
-    decision(store, api.id, "Deploy the relay by hand", { kind: "agent" });
-    decision(store, api.id, "Deploy order: relay first", {
-      kind: "answer",
-      threadId: waiting.id,
-    });
-    const index = await built(store);
-    return {
-      store,
-      index,
-      api,
-      web,
-      waiting,
-      sent,
-      sentReply,
-      quiet,
-      fresh,
-      archived,
-    };
+const world = async () => {
+  const store = open();
+  const api = store.ensureProject({ name: "api", root: "/w/api" });
+  const web = store.ensureProject({ name: "web", root: "/w/web" });
+  const waiting = store.sendMessage({
+    project_id: api.id,
+    author: CLAUDE,
+    subject: "Deploy order",
+    thread: "a",
+    body: `Deploy order?${ASK("Relay first?", ["Yes", "No"])}`,
+  }).message;
+  const sent = store.sendMessage({
+    project_id: web.id,
+    author: PI,
+    subject: "Deploy preview",
+    thread: "b",
+    body: "The deploy preview is up.",
+  }).message;
+  const sentReply = store.sendReply(sent.id, {
+    idempotency_key: "k",
+    words: "Thanks, deploy it.",
+  }).reply;
+  const quiet = store.sendMessage({
+    project_id: api.id,
+    author: CLAUDE,
+    subject: "Deploy log",
+    thread: "c",
+    body: "The deploy log is attached.",
+  }).message;
+  store.markSeen(quiet.id);
+  const fresh = store.sendMessage({
+    project_id: web.id,
+    author: CLAUDE,
+    subject: "Deploy finished",
+    thread: "d",
+    body: "The deploy finished.",
+  }).message;
+  const archived = store.sendMessage({
+    project_id: api.id,
+    author: CLAUDE,
+    subject: "Deploy rollback",
+    thread: "e",
+    body: "We rolled the deploy back.",
+  }).message;
+  store.resolveThread(archived.id, true);
+  decision(store, api.id, "Deploy the relay by hand", { kind: "agent" });
+  decision(store, api.id, "Deploy order: relay first", {
+    kind: "answer",
+    threadId: waiting.id,
+  });
+  const index = await built(store);
+  return {
+    store,
+    index,
+    api,
+    web,
+    waiting,
+    sent,
+    sentReply,
+    quiet,
+    fresh,
+    archived,
   };
+};
 
+describe("filters", () => {
   test("status follows the thread's section; Archived means resolved; other statuses leave archived threads out", async () => {
     const w = await world();
     expect(threadIds(search(w.index, "deploy", { status: "waiting" }))).toEqual(
@@ -854,24 +902,25 @@ describe("filters", () => {
     ).toEqual([w.archived.id]);
     // A decision follows its thread's section; one recorded from no thread is left out by any status.
     expect(
-      search(w.index, "deploy", { status: "waiting" }).groups!.decisions!.map(
-        (d) => d.type === "decision" && d.text
-      )
+      required(
+        required(search(w.index, "deploy", { status: "waiting" }).groups)
+          .decisions
+      ).map((d) => d.type === "decision" && d.text)
     ).toEqual(["Deploy order: relay first"]);
     expect(
-      search(w.index, "deploy", { status: "quiet" }).groups!.decisions
+      required(search(w.index, "deploy", { status: "quiet" }).groups).decisions
     ).toEqual([]);
     // Projects have no section: any status hides them.
     expect(
-      search(w.index, "api", { status: "quiet" }).groups!.projects
+      required(search(w.index, "api", { status: "quiet" }).groups).projects
     ).toEqual([]);
   });
 
   test("project and from", async () => {
     const w = await world();
     expect(
-      threadIds(search(w.index, "deploy", { project: w.web.id })).sort()
-    ).toEqual([w.fresh.id, w.sent.id].sort());
+      threadIds(search(w.index, "deploy", { project: w.web.id })).toSorted()
+    ).toEqual([w.fresh.id, w.sent.id].toSorted());
     expect(messageIds(search(w.index, "deploy", { from: "me" }))).toEqual([
       w.sentReply.id,
     ]);
@@ -879,12 +928,14 @@ describe("filters", () => {
     expect(messageIds(agents)).not.toContain(w.sentReply.id);
     // A decision recorded from the person's answer counts as Me; an agent's as Agents.
     expect(
-      search(w.index, "deploy", { from: "me" }).groups!.decisions!.map(
-        (d) => d.type === "decision" && d.text
-      )
+      required(
+        required(search(w.index, "deploy", { from: "me" }).groups).decisions
+      ).map((d) => d.type === "decision" && d.text)
     ).toEqual(["Deploy order: relay first"]);
     expect(
-      agents.groups!.decisions!.map((d) => d.type === "decision" && d.text)
+      required(required(agents.groups).decisions).map(
+        (d) => d.type === "decision" && d.text
+      )
     ).toEqual(["Deploy the relay by hand"]);
     // A thread counts for Me when the person wrote in it.
     expect(threadIds(search(w.index, "deploy", { from: "me" }))).toEqual([
@@ -929,10 +980,15 @@ describe("text in every script", () => {
     expect(threadIds(search(index, "أخطاء"))).toEqual([arThread.id]);
     const answer = search(index, "resume cafe");
     expect(threadIds(answer)).toEqual([fr.id]);
-    const row = answer.groups!.threads![0] as InboxSearchThreadRow;
+    const row = required(required(required(answer.groups).threads)[0]);
+    if (row.type !== "thread") {
+      throw new TypeError("Expected Thread row");
+    }
     expect(marked(row.title, row.title_marks)).toEqual(["Résumé", "café"]);
     expect(
-      search(index, "決済サービス").groups!.projects!.map((p) => p.id)
+      required(required(search(index, "決済サービス").groups).projects).map(
+        (p) => p.id
+      )
     ).toEqual([ja.id]);
   });
 
@@ -942,9 +998,9 @@ describe("text in every script", () => {
     store.ensureProject({ name: "api", root: "/home/me/personal/api" });
     const index = await built(store);
     expect(
-      search(index, "api")
-        .groups!.projects!.map((p) => p.type === "project" && p.name)
-        .sort()
+      required(required(search(index, "api").groups).projects)
+        .map((p) => p.type === "project" && p.name)
+        .toSorted((a, b) => String(a).localeCompare(String(b)))
     ).toEqual(["api · personal", "api · work"]);
   });
 });
@@ -954,7 +1010,7 @@ describe("the index follows the store", () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
     const index = await built(store);
-    expect(search(index, "jitter").totals!.messages).toBe(0);
+    expect(required(search(index, "jitter").totals).messages).toBe(0);
     const root = store.sendMessage({
       project_id: project.id,
       author: CLAUDE,
@@ -963,7 +1019,7 @@ describe("the index follows the store", () => {
     }).message;
     expect(messageIds(search(index, "jitter"))).toEqual([root.id]);
     // A pick makes the answer searchable on the question.
-    const q = store.questionsOf(root.id)[0];
+    const q = required(store.questionsOf(root.id)[0]);
     store.savePicks(root.id, [
       {
         key: q.key,
@@ -986,13 +1042,17 @@ describe("the index follows the store", () => {
     store.resolveThread(root.id, true);
     const archived = search(index, "retry storm");
     expect(
-      (archived.groups!.threads![0] as InboxSearchThreadRow).archived
+      required(
+        required(required(archived.groups).threads).find(
+          (row) => row.type === "thread"
+        )
+      ).archived
     ).toBe(true);
     expect(
       threadIds(search(index, "retry storm", { status: "archived" }))
     ).toEqual([root.id]);
     decision(store, project.id, "Retries spread with jitter");
-    expect(search(index, "jitter").totals!.decisions).toBe(1);
+    expect(required(search(index, "jitter").totals).decisions).toBe(1);
     // A deletion re-reads the store: the index notices and rebuilds.
     store.deleteThread(root.id);
     expect(index.ready()).toBe(false);
@@ -1001,7 +1061,7 @@ describe("the index follows the store", () => {
       threads: 0,
       messages: 0,
     });
-    expect(search(index, "jitter").totals!.decisions).toBe(1);
+    expect(required(search(index, "jitter").totals).decisions).toBe(1);
   });
 
   test("a second project with the same folder name relabels the first, and its threads are found by the new label", async () => {
@@ -1021,7 +1081,9 @@ describe("the index follows the store", () => {
     store.ensureProject({ name: "api", root: "/home/me/personal/api" });
     expect(threadIds(search(index, "orders work"))).toEqual([thread.id]);
     expect(
-      search(index, "orders").groups!.threads!.map((t) => t.project.name)
+      required(required(search(index, "orders").groups).threads).map(
+        (t) => t.project.name
+      )
     ).toEqual(["api · work"]);
   });
 
@@ -1035,7 +1097,7 @@ describe("the index follows the store", () => {
     }).message;
     const index = await built(store);
     expect(threadIds(search(index, "queue backend"))).toEqual([root.id]);
-    const q = store.questionsOf(root.id)[0];
+    const q = required(store.questionsOf(root.id)[0]);
     store.sendMessage({
       project_id: project.id,
       author: CLAUDE,
@@ -1064,20 +1126,20 @@ describe("the index follows the store", () => {
     // A clock that moves 1 ms per read: every 2 ms of "work" is a slice.
     const index = new InboxSearchIndex(store, {
       sliceMs: 2,
-      now: () => fake++,
-      yieldNow: () =>
-        new Promise((r) => {
+      now: () => (fake += 1) - 1,
+      yieldNow: async () => {
+        await fromCallback((r) => {
           setImmediate(() => {
             yields += 1;
             r();
           });
-        }),
+        });
+      },
     });
     const first = index.ensureBuilt();
     const second = index.ensureBuilt();
-    expect(second).toBe(first);
     // A write lands while the build is under way.
-    await new Promise((r) => {
+    await fromCallback((r) => {
       setImmediate(r);
     });
     const late = store.sendMessage({
@@ -1088,10 +1150,14 @@ describe("the index follows the store", () => {
       body: "Written during the build.",
     }).message;
     await first;
+    const stats = index.lastBuildStats();
+    await second;
+    // Both callers waited for the same build.
+    expect(index.lastBuildStats()).toBe(stats);
     expect(yields).toBeGreaterThan(10);
-    expect(index.lastBuildStats()!.slices).toBeGreaterThan(10);
+    expect(required(index.lastBuildStats()).slices).toBeGreaterThan(10);
     expect(threadIds(search(index, "late arrival"))).toEqual([late.id]);
-    expect(search(index, "relay").totals!.messages).toBe(300);
+    expect(required(search(index, "relay").totals).messages).toBe(300);
   });
 
   test("a deletion during a build voids it; the next build is current", async () => {
@@ -1112,13 +1178,13 @@ describe("the index follows the store", () => {
     let fake = 0;
     const index = new InboxSearchIndex(store, {
       sliceMs: 1,
-      now: () => fake++,
+      now: () => (fake += 1) - 1,
     });
     const building = index.ensureBuilt();
-    store.deleteThread(ids[0]);
+    store.deleteThread(required(ids[0]));
     await building;
     await index.ensureBuilt();
     expect(index.ready()).toBe(true);
-    expect(search(index, "relay").totals!.messages).toBe(49);
+    expect(required(search(index, "relay").totals).messages).toBe(49);
   });
 });

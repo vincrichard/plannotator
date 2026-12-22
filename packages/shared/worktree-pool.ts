@@ -9,11 +9,13 @@
  * worktree undisturbed by PR switches.
  */
 
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { getPRHeadFetchSpec, getPRNumber } from "./pr-types";
 import type { PRMetadata } from "./pr-types";
+import { hasValue } from "./project.ts";
 import type { ReviewGitRuntime } from "./review-core";
+import { ignore, inOrder, attempts } from "./single-flight";
 import {
   createWorktree,
   removeWorktree,
@@ -35,12 +37,15 @@ export interface WorktreePoolConfig {
 }
 
 export interface WorktreePool {
-  get(prUrl: string): PoolEntry | undefined;
-  has(prUrl: string): boolean;
-  resolve(prUrl: string): string | undefined;
-  ensure(runtime: ReviewGitRuntime, metadata: PRMetadata): Promise<PoolEntry>;
-  entries(): IterableIterator<PoolEntry>;
-  cleanup(runtime: ReviewGitRuntime): Promise<void>;
+  get: (prUrl: string) => PoolEntry | undefined;
+  has: (prUrl: string) => boolean;
+  resolve: (prUrl: string) => string | undefined;
+  ensure: (
+    runtime: ReviewGitRuntime,
+    metadata: PRMetadata
+  ) => Promise<PoolEntry>;
+  entries: () => IterableIterator<PoolEntry>;
+  cleanup: (runtime: ReviewGitRuntime) => Promise<void>;
 }
 
 /** A PR checkout is ready, still warming up, or absent from the pool. */
@@ -60,7 +65,7 @@ export const resolvePoolCwd = (
   prUrl: string
 ): PoolCwdResolution => {
   const entry = pool.get(prUrl);
-  if (entry?.ready) {
+  if (entry?.ready === true) {
     return { kind: "ready", path: entry.path };
   }
   if (entry) {
@@ -92,20 +97,21 @@ export const createWorktreePool = (
   // consumers never receive a path that was never created; same-repo ensure()
   // can retry creation once the failed warmup is cleared from pending.
   if (initial && initialPending) {
-    const tracked = initialPending.then(
-      (entry) => {
+    const track = async () => {
+      try {
+        const entry = await initialPending;
         pool.set(initial.prUrl, entry);
         return entry;
-      },
-      (error) => {
+      } catch (error) {
         pending.delete(initial.prUrl);
         throw error;
       }
-    );
+    };
+    const tracked = track();
     pending.set(initial.prUrl, tracked);
-    creationChain = tracked.catch(() => {});
+    creationChain = tracked.catch(ignore);
     // warmup may complete with nobody awaiting it
-    tracked.then(() => pending.delete(initial.prUrl)).catch(() => {});
+    tracked.then(() => pending.delete(initial.prUrl)).catch(ignore);
   }
 
   return {
@@ -117,12 +123,12 @@ export const createWorktreePool = (
     },
     resolve(prUrl) {
       const entry = pool.get(prUrl);
-      return entry?.ready ? entry.path : undefined;
+      return entry?.ready === true ? entry.path : undefined;
     },
 
     async ensure(runtime, metadata) {
       const existing = pool.get(metadata.url);
-      if (existing?.ready) {
+      if (existing?.ready === true) {
         return existing;
       }
 
@@ -139,7 +145,11 @@ export const createWorktreePool = (
 
       const create = async (): Promise<PoolEntry> => {
         const number = getPRNumber(metadata);
-        const worktreePath = join(config.sessionDir, "pool", `pr-${number}`);
+        const worktreePath = nodePath.join(
+          config.sessionDir,
+          "pool",
+          `pr-${number}`
+        );
         const head = getPRHeadFetchSpec(metadata);
 
         await fetchRef(runtime, metadata.baseBranch, { cwd: config.repoDir });
@@ -148,7 +158,7 @@ export const createWorktreePool = (
         });
         await fetchRef(runtime, head.ref, {
           cwd: config.repoDir,
-          ...(head.remote ? { remote: head.remote } : {}),
+          ...(hasValue(head.remote) ? { remote: head.remote } : {}),
         });
 
         await createWorktree(runtime, {
@@ -168,8 +178,8 @@ export const createWorktreePool = (
         return entry;
       };
 
-      const promise = creationChain.then(create, create);
-      creationChain = promise.catch(() => {});
+      const promise = creationChain.then(create);
+      creationChain = promise.catch(ignore);
 
       pending.set(metadata.url, promise);
       try {
@@ -187,15 +197,20 @@ export const createWorktreePool = (
       // Wait out in-flight creations first: a warmup or queued ensure() that
       // finishes after the pool is cleared would resurrect its entry and
       // orphan the worktree it just built.
-      while (pending.size > 0) {
-        await Promise.all([...pending.values()].map((p) => p.catch(() => {})));
+      for await (const _step of attempts()) {
+        if (!(pending.size > 0)) {
+          break;
+        }
+        await Promise.all(
+          [...pending.values()].map(async (p) => await p.catch(ignore))
+        );
       }
-      for (const entry of pool.values()) {
+      await inOrder(pool.values(), async (entry) => {
         await removeWorktree(runtime, entry.path, {
           force: true,
           cwd: config.repoDir,
         });
-      }
+      });
       pool.clear();
     },
   };

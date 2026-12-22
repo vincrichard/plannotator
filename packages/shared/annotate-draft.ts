@@ -31,7 +31,7 @@
  */
 
 import { realpathSync, statSync } from "node:fs";
-import { isAbsolute, resolve as resolvePath } from "node:path";
+import nodePath from "node:path";
 
 import {
   contentHash,
@@ -40,6 +40,7 @@ import {
   loadDraft,
   saveDraft,
 } from "./draft";
+import { hasValue, isRecord } from "./project.ts";
 import {
   deleteReviewDraft,
   loadReviewDraft,
@@ -95,11 +96,6 @@ interface DocumentWrite {
   globalAttachments: unknown[];
 }
 
-const generationOf = (value: unknown): number | null => {
-  const g = (value as { draftGeneration?: unknown } | null)?.draftGeneration;
-  return typeof g === "number" && Number.isInteger(g) && g >= 0 ? g : null;
-};
-
 /** Fields a document write owns; everything else on a stored copy is kept. */
 const DOCUMENT_OWNED_FIELDS = new Set([
   "annotations",
@@ -116,8 +112,54 @@ const hasOtherContent = (stored: Record<string, unknown>): boolean =>
     (k) => !DOCUMENT_OWNED_FIELDS.has(k) && !BOOKKEEPING_FIELDS.has(k)
   );
 
+/** Stores one document's copy; false when nothing had to be, or could be, written. */
+const writeDocument = (write: DocumentWrite): boolean => {
+  const key = annotateFileDraftKey(write.path);
+  const stored = loadDraft(key);
+  const empty =
+    write.annotations.length === 0 && write.globalAttachments.length === 0;
+  if (
+    stored &&
+    JSON.stringify(stored.annotations ?? []) ===
+      JSON.stringify(write.annotations) &&
+    JSON.stringify(stored.globalAttachments ?? []) ===
+      JSON.stringify(write.globalAttachments)
+  ) {
+    return false;
+  }
+  if (!stored && empty) {
+    return false;
+  }
+  // One above everything the key has seen (copy or tombstone), so the
+  // write lands, and a single-file session that later loads this copy
+  // resumes its own counter above it.
+  const draftGeneration = (getDraftGeneration(key) ?? 0) + 1;
+  if (empty && stored && !hasOtherContent(stored)) {
+    deleteDraft(key, draftGeneration);
+    return true;
+  }
+  // Keep what a single-file session stored beside the comments (direct
+  // edits, the content keys it was saved on); drop `patchKey`, which
+  // names the text the copy was saved on, unknown to a document write.
+  const kept: Record<string, unknown> = {};
+  if (stored) {
+    for (const [field, value] of Object.entries(stored)) {
+      if (!DOCUMENT_OWNED_FIELDS.has(field)) {
+        kept[field] = value;
+      }
+    }
+  }
+  return saveDraft(key, {
+    ...kept,
+    annotations: write.annotations,
+    globalAttachments: write.globalAttachments,
+    draftGeneration,
+    ts: Date.now(),
+  });
+};
+
 const parseDocumentWrites = (body: unknown): DocumentWrite[] | string => {
-  const list = (body as { documents?: unknown } | null)?.documents;
+  const list: unknown = isRecord(body) ? body.documents : undefined;
   if (!Array.isArray(list)) {
     return "documents must be an array";
   }
@@ -126,27 +168,44 @@ const parseDocumentWrites = (body: unknown): DocumentWrite[] | string => {
   }
   const writes: DocumentWrite[] = [];
   for (const entry of list) {
-    const e = entry as {
-      path?: unknown;
-      annotations?: unknown;
-      globalAttachments?: unknown;
-    } | null;
-    if (!e || typeof e.path !== "string" || !Array.isArray(e.annotations)) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.path !== "string" ||
+      !Array.isArray(entry.annotations)
+    ) {
       return "each document needs a string path and an annotations array";
     }
     if (
-      e.globalAttachments !== undefined &&
-      !Array.isArray(e.globalAttachments)
+      entry.globalAttachments !== undefined &&
+      !Array.isArray(entry.globalAttachments)
     ) {
       return "globalAttachments must be an array";
     }
     writes.push({
-      path: e.path,
-      annotations: e.annotations,
-      globalAttachments: (e.globalAttachments as unknown[] | undefined) ?? [],
+      path: entry.path,
+      annotations: entry.annotations,
+      globalAttachments: entry.globalAttachments ?? [],
     });
   }
   return writes;
+};
+
+/**
+ * The one spelling a document's path key is derived from: absolute, resolved,
+ * symlinks followed (so an alias of a file shares its key), and only for an
+ * existing regular file. Null for anything else (relative, missing, a
+ * directory).
+ */
+export const canonicalDocumentPath = (path: string): string | null => {
+  if (!path || !nodePath.isAbsolute(path)) {
+    return null;
+  }
+  try {
+    const real = realpathSync(nodePath.resolve(path));
+    return statSync(real).isFile() ? real : null;
+  } catch {
+    return null;
+  }
 };
 
 /**
@@ -158,7 +217,9 @@ export const createAnnotateDraftSession = (
 ) => {
   const keys: ReviewDraftKeys = {
     patchKey: options.contentKey,
-    targetKey: options.filePath ? annotateFileDraftKey(options.filePath) : null,
+    targetKey: hasValue(options.filePath)
+      ? annotateFileDraftKey(options.filePath)
+      : null,
   };
   const rootPath = options.filePath ?? null;
   const documents = options.documents ?? null;
@@ -176,17 +237,17 @@ export const createAnnotateDraftSession = (
       return { status: 400, error: "Missing path" };
     }
     const path = canonicalDocumentPath(raw);
-    if (!path) {
+    if (!hasValue(path)) {
       return { status: 400, error: "Not an existing file" };
     }
     // The root file's own path key is the session draft itself (one writer).
-    if (rootPath && path === rootPath) {
+    if (hasValue(rootPath) && path === rootPath) {
       return {
         status: 403,
         error: "The session's own file is saved with the session draft",
       };
     }
-    if (!documents?.isAllowed(path)) {
+    if (documents?.isAllowed(path) !== true) {
       return { status: 403, error: "Path not allowed" };
     }
     return { path };
@@ -327,10 +388,7 @@ export const createAnnotateDraftSession = (
       if ("error" in resolved) {
         return { status: resolved.status, body: { error: resolved.error } };
       }
-      const stored = loadDraft(annotateFileDraftKey(resolved.path)) as Record<
-        string,
-        unknown
-      > | null;
+      const stored = loadDraft(annotateFileDraftKey(resolved.path));
       const annotations = Array.isArray(stored?.annotations)
         ? stored.annotations
         : [];
@@ -380,52 +438,7 @@ export const createAnnotateDraftSession = (
       let written = 0;
       for (const write of resolvedWrites) {
         coveredDocuments.add(write.path);
-        const key = annotateFileDraftKey(write.path);
-        const stored = loadDraft(key) as Record<string, unknown> | null;
-        const empty =
-          write.annotations.length === 0 &&
-          write.globalAttachments.length === 0;
-        if (
-          stored &&
-          JSON.stringify(stored.annotations ?? []) ===
-            JSON.stringify(write.annotations) &&
-          JSON.stringify(stored.globalAttachments ?? []) ===
-            JSON.stringify(write.globalAttachments)
-        ) {
-          continue;
-        }
-        if (!stored && empty) {
-          continue;
-        }
-        // One above everything the key has seen (copy or tombstone), so the
-        // write lands, and a single-file session that later loads this copy
-        // resumes its own counter above it.
-        const draftGeneration = (getDraftGeneration(key) ?? 0) + 1;
-        if (empty && stored && !hasOtherContent(stored)) {
-          deleteDraft(key, draftGeneration);
-          written += 1;
-          continue;
-        }
-        // Keep what a single-file session stored beside the comments (direct
-        // edits, the content keys it was saved on); drop `patchKey`, which
-        // names the text the copy was saved on, unknown to a document write.
-        const kept: Record<string, unknown> = {};
-        if (stored) {
-          for (const [field, value] of Object.entries(stored)) {
-            if (!DOCUMENT_OWNED_FIELDS.has(field)) {
-              kept[field] = value;
-            }
-          }
-        }
-        if (
-          saveDraft(key, {
-            ...kept,
-            annotations: write.annotations,
-            globalAttachments: write.globalAttachments,
-            draftGeneration,
-            ts: Date.now(),
-          })
-        ) {
+        if (writeDocument(write)) {
           written += 1;
         }
       }
@@ -446,24 +459,6 @@ export type AnnotateDraftSession = ReturnType<
 >;
 
 /**
- * The one spelling a document's path key is derived from: absolute, resolved,
- * symlinks followed (so an alias of a file shares its key), and only for an
- * existing regular file. Null for anything else (relative, missing, a
- * directory).
- */
-export function canonicalDocumentPath(path: string): string | null {
-  if (!path || !isAbsolute(path)) {
-    return null;
-  }
-  try {
-    const real = realpathSync(resolvePath(path));
-    return statSync(real).isFile() ? real : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Whether an annotate session gets path-keyed drafts: a single local file
  * (mode "annotate", not a URL). Folder sessions keep their folder key and get
  * per-document copies instead; URL, live-app and agent-message sessions have
@@ -481,6 +476,6 @@ export const annotateDraftFilePath = (input: {
   if (!input.filePath || /^https?:\/\//iu.test(input.filePath)) {
     return null;
   }
-  const resolved = resolvePath(input.filePath);
+  const resolved = nodePath.resolve(input.filePath);
   return canonicalDocumentPath(resolved) ?? resolved;
 };

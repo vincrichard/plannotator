@@ -44,7 +44,11 @@
  *   a request that arrives while compression is in flight awaits the same work.
  * - A compression failure falls back to identity rather than failing the page.
  */
+import { promisify } from "node:util";
 import * as zlib from "node:zlib";
+
+import { hasValue } from "./project.ts";
+import { ignore } from "./single-flight.ts";
 
 export type AppHtmlEncoding = "br" | "gzip" | "identity";
 
@@ -65,6 +69,10 @@ interface Coding {
   q: number;
 }
 
+/** A q-value's leading number; NaN when it has none. */
+const readQuality = (value: string): number =>
+  Number(/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/iu.exec(value)?.[0]);
+
 const parseAcceptEncoding = (header: string): Coding[] => {
   const codings: Coding[] = [];
   for (const part of header.split(",")) {
@@ -79,7 +87,7 @@ const parseAcceptEncoding = (header: string): Coding[] => {
       if (key?.trim().toLowerCase() !== "q") {
         continue;
       }
-      const parsed = Number.parseFloat((value ?? "").trim());
+      const parsed = readQuality((value ?? "").trim());
       q = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 0), 1) : 0;
     }
     codings.push({ name, q });
@@ -96,7 +104,7 @@ const parseAcceptEncoding = (header: string): Coding[] => {
 export const negotiateAppHtmlEncoding = (
   acceptEncoding: string | null | undefined
 ): AppHtmlEncoding => {
-  if (!acceptEncoding) {
+  if (!hasValue(acceptEncoding)) {
     return "identity";
   }
   const codings = parseAcceptEncoding(acceptEncoding);
@@ -111,16 +119,16 @@ export const negotiateAppHtmlEncoding = (
     return wildcard ? wildcard.q : 0;
   };
   const br = qualityOf("br");
-  const gzip = qualityOf("gzip");
-  if (br <= 0 && gzip <= 0) {
+  const gz = qualityOf("gzip");
+  if (br <= 0 && gz <= 0) {
     return "identity";
   }
-  return br >= gzip ? "br" : "gzip";
+  return br >= gz ? "br" : "gzip";
 };
 
 interface CacheEntry {
   html: string;
-  encoded: Partial<Record<"br" | "gzip", Promise<Buffer>>>;
+  encoded: Record<"br" | "gzip", Promise<Buffer<ArrayBuffer>> | null>;
 }
 
 /**
@@ -132,38 +140,33 @@ interface CacheEntry {
  */
 const cache: CacheEntry[] = [];
 
-const compress = (html: string, encoding: "br" | "gzip"): Promise<Buffer> => {
+const brotliCompress = promisify(zlib.brotliCompress);
+const gzip = promisify(zlib.gzip);
+
+const compress = async (
+  html: string,
+  encoding: "br" | "gzip"
+): Promise<Buffer<ArrayBuffer>> => {
   const input = Buffer.from(html, "utf-8");
-  return new Promise((resolve, reject) => {
-    const done = (err: Error | null, out: Buffer) => {
-      err ? reject(err) : resolve(out);
-    };
-    if (encoding === "br") {
-      zlib.brotliCompress(
-        input,
-        {
-          params: {
-            [zlib.constants.BROTLI_PARAM_QUALITY]: APP_HTML_BROTLI_QUALITY,
-            [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
-            [zlib.constants.BROTLI_PARAM_SIZE_HINT]: input.length,
-          },
+  return encoding === "br"
+    ? await brotliCompress(input, {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: APP_HTML_BROTLI_QUALITY,
+          [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+          [zlib.constants.BROTLI_PARAM_SIZE_HINT]: input.length,
         },
-        done
-      );
-    } else {
-      zlib.gzip(input, { level: APP_HTML_GZIP_LEVEL }, done);
-    }
-  });
+      })
+    : await gzip(input, { level: APP_HTML_GZIP_LEVEL });
 };
 
 /** The cached compressed bytes of `html`, compressing on first use. */
-export const encodeAppHtml = (
+export const encodeAppHtml = async (
   html: string,
   encoding: "br" | "gzip"
-): Promise<Buffer> => {
+): Promise<Buffer<ArrayBuffer>> => {
   let entry = cache.find((e) => e.html === html);
   if (!entry) {
-    entry = { html, encoded: {} };
+    entry = { html, encoded: { br: null, gzip: null } };
     cache.push(entry);
     if (cache.length > MAX_CACHED_BODIES) {
       cache.shift();
@@ -177,11 +180,11 @@ export const encodeAppHtml = (
     // A failed compression must not poison later requests.
     pending.catch(() => {
       if (owner.encoded[encoding] === pending) {
-        delete owner.encoded[encoding];
+        owner.encoded[encoding] = null;
       }
     });
   }
-  return pending;
+  return await pending;
 };
 
 /**
@@ -199,13 +202,13 @@ export const likelyAppHtmlEncoding = (
  * the request that needs it.
  */
 export const prewarmAppHtml = (html: string, encoding: "br" | "gzip"): void => {
-  encodeAppHtml(html, encoding).catch(() => {});
+  encodeAppHtml(html, encoding).catch(ignore);
 };
 
 export interface PreparedAppHtml {
   encoding: AppHtmlEncoding;
   /** The original string for identity, else the compressed bytes. */
-  body: string | Buffer;
+  body: string | Buffer<ArrayBuffer>;
   headers: Record<string, string>;
 }
 
@@ -213,15 +216,15 @@ const CONTENT_TYPE = "text/html";
 
 /**
  * Negotiate and produce the body + headers for one app-HTML response.
- * `compress: false` (a local-only session) returns exactly the pre-#1617
+ * `compressed: false` (a local-only session) returns exactly the pre-#1617
  * response: the original string with `Content-Type` only.
  */
 export const prepareAppHtml = async (
   html: string,
   acceptEncoding: string | null | undefined,
-  compress: boolean
+  compressed: boolean
 ): Promise<PreparedAppHtml> => {
-  if (!compress) {
+  if (!compressed) {
     return {
       encoding: "identity",
       body: html,
@@ -260,13 +263,12 @@ export const prepareAppHtml = async (
 export const appHtmlResponse = async (
   req: Request,
   html: string,
-  compress: boolean
+  compressed: boolean
 ): Promise<Response> => {
   const prepared = await prepareAppHtml(
     html,
     req.headers.get("accept-encoding"),
-    compress
+    compressed
   );
-  // A Buffer is a valid fetch body in both runtimes; the lib types lag.
-  return new Response(prepared.body as BodyInit, { headers: prepared.headers });
+  return new Response(prepared.body, { headers: prepared.headers });
 };

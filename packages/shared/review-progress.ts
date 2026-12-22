@@ -8,11 +8,12 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { parseDiffToFiles } from "@plannotator/core/diff-files";
 
 import { getPlannotatorDataDir } from "./data-dir";
+import { isRecord, hasValue } from "./project.ts";
 import { parseWorktreeDiffType } from "./review-core";
 import type { ReviewGitRuntime } from "./review-core";
 
@@ -40,7 +41,7 @@ export const reviewFileFingerprints = (
   patch: string,
   identities?: Record<string, string>
 ): Record<string, string> => {
-  const result: Record<string, string> = Object.create(null);
+  const result: Record<string, string> = emptyDictionary();
   for (const file of parseDiffToFiles(patch)) {
     if (identities) {
       if (Object.hasOwn(identities, file.path)) {
@@ -55,7 +56,7 @@ export const reviewFileFingerprints = (
       file.patch.split(/^(?:@@|--- |Binary files |GIT binary patch)/mu)[0] ??
       "";
     const index =
-      /^index ([a-f0-9]{40}|[a-f0-9]{64})\.\.([a-f0-9]{40}|[a-f0-9]{64})(?: (\d+))?$/mu.exec(
+      /^index (?<before>[a-f0-9]{40}|[a-f0-9]{64})\.\.(?<after>[a-f0-9]{40}|[a-f0-9]{64})(?: (?<mode>\d+))?$/mu.exec(
         header
       );
     const modes = header
@@ -91,6 +92,14 @@ export interface ReviewProgressInput {
   workspaceRoot?: string;
 }
 
+const canonicalPath = (path: string): string => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return nodePath.resolve(path);
+  }
+};
+
 /** Resolve identity once per snapshot; a new commit must not create a new key. */
 export const captureReviewProgress = async (
   input: ReviewProgressInput,
@@ -109,12 +118,12 @@ export const captureReviewProgress = async (
       : null,
   ];
   let identity: unknown;
-  if (input.prUrl) {
+  if (hasValue(input.prUrl)) {
     identity = ["pr", input.prUrl, input.prScope ?? "layer"];
   } else if (
-    input.cwd &&
-    !input.workspaceRoot &&
-    (!input.vcsType || input.vcsType === "git")
+    hasValue(input.cwd) &&
+    !hasValue(input.workspaceRoot) &&
+    (!hasValue(input.vcsType) || input.vcsType === "git")
   ) {
     // Local reviews without generation-time identities retain the draft path.
     if (!input.fileIdentities) {
@@ -154,16 +163,8 @@ export const captureReviewProgress = async (
   return { key: hash(JSON.stringify(identity)), fingerprints };
 };
 
-function canonicalPath(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
-}
-
 const recordPath = (snapshot: ReviewProgressSnapshot, path: string): string =>
-  join(
+  nodePath.join(
     getPlannotatorDataDir(),
     "review-progress",
     snapshot.key,
@@ -180,17 +181,24 @@ export const loadReviewProgress = (
   for (const [path, fingerprint] of Object.entries(snapshot.fingerprints)) {
     let record: ViewedRecord | undefined;
     try {
-      const value = JSON.parse(
+      const value: unknown = JSON.parse(
         readFileSync(recordPath(snapshot, path), "utf-8")
       );
       if (
-        value?.v === 1 &&
+        isRecord(value) &&
+        value.v === 1 &&
         value.path === path &&
         typeof value.fingerprint === "string" &&
         typeof value.viewed === "boolean" &&
         typeof value.suppressed === "boolean"
       ) {
-        record = value;
+        record = {
+          v: 1,
+          path,
+          fingerprint: value.fingerprint,
+          viewed: value.viewed,
+          suppressed: value.suppressed,
+        };
       }
     } catch {
       /* Missing/corrupt progress is unreviewed, never a review blocker. */
@@ -226,7 +234,7 @@ export const validReviewProgressChanges = (
   value.length <= 5000 &&
   value.every(
     (change) =>
-      change &&
+      isRecord(change) &&
       typeof change.path === "string" &&
       typeof change.fingerprint === "string" &&
       typeof change.viewed === "boolean" &&
@@ -245,9 +253,12 @@ export const saveReviewProgress = (
   for (const change of changes) {
     const file = recordPath(snapshot, change.path);
     const tmp = `${file}.${randomUUID()}.tmp`;
-    mkdirSync(join(getPlannotatorDataDir(), "review-progress", snapshot.key), {
-      recursive: true,
-    });
+    mkdirSync(
+      nodePath.join(getPlannotatorDataDir(), "review-progress", snapshot.key),
+      {
+        recursive: true,
+      }
+    );
     try {
       const record: ViewedRecord = {
         v: 1,
@@ -283,7 +294,7 @@ export const handleReviewProgress = async (input: {
   }
   const snapshot = await input.progress;
   if (
-    !input.snapshotId ||
+    !hasValue(input.snapshotId) ||
     input.snapshotId !== input.currentSnapshotId() ||
     input.progress !== input.currentProgress()
   ) {
@@ -303,7 +314,7 @@ export const handleReviewProgress = async (input: {
       },
     };
   }
-  const body = input.body as { key?: unknown; changes?: unknown } | null;
+  const body = isRecord(input.body) ? input.body : null;
   if (
     body?.key !== snapshot.key ||
     !validReviewProgressChanges(body?.changes, snapshot)
@@ -317,4 +328,10 @@ export const handleReviewProgress = async (input: {
     console.error("[plannotator] Could not save review progress:", error);
     return { status: 500, body: { error: "Could not save review progress" } };
   }
+};
+
+const emptyDictionary = (): Record<string, string> => {
+  const entries: Record<string, string> = {};
+  Object.setPrototypeOf(entries, null);
+  return entries;
 };

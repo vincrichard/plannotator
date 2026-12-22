@@ -13,12 +13,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve as resolvePath } from "node:path";
+import nodePath from "node:path";
 
 import {
   isOversizedReviewStubPatch,
   OVERSIZED_REVIEW_STUB_LIMIT_LABEL,
 } from "./diff-paths";
+import { required, hasValue } from "./project.ts";
 import {
   detectRemoteDefaultInfo,
   nextRemoteBaseCheckInterval,
@@ -53,13 +54,15 @@ import type {
   GitCommandResult,
   ReviewGitRuntime,
 } from "./review-core";
+import { intersection, inOrder } from "./single-flight";
+import { rethrown } from "./testing/helpers";
 
 const unavailableFileMethods = {
   async getFileInfo() {
-    return null;
+    return await Promise.resolve(null);
   },
   async readLink() {
-    return null;
+    return await Promise.resolve(null);
   },
 };
 
@@ -97,7 +100,7 @@ describe("splitPorcelainRename", () => {
 const tempDirs: string[] = [];
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -111,7 +114,10 @@ const git = (cwd: string, args: string[]): string => {
 };
 
 const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
-  async runGit(args: string[], options?: { cwd?: string; stdin?: string }) {
+  async runGit(
+    args: string[],
+    options?: { cwd?: string | undefined; stdin?: string | undefined }
+  ) {
     const result = spawnSync("git", args, {
       cwd: options?.cwd ?? baseCwd,
       encoding: "utf-8",
@@ -119,16 +125,19 @@ const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
       input: options?.stdin,
     });
 
-    return {
+    return await Promise.resolve({
       stdout: result.stdout ?? "",
       stderr: result.stderr ?? "",
       exitCode: result.status ?? (result.error ? 1 : 0),
-    };
+    });
   },
 
   async readTextFile(path: string) {
+    await Promise.resolve();
     try {
-      const fullPath = path.startsWith("/") ? path : resolvePath(baseCwd, path);
+      const fullPath = path.startsWith("/")
+        ? path
+        : nodePath.resolve(baseCwd, path);
       return readFileSync(fullPath, "utf-8");
     } catch {
       return null;
@@ -136,7 +145,8 @@ const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
   },
 
   async getFileInfo(basePath, path) {
-    const fullPath = resolvePath(basePath ?? baseCwd, path);
+    await Promise.resolve();
+    const fullPath = nodePath.resolve(basePath ?? baseCwd, path);
     try {
       const fileStat = lstatSync(fullPath);
       return {
@@ -145,7 +155,7 @@ const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
         mtimeMs: fileStat.mtimeMs,
         isFile: fileStat.isFile(),
         isSymbolicLink: fileStat.isSymbolicLink(),
-        isExecutable: (fileStat.mode & 0o111) !== 0,
+        isExecutable: intersection(fileStat.mode, 0o111) !== 0,
       };
     } catch {
       return null;
@@ -153,6 +163,7 @@ const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
   },
 
   async readLink(path: string) {
+    await Promise.resolve();
     try {
       return readlinkSync(path);
     } catch {
@@ -188,11 +199,11 @@ const makeConfigForwardingRuntime = (
         input: options?.stdin,
         env: command.env,
       });
-      return {
+      return await Promise.resolve({
         stdout: result.stdout ?? "",
         stderr: result.stderr ?? "",
         exitCode: result.status ?? (result.error ? 1 : 0),
-      };
+      });
     },
   };
 };
@@ -204,7 +215,7 @@ const initRepo = (initialBranch = "main"): string => {
   git(repoDir, ["config", "user.email", "review-core@example.com"]);
   git(repoDir, ["config", "user.name", "Review Core"]);
 
-  writeFileSync(join(repoDir, "tracked.txt"), "before\n", "utf-8");
+  writeFileSync(nodePath.join(repoDir, "tracked.txt"), "before\n", "utf-8");
   git(repoDir, ["add", "tracked.txt"]);
   git(repoDir, ["commit", "-m", "initial"]);
 
@@ -383,14 +394,18 @@ describe("review-core", () => {
       ...unavailableFileMethods,
       async runGit(args, options) {
         calls.push({ args, options });
-        return { stdout: "", stderr: "origin is absent", exitCode: 2 };
+        return await Promise.resolve({
+          stdout: "",
+          stderr: "origin is absent",
+          exitCode: 2,
+        });
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
-    await expect(detectRemoteDefaultInfo(runtime, "/repo")).resolves.toBeNull();
+    expect(await detectRemoteDefaultInfo(runtime, "/repo")).toBeNull();
     expect(calls).toEqual([
       {
         args: ["ls-remote", "--symref", "origin", "HEAD"],
@@ -403,7 +418,7 @@ describe("review-core", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
 
-    await expect(detectRemoteDefaultInfo(runtime, repoDir)).resolves.toBeNull();
+    expect(await detectRemoteDefaultInfo(runtime, repoDir)).toBeNull();
   });
 
   test("remote-default discovery still resolves an accessible ordinary remote", async () => {
@@ -415,7 +430,7 @@ describe("review-core", () => {
     const head = git(repoDir, ["rev-parse", "HEAD"]);
     const runtime = makeRuntime(repoDir);
 
-    await expect(detectRemoteDefaultInfo(runtime, repoDir)).resolves.toEqual({
+    expect(await detectRemoteDefaultInfo(runtime, repoDir)).toEqual({
       branch: "origin/main",
       remoteHeadSha: head,
     });
@@ -425,8 +440,12 @@ describe("review-core", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
 
-    writeFileSync(join(repoDir, "tracked.txt"), "after\n", "utf-8");
-    writeFileSync(join(repoDir, "untracked.txt"), "brand new\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "after\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "untracked.txt"),
+      "brand new\n",
+      "utf-8"
+    );
 
     const result = await runGitDiff(runtime, "uncommitted", "main");
 
@@ -442,7 +461,7 @@ describe("review-core", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
     writeFileSync(
-      join(repoDir, "large build.bin"),
+      nodePath.join(repoDir, "large build.bin"),
       Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 1)
     );
 
@@ -469,9 +488,12 @@ describe("review-core", () => {
   test("the oversized-stub marker is absent from ordinary and genuinely binary diffs", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
-    writeFileSync(join(repoDir, "notes.txt"), "hello\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "notes.txt"), "hello\n", "utf-8");
     // NUL bytes, well under the cap: git calls it binary on its own merits.
-    writeFileSync(join(repoDir, "logo.png"), Buffer.from([0, 1, 2, 0, 3]));
+    writeFileSync(
+      nodePath.join(repoDir, "logo.png"),
+      Buffer.from([0, 1, 2, 0, 3])
+    );
 
     const result = await runGitDiff(runtime, "uncommitted", "main");
 
@@ -482,11 +504,20 @@ describe("review-core", () => {
   test("CallDiff gets an applyable binary patch without changing the UI patch", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
-    writeFileSync(join(repoDir, "logo.png"), Buffer.from([0, 1, 2, 0, 3]));
+    writeFileSync(
+      nodePath.join(repoDir, "logo.png"),
+      Buffer.from([0, 1, 2, 0, 3])
+    );
     git(repoDir, ["add", "logo.png"]);
     git(repoDir, ["commit", "-m", "add tracked image"]);
-    writeFileSync(join(repoDir, "logo.png"), Buffer.from([0, 1, 9, 0, 3, 4]));
-    writeFileSync(join(repoDir, "new-logo.png"), Buffer.from([0, 5, 6, 0, 7]));
+    writeFileSync(
+      nodePath.join(repoDir, "logo.png"),
+      Buffer.from([0, 1, 9, 0, 3, 4])
+    );
+    writeFileSync(
+      nodePath.join(repoDir, "new-logo.png"),
+      Buffer.from([0, 5, 6, 0, 7])
+    );
 
     const visible = await runGitDiff(runtime, "uncommitted", "main");
     const materialization = await getGitSnapshotMaterializationPatch(
@@ -517,7 +548,7 @@ describe("review-core", () => {
     // whole multi-megabyte text patch — the memory blowup #1120 reports once a
     // large file is staged into (or modified in) the tracked diff.
     const bigText = "a".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 100);
-    writeFileSync(join(repoDir, "artifact.js"), bigText, "utf-8");
+    writeFileSync(nodePath.join(repoDir, "artifact.js"), bigText, "utf-8");
     git(repoDir, ["add", "artifact.js"]);
 
     const staged = await runGitDiff(runtime, "staged", "main");
@@ -543,7 +574,7 @@ describe("review-core", () => {
   test("equal-sized tracked worktree edits stay bounded with textconv and change the fingerprint", async () => {
     const repoDir = initRepo();
     writeFileSync(
-      join(repoDir, ".gitattributes"),
+      nodePath.join(repoDir, ".gitattributes"),
       "tracked.txt diff=force-text\n",
       "utf-8"
     );
@@ -552,11 +583,19 @@ describe("review-core", () => {
     git(repoDir, ["config", "diff.force-text.textconv", "cat"]);
 
     const largeSize = MAX_REVIEW_FILE_CONTENT_BYTES + 1;
-    writeFileSync(join(repoDir, "tracked.txt"), "a".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "tracked.txt"),
+      "a".repeat(largeSize),
+      "utf-8"
+    );
     git(repoDir, ["add", "tracked.txt"]);
     git(repoDir, ["commit", "-m", "add large tracked text"]);
 
-    writeFileSync(join(repoDir, "tracked.txt"), "b".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "tracked.txt"),
+      "b".repeat(largeSize),
+      "utf-8"
+    );
     const direct = await runGitDiff(
       makeRuntime(repoDir),
       "uncommitted",
@@ -583,7 +622,11 @@ describe("review-core", () => {
     const first = await getGitDiffFingerprint(runtime, "uncommitted", "main");
     expect(first).not.toBeNull();
 
-    writeFileSync(join(repoDir, "tracked.txt"), "c".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "tracked.txt"),
+      "c".repeat(largeSize),
+      "utf-8"
+    );
     const second = await getGitDiffFingerprint(runtime, "uncommitted", "main");
     expect(second).not.toBeNull();
     expect(second).not.toBe(first);
@@ -600,12 +643,16 @@ describe("review-core", () => {
     const runtime = makeRuntime(repoDir);
     const atLimitText = "x\n".repeat(MAX_REVIEW_FILE_CONTENT_BYTES / 2);
 
-    writeFileSync(join(repoDir, "tracked.txt"), atLimitText, "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), atLimitText, "utf-8");
     const atLimit = await runGitDiff(runtime, "uncommitted", "main");
     expect(atLimit.patch.length).toBeGreaterThan(MAX_REVIEW_FILE_CONTENT_BYTES);
     expect(atLimit.patch).toContain("+x\n+x\n");
 
-    writeFileSync(join(repoDir, "tracked.txt"), `${atLimitText}y`, "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "tracked.txt"),
+      `${atLimitText}y`,
+      "utf-8"
+    );
     const overLimit = await runGitDiff(runtime, "uncommitted", "main");
     expect(overLimit.patch.length).toBeLessThan(2000);
     expect(overLimit.patch).not.toContain("yyyyyyyyyy");
@@ -630,17 +677,17 @@ describe("review-core", () => {
     const added = "add [*]?.txt";
 
     writeFileSync(
-      join(repoDir, modified),
+      nodePath.join(repoDir, modified),
       "m".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
       "utf-8"
     );
     writeFileSync(
-      join(repoDir, deleted),
+      nodePath.join(repoDir, deleted),
       "d".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
       "utf-8"
     );
     writeFileSync(
-      join(repoDir, renamedFrom),
+      nodePath.join(repoDir, renamedFrom),
       "r".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
       "utf-8"
     );
@@ -649,13 +696,13 @@ describe("review-core", () => {
     git(repoDir, ["config", "diff.renames", "false"]);
 
     writeFileSync(
-      join(repoDir, modified),
+      nodePath.join(repoDir, modified),
       "n".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
       "utf-8"
     );
     git(repoDir, ["rm", deleted]);
     writeFileSync(
-      join(repoDir, added),
+      nodePath.join(repoDir, added),
       "z".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
       "utf-8"
     );
@@ -667,9 +714,9 @@ describe("review-core", () => {
     expect(changed.patch).toContain("Binary files");
     expect(changed.patch).not.toContain("mmmmmmmmmm");
     expect(changed.patch).not.toContain("nnnnnnnnnn");
-    expect(listPatchFiles(changed.patch).map((file) => file.path)).toEqual(
-      expect.arrayContaining([modified, deleted, added])
-    );
+    expect(
+      listPatchFiles(changed.patch).map((file) => file.path)
+    ).toEqual<unknown>(expect.arrayContaining([modified, deleted, added]));
     for (const path of [modified, deleted, added]) {
       expect(
         gitCalls.some((args) => args.includes(`:(top,exclude,literal)${path}`))
@@ -694,7 +741,11 @@ describe("review-core", () => {
     git(submoduleSource, ["init"]);
     git(submoduleSource, ["config", "user.email", "submodule@example.com"]);
     git(submoduleSource, ["config", "user.name", "Submodule"]);
-    writeFileSync(join(submoduleSource, "module.txt"), "first\n", "utf-8");
+    writeFileSync(
+      nodePath.join(submoduleSource, "module.txt"),
+      "first\n",
+      "utf-8"
+    );
     git(submoduleSource, ["add", "module.txt"]);
     git(submoduleSource, ["commit", "-m", "first"]);
     const first = git(submoduleSource, ["rev-parse", "HEAD"]);
@@ -711,7 +762,11 @@ describe("review-core", () => {
     ]);
     git(superproject, ["commit", "-m", "add submodule"]);
 
-    writeFileSync(join(submoduleSource, "module.txt"), "second\n", "utf-8");
+    writeFileSync(
+      nodePath.join(submoduleSource, "module.txt"),
+      "second\n",
+      "utf-8"
+    );
     git(submoduleSource, ["add", "module.txt"]);
     git(submoduleSource, ["commit", "-m", "second"]);
     const second = git(submoduleSource, ["rev-parse", "HEAD"]);
@@ -746,7 +801,11 @@ describe("review-core", () => {
       "main"
     );
 
-    writeFileSync(join(submoduleSource, "module.txt"), "third\n", "utf-8");
+    writeFileSync(
+      nodePath.join(submoduleSource, "module.txt"),
+      "third\n",
+      "utf-8"
+    );
     git(submoduleSource, ["add", "module.txt"]);
     git(submoduleSource, ["commit", "-m", "third"]);
     const third = git(submoduleSource, ["rev-parse", "HEAD"]);
@@ -780,7 +839,7 @@ describe("review-core", () => {
 
   test("preserves small textconv output while excluding oversized textconv paths", async () => {
     const repoDir = initRepo();
-    const textconv = join(repoDir, "textconv.sh");
+    const textconv = nodePath.join(repoDir, "textconv.sh");
     writeFileSync(
       textconv,
       ["#!/bin/sh", "printf 'rendered:'", 'cat "$1"', ""].join("\n"),
@@ -788,13 +847,17 @@ describe("review-core", () => {
     );
     chmodSync(textconv, 0o755);
     writeFileSync(
-      join(repoDir, ".gitattributes"),
+      nodePath.join(repoDir, ".gitattributes"),
       "*.txt diff=rendered\n",
       "utf-8"
     );
-    writeFileSync(join(repoDir, "small.txt"), "small before\n", "utf-8");
     writeFileSync(
-      join(repoDir, "large.txt"),
+      nodePath.join(repoDir, "small.txt"),
+      "small before\n",
+      "utf-8"
+    );
+    writeFileSync(
+      nodePath.join(repoDir, "large.txt"),
       "a".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
       "utf-8"
     );
@@ -802,9 +865,13 @@ describe("review-core", () => {
     git(repoDir, ["commit", "-m", "configure textconv"]);
     git(repoDir, ["config", "diff.rendered.textconv", textconv]);
 
-    writeFileSync(join(repoDir, "small.txt"), "small after\n", "utf-8");
     writeFileSync(
-      join(repoDir, "large.txt"),
+      nodePath.join(repoDir, "small.txt"),
+      "small after\n",
+      "utf-8"
+    );
+    writeFileSync(
+      nodePath.join(repoDir, "large.txt"),
       "b".repeat(MAX_REVIEW_FILE_CONTENT_BYTES + 1),
       "utf-8"
     );
@@ -861,10 +928,12 @@ describe("review-core", () => {
         if (args[0] === "diff") {
           return { stdout: "", stderr: "", exitCode: 0 };
         }
-        throw new Error(`Unexpected git command: ${args.join(" ")}`);
+        return await Promise.reject(
+          new Error(`Unexpected git command: ${args.join(" ")}`)
+        );
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
@@ -878,7 +947,11 @@ describe("review-core", () => {
   test("fingerprinting oversized tracked worktree files uses metadata without hashing them", async () => {
     const repoDir = initRepo();
     const largeSize = MAX_REVIEW_FILE_CONTENT_BYTES + 1;
-    writeFileSync(join(repoDir, "tracked.txt"), "a".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "tracked.txt"),
+      "a".repeat(largeSize),
+      "utf-8"
+    );
     git(repoDir, ["add", "tracked.txt"]);
     git(repoDir, ["commit", "-m", "add large file"]);
 
@@ -894,10 +967,14 @@ describe("review-core", () => {
       },
     };
 
-    writeFileSync(join(repoDir, "tracked.txt"), "b".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "tracked.txt"),
+      "b".repeat(largeSize),
+      "utf-8"
+    );
     const first = await getGitDiffFingerprint(runtime, "uncommitted", "main");
     writeFileSync(
-      join(repoDir, "tracked.txt"),
+      nodePath.join(repoDir, "tracked.txt"),
       `b${"b".repeat(largeSize)}`,
       "utf-8"
     );
@@ -962,10 +1039,12 @@ describe("review-core", () => {
         if (args[0] === "diff") {
           return { stdout: "", stderr: "", exitCode: 0 };
         }
-        throw new Error(`Unexpected git command: ${args.join(" ")}`);
+        return await Promise.reject(
+          new Error(`Unexpected git command: ${args.join(" ")}`)
+        );
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
@@ -979,7 +1058,8 @@ describe("review-core", () => {
   test("a failed size probe renders the diff instead of blanking it with binary stubs", async () => {
     const renderedPatch =
       "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-old\n+new\n";
-    const calls: { args: string[]; options?: GitCommandOptions }[] = [];
+    const calls: { args: string[]; options?: GitCommandOptions | undefined }[] =
+      [];
     const runtime: ReviewGitRuntime = {
       ...unavailableFileMethods,
       async runGit(args, options) {
@@ -1007,10 +1087,12 @@ describe("review-core", () => {
         if (args[0] === "diff") {
           return { stdout: renderedPatch, stderr: "", exitCode: 0 };
         }
-        throw new Error(`Unexpected git command: ${args.join(" ")}`);
+        return await Promise.reject(
+          new Error(`Unexpected git command: ${args.join(" ")}`)
+        );
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
@@ -1110,10 +1192,12 @@ describe("review-core", () => {
           );
           return { stdout: renderedPatch, stderr: "", exitCode: 0 };
         }
-        throw new Error(`Unexpected git command: ${args.join(" ")}`);
+        return await Promise.reject(
+          new Error(`Unexpected git command: ${args.join(" ")}`)
+        );
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
@@ -1134,8 +1218,12 @@ describe("review-core", () => {
   test("a failed size probe keeps oversized committed blobs git-bounded", async () => {
     const repoDir = initRepo();
     const largeSize = MAX_REVIEW_FILE_CONTENT_BYTES + 1;
-    writeFileSync(join(repoDir, "big.txt"), "a".repeat(largeSize), "utf-8");
-    writeFileSync(join(repoDir, "tracked.txt"), "after\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "big.txt"),
+      "a".repeat(largeSize),
+      "utf-8"
+    );
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "after\n", "utf-8");
     git(repoDir, ["add", "big.txt", "tracked.txt"]);
 
     const runtime = makeConfigForwardingRuntime(repoDir, (args) =>
@@ -1157,15 +1245,23 @@ describe("review-core", () => {
   test("a failed size probe still excludes oversized working-tree files by stat", async () => {
     const repoDir = initRepo();
     const largeSize = MAX_REVIEW_FILE_CONTENT_BYTES + 1;
-    writeFileSync(join(repoDir, "big.txt"), "a".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "big.txt"),
+      "a".repeat(largeSize),
+      "utf-8"
+    );
     git(repoDir, ["add", "big.txt"]);
     git(repoDir, ["commit", "-m", "add big file"]);
 
     // Dirty working tree: core.bigFileThreshold does NOT bound the worktree
     // side of a diff (git hashes the file and content-based binary detection
     // wins), so the stat-based exclusion door must work without the probe.
-    writeFileSync(join(repoDir, "big.txt"), "b".repeat(largeSize), "utf-8");
-    writeFileSync(join(repoDir, "tracked.txt"), "after\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "big.txt"),
+      "b".repeat(largeSize),
+      "utf-8"
+    );
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "after\n", "utf-8");
 
     const runtime = makeConfigForwardingRuntime(repoDir, (args) =>
       args.some((arg) => arg.startsWith("--batch-check"))
@@ -1184,7 +1280,11 @@ describe("review-core", () => {
   test("staleness fingerprinting survives a failed size probe and still tracks content", async () => {
     const repoDir = initRepo();
     const largeSize = MAX_REVIEW_FILE_CONTENT_BYTES + 1;
-    writeFileSync(join(repoDir, "big.txt"), "a".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "big.txt"),
+      "a".repeat(largeSize),
+      "utf-8"
+    );
     git(repoDir, ["add", "big.txt"]);
     git(repoDir, ["commit", "-m", "add big file"]);
 
@@ -1194,9 +1294,17 @@ describe("review-core", () => {
         : null
     );
 
-    writeFileSync(join(repoDir, "big.txt"), "b".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "big.txt"),
+      "b".repeat(largeSize),
+      "utf-8"
+    );
     const first = await getGitDiffFingerprint(runtime, "uncommitted", "main");
-    writeFileSync(join(repoDir, "big.txt"), "b".repeat(largeSize + 1), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "big.txt"),
+      "b".repeat(largeSize + 1),
+      "utf-8"
+    );
     const second = await getGitDiffFingerprint(runtime, "uncommitted", "main");
 
     // Best-effort semantics preserved: the probe failing must not turn the
@@ -1212,19 +1320,23 @@ describe("review-core", () => {
     // database. The size probe answers `missing` for it. Treating that as
     // "oversized" dropped the whole renamed file out of the review (#1167).
     const repoDir = initRepo();
-    mkdirSync(join(repoDir, "src"));
+    mkdirSync(nodePath.join(repoDir, "src"));
     const original = Array.from(
       { length: 40 },
       (_, index) => `line ${index + 1}`
     ).join("\n");
-    writeFileSync(join(repoDir, "src/Card.tsx"), `${original}\n`, "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "src/Card.tsx"),
+      `${original}\n`,
+      "utf-8"
+    );
     git(repoDir, ["add", "-A"]);
     git(repoDir, ["commit", "-m", "add card"]);
     const base = git(repoDir, ["rev-parse", "HEAD"]);
     git(repoDir, ["mv", "src/Card.tsx", "src/Panel.tsx"]);
     git(repoDir, ["commit", "-m", "rename card to panel"]);
     writeFileSync(
-      join(repoDir, "src/Panel.tsx"),
+      nodePath.join(repoDir, "src/Panel.tsx"),
       `${original}\nline 41 unstaged\n`,
       "utf-8"
     );
@@ -1241,12 +1353,16 @@ describe("review-core", () => {
     // a real-but-unwritten worktree hash in --raw output.
     const repoDir = initRepo();
     const base = git(repoDir, ["rev-parse", "HEAD"]);
-    writeFileSync(join(repoDir, "replacement.txt"), "fresh content\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "replacement.txt"),
+      "fresh content\n",
+      "utf-8"
+    );
     git(repoDir, ["rm", "-q", "tracked.txt"]);
     git(repoDir, ["add", "-A"]);
     git(repoDir, ["commit", "-m", "replace tracked file"]);
     writeFileSync(
-      join(repoDir, "replacement.txt"),
+      nodePath.join(repoDir, "replacement.txt"),
       "fresh content\nedited later\n",
       "utf-8"
     );
@@ -1264,14 +1380,20 @@ describe("review-core", () => {
     // index blob git can still diff perfectly well from the working tree.
     const repoDir = initRepo();
     writeFileSync(
-      join(repoDir, "added.txt"),
+      nodePath.join(repoDir, "added.txt"),
       "content from the index\n",
       "utf-8"
     );
     git(repoDir, ["add", "added.txt"]);
     const blobId = git(repoDir, ["rev-parse", ":added.txt"]);
     rmSync(
-      join(repoDir, ".git", "objects", blobId.slice(0, 2), blobId.slice(2)),
+      nodePath.join(
+        repoDir,
+        ".git",
+        "objects",
+        blobId.slice(0, 2),
+        blobId.slice(2)
+      ),
       { force: true }
     );
 
@@ -1288,13 +1410,21 @@ describe("review-core", () => {
     // filesystem stat has to be the authoritative bound.
     const repoDir = initRepo();
     const largeSize = MAX_REVIEW_FILE_CONTENT_BYTES + 1;
-    writeFileSync(join(repoDir, "old-big.txt"), "a".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "old-big.txt"),
+      "a".repeat(largeSize),
+      "utf-8"
+    );
     git(repoDir, ["add", "-A"]);
     git(repoDir, ["commit", "-m", "add big file"]);
     const base = git(repoDir, ["rev-parse", "HEAD"]);
     git(repoDir, ["mv", "old-big.txt", "new-big.txt"]);
     git(repoDir, ["commit", "-m", "rename big file"]);
-    writeFileSync(join(repoDir, "new-big.txt"), "b".repeat(largeSize), "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "new-big.txt"),
+      "b".repeat(largeSize),
+      "utf-8"
+    );
 
     const runtime = makeConfigForwardingRuntime(repoDir);
     const patch = await getWorkingTreeDiffFromBase(runtime, base);
@@ -1360,10 +1490,12 @@ describe("review-core", () => {
         if (args[0] === "diff") {
           return { stdout: "", stderr: "", exitCode: 0 };
         }
-        throw new Error(`Unexpected git command: ${args.join(" ")}`);
+        return await Promise.reject(
+          new Error(`Unexpected git command: ${args.join(" ")}`)
+        );
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
@@ -1409,7 +1541,10 @@ describe("review-core", () => {
     const repoDir = initRepo();
     const baseRuntime = makeRuntime(repoDir);
     for (let index = 0; index < 12; index += 1) {
-      writeFileSync(join(repoDir, `untracked-${index}.txt`), `${index}\n`);
+      writeFileSync(
+        nodePath.join(repoDir, `untracked-${index}.txt`),
+        `${index}\n`
+      );
     }
     let active = 0;
     let peak = 0;
@@ -1421,9 +1556,7 @@ describe("review-core", () => {
         }
         active += 1;
         peak = Math.max(peak, active);
-        await new Promise((resolve) => {
-          setTimeout(resolve, 10);
-        });
+        await Bun.sleep(10);
         try {
           return await baseRuntime.runGit(args, options);
         } finally {
@@ -1461,25 +1594,29 @@ describe("review-core", () => {
         if (args[0] === "diff") {
           return { stdout: "tracked patch\n", stderr: "", exitCode: 0 };
         }
-        throw new Error(`Unexpected git command: ${args.join(" ")}`);
+        return await Promise.reject(
+          new Error(`Unexpected git command: ${args.join(" ")}`)
+        );
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
-    await expect(
-      getWorkingTreeDiffFromBase(runtime, "abc123", "/repo")
-    ).resolves.toBe("tracked patch\n");
-    await expect(
-      getWorkingTreeDiffFromBase(
-        runtime,
-        "abc123",
-        "/repo",
-        undefined,
-        "strict"
+    expect(await getWorkingTreeDiffFromBase(runtime, "abc123", "/repo")).toBe(
+      "tracked patch\n"
+    );
+    expect(
+      await rethrown(
+        getWorkingTreeDiffFromBase(
+          runtime,
+          "abc123",
+          "/repo",
+          undefined,
+          "strict"
+        )
       )
-    ).rejects.toThrow("Could not access blocked.txt");
+    ).toThrow("Could not access blocked.txt");
   });
 
   test("ordinary working-tree diffs keep tracked changes when untracked discovery fails", async () => {
@@ -1502,36 +1639,44 @@ describe("review-core", () => {
         if (args[0] === "diff") {
           return { stdout: "tracked patch\n", stderr: "", exitCode: 0 };
         }
-        throw new Error(`Unexpected git command: ${args.join(" ")}`);
+        return await Promise.reject(
+          new Error(`Unexpected git command: ${args.join(" ")}`)
+        );
       },
       async readTextFile() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
-    await expect(
-      getWorkingTreeDiffFromBase(runtime, "abc123", "/repo")
-    ).resolves.toBe("tracked patch\n");
-    await expect(
-      getWorkingTreeDiffFromBase(
-        runtime,
-        "abc123",
-        "/repo",
-        undefined,
-        "strict"
+    expect(await getWorkingTreeDiffFromBase(runtime, "abc123", "/repo")).toBe(
+      "tracked patch\n"
+    );
+    expect(
+      await rethrown(
+        getWorkingTreeDiffFromBase(
+          runtime,
+          "abc123",
+          "/repo",
+          undefined,
+          "strict"
+        )
       )
-    ).rejects.toThrow("cannot read index");
+    ).toThrow("cannot read index");
   });
 
   test("since-base includes committed, dirty, and untracked changes", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
     git(repoDir, ["checkout", "-b", "feature"]);
-    writeFileSync(join(repoDir, "committed.txt"), "committed\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "committed.txt"),
+      "committed\n",
+      "utf-8"
+    );
     git(repoDir, ["add", "committed.txt"]);
     git(repoDir, ["commit", "-m", "feature commit"]);
-    writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
-    writeFileSync(join(repoDir, "untracked.txt"), "new\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "untracked.txt"), "new\n", "utf-8");
 
     const result = await runGitDiff(runtime, "since-base", "main", repoDir);
 
@@ -1552,11 +1697,15 @@ describe("review-core", () => {
     git(repoDir, ["remote", "add", "origin", remoteDir]);
     git(repoDir, ["push", "--set-upstream", "origin", "main"]);
 
-    writeFileSync(join(repoDir, "committed.txt"), "committed\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "committed.txt"),
+      "committed\n",
+      "utf-8"
+    );
     git(repoDir, ["add", "committed.txt"]);
     git(repoDir, ["commit", "-m", "local commit"]);
-    writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
-    writeFileSync(join(repoDir, "untracked.txt"), "new\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "untracked.txt"), "new\n", "utf-8");
 
     const runtime = makeRuntime(repoDir);
     const context = await getGitContext(runtime, repoDir);
@@ -1594,20 +1743,20 @@ describe("review-core", () => {
 
   test("git context names the repository top level when started from a subfolder", async () => {
     const repoDir = initRepo();
-    const subDir = join(repoDir, "docs");
+    const subDir = nodePath.join(repoDir, "docs");
     mkdirSync(subDir, { recursive: true });
     const context = await getGitContext(makeRuntime(subDir), subDir);
 
     // Patch paths are relative to the top level, not to where the review began.
     expect(context.cwd).toBe(subDir);
-    expect(realpathSync(context.root!)).toBe(realpathSync(repoDir));
+    expect(realpathSync(required(context.root))).toBe(realpathSync(repoDir));
   });
 
   test("since-base falls back to HEAD when the requested base cannot resolve", async () => {
     const repoDir = initRepo("trunk");
     const runtime = makeRuntime(repoDir);
-    writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
-    writeFileSync(join(repoDir, "untracked.txt"), "new\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "untracked.txt"), "new\n", "utf-8");
 
     const result = await runGitDiff(
       runtime,
@@ -1628,7 +1777,7 @@ describe("review-core", () => {
     git(repoDir, ["init"]);
     git(repoDir, ["branch", "-M", "main"]);
     const runtime = makeRuntime(repoDir);
-    writeFileSync(join(repoDir, "first.txt"), "first\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "first.txt"), "first\n", "utf-8");
 
     const result = await runGitDiff(runtime, "since-base", "main", repoDir);
 
@@ -1644,7 +1793,7 @@ describe("review-core", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
 
-    writeFileSync(join(repoDir, "café.txt"), "accented\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "café.txt"), "accented\n", "utf-8");
 
     const result = await runGitDiff(runtime, "uncommitted", "main");
 
@@ -1660,47 +1809,58 @@ describe("review-core", () => {
     // subdirectory must not resolve them against the launch cwd (that
     // double-prefixes the path and hunk expansion returns null).
     const repoDir = initRepo();
-    mkdirSync(join(repoDir, "pkg"), { recursive: true });
-    writeFileSync(join(repoDir, "pkg", "mod.ts"), "before\n", "utf-8");
+    mkdirSync(nodePath.join(repoDir, "pkg"), { recursive: true });
+    writeFileSync(nodePath.join(repoDir, "pkg", "mod.ts"), "before\n", "utf-8");
     git(repoDir, ["add", "pkg/mod.ts"]);
     git(repoDir, ["commit", "-m", "add pkg"]);
-    writeFileSync(join(repoDir, "pkg", "mod.ts"), "after\n", "utf-8");
-    writeFileSync(join(repoDir, "tracked.txt"), "root after\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "pkg", "mod.ts"), "after\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "tracked.txt"),
+      "root after\n",
+      "utf-8"
+    );
 
-    const subCwd = join(repoDir, "pkg");
+    const subCwd = nodePath.join(repoDir, "pkg");
     const runtime = makeRuntime(subCwd);
 
-    for (const diffType of ["since-base", "uncommitted", "unstaged"] as const) {
-      // A file inside the subdir (would double-prefix: pkg/pkg/mod.ts)…
-      const sub = await getFileContentsForDiff(
-        runtime,
-        diffType,
-        "main",
-        "pkg/mod.ts",
-        undefined,
-        subCwd
-      );
-      expect(sub.newContent).toBe("after\n");
-      // …and a root-level file (invisible from the subdir entirely).
-      const root = await getFileContentsForDiff(
-        runtime,
-        diffType,
-        "main",
-        "tracked.txt",
-        undefined,
-        subCwd
-      );
-      expect(root.newContent).toBe("root after\n");
-    }
+    await inOrder(
+      ["since-base", "uncommitted", "unstaged"] as const,
+      async (diffType) => {
+        // A file inside the subdir (would double-prefix: pkg/pkg/mod.ts)…
+        const sub = await getFileContentsForDiff(
+          runtime,
+          diffType,
+          "main",
+          "pkg/mod.ts",
+          undefined,
+          subCwd
+        );
+        expect(sub.newContent).toBe("after\n");
+        // …and a root-level file (invisible from the subdir entirely).
+        const root = await getFileContentsForDiff(
+          runtime,
+          diffType,
+          "main",
+          "tracked.txt",
+          undefined,
+          subCwd
+        );
+        expect(root.newContent).toBe("root after\n");
+      }
+    );
   });
 
   test("stage/unstage resolves root-relative pathspecs from a subdirectory CWD", async () => {
     const repoDir = initRepo();
-    mkdirSync(join(repoDir, "pkg"), { recursive: true });
-    writeFileSync(join(repoDir, "root-new.txt"), "new\n", "utf-8");
-    writeFileSync(join(repoDir, "pkg", "sub-new.txt"), "new\n", "utf-8");
+    mkdirSync(nodePath.join(repoDir, "pkg"), { recursive: true });
+    writeFileSync(nodePath.join(repoDir, "root-new.txt"), "new\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "pkg", "sub-new.txt"),
+      "new\n",
+      "utf-8"
+    );
 
-    const subCwd = join(repoDir, "pkg");
+    const subCwd = nodePath.join(repoDir, "pkg");
     const runtime = makeRuntime(subCwd);
 
     // Root-relative paths, subdirectory cwd — `git add` must run at the
@@ -1723,26 +1883,34 @@ describe("review-core", () => {
   test("uncommitted diff includes untracked files when CWD is a subdirectory", async () => {
     const repoDir = initRepo();
 
-    mkdirSync(join(repoDir, "packages", "infra", "lib"), { recursive: true });
+    mkdirSync(nodePath.join(repoDir, "packages", "infra", "lib"), {
+      recursive: true,
+    });
     writeFileSync(
-      join(repoDir, "packages", "infra", "lib", "Stack.ts"),
+      nodePath.join(repoDir, "packages", "infra", "lib", "Stack.ts"),
       "new stack\n",
       "utf-8"
     );
 
-    writeFileSync(join(repoDir, "root-new.txt"), "root untracked\n", "utf-8");
-    mkdirSync(join(repoDir, ".github", "workflows"), { recursive: true });
     writeFileSync(
-      join(repoDir, ".github", "workflows", "ci.yml"),
+      nodePath.join(repoDir, "root-new.txt"),
+      "root untracked\n",
+      "utf-8"
+    );
+    mkdirSync(nodePath.join(repoDir, ".github", "workflows"), {
+      recursive: true,
+    });
+    writeFileSync(
+      nodePath.join(repoDir, ".github", "workflows", "ci.yml"),
       "name: CI\n",
       "utf-8"
     );
 
-    writeFileSync(join(repoDir, "tracked.txt"), "after\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "after\n", "utf-8");
 
     // Runtime whose default CWD is a subdirectory (simulates a hook process
     // that inherits an agent CWD inside a monorepo package)
-    const subCwd = join(repoDir, "packages", "infra");
+    const subCwd = nodePath.join(repoDir, "packages", "infra");
     const runtime = makeRuntime(subCwd);
 
     const result = await runGitDiff(runtime, "uncommitted", "main");
@@ -1761,10 +1929,14 @@ describe("review-core", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
 
-    writeFileSync(join(repoDir, "tracked.txt"), "after\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "after\n", "utf-8");
     git(repoDir, ["add", "tracked.txt"]);
-    writeFileSync(join(repoDir, "tracked.txt"), "after again\n", "utf-8");
-    writeFileSync(join(repoDir, "scratch.txt"), "tmp\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "tracked.txt"),
+      "after again\n",
+      "utf-8"
+    );
+    writeFileSync(nodePath.join(repoDir, "scratch.txt"), "tmp\n", "utf-8");
 
     const result = await runGitDiff(runtime, "unstaged", "main");
 
@@ -1777,9 +1949,17 @@ describe("review-core", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
 
-    writeFileSync(join(repoDir, "tracked.txt"), "staged change\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "tracked.txt"),
+      "staged change\n",
+      "utf-8"
+    );
     git(repoDir, ["add", "tracked.txt"]);
-    writeFileSync(join(repoDir, "draft.txt"), "not staged yet\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "draft.txt"),
+      "not staged yet\n",
+      "utf-8"
+    );
 
     const stagedOnly = await runGitDiff(runtime, "staged", "main");
     expect(stagedOnly.patch).toContain(
@@ -1798,7 +1978,7 @@ describe("review-core", () => {
     const repoDir = initRepo("trunk");
     const runtime = makeRuntime(repoDir);
 
-    writeFileSync(join(repoDir, "tracked.txt"), "after\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "after\n", "utf-8");
 
     const context = await getGitContext(runtime);
     expect(context.defaultBranch).toBe("master");
@@ -1820,14 +2000,18 @@ describe("review-core", () => {
     const runtime = makeRuntime(repoDir);
 
     const worktreeParent = makeTempDir("plannotator-review-core-worktree-");
-    const worktreeDir = join(worktreeParent, "feature-worktree");
+    const worktreeDir = nodePath.join(worktreeParent, "feature-worktree");
     git(repoDir, ["worktree", "add", "-b", "feature/review-core", worktreeDir]);
 
-    writeFileSync(join(repoDir, "tracked.txt"), "after\n", "utf-8");
-    writeFileSync(join(repoDir, "new-file.txt"), "brand new\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "after\n", "utf-8");
+    writeFileSync(
+      nodePath.join(repoDir, "new-file.txt"),
+      "brand new\n",
+      "utf-8"
+    );
 
     const context = await getGitContext(runtime);
-    expect(context.diffOptions.map((option) => option.id)).toEqual(
+    expect(context.diffOptions.map((option) => option.id)).toEqual<unknown>(
       expect.arrayContaining([
         "uncommitted",
         "staged",
@@ -1871,36 +2055,43 @@ describe("review-core", () => {
         if (args[0] === "cat-file") {
           return { stdout: "", stderr: "missing", exitCode: 1 };
         }
-        throw new Error(`Unexpected git command: ${args.join(" ")}`);
+        return await Promise.reject(
+          new Error(`Unexpected git command: ${args.join(" ")}`)
+        );
       },
       async readTextFile(path: string) {
         readPaths.push(path);
-        return path === "/virtual/repo/generated.ts"
-          ? "runtime content\n"
-          : null;
+        return await Promise.resolve(
+          path === "/virtual/repo/generated.ts" ? "runtime content\n" : null
+        );
       },
       async getFileInfo(basePath: string | undefined, path: string) {
-        if (!basePath) {
+        if (!hasValue(basePath)) {
           return null;
         }
         inspectedPaths.push([basePath, path]);
-        return {
+        return await Promise.resolve({
           path: "/virtual/repo/generated.ts",
           size: 16,
           mtimeMs: 1,
           isFile: true,
           isSymbolicLink: false,
           isExecutable: false,
-        };
+        });
       },
       async readLink() {
-        return null;
+        return await Promise.resolve(null);
       },
     };
 
-    await expect(
-      getFileContentsForDiff(runtime, "uncommitted", "main", "generated.ts")
-    ).resolves.toEqual({ oldContent: null, newContent: "runtime content\n" });
+    expect(
+      await getFileContentsForDiff(
+        runtime,
+        "uncommitted",
+        "main",
+        "generated.ts"
+      )
+    ).toEqual({ oldContent: null, newContent: "runtime content\n" });
     expect(inspectedPaths).toEqual([["/virtual/repo", "generated.ts"]]);
     expect(readPaths).toEqual(["/virtual/repo/generated.ts"]);
   });
@@ -1909,7 +2100,7 @@ describe("review-core", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
     writeFileSync(
-      join(repoDir, "large-generated.js"),
+      nodePath.join(repoDir, "large-generated.js"),
       Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 1, 0x20)
     );
 
@@ -1927,10 +2118,10 @@ describe("review-core", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
     writeFileSync(
-      join(repoDir, "large-target.bin"),
+      nodePath.join(repoDir, "large-target.bin"),
       Buffer.alloc(MAX_REVIEW_FILE_CONTENT_BYTES + 1)
     );
-    symlinkSync("large-target.bin", join(repoDir, "generated-link"));
+    symlinkSync("large-target.bin", nodePath.join(repoDir, "generated-link"));
 
     const contents = await getFileContentsForDiff(
       runtime,
@@ -1945,7 +2136,7 @@ describe("review-core", () => {
     });
   });
 
-  test("getDefaultBranch falls back to local when origin/HEAD points at an unfetched ref", () => {
+  test("getDefaultBranch falls back to local when origin/HEAD points at an unfetched ref", async () => {
     // Simulates a narrow / partial clone where origin/HEAD is configured but
     // the target ref was never fetched. Before the verify step, the server
     // would return "origin/phantom" and every branch/merge-base diff would
@@ -1961,9 +2152,7 @@ describe("review-core", () => {
     ]);
 
     const runtime = makeRuntime(repoDir);
-    return getDefaultBranch(runtime).then((result) => {
-      expect(result).toBe("main");
-    });
+    expect(await getDefaultBranch(runtime)).toBe("main");
   });
 
   test("getDefaultBranch finds origin/main on feature-only clones (no origin/HEAD, no local main)", async () => {
@@ -1984,10 +2173,10 @@ describe("review-core", () => {
 
   test("listRecentCommits returns HEAD ancestry with shortSha and subject", async () => {
     const repoDir = initRepo();
-    writeFileSync(join(repoDir, "tracked.txt"), "second\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "second\n", "utf-8");
     git(repoDir, ["add", "tracked.txt"]);
     git(repoDir, ["commit", "-m", "second commit"]);
-    writeFileSync(join(repoDir, "tracked.txt"), "third\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "third\n", "utf-8");
     git(repoDir, ["add", "tracked.txt"]);
     git(repoDir, ["commit", "-m", "third commit"]);
 
@@ -1995,9 +2184,9 @@ describe("review-core", () => {
     const commits = await listRecentCommits(runtime, repoDir, 10);
 
     expect(commits.length).toBe(3);
-    expect(commits[0].subject).toBe("third commit");
-    expect(commits[1].subject).toBe("second commit");
-    expect(commits[2].subject).toBe("initial");
+    expect(required(commits[0]).subject).toBe("third commit");
+    expect(required(commits[1]).subject).toBe("second commit");
+    expect(required(commits[2]).subject).toBe("initial");
     for (const c of commits) {
       expect(c.sha).toMatch(/^[0-9a-f]{40}$/u);
       expect(c.shortSha.length).toBeGreaterThanOrEqual(7);
@@ -2009,7 +2198,7 @@ describe("review-core", () => {
 
   test("getGitContext includes recentCommits for the picker", async () => {
     const repoDir = initRepo();
-    writeFileSync(join(repoDir, "tracked.txt"), "second\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "second\n", "utf-8");
     git(repoDir, ["add", "tracked.txt"]);
     git(repoDir, ["commit", "-m", "second commit"]);
 
@@ -2017,8 +2206,10 @@ describe("review-core", () => {
     const context = await getGitContext(runtime, repoDir);
 
     expect(context.recentCommits).toBeDefined();
-    expect(context.recentCommits!.length).toBe(2);
-    expect(context.recentCommits![0].subject).toBe("second commit");
+    expect(required(context.recentCommits).length).toBe(2);
+    expect(required(required(context.recentCommits)[0]).subject).toBe(
+      "second commit"
+    );
   });
 
   test("parseWorktreeDiffType recognises every DiffType suffix, including merge-base", () => {
@@ -2038,7 +2229,7 @@ describe("review-core", () => {
       "all",
     ] as const;
     for (const sub of subTypes) {
-      const composite = `worktree:/tmp/my-worktree:${sub}` as DiffType;
+      const composite: DiffType = `worktree:/tmp/my-worktree:${sub}`;
       const parsed = parseWorktreeDiffType(composite);
       expect(parsed).toEqual({ path: "/tmp/my-worktree", subType: sub });
     }
@@ -2135,22 +2326,18 @@ describe("commit diff mode", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
 
-    writeFileSync(join(repoDir, "tracked.txt"), "second\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "second\n", "utf-8");
     git(repoDir, ["add", "tracked.txt"]);
     git(repoDir, ["commit", "-m", "second commit"]);
     const secondSha = git(repoDir, ["rev-parse", "HEAD"]);
 
     // A later commit + dirty working tree must NOT leak into the commit's diff.
-    writeFileSync(join(repoDir, "third.txt"), "third\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "third.txt"), "third\n", "utf-8");
     git(repoDir, ["add", "third.txt"]);
     git(repoDir, ["commit", "-m", "third commit"]);
-    writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
 
-    const result = await runGitDiff(
-      runtime,
-      `commit:${secondSha}` as DiffType,
-      "main"
-    );
+    const result = await runGitDiff(runtime, `commit:${secondSha}`, "main");
 
     expect(result.error).toBeUndefined();
     expect(result.label).toMatch(/^Commit [0-9a-f]+ — second commit$/u);
@@ -2165,11 +2352,7 @@ describe("commit diff mode", () => {
     const runtime = makeRuntime(repoDir);
     const rootSha = git(repoDir, ["rev-parse", "HEAD"]);
 
-    const result = await runGitDiff(
-      runtime,
-      `commit:${rootSha}` as DiffType,
-      "main"
-    );
+    const result = await runGitDiff(runtime, `commit:${rootSha}`, "main");
 
     expect(result.error).toBeUndefined();
     expect(result.patch).toContain("diff --git a/tracked.txt b/tracked.txt");
@@ -2191,15 +2374,15 @@ describe("commit diff mode", () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
 
-    writeFileSync(join(repoDir, "tracked.txt"), "second\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "second\n", "utf-8");
     git(repoDir, ["add", "tracked.txt"]);
     git(repoDir, ["commit", "-m", "second commit"]);
     const secondSha = git(repoDir, ["rev-parse", "HEAD"]);
-    writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
 
     const contents = await getFileContentsForDiff(
       runtime,
-      `commit:${secondSha}` as DiffType,
+      `commit:${secondSha}`,
       "main",
       "tracked.txt"
     );
@@ -2215,19 +2398,19 @@ describe("commit diff mode", () => {
 
     const before = await getGitDiffFingerprint(
       runtime,
-      `commit:${rootSha}` as DiffType,
+      `commit:${rootSha}`,
       "main"
     );
     expect(before).toBe(`git:commit:${rootSha}:present`);
 
-    writeFileSync(join(repoDir, "later.txt"), "later\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "later.txt"), "later\n", "utf-8");
     git(repoDir, ["add", "later.txt"]);
     git(repoDir, ["commit", "-m", "later commit"]);
-    writeFileSync(join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
+    writeFileSync(nodePath.join(repoDir, "tracked.txt"), "dirty\n", "utf-8");
 
     const after = await getGitDiffFingerprint(
       runtime,
-      `commit:${rootSha}` as DiffType,
+      `commit:${rootSha}`,
       "main"
     );
     expect(after).toBe(before);

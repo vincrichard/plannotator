@@ -56,32 +56,35 @@ describe("stripAtPrefix", () => {
     expect(stripAtPrefix(`@foo.md"`)).toBe(`foo.md"`);
   });
 });
+const existsFoo = (p: string) => p === "foo.md";
+
+const existsScope = (p: string) => p === "@scope/pkg/README.md";
+
+const existsLocal = (_p: string) => true;
+
+const existsLocal3 = (_p: string) => false;
 
 describe("resolveAtReference", () => {
   // Primary behavior: stripped form wins if it resolves.
   test("returns the stripped path when it resolves", () => {
-    const exists = (p: string) => p === "foo.md";
-    expect(resolveAtReference("@foo.md", exists)).toBe("foo.md");
+    expect(resolveAtReference("@foo.md", existsFoo)).toBe("foo.md");
   });
 
   // Fallback: literal path used only when stripped form doesn't resolve.
   test("falls back to the literal path when only that resolves", () => {
-    const exists = (p: string) => p === "@scope/pkg/README.md";
-    expect(resolveAtReference("@scope/pkg/README.md", exists)).toBe(
+    expect(resolveAtReference("@scope/pkg/README.md", existsScope)).toBe(
       "@scope/pkg/README.md"
     );
   });
 
   // When BOTH resolve, stripped form wins (reference-mode primacy).
   test("prefers the stripped path when both resolve (reference wins)", () => {
-    const exists = (_p: string) => true;
-    expect(resolveAtReference("@foo.md", exists)).toBe("foo.md");
+    expect(resolveAtReference("@foo.md", existsLocal)).toBe("foo.md");
   });
 
   // Returns null when neither candidate resolves — caller handles the error.
   test("returns null when neither candidate resolves", () => {
-    const exists = (_p: string) => false;
-    expect(resolveAtReference("@nope.md", exists)).toBeNull();
+    expect(resolveAtReference("@nope.md", existsLocal3)).toBeNull();
   });
 
   // Inputs without @ have no fallback, just a single existence check.

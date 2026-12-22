@@ -29,6 +29,7 @@
  */
 
 import { isLoopbackHostname } from "./loopback-host";
+import { hasValue } from "./project.ts";
 
 /** The literal loopback address every transport must bind. */
 export const LIVE_PROXY_LOOPBACK_HOST = "127.0.0.1";
@@ -72,25 +73,25 @@ export interface LiveAppProxyOptions {
 export interface LiveAppProxy {
   port: number;
   origin: string;
-  stop(): void;
+  stop: () => void;
 }
 
 /** Minimal read view over request headers; DOM Headers satisfies it, and the
  * Node transport adapts node:http's plain header object. */
 export interface HeaderReader {
-  get(name: string): string | null;
+  get: (name: string) => string | null;
 }
 
 /** Loopback hostname predicate; defined in ./loopback-host (shared with the
  * Ask this session Host guard) and re-exported here for existing callers. */
-export { isLoopbackHostname };
+export { isLoopbackHostname } from "./loopback-host";
 
 /** True when the Host header names this proxy on loopback. */
 export const isAllowedProxyHost = (
   hostHeader: string | null,
   port: number
 ): boolean => {
-  if (!hostHeader) {
+  if (!hasValue(hostHeader)) {
     return false;
   }
   return (
@@ -130,7 +131,7 @@ export const isAllowedWsUpgradeOrigin = (
  * the parent's source and origin checks.
  */
 export const isAllowedBridgeFetchSite = (fetchSite: string | null): boolean =>
-  !fetchSite || fetchSite === "same-origin" || fetchSite === "none";
+  !hasValue(fetchSite) || fetchSite === "same-origin" || fetchSite === "none";
 
 /**
  * Rewrite an absolute redirect Location that names the upstream dev server
@@ -172,7 +173,7 @@ export const isDocumentIntentRequest = (headers: HeaderReader): boolean => {
     return true;
   }
   const accept = headers.get("accept");
-  return !!accept && accept.includes("text/html");
+  return hasValue(accept) && accept.includes("text/html");
 };
 
 /** Media types are case-insensitive (RFC 9110 8.3): a dev server that
@@ -190,8 +191,8 @@ export const buildFrameAncestorsPolicy = (
 
 /** Minimal mutable view over response headers for the framing rewrite. */
 export interface HeaderMutator {
-  delete(name: string): void;
-  set(name: string, value: string): void;
+  delete: (name: string) => void;
+  set: (name: string, value: string) => void;
 }
 
 /**
@@ -251,11 +252,11 @@ export const applyHtmlFramingHeaders = (
 const HEAD_OPEN = "<head";
 const HEAD_CLOSE = "</head>";
 const COMMENT_OPEN = "<!--";
-const GT = 0x3e; /* > */
-const LT = 0x3c; /* < */
-const BANG = 0x21; /* ! */
-const QUESTION = 0x3f; /* ? */
-const HYPHEN = 0x2d; /* - */
+const GT = 0x3e;
+const LT = 0x3c;
+const BANG = 0x21;
+const QUESTION = 0x3f;
+const HYPHEN = 0x2d;
 /** Longest marker the scan must be able to defer is "</head>" (7 bytes), so
  * holding back 8 keeps every partial marker available for the next chunk. */
 const HOLDBACK = 8;
@@ -265,6 +266,68 @@ type InjectorState =
   | "in-ignored-span"
   | "in-head-open-tag"
   | "done";
+const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0);
+  out.set(b, a.length);
+  return out;
+};
+
+const lowerAt = (buf: Uint8Array, index: number): number => {
+  const byte = buf[index] ?? 0;
+  return byte >= 0x41 && byte <= 0x5a ? byte + 0x20 : byte;
+};
+
+const isHeadBoundary = (byte: number): boolean =>
+  byte === 0x3e ||
+  byte === 0x2f ||
+  byte === 0x20 ||
+  byte === 0x09 ||
+  byte === 0x0a ||
+  byte === 0x0c ||
+  byte === 0x0d;
+const matchesAt = (buf: Uint8Array, index: number, marker: string): boolean => {
+  if (index + marker.length > buf.length) {
+    return false;
+  }
+  for (let i = 0; i < marker.length; i += 1) {
+    if (lowerAt(buf, index + i) !== (marker[i]?.codePointAt(0) ?? Number.NaN)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/**
+ * Classify an ignored span starting at a '<'. Returns null when this is not
+ * one, or when the buffer does not yet hold enough bytes to tell "<!--" from
+ * a bogus comment: undecided positions fall through to the holdback and are
+ * re-examined against the next chunk.
+ */
+const ignoredSpanAt = (
+  buf: Uint8Array,
+  i: number
+): { kind: "comment" | "gt"; openLength: number } | null => {
+  const next = buf[i + 1];
+  if (next === undefined) {
+    return null;
+    // undecided: defer
+  }
+  if (next === QUESTION) {
+    return { kind: "gt", openLength: 2 };
+  }
+  if (next !== BANG) {
+    return null;
+  }
+  if (matchesAt(buf, i, COMMENT_OPEN)) {
+    return { kind: "comment", openLength: COMMENT_OPEN.length };
+  }
+  // "<!" that is not yet known to be "<!--" (chunk ends mid-marker): defer.
+  if (i + COMMENT_OPEN.length > buf.length) {
+    return null;
+  }
+  return { kind: "gt", openLength: 2 };
+};
 
 export const createHtmlInjector = (injection: string) => {
   const encoder = new TextEncoder();
@@ -273,75 +336,6 @@ export const createHtmlInjector = (injection: string) => {
   /** While in-ignored-span: "comment" ends at --> / --!>, "gt" ends at >. */
   let ignoredSpanKind: "comment" | "gt" = "comment";
   let carry = new Uint8Array(0);
-
-  const concat = (a: Uint8Array, b: Uint8Array): Uint8Array => {
-    const out = new Uint8Array(a.length + b.length);
-    out.set(a, 0);
-    out.set(b, a.length);
-    return out;
-  };
-
-  const lowerAt = (buf: Uint8Array, index: number): number => {
-    const byte = buf[index] ?? 0;
-    return byte >= 0x41 && byte <= 0x5a ? byte + 0x20 : byte;
-  };
-
-  const matchesAt = (
-    buf: Uint8Array,
-    index: number,
-    marker: string
-  ): boolean => {
-    if (index + marker.length > buf.length) {
-      return false;
-    }
-    for (let i = 0; i < marker.length; i += 1) {
-      if (lowerAt(buf, index + i) !== marker.charCodeAt(i)) {
-        return false;
-      }
-    }
-    return true;
-  };
-
-  /** True when the byte after "<head" terminates the tag name. */
-  const isHeadBoundary = (byte: number): boolean =>
-    byte === 0x3e /* > */ ||
-    byte === 0x2f /* / */ ||
-    byte === 0x20 ||
-    byte === 0x09 ||
-    byte === 0x0a ||
-    byte === 0x0c ||
-    byte === 0x0d;
-
-  /**
-   * Classify an ignored span starting at a '<'. Returns null when this is not
-   * one, or when the buffer does not yet hold enough bytes to tell "<!--" from
-   * a bogus comment: undecided positions fall through to the holdback and are
-   * re-examined against the next chunk.
-   */
-  const ignoredSpanAt = (
-    buf: Uint8Array,
-    i: number
-  ): { kind: "comment" | "gt"; openLength: number } | null => {
-    const next = buf[i + 1];
-    if (next === undefined) {
-      return null;
-      // undecided: defer
-    }
-    if (next === QUESTION) {
-      return { kind: "gt", openLength: 2 };
-    }
-    if (next !== BANG) {
-      return null;
-    }
-    if (matchesAt(buf, i, COMMENT_OPEN)) {
-      return { kind: "comment", openLength: COMMENT_OPEN.length };
-    }
-    // "<!" that is not yet known to be "<!--" (chunk ends mid-marker): defer.
-    if (i + COMMENT_OPEN.length > buf.length) {
-      return null;
-    }
-    return { kind: "gt", openLength: 2 };
-  };
 
   /**
    * End of the ignored span that is currently open, or -1 when this buffer
@@ -380,8 +374,7 @@ export const createHtmlInjector = (injection: string) => {
           cursor = buf.length;
           break;
         }
-        out.push(buf.subarray(cursor, gt + 1));
-        out.push(injectionBytes);
+        out.push(buf.subarray(cursor, gt + 1), injectionBytes);
         state = "done";
         cursor = gt + 1;
         break;
@@ -421,8 +414,7 @@ export const createHtmlInjector = (injection: string) => {
         }
         // Full </head> (no head open tag seen): inject before it.
         if (matchesAt(buf, i, HEAD_CLOSE)) {
-          out.push(buf.subarray(cursor, i));
-          out.push(injectionBytes);
+          out.push(buf.subarray(cursor, i), injectionBytes);
           state = "done";
           cursor = i;
           emitted = true;
@@ -448,22 +440,29 @@ export const createHtmlInjector = (injection: string) => {
       }
     }
 
-    if (state === "done") {
-      // Everything after the injection point passes through untouched.
-      if (cursor < buf.length) {
-        out.push(buf.subarray(cursor));
+    const finishScan = () => {
+      if (state === "done") {
+        // Everything after the injection point passes through untouched.
+        if (cursor < buf.length) {
+          out.push(buf.subarray(cursor));
+        }
+        carry = new Uint8Array(0);
+        return out;
       }
-      carry = new Uint8Array(0);
-      return out;
-    }
 
-    if (state === "in-head-open-tag") {
-      // scan() loop above consumed the buffer searching for '>'.
-      if (cursor < buf.length) {
-        out.push(buf.subarray(cursor));
+      if (state === "in-head-open-tag") {
+        // scan() loop above consumed the buffer searching for '>'.
+        if (cursor < buf.length) {
+          out.push(buf.subarray(cursor));
+        }
+        carry = new Uint8Array(0);
+        return out;
       }
-      carry = new Uint8Array(0);
-      return out;
+      return null;
+    };
+    const finishScanResult = finishScan();
+    if (finishScanResult !== null) {
+      return finishScanResult;
     }
 
     // searching / in-ignored-span: hold back the trailing bytes that could be
@@ -471,8 +470,7 @@ export const createHtmlInjector = (injection: string) => {
     if (flush) {
       // Stream ended with no usable head marker (including inside an
       // unterminated comment): append rather than drop the bridge.
-      out.push(buf.subarray(cursor));
-      out.push(injectionBytes);
+      out.push(buf.subarray(cursor), injectionBytes);
       state = "done";
       carry = new Uint8Array(0);
       return out;
@@ -533,17 +531,12 @@ export interface LiveBridgeSources {
  * bootstrap that installs the CSS, then the bridge itself.
  */
 export const composeLiveBridgeJs = (sources: LiveBridgeSources): string =>
-  "window.__plannotatorLiveConfig = " +
-  JSON.stringify({
+  `window.__plannotatorLiveConfig = ${JSON.stringify({
     live: true,
     token: sources.token,
     editorOrigins: sources.editorOrigins,
     css: sources.annotationCss,
-  }) +
-  ";\n" +
-  sources.bridgeBootstrap +
-  "\n" +
-  sources.bridgeScript;
+  })};\n${sources.bridgeBootstrap}\n${sources.bridgeScript}`;
 
 /** The editor origins allowed to frame the proxied app, for an annotate
  * server listening on `port`. Localhost first: it matches the advertised

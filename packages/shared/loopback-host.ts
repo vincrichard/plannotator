@@ -18,12 +18,17 @@
  * anywhere, so the 127/8 rung requires exactly four numeric octets. WHATWG
  * URL parsing canonicalizes numeric spellings (127.1, 0177.0.0.1,
  * 2130706433) to dotted-decimal before a hostname reaches this check. */
+import { hasValue } from "./project.ts";
+
 export const isLoopbackHostname = (hostname: string): boolean => {
   const host = hostname.toLowerCase();
   if (host === "localhost" || host === "::1" || host === "[::1]") {
     return true;
   }
-  const octets = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u.exec(host);
+  const octets =
+    /^127\.(?<second>\d{1,3})\.(?<third>\d{1,3})\.(?<fourth>\d{1,3})$/u.exec(
+      host
+    );
   if (!octets) {
     return false;
   }
@@ -44,7 +49,7 @@ export const isLoopbackHostHeader = (
   port: number | null | undefined
 ): boolean => {
   if (
-    !hostHeader ||
+    !hasValue(hostHeader) ||
     typeof port !== "number" ||
     !Number.isInteger(port) ||
     port <= 0

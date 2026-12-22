@@ -9,39 +9,7 @@
  * Keep this short. The agent reads it on every EnterPlanMode call.
  */
 
-/**
- * Compose the additionalContext string for the improve-context PreToolUse handler.
- * Returns null when no sources are enabled (handler should exit silently).
- *
- * Order: PFM reminder first (capabilities) then improvement hook (corrective
- * rules). Both appear separated by a horizontal rule.
- */
-export const composeImproveContext = (input: {
-  pfmEnabled: boolean;
-  improvementHookContent: string | null;
-}): string | null => {
-  const sections: string[] = [];
-
-  if (input.pfmEnabled) {
-    sections.push(PFM_REMINDER);
-  }
-
-  if (input.improvementHookContent) {
-    sections.push(
-      [
-        "[Plannotator Improvement Hook]",
-        "The following corrective instructions were generated from analysis of previous plan denial patterns.",
-        "Apply these guidelines when writing your plan:\n",
-        input.improvementHookContent,
-      ].join("\n")
-    );
-  }
-
-  if (sections.length === 0) {
-    return null;
-  }
-  return sections.join("\n\n---\n\n");
-};
+import { hasValue } from "./project.ts";
 
 export const PFM_REMINDER = `[Plannotator Flavored Markdown]
 This plan will be reviewed in Plannotator, which renders GitHub Flavored Markdown plus the extensions below. Use these features when they make the plan clearer for the reviewer — don't force them in for their own sake.
@@ -95,3 +63,37 @@ Other extras
   - A small set of emoji shortcodes is supported (:rocket:, :warning:, :white_check_mark:, ...)
 
 Plain prose is always fine. The point is: prefer code-file links over copy-pasted snippets, and reach for callouts or tables when structure makes the plan easier to scan.`;
+
+/**
+ * Compose the additionalContext string for the improve-context PreToolUse handler.
+ * Returns null when no sources are enabled (handler should exit silently).
+ *
+ * Order: PFM reminder first (capabilities) then improvement hook (corrective
+ * rules). Both appear separated by a horizontal rule.
+ */
+export const composeImproveContext = (input: {
+  pfmEnabled: boolean;
+  improvementHookContent: string | null;
+}): string | null => {
+  const sections: string[] = [];
+
+  if (input.pfmEnabled) {
+    sections.push(PFM_REMINDER);
+  }
+
+  if (hasValue(input.improvementHookContent)) {
+    sections.push(
+      [
+        "[Plannotator Improvement Hook]",
+        "The following corrective instructions were generated from analysis of previous plan denial patterns.",
+        "Apply these guidelines when writing your plan:\n",
+        input.improvementHookContent,
+      ].join("\n")
+    );
+  }
+
+  if (sections.length === 0) {
+    return null;
+  }
+  return sections.join("\n\n---\n\n");
+};

@@ -268,6 +268,59 @@ const bundleIdentity = (path: string): string => {
   }
 };
 
+/** The bundle rule over a selection's distinct words, or null when it does not apply. */
+const selectBundle = (
+  uniqueTokens: string[],
+  probe: AnnotateTokenProbe,
+  options: SelectAnnotateTokenTargetOptions
+): AnnotateTokenSelection | null => {
+  const { bundlePath } = options;
+  if (!bundlePath || uniqueTokens.length < 2) {
+    return null;
+  }
+  const files: AnnotateTokenCandidate[] = [];
+  const identities = new Set<string>();
+  let allFiles = true;
+  for (const token of uniqueTokens) {
+    const value = bundlePath(token);
+    if (value === null) {
+      allFiles = false;
+      break;
+    }
+    const identity = bundleIdentity(value);
+    if (identities.has(identity)) {
+      continue;
+    }
+    identities.add(identity);
+    files.push({ token, value });
+  }
+  if (allFiles) {
+    const [onlyFile] = files;
+    return files.length === 1 && onlyFile
+      ? { kind: "single", candidate: onlyFile }
+      : { kind: "bundle", files };
+  }
+  // Every word reads as a file path, yet some name nothing at all (nothing
+  // at the path, and nothing found by search): a list of files with a typo.
+  // Opening the rest would review fewer files than were named, so it fails
+  // naming the missing ones. An existing path (a directory such as a stray
+  // `.`) is never "missing". Known edge: a dotted word such as `Node.js`
+  // or `v2.0` reads as a file path too.
+  const { pathExists } = options;
+  if (
+    pathExists &&
+    uniqueTokens.every((token) => looksLikeFilePath(stripAtPrefix(token)))
+  ) {
+    const missing = uniqueTokens.filter(
+      (token) => !pathExists(token) && probe(token) === null
+    );
+    if (missing.length > 0) {
+      return { kind: "missing", missing };
+    }
+  }
+  return null;
+};
+
 /**
  * Tier 1/2/3 selection over the tokens of the raw argument input. Accepts
  * either the pre-split argv tokens (preserving quoted arguments that contain
@@ -297,49 +350,9 @@ export const selectAnnotateTokenTarget = (
   // by their paths open as one review, in the typed order. Anything less
   // (prose around a path, a URL or folder among them, a name found only by
   // searching) keeps the #1182 tiers below unchanged.
-  const { bundlePath } = options;
-  const uniqueTokens = [...new Set(tokens)];
-  if (bundlePath && uniqueTokens.length > 1) {
-    const files: AnnotateTokenCandidate[] = [];
-    const identities = new Set<string>();
-    let allFiles = true;
-    for (const token of uniqueTokens) {
-      const value = bundlePath(token);
-      if (value === null) {
-        allFiles = false;
-        break;
-      }
-      const identity = bundleIdentity(value);
-      if (identities.has(identity)) {
-        continue;
-      }
-      identities.add(identity);
-      files.push({ token, value });
-    }
-    if (allFiles) {
-      const [onlyFile] = files;
-      return files.length === 1 && onlyFile
-        ? { kind: "single", candidate: onlyFile }
-        : { kind: "bundle", files };
-    }
-    // Every word reads as a file path, yet some name nothing at all (nothing
-    // at the path, and nothing found by search): a list of files with a typo.
-    // Opening the rest would review fewer files than were named, so it fails
-    // naming the missing ones. An existing path (a directory such as a stray
-    // `.`) is never "missing". Known edge: a dotted word such as `Node.js`
-    // or `v2.0` reads as a file path too.
-    const { pathExists } = options;
-    if (
-      pathExists &&
-      uniqueTokens.every((token) => looksLikeFilePath(stripAtPrefix(token)))
-    ) {
-      const missing = uniqueTokens.filter(
-        (token) => !pathExists(token) && probe(token) === null
-      );
-      if (missing.length > 0) {
-        return { kind: "missing", missing };
-      }
-    }
+  const bundle = selectBundle([...new Set(tokens)], probe, options);
+  if (bundle) {
+    return bundle;
   }
 
   const seen = new Set<string>();
@@ -372,6 +385,15 @@ export const ANNOTATE_USAGE_TARGET =
   "<file.md | file.txt | file.html | https://... | folder/>";
 
 /**
+ * The hint line a host that opens bundles adds to the ambiguity error. Its
+ * absence is how a host tells an OLDER CLI's refusal of several paths from
+ * the current one's (`isOlderCliBundleRefusal` in the tool contract, which
+ * keeps its own copy of this text).
+ */
+export const ANNOTATE_BUNDLE_HINT =
+  "To review several files together, pass only their paths: plannotator annotate a.md b.html";
+
+/**
  * Tier-2 error: several tokens each name an existing target. Never guess;
  * name every candidate so the caller can re-run with exactly one.
  */
@@ -385,17 +407,8 @@ export const buildAmbiguousAnnotateArgsMessage = (
       (candidate) => `  ${candidate.token} -> ${candidate.value}`
     ),
     `Re-run with exactly one target: plannotator annotate ${ANNOTATE_USAGE_TARGET}`,
-    ...(options.bundleHint ? [ANNOTATE_BUNDLE_HINT] : []),
+    ...(options.bundleHint === true ? [ANNOTATE_BUNDLE_HINT] : []),
   ].join("\n");
-
-/**
- * The hint line a host that opens bundles adds to the ambiguity error. Its
- * absence is how a host tells an OLDER CLI's refusal of several paths from
- * the current one's (`isOlderCliBundleRefusal` in the tool contract, which
- * keeps its own copy of this text).
- */
-export const ANNOTATE_BUNDLE_HINT =
-  "To review several files together, pass only their paths: plannotator annotate a.md b.html";
 
 /**
  * The `missing` selection's error: an explicit list of files with one or more
@@ -439,7 +452,7 @@ export const resolveAnnotateBundleFiles = (
       if (!stat.isFile()) {
         return { ok: false, message: `Not a file: ${path}` };
       }
-      size = stat.size;
+      ({ size } = stat);
     } catch {
       return { ok: false, message: `File not found: ${path}` };
     }
@@ -464,13 +477,11 @@ export const resolveAnnotateBundleFiles = (
         message: `File too large to annotate (max 2MB): ${path}`,
       };
     }
-    const isHtml = /\.html?$/iu.test(path);
+    const htmlRenderAs = options.convertHtml === true ? "markdown" : "html";
     files.push({
       path,
-      renderAs: isHtml
-        ? options.convertHtml
-          ? "markdown"
-          : "html"
+      renderAs: /\.html?$/iu.test(path)
+        ? htmlRenderAs
         : (diagramRenderKindForPath(path) ?? "markdown"),
     });
   }

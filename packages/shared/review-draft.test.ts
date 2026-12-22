@@ -7,10 +7,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { contentHash, getDraftDir, loadDraft, saveDraft } from "./draft";
 import type { PRMetadata } from "./pr-types";
+import { requireRecord } from "./project.ts";
 import {
   createReviewDraftSession,
   deleteReviewDraft,
@@ -43,7 +44,7 @@ let dataDir: string;
 
 beforeEach(() => {
   savedDataDir = process.env.PLANNOTATOR_DATA_DIR;
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-review-draft-"));
+  dataDir = mkdtempSync(nodePath.join(tmpdir(), "plannotator-review-draft-"));
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
 });
 
@@ -130,7 +131,7 @@ describe("with a target key (PR mode)", () => {
     const loaded = loadReviewDraft({ patchKey: P1, targetKey: T });
     expect(
       loaded.found &&
-        (loaded.draft.codeAnnotations as { text: string }[])[0].text
+        requireRecord(requireRecord(loaded.draft.codeAnnotations)[0]).text
     ).toBe("newer");
     expect(loaded.found && loaded.draft.patchChanged).toBe(true);
   });
@@ -150,8 +151,8 @@ describe("with a target key (PR mode)", () => {
     deleteReviewDraft({ patchKey: P2, targetKey: T }, 4);
     expect(loadReviewDraft({ patchKey: P2, targetKey: T }).found).toBe(false);
     expect(loadReviewDraft({ patchKey: P1, targetKey: T }).found).toBe(false);
-    expect(existsSync(join(getDraftDir(), `${P1}.json`))).toBe(false);
-    expect(existsSync(join(getDraftDir(), `${T}.json`))).toBe(false);
+    expect(existsSync(nodePath.join(getDraftDir(), `${P1}.json`))).toBe(false);
+    expect(existsSync(nodePath.join(getDraftDir(), `${T}.json`))).toBe(false);
   });
 
   test("after a delete, a late save from another tab (older generation) is rejected under BOTH keys", () => {
@@ -161,7 +162,7 @@ describe("with a target key (PR mode)", () => {
     expect(saveReviewDraft({ patchKey: P1, targetKey: T }, draft(4))).toBe(
       false
     );
-    expect(existsSync(join(getDraftDir(), `${P1}.json`))).toBe(false);
+    expect(existsSync(nodePath.join(getDraftDir(), `${P1}.json`))).toBe(false);
     // Stale tab on the current patch, gen 2.
     expect(saveReviewDraft({ patchKey: P2, targetKey: T }, draft(2))).toBe(
       false

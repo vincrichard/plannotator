@@ -14,6 +14,7 @@
  * chosen by TLS SNI), so Host is never evidence of where a request came from.
  */
 
+import { hasValue } from "../project.ts";
 import { decodeTailscaleHeaderValue } from "../tailscale";
 
 export const TAILSCALE_LOGIN_HEADER = "tailscale-user-login";
@@ -87,7 +88,7 @@ export const isServedTailnetHost = (
   servedHostname: string,
   httpsPort: number
 ): boolean => {
-  if (!hostHeader) {
+  if (!hasValue(hostHeader)) {
     return false;
   }
   const value = hostHeader.trim().toLowerCase();

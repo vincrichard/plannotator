@@ -11,6 +11,7 @@ import {
   transformReviewInput,
   validateAnnotationPatch,
 } from "./external-annotation";
+import { required } from "./project.ts";
 
 const ok = (body: unknown) => {
   const r = transformReviewInput(body);
@@ -27,10 +28,10 @@ describe("transformReviewInput — scope-aware location requirements", () => {
       scope: "general",
       text: "overall approach is off",
     });
-    expect(a.scope).toBe("general");
-    expect(a.filePath).toBe("");
-    expect(a.lineStart).toBe(0);
-    expect(a.lineEnd).toBe(0);
+    expect(required(a).scope).toBe("general");
+    expect(required(a).filePath).toBe("");
+    expect(required(a).lineStart).toBe(0);
+    expect(required(a).lineEnd).toBe(0);
   });
 
   test("file: requires filePath, line optional and defaults to 0", () => {
@@ -40,9 +41,9 @@ describe("transformReviewInput — scope-aware location requirements", () => {
       filePath: "src/a.ts",
       text: "whole file",
     });
-    expect(a.scope).toBe("file");
-    expect(a.filePath).toBe("src/a.ts");
-    expect(a.lineStart).toBe(0);
+    expect(required(a).scope).toBe("file");
+    expect(required(a).filePath).toBe("src/a.ts");
+    expect(required(a).lineStart).toBe(0);
 
     const missingFile = transformReviewInput({
       source: "claude",
@@ -61,8 +62,8 @@ describe("transformReviewInput — scope-aware location requirements", () => {
       lineEnd: 5,
       text: "x",
     });
-    expect(a.scope).toBe("line");
-    expect(a.lineStart).toBe(3);
+    expect(required(a).scope).toBe("line");
+    expect(required(a).lineStart).toBe(3);
 
     const noLine = transformReviewInput({
       source: "claude",
@@ -173,28 +174,38 @@ describe("annotation store update — identity fields are pinned", () => {
       text: "edited",
     });
 
-    const swapped = store.update("a1", {
-      source: "other-tool",
-    });
-    expect(swapped!.source).toBe("rogue-agent");
+    const swapped = required(
+      store.update("a1", {
+        source: "other-tool",
+      })
+    );
+    expect(swapped.source).toBe("rogue-agent");
 
-    const undefd = store.update("a1", { source: undefined });
-    expect(undefd!.source).toBe("rogue-agent");
+    const undefd = required(
+      store.update(
+        "a1",
+        Object.defineProperty({}, "source", {
+          value: undefined,
+          enumerable: true,
+        })
+      )
+    );
+    expect(undefd.source).toBe("rogue-agent");
   });
 
   test("update cannot change `id`", () => {
     const store = createAnnotationStore<Ann>();
     store.add([{ id: "a1", source: "tool" }]);
-    const updated = store.update("a1", { id: "b2", text: "x" });
-    expect(updated!.id).toBe("a1");
+    const updated = required(store.update("a1", { id: "b2", text: "x" }));
+    expect(updated.id).toBe("a1");
     expect(store.getAll().map((a) => a.id)).toEqual(["a1"]);
   });
 
   test("an annotation without a source cannot gain one via update", () => {
     const store = createAnnotationStore<Ann>();
     store.add([{ id: "a1", text: "reviewer-authored" }]);
-    const updated = store.update("a1", { source: "fake-tool" });
-    expect(updated!.source).toBeUndefined();
+    const updated = required(store.update("a1", { source: "fake-tool" }));
+    expect(updated.source).toBeUndefined();
   });
 
   test("ordinary field updates still merge and bump the version", () => {

@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   ANNOTATE_BUNDLE_HINT,
@@ -15,35 +15,36 @@ import {
   selectAnnotateTokenTarget,
 } from "./annotate-target";
 import { PLANNOTATOR_BUNDLE_HINT_LINE } from "./plannotator-tool";
+import { required } from "./project.ts";
 
 let root: string;
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), "plannotator-annotate-target-"));
-  mkdirSync(join(root, "docs"), { recursive: true });
-  mkdirSync(join(root, "notes/deep"), { recursive: true });
-  writeFileSync(join(root, "plan.md"), "# Plan");
-  writeFileSync(join(root, "docs/spec.md"), "# Spec");
-  writeFileSync(join(root, "docs/page.html"), "<p>hi</p>");
-  writeFileSync(join(root, "notes/deep/nested.md"), "# Nested");
+  root = mkdtempSync(nodePath.join(tmpdir(), "plannotator-annotate-target-"));
+  mkdirSync(nodePath.join(root, "docs"), { recursive: true });
+  mkdirSync(nodePath.join(root, "notes/deep"), { recursive: true });
+  writeFileSync(nodePath.join(root, "plan.md"), "# Plan");
+  writeFileSync(nodePath.join(root, "docs/spec.md"), "# Spec");
+  writeFileSync(nodePath.join(root, "docs/page.html"), "<p>hi</p>");
+  writeFileSync(nodePath.join(root, "notes/deep/nested.md"), "# Nested");
   // Same basename twice for the ambiguous case.
-  writeFileSync(join(root, "docs/dup.md"), "# A");
-  writeFileSync(join(root, "notes/dup.md"), "# B");
+  writeFileSync(nodePath.join(root, "docs/dup.md"), "# A");
+  writeFileSync(nodePath.join(root, "notes/dup.md"), "# B");
   // Existing but not annotatable.
-  writeFileSync(join(root, "script.py"), "print()");
+  writeFileSync(nodePath.join(root, "script.py"), "print()");
   // Exists so that a wrongly split quoted token ("my notes.md" -> "notes.md")
   // would resolve if token boundaries were not preserved.
-  writeFileSync(join(root, "notes.md"), "# Notes");
+  writeFileSync(nodePath.join(root, "notes.md"), "# Notes");
   // Wider plain-text set (guards ANNOTATABLE_DOC_REGEX breadth, which the
   // probe's no-walk cheapness for word tokens relies on).
-  writeFileSync(join(root, "notes.txt"), "notes");
-  writeFileSync(join(root, "config.yaml"), "a: 1");
+  writeFileSync(nodePath.join(root, "notes.txt"), "notes");
+  writeFileSync(nodePath.join(root, "config.yaml"), "a: 1");
   // Real scoped-package-style directory for the literal-@ fallback.
-  mkdirSync(join(root, "@scope"), { recursive: true });
-  writeFileSync(join(root, "@scope/README.md"), "# scoped");
+  mkdirSync(nodePath.join(root, "@scope"), { recursive: true });
+  writeFileSync(nodePath.join(root, "@scope/README.md"), "# scoped");
   // Whole-string preference: the un-split input names this file even though
   // its second token also names an annotatable file on its own.
-  writeFileSync(join(root, "Meeting Notes.md"), "# Meeting Notes");
+  writeFileSync(nodePath.join(root, "Meeting Notes.md"), "# Meeting Notes");
 });
 
 afterAll(() => {
@@ -70,34 +71,40 @@ describe("probeAnnotateToken", () => {
   });
 
   test("resolves folders to absolute paths", () => {
-    expect(probe("docs")).toBe(join(root, "docs"));
-    expect(probe("docs/")).toBe(join(root, "docs"));
+    expect(probe("docs")).toBe(nodePath.join(root, "docs"));
+    expect(probe("docs/")).toBe(nodePath.join(root, "docs"));
   });
 
   test("resolves HTML files to absolute paths", () => {
-    expect(probe("docs/page.html")).toBe(join(root, "docs/page.html"));
+    expect(probe("docs/page.html")).toBe(nodePath.join(root, "docs/page.html"));
   });
 
   test("resolves documents, including fuzzy basename matches", () => {
-    expect(probe("plan.md")).toBe(join(root, "plan.md"));
-    expect(probe("nested.md")).toBe(join(root, "notes/deep/nested.md"));
-    expect(probe("@plan.md")).toBe(join(root, "plan.md"));
+    expect(probe("plan.md")).toBe(nodePath.join(root, "plan.md"));
+    expect(probe("nested.md")).toBe(
+      nodePath.join(root, "notes/deep/nested.md")
+    );
+    expect(probe("@plan.md")).toBe(nodePath.join(root, "plan.md"));
   });
 
   test("resolves an absolute path", () => {
-    expect(probe(join(root, "plan.md"))).toBe(join(root, "plan.md"));
+    expect(probe(nodePath.join(root, "plan.md"))).toBe(
+      nodePath.join(root, "plan.md")
+    );
   });
 
   test("resolves the wider plain-text set (.txt, .yaml)", () => {
-    expect(probe("notes.txt")).toBe(join(root, "notes.txt"));
-    expect(probe("config.yaml")).toBe(join(root, "config.yaml"));
+    expect(probe("notes.txt")).toBe(nodePath.join(root, "notes.txt"));
+    expect(probe("config.yaml")).toBe(nodePath.join(root, "config.yaml"));
   });
 
   test("resolves a scoped-package-style literal `@` path", () => {
     // The strip half of the `@` handling is covered above (@plan.md); this
     // covers the literal fallback: no `scope/README.md` exists, so only the
     // literal `@scope/README.md` path can match.
-    expect(probe("@scope/README.md")).toBe(join(root, "@scope/README.md"));
+    expect(probe("@scope/README.md")).toBe(
+      nodePath.join(root, "@scope/README.md")
+    );
   });
 
   test("returns the token itself for ambiguous document names", () => {
@@ -105,7 +112,7 @@ describe("probeAnnotateToken", () => {
   });
 
   test("accepts existing-but-unsupported files so the pipeline owns their errors", () => {
-    expect(probe("script.py")).toBe(join(root, "script.py"));
+    expect(probe("script.py")).toBe(nodePath.join(root, "script.py"));
   });
 
   test("rejects natural-language words and missing files", () => {
@@ -124,10 +131,10 @@ describe("probeAnnotateToken", () => {
     ).toBeNull();
     // Explicit paths keep resolving: a separator marks intent.
     expect(probeAnnotateToken("docs/", root, { bareDirectories: false })).toBe(
-      join(root, "docs")
+      nodePath.join(root, "docs")
     );
     // Default (sole-argument semantics) is unchanged.
-    expect(probeAnnotateToken("docs", root)).toBe(join(root, "docs"));
+    expect(probeAnnotateToken("docs", root)).toBe(nodePath.join(root, "docs"));
   });
 });
 
@@ -157,7 +164,7 @@ describe("annotateInputNamesExistingTarget", () => {
       true
     );
     expect(probeAnnotateToken("Meeting Notes.md", root)).toBe(
-      join(root, "Meeting Notes.md")
+      nodePath.join(root, "Meeting Notes.md")
     );
   });
 });
@@ -168,7 +175,9 @@ describe("selectAnnotateTokenTarget", () => {
     expect(selection.kind).toBe("single");
     if (selection.kind === "single") {
       expect(selection.candidate.token).toBe("docs/spec.md");
-      expect(selection.candidate.value).toBe(join(root, "docs/spec.md"));
+      expect(selection.candidate.value).toBe(
+        nodePath.join(root, "docs/spec.md")
+      );
     }
   });
 
@@ -190,7 +199,7 @@ describe("selectAnnotateTokenTarget", () => {
     );
     expect(selection.kind).toBe("single");
     if (selection.kind === "single") {
-      expect(selection.candidate.value).toBe(join(root, "plan.md"));
+      expect(selection.candidate.value).toBe(nodePath.join(root, "plan.md"));
     }
   });
 
@@ -291,22 +300,22 @@ describe("message builders", () => {
   });
 });
 
+const select = (input: string | string[]) =>
+  selectAnnotateTokenTarget(
+    input,
+    (token) => probeAnnotateToken(token, root, { bareDirectories: false }),
+    {
+      bundlePath: (token) => probeAnnotateBundlePath(token, root),
+      pathExists: (token) => annotatePathExists(token, root),
+    }
+  );
+
 // The bundle rule (0.29): several arguments that are ALL existing files named
 // by their paths open as one review. The failure these guard: prose, a URL,
 // a folder or a searched name turning into a bundle (opening something the
 // user did not name), or several real paths still answered with the
 // ambiguity error.
 describe("bundle rule", () => {
-  const select = (input: string | string[]) =>
-    selectAnnotateTokenTarget(
-      input,
-      (token) => probeAnnotateToken(token, root, { bareDirectories: false }),
-      {
-        bundlePath: (token) => probeAnnotateBundlePath(token, root),
-        pathExists: (token) => annotatePathExists(token, root),
-      }
-    );
-
   test("several existing paths open as a bundle, in the typed order", () => {
     const selection = select(["notes.md", "docs/page.html", "plan.md"]);
     expect(selection.kind).toBe("bundle");
@@ -314,15 +323,15 @@ describe("bundle rule", () => {
       return;
     }
     expect(selection.files.map((file) => file.value)).toEqual([
-      join(root, "notes.md"),
-      join(root, "docs/page.html"),
-      join(root, "plan.md"),
+      nodePath.join(root, "notes.md"),
+      nodePath.join(root, "docs/page.html"),
+      nodePath.join(root, "plan.md"),
     ]);
   });
 
   test("absolute and @ paths count; duplicates of one file are dropped", () => {
     const selection = select([
-      join(root, "plan.md"),
+      nodePath.join(root, "plan.md"),
       "@notes.md",
       "./plan.md",
       "notes.md",
@@ -332,8 +341,8 @@ describe("bundle rule", () => {
       return;
     }
     expect(selection.files.map((file) => file.value)).toEqual([
-      join(root, "plan.md"),
-      join(root, "notes.md"),
+      nodePath.join(root, "plan.md"),
+      nodePath.join(root, "notes.md"),
     ]);
   });
 
@@ -341,7 +350,7 @@ describe("bundle rule", () => {
     const selection = select(["plan.md", "./plan.md"]);
     expect(selection.kind).toBe("single");
     if (selection.kind === "single") {
-      expect(selection.candidate.value).toBe(join(root, "plan.md"));
+      expect(selection.candidate.value).toBe(nodePath.join(root, "plan.md"));
     }
   });
 
@@ -349,7 +358,7 @@ describe("bundle rule", () => {
     const selection = select("look at notes.md please");
     expect(selection.kind).toBe("single");
     if (selection.kind === "single") {
-      expect(selection.candidate.value).toBe(join(root, "notes.md"));
+      expect(selection.candidate.value).toBe(nodePath.join(root, "notes.md"));
     }
   });
 
@@ -398,11 +407,11 @@ describe("bundle rule", () => {
     }
     const dot = select([".", "notes.md"]);
     expect(dot.kind === "single" && dot.candidate.value).toBe(
-      join(root, "notes.md")
+      nodePath.join(root, "notes.md")
     );
     const parent = select(["notes.md", ".."]);
     expect(parent.kind === "single" && parent.candidate.value).toBe(
-      join(root, "notes.md")
+      nodePath.join(root, "notes.md")
     );
     expect(select(["docs/", "notes.md"]).kind).toBe("multiple");
     // With a real typo beside the directory, only the typo is named.
@@ -423,7 +432,7 @@ describe("bundle rule", () => {
     );
     expect(resolved.ok).toBe(false);
     if (!resolved.ok) {
-      expect(resolved.message).toContain(join(root, "script.py"));
+      expect(resolved.message).toContain(nodePath.join(root, "script.py"));
     }
   });
 
@@ -441,7 +450,7 @@ describe("bundle rule", () => {
 
   test("the probe names files by path only", () => {
     expect(probeAnnotateBundlePath("plan.md", root)).toBe(
-      join(root, "plan.md")
+      nodePath.join(root, "plan.md")
     );
     expect(probeAnnotateBundlePath("nested.md", root)).toBeNull();
     expect(probeAnnotateBundlePath("docs", root)).toBeNull();
@@ -449,7 +458,7 @@ describe("bundle rule", () => {
       probeAnnotateBundlePath("https://example.com/a.md", root)
     ).toBeNull();
     expect(probeAnnotateBundlePath("@scope/README.md", root)).toBe(
-      join(root, "@scope/README.md")
+      nodePath.join(root, "@scope/README.md")
     );
   });
 });
@@ -457,16 +466,16 @@ describe("bundle rule", () => {
 describe("resolveAnnotateBundleFiles", () => {
   test("names each file's render mode in order; --markdown converts HTML", () => {
     const paths = [
-      join(root, "docs/page.html"),
-      join(root, "plan.md"),
-      join(root, "config.yaml"),
+      nodePath.join(root, "docs/page.html"),
+      nodePath.join(root, "plan.md"),
+      nodePath.join(root, "config.yaml"),
     ];
     expect(resolveAnnotateBundleFiles(paths)).toEqual({
       ok: true,
       files: [
-        { path: paths[0], renderAs: "html" },
-        { path: paths[1], renderAs: "markdown" },
-        { path: paths[2], renderAs: "markdown" },
+        { path: required(paths[0]), renderAs: "html" },
+        { path: required(paths[1]), renderAs: "markdown" },
+        { path: required(paths[2]), renderAs: "markdown" },
       ],
     });
     const converted = resolveAnnotateBundleFiles(paths, { convertHtml: true });
@@ -474,16 +483,22 @@ describe("resolveAnnotateBundleFiles", () => {
   });
 
   test("diagram sources render through the diagram engine", () => {
-    const mmd = join(root, "flow.mmd");
+    const mmd = nodePath.join(root, "flow.mmd");
     writeFileSync(mmd, "graph TD; A-->B");
-    const resolved = resolveAnnotateBundleFiles([mmd, join(root, "plan.md")]);
+    const resolved = resolveAnnotateBundleFiles([
+      mmd,
+      nodePath.join(root, "plan.md"),
+    ]);
     expect(resolved.ok && resolved.files[0]?.renderAs).toBe("mermaid");
   });
 
   test("a .env file is named as refused, not as an unknown type", () => {
-    const env = join(root, ".env");
+    const env = nodePath.join(root, ".env");
     writeFileSync(env, "SECRET=1");
-    const resolved = resolveAnnotateBundleFiles([join(root, "plan.md"), env]);
+    const resolved = resolveAnnotateBundleFiles([
+      nodePath.join(root, "plan.md"),
+      env,
+    ]);
     expect(resolved.ok).toBe(false);
     if (!resolved.ok) {
       expect(resolved.message).toContain(`File refused: ${env}`);
@@ -492,9 +507,12 @@ describe("resolveAnnotateBundleFiles", () => {
   });
 
   test("a file over the annotate cap fails naming it", () => {
-    const big = join(root, "big.md");
+    const big = nodePath.join(root, "big.md");
     writeFileSync(big, "x".repeat(2 * 1024 * 1024 + 1));
-    const resolved = resolveAnnotateBundleFiles([join(root, "plan.md"), big]);
+    const resolved = resolveAnnotateBundleFiles([
+      nodePath.join(root, "plan.md"),
+      big,
+    ]);
     expect(resolved.ok).toBe(false);
     if (!resolved.ok) {
       expect(resolved.message).toContain(big);
