@@ -157,7 +157,7 @@ describe("diagramAskAIContext", () => {
     const body = quotedBody(detail);
     expect(body).toContain("  N64[");
     expect(body.length).toBeLessThanOrEqual(MAX_ASK_AI_DIAGRAM_SOURCE_CHARS);
-    const range = /document lines (\d+)–(\d+)/.exec(detail);
+    const range = /document lines (\d+)–(\d+)/u.exec(detail);
     if (!range) {
       throw new Error("missing line range in detail");
     }

@@ -16,7 +16,7 @@ const postPath = "blog/the-age-of-the-inbox/index.html";
 let temporaryRoot = "";
 const dist = { on: "" };
 
-async function build(name: "on"): Promise<string> {
+const build = async (name: "on"): Promise<string> => {
   const outDir = join(temporaryRoot, name);
   const configPath = join(temporaryRoot, `astro.${name}.config.mjs`);
   const configUrl = pathToFileURL(join(marketingRoot, "astro.config.mjs")).href;
@@ -52,17 +52,17 @@ async function build(name: "on"): Promise<string> {
   ]);
   expect(code, out + err).toBe(0);
   return outDir;
-}
+};
 
 const read = (root: string, path: string) =>
   readFile(join(root, path), "utf-8");
 const text = (html: string) =>
   html
-    .replaceAll(/<[^>]*>/g, "")
-    .replaceAll(/\s+/g, " ")
+    .replaceAll(/<[^>]*>/gu, "")
+    .replaceAll(/\s+/gu, " ")
     .trim();
 const inboxLinks = (html: string) =>
-  html.match(/<a\b[^>]*href="\/inbox\/"[^>]*>[\s\S]*?<\/a>/g) ?? [];
+  html.match(/<a\b[^>]*href="\/inbox\/"[^>]*>[\s\S]*?<\/a>/gu) ?? [];
 const files = (root: string) => [
   ...new Bun.Glob("**/*").scanSync({ cwd: root }),
 ];
@@ -116,10 +116,10 @@ describe("Plannotator Inbox launch switch", () => {
     for (const path of ["inbox/index.html", postPath]) {
       const html = await read(dist.on, path);
       const elements =
-        html.match(/<(h1|h2|h3|button)\b[^>]*>[\s\S]*?<\/\1>/g) ?? [];
+        html.match(/<(h1|h2|h3|button)\b[^>]*>[\s\S]*?<\/\1>/gu) ?? [];
       expect(elements.length).toBeGreaterThan(0);
       for (const element of elements) {
-        const label = /^<[^>]*aria-label="([^"]*)"/.exec(element)?.[1] ?? "";
+        const label = /^<[^>]*aria-label="([^"]*)"/u.exec(element)?.[1] ?? "";
         expect(`${text(element)} ${label}`, path).not.toContain(",");
       }
     }
@@ -133,11 +133,11 @@ describe("Plannotator Inbox launch switch", () => {
       join(marketingRoot, "src/lib/inbox-prompt.md"),
       "utf-8"
     );
-    expect(source).toMatch(/^[\u0009\u000A\u0020-\u007E]*$/);
+    expect(source).toMatch(/^[\u0009\u000A\u0020-\u007E]*$/u);
     expect(await read(dist.on, "inbox/prompt.md")).toBe(source);
     const inbox = await read(dist.on, "inbox/index.html");
     const inlined =
-      /<script type="application\/json" id="ib-install-prompt">([\s\S]*?)<\/script>/.exec(
+      /<script type="application\/json" id="ib-install-prompt">([\s\S]*?)<\/script>/u.exec(
         inbox
       )?.[1];
     expect(inlined && JSON.parse(inlined)).toBe(source);
@@ -148,7 +148,7 @@ describe("Plannotator Inbox launch switch", () => {
       const html = await read(dist.on, path);
       const urls = new Set<string>();
       for (const [, attr, value] of html.matchAll(
-        /\b(src|srcset|data-lightbox-dark|data-lightbox-light|content)="([^"]*)"/g
+        /\b(src|srcset|data-lightbox-dark|data-lightbox-light|content)="([^"]*)"/gu
       )) {
         if (value === undefined) {
           continue;
@@ -157,7 +157,7 @@ describe("Plannotator Inbox launch switch", () => {
           continue;
         }
         for (const part of attr === "srcset" ? value.split(",") : [value]) {
-          const url = part.trim().split(/\s+/)[0];
+          const url = part.trim().split(/\s+/u)[0];
           if (
             url &&
             (url.startsWith("/") || url.startsWith("https://plannotator.ai/"))
@@ -168,7 +168,7 @@ describe("Plannotator Inbox launch switch", () => {
       }
       expect(urls.size).toBeGreaterThan(path === postPath ? 3 : 30);
       for (const url of urls) {
-        if (/\.(webp|png|jpe?g|svg)$/.test(url)) {
+        if (/\.(webp|png|jpe?g|svg)$/u.test(url)) {
           expect(existsSync(join(dist.on, url)), `${path}: ${url}`).toBe(true);
         }
       }

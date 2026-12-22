@@ -125,21 +125,19 @@ export interface AutoUpdateNotice {
   logPath?: string;
 }
 
-export function autoUpdatePaths(dataDir: string = getPlannotatorDataDir()) {
-  return {
-    state: join(dataDir, "update-state.json"),
-    result: join(dataDir, "update-result.json"),
-    lock: join(dataDir, "update.lock"),
-    log: join(dataDir, "update.log"),
-    installFlags: join(dataDir, "install-flags.json"),
-  };
-}
+export const autoUpdatePaths = (dataDir: string = getPlannotatorDataDir()) => ({
+  state: join(dataDir, "update-state.json"),
+  result: join(dataDir, "update-result.json"),
+  lock: join(dataDir, "update.lock"),
+  log: join(dataDir, "update.log"),
+  installFlags: join(dataDir, "install-flags.json"),
+});
 
 // ---------------------------------------------------------------------------
 // Pure helpers
 // ---------------------------------------------------------------------------
 
-export function isCheckDue(state: AutoUpdateState, now: number): boolean {
+export const isCheckDue = (state: AutoUpdateState, now: number): boolean => {
   const last = state.lastCheckAt;
   if (typeof last !== "number" || !Number.isFinite(last)) {
     return true;
@@ -149,27 +147,25 @@ export function isCheckDue(state: AutoUpdateState, now: number): boolean {
     return true;
   }
   return now - last >= AUTO_UPDATE_INTERVAL_MS;
-}
+};
 
 /** Live sessions that belong to some other Plannotator process. */
-export function otherOpenSessions(
+export const otherOpenSessions = (
   sessions: SessionInfo[],
   ownPid: number
-): SessionInfo[] {
-  return sessions.filter((s) => s.pid !== ownPid);
-}
+): SessionInfo[] => sessions.filter((s) => s.pid !== ownPid);
 
-export function deriveAutoUpdateNotice(
+export const deriveAutoUpdateNotice = (
   state: AutoUpdateState,
   result: AutoUpdateResult | null,
   currentVersion: string,
   logPath: string
-): AutoUpdateNotice | undefined {
+): AutoUpdateNotice | undefined => {
   const { pending } = state;
   if (!pending) {
     return undefined;
   }
-  const version = pending.version.replace(/^v/, "");
+  const version = pending.version.replace(/^v/u, "");
   const id = `${version}@${pending.startedAt}`;
   const cmp = compareStableVersions(currentVersion, version);
   if (cmp !== null && cmp >= 0) {
@@ -177,7 +173,7 @@ export function deriveAutoUpdateNotice(
   }
   if (
     result &&
-    result.version.replace(/^v/, "") === version &&
+    result.version.replace(/^v/u, "") === version &&
     result.exitCode !== 0
   ) {
     return {
@@ -189,19 +185,19 @@ export function deriveAutoUpdateNotice(
     };
   }
   return undefined;
-}
+};
 
 /**
  * Where the install script puts the binary. Auto-update only runs when the
  * running executable IS that file; a binary installed some other way
  * (package manager, custom path, `bun link`) is not the script's to replace.
  */
-export function managedBinaryPath(
+export const managedBinaryPath = (
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
   // HOME as the environment says it now (os.homedir() may be fixed at startup).
   home: string = (platform !== "win32" && env.HOME) || homedir()
-): string {
+): string => {
   // Join with the TARGET platform's separator, not the host's.
   if (platform === "win32") {
     const localAppData =
@@ -209,15 +205,15 @@ export function managedBinaryPath(
     return win32.join(localAppData, "plannotator", "plannotator.exe");
   }
   return posix.join(home, ".local", "bin", "plannotator");
-}
+};
 
-export function isManagedBinary(
+export const isManagedBinary = (
   execPath: string,
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
   // HOME as the environment says it now (os.homedir() may be fixed at startup).
   home: string = (platform !== "win32" && env.HOME) || homedir()
-): boolean {
+): boolean => {
   const target = managedBinaryPath(platform, env, home);
   const canon = (p: string) => {
     try {
@@ -229,27 +225,26 @@ export function isManagedBinary(
   const a = canon(execPath);
   const b = canon(target);
   return platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
-}
+};
 
 // ---------------------------------------------------------------------------
 // State files
 // ---------------------------------------------------------------------------
 
-function readJson<T>(path: string): T | null {
+const readJson = <T>(path: string): T | null => {
   try {
     return JSON.parse(readFileSync(path, "utf-8")) as T;
   } catch {
     return null;
   }
-}
+};
 
-export function readAutoUpdateState(dataDir?: string): AutoUpdateState {
-  return readUpdateState(dataDir);
-}
+export const readAutoUpdateState = (dataDir?: string): AutoUpdateState =>
+  readUpdateState(dataDir);
 
-export function readAutoUpdateResult(
+export const readAutoUpdateResult = (
   dataDir?: string
-): AutoUpdateResult | null {
+): AutoUpdateResult | null => {
   const raw = readJson<AutoUpdateResult>(autoUpdatePaths(dataDir).result);
   if (
     !raw ||
@@ -259,14 +254,14 @@ export function readAutoUpdateResult(
     return null;
   }
   return raw;
-}
+};
 
 function log(message: string, dataDir?: string): void {
   updateLog(message, dataDir, "auto-update");
 }
 
 /** Take update.lock, clearing a stale one. False when another run holds it. */
-export function acquireUpdateLock(lockPath: string): boolean {
+export const acquireUpdateLock = (lockPath: string): boolean => {
   try {
     if (existsSync(lockPath)) {
       // Wall clock, not the injected clock: this compares against a file mtime.
@@ -283,17 +278,17 @@ export function acquireUpdateLock(lockPath: string): boolean {
   } catch {
     return false;
   }
-}
+};
 
 /** True while an install holds update.lock (a lock older than an hour is a dead run's). */
-export function isUpdateLockHeld(dataDir?: string): boolean {
+export const isUpdateLockHeld = (dataDir?: string): boolean => {
   try {
     const { lock } = autoUpdatePaths(dataDir);
     return Date.now() - statSync(lock).mtimeMs < AUTO_UPDATE_LOCK_STALE_MS;
   } catch {
     return false;
   }
-}
+};
 
 // ---------------------------------------------------------------------------
 // The check
@@ -342,9 +337,9 @@ export type AutoUpdateOutcome =
   | "launched"
   | "launch-failed";
 
-function releaseFetcher(
+const releaseFetcher = (
   deps: Pick<AutoUpdateDeps, "fetchRelease" | "fetchLatestTag">
-): () => Promise<FetchReleaseResult> {
+): (() => Promise<FetchReleaseResult>) => {
   if (deps.fetchRelease) {
     return deps.fetchRelease;
   }
@@ -355,11 +350,11 @@ function releaseFetcher(
       ? { ok: false, error: "no response" }
       : { ok: true, release: { tag } };
   };
-}
+};
 
-export async function runAutoUpdateCheck(
+export const runAutoUpdateCheck = async (
   deps: AutoUpdateDeps
-): Promise<AutoUpdateOutcome> {
+): Promise<AutoUpdateOutcome> => {
   const current = deps.currentVersion;
   if (!current || !parseStableVersion(current)) {
     return "dev-build";
@@ -469,7 +464,7 @@ export async function runAutoUpdateCheck(
     abortLaunch(version, error, deps.dataDir);
     return "launch-failed";
   }
-}
+};
 
 /** A launch that never started: record a failed result and release the lock. */
 function abortLaunch(version: string, err: unknown, dataDir?: string): void {
@@ -482,7 +477,7 @@ function abortLaunch(version: string, err: unknown, dataDir?: string): void {
     writeFileSync(
       paths.result,
       `${JSON.stringify({
-        version: version.replace(/^v/, ""),
+        version: version.replace(/^v/u, ""),
         exitCode: -1,
       })}\n`
     );
@@ -523,7 +518,9 @@ export type ManualUpdateBegin =
  * machine knows about, never one a caller names, so a request can never pick
  * a downgrade.
  */
-export function beginManualUpdate(deps: ManualUpdateDeps): ManualUpdateBegin {
+export const beginManualUpdate = (
+  deps: ManualUpdateDeps
+): ManualUpdateBegin => {
   const current = deps.currentVersion;
   if (!current || !parseStableVersion(current)) {
     return { outcome: "dev-build" };
@@ -581,7 +578,7 @@ export function beginManualUpdate(deps: ManualUpdateDeps): ManualUpdateBegin {
       flags: remembered.flags,
     },
   };
-}
+};
 
 export type ManualUpdateOutcome =
   | { outcome: "launched"; version: string }
@@ -596,16 +593,16 @@ export type ManualUpdateOutcome =
     };
 
 /** Update now, detached: what the Inbox and a review window's Update button run. */
-export function startManualUpdate(
+export const startManualUpdate = (
   deps: ManualUpdateDeps & {
     launchInstaller: (launch: InstallerLaunch) => void;
   }
-): ManualUpdateOutcome {
+): ManualUpdateOutcome => {
   const begun = beginManualUpdate(deps);
   if (begun.outcome !== "ready") {
     return begun;
   }
-  const version = begun.launch.version.replace(/^v/, "");
+  const version = begun.launch.version.replace(/^v/u, "");
   try {
     deps.launchInstaller(begun.launch);
     return { outcome: "launched", version };
@@ -613,13 +610,13 @@ export function startManualUpdate(
     abortLaunch(version, error, deps.dataDir);
     return { outcome: "launch-failed", version };
   }
-}
+};
 
 /** startManualUpdate for this process: the compiled CLI's own binary and data dir. */
-export function startManualUpdateForThisBinary(
+export const startManualUpdateForThisBinary = (
   currentVersion: string | undefined
-): ManualUpdateOutcome {
-  return startManualUpdate({
+): ManualUpdateOutcome =>
+  startManualUpdate({
     currentVersion,
     dataDir: getPlannotatorDataDir(),
     now: Date.now,
@@ -627,7 +624,6 @@ export function startManualUpdateForThisBinary(
     isManaged: () => isManagedBinary(process.execPath),
     launchInstaller,
   });
-}
 
 /**
  * The detached wrapper. It downloads the same script a user pipes by hand,
@@ -707,10 +703,10 @@ try {
  * through command-line quoting at all, and the flags as an env var; POSIX gets
  * the flags as argv after the `sh -c` script (`$0` is a fixed label).
  */
-export function installerCommand(
+export const installerCommand = (
   platform: NodeJS.Platform,
   flags: readonly InstallFlagId[] = []
-): { file: string; args: string[]; env: Record<string, string> } {
+): { file: string; args: string[]; env: Record<string, string> } => {
   const flagArgs = installerFlagArgs(flags, platform);
   if (platform === "win32") {
     return {
@@ -731,29 +727,31 @@ export function installerCommand(
     args: ["-c", POSIX_WRAPPER, "plannotator-auto-update", ...flagArgs],
     env: {},
   };
-}
+};
 
 /**
  * The install script the wrapper downloads. PLANNOTATOR_INSTALL_SCRIPT_URL is
  * a testing / mirror knob (`https:` or loopback `http:` only; anything else is
  * ignored), like PLANNOTATOR_UPDATE_API_URL for the release check.
  */
-export function installScriptUrl(
+export const installScriptUrl = (
   platform: NodeJS.Platform,
   env: NodeJS.ProcessEnv = process.env
-): string {
+): string => {
   const raw = env.PLANNOTATOR_INSTALL_SCRIPT_URL?.trim();
   if (raw && isAllowedOverrideUrl(raw)) {
     return raw;
   }
   return platform === "win32" ? INSTALL_PS1_URL : INSTALL_SH_URL;
-}
+};
 
-function installerEnv(launch: InstallerLaunch): {
+const installerEnv = (
+  launch: InstallerLaunch
+): {
   file: string;
   args: string[];
   env: NodeJS.ProcessEnv;
-} {
+} => {
   const {
     file,
     args,
@@ -771,7 +769,7 @@ function installerEnv(launch: InstallerLaunch): {
       ...commandEnv,
     },
   };
-}
+};
 
 export function launchInstaller(launch: InstallerLaunch): void {
   const logFd = openSync(launch.logPath, "a");
@@ -795,12 +793,12 @@ export function launchInstaller(launch: InstallerLaunch): void {
  * as it runs and appended to update.log. Resolves to the install script's exit
  * code (from update-result.json, which the wrapper writes), or -1.
  */
-export function runInstallerForeground(
+export const runInstallerForeground = (
   launch: InstallerLaunch,
   write: (chunk: string) => void,
   options: { onSpawn?: (child: ReturnType<typeof spawn>) => void } = {}
-): Promise<number> {
-  return new Promise((resolve) => {
+): Promise<number> =>
+  new Promise((resolve) => {
     // While the installer runs, an INT or TERM to this process is passed to
     // the wrapper (whose trap records 130 and releases the lock) instead of
     // killing this process first; a Ctrl-C reaches both already.
@@ -872,7 +870,6 @@ export function runInstallerForeground(
     // holding the pipes open, and the lock must not wait for them.
     child.on("exit", finish);
   });
-}
 
 // ---------------------------------------------------------------------------
 // CLI wiring
@@ -890,9 +887,9 @@ let noticeVersion: string | undefined;
  * per machine, 6h after a failure, never when PLANNOTATOR_UPDATE_CHECK is
  * off), then opt-in auto-update, which answers from that same cache.
  */
-export function scheduleAutoUpdateCheck(
+export const scheduleAutoUpdateCheck = (
   currentVersion: string | undefined
-): void {
+): void => {
   if (scheduled) {
     return;
   }
@@ -929,33 +926,33 @@ export function scheduleAutoUpdateCheck(
   }, 0);
   // Never hold a finished CLI process open for the check.
   (timer as { unref?: () => void }).unref?.();
-}
+};
 
 /** The compiled CLI turns the post-update notice on for its servers. */
-export function enableAutoUpdateNotice(
+export const enableAutoUpdateNotice = (
   currentVersion: string | undefined
-): void {
+): void => {
   if (currentVersion && parseStableVersion(currentVersion)) {
     noticeVersion = currentVersion;
   }
-}
+};
 
 /** Tests only: set or clear the version enableAutoUpdateNotice recorded (restore it in finally). */
-export function setCliNoticeVersionForTests(version: string | undefined): void {
+export const setCliNoticeVersionForTests = (
+  version: string | undefined
+): void => {
   noticeVersion = version;
-}
+};
 
 /** The release version the compiled CLI runs, once enableAutoUpdateNotice saw it. */
-export function cliNoticeVersion(): string | undefined {
-  return noticeVersion;
-}
+export const cliNoticeVersion = (): string | undefined => noticeVersion;
 
 /**
  * True when this compiled CLI will update itself: auto-update is on and the
  * running binary is the one the install script manages. The UI then drops the
  * redundant "new version available" toast.
  */
-export function isAutoUpdateActive(): boolean {
+export const isAutoUpdateActive = (): boolean => {
   if (!noticeVersion) {
     return false;
   }
@@ -969,7 +966,7 @@ export function isAutoUpdateActive(): boolean {
   } catch {
     return false;
   }
-}
+};
 
 /**
  * The fields the compiled CLI's servers add to their initial payload
@@ -977,11 +974,11 @@ export function isAutoUpdateActive(): boolean {
  * install script does not manage, so those surfaces show no toggle and no
  * notice.
  */
-export function getAutoUpdateAdvert(): {
+export const getAutoUpdateAdvert = (): {
   autoUpdateSupported?: true;
   autoUpdateActive?: true;
   autoUpdateNotice?: AutoUpdateNotice;
-} {
+} => {
   if (!noticeVersion) {
     return {};
   }
@@ -995,7 +992,7 @@ export function getAutoUpdateAdvert(): {
     ...(managed && isAutoUpdateActive() && { autoUpdateActive: true as const }),
     ...(notice && { autoUpdateNotice: notice }),
   };
-}
+};
 
 /** The notice for the UI, or undefined (always undefined outside the compiled CLI). */
 export function getAutoUpdateNotice(): AutoUpdateNotice | undefined {
@@ -1016,11 +1013,11 @@ export function getAutoUpdateNotice(): AutoUpdateNotice | undefined {
 }
 
 /** What updating means for a server the compiled CLI started for `origin`. */
-export function updateActionFor(
+export const updateActionFor = (
   origin: string | null | undefined,
   managed: boolean,
   exposed = false
-): UpdateAction {
+): UpdateAction => {
   if (origin === "opencode") {
     return "opencode";
   }
@@ -1030,17 +1027,17 @@ export function updateActionFor(
   // A session other devices can reach (remote mode, --tailscale) never offers
   // to start the installer: it shows the command instead.
   return managed && !exposed ? "script" : "copy";
-}
+};
 
 /**
  * The update notice the compiled CLI's servers add to their payload:
  * `updateAvailable` when the machine knows of a newer stable release and
  * update checks are on. Read from the cache only: never a network call.
  */
-export function getUpdateAdvert(
+export const getUpdateAdvert = (
   origin?: string | null,
   options: { exposed?: boolean } = {}
-): { updateAvailable?: UpdateAdvert } {
+): { updateAvailable?: UpdateAdvert } => {
   if (!noticeVersion) {
     return {};
   }
@@ -1064,7 +1061,7 @@ export function getUpdateAdvert(
   } catch {
     return {};
   }
-}
+};
 
 /**
  * POST /api/update on the compiled CLI's plan, review and annotate servers:
@@ -1078,7 +1075,7 @@ export function getUpdateAdvert(
  * exposed beyond this computer (its advert says `copy` then), never a
  * cross-origin page, and a tab left open on an older session gets 409.
  */
-export function handleUpdateRoute(
+export const handleUpdateRoute = (
   req: Request,
   url: URL,
   ctx: {
@@ -1086,7 +1083,7 @@ export function handleUpdateRoute(
     exposed: boolean;
     serverSession: string;
   }
-): Promise<Response> | null {
+): Promise<Response> | null => {
   if (url.pathname !== "/api/update") {
     return null;
   }
@@ -1151,4 +1148,4 @@ export function handleUpdateRoute(
       { status: 409 }
     );
   })();
-}
+};

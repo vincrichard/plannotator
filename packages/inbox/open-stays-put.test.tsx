@@ -75,12 +75,12 @@ let posted: string[] = [];
 /** The JSON bodies the window posted, with their paths. */
 let postedBodies: { path: string; body: Record<string, unknown> }[] = [];
 
-function loopback(
+const loopback = (
   path: string,
   method = "GET",
   body?: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((done, fail) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((done, fail) => {
     const req = request(
       {
         host: "127.0.0.1",
@@ -109,18 +109,17 @@ function loopback(
     }
     req.end();
   });
-}
 
-async function serverSection(threadId: string): Promise<string | undefined> {
+const serverSection = async (threadId: string): Promise<string | undefined> => {
   const model = JSON.parse((await loopback("/api/inbox/threads")).text) as {
     sections: InboxListSection[];
   };
   return model.sections.find((s) =>
     s.threads.some((t) => t.thread_id === threadId)
   )?.id;
-}
+};
 
-async function readLine(): Promise<string> {
+const readLine = async (): Promise<string> => {
   let line = "";
   while (!line.includes("\n")) {
     const { value, done } = await childOut!.read();
@@ -130,16 +129,16 @@ async function readLine(): Promise<string> {
     line += new TextDecoder().decode(value);
   }
   return line.trim();
-}
+};
 
 /** An agent writes while the person reads (the server's stdin). */
-async function agentSends(body: string, reply_to?: string): Promise<string> {
+const agentSends = async (body: string, reply_to?: string): Promise<string> => {
   (child!.stdin as import("bun").FileSink).write(
     `${JSON.stringify({ send: { project: world.project, session: "ses_late", body, ...(reply_to ? { reply_to } : {}) } })}\n`
   );
   (child!.stdin as import("bun").FileSink).flush();
   return (JSON.parse(await readLine()) as { sent: string }).sent;
-}
+};
 
 const TESTS = 9;
 
@@ -277,23 +276,25 @@ afterEach(() => {
   window.matchMedia = savedMatchMedia;
 });
 
-async function wait(ms: number) {
+const wait = async (ms: number) => {
   await act(async () => {
-    await new Promise((r) => setTimeout(r, ms));
+    await new Promise((r) => {
+      setTimeout(r, ms);
+    });
   });
-}
+};
 
-async function until(check: () => boolean | Promise<boolean>, what: string) {
-  for (let i = 0; i < 100; i++) {
+const until = async (check: () => boolean | Promise<boolean>, what: string) => {
+  for (let i = 0; i < 100; i += 1) {
     if (await check()) {
       return;
     }
     await wait(50);
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
-async function renderApp(hash: string): Promise<HTMLElement> {
+const renderApp = async (hash: string): Promise<HTMLElement> => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
@@ -306,7 +307,7 @@ async function renderApp(hash: string): Promise<HTMLElement> {
     "the list"
   );
   return host;
-}
+};
 
 const rowOf = (el: HTMLElement, id: string) =>
   el.querySelector<HTMLElement>(
@@ -323,11 +324,11 @@ const order = (el: HTMLElement) =>
   );
 
 /** Open a row the way a keyboard does: focus it, then press it. */
-async function openRow(
+const openRow = async (
   el: HTMLElement,
   id: string,
   looked: "quiet" | null = "quiet"
-) {
+) => {
   const row = rowOf(el, id)!;
   act(() => {
     row.focus();
@@ -347,44 +348,44 @@ async function openRow(
     );
   }
   await wait(120);
-}
+};
 
 /** Close the thread with the keyboard (Escape). */
-function closeThread() {
+const closeThread = () => {
   act(() => {
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
     );
   });
-}
+};
 
 /** A mouse or a finger lands (the window's last way of acting becomes a pointer). */
-function pointerDown(target: EventTarget = document.body) {
+const pointerDown = (target: EventTarget = document.body) => {
   act(() => {
     target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
   });
-}
+};
 
 /**
  * A mouse click: a pointer down, then a click that counts one click. (`el.click()` counts none,
  * which is how a screen reader presses a control.)
  */
-function mouseClick(el: HTMLElement) {
+const mouseClick = (el: HTMLElement) => {
   pointerDown(el);
   act(() => {
     el.dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })
     );
   });
-}
+};
 
-function newsAt(index: number): string {
+const newsAt = (index: number): string => {
   const id = world.news[index];
   if (!id) {
     throw new Error(`Expected world.news[${index}]`);
   }
   return id;
-}
+};
 
 test.skipIf(!hasDom)(
   "opening a New row unbolds it where it is, keeps it selected and keeps focus on it",

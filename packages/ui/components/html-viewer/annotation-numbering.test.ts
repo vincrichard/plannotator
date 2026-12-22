@@ -16,45 +16,45 @@ import {
   buildSyncNumbering,
 } from "./annotation-numbering";
 
-function htmlComment(
+const htmlComment = (
   id: string,
   createdA: number,
   originalText: string
-): Annotation {
-  return {
-    id,
-    blockId: "",
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.COMMENT,
-    text: `note about ${originalText}`,
-    originalText,
-    createdA,
-  };
-}
+): Annotation => ({
+  id,
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.COMMENT,
+  text: `note about ${originalText}`,
+  originalText,
+  createdA,
+});
 
-function globalComment(id: string, createdA: number, text: string): Annotation {
-  return {
-    id,
-    blockId: "",
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.GLOBAL_COMMENT,
-    text,
-    originalText: "",
-    createdA,
-  };
-}
+const globalComment = (
+  id: string,
+  createdA: number,
+  text: string
+): Annotation => ({
+  id,
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.GLOBAL_COMMENT,
+  text,
+  originalText: "",
+  createdA,
+});
 
 /** The `## N.` number of the export section containing `needle`. */
-function exportNumberOf(output: string, needle: string): number {
-  const sections = output.split(/^## /m).slice(1);
+const exportNumberOf = (output: string, needle: string): number => {
+  const sections = output.split(/^## /mu).slice(1);
   const section = sections.find((s) => s.includes(needle));
   if (!section) {
     throw new Error(`no export section contains: ${needle}`);
   }
   return Number.parseInt(section, 10);
-}
+};
 
 describe("buildSyncNumbering", () => {
   test("a mixed list yields on-page numbers identical to exportAnnotations output", () => {
@@ -111,7 +111,8 @@ describe("buildSyncNumbering", () => {
     const annotations = [
       htmlComment("loc-a", 100, "alpha passage"),
       htmlComment("loc-b", 300, "beta passage"),
-      external, // appended after loc-b despite the earlier createdA
+      // appended after loc-b despite the earlier createdA
+      external,
     ];
 
     const payload = buildSyncNumbering(annotations);

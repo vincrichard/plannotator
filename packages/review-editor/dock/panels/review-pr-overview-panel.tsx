@@ -21,20 +21,18 @@ import { getPRDiscussionCount } from "./pr-discussion";
  */
 
 /** Region label header shared by the panel's regions, with an optional right-aligned action. */
-function RegionHeader({
+const RegionHeader = ({
   children,
   action,
 }: {
   children: React.ReactNode;
   action?: React.ReactNode;
-}) {
-  return (
-    <div className="border-border/30 text-muted-foreground flex flex-shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[10px] font-semibold tracking-wider uppercase">
-      <span>{children}</span>
-      {action}
-    </div>
-  );
-}
+}) => (
+  <div className="border-border/30 text-muted-foreground flex flex-shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-[10px] font-semibold tracking-wider uppercase">
+    <span>{children}</span>
+    {action}
+  </div>
+);
 
 /**
  * Collapsed-by-default checks summary embedded at the bottom of the description.
@@ -42,7 +40,7 @@ function RegionHeader({
  * green passing) so status is visible without expanding; clicking reveals the
  * full checks + merge-status breakdown.
  */
-function ChecksDisclosure({ context }: { context: PRContext }) {
+const ChecksDisclosure = ({ context }: { context: PRContext }) => {
   const [open, setOpen] = useState(false);
 
   const s = useMemo(() => {
@@ -110,7 +108,7 @@ function ChecksDisclosure({ context }: { context: PRContext }) {
       )}
     </div>
   );
-}
+};
 
 export const ReviewPROverviewPanel: React.FC<IDockviewPanelProps> = () => {
   const {

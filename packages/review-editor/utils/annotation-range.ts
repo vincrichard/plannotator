@@ -3,10 +3,10 @@ import { parsePatchHunks } from "@plannotator/shared/patch-hunks";
 import type { SelectedLineRange } from "@plannotator/ui/types";
 
 /** Comments have one side; a mixed selection uses only its selected new-side lines. */
-export function annotationRange(
+export const annotationRange = (
   patch: string,
   range: SelectedLineRange
-): SelectedLineRange {
+): SelectedLineRange => {
   const side = range.side ?? "additions";
   const endSide = range.endSide ?? side;
   if (side === endSide) {
@@ -46,13 +46,13 @@ export function annotationRange(
     end: selected.at(-1) ?? endpoint,
     side: "additions",
   };
-}
+};
 
 /** Keep a card on a visible part of its saved range without rewriting its anchor. */
-export function inlineAnnotationLine(
+export const inlineAnnotationLine = (
   annotation: { lineStart: number; lineEnd: number; side: "old" | "new" },
   diff: FileDiffMetadata
-): number {
+): number => {
   const start = Math.min(annotation.lineStart, annotation.lineEnd);
   const end = Math.max(annotation.lineStart, annotation.lineEnd);
   let visible: number | undefined;
@@ -67,4 +67,4 @@ export function inlineAnnotationLine(
     }
   }
   return visible ?? end;
-}
+};

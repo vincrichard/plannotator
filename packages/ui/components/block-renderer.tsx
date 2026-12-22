@@ -170,7 +170,8 @@ export const BlockRenderer: React.FC<{
     }
 
     case "list-item": {
-      const indent = (block.level || 0) * 1.25; // 1.25rem per level
+      // 1.25rem per level
+      const indent = (block.level || 0) * 1.25;
       const isCheckbox = block.checked !== undefined;
       const isChecked = checkboxOverrides?.has(block.id)
         ? checkboxOverrides.get(block.id)

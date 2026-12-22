@@ -41,11 +41,11 @@ afterEach(() => {
 });
 
 /** The path passed to `--output-schema`. */
-function schemaPath(command: string[]): string {
+const schemaPath = (command: string[]): string => {
   const index = command.indexOf("--output-schema");
   expect(index).toBeGreaterThanOrEqual(0);
   return command[index + 1];
-}
+};
 
 describe("Codex command builders", () => {
   test("use the current automatic approval flag for every review surface", async () => {

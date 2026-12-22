@@ -57,42 +57,39 @@ let pending: Promise<MathRenderer> | null = null;
 let resetEpoch = 0;
 const listeners = new Set<() => void>();
 
-function notify(): void {
+const notify = (): void => {
   for (const listener of listeners) {
     listener();
   }
-}
+};
 
 /** Current renderer, or `null` while none is registered. Safe to call during render. */
-export function getMathRenderer(): MathRenderer | null {
-  return renderer;
-}
+export const getMathRenderer = (): MathRenderer | null => renderer;
 
 /** How the current renderer was registered, or `null` while the slot is empty. */
-export function getMathRendererSource(): MathRendererSource | null {
-  return rendererSource;
-}
+export const getMathRendererSource = (): MathRendererSource | null =>
+  rendererSource;
 
 /** Register a renderer synchronously (what `./math-eager` does with `katex`). */
-export function setMathRenderer(
+export const setMathRenderer = (
   next: MathRenderer,
   source: MathRendererSource = "host"
-): void {
+): void => {
   if (renderer === next) {
     return;
   }
   renderer = next;
   rendererSource = source;
   notify();
-}
+};
 
 /** Subscribe to slot changes. Shaped for `useSyncExternalStore`. */
-export function subscribeMathRenderer(listener: () => void): () => void {
+export const subscribeMathRenderer = (listener: () => void): (() => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
-}
+};
 
 /**
  * Swap the loader `loadMathRenderer()` uses. Host seam
@@ -104,22 +101,22 @@ export function subscribeMathRenderer(listener: () => void): () => void {
  * that finds the slot empty. Passing `null` unregisters the host loader and
  * restores the package default.
  */
-export function setMathRendererLoader(next: MathRendererLoader | null): void {
+export const setMathRendererLoader = (
+  next: MathRendererLoader | null
+): void => {
   loader = next;
   pending = null;
-}
+};
 
 /** The registered host loader, or `null` while the package default applies. */
-export function getMathRendererLoader(): MathRendererLoader | null {
-  return loader;
-}
+export const getMathRendererLoader = (): MathRendererLoader | null => loader;
 
 /**
  * Load and register the renderer. Idempotent: a filled slot resolves at once,
  * a load in flight is shared, and a rejected load is dropped so the next call
  * retries instead of failing forever on a transient chunk error.
  */
-export function loadMathRenderer(): Promise<MathRenderer> {
+export const loadMathRenderer = (): Promise<MathRenderer> => {
   if (renderer) {
     return Promise.resolve(renderer);
   }
@@ -144,7 +141,7 @@ export function loadMathRenderer(): Promise<MathRenderer> {
     pending = attempt;
   }
   return pending;
-}
+};
 
 /**
  * Test hook: empty the slot (renderer and source) and forget any load in
@@ -154,13 +151,13 @@ export function loadMathRenderer(): Promise<MathRenderer> {
  * (a host's `configurePlannotatorUI` runs once, before any reset a test issues
  * later). To drop the loader too, call `setMathRendererLoader(null)`.
  */
-export function resetMathRenderer(): void {
+export const resetMathRenderer = (): void => {
   renderer = null;
   rendererSource = null;
   pending = null;
   resetEpoch += 1;
   notify();
-}
+};
 
 export const normalizeMathTex = (tex: string): string => tex.trim();
 
@@ -171,11 +168,11 @@ export const normalizeMathTex = (tex: string): string => tex.trim();
  * document-supplied TeX may do. Returns `null` while no renderer is
  * registered so callers can fall back to the text placeholder.
  */
-export function renderMathToHtml(
+export const renderMathToHtml = (
   tex: string,
   displayMode: boolean,
   activeRenderer: MathRenderer | null = renderer
-): string | null {
+): string | null => {
   if (!activeRenderer) {
     return null;
   }
@@ -186,4 +183,4 @@ export function renderMathToHtml(
     trust: false,
     output: "html",
   });
-}
+};

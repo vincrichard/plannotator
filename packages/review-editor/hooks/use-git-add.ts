@@ -30,11 +30,11 @@ const STAGEABLE_DIFF_TYPES = new Set([
   "workspace-unstaged",
 ]);
 
-export function useGitAdd({
+export const useGitAdd = ({
   activeDiffBase,
   onFileViewed,
   sidecarStaged,
-}: UseGitAddOptions): UseGitAddReturn {
+}: UseGitAddOptions): UseGitAddReturn => {
   // Session intent per path: true = staged this session, false = unstaged
   // this session. Tri-state (absent = defer to sidecar) — a plain "staged
   // set" can't represent unstaging a file that was staged before the review
@@ -121,4 +121,4 @@ export function useGitAdd({
     resetStagedFiles,
     stageError,
   };
-}
+};

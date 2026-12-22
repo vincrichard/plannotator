@@ -27,10 +27,10 @@ export const MAX_HTML_ASSET_BYTES = 50 * 1024 * 1024;
  * A document that itself sits in a hidden folder (`.drafts/page.html`) is not
  * widened: its own folder stays its root, as for a single file.
  */
-export function htmlAssetContext(
+export const htmlAssetContext = (
   htmlFilePath: string,
   folderPath?: string
-): { root: string; basePath: string; docDir: string | null } {
+): { root: string; basePath: string; docDir: string | null } => {
   const directory = dirname(resolvePath(htmlFilePath));
   const ownFolder = { root: directory, basePath: "", docDir: null };
   if (!folderPath || !isWithinDirectory(htmlFilePath, folderPath)) {
@@ -43,7 +43,7 @@ export function htmlAssetContext(
     return ownFolder;
   }
   return { root, basePath, docDir: documentDirectory };
-}
+};
 
 /**
  * A folder session's rule for one asset (the caller has already checked it
@@ -54,16 +54,16 @@ export function htmlAssetContext(
  * hidden or in the dotenv family. A symlink in the document's directory that
  * leads elsewhere in the folder is judged by the second rule.
  */
-export function folderSessionAssetAllowed(
+export const folderSessionAssetAllowed = (
   root: string,
   docDir: string,
   assetPath: string
-): boolean {
+): boolean => {
   if (isWithinDirectory(resolvePath(root, assetPath), docDir)) {
     return true;
   }
   return !htmlAssetPathRefused(root, assetPath, refusesHiddenHtmlAssetPath);
-}
+};
 
 /**
  * Whether `refuse` rejects an asset, judged on the path as requested AND on
@@ -90,12 +90,12 @@ export function htmlAssetPathRefused(
   return refuse(relative(realRoot, real).split(sep).join("/"));
 }
 
-export function inlineHtmlLocalAssets(
+export const inlineHtmlLocalAssets = (
   html: string,
   htmlFilePath: string,
   folderPath?: string
-): string {
-  if (/^https?:\/\//i.test(htmlFilePath)) {
+): string => {
+  if (/^https?:\/\//iu.test(htmlFilePath)) {
     return html;
   }
 
@@ -145,7 +145,7 @@ export function inlineHtmlLocalAssets(
           }
         }
 
-        return `data:${contentType.replaceAll(/;\s*/g, ";")};base64,${Buffer.from(bytes).toString("base64")}`;
+        return `data:${contentType.replaceAll(/;\s*/gu, ";")};base64,${Buffer.from(bytes).toString("base64")}`;
       } catch {
         return null;
       }
@@ -164,7 +164,7 @@ export function inlineHtmlLocalAssets(
   } catch {
     return html;
   }
-}
+};
 
 /**
  * Single source of truth for "is this file inside this root?" containment used
@@ -208,11 +208,11 @@ export function isWithinDirectory(filePath: string, root: string): boolean {
  * relative path is resolved correctly per-root (not only against the first).
  * Returns the absolute path, or null when it escapes every allowed root.
  */
-export function resolveOpenInTarget(
+export const resolveOpenInTarget = (
   filePath: string,
   base: string | null,
   resolveRoot?: () => string | string[]
-): string | null {
+): string | null => {
   const provided = resolveRoot?.();
   const roots = (
     provided == null
@@ -240,4 +240,4 @@ export function resolveOpenInTarget(
     }
   }
   return null;
-}
+};

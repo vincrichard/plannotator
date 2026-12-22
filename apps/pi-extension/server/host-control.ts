@@ -18,14 +18,12 @@ import { isRemoteSession } from "./network.ts";
 export type { HostControl } from "../generated/host-control.ts";
 
 /** The token the endpoints accept: the caller's, never in remote mode. */
-export function resolveHostControlToken(
+export const resolveHostControlToken = (
   explicit: string | undefined
-): string | undefined {
-  return isRemoteSession() ? undefined : explicit;
-}
+): string | undefined => (isRemoteSession() ? undefined : explicit);
 
 /** Answers a host-control path and returns true, or returns false when the request is not one. */
-export function handleHostControl(
+export const handleHostControl = (
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
@@ -34,7 +32,7 @@ export function handleHostControl(
     getServerPort: () => number | undefined;
     control: HostControl;
   }
-): boolean {
+): boolean => {
   const header = (name: string): string | null => {
     const value = req.headers[name];
     return typeof value === "string"
@@ -58,4 +56,4 @@ export function handleHostControl(
   }
   json(res, answer.body, answer.status);
   return true;
-}
+};

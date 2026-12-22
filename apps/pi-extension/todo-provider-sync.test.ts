@@ -26,20 +26,20 @@ const tempDirs: string[] = [];
 let originalPiTodoPath: string | undefined;
 let originalTodoProviderEnv: string | undefined;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 /** Restore an env var to its pre-test value instead of deleting ambient state. */
-function restoreEnv(name: string, value: string | undefined): void {
+const restoreEnv = (name: string, value: string | undefined): void => {
   if (value === undefined) {
     delete process.env[name];
   } else {
     process.env[name] = value;
   }
-}
+};
 
 beforeEach(() => {
   // The extension resolves a real provider through the real env-sensitive
@@ -61,7 +61,7 @@ afterEach(() => {
   restoreEnv("PLANNOTATOR_TODO_PROVIDER", originalTodoProviderEnv);
 });
 
-function createHarness(cwd: string) {
+const createHarness = (cwd: string) => {
   const commands = new Map<
     string,
     { handler: (args: string, ctx: unknown) => Promise<void> }
@@ -175,16 +175,18 @@ function createHarness(cwd: string) {
       await commands.get("plannotator-plan-mode")?.handler("", ctx);
     },
   };
-}
+};
 
 const PLAN_CONTENT = "# Plan\n\n- [ ] First step\n- [ ] Second step\n";
 
-function readTodos(todosDir: string): {
+const readTodos = (
+  todosDir: string
+): {
   title: string;
   status: string;
   tags: string[];
   assigned_to_session?: string;
-}[] {
+}[] => {
   if (!existsSync(todosDir)) {
     return [];
   }
@@ -200,7 +202,7 @@ function readTodos(todosDir: string): {
         assigned_to_session?: string;
       };
     });
-}
+};
 
 describe("plan execution mirrors into a detected todo provider", () => {
   test("approving a plan writes the checklist to .pi/todos", async () => {

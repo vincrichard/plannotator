@@ -60,7 +60,7 @@ const TOKEN_RE = new RegExp(
  * (a run of non-whitespace text characters). Entity refs like `&amp;` ride along
  * as part of a word.
  */
-function tokenize(html: string): Token[] {
+const tokenize = (html: string): Token[] => {
   const tokens: Token[] = [];
   const matches = html.match(TOKEN_RE);
   if (!matches) {
@@ -70,7 +70,7 @@ function tokenize(html: string): Token[] {
     let kind: TokenKind;
     if (value.startsWith("<")) {
       kind = "tag";
-    } else if (/^\s+$/.test(value)) {
+    } else if (/^\s+$/u.test(value)) {
       kind = "space";
     } else {
       kind = "word";
@@ -78,17 +78,14 @@ function tokenize(html: string): Token[] {
     tokens.push({ kind, value });
   }
   return tokens;
-}
+};
 
 /** True for word/space tokens (i.e. everything that is not a tag). */
-function isText(token: Token): boolean {
-  return token.kind !== "tag";
-}
+const isText = (token: Token): boolean => token.kind !== "tag";
 
 /** True if every token in the run is whitespace (or the run is empty). */
-function isAllWhitespace(tokens: Token[]): boolean {
-  return tokens.every((t) => t.kind === "space");
-}
+const isAllWhitespace = (tokens: Token[]): boolean =>
+  tokens.every((t) => t.kind === "space");
 
 /**
  * Compute a tag-aware HTML diff.
@@ -100,7 +97,7 @@ function isAllWhitespace(tokens: Token[]): boolean {
  *   `<del>` tags. Removed tags are dropped (never emitted) and `<ins>`/`<del>`
  *   are never placed around a tag, so the output stays structurally balanced.
  */
-export function htmlDiff(oldHtml: string, newHtml: string): string {
+export const htmlDiff = (oldHtml: string, newHtml: string): string => {
   const oldTokens = tokenize(oldHtml);
   const newTokens = tokenize(newHtml);
 
@@ -188,4 +185,4 @@ export function htmlDiff(oldHtml: string, newHtml: string): string {
   }
 
   return out.join("");
-}
+};

@@ -14,7 +14,7 @@ export interface EditorAnnotationHandler {
   handle: (req: Request, url: URL) => Promise<Response | null>;
 }
 
-export function createEditorAnnotationHandler(): EditorAnnotationHandler {
+export const createEditorAnnotationHandler = (): EditorAnnotationHandler => {
   const annotations: EditorAnnotation[] = [];
 
   return {
@@ -53,7 +53,7 @@ export function createEditorAnnotationHandler(): EditorAnnotationHandler {
             selectedText: body.selectedText,
             lineStart: body.lineStart,
             lineEnd: body.lineEnd,
-            ...(body.comment !== undefined ? { comment: body.comment } : {}),
+            ...(body.comment === undefined ? {} : { comment: body.comment }),
             createdAt: Date.now(),
           };
 
@@ -87,4 +87,4 @@ export function createEditorAnnotationHandler(): EditorAnnotationHandler {
       return null;
     },
   };
-}
+};

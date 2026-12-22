@@ -33,24 +33,22 @@ const { parseMarkdownToBlocks } = await import("@plannotator/ui/utils/parser");
 
 const ROOT = "/work/app";
 
-function attachment(
+const attachment = (
   id: string,
   path: string,
   extra: Partial<InboxAttachment> = {}
-): InboxAttachment {
-  return {
-    id,
-    path,
-    named_path: null,
-    name: path.slice(path.lastIndexOf("/") + 1),
-    kind: path.endsWith(".html") ? "html" : "markdown",
-    sent_sha256: "a".repeat(64),
-    size: 10,
-    sent_at: "2026-10-10T10:00:00.000Z",
-    sent_mtime: "2026-10-10T10:00:00.000Z",
-    ...extra,
-  };
-}
+): InboxAttachment => ({
+  id,
+  path,
+  named_path: null,
+  name: path.slice(path.lastIndexOf("/") + 1),
+  kind: path.endsWith(".html") ? "html" : "markdown",
+  sent_sha256: "a".repeat(64),
+  size: 10,
+  sent_at: "2026-10-10T10:00:00.000Z",
+  sent_mtime: "2026-10-10T10:00:00.000Z",
+  ...extra,
+});
 
 const MOCK = attachment("att_mock", `${ROOT}/design/mock.html`);
 const PLAN = attachment("att_plan", `${ROOT}/docs/plan.md`, {
@@ -137,11 +135,11 @@ afterEach(() => {
   host = null;
 });
 
-function message(
+const message = (
   body: string,
   attachments: InboxAttachment[]
-): InboxMessageWire {
-  return {
+): InboxMessageWire =>
+  ({
     id: "msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
     thread_id: "msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
     project_id: "prj_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
@@ -154,17 +152,16 @@ function message(
     body,
     attachments,
     questions: [],
-  } as unknown as InboxMessageWire;
-}
+  }) as unknown as InboxMessageWire;
 
-async function mount(node: React.ReactNode) {
+const mount = async (node: React.ReactNode) => {
   host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(node);
   });
-}
+};
 
 test.skipIf(!hasDom)(
   "in a message, an attached file opens beside the thread; an unattached one is inert; an external link is unchanged",

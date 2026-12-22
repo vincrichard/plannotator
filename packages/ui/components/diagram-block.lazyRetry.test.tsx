@@ -108,7 +108,7 @@ afterEach(async () => {
   __setVizLoaderForTests(undefined);
 });
 
-async function mount(element: React.ReactElement): Promise<HTMLElement> {
+const mount = async (element: React.ReactElement): Promise<HTMLElement> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -118,19 +118,21 @@ async function mount(element: React.ReactElement): Promise<HTMLElement> {
     r.render(element);
   });
   return el;
-}
+};
 
-async function settle(ms: number): Promise<void> {
+const settle = async (ms: number): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
 /** A loader that rejects `failures` times, then resolves `value`. */
-function flakyLoader<T>(
+const flakyLoader = <T,>(
   value: T,
   failures: number
-): { load: () => Promise<T>; calls: () => number } {
+): { load: () => Promise<T>; calls: () => number } => {
   let calls = 0;
   return {
     load: () => {
@@ -141,7 +143,7 @@ function flakyLoader<T>(
     },
     calls: () => calls,
   };
-}
+};
 
 const cases = [
   {
@@ -369,7 +371,9 @@ describe("Mermaid math labels warm the math slot", () => {
       let loads = 0;
       setMathRendererLoader(async () => {
         loads += 1;
-        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+        await new Promise((resolve) => {
+          setTimeout(resolve, RETRY_DELAY_MS);
+        });
         return hostRenderer;
       });
       let slotAtRender: MathRenderer | null | undefined;

@@ -1205,7 +1205,9 @@ export const BUILT_IN_THEMES: ThemeInfo[] = [
 ];
 
 /** Return the explicit mode a palette cannot render, if any. */
-export function getUnsupportedMode(themeId: string): "light" | "dark" | null {
+export const getUnsupportedMode = (
+  themeId: string
+): "light" | "dark" | null => {
   const theme = BUILT_IN_THEMES.find(({ id }) => id === themeId);
   if (theme?.modeSupport === "dark-only") {
     return "light";
@@ -1214,7 +1216,7 @@ export function getUnsupportedMode(themeId: string): "light" | "dark" | null {
     return "dark";
   }
   return null;
-}
+};
 
 /**
  * Return whether a palette can honor a mode choice without coercion.
@@ -1224,9 +1226,8 @@ export function getUnsupportedMode(themeId: string): "light" | "dark" | null {
  * never occupies that half. Use {@link themeSupportsHalf} to ask whether a
  * palette may be ASSIGNED to a half. Kept for published consumers.
  */
-export function isThemeModeAvailable(themeId: string, mode: Mode): boolean {
-  return mode === "system" || getUnsupportedMode(themeId) !== mode;
-}
+export const isThemeModeAvailable = (themeId: string, mode: Mode): boolean =>
+  mode === "system" || getUnsupportedMode(themeId) !== mode;
 
 /**
  * Keep System intact while coercing an unsupported explicit mode.
@@ -1235,25 +1236,25 @@ export function isThemeModeAvailable(themeId: string, mode: Mode): boolean {
  * supports ({@link themeSupportsHalf}) and let {@link resolveThemeMode} handle
  * rendering. Kept for published consumers.
  */
-export function normalizeThemeMode(themeId: string, mode: Mode): Mode {
+export const normalizeThemeMode = (themeId: string, mode: Mode): Mode => {
   const unsupportedMode = getUnsupportedMode(themeId);
   if (mode === "system" || mode !== unsupportedMode) {
     return mode;
   }
   return unsupportedMode === "light" ? "dark" : "light";
-}
+};
 
 /** Resolve the mode a palette actually renders. */
-export function resolveThemeMode(
+export const resolveThemeMode = (
   themeId: string,
   preferredMode: "light" | "dark"
-): "light" | "dark" {
+): "light" | "dark" => {
   const unsupportedMode = getUnsupportedMode(themeId);
   if (preferredMode !== unsupportedMode) {
     return preferredMode;
   }
   return unsupportedMode === "light" ? "dark" : "light";
-}
+};
 
 // --- Light/dark theme pairs -------------------------------------------------
 //
@@ -1283,48 +1284,42 @@ export const DEFAULT_THEME_PAIR: ThemePair = {
 };
 
 /** Return whether a palette is registered. */
-export function isKnownTheme(themeId: unknown): themeId is string {
-  return (
-    typeof themeId === "string" &&
-    BUILT_IN_THEMES.some(({ id }) => id === themeId)
-  );
-}
+export const isKnownTheme = (themeId: unknown): themeId is string =>
+  typeof themeId === "string" &&
+  BUILT_IN_THEMES.some(({ id }) => id === themeId);
 
 /** Return whether a palette can occupy one half of the pair. */
-export function themeSupportsHalf(themeId: string, half: ThemeHalf): boolean {
-  return getUnsupportedMode(themeId) !== half;
-}
+export const themeSupportsHalf = (themeId: string, half: ThemeHalf): boolean =>
+  getUnsupportedMode(themeId) !== half;
 
 /** The palettes assignable to one half — `both` palettes appear in each. */
-export function themesForHalf(
+export const themesForHalf = (
   themes: ThemeInfo[],
   half: ThemeHalf
-): ThemeInfo[] {
-  return themes.filter(({ id }) => themeSupportsHalf(id, half));
-}
+): ThemeInfo[] => themes.filter(({ id }) => themeSupportsHalf(id, half));
 
 /**
  * Seed a pair from the single palette older versions persisted. A `both`
  * palette takes over both halves; a mode-restricted one takes the half it
  * supports and the other half falls back to the default palette.
  */
-export function seedThemePair(colorThemeId: unknown, mode: Mode): ThemePair {
+export const seedThemePair = (colorThemeId: unknown, mode: Mode): ThemePair => {
   const id = isKnownTheme(colorThemeId) ? colorThemeId : DEFAULT_COLOR_THEME;
   return {
     mode,
     light: themeSupportsHalf(id, "light") ? id : DEFAULT_COLOR_THEME,
     dark: themeSupportsHalf(id, "dark") ? id : DEFAULT_COLOR_THEME,
   };
-}
+};
 
 /**
  * Repair an untrusted pair (cookie, config.json, or an older release) so every
  * half holds a registered palette that can actually render it.
  */
-export function normalizeThemePair(
+export const normalizeThemePair = (
   input: Partial<Record<keyof ThemePair, unknown>> | undefined,
   fallback: ThemePair = DEFAULT_THEME_PAIR
-): ThemePair {
+): ThemePair => {
   const half = (key: ThemeHalf): string => {
     const candidate = input?.[key];
     if (isKnownTheme(candidate) && themeSupportsHalf(candidate, key)) {
@@ -1339,29 +1334,25 @@ export function normalizeThemePair(
     light: half("light"),
     dark: half("dark"),
   };
-}
+};
 
 /** The palette a pair renders for the mode the user is actually seeing. */
-export function resolvePairTheme(
+export const resolvePairTheme = (
   pair: ThemePair,
   preferredMode: ThemeHalf
-): string {
-  return pair[preferredMode];
-}
+): string => pair[preferredMode];
 
 /* The pair a fresh install starts from. ThemeProvider installs its own props
    here before the config store resolves, so a host embedding @plannotator/ui
    keeps its `defaultTheme` / `defaultColorTheme` defaults. */
 let defaultThemePair: ThemePair = DEFAULT_THEME_PAIR;
 
-export function setDefaultThemePair(pair: ThemePair): void {
+export const setDefaultThemePair = (pair: ThemePair): void => {
   defaultThemePair = pair;
-}
+};
 
-export function getDefaultThemePair(): ThemePair {
-  return defaultThemePair;
-}
+export const getDefaultThemePair = (): ThemePair => defaultThemePair;
 
-export function resetDefaultThemePair(): void {
+export const resetDefaultThemePair = (): void => {
   defaultThemePair = DEFAULT_THEME_PAIR;
-}
+};

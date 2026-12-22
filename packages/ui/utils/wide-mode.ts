@@ -21,12 +21,10 @@ export interface WideModeExitLayout {
   panelOpen?: boolean | undefined;
 }
 
-export function canUseAnnotateWideMode(options: {
+export const canUseAnnotateWideMode = (options: {
   archiveMode: boolean;
   isPlanDiffActive: boolean;
-}): boolean {
-  return !options.archiveMode && !options.isPlanDiffActive;
-}
+}): boolean => !options.archiveMode && !options.isPlanDiffActive;
 
 /** What the focus-mode keyboard shortcut should do on this press. */
 export type FocusShortcutAction = "enter-focus" | "exit" | "none";
@@ -39,20 +37,20 @@ export type FocusShortcutAction = "enter-focus" | "exit" | "none";
  * `wide`, which the toolbar control would instead swap for `focus`. A press
  * that could only re-hide already-hidden panels would look like a dead key.
  */
-export function resolveFocusShortcutAction(state: {
+export const resolveFocusShortcutAction = (state: {
   canUseWideMode: boolean;
   wideModeType: WideModeType | null;
-}): FocusShortcutAction {
+}): FocusShortcutAction => {
   if (state.wideModeType !== null) {
     return "exit";
   }
   return state.canUseWideMode ? "enter-focus" : "none";
-}
+};
 
-export function resolveWideModeExitLayout(
+export const resolveWideModeExitLayout = (
   snapshot: WideModeLayoutSnapshot | null,
   options?: WideModeExitOptions
-): WideModeExitLayout {
+): WideModeExitLayout => {
   const restore = options?.restore !== false;
 
   if (options?.sidebarTab) {
@@ -70,4 +68,4 @@ export function resolveWideModeExitLayout(
       options?.panelOpen ??
       (restore ? (snapshot?.panelOpen ?? false) : undefined),
   };
-}
+};

@@ -23,12 +23,12 @@ const VIEWPORT_PROPERTIES = [
 let roots: Root[] = [];
 const hosts: HTMLElement[] = [];
 
-function Harness() {
+const Harness = () => {
   useViewportEnvironment();
   return null;
-}
+};
 
-async function mountHarness(): Promise<Root> {
+const mountHarness = async (): Promise<Root> => {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
@@ -38,7 +38,7 @@ async function mountHarness(): Promise<Root> {
     root.render(<Harness />);
   });
   return root;
-}
+};
 
 describe("calculateViewportEnvironment", () => {
   test("uses the layout viewport when the Visual Viewport API is unavailable", () => {

@@ -108,13 +108,13 @@ const SECOND_DRAG: SelectedLineRange = { start: 1, end: 3, side: "additions" };
 
 /** Stands in for App: mirrors published selections back down as
  *  `pendingSelection`, which is the loop the repaint depends on. */
-function Harness({
+const Harness = ({
   compactTouchLayout,
   onSelection,
 }: {
   compactTouchLayout: boolean;
   onSelection: (range: SelectedLineRange | null) => void;
-}) {
+}) => {
   const [pendingSelection, setPendingSelection] =
     useState<SelectedLineRange | null>(null);
   const handleLineSelection = useCallback(
@@ -142,7 +142,7 @@ function Harness({
       onDeleteAnnotation={() => {}}
     />
   );
-}
+};
 
 describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   test("native text selections distinguish old and new rows in unified diffs", () => {
@@ -160,7 +160,7 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
   let host: HTMLDivElement | null = null;
   const originalFetch = globalThis.fetch;
 
-  async function mount(compactTouchLayout: boolean) {
+  const mount = async (compactTouchLayout: boolean) => {
     globalThis.fetch = stubFetchFn(
       async () =>
         new Response(JSON.stringify({ oldContent: null, newContent: null }), {
@@ -178,17 +178,19 @@ describe.if(hasDom)("DiffViewer compact-touch line selection (DOM)", () => {
           onSelection={(range) => selections.push(range)}
         />
       );
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
     });
     return selections;
-  }
+  };
 
-  function pierre() {
+  const pierre = () => {
     if (lastFileDiffProps == null) {
       throw new Error("FileDiff never rendered");
     }
     return lastFileDiffProps;
-  }
+  };
 
   afterEach(async () => {
     if (root) {

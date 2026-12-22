@@ -17,20 +17,20 @@ import type { APIRoute } from "astro";
 // packages/*, and it fails the build loudly if the skill ever moves.
 import skillMarkdown from "../../../../apps/skills/core/plannotator/SKILL.md?raw";
 
-function buildLlmsTxt(): string {
+const buildLlmsTxt = (): string => {
   // Strip YAML frontmatter.
-  const body = skillMarkdown.replace(/^---\n[\s\S]*?\n---\n/, "").trimStart();
+  const body = skillMarkdown.replace(/^---\n[\s\S]*?\n---\n/u, "").trimStart();
   // The skill's own H1 would duplicate the file H1 required by the spec;
   // everything after it (the ## sections) is the detail content.
-  const withoutH1 = body.replace(/^# .*\n/, "").trimStart();
+  const withoutH1 = body.replace(/^# .*\n/u, "").trimStart();
   // The skill's opening paragraph is the same summary as the `>` blockquote
   // below, which llmstxt.org requires; printing both reads as a stutter.
-  const withoutSummary = withoutH1.replace(/^[^\n]+\n\n/, "");
+  const withoutSummary = withoutH1.replace(/^[^\n]+\n\n/u, "");
   // "This skill is the knowledge layer." orients an agent that loaded a skill.
   // A reader of llms.txt did not load a skill, so drop just that sentence and
   // keep the rest of its paragraph (which explains the launcher skills).
   const intro = withoutSummary.replace(
-    /^This skill is the knowledge layer\.\s*/,
+    /^This skill is the knowledge layer\.\s*/u,
     ""
   );
 
@@ -54,7 +54,7 @@ function buildLlmsTxt(): string {
   ].join("\n");
 
   return header + intro + docsSection;
-}
+};
 
 export const GET: APIRoute = () =>
   new Response(buildLlmsTxt(), {

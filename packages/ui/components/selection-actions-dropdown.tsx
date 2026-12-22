@@ -21,11 +21,13 @@ const VIEWPORT_PADDING = 12;
 /** Room the dropdown wants below the anchor before it flips above. */
 const FLIP_THRESHOLD = 220;
 
-function computePosition(anchorEl: HTMLElement): {
+const computePosition = (
+  anchorEl: HTMLElement
+): {
   top: number;
   left: number;
   flipAbove: boolean;
-} {
+} => {
   const rect = anchorEl.getBoundingClientRect();
   const flipAbove = window.innerHeight - rect.bottom < FLIP_THRESHOLD;
   const top = flipAbove ? rect.top - GAP : rect.bottom + GAP;
@@ -35,7 +37,7 @@ function computePosition(anchorEl: HTMLElement): {
     Math.min(left, window.innerWidth - PICKER_WIDTH - VIEWPORT_PADDING)
   );
   return { top, left, flipAbove };
-}
+};
 
 export const SelectionActionsDropdown: React.FC<{
   actions: SelectionAction[];

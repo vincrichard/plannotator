@@ -32,7 +32,8 @@ export const generateTaterIdentity: IdentityGenerator = () => {
     separator: "|||",
     style: "lowerCase",
     randomDigits: 0,
-    length: 50, // Prevent word truncation (default is too short)
+    // Prevent word truncation (default is too short)
+    length: 50,
   });
 
   const [adjective, noun] = generated.split("|||");

@@ -49,21 +49,19 @@ const GUIDE: CodeGuideOutput = {
   ],
 };
 
-function envelope(
+const envelope = (
   overrides: Partial<SavedGuideEnvelope> = {}
-): SavedGuideEnvelope {
-  return {
-    version: 1,
-    savedAt: 1000,
-    label: "feature/locales",
-    title: GUIDE.title,
-    engine: "claude",
-    headSha: "abc1234",
-    guide: GUIDE,
-    reviewed: [false, false],
-    ...overrides,
-  };
-}
+): SavedGuideEnvelope => ({
+  version: 1,
+  savedAt: 1000,
+  label: "feature/locales",
+  title: GUIDE.title,
+  engine: "claude",
+  headSha: "abc1234",
+  guide: GUIDE,
+  reviewed: [false, false],
+  ...overrides,
+});
 
 let dataDir = "";
 let previousDataDir: string | undefined;
@@ -128,7 +126,7 @@ describe("repo key derivation", () => {
   test("no-remote fallback is dir name + path hash, stable per path, distinct across paths", () => {
     const a = deriveGuideRepoKeyFallback("/tmp/projects/widgets");
     const b = deriveGuideRepoKeyFallback("/tmp/elsewhere/widgets");
-    expect(a).toMatch(/^widgets-[0-9a-f]{8}$/);
+    expect(a).toMatch(/^widgets-[0-9a-f]{8}$/u);
     expect(a).toBe(deriveGuideRepoKeyFallback("/tmp/projects/widgets"));
     expect(a).not.toBe(b);
   });
@@ -237,7 +235,8 @@ describe("save / load / list / delete", () => {
     expect(listGuides(REPO_KEY).map((g) => g.id)).toEqual(["2-new", "1-old"]);
 
     expect(deleteGuide(REPO_KEY, "2-new")).toBe(true);
-    expect(deleteGuide(REPO_KEY, "2-new")).toBe(false); // already gone
+    // already gone
+    expect(deleteGuide(REPO_KEY, "2-new")).toBe(false);
     expect(listGuides(REPO_KEY).map((g) => g.id)).toEqual(["1-old"]);
   });
 
@@ -298,7 +297,8 @@ describe("createGuideStoreSession", () => {
     const listed = await session.listSaved();
     expect(listed.length).toBe(1);
     expect(listed[0].progress).toEqual({ reviewed: 0, total: 2 });
-    expect(listed[0].moved).toBe(false); // head still matches
+    // head still matches
+    expect(listed[0].moved).toBe(false);
   });
 
   test("moved flags a guide whose stored head differs from the current head", async () => {
@@ -377,7 +377,8 @@ describe("createGuideStoreSession", () => {
 
     expect(disabled.isJobSaved("job-2")).toBe(false);
     const rows = await disabled.listSaved();
-    expect(rows.length).toBe(1); // only the pre-existing guide
+    // only the pre-existing guide
+    expect(rows.length).toBe(1);
     expect(rows[0].title).toBe(GUIDE.title);
     expect((await disabled.getSavedGuideData(rows[0].id))!.title).toBe(
       GUIDE.title
@@ -410,7 +411,8 @@ describe("createGuideStoreSession", () => {
 
   test("no-remote session falls back to the fallback-dir key", async () => {
     const session = createGuideStoreSession({
-      runGit: async () => null, // no origin, not a repo
+      // no origin, not a repo
+      runGit: async () => null,
       getGitCwd: () => "/some/where",
       getPRInfo: () => null,
       getBranchLabel: () => {},

@@ -5,9 +5,9 @@ import type {
 } from "@plannotator/ui/components/sticky-header-lane";
 
 /** Compile-only proof that the published subpath exposes both host seams. */
-export function PublishedStickyHeaderLaneConsumer(
+export const PublishedStickyHeaderLaneConsumer = (
   props: Omit<StickyHeaderLaneProps, "visibility" | "sticky">
-) {
+) => {
   const visibility: StickyHeaderLaneVisibility = "always";
   return <StickyHeaderLane {...props} visibility={visibility} sticky={false} />;
-}
+};

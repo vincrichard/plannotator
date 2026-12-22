@@ -20,7 +20,7 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
-function fake(body: string) {
+const fake = (body: string) => {
   const cwd = mkdtempSync(join(tmpdir(), "discussion-agent-"));
   dirs.push(cwd);
   const executablePath = join(cwd, "agent");
@@ -28,7 +28,7 @@ function fake(body: string) {
     mode: 0o700,
   });
   return { cwd, executablePath, instructions };
-}
+};
 const rpc = (extra = "") => `
 const fs=require('node:fs');
 require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
@@ -255,8 +255,8 @@ for(const event of [
 
 // Shorten host limits while the fixture processes use real pipes and timers.
 const realSetTimeout = globalThis.setTimeout;
-function shortTimeouts() {
-  return spyOn(globalThis, "setTimeout").mockImplementation(((
+const shortTimeouts = () =>
+  spyOn(globalThis, "setTimeout").mockImplementation(((
     callback: TimerHandler,
     ms?: number,
     ...args: unknown[]
@@ -266,16 +266,17 @@ function shortTimeouts() {
       ms === 120_000 ? 1000 : ms === 900_000 ? 100 : ms === 30_000 ? 30 : ms,
       ...args
     )) as typeof setTimeout);
-}
-async function until(check: () => boolean) {
-  for (let i = 0; i < 200; i++) {
+const until = async (check: () => boolean) => {
+  for (let i = 0; i < 200; i += 1) {
     if (check()) {
       return;
     }
-    await new Promise((resolve) => realSetTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      realSetTimeout(resolve, 10);
+    });
   }
   throw new Error("Fixture did not reach the expected state");
-}
+};
 
 test("slow startup and answers beyond fifteen minutes survive until a final answer", async () => {
   const fixture = fake(
@@ -302,7 +303,7 @@ test("slow startup and answers beyond fifteen minutes survive until a final answ
   try {
     const answer = agent
       .answer("why?", new AbortController().signal, () => {
-        activity++;
+        activity += 1;
       })
       .then(
         (value) => {
@@ -319,12 +320,16 @@ test("slow startup and answers beyond fifteen minutes survive until a final answ
           "thread/fork"
         )
     );
-    await new Promise((resolve) => realSetTimeout(resolve, 60));
+    await new Promise((resolve) => {
+      realSetTimeout(resolve, 60);
+    });
     await Promise.resolve();
     expect(error).toBeUndefined();
     writeFileSync(join(fixture.cwd, "fork"), "");
     await until(() => activity >= 5);
-    await new Promise((resolve) => realSetTimeout(resolve, 150));
+    await new Promise((resolve) => {
+      realSetTimeout(resolve, 150);
+    });
     await Promise.resolve();
     expect(error).toBeUndefined();
     expect(result).toBeUndefined();
@@ -383,13 +388,15 @@ test("Claude partial activity is private, survives long answers and preserves ca
   try {
     const answer = agent
       .answer("why?", controller.signal, () => {
-        activity++;
+        activity += 1;
       })
       .catch((error_) => {
         error = error_;
       });
     await until(() => activity === 2);
-    await new Promise((resolve) => realSetTimeout(resolve, 150));
+    await new Promise((resolve) => {
+      realSetTimeout(resolve, 150);
+    });
     await Promise.resolve();
     expect(error).toBeUndefined();
     controller.abort(new Error("Reviewer cancelled this answer"));
@@ -430,8 +437,8 @@ const readPermissions = [
     effect: "allow",
   })),
 ];
-function fakeOpenCode(mode = "success") {
-  return fake(`
+const fakeOpenCode = (mode = "success") =>
+  fake(`
 const fs = require('node:fs');
 const [api, method, path, flag, body] = process.argv.slice(2);
 const input = body ? JSON.parse(body) : undefined;
@@ -471,18 +478,18 @@ if (path.endsWith('/fork')) {
   else emit({data:[{id:'msg_idle'+count,type:'idle',outcome:'succeeded'},answer,question],cursor:{}});
 } else { console.error('Unexpected command: '+JSON.stringify(process.argv));process.exit(2); }
 `);
-}
-function openCodeCalls(cwd: string): {
+const openCodeCalls = (
+  cwd: string
+): {
   api: string;
   method: string;
   path: string;
   input?: Record<string, unknown>;
-}[] {
-  return readFileSync(join(cwd, "calls.jsonl"), "utf-8")
+}[] =>
+  readFileSync(join(cwd, "calls.jsonl"), "utf-8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
-}
 
 test("OpenCode locks a native fork before prompting, resumes it and returns only completed final text", async () => {
   const fixture = fakeOpenCode();
@@ -610,16 +617,20 @@ test("OpenCode silence stays pending, unchanged polls do not invent activity, ca
   try {
     const answer = agent
       .answer("why?", controller.signal, () => {
-        activity++;
+        activity += 1;
       })
       .finally(() => {
         settled = true;
       });
     const caught = answer.catch((error) => error);
     await until(() => existsSync(join(fixture.cwd, "question")));
-    await new Promise((resolve) => realSetTimeout(resolve, 150));
+    await new Promise((resolve) => {
+      realSetTimeout(resolve, 150);
+    });
     const before = activity;
-    await new Promise((resolve) => realSetTimeout(resolve, 1100));
+    await new Promise((resolve) => {
+      realSetTimeout(resolve, 1100);
+    });
     expect(activity).toBe(before);
     expect(settled).toBe(false);
     controller.abort(new Error("Reviewer cancelled this answer"));
@@ -648,7 +659,9 @@ test("OpenCode cancellation waits for prompt admission before interrupting its c
       .catch((error) => error);
     await until(() => existsSync(join(fixture.cwd, "question")));
     controller.abort(new Error("Cancelled during admission"));
-    await new Promise((resolve) => realSetTimeout(resolve, 50));
+    await new Promise((resolve) => {
+      realSetTimeout(resolve, 50);
+    });
     expect(
       openCodeCalls(fixture.cwd).some((call) =>
         call.path.endsWith("/interrupt")

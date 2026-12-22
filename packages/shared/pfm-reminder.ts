@@ -16,10 +16,10 @@
  * Order: PFM reminder first (capabilities) then improvement hook (corrective
  * rules). Both appear separated by a horizontal rule.
  */
-export function composeImproveContext(input: {
+export const composeImproveContext = (input: {
   pfmEnabled: boolean;
   improvementHookContent: string | null;
-}): string | null {
+}): string | null => {
   const sections: string[] = [];
 
   if (input.pfmEnabled) {
@@ -41,7 +41,7 @@ export function composeImproveContext(input: {
     return null;
   }
   return sections.join("\n\n---\n\n");
-}
+};
 
 export const PFM_REMINDER = `[Plannotator Flavored Markdown]
 This plan will be reviewed in Plannotator, which renders GitHub Flavored Markdown plus the extensions below. Use these features when they make the plan clearer for the reviewer — don't force them in for their own sake.

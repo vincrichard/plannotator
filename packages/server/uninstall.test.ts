@@ -47,7 +47,7 @@ interface Fixture {
 const temporaryRoots: string[] = [];
 let supportsCaseVariantPaths = false;
 
-function detectCaseVariantPathSupport(): boolean {
+const detectCaseVariantPathSupport = (): boolean => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-case-probe-"));
   try {
     const exact = join(root, "case-probe");
@@ -63,7 +63,7 @@ function detectCaseVariantPathSupport(): boolean {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-}
+};
 
 beforeAll(() => {
   supportsCaseVariantPaths = detectCaseVariantPathSupport();
@@ -102,7 +102,7 @@ describe("Windows PATH scripts", () => {
       // must not be able to reach the exit code.
       expect(script).toContain("SendMessageTimeout");
       expect(script).toMatch(
-        /'Environment',0x2,\d+,\[ref\]\$r\)\}catch\{\}; exit 0$/
+        /'Environment',0x2,\d+,\[ref\]\$r\)\}catch\{\}; exit 0$/u
       );
     }
     // The value is read unexpanded and written back with its own kind so
@@ -177,7 +177,9 @@ describe("Windows PATH scripts", () => {
   );
 });
 
-function createFixture(overrides: Partial<UninstallEnvironment> = {}): Fixture {
+const createFixture = (
+  overrides: Partial<UninstallEnvironment> = {}
+): Fixture => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-uninstall-test-"));
   temporaryRoots.push(root);
   const homeDir = join(root, "home");
@@ -219,22 +221,21 @@ function createFixture(overrides: Partial<UninstallEnvironment> = {}): Fixture {
     scheduledDeletes,
     environment,
   };
-}
+};
 
-function writeText(filePath: string, content = "owned"): void {
+const writeText = (filePath: string, content = "owned"): void => {
   mkdirSync(dirname(filePath), { recursive: true });
   writeFileSync(filePath, content, "utf-8");
-}
+};
 
-function writeJson(filePath: string, value: unknown): void {
+const writeJson = (filePath: string, value: unknown): void => {
   writeText(filePath, `${JSON.stringify(value, null, 2)}\n`);
-}
+};
 
-function readJson(filePath: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(filePath, "utf-8")) as Record<string, unknown>;
-}
+const readJson = (filePath: string): Record<string, unknown> =>
+  JSON.parse(readFileSync(filePath, "utf-8")) as Record<string, unknown>;
 
-function snapshotTree(root: string): string[] {
+const snapshotTree = (root: string): string[] => {
   const snapshot: string[] = [];
   const visit = (path: string, relativePath: string): void => {
     const stat = lstatSync(path);
@@ -255,14 +256,14 @@ function snapshotTree(root: string): string[] {
   };
   visit(root, ".");
   return snapshot;
-}
+};
 
 /**
  * A stand-in for a T3 Code per-thread worker: registers itself the way the
  * real one does (`t3-code/<endpoint>/threads/<thread>/daemon.json`), answers
  * `/health` and exits on `/stop`.
  */
-async function startFakeT3Worker(dataDir: string) {
+const startFakeT3Worker = async (dataDir: string) => {
   const directory = join(
     dataDir,
     "t3-code",
@@ -288,10 +289,12 @@ async function startFakeT3Worker(dataDir: string) {
   });
   const deadline = Date.now() + 10_000;
   while (!existsSync(join(directory, "daemon.json")) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
   }
   return child;
-}
+};
 
 describe("the optional T3 Code connection", () => {
   test("uninstall stops its running workers, and purge removes t3-code/", async () => {
@@ -324,7 +327,8 @@ describe("the optional T3 Code connection", () => {
       expect(await child.exited).toBe(0);
       expect(existsSync(join(fixture.dataDir, "t3-code"))).toBe(false);
     } finally {
-      child.kill(); // inbox-guard: own child
+      // inbox-guard: own child
+      child.kill();
     }
   });
 
@@ -2138,7 +2142,7 @@ describe("the Inbox's agent connections (inbox-agents.ts)", () => {
     join(fixture.homeDir, ".cursor", "mcp.json");
   const ours = { command: "/old/bin/plannotator", args: ["inbox", "mcp"] };
 
-  function seed(fixture: Fixture): void {
+  const seed = (fixture: Fixture): void => {
     writeJson(cursorFile(fixture), {
       mcpServers: { mine: { command: "x" }, "plannotator-inbox": ours },
     });
@@ -2154,7 +2158,7 @@ describe("the Inbox's agent connections (inbox-agents.ts)", () => {
         },
       },
     });
-  }
+  };
 
   test("--dry-run lists the entry and changes nothing", async () => {
     const fixture = createFixture();

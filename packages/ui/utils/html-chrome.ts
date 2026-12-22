@@ -50,10 +50,10 @@ export const DEFAULT_HTML_CHROME_STATE: HtmlChromeState = {
 };
 
 /** Pure resolution logic (exported for tests): raw cookie value → state. */
-export function resolveHtmlChromeState(
+export const resolveHtmlChromeState = (
   raw: string | null,
   now: number = Date.now()
-): HtmlChromeState {
+): HtmlChromeState => {
   if (!raw) {
     return DEFAULT_HTML_CHROME_STATE;
   }
@@ -83,7 +83,7 @@ export function resolveHtmlChromeState(
   } catch {
     return DEFAULT_HTML_CHROME_STATE;
   }
-}
+};
 
 /** Inputs to the restore-on-entry decision (see {@link shouldRestoreHtmlChrome}). */
 export interface HtmlChromeRestoreConditions {
@@ -109,9 +109,9 @@ export interface HtmlChromeRestoreConditions {
  * stops the markdown surface's sidebar state from leaking into the HTML
  * cookie.
  */
-export function shouldRestoreHtmlChrome(
+export const shouldRestoreHtmlChrome = (
   conditions: HtmlChromeRestoreConditions
-): boolean {
+): boolean => {
   if (!conditions.isHtmlSurface) {
     return false;
   }
@@ -119,7 +119,7 @@ export function shouldRestoreHtmlChrome(
     return false;
   }
   return !conditions.suppressed;
-}
+};
 
 /**
  * The record to persist when the chrome changes on an HTML surface.
@@ -131,13 +131,13 @@ export function shouldRestoreHtmlChrome(
  * `toolsHidden` half is recorded normally: it is a property of the HTML surface
  * itself and means the same thing in every session.
  */
-export function mergeHtmlChromeState(input: {
+export const mergeHtmlChromeState = (input: {
   /** The record on disk right now. */
   persisted: HtmlChromeState;
   /** The chrome this session is in. */
   live: HtmlChromeState;
   sideSurfacesOwned: boolean;
-}): HtmlChromeState {
+}): HtmlChromeState => {
   if (!input.sideSurfacesOwned) {
     return input.live;
   }
@@ -146,15 +146,14 @@ export function mergeHtmlChromeState(input: {
     panelOpen: input.persisted.panelOpen,
     toolsHidden: input.live.toolsHidden,
   };
-}
+};
 
-export function getHtmlChromeState(): HtmlChromeState {
-  return resolveHtmlChromeState(storage.getItem(STORAGE_KEY));
-}
+export const getHtmlChromeState = (): HtmlChromeState =>
+  resolveHtmlChromeState(storage.getItem(STORAGE_KEY));
 
-export function saveHtmlChromeState(state: HtmlChromeState): void {
+export const saveHtmlChromeState = (state: HtmlChromeState): void => {
   storage.setItem(
     STORAGE_KEY,
     JSON.stringify({ ...state, savedAt: Date.now() })
   );
-}
+};

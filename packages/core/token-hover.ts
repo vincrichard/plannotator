@@ -40,11 +40,10 @@ export const TOKEN_HOVER_TRIGGERS = [
   "off",
 ] as const satisfies readonly TokenHoverTrigger[];
 
-export function isTokenHoverTrigger(
+export const isTokenHoverTrigger = (
   value: unknown
-): value is TokenHoverTrigger {
-  return value === "hover" || value === "modifier" || value === "off";
-}
+): value is TokenHoverTrigger =>
+  value === "hover" || value === "modifier" || value === "off";
 
 /**
  * Dwell before any request exists, in milliseconds. Three fixed steps rather
@@ -61,9 +60,8 @@ export const TOKEN_HOVER_DELAYS = [
   150, 300, 700,
 ] as const satisfies readonly TokenHoverDelay[];
 
-export function isTokenHoverDelay(value: unknown): value is TokenHoverDelay {
-  return value === 150 || value === 300 || value === 700;
-}
+export const isTokenHoverDelay = (value: unknown): value is TokenHoverDelay =>
+  value === 150 || value === 300 || value === 700;
 
 /**
  * Read a stored trigger, migrating the pre-#1461-follow-up boolean.
@@ -77,10 +75,10 @@ export function isTokenHoverDelay(value: unknown): value is TokenHoverDelay {
  * Returns undefined when neither key says anything, which lets the settings
  * registry apply its own default.
  */
-export function resolveStoredTokenHoverTrigger(
+export const resolveStoredTokenHoverTrigger = (
   stored: string | null | undefined,
   legacyEnabled: string | null | undefined
-): TokenHoverTrigger | undefined {
+): TokenHoverTrigger | undefined => {
   if (isTokenHoverTrigger(stored)) {
     return stored;
   }
@@ -91,4 +89,4 @@ export function resolveStoredTokenHoverTrigger(
     return "hover";
   }
   return undefined;
-}
+};

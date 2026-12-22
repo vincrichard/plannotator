@@ -20,26 +20,26 @@ import vectors from "./fixtures/inbox-relay-vectors.json";
 
 // Bun's test runner doesn't have CompressionStream (browser API).
 // Use Bun's native zlib for the same deflate-raw + base64url pipeline.
-function compress(data: unknown): string {
+const compress = (data: unknown): string => {
   const json = JSON.stringify(data);
   const compressed = deflateSync(new TextEncoder().encode(json));
   let binary = "";
-  for (let i = 0; i < compressed.length; i++) {
+  for (let i = 0; i < compressed.length; i += 1) {
     binary += String.fromCharCode(compressed[i]);
   }
   return btoa(binary)
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replaceAll("=", "");
-}
+};
 
-function decompress(b64: string): unknown {
+const decompress = (b64: string): unknown => {
   const base64 = b64.replaceAll("-", "+").replaceAll("_", "/");
   const binary = atob(base64);
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
   const decompressed = inflateSync(bytes);
   return JSON.parse(new TextDecoder().decode(decompressed));
-}
+};
 
 const PASTE_API = "https://plannotator-paste.plannotator.workers.dev";
 
@@ -154,7 +154,7 @@ describe("live paste service E2E", () => {
     });
     expect(postRes.status).toBe(201);
     const { id } = (await postRes.json()) as { id: string };
-    expect(id).toMatch(/^[A-Za-z0-9]{8}$/);
+    expect(id).toMatch(/^[A-Za-z0-9]{8}$/u);
 
     // 4. Retrieve
     const getRes = await fetch(`${PASTE_API}/api/paste/${id}`);

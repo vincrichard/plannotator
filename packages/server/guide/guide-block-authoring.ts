@@ -28,10 +28,10 @@ const identity = (s: Stats) =>
   `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
 
 /** Capture identities, not repository contents; only requested excerpts are read later. */
-export function captureGuideContext(
+export const captureGuideContext = (
   cwd: string,
   diffType = "uncommitted"
-): GuideContextSnapshot | undefined {
+): GuideContextSnapshot | undefined => {
   try {
     const root = realpathSync(
       execFileSync("git", ["rev-parse", "--show-toplevel"], {
@@ -87,9 +87,8 @@ export function captureGuideContext(
           );
     const files = new Map<string, FileIdentity>();
     for (const entry of entries.split("\0")) {
-      const match = /^(100644|100755) (?:blob )?([0-9a-f]+)(?: 0)?\t(.+)$/.exec(
-        entry
-      );
+      const match =
+        /^(100644|100755) (?:blob )?([0-9a-f]+)(?: 0)?\t(.+)$/u.exec(entry);
       const blobHash = match?.[2];
       const file = match?.[3];
       if (!blobHash || !file || files.size >= MAX_CONTEXT_FILES) {
@@ -116,104 +115,72 @@ export function captureGuideContext(
   } catch {
     return undefined;
   }
-}
+};
 
-export function hydrateGuideContext(
+export const hydrateGuideContext = (
   guide: CodeGuideOutput,
   snapshot?: GuideContextSnapshot
-): CodeGuideOutput {
-  return {
-    ...guide,
-    sections: guide.sections.map((section) => ({
-      ...section,
-      diffs: section.diffs.map((block) => {
-        const { source: _untrusted, ...ref } = block;
-        if (ref.kind !== "context") {
-          return ref;
-        }
-        if (!snapshot || !snapshot.files.has(ref.file)) {
-          return ref;
-        }
-        const range = ref.newRange;
-        if (
-          !range ||
-          !Number.isSafeInteger(range.start) ||
-          !Number.isSafeInteger(range.end) ||
-          range.start < 1 ||
-          range.end < range.start ||
-          range.end - range.start >= GUIDE_BLOCK_MAX_LINES
-        ) {
-          return ref;
-        }
-        const key = JSON.stringify([ref.file, range.start, range.end]);
-        const captured = snapshot.excerpts.get(key);
-        if (captured !== undefined) {
-          return { ...ref, source: captured };
-        }
-        if (
-          isAbsolute(ref.file) ||
-          ref.file.includes("\\") ||
-          ref.file
-            .split("/")
-            .some((part) => part === ".." || part === "." || !part)
-        ) {
-          return ref;
-        }
-        const target = resolve(snapshot.root, ref.file);
-        const rel = relative(snapshot.root, target);
-        if (rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-          return ref;
-        }
-        let fd: number | undefined;
-        try {
-          const version = snapshot.files.get(ref.file)!;
-          if (version.startsWith("blob:")) {
-            const bytes = execFileSync(
-              "git",
-              ["cat-file", "blob", version.slice(5)],
-              {
-                cwd: snapshot.root,
-                maxBuffer: MAX_CONTEXT_BYTES,
-                stdio: ["ignore", "pipe", "ignore"],
-              }
-            );
-            if (bytes.includes(0)) {
-              return ref;
+): CodeGuideOutput => ({
+  ...guide,
+  sections: guide.sections.map((section) => ({
+    ...section,
+    diffs: section.diffs.map((block) => {
+      const { source: _untrusted, ...ref } = block;
+      if (ref.kind !== "context") {
+        return ref;
+      }
+      if (!snapshot || !snapshot.files.has(ref.file)) {
+        return ref;
+      }
+      const range = ref.newRange;
+      if (
+        !range ||
+        !Number.isSafeInteger(range.start) ||
+        !Number.isSafeInteger(range.end) ||
+        range.start < 1 ||
+        range.end < range.start ||
+        range.end - range.start >= GUIDE_BLOCK_MAX_LINES
+      ) {
+        return ref;
+      }
+      const key = JSON.stringify([ref.file, range.start, range.end]);
+      const captured = snapshot.excerpts.get(key);
+      if (captured !== undefined) {
+        return { ...ref, source: captured };
+      }
+      if (
+        isAbsolute(ref.file) ||
+        ref.file.includes("\\") ||
+        ref.file
+          .split("/")
+          .some((part) => part === ".." || part === "." || !part)
+      ) {
+        return ref;
+      }
+      const target = resolve(snapshot.root, ref.file);
+      const rel = relative(snapshot.root, target);
+      if (rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+        return ref;
+      }
+      let fd: number | undefined;
+      try {
+        const version = snapshot.files.get(ref.file)!;
+        if (version.startsWith("blob:")) {
+          const bytes = execFileSync(
+            "git",
+            ["cat-file", "blob", version.slice(5)],
+            {
+              cwd: snapshot.root,
+              maxBuffer: MAX_CONTEXT_BYTES,
+              stdio: ["ignore", "pipe", "ignore"],
             }
-            const lines = new TextDecoder("utf-8", { fatal: true })
-              .decode(bytes)
-              .split("\n");
-            if (lines.at(-1) === "") {
-              lines.pop();
-            }
-            if (range.end > lines.length) {
-              return ref;
-            }
-            const source = lines.slice(range.start - 1, range.end).join("\n");
-            snapshot.excerpts.set(key, source);
-            return { ...ref, source };
-          }
-          if (realpathSync(target) !== target) {
+          );
+          if (bytes.includes(0)) {
             return ref;
           }
-          fd = openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW);
-          const before = fstatSync(fd);
-          if (
-            !before.isFile() ||
-            identity(before) !== snapshot.files.get(ref.file) ||
-            before.size > MAX_CONTEXT_BYTES
-          ) {
-            return ref;
-          }
-          const bytes = readFileSync(fd);
-          if (
-            identity(fstatSync(fd)) !== identity(before) ||
-            bytes.includes(0)
-          ) {
-            return ref;
-          }
-          const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-          const lines = text.split("\n");
+          const lines = new TextDecoder("utf-8", { fatal: true })
+            .decode(bytes)
+            .split("\n");
           if (lines.at(-1) === "") {
             lines.pop();
           }
@@ -223,17 +190,44 @@ export function hydrateGuideContext(
           const source = lines.slice(range.start - 1, range.end).join("\n");
           snapshot.excerpts.set(key, source);
           return { ...ref, source };
-        } catch {
-          return ref;
-        } finally {
-          if (fd !== undefined) {
-            closeSync(fd);
-          }
         }
-      }),
-    })),
-  };
-}
+        if (realpathSync(target) !== target) {
+          return ref;
+        }
+        fd = openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW);
+        const before = fstatSync(fd);
+        if (
+          !before.isFile() ||
+          identity(before) !== snapshot.files.get(ref.file) ||
+          before.size > MAX_CONTEXT_BYTES
+        ) {
+          return ref;
+        }
+        const bytes = readFileSync(fd);
+        if (identity(fstatSync(fd)) !== identity(before) || bytes.includes(0)) {
+          return ref;
+        }
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        const lines = text.split("\n");
+        if (lines.at(-1) === "") {
+          lines.pop();
+        }
+        if (range.end > lines.length) {
+          return ref;
+        }
+        const source = lines.slice(range.start - 1, range.end).join("\n");
+        snapshot.excerpts.set(key, source);
+        return { ...ref, source };
+      } catch {
+        return ref;
+      } finally {
+        if (fd !== undefined) {
+          closeSync(fd);
+        }
+      }
+    }),
+  })),
+});
 
 export interface GuideBlockUpdate {
   sectionIndex: number;
@@ -241,10 +235,10 @@ export interface GuideBlockUpdate {
 }
 
 /** Stable IDs replace just the named block; unrelated sections and comments keep their anchors. */
-export function applyGuideBlockUpdates(
+export const applyGuideBlockUpdates = (
   guide: CodeGuideOutput,
   updates: unknown
-): CodeGuideOutput {
+): CodeGuideOutput => {
   if (!Array.isArray(updates) || updates.length === 0 || updates.length > 200) {
     throw new Error("updates must contain 1–200 block updates");
   }
@@ -295,13 +289,13 @@ export function applyGuideBlockUpdates(
     }
   }
   return next;
-}
+};
 
-export function guideBlockRepairPrompt(
+export const guideBlockRepairPrompt = (
   guide: CodeGuideOutput,
   issues: unknown
-): string {
-  return [
+): string =>
+  [
     loadGuidePrompt(
       "block-repair",
       [
@@ -314,4 +308,3 @@ export function guideBlockRepairPrompt(
     "Current guide:",
     JSON.stringify(guide),
   ].join("\n");
-}

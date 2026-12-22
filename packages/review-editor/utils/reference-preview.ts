@@ -7,10 +7,10 @@ import { matchSourceLine } from "@plannotator/shared/source-line";
 import type { DiffFile } from "../types";
 
 /** A context-only patch lets the ordinary diff viewer comment on unchanged files. */
-export function unchangedReferenceFile(
+export const unchangedReferenceFile = (
   filePath: string,
   content: string
-): DiffFile {
+): DiffFile => {
   const lines = content ? content.split("\n") : [];
   if (content.endsWith("\n")) {
     lines.pop();
@@ -37,14 +37,14 @@ export function unchangedReferenceFile(
     deletions: 0,
     status: "modified",
   };
-}
+};
 
 /**
  * A file's last change in a patch of several commits, with the lines earlier
  * ones showed that are still there as context: all the patch alone can show of
  * the version it leaves, which is also all a search of the patch looks at.
  */
-export function patchPreviewFile(section: PatchSection): DiffFile {
+export const patchPreviewFile = (section: PatchSection): DiffFile => {
   const { file, hunks } = section;
   // `from` and `oldFrom` are the first line on each side, or where it would be.
   const firstLine = (start: number, lines: string[]) =>
@@ -60,7 +60,8 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
     rows: source.slice(hunk.header + 1, hunk.end),
   }));
   const kept: typeof changes = [];
-  let next = 0; // Runs and changes are both in order, so each is gone through once.
+  // Runs and changes are both in order, so each is gone through once.
+  let next = 0;
   let shift = 0;
   for (const { start, lines } of shownLines(section)) {
     for (let at = start; at < start + lines.length;) {
@@ -70,7 +71,7 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
           break;
         }
         shift += c.count - c.oldCount;
-        next++;
+        next += 1;
       }
       const change = changes[next];
       if (change && change.from <= at) {
@@ -131,22 +132,22 @@ export function patchPreviewFile(section: PatchSection): DiffFile {
       "",
     ].join("\n"),
   };
-}
+};
 
 /** Search locations describe the working tree, not necessarily the reviewed revision. */
-export function referenceLineInSnapshot(
+export const referenceLineInSnapshot = (
   content: string,
   line: number,
   snippet: string,
   lineHash?: string
-): number | null {
+): number | null => {
   if (!snippet.trimEnd()) {
     return null;
   }
   const lines = content.split("\n");
   const quote = {
     snippet,
-    ...(lineHash !== undefined ? { lineHash } : {}),
+    ...(lineHash === undefined ? {} : { lineHash }),
   };
   if (matchSourceLine(lines[line - 1], quote) === "line") {
     return line;
@@ -156,4 +157,4 @@ export function referenceLineInSnapshot(
     matchSourceLine(text, quote) ? [index + 1] : []
   );
   return matches.length === 1 ? (matches[0] ?? null) : null;
-}
+};

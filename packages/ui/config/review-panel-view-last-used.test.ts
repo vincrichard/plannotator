@@ -5,7 +5,7 @@ import { ConfigStoreForTest } from "./config-store";
 import { setReviewDefaultDiffType, setReviewPanelView } from "./review-view";
 import { SETTINGS } from "./settings";
 
-function installMemoryBackend(): Map<string, string> {
+const installMemoryBackend = (): Map<string, string> => {
   const values = new Map<string, string>();
   setStorageBackend({
     getItem: (key) => values.get(key) ?? null,
@@ -17,15 +17,16 @@ function installMemoryBackend(): Map<string, string> {
     },
   });
   return values;
-}
+};
 
 /** Fresh store per test — never the singleton, which lives for the whole
  * bun process and must not be resolved against a throwaway backend. */
-function makeStore() {
+const makeStore = () => {
   const store = new ConfigStoreForTest();
-  store.setServerSync(() => {}); // no /api/config in tests
+  // no /api/config in tests
+  store.setServerSync(() => {});
   return store;
-}
+};
 
 afterEach(() => {
   resetStorageBackend();

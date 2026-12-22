@@ -23,8 +23,8 @@ import {
 const PI_VERSION_TIMEOUT_MS = 10_000;
 
 /** Run `pi --version`; undefined on any failure or unparseable output. Never throws. */
-export function probePiVersion(piPath: string): Promise<string | undefined> {
-  return new Promise((resolve) => {
+export const probePiVersion = (piPath: string): Promise<string | undefined> =>
+  new Promise((resolve) => {
     try {
       const commandPath = resolveWindowsCommandShim(piPath);
       const [file, ...args] = buildWindowsCommandScriptSpawnCommand(
@@ -43,14 +43,13 @@ export function probePiVersion(piPath: string): Promise<string | undefined> {
       resolve(undefined);
     }
   });
-}
 
 /**
  * One version probe per provider: discovery and a session that wants to set a
  * thinking level share it, and a failure is retried on the next call (a
  * success is kept for the process, like the model list).
  */
-export function createPiVersionProbe(piPath: () => string) {
+export const createPiVersionProbe = (piPath: () => string) => {
   let pending: Promise<string | undefined> | null = null;
   let known: string | undefined;
   return {
@@ -71,4 +70,4 @@ export function createPiVersionProbe(piPath: () => string) {
       return pending;
     },
   };
-}
+};

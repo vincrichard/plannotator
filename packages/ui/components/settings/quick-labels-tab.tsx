@@ -278,8 +278,8 @@ export const QuickLabelsTab: React.FC = () => {
                       text: e.target.value,
                       id: e.target.value
                         .toLowerCase()
-                        .replaceAll(/\s+/g, "-")
-                        .replaceAll(/[^a-z0-9-]/g, ""),
+                        .replaceAll(/\s+/gu, "-")
+                        .replaceAll(/[^a-z0-9-]/gu, ""),
                     });
                   }}
                   className="bg-background/80 focus:ring-primary/50 min-w-0 flex-1 rounded px-2 py-1 text-xs focus:ring-1 focus:outline-none"

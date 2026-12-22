@@ -41,16 +41,14 @@ const defaultUploadTransport: UploadTransport = {
 let uploadTransport: UploadTransport = defaultUploadTransport;
 
 /** Override how image attachments are uploaded. Call once at app startup. */
-export function setUploadTransport(t: UploadTransport): void {
+export const setUploadTransport = (t: UploadTransport): void => {
   uploadTransport = t;
-}
+};
 
 /** Reset to the default (Plannotator `/api/upload`) transport. Mainly for tests. */
-export function resetUploadTransport(): void {
+export const resetUploadTransport = (): void => {
   uploadTransport = defaultUploadTransport;
-}
+};
 
 /** Read the active upload transport at call time (so a late override is honored). */
-export function getUploadTransport(): UploadTransport {
-  return uploadTransport;
-}
+export const getUploadTransport = (): UploadTransport => uploadTransport;

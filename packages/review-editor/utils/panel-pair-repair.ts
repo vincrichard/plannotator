@@ -13,12 +13,12 @@
  * writing nothing. The conflicted pair stays put for the reviewer's next
  * ordinary session, which is where a repair belongs.
  */
-export function shouldRepairPanelPair(session: {
+export const shouldRepairPanelPair = (session: {
   openStatePinned: boolean;
   sectionsCapable: boolean;
   persistedPanelView?: string;
   defaultDiffType?: string;
-}): boolean {
+}): boolean => {
   if (session.openStatePinned) {
     return false;
   }
@@ -29,4 +29,4 @@ export function shouldRepairPanelPair(session: {
     return false;
   }
   return session.defaultDiffType !== "since-base";
-}
+};

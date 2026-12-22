@@ -14,12 +14,12 @@ const PLAN =
   "# Plan\n\nRotate the key on every deploy.\n\nShip behind a flag.\n";
 const blocks = parseMarkdownToBlocks(PLAN);
 
-function comment(
+const comment = (
   id: string,
   quote: string,
   text: string,
   extra: Partial<Annotation> = {}
-): Annotation {
+): Annotation => {
   const block = blocks.find((b) => b.content.includes(quote));
   if (!block) {
     throw new Error("block missing");
@@ -36,7 +36,7 @@ function comment(
     author: "ramos",
     ...extra,
   };
-}
+};
 
 describe("exportAnnotations with inReplyTo", () => {
   test("a reply nests under its parent entry and the entry numbers stay consecutive", () => {
@@ -132,7 +132,7 @@ describe("exportAnnotations with inReplyTo", () => {
     const anns: Annotation[] = [
       comment("0", "Rotate the key", "root", { createdA: 0 }),
     ];
-    for (let i = 1; i < 5000; i++) {
+    for (let i = 1; i < 5000; i += 1) {
       anns.push(
         comment(String(i), "Rotate the key", `reply ${i}`, {
           inReplyTo: String(i - 1),

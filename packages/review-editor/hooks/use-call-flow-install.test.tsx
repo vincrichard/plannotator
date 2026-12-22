@@ -17,7 +17,7 @@ const originalFetch = globalThis.fetch;
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-function Harness({ onInstalled }: { onInstalled: () => Promise<void> }) {
+const Harness = ({ onInstalled }: { onInstalled: () => Promise<void> }) => {
   const install = useCallFlowInstall(onInstalled, 10);
   return (
     <div>
@@ -38,7 +38,7 @@ function Harness({ onInstalled }: { onInstalled: () => Promise<void> }) {
       </button>
     </div>
   );
-}
+};
 
 async function render(onInstalled: () => Promise<void>) {
   if (!host) {
@@ -52,15 +52,15 @@ async function render(onInstalled: () => Promise<void>) {
   });
 }
 
-async function clickInstall() {
+const clickInstall = async () => {
   await act(async () => {
     host?.querySelector<HTMLButtonElement>("button")?.click();
     await Promise.resolve();
   });
-}
+};
 
-async function waitForState(state: string) {
-  for (let attempt = 0; attempt < 300; attempt++) {
+const waitForState = async (state: string) => {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     if (host?.querySelector("[data-state]")?.textContent === state) {
       return;
     }
@@ -69,17 +69,16 @@ async function waitForState(state: string) {
     });
   }
   throw new Error(`Timed out waiting for install state ${state}`);
-}
+};
 
-function jsonResponse(
+const jsonResponse = (
   payload: CallFlowInstallStatus | { error: string },
   status = 200
-): Response {
-  return new Response(JSON.stringify(payload), {
+): Response =>
+  new Response(JSON.stringify(payload), {
     status,
     headers: { "content-type": "application/json" },
   });
-}
 
 afterEach(async () => {
   globalThis.fetch = originalFetch;
@@ -116,7 +115,7 @@ describe("useCallFlowInstall", () => {
 
       let installedCalls = 0;
       await render(async () => {
-        installedCalls++;
+        installedCalls += 1;
       });
       expect(host?.querySelector("[data-state]")?.textContent).toBe("idle");
       // Idle never polls.
@@ -141,7 +140,7 @@ describe("useCallFlowInstall", () => {
         let attempt = 0;
         attempt < 300 &&
         host?.querySelector("[data-stage]")?.textContent !== "building";
-        attempt++
+        attempt += 1
       ) {
         await act(async () => {
           await Bun.sleep(5);
@@ -174,7 +173,7 @@ describe("useCallFlowInstall", () => {
       globalThis.fetch = stubFetchFn(async (input, init) => {
         const url = String(input);
         if ((init?.method ?? "GET") === "POST") {
-          posts++;
+          posts += 1;
           if (posts === 1) {
             return jsonResponse({
               state: "error",
@@ -196,7 +195,7 @@ describe("useCallFlowInstall", () => {
 
       let installedCalls = 0;
       await render(async () => {
-        installedCalls++;
+        installedCalls += 1;
       });
       await clickInstall();
       await waitForState("error");
@@ -220,14 +219,18 @@ describe("useCallFlowInstall", () => {
       );
       let reconciliations = 0;
       await render(async () => {
-        reconciliations++;
+        reconciliations += 1;
         if (reconciliations < 3) {
           throw new Error("transient refresh failure");
         }
       });
       await clickInstall();
       await waitForState("done");
-      for (let attempt = 0; attempt < 100 && reconciliations < 3; attempt++) {
+      for (
+        let attempt = 0;
+        attempt < 100 && reconciliations < 3;
+        attempt += 1
+      ) {
         await act(async () => {
           await Bun.sleep(5);
         });
@@ -244,7 +247,7 @@ describe("useCallFlowInstall", () => {
       );
       let reconciliations = 0;
       await render(async () => {
-        reconciliations++;
+        reconciliations += 1;
         throw new Error("store remains incomplete");
       });
       await clickInstall();
@@ -273,7 +276,7 @@ describe("useCallFlowInstall", () => {
           });
         }
         if (String(input).includes("/api/call-flow/install-status")) {
-          polls++;
+          polls += 1;
           if (polls === 1) {
             return jsonResponse({ error: "temporary status failure" }, 500);
           }
@@ -283,7 +286,7 @@ describe("useCallFlowInstall", () => {
       });
       let installedCalls = 0;
       await render(async () => {
-        installedCalls++;
+        installedCalls += 1;
       });
       await clickInstall();
       await waitForState("done");

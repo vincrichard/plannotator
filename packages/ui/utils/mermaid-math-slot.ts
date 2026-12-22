@@ -35,12 +35,11 @@ import { getMathRenderer } from "./math";
 import type { MathRenderer } from "./math";
 
 /** Mermaid's own test for a math label (`katexRegex` in the runtime). */
-const MERMAID_MATH_REGEX = /\$\$(.*)\$\$/;
+const MERMAID_MATH_REGEX = /\$\$(.*)\$\$/u;
 
 /** True when a diagram source carries at least one `$$...$$` label. */
-export function hasMermaidMath(source: string): boolean {
-  return MERMAID_MATH_REGEX.test(source);
-}
+export const hasMermaidMath = (source: string): boolean =>
+  MERMAID_MATH_REGEX.test(source);
 
 /** Thrown when Mermaid asks for KaTeX while the math slot is still empty. */
 export const MERMAID_MATH_SLOT_EMPTY_MESSAGE =

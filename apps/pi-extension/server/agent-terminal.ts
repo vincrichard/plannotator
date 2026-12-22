@@ -27,11 +27,11 @@ export interface NodeAgentTerminalBridge {
   dispose(): void;
 }
 
-export async function createNodeAgentTerminalBridge(args: {
+export const createNodeAgentTerminalBridge = async (args: {
   enabled: boolean;
   cwd: string;
   server: HttpServer;
-}): Promise<NodeAgentTerminalBridge> {
+}): Promise<NodeAgentTerminalBridge> => {
   if (!args.enabled) {
     return createDisabledBridge({
       enabled: false,
@@ -126,7 +126,7 @@ export async function createNodeAgentTerminalBridge(args: {
       void ptyServer.close().catch(() => {});
     },
   };
-}
+};
 
 function createDisabledBridge(
   capability: AgentTerminalCapability
@@ -142,7 +142,7 @@ function wrapPtySession(session: PtySession): PtySession {
   const exitListeners = new Set<(event: PtyExit) => void>();
   let underlyingExitUnsubscribe: Unsubscribe | null = null;
 
-  function markExited(exit: PtyExit): void {
+  const markExited = (exit: PtyExit): void => {
     if (exited) {
       return;
     }
@@ -153,11 +153,11 @@ function wrapPtySession(session: PtySession): PtySession {
     exitListeners.clear();
     underlyingExitUnsubscribe?.();
     underlyingExitUnsubscribe = null;
-  }
+  };
 
-  function markClosed(): void {
+  const markClosed = (): void => {
     markExited({ exitCode: null, signal: "closed" });
-  }
+  };
 
   return {
     id: session.id,
@@ -290,7 +290,7 @@ function normalizeTerminalDimension(value: unknown): number | undefined {
 function isAgentTerminalRemoteEnabled(
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
-  return /^(1|true|yes)$/i.test(env.PLANNOTATOR_AGENT_TERMINAL_REMOTE ?? "");
+  return /^(1|true|yes)$/iu.test(env.PLANNOTATOR_AGENT_TERMINAL_REMOTE ?? "");
 }
 
 function listAgents(core: WebTuiCore): AgentTerminalAgent[] {

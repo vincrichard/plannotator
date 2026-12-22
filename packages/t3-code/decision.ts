@@ -54,16 +54,14 @@ export type T3Decision =
   | { action: "send"; text: string; overflow?: { path: string; text: string } }
   | { action: "log"; text: string };
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
+const plural = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
 
-function byteLength(text: string): number {
-  return new TextEncoder().encode(text).length;
-}
+const byteLength = (text: string): number =>
+  new TextEncoder().encode(text).length;
 
 /** The outcome a decision's heading names: the Claude Code mod's words (`outcomeOf`). */
-function outcomeOf(record: T3HostResult, surface: string): string {
+const outcomeOf = (record: T3HostResult, surface: string): string => {
   const count = record.annotationCount;
   const comments =
     typeof count === "number" && count > 0
@@ -75,7 +73,7 @@ function outcomeOf(record: T3HostResult, surface: string): string {
   return surface === "review"
     ? `Changes requested${comments}`
     : `Feedback${comments}`;
-}
+};
 
 /**
  * What a settled review sends to its T3 conversation, worded as the Claude
@@ -87,10 +85,10 @@ function outcomeOf(record: T3HostResult, surface: string): string {
  * straight to the PR platform is sent (`Review posted` and its status line,
  * as on Pi and OpenCode), since T3 has no log or suggestion line to show it in.
  */
-export function t3Decision(
+export const t3Decision = (
   record: T3HostResult,
   context: T3DecisionContext
-): T3Decision {
+): T3Decision => {
   const surface =
     record.surface ??
     (context.kind === "last" ? "annotate-last" : context.kind);
@@ -148,4 +146,4 @@ export function t3Decision(
     text: `${prefix}\n\nThe full feedback (${kb} KB${counts}) is too long to include here. Read all of it with the Read tool before you continue: ${path}`,
     overflow: { path, text: `${body}\n` },
   };
-}
+};

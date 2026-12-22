@@ -32,7 +32,7 @@ export const FREE_EMAIL_DOMAINS = new Set([
 
 // Conservative — strict-enough to catch typos, lenient-enough to admit unicode
 // TLDs and plus-addressing. Real verification happens by sending email.
-const EMAIL_RE = /^[^\s@]+@[^\s@.]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@.]+\.[^\s@]+$/u;
 
 // Team-size buckets the form sends as slugs. The marketing page renders the
 // display strings (e.g. "Just me", "2–5"); the slug is what travels over the
@@ -76,7 +76,7 @@ export class ValidationError extends Error {
   }
 }
 
-function trimStr(v: unknown, max: number): string | null {
+const trimStr = (v: unknown, max: number): string | null => {
   if (typeof v !== "string") {
     return null;
   }
@@ -85,7 +85,7 @@ function trimStr(v: unknown, max: number): string | null {
     return null;
   }
   return s.slice(0, max);
-}
+};
 
 // Common compound TLDs / public suffixes. Not a full public-suffix list
 // (that would be ~10k entries from publicsuffix.org); just the ones most
@@ -115,7 +115,7 @@ const COMPOUND_TLDS = new Set([
   "com.ar",
 ]);
 
-function inferCompanyFromEmail(email: string): string | null {
+const inferCompanyFromEmail = (email: string): string | null => {
   const at = email.lastIndexOf("@");
   if (at === -1) {
     return null;
@@ -125,7 +125,7 @@ function inferCompanyFromEmail(email: string): string | null {
     return null;
   }
 
-  const parts = domain.replace(/^www\./, "").split(".");
+  const parts = domain.replace(/^www\./u, "").split(".");
   if (parts.length < 2) {
     return null;
   }
@@ -145,9 +145,9 @@ function inferCompanyFromEmail(email: string): string | null {
     return null;
   }
   return label.charAt(0).toUpperCase() + label.slice(1);
-}
+};
 
-export function normalizeSignup(raw: RawSignup): NormalizedSignup {
+export const normalizeSignup = (raw: RawSignup): NormalizedSignup => {
   // Honeypot — silently fail if filled. We still 200 the request from the
   // caller's POV (see handler), but no row is written.
   if (typeof raw.website === "string" && raw.website.trim() !== "") {
@@ -195,4 +195,4 @@ export function normalizeSignup(raw: RawSignup): NormalizedSignup {
     note,
     is_contributor,
   };
-}
+};

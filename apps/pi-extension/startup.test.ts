@@ -7,10 +7,12 @@ import { loadPlannotatorBrowser } from "./plannotator-browser-runtime.ts";
 
 const extensionDirectory = dirname(fileURLToPath(import.meta.url));
 
-function scanImports(filename: string): {
+const scanImports = (
+  filename: string
+): {
   eager: Set<string>;
   dynamic: Set<string>;
-} {
+} => {
   const source = readFileSync(join(extensionDirectory, filename), "utf-8");
   const { imports } = new Bun.Transpiler({ loader: "ts" }).scan(source);
   return {
@@ -25,7 +27,7 @@ function scanImports(filename: string): {
         .map((entry) => entry.path)
     ),
   };
-}
+};
 
 describe("Pi extension startup boundary", () => {
   test("keeps invocation-only modules out of the eager index graph", () => {

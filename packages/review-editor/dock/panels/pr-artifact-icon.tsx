@@ -17,19 +17,17 @@ const ARTIFACT_ICON: Record<PRArtifactKind, string> = {
 };
 
 /** Brand media icon for one PR artifact kind. */
-export function PRArtifactIcon({
+export const PRArtifactIcon = ({
   kind,
   className = "h-7 w-7",
 }: {
   readonly kind: PRArtifactKind;
   readonly className?: string;
-}): React.JSX.Element {
-  return (
-    <img
-      src={ARTIFACT_ICON[kind]}
-      alt=""
-      aria-hidden="true"
-      className={`${className} object-contain`}
-    />
-  );
-}
+}): React.JSX.Element => (
+  <img
+    src={ARTIFACT_ICON[kind]}
+    alt=""
+    aria-hidden="true"
+    className={`${className} object-contain`}
+  />
+);

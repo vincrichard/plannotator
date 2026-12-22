@@ -10,11 +10,11 @@
 
 export type JsonSchema = Record<string, unknown>;
 
-export function validateAgainstSchema(
+export const validateAgainstSchema = (
   schema: JsonSchema | undefined,
   value: unknown,
   path = "input"
-): string | null {
+): string | null => {
   if (!schema) {
     return null;
   }
@@ -118,7 +118,7 @@ export function validateAgainstSchema(
       }
       const items = schema.items as JsonSchema | undefined;
       if (items) {
-        for (let i = 0; i < value.length; i++) {
+        for (let i = 0; i < value.length; i += 1) {
           const problem = validateAgainstSchema(
             items,
             value[i],
@@ -135,4 +135,4 @@ export function validateAgainstSchema(
       return null;
     }
   }
-}
+};

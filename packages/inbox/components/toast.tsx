@@ -19,7 +19,7 @@ export interface InboxToastModel {
  * The window's one toast (Mark read, Archive): what happened, and Undo (`Z`
  * while it is up). It sits over the bottom of the window and never takes focus.
  */
-export function InboxToast({
+export const InboxToast = ({
   toast,
   onDismiss,
   phone = false,
@@ -27,7 +27,7 @@ export function InboxToast({
   toast: InboxToastModel;
   onDismiss: () => void;
   phone?: boolean;
-}) {
+}) => {
   if (phone) {
     return <PhoneToast key={toast.id} toast={toast} onDismiss={onDismiss} />;
   }
@@ -70,14 +70,14 @@ export function InboxToast({
       </div>
     </div>
   );
-}
+};
 
 /**
  * The open thread's foot, measured while the toast is up: the toast sits above
  * it whatever its height (the reply box open, a wrapped row, the safe area).
  * Null when no thread's foot is on screen (the list, an open file).
  */
-function useFootHeight(): number | null {
+const useFootHeight = (): number | null => {
   const [height, setHeight] = useState<number | null>(null);
   useLayoutEffect(() => {
     const foot = document.querySelector<HTMLElement>(
@@ -101,7 +101,7 @@ function useFootHeight(): number | null {
     };
   }, []);
   return height;
-}
+};
 
 /**
  * A phone's toast: its words and Undo, never Reply (the thread's foot has

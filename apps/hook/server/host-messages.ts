@@ -45,21 +45,21 @@ let takenPath: string | undefined;
 let taken = false;
 
 /** Only a `messages.json` inside the mod's launch area of the data dir is read. */
-export function isAllowedHostMessagesPath(
+export const isAllowedHostMessagesPath = (
   path: string,
   dataDir: string = getPlannotatorDataDir()
-): boolean {
+): boolean => {
   if (!isAbsolute(path) || basename(path) !== "messages.json") {
     return false;
   }
   const root = resolve(dataDir, "claude-code-mod") + sep;
   return resolve(path).startsWith(root);
-}
+};
 
 /** Read the side-channel path once and scrub it from the environment. */
-export function takeHostMessagesPath(
+export const takeHostMessagesPath = (
   env: NodeJS.ProcessEnv = process.env
-): string | undefined {
+): string | undefined => {
   if (!taken) {
     taken = true;
     const value = env[HOST_MESSAGES_FILE_ENV];
@@ -75,22 +75,23 @@ export function takeHostMessagesPath(
     }
   }
   return takenPath;
-}
+};
 
 export type HostMessagesParse =
   | { ok: true; messages: HostMessage[] }
   | { ok: false; error: string };
 
-function fail(error: string): HostMessagesParse {
-  return { ok: false, error: `invalid host messages: ${error}` };
-}
+const fail = (error: string): HostMessagesParse => ({
+  ok: false,
+  error: `invalid host messages: ${error}`,
+});
 
 /**
  * Validate the payload fail-closed: version 1, 1..25 messages, string fields
  * only, bounded sizes, non-empty text, unique ids. Error text never quotes the
  * payload.
  */
-export function parseHostMessages(text: string): HostMessagesParse {
+export const parseHostMessages = (text: string): HostMessagesParse => {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -152,10 +153,10 @@ export function parseHostMessages(text: string): HostMessagesParse {
     });
   }
   return { ok: true, messages };
-}
+};
 
 /** Read and validate the file the host wrote. */
-export function readHostMessages(path: string): HostMessagesParse {
+export const readHostMessages = (path: string): HostMessagesParse => {
   let size: number;
   try {
     const stat = statSync(path);
@@ -174,4 +175,4 @@ export function readHostMessages(path: string): HostMessagesParse {
   } catch {
     return fail("file could not be read");
   }
-}
+};

@@ -18,7 +18,7 @@ const GAP = 6;
  * keeps the words: Done saves them and turns recording on; the decision is
  * written at Send. Cancel, Escape and a click outside keep nothing.
  */
-export function DecisionCard({
+export const DecisionCard = ({
   anchor,
   drafted,
   draft,
@@ -35,7 +35,7 @@ export function DecisionCard({
   projectName: string;
   onCancel: () => void;
   onDone: (draft: InboxDecisionDraft | null) => Promise<void>;
-}) {
+}) => {
   const id = useId();
   const card = useRef<HTMLFormElement>(null);
   const statement = useRef<HTMLTextAreaElement>(null);
@@ -201,4 +201,4 @@ export function DecisionCard({
     </div>,
     document.body
   );
-}
+};

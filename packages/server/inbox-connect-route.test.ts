@@ -26,7 +26,7 @@ afterEach(() => {
   fake.remove();
 });
 
-async function start(): Promise<InboxServer> {
+const start = async (): Promise<InboxServer> => {
   server = await startInboxServer({
     dataDir: join(fake.root, "data"),
     selfCommand: ["/opt/plannotator"],
@@ -37,7 +37,7 @@ async function start(): Promise<InboxServer> {
     }),
   });
   return server;
-}
+};
 
 const control = (s: InboxServer, token: string | null, method = "POST") =>
   fetch(`http://127.0.0.1:${s.port}/api/inbox/control/connect`, {

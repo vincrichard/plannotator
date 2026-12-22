@@ -55,15 +55,15 @@ afterEach(async () => {
   }
 });
 
-function tempRoot(): string {
+const tempRoot = (): string => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-threads-"))
   );
   roots.push(root);
   return root;
-}
+};
 
-function gitProject(root: string, name: string): string {
+const gitProject = (root: string, name: string): string => {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
   Bun.spawnSync(["git", "init", "-q"], {
@@ -75,15 +75,15 @@ function gitProject(root: string, name: string): string {
     },
   });
   return dir;
-}
+};
 
-async function start(dataDir: string): Promise<InboxServer> {
+const start = async (dataDir: string): Promise<InboxServer> => {
   const server = await startInboxServer({ dataDir });
   servers.push(server);
   return server;
-}
+};
 
-async function mcpClient(server: InboxServer): Promise<Client> {
+const mcpClient = async (server: InboxServer): Promise<Client> => {
   const client = new Client({ name: "inbox-threads-test", version: "1.0.0" });
   await client.connect(
     new StreamableHTTPClientTransport(
@@ -92,19 +92,18 @@ async function mcpClient(server: InboxServer): Promise<Client> {
   );
   clients.push(client);
   return client;
-}
+};
 
-async function post(
+const post = async (
   server: InboxServer,
   path: string,
   body: unknown
-): Promise<Response> {
-  return await fetch(`http://127.0.0.1:${server.port}${path}`, {
+): Promise<Response> =>
+  await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-}
 
 interface Sent {
   message_id: string;
@@ -114,18 +113,18 @@ interface Sent {
   replayed: boolean;
 }
 
-function structured<T>(result: unknown): T {
+const structured = <T>(result: unknown): T => {
   const value = (result as { structuredContent?: unknown }).structuredContent;
   if (!value) {
     throw new Error(`no structuredContent: ${JSON.stringify(result)}`);
   }
   return value as T;
-}
+};
 
-function errorText(result: unknown): string {
+const errorText = (result: unknown): string => {
   expect((result as { isError?: boolean }).isError).toBe(true);
   return (result as { content: { text: string }[] }).content[0].text;
-}
+};
 
 interface ListModel {
   projects: { id: string; name: string; threads: number; unread: number }[];
@@ -133,27 +132,28 @@ interface ListModel {
   sections: InboxListSection[];
 }
 
-async function list(server: InboxServer, project?: string): Promise<ListModel> {
+const list = async (
+  server: InboxServer,
+  project?: string
+): Promise<ListModel> => {
   const res = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads${project ? `?project=${project}` : ""}`
   );
   expect(res.status).toBe(200);
   return await res.json();
-}
+};
 
 /** Section id → the subjects in it, in order: what the person sees. */
-function placed(model: ListModel): Record<string, string[]> {
-  return Object.fromEntries(
+const placed = (model: ListModel): Record<string, string[]> =>
+  Object.fromEntries(
     model.sections.map((s) => [
       s.id,
       s.threads.map((t) => t.subject ?? t.thread_id),
     ])
   );
-}
 
-function rowsOf(model: ListModel): InboxListRow[] {
-  return model.sections.flatMap((s) => s.threads);
-}
+const rowsOf = (model: ListModel): InboxListRow[] =>
+  model.sections.flatMap((s) => s.threads);
 
 describe("send_message routing: a row is a thread", () => {
   test("a session's sends share a thread; `thread` splits and joins by name; resolved starts anew; reply_to wins", async () => {
@@ -354,7 +354,7 @@ describe("send_message routing: a row is a thread", () => {
           agent_session: "ses_A",
         },
       });
-      expect(errorText(result)).toMatch(/^validation_error: thread: /);
+      expect(errorText(result)).toMatch(/^validation_error: thread: /u);
     }
     expect(
       (
@@ -539,9 +539,11 @@ describe("the list: per-thread sections across projects", () => {
     expect(placed(all)).toEqual({
       stopped: ["Stopped worker"],
       holding: ["Export queue"],
-      waiting: ["Flag name", "Header"], // newest first, as every section
+      // newest first, as every section
+      waiting: ["Flag name", "Header"],
       sent: ["Web PR"],
-      new: ["SDK bump", "Nightly build"], // newest first
+      // newest first
+      new: ["SDK bump", "Nightly build"],
       quiet: ["Finished"],
     });
     // One row per thread, each with its project as a label.
@@ -690,7 +692,7 @@ describe("routing edges, through the real doors", () => {
         errorText(
           await call({ body: "x", thread: bad, agent_session: "ses_A" })
         )
-      ).toMatch(/^validation_error: thread: /);
+      ).toMatch(/^validation_error: thread: /u);
     }
     // An idempotent retry is the same call: another thread name with the key is a different message.
     const keyed = structured<Sent>(
@@ -710,7 +712,7 @@ describe("routing edges, through the real doors", () => {
           agent_session: "ses_A",
         })
       )
-    ).toMatch(/^idempotency_key_reused: /);
+    ).toMatch(/^idempotency_key_reused: /u);
     expect(
       errorText(
         await call({
@@ -719,7 +721,7 @@ describe("routing edges, through the real doors", () => {
           agent_session: "ses_A",
         })
       )
-    ).toMatch(/^idempotency_key_reused: /);
+    ).toMatch(/^idempotency_key_reused: /u);
     expect(
       structured<Sent>(
         await call({
@@ -1017,7 +1019,7 @@ function rawPost(
     socket.on("error", reject);
     socket.on("end", () => {
       resolve({
-        status: Number(/^HTTP\/1\.1 (\d{3})/.exec(data)?.[1] ?? 0),
+        status: Number(/^HTTP\/1\.1 (\d{3})/u.exec(data)?.[1] ?? 0),
         text: data,
       });
     });
@@ -1096,9 +1098,11 @@ describe("a store written by step 1", () => {
       stopped: [],
       holding: [],
       waiting: [],
-      sent: ["Stripe 409"], // the person's Send is the last message, never read by the agent
+      // the person's Send is the last message, never read by the agent
+      sent: ["Stripe 409"],
       new: ["Second thought, separate in step 1."],
-      quiet: ["Web build is green."], // resolved
+      // resolved
+      quiet: ["Web build is green."],
     });
     // Every stored message reads back as it was written.
     for (const line of records) {

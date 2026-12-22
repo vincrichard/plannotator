@@ -4,8 +4,8 @@ import { deriveSuggestionHunks } from "./derive-suggestions";
 import type { SuggestionHunk } from "./derive-suggestions";
 
 /** Assert the non-overlap invariant: hunks ascend and never share a line. */
-function expectDisjoint(hunks: SuggestionHunk[]): void {
-  for (let i = 1; i < hunks.length; i++) {
+const expectDisjoint = (hunks: SuggestionHunk[]): void => {
+  for (let i = 1; i < hunks.length; i += 1) {
     const cur = hunks[i];
     const prev = hunks[i - 1];
     if (!cur || !prev) {
@@ -16,9 +16,9 @@ function expectDisjoint(hunks: SuggestionHunk[]): void {
   for (const hunk of hunks) {
     expect(hunk.lineEnd).toBeGreaterThanOrEqual(hunk.lineStart);
   }
-}
+};
 
-function splitContentLines(content: string): string[] {
+const splitContentLines = (content: string): string[] => {
   if (content === "") {
     return [];
   }
@@ -27,11 +27,11 @@ function splitContentLines(content: string): string[] {
     lines.pop();
   }
   return lines;
-}
+};
 
 /** Apply hunks the way an agent would: sequentially against original line
  * numbers, tracking the running insert/delete offset. */
-function applyHunks(before: string, hunks: SuggestionHunk[]): string {
+const applyHunks = (before: string, hunks: SuggestionHunk[]): string => {
   const lines = splitContentLines(before);
   let offset = 0;
   for (const hunk of hunks) {
@@ -45,13 +45,12 @@ function applyHunks(before: string, hunks: SuggestionHunk[]): string {
     offset += replacement.length - removeCount;
   }
   return lines.join("\n");
-}
+};
 
-function normalizeForCompare(content: string): string {
-  return splitContentLines(
+const normalizeForCompare = (content: string): string =>
+  splitContentLines(
     content.replaceAll("\r\n", "\n").replaceAll("\r", "\n")
   ).join("\n");
-}
 
 const FILE = [
   "export function add(a: number, b: number): number {",
@@ -289,7 +288,7 @@ describe("deriveSuggestionHunks", () => {
 
   describe("fuzz: derived hunks never overlap and reconstruct the edit", () => {
     // Deterministic seeded PRNG (mulberry32) so failures are reproducible.
-    function mulberry32(seed: number): () => number {
+    const mulberry32 = (seed: number): (() => number) => {
       let a = seed >>> 0;
       return () => {
         a |= 0;
@@ -298,19 +297,22 @@ describe("deriveSuggestionHunks", () => {
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
       };
-    }
+    };
 
     const POOL = ["alpha", "bravo", "charlie", "delta", "echo"] as const;
     const pickWord = (rand: () => number): string =>
       POOL[Math.floor(rand() * POOL.length)] ?? "alpha";
 
-    function generateCase(rand: () => number): {
+    const generateCase = (
+      rand: () => number
+    ): {
       before: string;
       after: string;
-    } {
-      const lineCountBefore = Math.floor(rand() * 9); // 0..8 lines
+    } => {
+      // 0..8 lines
+      const lineCountBefore = Math.floor(rand() * 9);
       const beforeLines: string[] = [];
-      for (let i = 0; i < lineCountBefore; i++) {
+      for (let i = 0; i < lineCountBefore; i += 1) {
         beforeLines.push(pickWord(rand));
       }
       const afterLines: string[] = [];
@@ -327,31 +329,33 @@ describe("deriveSuggestionHunks", () => {
         if (roll < 0.25) {
           // delete the line
         } else if (roll < 0.45) {
-          afterLines.push(pickWord(rand)); // replace
+          // replace
+          afterLines.push(pickWord(rand));
         } else {
-          afterLines.push(line); // keep
+          // keep
+          afterLines.push(line);
         }
         maybeInsert();
       }
       const terminate = (lines: string[]) =>
         lines.length > 0 ? `${lines.join("\n")}\n` : "";
       return { before: terminate(beforeLines), after: terminate(afterLines) };
-    }
+    };
 
     test("5000 seeded multi-region edits: zero overlaps, all round-trip", () => {
       const rand = mulberry32(0x5e_ed);
       let overlaps = 0;
       let roundTripFailures = 0;
       let anchorMismatches = 0;
-      for (let i = 0; i < 5000; i++) {
+      for (let i = 0; i < 5000; i += 1) {
         const { before, after } = generateCase(rand);
         const hunks = deriveSuggestionHunks(before, after);
         const beforeLines = splitContentLines(before);
-        for (let j = 1; j < hunks.length; j++) {
+        for (let j = 1; j < hunks.length; j += 1) {
           const cur = hunks[j];
           const prev = hunks[j - 1];
           if (cur && prev && cur.lineStart <= prev.lineEnd) {
-            overlaps++;
+            overlaps += 1;
           }
         }
         for (const hunk of hunks) {
@@ -359,11 +363,11 @@ describe("deriveSuggestionHunks", () => {
             .slice(hunk.lineStart - 1, hunk.lineEnd)
             .join("\n");
           if (hunk.originalCode !== expectedOriginal) {
-            anchorMismatches++;
+            anchorMismatches += 1;
           }
         }
         if (applyHunks(before, hunks) !== normalizeForCompare(after)) {
-          roundTripFailures++;
+          roundTripFailures += 1;
         }
       }
       expect(overlaps).toBe(0);

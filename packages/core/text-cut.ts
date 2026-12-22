@@ -22,7 +22,7 @@ const LOOKAHEAD = 32;
  * ends between two characters. Without `Intl.Segmenter` it still never ends
  * on half a surrogate pair.
  */
-export function sliceText(text: string, max: number): string {
+export const sliceText = (text: string, max: number): string => {
   if (max <= 0) {
     return "";
   }
@@ -44,12 +44,12 @@ export function sliceText(text: string, max: number): string {
   }
   const last = text.charCodeAt(max - 1);
   return text.slice(0, last >= 0xd8_00 && last <= 0xdb_ff ? max - 1 : max);
-}
+};
 
 /** `text` when it fits in `max` code units, else its start and "…", together at most `max`, never ending inside a character. */
-export function cutText(text: string, max: number, ellipsis = "…"): string {
+export const cutText = (text: string, max: number, ellipsis = "…"): string => {
   if (text.length <= max) {
     return text;
   }
   return `${sliceText(text, max - ellipsis.length)}${ellipsis}`;
-}
+};

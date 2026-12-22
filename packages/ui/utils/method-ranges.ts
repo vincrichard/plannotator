@@ -26,7 +26,7 @@ const functions = new Set([
 ]);
 
 /** Snapshot coordinates, including decorators; unsupported or malformed methods are omitted. */
-export function methodRanges(path: string, content: string): MethodRange[] {
+export const methodRanges = (path: string, content: string): MethodRange[] => {
   const extension = path.split(".").pop()?.toLowerCase();
   const language =
     extension === "py" || extension === "pyi"
@@ -154,4 +154,4 @@ export function methodRanges(path: string, content: string): MethodRange[] {
         !errors.some((offset) => offset >= method.from && offset <= method.to)
     )
     .map(({ name, start, end }) => ({ name, start, end }));
-}
+};

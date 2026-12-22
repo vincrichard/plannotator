@@ -41,7 +41,7 @@ afterEach(async () => {
   }
 });
 
-function world() {
+const world = () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-att-"))
   );
@@ -61,15 +61,15 @@ function world() {
     "# Plan\n\nRetry three times.\n"
   );
   return { root, project, dataDir: join(root, "data") };
-}
+};
 
-async function start(dataDir: string): Promise<InboxServer> {
+const start = async (dataDir: string): Promise<InboxServer> => {
   const server = await startInboxServer({ dataDir });
   servers.push(server);
   return server;
-}
+};
 
-async function agent(server: InboxServer): Promise<Client> {
+const agent = async (server: InboxServer): Promise<Client> => {
   const client = new Client({
     name: "inbox-attachments-test",
     version: "1.0.0",
@@ -81,7 +81,7 @@ async function agent(server: InboxServer): Promise<Client> {
   );
   clients.push(client);
   return client;
-}
+};
 
 async function send(
   client: Client,
@@ -101,18 +101,17 @@ async function send(
   return result.structuredContent;
 }
 
-function post(
+const post = (
   server: InboxServer,
   path: string,
   body: unknown,
   headers: Record<string, string> = {}
-): Promise<Response> {
-  return fetch(`http://127.0.0.1:${server.port}${path}`, {
+): Promise<Response> =>
+  fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
-}
 
 test("annotations ride a Send without picks; a sent annotation is closed; the reply carries the feedback after the words", async () => {
   const { project, dataDir } = world();

@@ -27,46 +27,39 @@ export interface TerminalAskPromptParams {
     | undefined;
 }
 
-export function textKey(value: string): string {
+export const textKey = (value: string): string => {
   let hash = 0x81_1c_9d_c5;
   for (let i = 0; i < value.length; i += 1) {
     hash ^= value.charCodeAt(i);
     hash = Math.imul(hash, 0x01_00_01_93);
   }
   return `${value.length}:${(hash >>> 0).toString(16).padStart(8, "0")}`;
-}
+};
 
-export function buildAgentTerminalDeliveryRecord(options: {
+export const buildAgentTerminalDeliveryRecord = (options: {
   terminalSessionId: number;
   feedback: string;
   targetPath?: string | null;
-}): AgentTerminalDeliveryRecord {
-  return {
-    terminalSessionId: options.terminalSessionId,
-    feedbackKey: textKey(options.feedback),
-    targetPath: options.targetPath ?? null,
-  };
-}
+}): AgentTerminalDeliveryRecord => ({
+  terminalSessionId: options.terminalSessionId,
+  feedbackKey: textKey(options.feedback),
+  targetPath: options.targetPath ?? null,
+});
 
-export function isMatchingAgentTerminalDelivery(
+export const isMatchingAgentTerminalDelivery = (
   delivered: AgentTerminalDeliveryRecord | null,
   current: AgentTerminalDeliveryRecord | null
-): boolean {
-  return (
-    !!delivered &&
-    !!current &&
-    delivered.terminalSessionId === current.terminalSessionId &&
-    delivered.feedbackKey === current.feedbackKey &&
-    delivered.targetPath === current.targetPath
-  );
-}
+): boolean =>
+  !!delivered &&
+  !!current &&
+  delivered.terminalSessionId === current.terminalSessionId &&
+  delivered.feedbackKey === current.feedbackKey &&
+  delivered.targetPath === current.targetPath;
 
-export function shouldSendAgentTerminalFeedback(
+export const shouldSendAgentTerminalFeedback = (
   delivered: AgentTerminalDeliveryRecord | null,
   current: AgentTerminalDeliveryRecord | null
-): boolean {
-  return !isMatchingAgentTerminalDelivery(delivered, current);
-}
+): boolean => !isMatchingAgentTerminalDelivery(delivered, current);
 
 // The terminal agent is the one the feedback is sent to, with its tools, so
 // drafts reach it framed exactly as "Ask this session" frames them
@@ -81,9 +74,9 @@ export const ASK_DRAFTS_CLEARED =
 /** Text inside a draft list that reads like the end marker (same rule as
  *  the bridge's frame). */
 const ASK_DRAFTS_END_LOOKALIKE =
-  /\[\s*end\s+of\s+(?:the\s+)?draft\s+annotations?\b[^\]\n]*\]/gi;
+  /\[\s*end\s+of\s+(?:the\s+)?draft\s+annotations?\b[^\]\n]*\]/giu;
 
-function terminalDraftBlock(draftAnnotations: string | undefined): string {
+const terminalDraftBlock = (draftAnnotations: string | undefined): string => {
   if (draftAnnotations === undefined) {
     return "";
   }
@@ -93,11 +86,11 @@ function terminalDraftBlock(draftAnnotations: string | undefined): string {
   return list
     ? [ASK_DRAFTS_LABEL, list, ASK_DRAFTS_END].join("\n")
     : ASK_DRAFTS_CLEARED;
-}
+};
 
-export function buildTerminalAskPrompt(
+export const buildTerminalAskPrompt = (
   params: TerminalAskPromptParams
-): string {
+): string => {
   const hasReadableFile = !!params.readableFilePath;
   const parts = [
     "# Plannotator Ask",
@@ -112,4 +105,4 @@ export function buildTerminalAskPrompt(
     `Question:\n${params.scopedQuestion}`,
   ];
   return parts.filter(Boolean).join("\n\n");
-}
+};

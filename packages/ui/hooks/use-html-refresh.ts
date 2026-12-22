@@ -71,14 +71,14 @@ export interface UseHtmlRefreshReturn {
  * restore acknowledgement is armed per reload generation and consumed by
  * the first viewer report for that generation.
  */
-export function useHtmlRefresh<Extra extends object = object>({
+export const useHtmlRefresh = <Extra extends object = object>({
   enabled = true,
   documentKey,
   fetchSnapshot,
   onSnapshot,
   onUnanchored,
   onResult,
-}: UseHtmlRefreshOptions<Extra>): UseHtmlRefreshReturn {
+}: UseHtmlRefreshOptions<Extra>): UseHtmlRefreshReturn => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [reloadGeneration, setReloadGeneration] = useState(0);
   const keyed = documentKey !== undefined;
@@ -177,4 +177,4 @@ export function useHtmlRefresh<Extra extends object = object>({
     refresh,
     reportAnnotationRestore,
   };
-}
+};

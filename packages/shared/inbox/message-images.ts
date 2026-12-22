@@ -61,10 +61,10 @@ export const INBOX_MESSAGE_IMAGE_CSP =
   "sandbox; default-src 'none'; style-src 'unsafe-inline'";
 
 /** The markdown image grammar the window renders (InlineMarkdown): the src is everything up to the first `)`. */
-const MARKDOWN_IMAGE_RE = /!\[[^\]]*\]\(([^)]+)\)/g;
+const MARKDOWN_IMAGE_RE = /!\[[^\]]*\]\(([^)]+)\)/gu;
 /** An `<img>` tag's src attribute, quoted or not. */
 const HTML_IMG_SRC_RE =
-  /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+  /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/giu;
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -76,9 +76,9 @@ const NAMED_ENTITIES: Record<string, string> = {
 };
 
 /** The attribute value as the browser reads it (getAttribute decodes character references). */
-function decodeAttribute(value: string): string {
-  return value.replaceAll(
-    /&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi,
+const decodeAttribute = (value: string): string =>
+  value.replaceAll(
+    /&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu,
     (whole, ref: string) => {
       if (ref.startsWith("#")) {
         const code =
@@ -92,7 +92,6 @@ function decodeAttribute(value: string): string {
       return NAMED_ENTITIES[ref.toLowerCase()] ?? whole;
     }
   );
-}
 
 /**
  * Every image source the body names, as the window sends it: the markdown
@@ -100,13 +99,13 @@ function decodeAttribute(value: string): string {
  * (`http(s):`), `data:` and `blob:` sources are left out: the window never
  * asks the server for them.
  */
-export function inboxMessageImageRefs(body: string): Set<string> {
+export const inboxMessageImageRefs = (body: string): Set<string> => {
   const refs = new Set<string>();
   const add = (src: string | undefined) => {
     if (!src) {
       return;
     }
-    if (/^(https?:|data:|blob:)/i.test(src)) {
+    if (/^(https?:|data:|blob:)/iu.test(src)) {
       return;
     }
     refs.add(src);
@@ -118,7 +117,7 @@ export function inboxMessageImageRefs(body: string): Set<string> {
     add(decodeAttribute(match[1] ?? match[2] ?? match[3] ?? ""));
   }
   return refs;
-}
+};
 
 export type InboxMessageImageResult =
   | {
@@ -130,28 +129,22 @@ export type InboxMessageImageResult =
     }
   | { ok: false; status: number; code: string; error: string };
 
-function refuse(
+const refuse = (
   status: number,
   code: string,
   error: string
-): InboxMessageImageResult {
-  return { ok: false, status, code, error };
-}
+): InboxMessageImageResult => ({ ok: false, status, code, error });
 
-function isInside(path: string, root: string): boolean {
-  return (
-    path === root ||
-    path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`)
-  );
-}
+const isInside = (path: string, root: string): boolean =>
+  path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
 
 /**
  * The filesystem paths a src may mean, in order: as written, without a
  * `?query` / `#fragment`, and percent-decoded (`my%20shot.png`).
  */
-function pathCandidates(src: string): string[] {
+const pathCandidates = (src: string): string[] => {
   const out = [src];
-  const stripped = src.replace(/[?#].*$/s, "");
+  const stripped = src.replace(/[?#].*$/su, "");
   if (stripped && stripped !== src) {
     out.push(stripped);
   }
@@ -166,31 +159,30 @@ function pathCandidates(src: string): string[] {
     }
   }
   return out;
-}
+};
 
 /** A URL scheme the route never reads (`file:`, `javascript:`); a Windows drive letter is a path. */
-function hasScheme(src: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:/i.test(src) && !/^[a-z]:[\\/]/i.test(src);
-}
+const hasScheme = (src: string): boolean =>
+  /^[a-z][a-z0-9+.-]*:/iu.test(src) && !/^[a-z]:[\\/]/iu.test(src);
 
 /**
  * Read one image a message shows. `root` is the project's root (a realpath);
  * `base` the folder relative paths start from (the message's `base_path`, or
  * the root). Never throws.
  */
-export function readInboxMessageImage(input: {
+export const readInboxMessageImage = (input: {
   body: string;
   root: string;
   base?: string | null;
   path: string | null;
-}): InboxMessageImageResult {
+}): InboxMessageImageResult => {
   const src = input.path;
   if (typeof src !== "string" || src === "") {
     return refuse(400, "validation_error", "path: required.");
   }
   if (
     src.length > INBOX_MESSAGE_IMAGE_PATH_MAX ||
-    /[\u0000-\u001F\u007F]/.test(src)
+    /[\u0000-\u001F\u007F]/u.test(src)
   ) {
     return refuse(400, "validation_error", "path: not a usable image path.");
   }
@@ -297,7 +289,7 @@ export function readInboxMessageImage(input: {
     };
   }
   return refuse(404, "image_missing", "That image is not on disk.");
-}
+};
 
 const OPEN_FLAGS =
   constants.O_RDONLY |

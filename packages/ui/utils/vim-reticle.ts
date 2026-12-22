@@ -33,7 +33,7 @@ const VISUAL_DESCRIPTORS: Partial<Record<VimHudCommand["actionId"], string>> = {
 
 type VimReticleSemanticTarget = Pick<SemanticTarget, "kind" | "label">;
 
-function semanticDescriptor(target: VimReticleSemanticTarget): string {
+const semanticDescriptor = (target: VimReticleSemanticTarget): string => {
   switch (target.kind) {
     case "code": {
       return "CODE";
@@ -58,9 +58,9 @@ function semanticDescriptor(target: VimReticleSemanticTarget): string {
       return (target.label.split(":")[0] || target.kind).toUpperCase();
     }
   }
-}
+};
 
-function cursorDescriptor(command: VimHudCommand | null): string {
+const cursorDescriptor = (command: VimHudCommand | null): string => {
   if (!command) {
     return "TEXT";
   }
@@ -73,14 +73,14 @@ function cursorDescriptor(command: VimHudCommand | null): string {
     return characterMotion ? "NEXT CHARACTER" : "INLINE TEXT";
   }
   return CURSOR_DESCRIPTORS[command.actionId] ?? "TEXT";
-}
+};
 
 /** Build the concise target label shared with the approved Vim demo. */
-export function getVimReticleLabel(
+export const getVimReticleLabel = (
   state: VimRestorableState,
   target: VimReticleSemanticTarget | null,
   command: VimHudCommand | null
-): string {
+): string => {
   if (state.phase === "text") {
     return `CURSOR · ${cursorDescriptor(command)}`;
   }
@@ -95,4 +95,4 @@ export function getVimReticleLabel(
   return `${state.phase === "inline" ? "INLINE" : "BLOCK"} · ${
     target ? semanticDescriptor(target) : "TARGET"
   }`;
-}
+};

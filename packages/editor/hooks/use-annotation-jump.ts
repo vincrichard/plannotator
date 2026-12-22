@@ -21,15 +21,15 @@ const SELECT_AFTER_COMMIT_MS = 160;
 const COMMIT_TIMEOUT_MS = 5000;
 
 /** Path equality across spellings (Windows separators, doubled slashes). */
-function samePath(
+const samePath = (
   a: string | null | undefined,
   b: string | null | undefined
-): boolean {
+): boolean => {
   if (a == null || b == null) {
     return false;
   }
   return normalizeBrowserPath(a) === normalizeBrowserPath(b);
-}
+};
 
 export interface AnnotationJumpOptions {
   /** Path of the document that is open right now. */
@@ -46,9 +46,9 @@ export interface AnnotationJumpOptions {
  * Returns `jump(path, id)`: selects in place when `path` is already open,
  * otherwise navigates and selects once the document commits.
  */
-export function useAnnotationJump(
+export const useAnnotationJump = (
   options: AnnotationJumpOptions
-): (path: string, id: string) => void {
+): ((path: string, id: string) => void) => {
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
@@ -100,10 +100,9 @@ export function useAnnotationJump(
     clearTimers();
     const delay =
       optionsRef.current.selectAfterCommitMs ?? SELECT_AFTER_COMMIT_MS;
-    const timer = setTimeout(
-      () => optionsRef.current.select(pending.id),
-      delay
-    );
+    const timer = setTimeout(() => {
+      optionsRef.current.select(pending.id);
+    }, delay);
     timersRef.current.push(timer);
   }, [currentPath]);
 
@@ -119,4 +118,4 @@ export function useAnnotationJump(
   );
 
   return jump;
-}
+};

@@ -15,7 +15,7 @@ import { useSyncExternalStore } from "react";
 export const PHONE_QUERY =
   "(max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse)";
 
-function subscribe(onChange: () => void): () => void {
+const subscribe = (onChange: () => void): (() => void) => {
   if (
     typeof window === "undefined" ||
     typeof window.matchMedia !== "function"
@@ -27,20 +27,16 @@ function subscribe(onChange: () => void): () => void {
   return () => {
     mql.removeEventListener("change", onChange);
   };
-}
+};
 
-export function isPhone(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia(PHONE_QUERY).matches
-  );
-}
+export const isPhone = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia(PHONE_QUERY).matches;
 
 /** Whether the window is a phone now, and again whenever that changes (a rotation, a resize). */
-export function usePhone(): boolean {
-  return useSyncExternalStore(subscribe, isPhone, () => false);
-}
+export const usePhone = (): boolean =>
+  useSyncExternalStore(subscribe, isPhone, () => false);
 
 /**
  * Keeps `--ib-vvh` on the document element equal to the visual viewport's
@@ -58,12 +54,12 @@ export function usePhone(): boolean {
  * never a keyboard, so it is left alone (no shrink, and no scroll back that
  * would yank the zoomed view to the corner).
  */
-export function keyboardLayout(
+export const keyboardLayout = (
   vv: { height: number; offsetTop: number; scale: number },
   innerHeight: number,
   scrollY: number,
   phone: boolean
-): { height: number | null; resetScroll: boolean } {
+): { height: number | null; resetScroll: boolean } => {
   const unzoomed = Math.abs(vv.scale - 1) < 0.01;
   const covered = phone && unzoomed && innerHeight - vv.height > 80;
   if (!covered) {
@@ -73,9 +69,9 @@ export function keyboardLayout(
     height: Math.round(vv.height),
     resetScroll: scrollY !== 0 || vv.offsetTop !== 0,
   };
-}
+};
 
-export function trackKeyboard(): () => void {
+export const trackKeyboard = (): (() => void) => {
   const vv = typeof window === "undefined" ? null : window.visualViewport;
   if (!vv) {
     return () => {};
@@ -119,4 +115,4 @@ export function trackKeyboard(): () => void {
     root.style.removeProperty("--ib-vvh");
     delete root.dataset.ibKeyboard;
   };
-}
+};

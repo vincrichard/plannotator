@@ -71,9 +71,9 @@ export interface FakeAgents {
   remove(): void;
 }
 
-function sleepSync(ms: number): void {
+const sleepSync = (ms: number): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
+};
 
 const FAKE = String.raw`
 const fs = require("fs");
@@ -174,7 +174,9 @@ function main() {
 `;
 
 /** A scratch root with a home and an empty bin of fakes. */
-export function createFakeAgents(prefix = "plannotator-agents-"): FakeAgents {
+export const createFakeAgents = (
+  prefix = "plannotator-agents-"
+): FakeAgents => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   const home = join(root, "home");
   const bin = join(root, "bin");
@@ -243,7 +245,7 @@ export function createFakeAgents(prefix = "plannotator-agents-"): FakeAgents {
         if (ps.status !== 0 || !line) {
           continue;
         }
-        const [stat = "", ...command] = line.split(/\s+/);
+        const [stat = "", ...command] = line.split(/\s+/u);
         // A zombie has ended (its parent has not reaped it yet); a reused pid is not ours.
         if (stat.startsWith("Z") || !command.join(" ").includes(script)) {
           continue;
@@ -299,4 +301,4 @@ export function createFakeAgents(prefix = "plannotator-agents-"): FakeAgents {
       }
     },
   };
-}
+};

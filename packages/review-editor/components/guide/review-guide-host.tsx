@@ -108,7 +108,7 @@ export const ReviewGuideHost: React.FC<{
           selection
             ? {
                 ...selection,
-                ...(guideContext !== undefined ? { guideContext } : {}),
+                ...(guideContext === undefined ? {} : { guideContext }),
               }
             : undefined
         ),
@@ -134,12 +134,12 @@ export const ReviewGuideHost: React.FC<{
           <QuestionBadge filePath={filePath} />
         </>
       ),
-      ...(state.guideRevealFile !== undefined
-        ? { revealFile: state.guideRevealFile }
-        : {}),
-      ...(state.onGuideRevealFile !== undefined
-        ? { onRevealFile: state.onGuideRevealFile }
-        : {}),
+      ...(state.guideRevealFile === undefined
+        ? {}
+        : { revealFile: state.guideRevealFile }),
+      ...(state.onGuideRevealFile === undefined
+        ? {}
+        : { onRevealFile: state.onGuideRevealFile }),
       activeSearchMatch: active ? state.allFilesActiveSearchMatch : null,
     }),
     [

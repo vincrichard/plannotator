@@ -396,38 +396,33 @@ type ContextualAIHandlers = Pick<
  * Contextual PR popovers render Ask AI from handler presence, so omit both
  * handlers until the server reports an available AI provider.
  */
-export function buildContextualAIHandlers(
+export const buildContextualAIHandlers = (
   aiAvailable: boolean,
   handlers: Required<ContextualAIHandlers>
-): ContextualAIHandlers {
-  return aiAvailable ? handlers : {};
-}
+): ContextualAIHandlers => (aiAvailable ? handlers : {});
 
 const ReviewStateContext = createContext<ReviewState | null>(null);
 
-export function ReviewStateProvider({
+export const ReviewStateProvider = ({
   value,
   children,
 }: {
   value: ReviewState;
   children: React.ReactNode;
-}) {
-  return (
-    <ReviewStateContext.Provider value={value}>
-      {children}
-    </ReviewStateContext.Provider>
-  );
-}
+}) => (
+  <ReviewStateContext.Provider value={value}>
+    {children}
+  </ReviewStateContext.Provider>
+);
 
-export function useReviewState(): ReviewState {
+export const useReviewState = (): ReviewState => {
   const ctx = useContext(ReviewStateContext);
   if (!ctx) {
     throw new Error("useReviewState must be used within ReviewStateProvider");
   }
   return ctx;
-}
+};
 
 /** Like useReviewState but returns null instead of throwing — for components that may render outside the provider. */
-export function useReviewStateOptional(): ReviewState | null {
-  return useContext(ReviewStateContext);
-}
+export const useReviewStateOptional = (): ReviewState | null =>
+  useContext(ReviewStateContext);

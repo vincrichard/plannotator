@@ -26,12 +26,11 @@ export const MAX_SYNC_ANNOTATIONS = 512;
  * globals are dropped, so globals never waste sync capacity and a non-global
  * the export numbers past position 512 still syncs while slots remain.
  */
-export function buildSyncNumbering(
+export const buildSyncNumbering = (
   annotations: readonly Annotation[]
-): { id: string; number: number }[] {
-  return annotations
+): { id: string; number: number }[] =>
+  annotations
     .map((ann, index) => ({ ann, number: index + 1 }))
     .filter(({ ann }) => ann.type !== AnnotationType.GLOBAL_COMMENT)
     .slice(0, MAX_SYNC_ANNOTATIONS)
     .map(({ ann, number }) => ({ id: ann.id, number }));
-}

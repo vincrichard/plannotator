@@ -11,9 +11,9 @@ const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function renderMenu(
+const renderMenu = async (
   panelWidth?: "default" | "wide"
-): Promise<HTMLElement> {
+): Promise<HTMLElement> => {
   host = document.createElement("div");
   document.body.append(host);
   const r = createRoot(host);
@@ -45,7 +45,7 @@ async function renderMenu(
     throw new Error("ActionMenu panel did not open");
   }
   return panel;
-}
+};
 
 describe("ActionMenu panel geometry", () => {
   afterEach(async () => {
@@ -144,7 +144,8 @@ describe("ActionMenu Escape with vim document focus", () => {
         host.querySelector("[data-pn-dismissable-popover]")
       ).not.toBeNull();
 
-      const callsBeforeEscape = focusCalls.length; // mount-time autofocus may have fired
+      // mount-time autofocus may have fired
+      const callsBeforeEscape = focusCalls.length;
 
       await act(async () => {
         document.body.dispatchEvent(

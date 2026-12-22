@@ -63,7 +63,7 @@ export interface DecisionsPageProps {
 }
 
 /** Who and how, in the row's two muted columns. */
-function sourceWords(decision: InboxDecision): { who: string; how: string } {
+const sourceWords = (decision: InboxDecision): { who: string; how: string } => {
   const agent = agentName(
     decision.source.agent ? { kind: "agent", ...decision.source.agent } : null
   );
@@ -81,7 +81,7 @@ function sourceWords(decision: InboxDecision): { who: string; how: string } {
       };
     }
   }
-}
+};
 
 const STATE_WORDS: Record<InboxDecision["state"], string> = {
   current: "Settled",
@@ -89,7 +89,7 @@ const STATE_WORDS: Record<InboxDecision["state"], string> = {
   retired: "Retired",
 };
 
-function WaitingRow({
+const WaitingRow = ({
   item,
   narrow,
   onOpenThread,
@@ -97,7 +97,7 @@ function WaitingRow({
   item: WaitingDecision;
   narrow: boolean;
   onOpenThread: () => void;
-}) {
+}) => {
   const asked = `Asked by ${agentName(item.agent ? { kind: "agent", ...item.agent } : null)}, ${dayWords(item.asked_at)}`;
   if (narrow) {
     return (
@@ -129,9 +129,9 @@ function WaitingRow({
       </span>
     </div>
   );
-}
+};
 
-function DecisionRow({
+const DecisionRow = ({
   decision,
   narrow,
   selected,
@@ -141,7 +141,7 @@ function DecisionRow({
   narrow: boolean;
   selected: boolean;
   onOpen: () => void;
-}) {
+}) => {
   const { who, how } = sourceWords(decision);
   const when = shortTime(decision.changed_at ?? decision.created_at);
   const ended =
@@ -174,9 +174,9 @@ function DecisionRow({
       )}
     </button>
   );
-}
+};
 
-function DecisionPane({
+const DecisionPane = ({
   decision,
   all,
   onClose,
@@ -200,7 +200,7 @@ function DecisionPane({
   ) => Promise<void>;
   phone: boolean;
   stacked: boolean;
-}) {
+}) => {
   const id = useId();
   const [replacing, setReplacing] = useState(false);
   const [text, setText] = useState(decision.text);
@@ -446,9 +446,9 @@ function DecisionPane({
       )}
     </section>
   );
-}
+};
 
-export function DecisionsPage(props: DecisionsPageProps) {
+export const DecisionsPage = (props: DecisionsPageProps) => {
   const { model, project } = props;
   const decisions = model?.decisions ?? [];
   const settled = decisions.filter((d) => d.state === "current").reverse();
@@ -598,4 +598,4 @@ export function DecisionsPage(props: DecisionsPageProps) {
       )}
     </>
   );
-}
+};

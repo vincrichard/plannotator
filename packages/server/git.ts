@@ -59,7 +59,7 @@ export type {
 const isolatedGitGroups = new Set<number>();
 let isolatedGitExitHookInstalled = false;
 
-function reapIsolatedGitGroups(): void {
+const reapIsolatedGitGroups = (): void => {
   for (const pid of isolatedGitGroups) {
     try {
       process.kill(-pid, "SIGKILL");
@@ -68,9 +68,9 @@ function reapIsolatedGitGroups(): void {
     }
   }
   isolatedGitGroups.clear();
-}
+};
 
-function trackIsolatedGitGroup(pid: number): () => void {
+const trackIsolatedGitGroup = (pid: number): (() => void) => {
   if (process.platform === "win32") {
     return () => {};
   }
@@ -83,17 +83,17 @@ function trackIsolatedGitGroup(pid: number): () => void {
   }
   isolatedGitGroups.add(pid);
   return () => isolatedGitGroups.delete(pid);
-}
+};
 
-async function runGit(
+const runGit = async (
   args: string[],
   options?: GitCommandOptions
-): Promise<GitCommandResult> {
+): Promise<GitCommandResult> => {
   const command = prepareGitCommand(args, options, process.env);
   const proc = Bun.spawn(["git", ...command.args], {
-    ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+    ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
     detached: command.isolateProcessGroup,
-    ...(command.env !== undefined ? { env: command.env } : {}),
+    ...(command.env === undefined ? {} : { env: command.env }),
     stdin:
       options?.stdin === undefined
         ? "ignore"
@@ -153,17 +153,17 @@ async function runGit(
     }
     untrack?.();
   }
-}
+};
 
 /**
  * Drain a stream as raw bytes, stopping (and killing the producer) once
  * `maxBytes` is passed so an oversized blob is never held in full.
  */
-export async function readCappedBytes(
+export const readCappedBytes = async (
   stream: ReadableStream<Uint8Array>,
   kill: () => void,
   maxBytes: number | undefined
-): Promise<{ bytes: Uint8Array; truncated: boolean }> {
+): Promise<{ bytes: Uint8Array; truncated: boolean }> => {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -197,17 +197,17 @@ export async function readCappedBytes(
     offset += chunk.byteLength;
   }
   return { bytes, truncated };
-}
+};
 
 /** The git runner with undecoded stdout and a hard `maxOutputBytes` ceiling (image blobs). */
-async function runGitBytes(
+const runGitBytes = async (
   args: string[],
   options?: GitCommandOptions
-): Promise<GitBytesCommandResult> {
+): Promise<GitBytesCommandResult> => {
   const command = prepareGitCommand(args, options, process.env);
   const proc = Bun.spawn(["git", ...command.args], {
-    ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
-    ...(command.env !== undefined ? { env: command.env } : {}),
+    ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(command.env === undefined ? {} : { env: command.env }),
     stdin:
       options?.stdin === undefined
         ? "ignore"
@@ -242,13 +242,13 @@ async function runGitBytes(
       clearTimeout(timer);
     }
   }
-}
+};
 
 /** Read at most `maxBytes + 1` bytes, so a caller can tell "over the cap". */
-export async function readFileBytesCapped(
+export const readFileBytesCapped = async (
   path: string,
   maxBytes: number
-): Promise<Uint8Array | null> {
+): Promise<Uint8Array | null> => {
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
     handle = await open(path, "r");
@@ -273,7 +273,7 @@ export async function readFileBytesCapped(
   } finally {
     await handle?.close().catch(() => {});
   }
-}
+};
 
 /** Bun-based git runtime. Exported for use with shared utilities (worktree, etc.) */
 export const runtime: ReviewGitRuntime = {

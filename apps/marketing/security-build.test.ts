@@ -11,7 +11,10 @@ let temporaryRoot = "";
 let outputRoot = "";
 let buildOutput = "";
 
-async function listFiles(directory: string, relative = ""): Promise<string[]> {
+const listFiles = async (
+  directory: string,
+  relative = ""
+): Promise<string[]> => {
   const files: string[] = [];
 
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -26,11 +29,10 @@ async function listFiles(directory: string, relative = ""): Promise<string[]> {
   }
 
   return files;
-}
+};
 
-function stripAnsi(value: string): string {
-  return value.replaceAll(/\u001B\[[0-?]*[ -/]*[@-~]/g, "");
-}
+const stripAnsi = (value: string): string =>
+  value.replaceAll(/\u001B\[[0-?]*[ -/]*[@-~]/gu, "");
 
 beforeAll(async () => {
   temporaryRoot = await mkdtemp(join(marketingRoot, ".astro-security-"));
@@ -113,10 +115,10 @@ describe("marketing security build", () => {
     expect(files.some((file) => file.startsWith("_server-islands/"))).toBe(
       false
     );
-    expect(files.some((file) => /(^|\/)manifest(?:\.|$)/.test(file))).toBe(
+    expect(files.some((file) => /(^|\/)manifest(?:\.|$)/u.test(file))).toBe(
       false
     );
-    expect(files.some((file) => /\.(?:cjs|mjs)$/.test(file))).toBe(false);
+    expect(files.some((file) => /\.(?:cjs|mjs)$/u.test(file))).toBe(false);
   });
 
   test("indexes live root blog pages without indexing migrated redirects", async () => {

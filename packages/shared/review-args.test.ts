@@ -360,7 +360,7 @@ describe("review directory targets", () => {
     ).toHaveLength(1);
   });
 
-  function withTree(run: (root: string) => void) {
+  const withTree = (run: (root: string) => void) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "review-directory-")));
     const originalCwd = process.cwd();
     try {
@@ -373,7 +373,7 @@ describe("review directory targets", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-  }
+  };
   const target = (input: string, cwd: string) =>
     resolveReviewTarget(parseReviewArgs(input), cwd);
 

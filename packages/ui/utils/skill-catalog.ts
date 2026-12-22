@@ -41,7 +41,7 @@ const CATALOG_TTL_MS = 30_000;
  */
 export type SkillCatalogTransport = () => Promise<SkillCatalogEntry[]>;
 
-function normalizeEntry(raw: unknown): SkillCatalogEntry | null {
+const normalizeEntry = (raw: unknown): SkillCatalogEntry | null => {
   if (!raw || typeof raw !== "object") {
     return null;
   }
@@ -63,7 +63,7 @@ function normalizeEntry(raw: unknown): SkillCatalogEntry | null {
     humanOnly: humanOnly === true,
     ...(typeof dir === "string" && dir ? { dir } : {}),
   };
-}
+};
 
 const defaultTransport: SkillCatalogTransport = async () => {
   const res = await fetch("/api/skills");
@@ -81,15 +81,15 @@ const defaultTransport: SkillCatalogTransport = async () => {
 
 let transport: SkillCatalogTransport = defaultTransport;
 
-export function setSkillCatalogTransport(next: SkillCatalogTransport): void {
+export const setSkillCatalogTransport = (next: SkillCatalogTransport): void => {
   transport = next;
-}
+};
 
-export function resetSkillCatalogTransport(): void {
+export const resetSkillCatalogTransport = (): void => {
   transport = defaultTransport;
-}
+};
 
-async function requestCatalog(): Promise<SkillCatalogEntry[]> {
+const requestCatalog = async (): Promise<SkillCatalogEntry[]> => {
   try {
     const skills = await transport();
     return Array.isArray(skills)
@@ -100,7 +100,7 @@ async function requestCatalog(): Promise<SkillCatalogEntry[]> {
   } catch {
     return [];
   }
-}
+};
 
 let cached: { at: number; skills: SkillCatalogEntry[] } | null = null;
 let inflight: Promise<SkillCatalogEntry[]> | null = null;
@@ -111,7 +111,7 @@ let inflight: Promise<SkillCatalogEntry[]> | null = null;
 let generation = 0;
 
 /** Fetch the catalog (deduped in-flight, cached for CATALOG_TTL_MS). */
-export function fetchSkillCatalog(): Promise<SkillCatalogEntry[]> {
+export const fetchSkillCatalog = (): Promise<SkillCatalogEntry[]> => {
   if (cached && Date.now() - cached.at < CATALOG_TTL_MS) {
     return Promise.resolve(cached.skills);
   }
@@ -141,35 +141,34 @@ export function fetchSkillCatalog(): Promise<SkillCatalogEntry[]> {
   });
   inflight = promise;
   return promise;
-}
+};
 
 /** The last fetched catalog, without triggering a request. */
-export function getCachedSkillCatalog(): SkillCatalogEntry[] {
-  return cached?.skills ?? [];
-}
+export const getCachedSkillCatalog = (): SkillCatalogEntry[] =>
+  cached?.skills ?? [];
 
 /**
  * Fire-and-forget warm-up so export enrichment works even when a comment with
  * references arrives without the composer opening this session (draft restore,
  * annotation-panel edits).
  */
-export function primeSkillCatalog(): void {
+export const primeSkillCatalog = (): void => {
   void fetchSkillCatalog();
-}
+};
 
 /**
  * Test-only: drop the cache and the export registry, and invalidate any
  * outstanding request so it can no longer write shared state when it lands.
  */
-export function resetSkillCatalogCache(): void {
-  generation++;
+export const resetSkillCatalogCache = (): void => {
+  generation += 1;
   cached = null;
   inflight = null;
   contentRequests.clear();
   reportedContentNames.clear();
   setSkillCatalogForExport([]);
   resetSkillContentsForExport();
-}
+};
 
 // ---------------------------------------------------------------------------
 // Human-only skill contents (lazy, per referenced skill)
@@ -197,15 +196,15 @@ const defaultContentTransport: SkillContentTransport = async (name) => {
 
 let contentTransport: SkillContentTransport = defaultContentTransport;
 
-export function setSkillContentTransport(next: SkillContentTransport): void {
+export const setSkillContentTransport = (next: SkillContentTransport): void => {
   contentTransport = next;
-}
+};
 
-export function resetSkillContentTransport(): void {
+export const resetSkillContentTransport = (): void => {
   contentTransport = defaultContentTransport;
-}
+};
 
-function normalizeSkillContent(raw: unknown): SkillExportContent | null {
+const normalizeSkillContent = (raw: unknown): SkillExportContent | null => {
   if (!raw || typeof raw !== "object") {
     return null;
   }
@@ -220,7 +219,7 @@ function normalizeSkillContent(raw: unknown): SkillExportContent | null {
     return null;
   }
   return { content, truncated: truncated === true, dir, path };
-}
+};
 
 // One request per skill name per session (a failure is cached as "no content"
 // and not retried; the export's name + directory fallback covers it). Cleared
@@ -248,9 +247,9 @@ const reportedContentNames = new Set<string>();
  * exports, so the signal must be edge-triggered, never level-triggered).
  * Never rejects.
  */
-export async function primeSkillContentsForExport(
+export const primeSkillContentsForExport = async (
   texts: (string | undefined | null)[]
-): Promise<boolean> {
+): Promise<boolean> => {
   try {
     const catalog = await fetchSkillCatalog();
     if (catalog.length === 0) {
@@ -305,7 +304,7 @@ export async function primeSkillContentsForExport(
     // for the report; exactly one wins, which is enough to bump the caller's
     // generation once.
     let changed = false;
-    for (let i = 0; i < nameList.length; i++) {
+    for (let i = 0; i < nameList.length; i += 1) {
       const name = nameList[i];
       if (results[i] && name !== undefined && !reportedContentNames.has(name)) {
         reportedContentNames.add(name);
@@ -316,4 +315,4 @@ export async function primeSkillContentsForExport(
   } catch {
     return false;
   }
-}
+};

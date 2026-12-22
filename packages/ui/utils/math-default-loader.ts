@@ -19,6 +19,5 @@
 
 import type { MathRenderer } from "./math";
 
-export function loadDefaultMathRenderer(): Promise<MathRenderer> {
-  return import("katex").then((m) => m.default);
-}
+export const loadDefaultMathRenderer = (): Promise<MathRenderer> =>
+  import("katex").then((m) => m.default);

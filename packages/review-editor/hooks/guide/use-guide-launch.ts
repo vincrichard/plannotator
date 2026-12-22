@@ -57,13 +57,13 @@ export interface GuideLaunchState {
  * GuideView's "Regenerate" hint on an outdated saved guide, so both launch
  * surfaces stay in lockstep.
  */
-export function useGuideLaunch(
+export const useGuideLaunch = (
   capabilities: AgentCapabilities | null,
   /** Fetch the guide engine's model catalog. Off where no launch is offered
    *  (viewing a guide that is not outdated), so merely reading a saved guide
    *  never spawns a CLI. */
   { loadModels = true }: { loadModels?: boolean } = {}
-): GuideLaunchState {
+): GuideLaunchState => {
   const catalogs = useModelCatalogs(capabilities);
   const settings = useAgentSettings(catalogs);
   const {
@@ -211,7 +211,7 @@ export function useGuideLaunch(
     settings,
     catalogs,
     guideAvailable,
-    ...(forkProvider !== undefined ? { forkProvider } : {}),
+    ...(forkProvider === undefined ? {} : { forkProvider }),
     availableEngines,
     engine,
     cursorOptions,
@@ -227,4 +227,4 @@ export function useGuideLaunch(
       (!!forkProvider || (availableEngines.length > 0 && modelsReady)),
     buildParams,
   };
-}
+};

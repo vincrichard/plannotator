@@ -45,7 +45,7 @@ describe("displayPatch", () => {
 
   test("puts back the space git leaves out of empty context lines, so every row is drawn", () => {
     const full = `diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,5 +1,5 @@\n-old\n+new\n \n marker();\n \n \n`;
-    const stripped = full.replaceAll(/^ $/gm, "");
+    const stripped = full.replaceAll(/^ $/gmu, "");
     expect(stripped).not.toBe(full);
     for (const after of ["", mail, log]) {
       expect(displayPatch(stripped + after)).toBe(full);
@@ -103,7 +103,7 @@ test("each diff of a file changed by several commits has its place; other files 
     expect(
       findReviewDiffPanelFile(files, {
         filePath: "a.ts",
-        ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+        ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
       })
     ).toBe(files[index]);
   }

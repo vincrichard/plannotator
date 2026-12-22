@@ -77,7 +77,9 @@ describe("DocPreviewFetcher seam", () => {
             new MouseEvent("mouseover", { bubbles: true })
           );
           // The hover delay is 150 ms; wait for it.
-          await new Promise<void>((resolve) => setTimeout(resolve, 250));
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 250);
+          });
         });
       }
 
@@ -129,7 +131,9 @@ describe("DocPreviewFetcher seam", () => {
           codeLink.dispatchEvent(
             new MouseEvent("mouseover", { bubbles: true })
           );
-          await new Promise<void>((resolve) => setTimeout(resolve, 250));
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 250);
+          });
         });
       }
 

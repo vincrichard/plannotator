@@ -84,12 +84,12 @@ const finiteMs = (value: unknown): number | null =>
     ? value
     : null;
 
-export function createInboxLiveSessions(options: {
+export const createInboxLiveSessions = (options: {
   store: InboxStore;
   serverSession: string;
   resolveRoot: (path: string) => Promise<string>;
   now?: () => number;
-}) {
+}) => {
   const { store, serverSession } = options;
   const now = options.now ?? Date.now;
   const startedAt = now();
@@ -354,7 +354,7 @@ export function createInboxLiveSessions(options: {
     path: string
   ): Promise<Response | null> => {
     const sessionsMatch =
-      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/sessions$/.exec(path);
+      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/sessions$/u.exec(path);
     if (sessionsMatch?.[1]) {
       if (req.method !== "GET") {
         return answer({ error: "Use GET." }, 405);
@@ -370,7 +370,7 @@ export function createInboxLiveSessions(options: {
       });
     }
     const messageMatch =
-      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/message$/.exec(path);
+      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/message$/u.exec(path);
     if (!messageMatch?.[1]) {
       return null;
     }
@@ -423,4 +423,4 @@ export function createInboxLiveSessions(options: {
     holdOverMcp,
     route,
   };
-}
+};

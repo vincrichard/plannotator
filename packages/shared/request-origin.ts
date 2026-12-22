@@ -20,11 +20,11 @@
  *
  * Pure and dependency-free; vendored to Pi (generated/request-origin.ts).
  */
-export function isSameOriginOrNoOrigin(
+export const isSameOriginOrNoOrigin = (
   originHeader: string | null | undefined,
   requestHost: string,
   fetchSite?: string | string[] | null
-): boolean {
+): boolean => {
   if (!originHeader) {
     return true;
   }
@@ -40,4 +40,4 @@ export function isSameOriginOrNoOrigin(
   } catch {
     return false;
   }
-}
+};

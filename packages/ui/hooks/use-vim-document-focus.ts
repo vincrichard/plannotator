@@ -34,30 +34,22 @@ export interface UseVimDocumentFocusOptions {
   readonly focusDocument: () => boolean;
 }
 
-function pageFocusIsNeutral(): boolean {
-  return (
-    document.activeElement === document.body || document.activeElement === null
-  );
-}
+const pageFocusIsNeutral = (): boolean =>
+  document.activeElement === document.body || document.activeElement === null;
 
 /** True while a dialog, modal overlay, or dismissable popover owns the page. */
-export function hasBlockingOverlay(): boolean {
-  return document.querySelector(BLOCKING_OVERLAY_SELECTOR) !== null;
-}
+export const hasBlockingOverlay = (): boolean =>
+  document.querySelector(BLOCKING_OVERLAY_SELECTOR) !== null;
 
-function targetOwnsTextInput(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element &&
-    target.closest(EDITABLE_FOCUS_SELECTOR) !== null
-  );
-}
+const targetOwnsTextInput = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest(EDITABLE_FOCUS_SELECTOR) !== null;
 
 /** Ask the active Vim document to reclaim focus after an owned UI closes. */
-export function requestVimDocumentFocus(): void {
+export const requestVimDocumentFocus = (): void => {
   document.dispatchEvent(
     new Event(VIM_DOCUMENT_FOCUS_REQUEST, { cancelable: true })
   );
-}
+};
 
 /**
  * Give an enabled Vim document initial keyboard ownership and let Escape from
@@ -66,11 +58,11 @@ export function requestVimDocumentFocus(): void {
  * Editable controls and overlays retain first ownership of Escape. The hook
  * only prevents the event after focus actually moves back to the document.
  */
-export function useVimDocumentFocus({
+export const useVimDocumentFocus = ({
   enabled,
   blocked,
   focusDocument,
-}: UseVimDocumentFocusOptions): void {
+}: UseVimDocumentFocusOptions): void => {
   const autoFocusAttemptedRef = useRef(false);
 
   useEffect(() => {
@@ -136,4 +128,4 @@ export function useVimDocumentFocus({
       document.removeEventListener("keydown", handleEscape);
     };
   }, [blocked, enabled, focusDocument]);
-}
+};

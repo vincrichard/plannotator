@@ -37,10 +37,10 @@ export interface UseToolsetResult {
   registered: boolean;
 }
 
-function depsChanged(
+const depsChanged = (
   prev: readonly unknown[] | null,
   next: readonly unknown[]
-): boolean {
+): boolean => {
   if (prev === null || prev.length !== next.length) {
     return true;
   }
@@ -50,9 +50,9 @@ function depsChanged(
     }
   }
   return false;
-}
+};
 
-export function useToolset(options: UseToolsetOptions): UseToolsetResult {
+export const useToolset = (options: UseToolsetOptions): UseToolsetResult => {
   const { id, active = true, build, deps, hooks, context } = options;
   // One detection per mount; the entry point is created with the document
   // and never appears later.
@@ -118,4 +118,4 @@ export function useToolset(options: UseToolsetOptions): UseToolsetResult {
   }, [ctx, enabled, id]);
 
   return { available: !!ctx, registered: enabled && !!tools };
-}
+};

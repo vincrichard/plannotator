@@ -36,12 +36,12 @@ export interface BunAgentTerminalBridge {
   dispose(): void;
 }
 
-export async function createBunAgentTerminalBridge(args: {
+export const createBunAgentTerminalBridge = async (args: {
   enabled: boolean;
   cwd: string;
   /** Loopback-bound session published across the tailnet via --tailscale. */
   tailnetPublished?: boolean;
-}): Promise<BunAgentTerminalBridge> {
+}): Promise<BunAgentTerminalBridge> => {
   if (!args.enabled) {
     return createDisabledBridge({
       enabled: false,
@@ -283,7 +283,7 @@ export async function createBunAgentTerminalBridge(args: {
     sidecarPromise = null;
     activeSidecar.dispose();
   }
-}
+};
 
 function createDisabledBridge(
   capability: AgentTerminalCapability

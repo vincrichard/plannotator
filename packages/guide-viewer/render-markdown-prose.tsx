@@ -2,7 +2,7 @@ import React from "react";
 
 import { renderInlineMarkdown } from "./render-inline-markdown";
 
-const HEADING = /^#{1,6} (.*)$/;
+const HEADING = /^#{1,6} (.*)$/u;
 
 /**
  * Renders a block of markdown-ish prose (paragraphs, `#` to `######` headings, `- `/`* `
@@ -14,14 +14,14 @@ const HEADING = /^#{1,6} (.*)$/;
  * section overviews since both are short agent-authored prose blocks that
  * don't warrant pulling in a full markdown renderer.
  */
-export function renderMarkdownProse(
+export const renderMarkdownProse = (
   text: string,
   opts?: {
     /** 'muted' renders paragraph/bullet text in muted-foreground — used by
      *  Guided Review's narrow overview column; Tour keeps the default. */
     tone?: "foreground" | "muted";
   }
-): React.ReactNode[] {
+): React.ReactNode[] => {
   if (!text) {
     return [];
   }
@@ -36,7 +36,7 @@ export function renderMarkdownProse(
     const line = lines[i];
 
     if (line === undefined || !line.trim()) {
-      i++;
+      i += 1;
       continue;
     }
 
@@ -51,7 +51,7 @@ export function renderMarkdownProse(
           break;
         }
         codeLines.push(nextLine);
-        j++;
+        j += 1;
       }
       nodes.push(
         <pre
@@ -61,12 +61,13 @@ export function renderMarkdownProse(
           <code>{codeLines.join("\n")}</code>
         </pre>
       );
-      i = j + 1; // skip the closing fence (or run off the end for an unclosed one)
+      // skip the closing fence (or run off the end for an unclosed one)
+      i = j + 1;
       continue;
     }
 
     // Callout block: > [!IMPORTANT] / > [!NOTE] / > [!WARNING]
-    const calloutOpener = /^>\s*\[!(IMPORTANT|NOTE|WARNING)\]\s*(.*)$/i.exec(
+    const calloutOpener = /^>\s*\[!(IMPORTANT|NOTE|WARNING)\]\s*(.*)$/iu.exec(
       line
     );
     if (calloutOpener?.[1]) {
@@ -89,8 +90,8 @@ export function renderMarkdownProse(
         if (nextLine === undefined || !nextLine.startsWith(">")) {
           break;
         }
-        calloutLines.push(nextLine.replace(/^>\s?/, ""));
-        j++;
+        calloutLines.push(nextLine.replace(/^>\s?/u, ""));
+        j += 1;
       }
       const calloutStyles = {
         important: "bg-primary/[0.05] dark:bg-primary/[0.12] text-foreground",
@@ -133,21 +134,21 @@ export function renderMarkdownProse(
           {renderInlineMarkdown(heading[1])}
         </h3>
       );
-      i++;
+      i += 1;
       continue;
     }
 
     // Bullet list
-    if (/^[-*] /.test(line)) {
+    if (/^[-*] /u.test(line)) {
       const bullets: string[] = [line.slice(2)];
       let j = i + 1;
       while (j < lines.length) {
         const nextLine = lines[j];
-        if (nextLine === undefined || !/^[-*] /.test(nextLine)) {
+        if (nextLine === undefined || !/^[-*] /u.test(nextLine)) {
           break;
         }
         bullets.push(nextLine.slice(2));
-        j++;
+        j += 1;
       }
       nodes.push(
         <ul key={key++} className="my-1.5 space-y-0.5 pl-4">
@@ -174,14 +175,14 @@ export function renderMarkdownProse(
         nextLine === undefined ||
         !nextLine.trim() ||
         HEADING.test(nextLine) ||
-        /^[-*] /.test(nextLine) ||
-        /^>\s*\[!/.test(nextLine) ||
+        /^[-*] /u.test(nextLine) ||
+        /^>\s*\[!/u.test(nextLine) ||
         nextLine.trimStart().startsWith("```")
       ) {
         break;
       }
       paraLines.push(nextLine);
-      j++;
+      j += 1;
     }
     nodes.push(
       <p key={key++} className={`text-[13px] ${bodyText} leading-relaxed`}>
@@ -192,4 +193,4 @@ export function renderMarkdownProse(
   }
 
   return nodes;
-}
+};

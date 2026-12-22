@@ -114,7 +114,7 @@ describe("pi annotate agent terminal capability", () => {
       expect(plan.agentTerminal.agents.length).toBeGreaterThan(0);
 
       const message = await websocketRoundTrip(
-        server.url.replace(/^http/, "ws") + plan.agentTerminal.wsPath,
+        server.url.replace(/^http/u, "ws") + plan.agentTerminal.wsPath,
         { type: "spawn", requestId: "missing-agent", options: {} }
       );
       expect(JSON.parse(message)).toEqual({
@@ -125,7 +125,7 @@ describe("pi annotate agent terminal capability", () => {
 
       await expect(
         websocketRoundTrip(
-          server.url.replace(/^http/, "ws") + AGENT_TERMINAL_WS_BASE_PATH,
+          server.url.replace(/^http/u, "ws") + AGENT_TERMINAL_WS_BASE_PATH,
           { type: "spawn", requestId: "static-path", options: {} }
         )
       ).rejects.toThrow("WebSocket failed");

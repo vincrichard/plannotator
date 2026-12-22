@@ -41,7 +41,7 @@ describe("generateRemoteShareUrl", () => {
     });
 
     expect(url).toMatch(
-      /^https:\/\/share\.example\.test\/p\/abc123#key=[A-Za-z0-9_-]+&paste=/
+      /^https:\/\/share\.example\.test\/p\/abc123#key=[A-Za-z0-9_-]+&paste=/u
     );
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });

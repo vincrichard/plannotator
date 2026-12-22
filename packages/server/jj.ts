@@ -35,11 +35,11 @@ export {
  * can emit an entire repository tree (a `--from root()` snapshot diff) grow
  * memory without limit before anything rejected it.
  */
-async function readCappedStdout(
+const readCappedStdout = async (
   stream: ReadableStream<Uint8Array>,
   kill: () => void,
   maxOutputBytes: number | undefined
-): Promise<{ stdout: string; truncated: boolean }> {
+): Promise<{ stdout: string; truncated: boolean }> => {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let stdout = "";
@@ -68,19 +68,19 @@ async function readCappedStdout(
   }
 
   return { stdout, truncated };
-}
+};
 
-async function runJj(
+const runJj = async (
   args: string[],
   options?: {
     cwd?: string | undefined;
     timeoutMs?: number | undefined;
     maxOutputBytes?: number | undefined;
   }
-): Promise<GitCommandResult> {
+): Promise<GitCommandResult> => {
   try {
     const proc = Bun.spawn(["jj", ...JJ_COLOR_FREE_ARGS, ...args], {
-      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -114,19 +114,19 @@ async function runJj(
   } catch {
     return { stdout: "", stderr: "jj not found", exitCode: 1 };
   }
-}
+};
 
-async function runJjBytes(
+const runJjBytes = async (
   args: string[],
   options?: {
     cwd?: string | undefined;
     timeoutMs?: number | undefined;
     maxOutputBytes?: number | undefined;
   }
-): Promise<GitBytesCommandResult> {
+): Promise<GitBytesCommandResult> => {
   try {
     const proc = Bun.spawn(["jj", ...JJ_COLOR_FREE_ARGS, ...args], {
-      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -156,7 +156,7 @@ async function runJjBytes(
   } catch {
     return { stdout: new Uint8Array(0), stderr: "jj not found", exitCode: 1 };
   }
-}
+};
 
 export const runtime: ReviewJjRuntime = {
   runJj,

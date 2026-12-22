@@ -24,9 +24,8 @@ import { json } from "./helpers.ts";
 
 const HEARTBEAT_MS = 30_000;
 
-function serialize(event: FileBrowserChangeEvent): string {
-  return `data: ${JSON.stringify(event)}\n\n`;
-}
+const serialize = (event: FileBrowserChangeEvent): string =>
+  `data: ${JSON.stringify(event)}\n\n`;
 
 const registry: FileBrowserWatchRegistry<ServerResponse> =
   createFileBrowserWatchRegistry<ServerResponse>({
@@ -44,9 +43,9 @@ const registry: FileBrowserWatchRegistry<ServerResponse> =
 export { createExactFileWatchListener };
 
 /** Immediate teardown of every live watcher. Server stop and tests. */
-export function closeAllFileBrowserWatchers(): void {
+export const closeAllFileBrowserWatchers = (): void => {
   registry.closeAll();
-}
+};
 
 /** Tests only. See FileBrowserWatchRegistry.diagnostics/configureForTests. */
 export const __fileBrowserWatchTestHooks = {
@@ -60,26 +59,26 @@ export const __fileBrowserWatchTestHooks = {
   },
 };
 
-export function isFileBrowserWatchIgnoredPath(
+export const isFileBrowserWatchIgnoredPath = (
   path: string,
   root: string
-): boolean {
+): boolean => {
   const rel = relative(root, path).replaceAll("\\", "/");
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
     return false;
   }
   return isFileBrowserExcludedPath(rel);
-}
+};
 
-function isValidDirectory(dirPath: string): boolean {
+const isValidDirectory = (dirPath: string): boolean => {
   try {
     return existsSync(dirPath) && statSync(dirPath).isDirectory();
   } catch {
     return false;
   }
-}
+};
 
-function isValidFileTarget(filePath: string): boolean {
+const isValidFileTarget = (filePath: string): boolean => {
   if (!filePath) {
     return false;
   }
@@ -91,13 +90,13 @@ function isValidFileTarget(filePath: string): boolean {
   } catch {
     return false;
   }
-}
+};
 
-export function handleFileBrowserStreamRequest(
+export const handleFileBrowserStreamRequest = (
   req: IncomingMessage,
   res: ServerResponse,
   url: URL
-): boolean {
+): boolean => {
   if (url.pathname !== "/api/reference/files/stream" || req.method !== "GET") {
     return false;
   }
@@ -195,4 +194,4 @@ export function handleFileBrowserStreamRequest(
     }
   });
   return true;
-}
+};

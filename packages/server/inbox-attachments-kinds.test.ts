@@ -73,7 +73,7 @@ const ZIP = new Uint8Array([
   0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0xff, 0xfe,
 ]);
 
-function world() {
+const world = () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-kinds-"))
   );
@@ -101,9 +101,9 @@ function world() {
   mkdirSync(elsewhere);
   writeFileSync(join(elsewhere, "Screen Shot 2026-10-10 at 4.12.png"), PNG);
   return { root, project, elsewhere, dataDir: join(root, "data") };
-}
+};
 
-async function start(dataDir: string, phones = false): Promise<InboxServer> {
+const start = async (dataDir: string, phones = false): Promise<InboxServer> => {
   const server = await startInboxServer({
     dataDir,
     binaryPath: null,
@@ -111,9 +111,9 @@ async function start(dataDir: string, phones = false): Promise<InboxServer> {
   });
   servers.push(server);
   return server;
-}
+};
 
-async function agent(server: InboxServer): Promise<Client> {
+const agent = async (server: InboxServer): Promise<Client> => {
   const client = new Client({ name: "inbox-kinds-test", version: "1.0.0" });
   await client.connect(
     new StreamableHTTPClientTransport(
@@ -122,7 +122,7 @@ async function agent(server: InboxServer): Promise<Client> {
   );
   clients.push(client);
   return client;
-}
+};
 
 type Json = Record<string, any>;
 
@@ -625,7 +625,7 @@ test("an HTML page attached from a home folder exposes no hidden file and no .en
       `http://127.0.0.1:${server.port}/api/inbox/attachments/${sent.attachments[0].id}/view`
     )
   ).json()) as Json;
-  const base = /<base href="(\/api\/html-assets\/[^"]+\/)">/.exec(
+  const base = /<base href="(\/api\/html-assets\/[^"]+\/)">/u.exec(
     view.html
   )?.[1];
   expect(base).toBeTruthy();

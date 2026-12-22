@@ -24,7 +24,7 @@ interface ShareInfo {
   existing: GuideShareExisting | null;
 }
 
-function parseExportInfo(input: unknown): ExportInfo | null {
+const parseExportInfo = (input: unknown): ExportInfo | null => {
   if (typeof input !== "object" || input === null) {
     return null;
   }
@@ -37,9 +37,9 @@ function parseExportInfo(input: unknown): ExportInfo | null {
     return null;
   }
   return { bytes: r.bytes, filename: r.filename };
-}
+};
 
-function parseShareInfo(input: unknown): ShareInfo | null {
+const parseShareInfo = (input: unknown): ShareInfo | null => {
   if (typeof input !== "object" || input === null) {
     return null;
   }
@@ -55,7 +55,7 @@ function parseShareInfo(input: unknown): ShareInfo | null {
     }
   }
   return { enabled: r.enabled, serviceUrl: r.serviceUrl, existing };
-}
+};
 
 const HEADER_CONTROL_CLASS =
   "inline-flex items-center gap-1.5 rounded-md border border-border/60 bg-background px-2.5 py-1.5 text-[11.5px] text-muted-foreground transition-colors hover:border-border hover:text-foreground";

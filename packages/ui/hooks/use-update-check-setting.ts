@@ -15,10 +15,10 @@ export interface UpdateCheckSetting {
   onChange: (next: boolean) => void;
 }
 
-export function useUpdateCheckSetting(): {
+export const useUpdateCheckSetting = (): {
   setting: UpdateCheckSetting | undefined;
   adopt: (serverConfig: Record<string, unknown> | undefined) => void;
-} {
+} => {
   const [state, setState] = useState<
     { config: boolean; env?: boolean } | undefined
   >();
@@ -55,4 +55,4 @@ export function useUpdateCheckSetting(): {
       : undefined,
     adopt,
   };
-}
+};

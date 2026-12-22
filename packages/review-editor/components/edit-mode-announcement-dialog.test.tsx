@@ -17,19 +17,19 @@ interface HarnessProps {
   readonly demoPosterSrc?: string;
 }
 
-function Harness({
+const Harness = ({
   onEnable,
   onDismiss,
   demoVideoSrc,
   demoPosterSrc,
-}: HarnessProps) {
+}: HarnessProps) => {
   const [isOpen, setIsOpen] = useState(true);
 
   return (
     <EditModeAnnouncementDialog
       isOpen={isOpen}
-      {...(demoVideoSrc !== undefined ? { demoVideoSrc } : {})}
-      {...(demoPosterSrc !== undefined ? { demoPosterSrc } : {})}
+      {...(demoVideoSrc === undefined ? {} : { demoVideoSrc })}
+      {...(demoPosterSrc === undefined ? {} : { demoPosterSrc })}
       onEnable={() => {
         onEnable?.();
         setIsOpen(false);
@@ -40,18 +40,18 @@ function Harness({
       }}
     />
   );
-}
+};
 
-async function mountDialog(props: HarnessProps = {}): Promise<void> {
+const mountDialog = async (props: HarnessProps = {}): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness {...props} />);
   });
-}
+};
 
-function buttonWithText(text: string): HTMLButtonElement {
+const buttonWithText = (text: string): HTMLButtonElement => {
   const button = [
     ...document.querySelectorAll<HTMLButtonElement>("button"),
   ].find((candidate) => candidate.textContent?.includes(text));
@@ -59,7 +59,7 @@ function buttonWithText(text: string): HTMLButtonElement {
     throw new Error(`Button containing "${text}" did not render`);
   }
   return button;
-}
+};
 
 describe("EditModeAnnouncementDialog", () => {
   afterEach(async () => {

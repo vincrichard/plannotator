@@ -26,7 +26,7 @@ import { resolveUserPath } from "./resolve-file";
  * Cross-platform: uses os.homedir() for Windows/macOS/Linux compatibility.
  * @param customPath Optional custom path. Supports ~ for home directory.
  */
-export function getPlanDir(customPath?: string | null): string {
+export const getPlanDir = (customPath?: string | null): string => {
   let planDir: string;
 
   if (customPath?.trim()) {
@@ -37,74 +37,75 @@ export function getPlanDir(customPath?: string | null): string {
 
   mkdirSync(planDir, { recursive: true });
   return planDir;
-}
+};
 
 /**
  * Extract the first heading from markdown content.
  */
-function extractFirstHeading(markdown: string): string | null {
-  const match = /^#\s+(.+)$/m.exec(markdown);
+const extractFirstHeading = (markdown: string): string | null => {
+  const match = /^#\s+(.+)$/mu.exec(markdown);
   if (!match?.[1]) {
     return null;
   }
   return match[1].trim();
-}
+};
 
 /**
  * Generate a slug from plan content.
  * Format: {sanitized-heading}-YYYY-MM-DD
  */
-export function generateSlug(plan: string): string {
-  const date = new Date().toISOString().split("T")[0]; // YYYY-MM-DD
+export const generateSlug = (plan: string): string => {
+  // YYYY-MM-DD
+  const date = new Date().toISOString().split("T")[0];
 
   const heading = extractFirstHeading(plan);
   const slug = heading ? sanitizeTag(heading) : null;
 
   return slug ? `${slug}-${date}` : `plan-${date}`;
-}
+};
 
 /**
  * Save the plan markdown to disk.
  * Returns the full path to the saved file.
  */
-export function savePlan(
+export const savePlan = (
   slug: string,
   content: string,
   customPath?: string | null
-): string {
+): string => {
   const planDir = getPlanDir(customPath);
   const filePath = join(planDir, `${slug}.md`);
   writeFileSync(filePath, content, "utf-8");
   return filePath;
-}
+};
 
 /**
  * Save annotations to disk.
  * Returns the full path to the saved file.
  */
-export function saveAnnotations(
+export const saveAnnotations = (
   slug: string,
   annotationsContent: string,
   customPath?: string | null
-): string {
+): string => {
   const planDir = getPlanDir(customPath);
   const filePath = join(planDir, `${slug}.annotations.md`);
   writeFileSync(filePath, annotationsContent, "utf-8");
   return filePath;
-}
+};
 
 /**
  * Save the final snapshot on approve/deny.
  * Combines plan and annotations into a single file with status suffix.
  * Returns the full path to the saved file.
  */
-export function saveFinalSnapshot(
+export const saveFinalSnapshot = (
   slug: string,
   status: "approved" | "denied",
   plan: string,
   annotations: string,
   customPath?: string | null
-): string {
+): string => {
   const planDir = getPlanDir(customPath);
   const filePath = join(planDir, `${slug}-${status}.md`);
 
@@ -116,7 +117,7 @@ export function saveFinalSnapshot(
 
   writeFileSync(filePath, content, "utf-8");
   return filePath;
-}
+};
 
 // --- Plan Archive ---
 
@@ -128,13 +129,13 @@ export type { ArchivedPlan };
  * Parse an archive filename into metadata.
  * Handles both old (DATE-heading-status.md) and new (heading-DATE-status.md) formats.
  */
-export function parseArchiveFilename(filename: string): ArchivedPlan | null {
+export const parseArchiveFilename = (filename: string): ArchivedPlan | null => {
   // Skip non-decision files
   if (filename.endsWith(".annotations.md") || filename.endsWith(".diff.md")) {
     return null;
   }
 
-  const base = filename.replace(/\.md$/, "");
+  const base = filename.replace(/\.md$/u, "");
 
   // Extract status suffix
   let status: ArchivedPlan["status"] = "unknown";
@@ -151,25 +152,27 @@ export function parseArchiveFilename(filename: string): ArchivedPlan | null {
   }
 
   // Extract date (YYYY-MM-DD) — could be anywhere in the slug
-  const dateMatch = /(\d{4}-\d{2}-\d{2})/.exec(slug);
+  const dateMatch = /(\d{4}-\d{2}-\d{2})/u.exec(slug);
   const date = dateMatch?.[1] ?? "";
 
   // Title: remove date, convert hyphens to spaces, trim
   const title =
     slug
-      .replace(/\d{4}-\d{2}-\d{2}/, "")
-      .replaceAll(/^-+|-+$/g, "")
-      .replaceAll(/-+/g, " ")
+      .replace(/\d{4}-\d{2}-\d{2}/u, "")
+      .replaceAll(/^-+|-+$/gu, "")
+      .replaceAll(/-+/gu, " ")
       .trim() || "Untitled Plan";
 
   return { filename, title, date, timestamp: "", status, size: 0 };
-}
+};
 
 /**
  * List all archived plans (approved/denied decision snapshots).
  * Returns plans sorted by date descending.
  */
-export function listArchivedPlans(customPath?: string | null): ArchivedPlan[] {
+export const listArchivedPlans = (
+  customPath?: string | null
+): ArchivedPlan[] => {
   const planDir = getPlanDir(customPath);
   try {
     const entries = readdirSync(planDir);
@@ -198,16 +201,16 @@ export function listArchivedPlans(customPath?: string | null): ArchivedPlan[] {
   } catch {
     return [];
   }
-}
+};
 
 /**
  * Read an archived plan file by filename.
  * Returns null if the file doesn't exist or on read error.
  */
-export function readArchivedPlan(
+export const readArchivedPlan = (
   filename: string,
   customPath?: string | null
-): string | null {
+): string | null => {
   const planDir = getPlanDir(customPath);
   const filePath = resolve(planDir, filename);
   // Guard against path traversal (resolve + trailing separator, matching reference-handlers.ts)
@@ -219,7 +222,7 @@ export function readArchivedPlan(
   } catch {
     return null;
   }
-}
+};
 
 // --- Version History ---
 
@@ -228,22 +231,22 @@ export function readArchivedPlan(
  * History is always stored in ~/.plannotator/history/{project}/{slug}/.
  * Not affected by the customPath setting (that only affects decision saves).
  */
-export function getHistoryDir(project: string, slug: string): string {
+export const getHistoryDir = (project: string, slug: string): string => {
   const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
   mkdirSync(historyDir, { recursive: true });
   return historyDir;
-}
+};
 
 /**
  * Determine the next version number by scanning existing files.
  * Returns 1 if no versions exist, otherwise max + 1.
  */
-function getNextVersionNumber(historyDir: string): number {
+const getNextVersionNumber = (historyDir: string): number => {
   try {
     const entries = readdirSync(historyDir);
     let max = 0;
     for (const entry of entries) {
-      const match = /^(\d+)\.md$/.exec(entry);
+      const match = /^(\d+)\.md$/u.exec(entry);
       if (match?.[1]) {
         const num = Number.parseInt(match[1], 10);
         if (num > max) {
@@ -255,18 +258,18 @@ function getNextVersionNumber(historyDir: string): number {
   } catch {
     return 1;
   }
-}
+};
 
 /**
  * Save a plan version to the history directory.
  * Deduplication: if the latest version has identical content, skip saving.
  * Returns the version number, file path, and whether a new file was created.
  */
-export function saveToHistory(
+export const saveToHistory = (
   project: string,
   slug: string,
   plan: string
-): { version: number; path: string; isNew: boolean } {
+): { version: number; path: string; isNew: boolean } => {
   const historyDir = getHistoryDir(project, slug);
   const nextVersion = getNextVersionNumber(historyDir);
 
@@ -290,7 +293,7 @@ export function saveToHistory(
   const filePath = join(historyDir, fileName);
   writeFileSync(filePath, plan, "utf-8");
   return { version: nextVersion, path: filePath, isNew: true };
-}
+};
 
 /**
  * Save a durable record of submitted annotate feedback (#678).
@@ -312,31 +315,31 @@ export function saveToHistory(
  * Returns the full path to the saved file. Throws on write failure — callers
  * (persistAnnotateSubmission) catch and degrade.
  */
-export function saveAnnotateSubmission(
+export const saveAnnotateSubmission = (
   project: string,
   slug: string,
   content: string
-): string {
+): string => {
   const submissionsDir = join(getHistoryDir(project, slug), "submissions");
   mkdirSync(submissionsDir, { recursive: true });
-  const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
+  const stamp = new Date().toISOString().replaceAll(/[:.]/gu, "-");
   let filePath = join(submissionsDir, `${stamp}.md`);
-  for (let n = 2; existsSync(filePath); n++) {
+  for (let n = 2; existsSync(filePath); n += 1) {
     filePath = join(submissionsDir, `${stamp}-${n}.md`);
   }
   writeFileSync(filePath, content, "utf-8");
   return filePath;
-}
+};
 
 /**
  * Read a specific version's content from history.
  * Returns null if the version doesn't exist or on read error.
  */
-export function getPlanVersion(
+export const getPlanVersion = (
   project: string,
   slug: string,
   version: number
-): string | null {
+): string | null => {
   const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
   const fileName = `${String(version).padStart(3, "0")}.md`;
   const filePath = join(historyDir, fileName);
@@ -346,51 +349,51 @@ export function getPlanVersion(
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Get the file path for a specific version in history.
  * Returns null if the version file doesn't exist.
  */
-export function getPlanVersionPath(
+export const getPlanVersionPath = (
   project: string,
   slug: string,
   version: number
-): string | null {
+): string | null => {
   const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
   const fileName = `${String(version).padStart(3, "0")}.md`;
   const filePath = join(historyDir, fileName);
   return existsSync(filePath) ? filePath : null;
-}
+};
 
 /**
  * Get the number of versions stored for a project/slug.
  * Returns 0 if the directory doesn't exist.
  */
-export function getVersionCount(project: string, slug: string): number {
+export const getVersionCount = (project: string, slug: string): number => {
   const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
   try {
     const entries = readdirSync(historyDir);
-    return entries.filter((e) => /^\d+\.md$/.test(e)).length;
+    return entries.filter((e) => /^\d+\.md$/u.test(e)).length;
   } catch {
     return 0;
   }
-}
+};
 
 /**
  * List all versions for a project/slug with metadata.
  * Returns versions sorted ascending by version number.
  */
-export function listVersions(
+export const listVersions = (
   project: string,
   slug: string
-): { version: number; timestamp: string }[] {
+): { version: number; timestamp: string }[] => {
   const historyDir = join(getPlannotatorDataDir(), "history", project, slug);
   try {
     const entries = readdirSync(historyDir);
     const versions: { version: number; timestamp: string }[] = [];
     for (const entry of entries) {
-      const match = /^(\d+)\.md$/.exec(entry);
+      const match = /^(\d+)\.md$/u.exec(entry);
       if (match?.[1]) {
         const version = Number.parseInt(match[1], 10);
         const filePath = join(historyDir, entry);
@@ -406,15 +409,15 @@ export function listVersions(
   } catch {
     return [];
   }
-}
+};
 
 /**
  * List all plan slugs stored for a project.
  * Returns slugs sorted by most recently modified first.
  */
-export function listProjectPlans(
+export const listProjectPlans = (
   project: string
-): { slug: string; versions: number; lastModified: string }[] {
+): { slug: string; versions: number; lastModified: string }[] => {
   const projectDir = join(getPlannotatorDataDir(), "history", project);
   try {
     const entries = readdirSync(projectDir, { withFileTypes: true });
@@ -428,7 +431,7 @@ export function listProjectPlans(
         continue;
       }
       const slugDir = join(projectDir, entry.name);
-      const files = readdirSync(slugDir).filter((f) => /^\d+\.md$/.test(f));
+      const files = readdirSync(slugDir).filter((f) => /^\d+\.md$/u.test(f));
       if (files.length === 0) {
         continue;
       }
@@ -456,4 +459,4 @@ export function listProjectPlans(
   } catch {
     return [];
   }
-}
+};

@@ -8,31 +8,29 @@ import type { Plugin } from "vite";
 import pkg from "../../package.json";
 import { FAVICON_PNG_BYTES } from "../../packages/core/favicon";
 
-function faviconPlugin(): Plugin {
-  return {
-    name: "plannotator-favicon",
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        const { pathname } = new URL(req.url ?? "/", "http://localhost");
-        if (pathname !== "/favicon.png") {
-          next();
-          return;
-        }
+const faviconPlugin = (): Plugin => ({
+  name: "plannotator-favicon",
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const { pathname } = new URL(req.url ?? "/", "http://localhost");
+      if (pathname !== "/favicon.png") {
+        next();
+        return;
+      }
 
-        res.setHeader("Content-Type", "image/png");
-        res.setHeader("Cache-Control", "no-cache");
-        res.end(FAVICON_PNG_BYTES);
-      });
-    },
-    generateBundle() {
-      this.emitFile({
-        type: "asset",
-        fileName: "favicon.png",
-        source: FAVICON_PNG_BYTES,
-      });
-    },
-  };
-}
+      res.setHeader("Content-Type", "image/png");
+      res.setHeader("Cache-Control", "no-cache");
+      res.end(FAVICON_PNG_BYTES);
+    });
+  },
+  generateBundle() {
+    this.emitFile({
+      type: "asset",
+      fileName: "favicon.png",
+      source: FAVICON_PNG_BYTES,
+    });
+  },
+});
 
 export default defineConfig({
   server: {

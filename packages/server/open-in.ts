@@ -39,7 +39,7 @@ import { isRemoteSession } from "./remote";
 
 export type OpenInLaunchResult = { ok: true } | { ok: false; error: string };
 
-function currentPlatform(): OpenInPlatform {
+const currentPlatform = (): OpenInPlatform => {
   switch (process.platform) {
     case "darwin": {
       return "mac";
@@ -51,7 +51,7 @@ function currentPlatform(): OpenInPlatform {
       return "linux";
     }
   }
-}
+};
 
 /**
  * How long a launch may take to fail before we call it launched (ms). Instant
@@ -76,15 +76,15 @@ const LAUNCH_STDERR_CAP_BYTES = 8192;
  * the app quits. stderr is drained from spawn time so a chatty child can
  * never fill the pipe and deadlock inside the grace window.
  */
-function runArgv(
+const runArgv = (
   cmd: string,
   args: string[],
   friendlyName: string,
   opts?: { cwd?: string }
-): Promise<OpenInLaunchResult> {
-  return new Promise((resolve) => {
+): Promise<OpenInLaunchResult> =>
+  new Promise((resolve) => {
     const failure = (msg: string): OpenInLaunchResult =>
-      /ENOENT|not found/i.test(msg)
+      /ENOENT|not found/iu.test(msg)
         ? { ok: false, error: `${friendlyName} not found` }
         : { ok: false, error: msg };
 
@@ -126,7 +126,7 @@ function runArgv(
       if (!exitInfo) {
         return;
       }
-      if (/not found|ENOENT/i.test(stderr)) {
+      if (/not found|ENOENT/iu.test(stderr)) {
         finish({ ok: false, error: `${friendlyName} not found` });
         return;
       }
@@ -175,33 +175,32 @@ function runArgv(
     // The launcher runs on its own; never keep this process alive for it.
     child.unref();
   });
-}
 
 /**
  * Spawn a launcher we can't meaningfully await — e.g. Windows `explorer`, which
  * exits non-zero even on success. Returns ok unless the spawn itself throws.
  */
-function spawnDetached(
+const spawnDetached = (
   cmd: string,
   args: string[],
   friendlyName: string
-): Promise<OpenInLaunchResult> {
+): Promise<OpenInLaunchResult> => {
   try {
     Bun.spawn([cmd, ...args], { stdout: "ignore", stderr: "ignore" });
     return Promise.resolve({ ok: true });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    if (/ENOENT|not found/i.test(msg)) {
+    if (/ENOENT|not found/iu.test(msg)) {
       return Promise.resolve({ ok: false, error: `${friendlyName} not found` });
     }
     return Promise.resolve({ ok: false, error: msg });
   }
-}
+};
 
 /**
  * Launch the system-default handler for a path.
  */
-function openSystemDefault(target: string): Promise<OpenInLaunchResult> {
+const openSystemDefault = (target: string): Promise<OpenInLaunchResult> => {
   const platform = currentPlatform();
   if (platform === "mac") {
     return runArgv("open", [target], "default app");
@@ -219,12 +218,12 @@ function openSystemDefault(target: string): Promise<OpenInLaunchResult> {
     );
   }
   return runArgv("xdg-open", [target], "default app");
-}
+};
 
 /**
  * Reveal a file in the OS file manager.
  */
-function revealFile(absPath: string): Promise<OpenInLaunchResult> {
+const revealFile = (absPath: string): Promise<OpenInLaunchResult> => {
   const platform = currentPlatform();
   if (platform === "mac") {
     return runArgv("open", ["-R", absPath], "Finder");
@@ -234,17 +233,17 @@ function revealFile(absPath: string): Promise<OpenInLaunchResult> {
     return spawnDetached("explorer", [`/select,${absPath}`], "Explorer");
   }
   return runArgv("xdg-open", [path.dirname(absPath)], "file manager");
-}
+};
 
 /**
  * Launch an editor/terminal app from the catalog.
  *   - editor   -> open the file itself
  *   - terminal -> open the file's parent directory
  */
-function openWithApp(
+const openWithApp = (
   app: OpenInApp,
   absPath: string
-): Promise<OpenInLaunchResult> {
+): Promise<OpenInLaunchResult> => {
   const platform = currentPlatform();
   const target = app.kind === "terminal" ? path.dirname(absPath) : absPath;
 
@@ -286,16 +285,16 @@ function openWithApp(
     });
   }
   return runArgv(bin, [target], app.label);
-}
+};
 
 /**
  * Open a file in the given app (by catalog id). An unknown or undefined id
  * falls back to the OS default handler.
  */
-export async function openFileInApp(
+export const openFileInApp = async (
   absPath: string,
   appId?: string
-): Promise<OpenInLaunchResult> {
+): Promise<OpenInLaunchResult> => {
   if (!appId) {
     return await openSystemDefault(absPath);
   }
@@ -311,13 +310,13 @@ export async function openFileInApp(
   }
 
   return await openWithApp(app, absPath);
-}
+};
 
 /**
  * Whether a macOS app bundle named `<appName>.app` exists in one of the
  * standard application directories.
  */
-function macAppBundleExists(appName: string): boolean {
+const macAppBundleExists = (appName: string): boolean => {
   const bundle = `${appName}.app`;
   const candidates = [
     path.join("/Applications", bundle),
@@ -333,7 +332,7 @@ function macAppBundleExists(appName: string): boolean {
       return false;
     }
   });
-}
+};
 
 /**
  * Whether the given catalog app is launchable on this host.
@@ -341,7 +340,7 @@ function macAppBundleExists(appName: string): boolean {
  *   - mac: the `.app` bundle exists (we launch via `open -a "<appName>"`).
  *   - win/linux: its bin resolves on PATH.
  */
-function isAppAvailable(app: OpenInApp, platform: OpenInPlatform): boolean {
+const isAppAvailable = (app: OpenInApp, platform: OpenInPlatform): boolean => {
   if (app.id === "reveal") {
     return true;
   }
@@ -362,7 +361,7 @@ function isAppAvailable(app: OpenInApp, platform: OpenInPlatform): boolean {
   // linux
   const bin = app.linux?.bin;
   return !!bin && !!Bun.which(bin);
-}
+};
 
 export interface AvailableOpenInApp {
   id: string;
@@ -376,7 +375,7 @@ export interface AvailableOpenInApp {
  * with per-platform label/icon resolved for the 'reveal' entry. Always
  * includes 'reveal'.
  */
-export function getAvailableOpenInApps(): AvailableOpenInApp[] {
+export const getAvailableOpenInApps = (): AvailableOpenInApp[] => {
   const platform = currentPlatform();
   const result: AvailableOpenInApp[] = [];
 
@@ -396,7 +395,7 @@ export function getAvailableOpenInApps(): AvailableOpenInApp[] {
   }
 
   return result;
-}
+};
 
 /**
  * GET /api/open-in/apps handler.
@@ -405,12 +404,12 @@ export function getAvailableOpenInApps(): AvailableOpenInApp[] {
  * entirely). `apps` is the host-filtered catalog (always includes 'reveal');
  * empty when unavailable.
  */
-export function handleOpenInApps(): Response {
+export const handleOpenInApps = (): Response => {
   if (isRemoteSession()) {
     return Response.json({ available: false, apps: [] });
   }
   return Response.json({ available: true, apps: getAvailableOpenInApps() });
-}
+};
 
 export interface HandleOpenInOptions {
   /**
@@ -428,10 +427,10 @@ export interface HandleOpenInOptions {
  * POST /api/open-in handler. Resolves + containment-checks the target via
  * resolveOpenInTarget (shared), then launches via openFileInApp.
  */
-export async function handleOpenIn(
+export const handleOpenIn = async (
   req: Request,
   options: HandleOpenInOptions = {}
-): Promise<Response> {
+): Promise<Response> => {
   if (isRemoteSession()) {
     return Response.json(
       { ok: false, error: "Open in app is unavailable in remote sessions" },
@@ -471,4 +470,4 @@ export async function handleOpenIn(
   // A failed launch is a valid request with the result in the body (ok:false),
   // not a server error — return 200 and let the client read `ok`. Matches Pi.
   return Response.json(result);
-}
+};

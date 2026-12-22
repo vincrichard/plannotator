@@ -50,29 +50,29 @@ const roots = new Map<string, Map<string, InboxEntry>>();
 const keyOf = (e: InboxEntry) => `${e.pid}:${e.port}:${e.serverSession}`;
 
 /** A new folder under the OS temp dir, removed (with any Inbox it started) by `removeInboxScratch`. */
-export function inboxScratch(prefix: string): string {
+export const inboxScratch = (prefix: string): string => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   roots.set(root, new Map());
   return root;
-}
+};
 
 const inside = (path: string, root: string) =>
   path === root || path.startsWith(`${root}${sep}`);
 
 /** The scratch folder holding `dataDir`, after refusing the real data directory. */
-function rootOf(dataDir: string): string | undefined {
+const rootOf = (dataDir: string): string | undefined => {
   refuseRealDataDir(dataDir, "tests/e2e/inbox-scratch.ts");
   return [...roots.keys()].find((r) => inside(dataDir, r));
-}
+};
 
 /** Remember the entry in `<dataDir>/inbox/inbox.json` (right after each start), for the scratch folder holding `dataDir`. */
-export function rememberInboxOf(dataDir: string): void {
+export const rememberInboxOf = (dataDir: string): void => {
   const root = rootOf(dataDir);
   const entry = root ? inboxEntryOf(dataDir) : null;
   if (root && entry) {
     roots.get(root)!.set(keyOf(entry), entry);
   }
-}
+};
 
 /**
  * Stop the Inbox `<dataDir>/inbox/inbox.json` names, mid-test, with `signal`
@@ -81,10 +81,10 @@ export function rememberInboxOf(dataDir: string): void {
  * that means to stop its own Inbox must never signal something else.
  * Returns the pid it stopped.
  */
-export async function stopScratchInbox(
+export const stopScratchInbox = async (
   dataDir: string,
   signal: NodeJS.Signals = "SIGTERM"
-): Promise<number> {
+): Promise<number> => {
   const root = rootOf(dataDir);
   if (!root) {
     throw new Error(
@@ -99,14 +99,14 @@ export async function stopScratchInbox(
     );
   }
   return entry.pid;
-}
+};
 
 /** Every `inbox/inbox.json` under `dir`, a few levels down (data dirs sit at root/data or root/home/.plannotator). */
-function registriesUnder(
+const registriesUnder = (
   dir: string,
   depth: number,
   found: string[] = []
-): string[] {
+): string[] => {
   if (depth < 0) {
     return found;
   }
@@ -128,13 +128,13 @@ function registriesUnder(
     }
   }
   return found;
-}
+};
 
 /**
  * Stop every Inbox a scratch folder provably started (SIGTERM, then SIGKILL),
  * then remove the folder: `root`, or every folder this spec made.
  */
-export async function removeInboxScratch(root?: string): Promise<void> {
+export const removeInboxScratch = async (root?: string): Promise<void> => {
   const chosen = root ? [root].filter((r) => roots.has(r)) : [...roots.keys()];
   const targets: { entry: InboxEntry; root: string }[] = [];
   for (const dir of chosen) {
@@ -154,4 +154,4 @@ export async function removeInboxScratch(root?: string): Promise<void> {
     rmSync(dir, { recursive: true, force: true });
     roots.delete(dir);
   }
-}
+};

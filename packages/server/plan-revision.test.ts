@@ -51,12 +51,12 @@ afterEach(() => {
   }
 });
 
-function planPair() {
+const planPair = () => {
   const title = `# Bun plan revision test ${Math.random().toString(36).slice(2, 10)}`;
   const v1 = `${title}\n\n- [ ] First step.\n`;
   const v2 = `${title}\n\n- [ ] First step, revised.\n`;
   return { v1, v2 };
-}
+};
 
 const post = (url: string, body: Record<string, unknown>) =>
   fetch(url, {

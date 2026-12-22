@@ -37,7 +37,7 @@ export interface FakeHost extends Host {
   clock: number;
 }
 
-export function fakeHost(): FakeHost {
+export const fakeHost = (): FakeHost => {
   const timers = new Set<() => void>();
   const host: FakeHost = {
     files: new Map(),
@@ -162,4 +162,4 @@ export function fakeHost(): FakeHost {
     },
   };
   return host;
-}
+};

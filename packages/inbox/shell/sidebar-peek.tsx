@@ -27,9 +27,7 @@ const HIDE_DELAY_MS = 150;
 /** Large screens only (>=1024px): the peek is a hover-intent affordance. */
 const DESKTOP_LG_QUERY = "(min-width: 1024px)";
 
-function useIsDesktopLg(): boolean {
-  return useSyncExternalStore(subscribe, snapshot);
-}
+const useIsDesktopLg = (): boolean => useSyncExternalStore(subscribe, snapshot);
 
 function subscribe(onChange: () => void): () => void {
   const mediaQuery = window.matchMedia(DESKTOP_LG_QUERY);
@@ -43,7 +41,7 @@ function snapshot(): boolean {
   return window.matchMedia(DESKTOP_LG_QUERY).matches;
 }
 
-export function SidebarPeek({ children }: { children: ReactNode }) {
+export const SidebarPeek = ({ children }: { children: ReactNode }) => {
   const { open } = useSidebar();
   const isLgDesktop = useIsDesktopLg();
   const [visible, setVisible] = useState(false);
@@ -147,4 +145,4 @@ export function SidebarPeek({ children }: { children: ReactNode }) {
       </div>
     </>
   );
-}
+};

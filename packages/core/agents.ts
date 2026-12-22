@@ -56,28 +56,28 @@ export const AGENT_CONFIG = {
 export type Origin = keyof typeof AGENT_CONFIG;
 
 /** Resolve an origin to a human-readable agent name. */
-export function getAgentName(origin: Origin | null | undefined): string {
+export const getAgentName = (origin: Origin | null | undefined): string => {
   if (origin && origin in AGENT_CONFIG) {
     return AGENT_CONFIG[origin].name;
   }
   return "Coding Agent";
-}
+};
 
 /** Resolve an origin to Tailwind badge classes. */
-export function getAgentBadge(origin: Origin | null | undefined): string {
+export const getAgentBadge = (origin: Origin | null | undefined): string => {
   if (origin && origin in AGENT_CONFIG) {
     return AGENT_CONFIG[origin].badge;
   }
   return "bg-zinc-500/20 text-zinc-400";
-}
+};
 
 /** Resolve an origin to matching AI provider types, in preference order. */
-export function getAgentAIProviderTypes(
+export const getAgentAIProviderTypes = (
   origin: Origin | null | undefined
-): readonly string[] {
+): readonly string[] => {
   if (origin && origin in AGENT_CONFIG) {
     const config = AGENT_CONFIG[origin];
     return "aiProviderTypes" in config ? config.aiProviderTypes : [];
   }
   return [];
-}
+};

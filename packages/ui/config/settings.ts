@@ -70,14 +70,14 @@ export interface ThemePairLegacyKeys {
  * the provider then mirrors the active palette back onto that legacy key, so
  * leaving the halves underived would lose the migration on the next load.
  */
-export function writeThemePairCookies(
+export const writeThemePairCookies = (
   pair: ThemePair,
   keys?: ThemePairLegacyKeys
-): void {
+): void => {
   storage.setItem(keys?.mode ?? MODE_COOKIE, pair.mode);
   storage.setItem(LIGHT_THEME_COOKIE, pair.light);
   storage.setItem(DARK_THEME_COOKIE, pair.dark);
-}
+};
 
 /**
  * Read the persisted pair, seeding either half from the single palette older
@@ -87,9 +87,9 @@ export function writeThemePairCookies(
  * `keys` points the two legacy reads at a host's own storage keys so an
  * upgrade migrates that host's stored preference instead of discarding it.
  */
-export function readThemePairCookies(
+export const readThemePairCookies = (
   keys?: ThemePairLegacyKeys
-): ThemePair | undefined {
+): ThemePair | undefined => {
   const mode = storage.getItem(keys?.mode ?? MODE_COOKIE);
   const light = storage.getItem(LIGHT_THEME_COOKIE);
   const dark = storage.getItem(DARK_THEME_COOKIE);
@@ -105,15 +105,12 @@ export function readThemePairCookies(
     { mode, light: light ?? seeded.light, dark: dark ?? seeded.dark },
     seeded
   );
-}
+};
 
 const DIFF_LINE_BG_INTENSITY_VALUES = ["subtle", "normal", "strong"] as const;
-function isDiffLineBgIntensity(v: unknown): v is DiffLineBgIntensity {
-  return (
-    typeof v === "string" &&
-    (DIFF_LINE_BG_INTENSITY_VALUES as readonly string[]).includes(v)
-  );
-}
+const isDiffLineBgIntensity = (v: unknown): v is DiffLineBgIntensity =>
+  typeof v === "string" &&
+  (DIFF_LINE_BG_INTENSITY_VALUES as readonly string[]).includes(v);
 
 export interface SettingDef<T> {
   defaultValue: T | (() => T);
@@ -604,7 +601,8 @@ export const SETTINGS = {
   },
 
   diffFontFamily: {
-    defaultValue: "" as string, // empty = theme default
+    // empty = theme default
+    defaultValue: "" as string,
     fromCookie: () =>
       storage.getItem("plannotator-diff-font-family") || undefined,
     toCookie: (v: string) => {
@@ -656,7 +654,8 @@ export const SETTINGS = {
   },
 
   diffFontSize: {
-    defaultValue: "" as string, // empty = theme default
+    // empty = theme default
+    defaultValue: "" as string,
     fromCookie: () =>
       storage.getItem("plannotator-diff-font-size") || undefined,
     toCookie: (v: string) => {

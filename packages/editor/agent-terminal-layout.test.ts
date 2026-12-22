@@ -9,7 +9,7 @@ const SIDES: AnnotateAgentTerminalSide[] = ["left", "right", "hidden"];
 const BOOLS = [false, true];
 
 /** Every combination the annotate shell can actually be in. */
-function everyCase(): AgentTerminalLayoutOptions[] {
+const everyCase = (): AgentTerminalLayoutOptions[] => {
   const cases: AgentTerminalLayoutOptions[] = [];
   for (const side of SIDES) {
     for (const isOpen of BOOLS) {
@@ -33,7 +33,7 @@ function everyCase(): AgentTerminalLayoutOptions[] {
     }
   }
   return cases;
-}
+};
 
 const label = (o: AgentTerminalLayoutOptions) =>
   `side=${o.side} open=${o.isOpen} running=${o.isRunning} wide=${o.isWideMode} ` +

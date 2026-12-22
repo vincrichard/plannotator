@@ -17,8 +17,10 @@ describe("negotiateAppHtmlEncoding", () => {
     ["identity", "identity"],
     ["deflate", "identity"],
     ["zstd", "identity"],
-    ["gzip, deflate, br, zstd", "br"], // Chromium, also on http://localhost
-    ["gzip, deflate", "gzip"], // WebKit over plain http
+    // Chromium, also on http://localhost
+    ["gzip, deflate, br, zstd", "br"],
+    // WebKit over plain http
+    ["gzip, deflate", "gzip"],
     ["br", "br"],
     ["BR", "br"],
     ["x-gzip", "gzip"],
@@ -26,10 +28,13 @@ describe("negotiateAppHtmlEncoding", () => {
     ["br;q=0", "identity"],
     ["gzip;q=0", "identity"],
     ["br;q=0, gzip;q=0", "identity"],
-    ["gzip;q=1, br;q=0.5", "gzip"], // client preference is honored
-    ["gzip;q=0.5, br;q=0.5", "br"], // ties prefer br
+    // client preference is honored
+    ["gzip;q=1, br;q=0.5", "gzip"],
+    // ties prefer br
+    ["gzip;q=0.5, br;q=0.5", "br"],
     ["br;q=0.001", "br"],
-    ["br;q=junk", "identity"], // an unparsable q refuses that coding
+    // an unparsable q refuses that coding
+    ["br;q=junk", "identity"],
     ["*", "br"],
     ["*;q=0", "identity"],
     ["*, br;q=0", "gzip"],

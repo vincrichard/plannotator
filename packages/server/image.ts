@@ -17,23 +17,24 @@ const ALLOWED_IMAGE_EXTENSIONS = new Set([
 
 const UPLOAD_DIR = join(tmpdir(), "plannotator");
 
-function getExtension(filePath: string): string {
+const getExtension = (filePath: string): string => {
   const lastDot = filePath.lastIndexOf(".");
   if (lastDot === -1) {
     return "";
   }
   return filePath.slice(lastDot + 1).toLowerCase();
-}
+};
 
-function hasImageExtension(filePath: string): boolean {
-  return ALLOWED_IMAGE_EXTENSIONS.has(getExtension(filePath));
-}
+const hasImageExtension = (filePath: string): boolean =>
+  ALLOWED_IMAGE_EXTENSIONS.has(getExtension(filePath));
 
-export function validateImagePath(rawPath: string): {
+export const validateImagePath = (
+  rawPath: string
+): {
   valid: boolean;
   resolved: string;
   error?: string;
-} {
+} => {
   const resolved = resolve(rawPath);
 
   if (!hasImageExtension(resolved)) {
@@ -45,13 +46,15 @@ export function validateImagePath(rawPath: string): {
   }
 
   return { valid: true, resolved };
-}
+};
 
-export function validateUploadExtension(fileName: string): {
+export const validateUploadExtension = (
+  fileName: string
+): {
   valid: boolean;
   ext: string;
   error?: string;
-} {
+} => {
   const ext = getExtension(fileName) || "png";
 
   if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
@@ -63,6 +66,6 @@ export function validateUploadExtension(fileName: string): {
   }
 
   return { valid: true, ext };
-}
+};
 
 export { UPLOAD_DIR };

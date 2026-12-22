@@ -10,11 +10,11 @@ import type {
   ReviewSearchableDiffFile,
 } from "../utils/review-search";
 
-function getWrappedMatchIndex(
+const getWrappedMatchIndex = (
   matchCount: number,
   currentIndex: number,
   direction: 1 | -1
-): number {
+): number => {
   if (matchCount === 0) {
     return -1;
   }
@@ -22,9 +22,9 @@ function getWrappedMatchIndex(
     return 0;
   }
   return (currentIndex + direction + matchCount) % matchCount;
-}
+};
 
-export function isTypingTarget(target: EventTarget | null): boolean {
+export const isTypingTarget = (target: EventTarget | null): boolean => {
   const element = target as HTMLElement | null;
   if (!element) {
     return false;
@@ -33,14 +33,12 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return (
     tagName === "INPUT" || tagName === "TEXTAREA" || element.isContentEditable
   );
-}
+};
 
-export function shouldHandleReviewSearchShortcut(
+export const shouldHandleReviewSearchShortcut = (
   target: EventTarget | null,
   searchInput: HTMLInputElement | null
-): boolean {
-  return !isTypingTarget(target) || target === searchInput;
-}
+): boolean => !isTypingTarget(target) || target === searchInput;
 
 interface UseReviewSearchOptions {
   files: ReviewSearchableDiffFile[];
@@ -48,11 +46,11 @@ interface UseReviewSearchOptions {
   onRevealMatch?: (match: ReviewSearchMatch) => void;
 }
 
-export function useReviewSearch({
+export const useReviewSearch = ({
   files,
   activeFilePath,
   onRevealMatch,
-}: UseReviewSearchOptions) {
+}: UseReviewSearchOptions) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -216,7 +214,7 @@ export function useReviewSearch({
     handleSearchInputChange,
     handleSelectSearchMatch,
   };
-}
+};
 
 export type UseReviewSearchResult = ReturnType<typeof useReviewSearch>;
 export type { ReviewSearchMatch };

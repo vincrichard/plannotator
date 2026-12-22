@@ -46,13 +46,13 @@ const tempDirs: string[] = [];
 const originalHome = process.env.HOME;
 const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 
-function restoreEnv(name: string, value: string | undefined): void {
+const restoreEnv = (name: string, value: string | undefined): void => {
   if (value === undefined) {
     delete process.env[name];
   } else {
     process.env[name] = value;
   }
-}
+};
 
 afterEach(() => {
   restoreEnv("HOME", originalHome);
@@ -63,17 +63,17 @@ afterEach(() => {
   }
 });
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 /**
  * Isolates config lookup so only the extension's shipped plannotator.json (plus
  * an optional project config) is loaded — never the developer's own global one.
  */
-function makeWorkspace(projectConfig?: unknown): string {
+const makeWorkspace = (projectConfig?: unknown): string => {
   const home = makeTempDir("plannotator-prompt-home-");
   const cwd = makeTempDir("plannotator-prompt-cwd-");
   process.env.HOME = home;
@@ -89,7 +89,7 @@ function makeWorkspace(projectConfig?: unknown): string {
   }
 
   return cwd;
-}
+};
 
 function createContext(
   options: {
@@ -130,9 +130,9 @@ function createContext(
   };
 }
 
-function createRuntime(
+const createRuntime = (
   initialTools: string[] = ["read", "bash", "edit", "write"]
-) {
+) => {
   const commands = new Map<
     string,
     {
@@ -198,21 +198,21 @@ function createRuntime(
       return results;
     },
   };
-}
+};
 
-async function startAgent(
+const startAgent = async (
   runtime: ReturnType<typeof createRuntime>,
   context: ReturnType<typeof createContext>
-): Promise<PromptResult> {
+): Promise<PromptResult> => {
   const results = await runtime.run("before_agent_start", context, {});
   return results[0] as PromptResult;
-}
+};
 
-function executingContext(
+const executingContext = (
   cwd: string,
   options: { framingDelivered?: boolean } = {}
-): ReturnType<typeof createContext> {
-  return createContext({
+): ReturnType<typeof createContext> =>
+  createContext({
     cwd,
     entries: [
       {
@@ -229,16 +229,14 @@ function executingContext(
       },
     ],
   });
-}
 
-function templateWarnings(
+const templateWarnings = (
   context: ReturnType<typeof createContext>
-): { message: string; level: string | undefined }[] {
-  return context.notifications.filter(
+): { message: string; level: string | undefined }[] =>
+  context.notifications.filter(
     (n) =>
       n.level === "warning" && n.message.includes("unknown template variables")
   );
-}
 
 describe("Plannotator phase framing messages", () => {
   test("before_agent_start never returns a systemPrompt in any phase", async () => {
@@ -253,17 +251,23 @@ describe("Plannotator phase framing messages", () => {
     await runtime.run("session_start", context);
 
     const results: PromptResult[] = [];
-    results.push(await startAgent(runtime, context)); // idle
+    // idle
+    results.push(await startAgent(runtime, context));
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
-    results.push(await startAgent(runtime, context)); // planning entry
-    results.push(await startAgent(runtime, context)); // mid-planning
-    await runtime.commands.get("plannotator-plan-mode")?.handler("", context); // back to idle
+    // planning entry
+    results.push(await startAgent(runtime, context));
+    // mid-planning
+    results.push(await startAgent(runtime, context));
+    // back to idle
+    await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
 
     const executing = executingContext(cwd);
     const executingRuntime = createRuntime();
     await executingRuntime.run("session_start", executing);
-    results.push(await startAgent(executingRuntime, executing)); // executing entry
-    results.push(await startAgent(executingRuntime, executing)); // mid-executing
+    // executing entry
+    results.push(await startAgent(executingRuntime, executing));
+    // mid-executing
+    results.push(await startAgent(executingRuntime, executing));
 
     for (const result of results) {
       expect(result === undefined || !("systemPrompt" in result)).toBe(true);
@@ -310,7 +314,8 @@ describe("Plannotator phase framing messages", () => {
     expect((await startAgent(runtime, context))?.message?.customType).toBe(
       "plannotator-framing"
     );
-    await runtime.commands.get("plannotator-plan-mode")?.handler("", context); // exit to idle
+    // exit to idle
+    await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
     // The first idle prompt after a toggle-off carries the one-shot
     // plan-mode-off countermand (#1320); idle injects nothing after that.
     expect((await startAgent(runtime, context))?.message?.details).toEqual({
@@ -318,7 +323,8 @@ describe("Plannotator phase framing messages", () => {
     });
     expect(await startAgent(runtime, context)).toBeUndefined();
 
-    await runtime.commands.get("plannotator-plan-mode")?.handler("", context); // re-enter
+    // re-enter
+    await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
     const reentry = await startAgent(runtime, context);
     expect(reentry?.message?.customType).toBe("plannotator-framing");
     expect(reentry?.message?.content).toContain(
@@ -741,7 +747,8 @@ describe("Plannotator plan-mode-off countermand (#1320)", () => {
       "plannotator-framing"
     );
 
-    await runtime.commands.get("plannotator-plan-mode")?.handler("", context); // toggle off
+    // toggle off
+    await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
     // The transition arms the latch and persists it, so a resume between
     // the toggle and the next prompt still owes the notice.
     expect(runtime.lastPersistedState()).toMatchObject({
@@ -920,8 +927,10 @@ describe("Plannotator plan-mode-off countermand (#1320)", () => {
     expect((await startAgent(runtime, context))?.message?.customType).toBe(
       "plannotator-framing"
     );
-    await runtime.commands.get("plannotator-plan-mode")?.handler("", context); // off: notice pending
-    await runtime.commands.get("plannotator-plan-mode")?.handler("", context); // on again, no turn between
+    // off: notice pending
+    await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
+    // on again, no turn between
+    await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
 
     // The load-bearing contract of enterPlanning's latch clear: the
     // re-entered planning state entry must NOT carry a pending notice.
@@ -955,11 +964,11 @@ describe("Plannotator append-only conversation (#1380)", () => {
   // handler that changes its verdict on an already-sent message re-bills the
   // whole tail as uncached input. requestView models Pi's transformContext:
   // handlers shape the request when present, otherwise it IS the history.
-  async function requestView(
+  const requestView = async (
     runtime: ReturnType<typeof createRuntime>,
     context: ReturnType<typeof createContext>,
     history: ContextMessage[]
-  ): Promise<ContextMessage[]> {
+  ): Promise<ContextMessage[]> => {
     const results = await runtime.run("context", context, {
       messages: history,
     });
@@ -971,9 +980,9 @@ describe("Plannotator append-only conversation (#1380)", () => {
       }
     }
     return history;
-  }
+  };
 
-  function toInjected(result: PromptResult): ContextMessage {
+  const toInjected = (result: PromptResult): ContextMessage => {
     if (!result?.message) {
       throw new Error("expected an injected message");
     }
@@ -983,7 +992,7 @@ describe("Plannotator append-only conversation (#1380)", () => {
       content: result.message.content,
       details: result.message.details,
     };
-  }
+  };
 
   test("the outgoing request stays prefix-stable across planning, executing, and back to idle", async () => {
     // The #1380 regression: the old context filter stripped delivered
@@ -1004,7 +1013,7 @@ describe("Plannotator append-only conversation (#1380)", () => {
       prev: ContextMessage[]
     ): void => {
       expect(next.length).toBeGreaterThanOrEqual(prev.length);
-      for (let i = 0; i < prev.length; i++) {
+      for (let i = 0; i < prev.length; i += 1) {
         expect(JSON.stringify(next[i])).toBe(JSON.stringify(prev[i]));
       }
     };

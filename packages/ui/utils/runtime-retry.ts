@@ -15,7 +15,7 @@ export interface RuntimeRetryEpoch {
   subscribe(listener: () => void): () => void;
 }
 
-export function createRuntimeRetryEpoch(): RuntimeRetryEpoch {
+export const createRuntimeRetryEpoch = (): RuntimeRetryEpoch => {
   const listeners = new Set<() => void>();
   return {
     bump() {
@@ -30,4 +30,4 @@ export function createRuntimeRetryEpoch(): RuntimeRetryEpoch {
       };
     },
   };
-}
+};

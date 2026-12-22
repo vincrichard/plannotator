@@ -84,14 +84,17 @@ const SUBJECT = "Run the retry tests against the Stripe test clock?";
 
 const sha256 = (value: string) =>
   new Bun.CryptoHasher("sha256").update(value).digest("hex");
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const sleep = (ms: number) =>
+  new Promise((done) => {
+    setTimeout(done, ms);
+  });
 
-async function until<T>(
+const until = async <T>(
   read: () => T | Promise<T>,
   ok: (value: T) => boolean,
   what: string,
   ms = 15_000
-): Promise<T> {
+): Promise<T> => {
   const end = Date.now() + ms;
   for (;;) {
     const value = await read();
@@ -105,9 +108,9 @@ async function until<T>(
     }
     await sleep(100);
   }
-}
+};
 
-function freePort(): number {
+const freePort = (): number => {
   const server = Bun.listen({
     hostname: "127.0.0.1",
     port: 0,
@@ -116,7 +119,7 @@ function freePort(): number {
   const { port } = server;
   server.stop(true);
   return port;
-}
+};
 
 // ── Apple, played locally ──
 
@@ -126,7 +129,7 @@ interface Pushed {
   jwtValid: boolean;
 }
 
-async function throwawayKey() {
+const throwawayKey = async () => {
   const pair = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
     true,
@@ -136,13 +139,13 @@ async function throwawayKey() {
     await crypto.subtle.exportKey("pkcs8", pair.privateKey)
   ).toString("base64");
   return { pkcs8, publicKey: pair.publicKey };
-}
+};
 
-async function verifyJwt(
+const verifyJwt = async (
   authorization: string | undefined,
   publicKey: CryptoKey
-): Promise<boolean> {
-  const jwt = /^bearer (.+)$/.exec(authorization ?? "")?.[1];
+): Promise<boolean> => {
+  const jwt = /^bearer (.+)$/u.exec(authorization ?? "")?.[1];
   if (!jwt) {
     return false;
   }
@@ -162,11 +165,11 @@ async function verifyJwt(
     Buffer.from(signature, "base64url"),
     new TextEncoder().encode(`${header}.${claims}`)
   );
-}
+};
 
-function fakeApns(
+const fakeApns = (
   publicKey: CryptoKey
-): Promise<{ port: number; pushes: Pushed[]; close: () => void }> {
+): Promise<{ port: number; pushes: Pushed[]; close: () => void }> => {
   const pushes: Pushed[] = [];
   const server = http2.createServer();
   server.on("stream", (stream, headers) => {
@@ -192,16 +195,16 @@ function fakeApns(
       }
     });
   });
-  return new Promise((ready) =>
+  return new Promise((ready) => {
     server.listen(0, "127.0.0.1", () => {
       ready({
         port: (server.address() as { port: number }).port,
         pushes,
         close: () => server.close(),
       });
-    })
-  );
-}
+    });
+  });
+};
 
 // ── Google, played locally ──
 
@@ -211,7 +214,7 @@ const FCM_CLIENT =
 const FCM_KEY_ID = "0000000000000000000000000000000000000000";
 
 /** A throwaway service account: an RSA key made for this run, in the JSON key file's shape. */
-async function throwawayServiceAccount() {
+const throwawayServiceAccount = async () => {
   const pair = await crypto.subtle.generateKey(
     {
       name: "RSASSA-PKCS1-v1_5",
@@ -225,7 +228,7 @@ async function throwawayServiceAccount() {
   const der = Buffer.from(
     await crypto.subtle.exportKey("pkcs8", pair.privateKey)
   ).toString("base64");
-  const pem = `-----BEGIN PRIVATE KEY-----\n${der.match(/.{1,64}/g)!.join("\n")}\n-----END PRIVATE KEY-----\n`;
+  const pem = `-----BEGIN PRIVATE KEY-----\n${der.match(/.{1,64}/gu)!.join("\n")}\n-----END PRIVATE KEY-----\n`;
   const json = JSON.stringify({
     type: "service_account",
     project_id: FCM_PROJECT,
@@ -235,7 +238,7 @@ async function throwawayServiceAccount() {
     token_uri: "https://oauth2.googleapis.com/token",
   });
   return { json, publicKey: pair.publicKey };
-}
+};
 
 interface FcmSent {
   path: string;
@@ -250,7 +253,7 @@ interface FcmSent {
  * that token and answers by the registration token: `fcm-gone…` UNREGISTERED
  * (404), `fcm-down…` UNAVAILABLE (503), anything else 200.
  */
-async function fakeGoogle(publicKey: CryptoKey) {
+const fakeGoogle = async (publicKey: CryptoKey) => {
   const exchanges: { header: Json; claims: Json; valid: boolean }[] = [];
   const minted = new Set<string>();
   let mintedCount = 0;
@@ -346,7 +349,7 @@ async function fakeGoogle(publicKey: CryptoKey) {
           { status: 404 }
         );
       }
-      if (!minted.has(authorization.replace(/^Bearer /, ""))) {
+      if (!minted.has(authorization.replace(/^Bearer /u, ""))) {
         return Response.json(
           { error: { code: 401, status: "UNAUTHENTICATED" } },
           { status: 401 }
@@ -376,17 +379,17 @@ async function fakeGoogle(publicKey: CryptoKey) {
       fcm.stop(true);
     },
   };
-}
+};
 
 /** The Inbox's socket at the relay, held for one `hello`: what the relay lists for each device. */
-async function helloOf(
+const helloOf = async (
   relayUrl: string,
   mailboxId: string,
   secret: string
-): Promise<Json> {
+): Promise<Json> => {
   // Bun's WebSocket takes headers as its second argument.
   const socket = new WebSocket(
-    `${relayUrl.replace(/^http/, "ws")}/v1/mailboxes/${mailboxId}/socket`,
+    `${relayUrl.replace(/^http/u, "ws")}/v1/mailboxes/${mailboxId}/socket`,
     { headers: { Authorization: `Bearer ${secret}` } } as unknown as string[]
   );
   try {
@@ -404,7 +407,7 @@ async function helloOf(
   } finally {
     socket.close();
   }
-}
+};
 
 // ── The relay under wrangler dev ──
 
@@ -416,11 +419,11 @@ interface Relay {
   stop: () => Promise<void>;
 }
 
-async function startRelay(
+const startRelay = async (
   name: string,
   vars: Record<string, string>,
   options: { keep?: boolean } = {}
-): Promise<Relay> {
+): Promise<Relay> => {
   const port = freePort();
   const persist = join(relayDir, ".wrangler", `proof-${name}`);
   // `keep`: start again on the storage a stopped relay left (a mailbox made by an older schema).
@@ -435,7 +438,7 @@ async function startRelay(
     envFile,
     Object.entries(vars)
       .map(([k, v]) =>
-        /^[\w.:/+=-]*$/.test(v) ? `${k}=${v}\n` : `${k}='${v}'\n`
+        /^[\w.:/+=-]*$/u.test(v) ? `${k}=${v}\n` : `${k}='${v}'\n`
       )
       .join(""),
     { mode: 0o600 }
@@ -494,22 +497,22 @@ async function startRelay(
       await child.exited;
     },
   };
-}
+};
 
 /** The relay's Durable Object storage: the SQLite file of each mailbox. */
-function mailboxFiles(relay: Relay): string[] {
+const mailboxFiles = (relay: Relay): string[] => {
   const dir = join(relay.persist, "v3", "do", "plannotator-relay-Mailbox");
   return existsSync(dir)
     ? readdirSync(dir)
         .filter((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite")
         .map((f) => join(dir, f))
     : [];
-}
+};
 
-function readMailbox(
+const readMailbox = (
   relay: Relay,
   mailboxId: string
-): { mailbox: Json | null; devices: Json[] } {
+): { mailbox: Json | null; devices: Json[] } => {
   for (const file of mailboxFiles(relay)) {
     const db = new Database(file, { readonly: true });
     try {
@@ -536,10 +539,10 @@ function readMailbox(
     }
   }
   return { mailbox: null, devices: [] };
-}
+};
 
 /** The mailbox's tables as they are on disk, for the proof's record: ids, numbers, hashes and envelopes. */
-function dumpMailbox(relay: Relay, mailboxId: string): Json {
+const dumpMailbox = (relay: Relay, mailboxId: string): Json => {
   for (const file of mailboxFiles(relay)) {
     const db = new Database(file, { readonly: true });
     try {
@@ -564,20 +567,17 @@ function dumpMailbox(relay: Relay, mailboxId: string): Json {
     }
   }
   return {};
-}
+};
 
 /** Every byte the relay's storage holds, to search for what it must never hold. */
-function storageBytes(relay: Relay): Buffer {
+const storageBytes = (relay: Relay): Buffer => {
   const dir = join(relay.persist, "v3", "do", "plannotator-relay-Mailbox");
   return Buffer.concat(readdirSync(dir).map((f) => readFileSync(join(dir, f))));
-}
+};
 
-function holds(bytes: Buffer, text: string): boolean {
-  return (
-    bytes.includes(Buffer.from(text, "utf-8")) ||
-    bytes.includes(Buffer.from(text, "utf16le"))
-  );
-}
+const holds = (bytes: Buffer, text: string): boolean =>
+  bytes.includes(Buffer.from(text, "utf-8")) ||
+  bytes.includes(Buffer.from(text, "utf16le"));
 
 // ── The proof ──
 
@@ -647,7 +647,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
     const offer = (await (
       await win("/api/inbox/pairing", { serverSession: health.serverSession })
     ).json()) as Json;
-    const secret = /[?&]secret=([A-Za-z0-9_-]+)/.exec(offer.link)![1];
+    const secret = /[?&]secret=([A-Za-z0-9_-]+)/u.exec(offer.link)![1];
     const answer = await fetch(`${base}/api/inbox/device/pair`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -733,7 +733,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       url: relay.url,
       mailbox_id: kept.mailbox_id,
     });
-    expect(kept.mailbox_id).toMatch(/^mbx_[A-Za-z0-9_-]{22}$/);
+    expect(kept.mailbox_id).toMatch(/^mbx_[A-Za-z0-9_-]{22}$/u);
 
     const stored = readMailbox(relay, kept.mailbox_id);
     expect(stored.mailbox).toEqual({ secret_sha256: sha256(kept.secret) });
@@ -922,7 +922,7 @@ describe("the relay with an Inbox, under wrangler dev", () => {
       project: "refund-service",
       agent: "Claude Code",
       question: {
-        key: expect.stringMatching(/^q-/),
+        key: expect.stringMatching(/^q-/u),
         revision: 0,
         prompt: SUBJECT,
         context: "They take about four minutes against the test key.",
@@ -1285,7 +1285,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     const offer = (await (
       await win("/api/inbox/pairing", { serverSession: health.serverSession })
     ).json()) as Json;
-    const secret = /[?&]secret=([A-Za-z0-9_-]+)/.exec(offer.link)![1];
+    const secret = /[?&]secret=([A-Za-z0-9_-]+)/u.exec(offer.link)![1];
     const answer = await fetch(`${base}/api/inbox/device/pair`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1513,7 +1513,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     expect(seqs).toEqual([...seqs].sort((x, y) => x - y));
     // Each record names the seq the previous one reached, so a phone notices a delayed or dropped item.
     const records = down.filter((item) => item.type === "record");
-    for (let i = 1; i < records.length; i++) {
+    for (let i = 1; i < records.length; i += 1) {
       expect(records[i].after).toBe(records[i - 1].seq);
     }
     say(
@@ -1720,7 +1720,7 @@ describe("the carriage: a phone reads and answers the Inbox through the relay al
     const pageView = (
       await ask(a, "GET", `attachments/${page.id}/view`)
     ).json();
-    const baseHref = /<base href="\/api\/html-assets\/([^/"]+)\//.exec(
+    const baseHref = /<base href="\/api\/html-assets\/([^/"]+)\//u.exec(
       pageView.html
     )![1];
     const sun = await ask(a, "GET", `html-assets/${baseHref}/images/sun.png`);
@@ -2037,7 +2037,7 @@ describe("a relay without the APNs key or an FCM service account", () => {
         )
       ).status
     ).toBe(204);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 2; i += 1) {
       const push = await at(
         "POST",
         "/push",
@@ -2060,7 +2060,7 @@ describe("a relay without the APNs key or an FCM service account", () => {
 
     // The creation brake guides.show uses (20 per minute per IP); wrangler dev sets CF-Connecting-IP.
     const statuses: number[] = [];
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 21; i += 1) {
       const r = await fetch(`${relay.url}/v1/mailboxes`, {
         method: "POST",
         body: JSON.stringify({ secret_sha256: sha256(`m${i}`) }),
@@ -2179,7 +2179,7 @@ describe("a relay without the APNs key or an FCM service account", () => {
       fcm_token: "fcm-ok:APA91bExample_token-1",
     });
     expect(await flags()).toEqual([{ apns: false, fcm: true }]);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 2; i += 1) {
       expect(await push()).toEqual({
         status: 200,
         body: { sent: false, reason: "no_fcm_key" },
@@ -2459,7 +2459,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
     const offer = (await (
       await win("/api/inbox/pairing", { serverSession: health.serverSession })
     ).json()) as Json;
-    const secret = /[?&]secret=([A-Za-z0-9_-]+)/.exec(offer.link)![1];
+    const secret = /[?&]secret=([A-Za-z0-9_-]+)/u.exec(offer.link)![1];
     const paired = await fetch(`${base}/api/inbox/device/pair`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2516,7 +2516,7 @@ describe("FCM: an Android phone gets its pushes through Google's hosts, played l
       project: "refund-service",
       agent: "Claude Code",
       question: {
-        key: expect.stringMatching(/^q-/),
+        key: expect.stringMatching(/^q-/u),
         revision: 0,
         prompt: SUBJECT,
         context: "They take about four minutes against the test key.",
@@ -2966,15 +2966,18 @@ describe("a hostile server in Apple's place", () => {
               new Uint8Array([0xff, 0xff, 0xff, 0x0, 0x0, 0, 0, 0, 1, 1, 2, 3])
             );
           } else if (mode === "flood") {
-            socket.write(frame(1, 0x4, 1, new Uint8Array([0x8c]))); // :status 400, END_HEADERS
-            for (let i = 0; i < 64; i++) {
+            // :status 400, END_HEADERS
+            socket.write(frame(1, 0x4, 1, new Uint8Array([0x8c])));
+            for (let i = 0; i < 64; i += 1) {
               socket.write(frame(0, 0, 1, new Uint8Array(1000).fill(0x61)));
             }
           } else {
             socket.write(
               frame(7, 0, 0, new Uint8Array([0, 0, 0, 1, 0, 0, 0, 0]))
-            ); // GOAWAY, last stream 1, NO_ERROR
-            socket.write(frame(1, 0x5, 1, new Uint8Array([0x88]))); // :status 200, END_HEADERS | END_STREAM
+              // GOAWAY, last stream 1, NO_ERROR
+            );
+            // :status 200, END_HEADERS | END_STREAM
+            socket.write(frame(1, 0x5, 1, new Uint8Array([0x88])));
           }
         },
       },

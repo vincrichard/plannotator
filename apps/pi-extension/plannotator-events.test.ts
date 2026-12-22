@@ -52,7 +52,7 @@ const tempDirs: string[] = [];
 const servers: PlanServerResult[] = [];
 const savedEnv: Record<string, string | undefined> = {};
 
-function sandbox(): string {
+const sandbox = (): string => {
   for (const key of ENV_KEYS) {
     savedEnv[key] = process.env[key];
   }
@@ -64,7 +64,7 @@ function sandbox(): string {
   process.env.PLANNOTATOR_FEEDBACK_HISTORY = "0";
   delete process.env.PLANNOTATOR_PORT;
   return dir;
-}
+};
 
 afterEach(() => {
   for (const server of servers.splice(0)) {
@@ -84,7 +84,7 @@ afterEach(() => {
 
 type Handler = (data: unknown, ctx?: unknown) => unknown;
 
-function createHarness(dir: string) {
+const createHarness = (dir: string) => {
   const sessionHandlers = new Map<string, Handler[]>();
   const busHandlers = new Map<string, Handler[]>();
   const results: unknown[] = [];
@@ -175,12 +175,12 @@ function createHarness(dir: string) {
       return response.result;
     },
   };
-}
+};
 
-async function openPlanReview(
+const openPlanReview = async (
   harness: ReturnType<typeof createHarness>,
   title: string
-) {
+) => {
   const response = await harness.request("plan-review", {
     planContent: `# ${title} ${Math.random()}\n`,
   });
@@ -191,26 +191,28 @@ async function openPlanReview(
   const reviewId: string = response.result.reviewId;
   const server = servers.find((s) => s.reviewId === reviewId)!;
   return { reviewId, url: server.url };
-}
+};
 
-async function trapFatal(run: () => Promise<void>): Promise<unknown[]> {
+const trapFatal = async (run: () => Promise<void>): Promise<unknown[]> => {
   const fatal: unknown[] = [];
   const onFatal = (err: unknown) => fatal.push(err);
   process.on("uncaughtException", onFatal);
   process.on("unhandledRejection", onFatal);
   try {
     await run();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
   } finally {
     process.off("uncaughtException", onFatal);
     process.off("unhandledRejection", onFatal);
   }
   return fatal;
-}
+};
 
-async function captureErrors<T>(
+const captureErrors = async <T>(
   run: () => Promise<T>
-): Promise<{ value: T; logged: string[] }> {
+): Promise<{ value: T; logged: string[] }> => {
   const logged: string[] = [];
   const original = console.error;
   console.error = (...args: unknown[]) => {
@@ -221,7 +223,7 @@ async function captureErrors<T>(
   } finally {
     console.error = original;
   }
-}
+};
 
 const postJson = (url: string, body: unknown) =>
   fetch(url, {
@@ -270,7 +272,9 @@ describe("plannotator:request plan-review across a session replacement", () => {
     expect(
       (await postJson(`${url}/api/deny`, { feedback: "rework" })).status
     ).toBe(200);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     expect(harness.results).toEqual([
       expect.objectContaining({
         reviewId,
@@ -290,10 +294,13 @@ describe("plannotator:request plan-review across a session replacement", () => {
     const decided = await openPlanReview(harness, "Decided before");
     const open = await openPlanReview(harness, "Still open");
     expect((await postJson(`${decided.url}/api/approve`, {})).status).toBe(200);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     expect(harness.results).toHaveLength(1);
 
-    await harness.shutdown(); // /reload: shutdown, then the runtime goes stale
+    // /reload: shutdown, then the runtime goes stale
+    await harness.shutdown();
     const { logged } = await captureErrors(async () => {
       const fatal = await trapFatal(async () => {
         const res = await postJson(`${open.url}/api/approve`, {
@@ -329,7 +336,9 @@ describe("review-status file", () => {
     await harness.startSession();
     const { reviewId, url } = await openPlanReview(harness, "Atomic write");
     expect((await postJson(`${url}/api/approve`, {})).status).toBe(200);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     expect(
       readdirSync(dir).filter((name) => name.startsWith("review-status"))
     ).toEqual(["review-status.json"]);
@@ -368,7 +377,9 @@ describe("review-status file", () => {
       expect(
         (await postJson(`${opened.url}/api/deny`, { feedback: "no" })).status
       ).toBe(200);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
       return opened.reviewId;
     });
     expect(readFileSync(statusPath, "utf-8")).toBe(torn);

@@ -58,7 +58,7 @@ interface OpenInAppsResponse {
   apps: DetectedApp[];
 }
 let openInAppsPromise: Promise<OpenInAppsResponse> | null = null;
-function loadOpenInApps(): Promise<OpenInAppsResponse> {
+const loadOpenInApps = (): Promise<OpenInAppsResponse> => {
   if (!openInAppsPromise) {
     openInAppsPromise = fetch("/api/open-in/apps")
       .then((r) => r.json())
@@ -67,12 +67,13 @@ function loadOpenInApps(): Promise<OpenInAppsResponse> {
         apps: Array.isArray(data.apps) ? data.apps : [],
       }))
       .catch(() => {
-        openInAppsPromise = null; // don't memoize failure — let the next mount retry
+        // don't memoize failure — let the next mount retry
+        openInAppsPromise = null;
         return { available: false, apps: [] };
       });
   }
   return openInAppsPromise;
-}
+};
 
 export const OpenInAppButton: React.FC<OpenInAppButtonProps> = ({
   filePath,

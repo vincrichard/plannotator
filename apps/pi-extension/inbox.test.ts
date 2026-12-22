@@ -67,8 +67,10 @@ import {
  * The last message of a request that is not the Inbox reminder: Pi appends the
  * reminder after the session's first prompt, and the scripts answer the prompt.
  */
-function lastMessage(request: ScriptedRequest): { role: string; text: string } {
-  for (let i = request.messages.length - 1; i >= 0; i--) {
+const lastMessage = (
+  request: ScriptedRequest
+): { role: string; text: string } => {
+  for (let i = request.messages.length - 1; i >= 0; i -= 1) {
     const message = request.messages[i];
     const text = messageText(message.content);
     if (text.includes(INBOX_REMINDER_TEXT)) {
@@ -77,7 +79,7 @@ function lastMessage(request: ScriptedRequest): { role: string; text: string } {
     return { role: message.role, text };
   }
   return { role: "", text: "" };
-}
+};
 
 const piPackage = join(
   import.meta.dir,
@@ -86,7 +88,7 @@ const piPackage = join(
   "pi-coding-agent"
 );
 /** Pi runs on Node 22.19+ (its engines field); where no such node is on PATH there is no Pi to prove against. The world's `plannotator` wrapper is a /bin/sh script. */
-const nodeVersion = /^v(\d+)\.(\d+)/.exec(
+const nodeVersion = /^v(\d+)\.(\d+)/u.exec(
   Bun.which("node")
     ? Bun.spawnSync(["node", "--version"]).stdout.toString()
     : ""
@@ -145,20 +147,20 @@ afterEach(async () => {
   }
 });
 
-function world(name: string): InboxWorld {
+const world = (name: string): InboxWorld => {
   const w = createInboxWorld("plannotator-inbox-pi-", name, "pi");
   worlds.push(w);
   return w;
-}
+};
 
 /** The person's `inboxTool` switch for Pi, in the data dir's config.json (what the Inbox's Settings writes). */
-function knob(w: InboxWorld, on: boolean): void {
+const knob = (w: InboxWorld, on: boolean): void => {
   mkdirSync(w.dataDir, { recursive: true });
   writeFileSync(
     join(w.dataDir, "config.json"),
     JSON.stringify({ inboxTool: { pi: on } })
   );
-}
+};
 
 function model(
   script: (request: ScriptedRequest) => ScriptedTurn
@@ -175,11 +177,11 @@ interface PiSession {
   sessionFile?: string;
 }
 
-async function openPi(
+const openPi = async (
   w: InboxWorld,
   m: ScriptedModel,
   options: { cli?: string; session?: string; env?: Record<string, string> } = {}
-): Promise<PiSession> {
+): Promise<PiSession> => {
   const agentDir = join(w.root, "pi-agent");
   mkdirSync(agentDir, { recursive: true });
   writeFileSync(
@@ -242,10 +244,10 @@ async function openPi(
     sessionId: state.sessionId,
     sessionFile: state.sessionFile,
   };
-}
+};
 
 /** Pi finished what it was doing: the run ended, nothing is streaming or queued. Works on Pi without `agent_settled`. */
-async function settled(pi: PiSession, from: number): Promise<void> {
+const settled = async (pi: PiSession, from: number): Promise<void> => {
   await waitFor(
     "the run to end",
     () => pi.events.slice(from).some((event) => event.type === "agent_end"),
@@ -259,25 +261,24 @@ async function settled(pi: PiSession, from: number): Promise<void> {
     },
     60_000
   );
-}
+};
 
 /** The person types a prompt at idle and Pi finishes the run it starts. */
-async function ask(pi: PiSession, text: string): Promise<void> {
+const ask = async (pi: PiSession, text: string): Promise<void> => {
   const from = pi.events.length;
   await pi.client.prompt(text);
   await settled(pi, from);
-}
+};
 
 /** User messages Pi started in the session whose first line is an Inbox wake. */
-function wakes(pi: PiSession): string[] {
-  return pi.events
+const wakes = (pi: PiSession): string[] =>
+  pi.events
     .filter(
       (event) =>
         event.type === "message_start" && event.message?.role === "user"
     )
     .map((event) => messageText(event.message?.content))
     .filter((text) => text.startsWith("Plannotator Inbox: "));
-}
 
 /** The script every proof shares: a prompt that says "ask" sends the question; a wake is answered in its thread. */
 function askingScript(
@@ -300,7 +301,7 @@ function askingScript(
         },
       };
     }
-    const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/m.exec(
+    const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/mu.exec(
       last.text.split("\n", 1)[0] ?? ""
     );
     if (wake) {
@@ -320,7 +321,9 @@ function askingScript(
 }
 
 /** The structured answer of the tool's send_message, as the model got it back. */
-function sentFrom(m: ScriptedModel): { message_id: string; thread_id: string } {
+const sentFrom = (
+  m: ScriptedModel
+): { message_id: string; thread_id: string } => {
   const result = m.requests
     .map((request) => lastMessage(request))
     .find((last) => last.role === "tool" && last.text.includes('"message_id"'));
@@ -328,7 +331,7 @@ function sentFrom(m: ScriptedModel): { message_id: string; thread_id: string } {
     throw new Error("no send_message result reached the model");
   }
   return JSON.parse(result.text.slice(result.text.indexOf("{")));
-}
+};
 
 describe.skipIf(!piRuns)(
   "Pi ↔ Plannotator Inbox (the real Pi in RPC mode, a real Inbox)",
@@ -483,7 +486,7 @@ describe.skipIf(!piRuns)(
       const m = model(
         askingScript((request) => {
           const last = lastMessage(request);
-          const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/.exec(
+          const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/u.exec(
             last.text.split("\n", 1)[0] ?? ""
           );
           if (last.role !== "user" || !wake) {

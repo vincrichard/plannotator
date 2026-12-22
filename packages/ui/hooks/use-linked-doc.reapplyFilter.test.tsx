@@ -70,7 +70,7 @@ const recordingViewer: ViewerHandle = {
   },
 };
 
-function Harness(props: { onLatest: (v: UseLinkedDocReturn) => void }) {
+const Harness = (props: { onLatest: (v: UseLinkedDocReturn) => void }) => {
   const [markdown, setMarkdown] = useState("Alpha\n\nBeta");
   const [annotations, setAnnotations] =
     useState<Annotation[]>(ROOT_ANNOTATIONS);
@@ -104,7 +104,7 @@ function Harness(props: { onLatest: (v: UseLinkedDocReturn) => void }) {
   });
   props.onLatest(hook);
   return null;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -124,7 +124,9 @@ afterEach(async () => {
 
 const waitForReapply = () =>
   act(async () => {
-    await new Promise((r) => setTimeout(r, 150));
+    await new Promise((r) => {
+      setTimeout(r, 150);
+    });
   });
 
 describe("useLinkedDoc re-applies only text highlights", () => {

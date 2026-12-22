@@ -53,23 +53,21 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function env(extra: Record<string, string> = {}): Record<string, string> {
-  return {
-    ...(process.env as Record<string, string>),
-    PLANNOTATOR_CWD: root,
-    PLANNOTATOR_DATA_DIR: join(root, "data"),
-    PLANNOTATOR_PORT: "0",
-    PLANNOTATOR_REMOTE: "0",
-    PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
-    PLANNOTATOR_AI: "disabled",
-    PLANNOTATOR_SHARE: "disabled",
-    PLANNOTATOR_FEEDBACK_HISTORY: "0",
-    PLANNOTATOR_ANNOTATE_HISTORY: "0",
-    ...extra,
-  };
-}
+const env = (extra: Record<string, string> = {}): Record<string, string> => ({
+  ...(process.env as Record<string, string>),
+  PLANNOTATOR_CWD: root,
+  PLANNOTATOR_DATA_DIR: join(root, "data"),
+  PLANNOTATOR_PORT: "0",
+  PLANNOTATOR_REMOTE: "0",
+  PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
+  PLANNOTATOR_AI: "disabled",
+  PLANNOTATOR_SHARE: "disabled",
+  PLANNOTATOR_FEEDBACK_HISTORY: "0",
+  PLANNOTATOR_ANNOTATE_HISTORY: "0",
+  ...extra,
+});
 
-function runSync(args: string[]) {
+const runSync = (args: string[]) => {
   const result = Bun.spawnSync(
     [process.execPath, "run", entry, "annotate", ...args],
     {
@@ -85,12 +83,12 @@ function runSync(args: string[]) {
     stdout: result.stdout.toString(),
     stderr: result.stderr.toString(),
   };
-}
+};
 
-async function waitFor<T>(
+const waitFor = async <T>(
   read: () => T | null | undefined,
   ms = 20_000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -102,10 +100,10 @@ async function waitFor<T>(
     }
     await Bun.sleep(25);
   }
-}
+};
 
 /** Start the CLI the way the Claude Code mod does: a ready file and a host result file. */
-function start(args: string[], launch: string) {
+const start = (args: string[], launch: string) => {
   const dir = join(root, "data", "claude-code-mod", "session-1", launch);
   mkdirSync(dir, { recursive: true });
   const ready = join(dir, "ready");
@@ -129,7 +127,7 @@ function start(args: string[], launch: string) {
     return `http://localhost:${(JSON.parse(line) as { port: number }).port}`;
   };
   return { proc, base, resultPath };
-}
+};
 
 const comment = (id: string, documentPath: string) => ({
   id,

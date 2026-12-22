@@ -35,24 +35,24 @@ export interface EmbeddedPlanReviewResult {
   answersOnly?: boolean;
 }
 
-async function loadPlanServer() {
+const loadPlanServer = async () => {
   recoverNativeFetchConstructors();
   return await import("@plannotator/server");
-}
+};
 
-async function loadCommandHandlers() {
+const loadCommandHandlers = async () => {
   recoverNativeFetchConstructors();
   return await import("./commands");
-}
+};
 
-export async function deliverEmbeddedAnnotateMessagePrompt(input: {
+export const deliverEmbeddedAnnotateMessagePrompt = async (input: {
   client: any;
   sessionId: string;
   approved: boolean;
   feedback: string;
   /** The agent that wrote the annotated message, when known and addressable (#1612). */
   agent?: string;
-}): Promise<void> {
+}): Promise<void> => {
   const text = input.approved
     ? getAnnotateApprovedWithNotesPrompt("opencode", undefined, {
         feedback: input.feedback,
@@ -74,28 +74,28 @@ export async function deliverEmbeddedAnnotateMessagePrompt(input: {
       ? "Could not deliver approved annotation notes to the OpenCode session."
       : "Could not deliver annotation feedback to the OpenCode session.",
   });
-}
+};
 
-export async function runEmbeddedPlanReview(
+export const runEmbeddedPlanReview = async (
   input: EmbeddedPlanReviewInput
-): Promise<EmbeddedPlanReviewResult> {
+): Promise<EmbeddedPlanReviewResult> => {
   input.abortSignal?.throwIfAborted();
   const { startPlannotatorServer, handleServerReady } = await loadPlanServer();
   const server = await startPlannotatorServer({
     plan: input.planContent,
     origin: "opencode",
     sharingEnabled: input.sharingEnabled,
-    ...(input.shareBaseUrl !== undefined
-      ? { shareBaseUrl: input.shareBaseUrl }
-      : {}),
-    ...(input.pasteApiUrl !== undefined
-      ? { pasteApiUrl: input.pasteApiUrl }
-      : {}),
+    ...(input.shareBaseUrl === undefined
+      ? {}
+      : { shareBaseUrl: input.shareBaseUrl }),
+    ...(input.pasteApiUrl === undefined
+      ? {}
+      : { pasteApiUrl: input.pasteApiUrl }),
     htmlContent: input.htmlContent,
     opencodeClient: input.client,
-    ...(input.sessionBridge !== undefined
-      ? { sessionBridge: input.sessionBridge }
-      : {}),
+    ...(input.sessionBridge === undefined
+      ? {}
+      : { sessionBridge: input.sessionBridge }),
     ...(input.opencodeToolCapable ? { opencodeToolCapable: true } : {}),
     onReady: async (url, isRemote, port) => {
       await handleServerReady(url, isRemote, port);
@@ -113,7 +113,7 @@ export async function runEmbeddedPlanReview(
         approved: false,
         feedback: `[Plannotator] No response within ${input.timeoutSeconds} seconds. Port released automatically. Please call submit_plan again.`,
       },
-      ...(input.abortSignal !== undefined ? { signal: input.abortSignal } : {}),
+      ...(input.abortSignal === undefined ? {} : { signal: input.abortSignal }),
     });
 
     await waitForPlanReviewCloseDelay(1500, input.abortSignal);
@@ -121,9 +121,9 @@ export async function runEmbeddedPlanReview(
   } finally {
     await server.stop();
   }
-}
+};
 
-export async function handleEmbeddedCommand(
+export const handleEmbeddedCommand = async (
   command: string,
   event: any,
   deps: {
@@ -135,7 +135,11 @@ export async function handleEmbeddedCommand(
     getPasteApiUrl: () => string | undefined;
     directory?: string;
   }
-): Promise<{ approved?: boolean; feedback?: string | null; agent?: string }> {
+): Promise<{
+  approved?: boolean;
+  feedback?: string | null;
+  agent?: string;
+}> => {
   const {
     handleReviewCommand,
     handleAnnotateCommand,
@@ -157,4 +161,4 @@ export async function handleEmbeddedCommand(
   }
 
   return {};
-}
+};

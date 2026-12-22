@@ -19,9 +19,9 @@ export interface AnnotateDecisionSettler<TDecision> {
   isSettled: () => boolean;
 }
 
-export function createAnnotateDecisionSettler<TDecision>(
+export const createAnnotateDecisionSettler = <TDecision>(
   resolve: (decision: TDecision) => void
-): AnnotateDecisionSettler<TDecision> {
+): AnnotateDecisionSettler<TDecision> => {
   let settled = false;
   return {
     settle(decision) {
@@ -36,7 +36,7 @@ export function createAnnotateDecisionSettler<TDecision>(
       return settled;
     },
   };
-}
+};
 
 /**
  * Whether an annotate `/api/feedback` body is a Done with nothing to send.
@@ -51,7 +51,7 @@ export function createAnnotateDecisionSettler<TDecision>(
  * honored only together with empty annotation arrays: a body that carries
  * annotations is never "nothing", whatever it claims.
  */
-export function isNothingToSendFeedbackBody(body: unknown): boolean {
+export const isNothingToSendFeedbackBody = (body: unknown): boolean => {
   if (!body || typeof body !== "object") {
     return false;
   }
@@ -62,4 +62,4 @@ export function isNothingToSendFeedbackBody(body: unknown): boolean {
   const empty = (value: unknown) =>
     value === undefined || (Array.isArray(value) && value.length === 0);
   return empty(b.annotations) && empty(b.codeAnnotations);
-}
+};

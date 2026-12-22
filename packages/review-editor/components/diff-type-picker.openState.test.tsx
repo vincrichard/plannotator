@@ -20,7 +20,7 @@ const hasDom = typeof document !== "undefined";
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-async function mount(node: React.ReactElement): Promise<HTMLDivElement> {
+const mount = async (node: React.ReactElement): Promise<HTMLDivElement> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -28,7 +28,7 @@ async function mount(node: React.ReactElement): Promise<HTMLDivElement> {
     root!.render(node);
   });
   return host;
-}
+};
 
 afterEach(async () => {
   if (root) {

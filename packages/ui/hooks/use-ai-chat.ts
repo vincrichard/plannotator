@@ -58,17 +58,17 @@ export interface AskAIParams {
 /** What to send as `draftAnnotations` for one question: the list when this
  *  session has not received it yet, '' once to clear drafts it saw earlier,
  *  nothing when it already has the current list. */
-export function draftAnnotationsToSend(
+export const draftAnnotationsToSend = (
   delivered: { sessionId: string; text: string } | null,
   sessionId: string,
   current: string | undefined
-): string | undefined {
+): string | undefined => {
   if (current === undefined) {
     return undefined;
   }
   const seen = delivered?.sessionId === sessionId ? delivered.text : "";
   return current === seen ? undefined : current;
-}
+};
 
 /** `draftAnnotationsToSend` key for "Ask this session": one host session per page. */
 const BRIDGE_DRAFTS_KEY = "session-bridge";
@@ -102,10 +102,10 @@ interface UseAIChatOptions {
 
 /** `line 41` / `lines 41–44` (the export's spelling) for a selection's
  *  source lines; `null` when the scope carries no valid line. */
-function selectionLinesLabel(
+const selectionLinesLabel = (
   lineStart: unknown,
   lineEnd: unknown
-): string | null {
+): string | null => {
   if (
     typeof lineStart !== "number" ||
     !Number.isInteger(lineStart) ||
@@ -120,9 +120,9 @@ function selectionLinesLabel(
       ? lineEnd
       : lineStart;
   return end === lineStart ? `line ${lineStart}` : `lines ${lineStart}–${end}`;
-}
+};
 
-export function buildDefaultPrompt(params: AskAIParams): string {
+export const buildDefaultPrompt = (params: AskAIParams): string => {
   // The "changes under review" context (and any other preamble) leads the
   // message, so the agent is oriented to the live view before the question and
   // the existing file/line/viewing notes.
@@ -181,26 +181,24 @@ export function buildDefaultPrompt(params: AskAIParams): string {
   })();
 
   return pre + base;
-}
+};
 
-function createThread(title = "Chat"): AIChatThread {
-  return {
-    id: generateId("ai-thread"),
-    title,
-    sessionId: null,
-    messages: [],
-    permissionRequests: [],
-  };
-}
+const createThread = (title = "Chat"): AIChatThread => ({
+  id: generateId("ai-thread"),
+  title,
+  sessionId: null,
+  messages: [],
+  permissionRequests: [],
+});
 
-function createAbortError(message: string): Error {
+const createAbortError = (message: string): Error => {
   if (typeof DOMException !== "undefined") {
     return new DOMException(message, "AbortError");
   }
   const err = new Error(message);
   err.name = "AbortError";
   return err;
-}
+};
 
 /**
  * Transport for the AI chat wire. Each method maps to one Plannotator
@@ -273,20 +271,19 @@ export const resetAITransport = (): void => {
  * ask() relies on this resolving. Single-sourced so every abort call site stays
  * hardened. Reads `aiTransport` at call time so a late override is honored.
  */
-function safeAbort(sessionId: string): Promise<unknown> {
-  return Promise.resolve()
+const safeAbort = (sessionId: string): Promise<unknown> =>
+  Promise.resolve()
     .then(() => aiTransport.abort({ sessionId }))
     .catch(() => {});
-}
 
-export function useAIChat({
+export const useAIChat = ({
   context,
   providerId,
   model,
   reasoningEffort,
   buildPrompt = buildDefaultPrompt,
   threadTitle = "Chat",
-}: UseAIChatOptions) {
+}: UseAIChatOptions) => {
   const [thread, setThread] = useState<AIChatThread>(() =>
     createThread(threadTitle)
   );
@@ -362,7 +359,8 @@ export function useAIChat({
 
         const data = (await res.json()) as { sessionId: string };
         if (signal.aborted || epoch !== sessionEpochRef.current) {
-          void safeAbort(data.sessionId); // fire-and-forget cleanup of the orphaned session
+          // fire-and-forget cleanup of the orphaned session
+          void safeAbort(data.sessionId);
           throw createAbortError("AI session creation was superseded");
         }
         setSessionId(data.sessionId);
@@ -383,7 +381,8 @@ export function useAIChat({
   // it responds, so awaiting this guarantees a following query won't race it
   // into a session_busy error. Best-effort (never rejects).
   const postServerAbort = useCallback((): Promise<unknown> => {
-    const sessionId = sessionIdRef.current; // capture the session being aborted now
+    // capture the session being aborted now
+    const sessionId = sessionIdRef.current;
     if (!sessionId) {
       return Promise.resolve();
     }
@@ -430,16 +429,16 @@ export function useAIChat({
       const question: AIQuestion = {
         id: questionId,
         prompt: params.prompt,
-        ...(params.scope !== undefined ? { scope: params.scope } : {}),
-        ...(params.filePath !== undefined ? { filePath: params.filePath } : {}),
-        ...(params.lineStart !== undefined
-          ? { lineStart: params.lineStart }
-          : {}),
-        ...(params.lineEnd !== undefined ? { lineEnd: params.lineEnd } : {}),
-        ...(params.side !== undefined ? { side: params.side } : {}),
-        ...(params.selectedCode !== undefined
-          ? { selectedCode: params.selectedCode }
-          : {}),
+        ...(params.scope === undefined ? {} : { scope: params.scope }),
+        ...(params.filePath === undefined ? {} : { filePath: params.filePath }),
+        ...(params.lineStart === undefined
+          ? {}
+          : { lineStart: params.lineStart }),
+        ...(params.lineEnd === undefined ? {} : { lineEnd: params.lineEnd }),
+        ...(params.side === undefined ? {} : { side: params.side }),
+        ...(params.selectedCode === undefined
+          ? {}
+          : { selectedCode: params.selectedCode }),
         createdAt: Date.now(),
       };
 
@@ -573,9 +572,9 @@ export function useAIChat({
                     return {
                       ...m,
                       response:
-                        status !== undefined
-                          ? { ...restResponse, status }
-                          : restResponse,
+                        status === undefined
+                          ? restResponse
+                          : { ...restResponse, status },
                     };
                   })
                 );
@@ -866,4 +865,4 @@ export function useAIChat({
     resetThread,
     sessionId: thread.sessionId,
   };
-}
+};

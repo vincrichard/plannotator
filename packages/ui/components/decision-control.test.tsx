@@ -33,22 +33,20 @@ const ANNOTATE_EMPTY: DecisionSpecInput = {
   approvalNotesSupported: false,
 };
 
-function makeHandlers(): Record<DecisionActionId, ReturnType<typeof mock>> {
-  return {
-    primary: mock((_note?: string) => {}),
-    "note-with-approval": mock((_note?: string) => {}),
-    "request-changes": mock((_note?: string) => {}),
-    "note-with-feedback": mock((_note?: string) => {}),
-    "approve-with-notes": mock((_note?: string) => {}),
-    "discard-and-finish": mock((_note?: string) => {}),
-  };
-}
+const makeHandlers = (): Record<DecisionActionId, ReturnType<typeof mock>> => ({
+  primary: mock((_note?: string) => {}),
+  "note-with-approval": mock((_note?: string) => {}),
+  "request-changes": mock((_note?: string) => {}),
+  "note-with-feedback": mock((_note?: string) => {}),
+  "approve-with-notes": mock((_note?: string) => {}),
+  "discard-and-finish": mock((_note?: string) => {}),
+});
 
-async function mountControl(
+const mountControl = async (
   input: DecisionSpecInput,
   handlers: Record<DecisionActionId, DecisionHandler>,
   extraProps: Partial<React.ComponentProps<typeof DecisionControl>> = {}
-): Promise<void> {
+): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -65,13 +63,12 @@ async function mountControl(
       />
     );
   });
-}
+};
 
-function popover(): HTMLElement | null {
-  return document.querySelector<HTMLElement>("[data-decision-popover]");
-}
+const popover = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>("[data-decision-popover]");
 
-async function openMenu(): Promise<void> {
+const openMenu = async (): Promise<void> => {
   const caret = document.querySelector<HTMLButtonElement>(
     "[data-decision-caret]"
   );
@@ -81,13 +78,13 @@ async function openMenu(): Promise<void> {
   await act(async () => {
     caret.click();
   });
-}
+};
 
-function menuItems(): HTMLButtonElement[] {
-  return [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-}
+const menuItems = (): HTMLButtonElement[] => [
+  ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+];
 
-async function clickItem(labelPart: string): Promise<void> {
+const clickItem = async (labelPart: string): Promise<void> => {
   const item = menuItems().find((el) => el.textContent?.includes(labelPart));
   if (!item) {
     throw new Error(`menu item containing "${labelPart}" not found`);
@@ -95,9 +92,9 @@ async function clickItem(labelPart: string): Promise<void> {
   await act(async () => {
     item.click();
   });
-}
+};
 
-function noteInput(): HTMLTextAreaElement {
+const noteInput = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-decision-note-input]"
   );
@@ -105,9 +102,9 @@ function noteInput(): HTMLTextAreaElement {
     throw new Error("note field did not render");
   }
   return el;
-}
+};
 
-async function typeNote(value: string): Promise<void> {
+const typeNote = async (value: string): Promise<void> => {
   const el = noteInput();
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(el),
@@ -117,12 +114,12 @@ async function typeNote(value: string): Promise<void> {
   await act(async () => {
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
-async function pressKey(
+const pressKey = async (
   target: EventTarget,
   init: KeyboardEventInit
-): Promise<KeyboardEvent> {
+): Promise<KeyboardEvent> => {
   const event = new KeyboardEvent("keydown", {
     bubbles: true,
     cancelable: true,
@@ -132,7 +129,7 @@ async function pressKey(
     target.dispatchEvent(event);
   });
   return event;
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -372,10 +369,12 @@ describe("DecisionControl", () => {
         await openMenu();
         await clickItem("Send with a note…");
         expect(noteInput().value).toBe("kept across dismissal");
-        await pressKey(noteInput(), { key: "Escape" }); // back to menu
+        // back to menu
+        await pressKey(noteInput(), { key: "Escape" });
         await pressKey(must(document.activeElement, "activeElement"), {
           key: "Escape",
-        }); // close
+          // close
+        });
 
         // Closed: the control holds no listener, the ladder gets the event.
         const passedThrough = await pressKey(document.body, { key: "Escape" });
@@ -406,7 +405,9 @@ describe("DecisionControl", () => {
         iframe.focus();
         await act(async () => {
           window.dispatchEvent(new Event("blur"));
-          await new Promise((resolve) => setTimeout(resolve, 0));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
         });
 
         if (framed) {

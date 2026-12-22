@@ -25,13 +25,13 @@ import { AnnotationType } from "../types";
  *   any SSE removals that arrive while hidden are correctly reconciled when the
  *   hook re-enables.
  */
-export function useExternalAnnotationHighlights(params: {
+export const useExternalAnnotationHighlights = (params: {
   viewerRef: React.RefObject<ViewerHandle | null>;
   externalAnnotations: Annotation[];
   enabled: boolean;
   /** Bump to force a full re-apply (e.g. plan markdown changed and blocks re-rendered). */
   planKey: string;
-}): { reset: () => void } {
+}): { reset: () => void } => {
   const { viewerRef, externalAnnotations, enabled, planKey } = params;
 
   // Tracks annotation IDs currently materialized as DOM highlights, along
@@ -112,7 +112,7 @@ export function useExternalAnnotationHighlights(params: {
   }, []);
 
   return { reset };
-}
+};
 
 function fingerprint(a: Annotation): string {
   return `${a.type}\u0000${a.originalText}`;

@@ -4,22 +4,22 @@ const listeners = new Set<() => void>();
 const restoreListeners = new Set<() => void>();
 let restoreVersion = 0;
 export const composerDraftVersion = () => restoreVersion;
-export function subscribeComposerRestore(listener: () => void) {
+export const subscribeComposerRestore = (listener: () => void) => {
   restoreListeners.add(listener);
   return () => {
     restoreListeners.delete(listener);
   };
-}
+};
 let restoring = false;
-function changed() {
+const changed = () => {
   if (!restoring) {
     for (const listener of listeners) {
       listener();
     }
   }
-}
+};
 
-export function createComposerDraftStore<T>(name: string): Map<string, T> {
+export const createComposerDraftStore = <T>(name: string): Map<string, T> => {
   const store = new (class extends Map<string, T> {
     set(key: string, value: T) {
       super.set(key, value);
@@ -43,15 +43,12 @@ export function createComposerDraftStore<T>(name: string): Map<string, T> {
   })();
   stores.set(name, store);
   return store;
-}
+};
 
-export function snapshotComposerDrafts(): Record<string, unknown> {
-  return Object.fromEntries(
-    [...stores].map(([name, store]) => [name, [...store]])
-  );
-}
+export const snapshotComposerDrafts = (): Record<string, unknown> =>
+  Object.fromEntries([...stores].map(([name, store]) => [name, [...store]]));
 
-export function restoreComposerDrafts(drafts: Record<string, unknown>) {
+export const restoreComposerDrafts = (drafts: Record<string, unknown>) => {
   restoring = true;
   try {
     for (const [name, store] of stores) {
@@ -73,15 +70,15 @@ export function restoreComposerDrafts(drafts: Record<string, unknown>) {
   } finally {
     restoring = false;
   }
-  restoreVersion++;
+  restoreVersion += 1;
   for (const listener of restoreListeners) {
     listener();
   }
-}
+};
 
-export function subscribeComposerDrafts(listener: () => void) {
+export const subscribeComposerDrafts = (listener: () => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
-}
+};

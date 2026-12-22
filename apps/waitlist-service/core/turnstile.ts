@@ -21,11 +21,11 @@ export interface TurnstileVerifyResult {
  * with a descriptive error code when the secret isn't configured, the
  * token is missing/oversized, or siteverify rejects it.
  */
-export async function verifyTurnstile(
+export const verifyTurnstile = async (
   token: string | null | undefined,
   secret: string | undefined,
   remoteIp: string | null
-): Promise<TurnstileVerifyResult> {
+): Promise<TurnstileVerifyResult> => {
   if (!secret) {
     return { success: false, errorCodes: ["missing-secret"] };
   }
@@ -65,4 +65,4 @@ export async function verifyTurnstile(
       errorCodes: ["network-error"],
     };
   }
-}
+};

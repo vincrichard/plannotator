@@ -11,14 +11,14 @@ import { join, relative, resolve } from "node:path";
  */
 const repoRoot = resolve(import.meta.dir, "..");
 
-function readPreload(bunfigPath: string): string[] {
+const readPreload = (bunfigPath: string): string[] => {
   const parsed = Bun.TOML.parse(readFileSync(bunfigPath, "utf-8")) as {
     test?: { preload?: string[] };
   };
   return parsed.test?.preload ?? [];
-}
+};
 
-function hasTestFiles(dir: string): boolean {
+const hasTestFiles = (dir: string): boolean => {
   for (const entry of readdirSync(dir)) {
     if (entry === "node_modules" || entry === "dist" || entry.startsWith(".")) {
       continue;
@@ -28,12 +28,12 @@ function hasTestFiles(dir: string): boolean {
       if (hasTestFiles(full)) {
         return true;
       }
-    } else if (/\.test\.tsx?$/.test(entry)) {
+    } else if (/\.test\.tsx?$/u.test(entry)) {
       return true;
     }
   }
   return false;
-}
+};
 
 const rootPreload = readPreload(join(repoRoot, "bunfig.toml")).map((p) =>
   resolve(repoRoot, p)

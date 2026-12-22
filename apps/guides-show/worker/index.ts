@@ -59,18 +59,18 @@ const CONTENT_TYPES: Record<string, string> = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-function contentTypeFor(key: string): string {
+const contentTypeFor = (key: string): string => {
   const dot = key.lastIndexOf(".");
   return (
     (dot !== -1 && CONTENT_TYPES[key.slice(dot)]) || "application/octet-stream"
   );
-}
+};
 
 /** Headers every /v1 asset carries: immutable (content-hashed names) and readable from any origin, including file:// documents (Origin: null). */
-export function viewerAssetHeaders(
+export const viewerAssetHeaders = (
   key: string,
   extra?: Record<string, string>
-): Headers {
+): Headers => {
   const h = new Headers({
     "Content-Type": contentTypeFor(key),
     "Cache-Control": "public, max-age=31536000, immutable",
@@ -86,14 +86,14 @@ export function viewerAssetHeaders(
     h.set(k, v);
   }
   return h;
-}
+};
 
-function json(
+const json = (
   body: unknown,
   status = 200,
   extra?: Record<string, string>
-): Response {
-  return new Response(JSON.stringify(body), {
+): Response =>
+  new Response(JSON.stringify(body), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
@@ -101,7 +101,6 @@ function json(
       ...extra,
     },
   });
-}
 
 /**
  * The brake on anonymous guide creation, alongside the handler's size cap.
@@ -121,10 +120,10 @@ function json(
  *
  * Returns the `429` to send, or `null` to let the create through.
  */
-export async function rateLimitGuideCreate(
+export const rateLimitGuideCreate = async (
   req: Request,
   limiter: RateLimit | undefined
-): Promise<Response | null> {
+): Promise<Response | null> => {
   if (!limiter) {
     return null;
   }
@@ -148,10 +147,10 @@ export async function rateLimitGuideCreate(
     ...GUIDE_SHARE_CORS_HEADERS,
     "Retry-After": String(GUIDE_CREATE_RATE_LIMIT_PERIOD_SECONDS),
   });
-}
+};
 
 /** Keys are `v1/<file>`; reject anything that is not a plain nested filename. */
-export function viewerKeyFromPath(pathname: string): string | null {
+export const viewerKeyFromPath = (pathname: string): string | null => {
   if (!pathname.startsWith("/v1/")) {
     return null;
   }
@@ -167,17 +166,17 @@ export function viewerKeyFromPath(pathname: string): string | null {
   ) {
     return null;
   }
-  if (!/^v1\/[A-Za-z0-9._\-\/]+$/.test(key)) {
+  if (!/^v1\/[A-Za-z0-9._\-\/]+$/u.test(key)) {
     return null;
   }
   return key;
-}
+};
 
-async function serveViewerAsset(
+const serveViewerAsset = async (
   req: Request,
   key: string,
   bucket: R2Bucket
-): Promise<Response> {
+): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, {
       status: 204,
@@ -210,7 +209,7 @@ async function serveViewerAsset(
   return object
     ? new Response(object.body, { status: 200, headers: headersFor(object) })
     : notFound();
-}
+};
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {

@@ -74,7 +74,7 @@ const SERVER_BUILT_PROVIDERS: ReadonlySet<string> = new Set([
 // which() helper for Node.js
 // ---------------------------------------------------------------------------
 
-export function whichCmd(cmd: string): boolean {
+export const whichCmd = (cmd: string): boolean => {
   try {
     const bin = process.platform === "win32" ? "where" : "which";
     // Pass the live env explicitly: under Bun, execFileSync without `env` looks
@@ -88,7 +88,7 @@ export function whichCmd(cmd: string): boolean {
   } catch {
     return false;
   }
-}
+};
 
 // ---------------------------------------------------------------------------
 // Factory
@@ -175,9 +175,9 @@ export interface AgentJobHandlerOptions {
  * fails or the CLI is unauthenticated / has no providers configured — the UI falls
  * back to the engine's default picker. Account/config-specific, so never hardcoded.
  */
-async function discoverMarkerModels(
+const discoverMarkerModels = async (
   engine: MarkerEngine
-): Promise<MarkerModel[]> {
+): Promise<MarkerModel[]> => {
   try {
     const { stdout } = await execFileAsync(engine.binary, engine.modelsArgv, {
       timeout: 5000,
@@ -187,9 +187,9 @@ async function discoverMarkerModels(
   } catch {
     return [];
   }
-}
+};
 
-export function createAgentJobHandler(options: AgentJobHandlerOptions) {
+export const createAgentJobHandler = (options: AgentJobHandlerOptions) => {
   const { mode, getServerUrl, getCwd } = options;
 
   // --- State ---
@@ -240,7 +240,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
   }
 
   const markerModelsCache = new Map<string, MarkerModel[]>();
-  async function buildCapabilitiesResponse(): Promise<AgentCapabilities> {
+  const buildCapabilitiesResponse = async (): Promise<AgentCapabilities> => {
     const providers = await Promise.all(
       capabilities.map(async (c) => {
         const engine = MARKER_ENGINES[c.id as MarkerEngineId];
@@ -256,11 +256,11 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
       })
     );
     return { mode, providers, available: providers.some((p) => p.available) };
-  }
+  };
 
   // --- SSE broadcasting ---
-  function broadcast(event: AgentJobEvent): void {
-    version++;
+  const broadcast = (event: AgentJobEvent): void => {
+    version += 1;
     const data = serializeAgentSSEEvent(event);
     for (const res of subscribers) {
       try {
@@ -269,10 +269,10 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
         subscribers.delete(res);
       }
     }
-  }
+  };
 
   // --- Process lifecycle ---
-  function spawnJob(
+  const spawnJob = (
     id: string,
     provider: string,
     command: string[],
@@ -298,7 +298,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
       guideContext?: AgentJobInfo["guideContext"];
       launchReview?: GuideLaunchReview;
     }
-  ): AgentJobInfo {
+  ): AgentJobInfo => {
     const source = jobSource(id);
 
     const info: AgentJobInfo = {
@@ -513,10 +513,10 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
         }
 
         entry.info.endedAt = Date.now();
-        if (exitCode !== null) {
-          entry.info.exitCode = exitCode;
-        } else {
+        if (exitCode === null) {
           delete entry.info.exitCode;
+        } else {
+          entry.info.exitCode = exitCode;
         }
         entry.info.status = exitCode === 0 ? "done" : "failed";
 
@@ -546,15 +546,15 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
         if (exitCode === 0 && options.onJobComplete) {
           try {
             await options.onJobComplete(entry.info, {
-              ...(jobOutputPath !== undefined
-                ? { outputPath: jobOutputPath }
-                : {}),
+              ...(jobOutputPath === undefined
+                ? {}
+                : { outputPath: jobOutputPath }),
               ...(captureStdout ? { stdout: stdoutBuf } : {}),
-              ...(jobCwd !== undefined ? { cwd: jobCwd } : {}),
-              ...(changedFilesSnapshot !== undefined
-                ? { changedFilesSnapshot }
-                : {}),
-              ...(launchReview !== undefined ? { launchReview } : {}),
+              ...(jobCwd === undefined ? {} : { cwd: jobCwd }),
+              ...(changedFilesSnapshot === undefined
+                ? {}
+                : { changedFilesSnapshot }),
+              ...(launchReview === undefined ? {} : { launchReview }),
             });
           } catch (error) {
             // Claude/Codex REVIEW jobs stay fail-open by design: annotations may
@@ -609,9 +609,9 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
     }
 
     return { ...info };
-  }
+  };
 
-  function killJob(id: string): boolean {
+  const killJob = (id: string): boolean => {
     const entry = jobs.get(id);
     if (!entry || isTerminalStatus(entry.info.status)) {
       return false;
@@ -633,32 +633,31 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
     jobLaunchReviews.delete(id);
     broadcast({ type: "job:completed", job: { ...entry.info } });
     return true;
-  }
+  };
 
-  function killAll(): number {
+  const killAll = (): number => {
     let count = 0;
     for (const [id, entry] of jobs) {
       if (!isTerminalStatus(entry.info.status)) {
         killJob(id);
-        count++;
+        count += 1;
       }
     }
     return count;
-  }
+  };
 
-  function getAllJobs(): AgentJobInfo[] {
-    return [...jobs.values()].map((e) => ({ ...e.info }));
-  }
+  const getAllJobs = (): AgentJobInfo[] =>
+    [...jobs.values()].map((e) => ({ ...e.info }));
 
-  function getJob(id: string): AgentJobInfo | undefined {
+  const getJob = (id: string): AgentJobInfo | undefined => {
     const entry = jobs.get(id);
     return entry ? { ...entry.info } : undefined;
-  }
+  };
 
-  function completeJobExternally(
+  const completeJobExternally = (
     id: string,
     summary: AgentJobInfo["summary"]
-  ): boolean {
+  ): boolean => {
     const entry = jobs.get(id);
     if (!entry) {
       return false;
@@ -669,10 +668,10 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
 
     entry.info.status = "done";
     delete entry.info.error;
-    if (summary !== undefined) {
-      entry.info.summary = summary;
-    } else {
+    if (summary === undefined) {
       delete entry.info.summary;
+    } else {
+      entry.info.summary = summary;
     }
     // The FAILED run's exit code would otherwise survive the manual repair —
     // the job detail UI keys its "Exit N" chip off it, so a successfully
@@ -681,7 +680,7 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
     entry.info.exitCode = 0;
     broadcast({ type: "job:completed", job: { ...entry.info } });
     return true;
-  }
+  };
 
   // --- HTTP handler ---
   return {
@@ -921,37 +920,37 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
 
           const job = spawnJob(jobId, provider, command, label, outputPath, {
             captureStdout,
-            ...(stdinPrompt !== undefined ? { stdinPrompt } : {}),
-            ...(spawnCwd !== undefined ? { cwd: spawnCwd } : {}),
-            ...(promptText !== undefined ? { prompt: promptText } : {}),
-            ...(jobEngine !== undefined ? { engine: jobEngine } : {}),
-            ...(jobModel !== undefined ? { model: jobModel } : {}),
-            ...(jobEffort !== undefined ? { effort: jobEffort } : {}),
-            ...(jobReasoningEffort !== undefined
-              ? { reasoningEffort: jobReasoningEffort }
-              : {}),
-            ...(jobFastMode !== undefined ? { fastMode: jobFastMode } : {}),
-            ...(jobThinking !== undefined ? { thinking: jobThinking } : {}),
-            ...(jobPrUrl !== undefined ? { prUrl: jobPrUrl } : {}),
-            ...(jobDiffScope !== undefined ? { diffScope: jobDiffScope } : {}),
-            ...(jobDiffContext !== undefined
-              ? { diffContext: jobDiffContext }
-              : {}),
-            ...(jobReviewProfileId !== undefined
-              ? { reviewProfileId: jobReviewProfileId }
-              : {}),
-            ...(jobReviewProfileLabel !== undefined
-              ? { reviewProfileLabel: jobReviewProfileLabel }
-              : {}),
-            ...(jobChangedFilesSnapshot !== undefined
-              ? { changedFilesSnapshot: jobChangedFilesSnapshot }
-              : {}),
-            ...(jobGuideContext !== undefined
-              ? { guideContext: jobGuideContext }
-              : {}),
-            ...(jobLaunchReview !== undefined
-              ? { launchReview: jobLaunchReview }
-              : {}),
+            ...(stdinPrompt === undefined ? {} : { stdinPrompt }),
+            ...(spawnCwd === undefined ? {} : { cwd: spawnCwd }),
+            ...(promptText === undefined ? {} : { prompt: promptText }),
+            ...(jobEngine === undefined ? {} : { engine: jobEngine }),
+            ...(jobModel === undefined ? {} : { model: jobModel }),
+            ...(jobEffort === undefined ? {} : { effort: jobEffort }),
+            ...(jobReasoningEffort === undefined
+              ? {}
+              : { reasoningEffort: jobReasoningEffort }),
+            ...(jobFastMode === undefined ? {} : { fastMode: jobFastMode }),
+            ...(jobThinking === undefined ? {} : { thinking: jobThinking }),
+            ...(jobPrUrl === undefined ? {} : { prUrl: jobPrUrl }),
+            ...(jobDiffScope === undefined ? {} : { diffScope: jobDiffScope }),
+            ...(jobDiffContext === undefined
+              ? {}
+              : { diffContext: jobDiffContext }),
+            ...(jobReviewProfileId === undefined
+              ? {}
+              : { reviewProfileId: jobReviewProfileId }),
+            ...(jobReviewProfileLabel === undefined
+              ? {}
+              : { reviewProfileLabel: jobReviewProfileLabel }),
+            ...(jobChangedFilesSnapshot === undefined
+              ? {}
+              : { changedFilesSnapshot: jobChangedFilesSnapshot }),
+            ...(jobGuideContext === undefined
+              ? {}
+              : { guideContext: jobGuideContext }),
+            ...(jobLaunchReview === undefined
+              ? {}
+              : { launchReview: jobLaunchReview }),
           });
           json(res, { job }, 201);
         } catch (error) {
@@ -1006,4 +1005,4 @@ export function createAgentJobHandler(options: AgentJobHandlerOptions) {
       return false;
     },
   };
-}
+};

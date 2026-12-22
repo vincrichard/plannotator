@@ -37,13 +37,15 @@ export type AlertIconRenderer = (name: string) => React.ReactNode | null;
 
 let alertIconRenderer: AlertIconRenderer | null = null;
 
-export function setAlertIconRenderer(renderer: AlertIconRenderer | null): void {
+export const setAlertIconRenderer = (
+  renderer: AlertIconRenderer | null
+): void => {
   alertIconRenderer = renderer;
-}
+};
 
-export function resetAlertIconRenderer(): void {
+export const resetAlertIconRenderer = (): void => {
   alertIconRenderer = null;
-}
+};
 
 const Icon: React.FC<{ kind: AlertKind }> = ({ kind }) => {
   const common = {

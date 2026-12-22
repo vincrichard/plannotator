@@ -33,7 +33,9 @@ async function render(jobId: string) {
   root = createRoot(host);
   await act(async () => {
     root!.render(<GuideExportButton jobId={jobId} />);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
   });
 }
 
@@ -41,7 +43,9 @@ async function click(el: Element | null) {
   expect(el).not.toBeNull();
   await act(async () => {
     (el as HTMLElement).click();
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
   });
 }
 
@@ -61,11 +65,11 @@ interface StubCall {
  * Routes the export-info / share-info preflights and the share create/delete
  * calls; records every call so tests can assert what was (not) sent.
  */
-function stubFetch(routes: {
+const stubFetch = (routes: {
   exportInfo?: Response | (() => Response);
   shareInfo?: Response | (() => Response);
   share?: (method: string, body: unknown) => Response;
-}): StubCall[] {
+}): StubCall[] => {
   const calls: StubCall[] = [];
   const resolve = (r: Response | (() => Response) | undefined) =>
     typeof r === "function" ? r() : r;
@@ -92,7 +96,7 @@ function stubFetch(routes: {
     return Promise.resolve(new Response("not stubbed", { status: 500 }));
   }) as typeof fetch;
   return calls;
-}
+};
 
 const dialog = () =>
   document.querySelector('[data-testid="guide-share-dialog"]');

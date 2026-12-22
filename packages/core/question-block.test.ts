@@ -325,7 +325,7 @@ describe("plain-bullet choices keep their wrapped lines", () => {
       const q = parseQuestionBlock("question", body(rec))!;
       expect(q.choices.map((c) => c.recommended)).toEqual([true, false, false]);
       expect(q.suggestedText).toBeUndefined();
-      expect(q.recommendation).toMatch(/^Local only\.?$/);
+      expect(q.recommendation).toMatch(/^Local only\.?$/u);
       expect(q.context).toBe(`Some context.\n\n${rec.split("\n")[1]}`);
       // The export marks the reviewer's pick as the recommendation.
       const [indexed] = indexQuestionBlocks([
@@ -678,7 +678,7 @@ describe("question identity", () => {
     expect(questionKey("single", "Where is it?")).not.toBe(
       questionKey("multi", "Where is it?")
     );
-    expect(questionKey("single", "Where is it?")).toMatch(/^q-[0-9a-f]{8}$/);
+    expect(questionKey("single", "Where is it?")).toMatch(/^q-[0-9a-f]{8}$/u);
   });
 
   test("indexQuestionBlocks numbers, locates and de-duplicates questions", () => {

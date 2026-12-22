@@ -36,7 +36,10 @@ const entries = (value: unknown): Map<string, unknown> =>
   );
 
 /** Apply only this browser's edits; preserve unrelated work saved by another tab/device. */
-export function mergeComposerBackup({ base, drafts }: Backup, remote: Drafts) {
+export const mergeComposerBackup = (
+  { base, drafts }: Backup,
+  remote: Drafts
+) => {
   const merged = { ...remote };
   let conflict = false;
   for (const name of new Set([...Object.keys(base), ...Object.keys(drafts)])) {
@@ -62,9 +65,9 @@ export function mergeComposerBackup({ base, drafts }: Backup, remote: Drafts) {
     merged[name] = [...latest];
   }
   return { drafts: merged, conflict };
-}
+};
 
-export function useReviewLifecycle() {
+export const useReviewLifecycle = () => {
   const [review, setReview] = useState<ReviewLifecycle>();
   const [error, setError] = useState<string>();
   const [ready, setReady] = useState(false);
@@ -316,4 +319,4 @@ export function useReviewLifecycle() {
     [ready]
   );
   return { review, ready, error, load, refresh, refreshing, recovery, recover };
-}
+};

@@ -33,16 +33,14 @@ type AnnotateFn = (
 const HIDE_BOTS_KEY = "plannotator-pr-hide-bots";
 
 /** Small muted "bot" tag shown next to automation-account authors. */
-function BotTag() {
-  return (
-    <span className="bg-muted text-muted-foreground/70 shrink-0 rounded px-1 py-px text-[9px] font-semibold tracking-wide uppercase">
-      bot
-    </span>
-  );
-}
+const BotTag = () => (
+  <span className="bg-muted text-muted-foreground/70 shrink-0 rounded px-1 py-px text-[9px] font-semibold tracking-wide uppercase">
+    bot
+  </span>
+);
 
 /** Labeled on/off switch row for the Filters popover (checked = shown). */
-function FilterSwitch({
+const FilterSwitch = ({
   label,
   checked,
   onChange,
@@ -50,28 +48,26 @@ function FilterSwitch({
   label: string;
   checked: boolean;
   onChange: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={onChange}
-      className="group flex w-full items-center justify-between gap-2 px-1 py-1"
+}) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={onChange}
+    className="group flex w-full items-center justify-between gap-2 px-1 py-1"
+  >
+    <span className="text-foreground/90 group-hover:text-foreground min-w-0 truncate text-xs transition-colors">
+      {label}
+    </span>
+    <span
+      className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${checked ? "bg-primary" : "bg-muted-foreground/25"}`}
     >
-      <span className="text-foreground/90 group-hover:text-foreground min-w-0 truncate text-xs transition-colors">
-        {label}
-      </span>
       <span
-        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${checked ? "bg-primary" : "bg-muted-foreground/25"}`}
-      >
-        <span
-          className={`inline-block h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-3.5" : "translate-x-0.5"}`}
-        />
-      </span>
-    </button>
-  );
-}
+        className={`inline-block h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${checked ? "translate-x-3.5" : "translate-x-0.5"}`}
+      />
+    </span>
+  </button>
+);
 
 // ---------------------------------------------------------------------------
 // Types
@@ -113,7 +109,7 @@ const REVIEW_STATE_STYLES: Record<
 // Helpers
 // ---------------------------------------------------------------------------
 
-function formatRelativeTime(iso: string): string {
+const formatRelativeTime = (iso: string): string => {
   if (!iso) {
     return "";
   }
@@ -141,9 +137,9 @@ function formatRelativeTime(iso: string): string {
     month: "short",
     day: "numeric",
   });
-}
+};
 
-function getEntryTime(entry: TimelineEntry): string {
+const getEntryTime = (entry: TimelineEntry): string => {
   if (entry.kind === "comment") {
     return entry.data.createdAt;
   }
@@ -151,39 +147,39 @@ function getEntryTime(entry: TimelineEntry): string {
     return entry.data.submittedAt;
   }
   return entry.data.comments[0]?.createdAt ?? "";
-}
+};
 
-function getEntryAuthor(entry: TimelineEntry): string {
+const getEntryAuthor = (entry: TimelineEntry): string => {
   if (entry.kind === "thread") {
     return entry.data.comments[0]?.author ?? "";
   }
   return entry.data.author;
-}
+};
 
-function getEntryBody(entry: TimelineEntry): string {
+const getEntryBody = (entry: TimelineEntry): string => {
   if (entry.kind === "thread") {
     return entry.data.comments.map((c) => c.body).join(" ");
   }
   return entry.data.body;
-}
+};
 
 /** True when the entry's author is a bot (threads key off the first comment). */
-function entryIsBot(entry: TimelineEntry): boolean {
+const entryIsBot = (entry: TimelineEntry): boolean => {
   if (entry.kind === "thread") {
     return entry.data.comments[0]?.isBot === true;
   }
   return entry.data.isBot === true;
-}
+};
 
 /** Author avatar URL for the entry (threads key off the first comment). */
-function getEntryAvatar(entry: TimelineEntry): string | undefined {
+const getEntryAvatar = (entry: TimelineEntry): string | undefined => {
   if (entry.kind === "thread") {
     return entry.data.comments[0]?.avatarUrl;
   }
   return entry.data.avatarUrl;
-}
+};
 
-function matchesSearch(entry: TimelineEntry, query: string): boolean {
+const matchesSearch = (entry: TimelineEntry, query: string): boolean => {
   const q = query.toLowerCase();
   const author = getEntryAuthor(entry).toLowerCase();
   const body = getEntryBody(entry).toLowerCase();
@@ -195,15 +191,15 @@ function matchesSearch(entry: TimelineEntry, query: string): boolean {
     );
   }
   return author.includes(q) || body.includes(q);
-}
+};
 
-function isTypingTarget(target: EventTarget | null): boolean {
+const isTypingTarget = (target: EventTarget | null): boolean => {
   if (!target || !(target instanceof HTMLElement)) {
     return false;
   }
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Component
@@ -218,7 +214,8 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
     const [hideOutdated, setHideOutdated] = useState(false);
     const [hideBots, setHideBots] = useState(
       () => getItem(HIDE_BOTS_KEY) !== "false"
-    ); // default on
+      // default on
+    );
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
     const [excludedAuthors, setExcludedAuthors] = useState<Set<string>>(
@@ -836,9 +833,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(
 
                       {!isCollapsed && (
                         <PRCommentLinkActions
-                          {...(entry.data.url !== undefined
-                            ? { url: entry.data.url }
-                            : {})}
+                          {...(entry.data.url === undefined
+                            ? {}
+                            : { url: entry.data.url })}
                           body={entry.data.body}
                           commentId={id}
                           author={entry.data.author || "unknown"}

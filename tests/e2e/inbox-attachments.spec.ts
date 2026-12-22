@@ -148,7 +148,7 @@ interface World {
 
 let world: World;
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -159,9 +159,9 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
-function writeContactSheet(): void {
+const writeContactSheet = (): void => {
   if (!existsSync(proofDir)) {
     return;
   }
@@ -169,7 +169,7 @@ function writeContactSheet(): void {
     ...new Set(
       readdirSync(proofDir)
         .filter((f) => f.endsWith("-light.png"))
-        .map((f) => f.replace(/-light\.png$/, ""))
+        .map((f) => f.replace(/-light\.png$/u, ""))
     ),
   ].sort();
   const rows = names
@@ -182,25 +182,22 @@ function writeContactSheet(): void {
     join(proofDir, "index.html"),
     `<!doctype html><meta charset="utf-8"><title>Plannotator Inbox attachments: proof</title><style>body{font:14px system-ui;margin:24px;background:#e9eaee}h2{font-size:15px;margin:24px 0 8px}.pair{display:flex;gap:12px}.pair img{width:calc(50% - 6px);box-shadow:0 0 0 1px #0002;border-radius:6px}</style><h1>Plannotator Inbox attachments: every proved state, light and dark, 1440 by 900</h1>${rows}`
   );
-}
+};
 
 /** A request to the running Inbox the way a non-browser client makes it. */
-function inboxFetch(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(new URL(path, world.url), init);
-}
+const inboxFetch = (path: string, init?: RequestInit): Promise<Response> =>
+  fetch(new URL(path, world.url), init);
 
 /** The text of the HTML attachment's frame, and the frame inside it. */
-function pageFrame(page: Page): FrameLocator {
-  return page.frameLocator("[data-attachment-pane] iframe").first();
-}
+const pageFrame = (page: Page): FrameLocator =>
+  page.frameLocator("[data-attachment-pane] iframe").first();
 
 /** Plannotator's comment composer (CommentPopover), once it is open. */
-function composer(page: Page) {
-  return page.locator('textarea[data-pn-mobile-editable="true"]').last();
-}
+const composer = (page: Page) =>
+  page.locator('textarea[data-pn-mobile-editable="true"]').last();
 
 /** Drag-select `text` inside the open markdown document with the real mouse. */
-async function selectText(page: Page, text: string): Promise<void> {
+const selectText = async (page: Page, text: string): Promise<void> => {
   const box = await page.evaluate((needle) => {
     const root = document.querySelector("[data-attachment-pane] .ib-docscroll");
     if (!root) {
@@ -238,7 +235,7 @@ async function selectText(page: Page, text: string): Promise<void> {
   });
   await page.mouse.move(box!.x2, box!.y2, { steps: 6 });
   await page.mouse.up();
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -396,7 +393,7 @@ test("refused: .env, a folder, a symlink retargeted to a directory, and a reques
       body: "A folder.",
       attachments: ["docs"],
     })
-  ).rejects.toThrow(/a folder/);
+  ).rejects.toThrow(/a folder/u);
   writeFileSync(join(world.billing, ".env.local"), "SECRET=placeholder\n");
   await expect(
     world.claude.send({
@@ -404,7 +401,7 @@ test("refused: .env, a folder, a symlink retargeted to a directory, and a reques
       body: "The local env file.",
       attachments: [".env.local"],
     })
-  ).rejects.toThrow(/\.env files are never attached/);
+  ).rejects.toThrow(/\.env files are never attached/u);
   writeFileSync(join(world.billing, ".env"), "SECRET=placeholder\n");
   await expect(
     world.claude.send({
@@ -412,7 +409,7 @@ test("refused: .env, a folder, a symlink retargeted to a directory, and a reques
       body: "The env file.",
       attachments: [".env"],
     })
-  ).rejects.toThrow(/\.env files are never attached/);
+  ).rejects.toThrow(/\.env files are never attached/u);
   // A symlink whose target is .env is refused by the target's name too.
   symlinkSync(join(world.billing, ".env"), join(world.billing, "notes.md"));
   await expect(
@@ -421,7 +418,7 @@ test("refused: .env, a folder, a symlink retargeted to a directory, and a reques
       body: "Notes.",
       attachments: ["notes.md"],
     })
-  ).rejects.toThrow(/resolves to \.env/);
+  ).rejects.toThrow(/resolves to \.env/u);
   // Nothing was written for a refused send: still three blobs, still two threads.
   expect(readdirSync(join(world.dataDir, "inbox", "blobs"))).toHaveLength(3);
 
@@ -543,9 +540,9 @@ test("the plan follows Plannotator's look: Grid (the default) is the card on the
   );
   expect(seeded?.value ?? "true").toBe("true");
   await expect(scroll).toHaveAttribute("data-look", "grid");
-  await expect(scroll).toHaveClass(/\bbg-grid\b/);
-  await expect(article).toHaveClass(/\bshadow-xl\b/);
-  await expect(article).toHaveClass(/\bborder\b/);
+  await expect(scroll).toHaveClass(/\bbg-grid\b/u);
+  await expect(article).toHaveClass(/\bshadow-xl\b/u);
+  await expect(article).toHaveClass(/\bborder\b/u);
   await shot("2.1b-plan-look-grid");
 
   // The cookie Plannotator's Settings writes for "Clean": the same pane draws the flat document on the card colour.
@@ -554,8 +551,8 @@ test("the plan follows Plannotator's look: Grid (the default) is the card on the
   ]);
   await page.reload();
   await expect(scroll).toHaveAttribute("data-look", "clean");
-  await expect(scroll).toHaveClass(/\bbg-card\b/);
-  await expect(article).not.toHaveClass(/\bshadow-xl\b/);
+  await expect(scroll).toHaveClass(/\bbg-card\b/u);
+  await expect(article).not.toHaveClass(/\bshadow-xl\b/u);
   await expect(article).toContainText("Retry worker for Stripe 409s");
   const [scrollBg, articleBg] = await Promise.all(
     [scroll, article].map((l) =>
@@ -613,11 +610,11 @@ test("a selection comment on the plan is saved and listed in the reply box chip"
   ).toBe(true);
 
   await pane.getByRole("button", { name: "Full screen" }).click();
-  await expect(pane).toHaveClass(/ib-full/);
+  await expect(pane).toHaveClass(/ib-full/u);
   await expect(pane.locator("[data-strip-chip]")).toHaveText("2 annotations");
   await shot("2.3-full-screen-annotation-mode");
   await pane.getByRole("button", { name: "Exit full screen" }).click();
-  await expect(pane).not.toHaveClass(/ib-full/);
+  await expect(pane).not.toHaveClass(/ib-full/u);
 
   // The chip inside the reply box lists each annotation with its file, quote and comment.
   await page.getByRole("button", { name: "Reply", exact: true }).click();
@@ -661,7 +658,7 @@ test('the HTML prototype opens full screen: its image and frame load from its fo
   );
   await expect(pane).toBeVisible();
   // HTML opens in the annotation mode by default: full screen, Exit full screen offered.
-  await expect(pane).toHaveClass(/ib-full/);
+  await expect(pane).toHaveClass(/ib-full/u);
   await expect(
     pane.getByRole("button", { name: "Exit full screen" })
   ).toBeVisible();
@@ -712,7 +709,7 @@ test('the HTML prototype opens full screen: its image and frame load from its fo
   await shot("2.4-html-full-screen-marker-pinned");
 
   await pane.getByRole("button", { name: "Exit full screen" }).click();
-  await expect(pane).not.toHaveClass(/ib-full/);
+  await expect(pane).not.toHaveClass(/ib-full/u);
   await pane.getByRole("button", { name: "Close admin-view.html" }).click();
   await expect(pane).toHaveCount(0);
   expect(page.url()).not.toContain("file=");
@@ -723,11 +720,11 @@ test('the HTML prototype opens full screen: its image and frame load from its fo
  * none overflowing its own box, each label on one line. Problems as text, so a
  * failure names the chip.
  */
-async function replyChipProblems(
+const replyChipProblems = async (
   page: Page,
   sentenceMayWrap = false
-): Promise<string[]> {
-  return await page.evaluate((sentenceMayWrap) => {
+): Promise<string[]> =>
+  await page.evaluate((sentenceMayWrap) => {
     const box = [
       ...document.querySelectorAll<HTMLElement>("section.ib-pane .ib-rbox"),
     ].find((b) => b.getClientRects().length > 0);
@@ -745,7 +742,7 @@ async function replyChipProblems(
     }
     const problems: string[] = [];
     for (const chip of chips) {
-      const name = chip.textContent?.replaceAll(/\s+/g, " ").trim() ?? "?";
+      const name = chip.textContent?.replaceAll(/\s+/gu, " ").trim() ?? "?";
       const r = chip.getBoundingClientRect();
       if (
         r.left < outer.left - 0.5 ||
@@ -791,10 +788,9 @@ async function replyChipProblems(
     }
     return problems;
   }, sentenceMayWrap);
-}
 
 /** Wait until the open reply box keeps its place and size for 150 ms: the layout a new window size settles on. */
-async function replyBoxSettled(page: Page): Promise<void> {
+const replyBoxSettled = async (page: Page): Promise<void> => {
   const rect = () =>
     page.evaluate(() => {
       const box = [
@@ -815,22 +811,22 @@ async function replyBoxSettled(page: Page): Promise<void> {
       return same;
     })
     .toBe(true);
-}
+};
 
 /**
  * The "N annotations ride this reply" list, opened from the reply box's chip:
  * inside the window (its close button too), and every quote and comment
  * wrapped inside the list, the long ones over more than one line.
  */
-async function annotationListProblems(
+const annotationListProblems = async (
   page: Page,
   shotName?: string
-): Promise<string[]> {
+): Promise<string[]> => {
   const chip = page.locator(
     "section.ib-pane .ib-rfoot [data-annotations-chip]"
   );
   await chip.click();
-  const list = page.getByRole("dialog", { name: /ride this reply/ });
+  const list = page.getByRole("dialog", { name: /ride this reply/u });
   await expect(list).toBeVisible();
   const problems = await list.evaluate((pop) => {
     const out: string[] = [];
@@ -855,7 +851,7 @@ async function annotationListProblems(
         out.push(`"${text}" does not wrap inside the list`);
       }
       if (r.height > Number.parseFloat(getComputedStyle(el).lineHeight) * 1.5) {
-        wrapped++;
+        wrapped += 1;
       }
     }
     if (wrapped === 0) {
@@ -871,7 +867,7 @@ async function annotationListProblems(
   await page.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
   return problems;
-}
+};
 
 test("the reply box's chips wrap inside it beside a file, stacked and on a phone; no chip breaks its own label", async () => {
   const { page } = world;
@@ -881,7 +877,7 @@ test("the reply box's chips wrap inside it beside a file, stacked and on a phone
     `[data-attachment-pane="${world.attachments.html}"]`
   );
   await pane.getByRole("button", { name: "Exit full screen" }).click();
-  await expect(pane).not.toHaveClass(/ib-full/);
+  await expect(pane).not.toHaveClass(/ib-full/u);
   // The 440 px thread column beside the file.
   await expect(
     page.locator("section.ib-pane .ib-rfoot [data-annotations-chip]")
@@ -981,11 +977,11 @@ test("leaving full screen keeps the file beside the thread with ‹ Inbox leadin
   const pane = page.locator(
     `[data-attachment-pane="${world.attachments.html}"]`
   );
-  await expect(pane).toHaveClass(/ib-full/);
+  await expect(pane).toHaveClass(/ib-full/u);
   const exit = pane.getByRole("button", { name: "Exit full screen" });
   await exit.focus();
   await page.keyboard.press("Enter");
-  await expect(pane).not.toHaveClass(/ib-full/);
+  await expect(pane).not.toHaveClass(/ib-full/u);
   // Focus stays on the toggle, now Full screen; the way back is in view at the top left, ahead of Archive.
   await expect(pane.getByRole("button", { name: "Full screen" })).toBeFocused();
   await expect(back).toBeVisible();
@@ -1028,7 +1024,7 @@ test("leaving full screen keeps the file beside the thread with ‹ Inbox leadin
   await page.getByRole("button", { name: "Open retry-plan.md" }).click();
   await expect(
     page.locator(`[data-attachment-pane="${world.attachments.plan}"]`)
-  ).not.toHaveClass(/ib-full/);
+  ).not.toHaveClass(/ib-full/u);
   await expect(back).toBeVisible();
   await back.hover();
   await page.waitForTimeout(400);
@@ -1072,7 +1068,7 @@ test("at 1000 px ‹ Inbox still ends with the list beside the thread: the sideb
     await expect(row).toBeFocused();
     await expect(page.locator(".pn-inbox")).not.toHaveAttribute(
       "data-stack",
-      /thread/
+      /thread/u
     );
     await expect(thread.locator("[data-stack-back]")).toHaveCount(0);
     await expect(thread).toBeVisible();
@@ -1105,7 +1101,7 @@ test("at 1000 px ‹ Inbox still ends with the list beside the thread: the sideb
     await expect(nav).toBeVisible();
     await expect(page.locator(".pn-inbox")).toHaveAttribute(
       "data-stack",
-      /thread/
+      /thread/u
     );
   } finally {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -1121,7 +1117,7 @@ test("a Mermaid diagram opens beside its thread and takes a node comment", async
     `[data-attachment-pane="${world.attachments.flow}"]`
   );
   await expect(pane).toBeVisible();
-  await expect(pane).not.toHaveClass(/ib-full/);
+  await expect(pane).not.toHaveClass(/ib-full/u);
   const node = pane
     .locator("svg g.node", { hasText: "Detect installed agents" })
     .first();
@@ -1150,7 +1146,7 @@ test("a Mermaid diagram opens beside its thread and takes a node comment", async
   // The tile counts it; the reply box's chip lists it with the node it names.
   await pane.getByRole("button", { name: "Close install-flow.mmd" }).click();
   await expect(page.locator(".ib-att-t")).toContainText(
-    /Mermaid, [0-9.]+ [KMG]?B, 1 annotation/
+    /Mermaid, [0-9.]+ [KMG]?B, 1 annotation/u
   );
   await page.getByRole("button", { name: "Reply", exact: true }).click();
   await page.locator("[data-annotations-chip]").click();
@@ -1252,7 +1248,7 @@ test("the header says the message has files: its count opens the same tiles unde
     name: "2 attachments, 1 changed",
     exact: true,
   });
-  await expect(count).toHaveText(/2 attachments\s*·\s*1 changed/);
+  await expect(count).toHaveText(/2 attachments\s*·\s*1 changed/u);
   await expect(count).toHaveAttribute("aria-expanded", "false");
   const band = page.locator(`#${await count.getAttribute("aria-controls")}`);
   await expect(band).toBeHidden();
@@ -1296,9 +1292,9 @@ test("the header says the message has files: its count opens the same tiles unde
 test("Send carries the picks and then the annotations as feedback; wait_for_reply returns both", async () => {
   const { page } = world;
   await page
-    .getByRole("radio", { name: /Retry with the same idempotency key/ })
+    .getByRole("radio", { name: /Retry with the same idempotency key/u })
     .click();
-  await page.getByRole("radio", { name: /^Yes/ }).click();
+  await page.getByRole("radio", { name: /^Yes/u }).click();
   await expect(page.locator(".ib-pfoot")).toContainText("Not sent");
   await page.getByRole("button", { name: "Edit the reply" }).click();
   await expect(page.locator("[data-picks-chip]")).toHaveText("2 picks");
@@ -1327,7 +1323,7 @@ test("Send carries the picks and then the annotations as feedback; wait_for_repl
   await pop
     .locator("[data-annotation-row]")
     .nth(2)
-    .getByRole("button", { name: /admin-view\.html/ })
+    .getByRole("button", { name: /admin-view\.html/u })
     .click();
   await expect(
     page.locator(`[data-attachment-pane="${world.attachments.html}"]`)
@@ -1339,7 +1335,7 @@ test("Send carries the picks and then the annotations as feedback; wait_for_repl
     .click();
   await expect(
     page.locator(`[data-attachment-pane="${world.attachments.html}"]`)
-  ).not.toHaveClass(/ib-full/);
+  ).not.toHaveClass(/ib-full/u);
 
   const waiting = world.claude.waitForReply(world.threads.billing, 40);
   await page
@@ -1400,12 +1396,12 @@ test("Settings: the store size counts the sent files; delete thread removes its 
   // Open docs-site's row and delete its thread (the diagram's blob goes with it).
   await page.locator('[data-store-project="docs-site"] .ib-fold').click();
   const row = page.locator(`[data-store-thread="${world.threads.docs}"]`);
-  await row.getByRole("button", { name: /Delete thread/ }).click();
+  await row.getByRole("button", { name: /Delete thread/u }).click();
   await expect(
-    row.getByRole("button", { name: /click again to delete/ })
+    row.getByRole("button", { name: /click again to delete/u })
   ).toHaveText("Delete? Click again");
   await shot("7.1-settings-delete-asks-once-more");
-  await row.getByRole("button", { name: /click again to delete/ }).click();
+  await row.getByRole("button", { name: /click again to delete/u }).click();
   await expect(row).toHaveCount(0);
   await expect.poll(bytesOf).toBeLessThan(before);
   const blobsAfter = readdirSync(join(world.dataDir, "inbox", "blobs"));
@@ -1423,11 +1419,11 @@ test("Settings: the store size counts the sent files; delete thread removes its 
   // Delete project removes the rest: the billing project and its two blobs.
   await page
     .locator('[data-store-project="billing-svc"]')
-    .getByRole("button", { name: /Delete project/ })
+    .getByRole("button", { name: /Delete project/u })
     .click();
   await page
     .locator('[data-store-project="billing-svc"]')
-    .getByRole("button", { name: /click again to delete/ })
+    .getByRole("button", { name: /click again to delete/u })
     .click();
   await expect(page.locator('[data-store-project="billing-svc"]')).toHaveCount(
     0

@@ -48,12 +48,12 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function seedAnnouncementsSeen(): void {
+const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-look-feel-announcement-seen", "2");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
-}
+};
 
 class StubEventSource {
   readonly readyState = 1;
@@ -80,23 +80,21 @@ const server = {
   revisionPolls: 0,
 };
 
-function planPayload() {
-  return {
-    plan: server.plan,
-    origin: "pi",
-    ...(server.revision === undefined ? {} : { planRevision: server.revision }),
-    previousPlan: server.plan === V2 ? V1 : null,
-    versionInfo: {
-      version: server.plan === V2 ? 2 : 1,
-      totalVersions: server.plan === V2 ? 2 : 1,
-      project: "demo",
-    },
-    sharingEnabled: false,
-    serverConfig: {},
-  };
-}
+const planPayload = () => ({
+  plan: server.plan,
+  origin: "pi",
+  ...(server.revision === undefined ? {} : { planRevision: server.revision }),
+  previousPlan: server.plan === V2 ? V1 : null,
+  versionInfo: {
+    version: server.plan === V2 ? 2 : 1,
+    totalVersions: server.plan === V2 ? 2 : 1,
+    project: "demo",
+  },
+  sharingEnabled: false,
+  serverConfig: {},
+});
 
-function makeFetch(): typeof fetch {
+const makeFetch = (): typeof fetch => {
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://api.github.com/")) {
@@ -136,47 +134,56 @@ function makeFetch(): typeof fetch {
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-async function waitUntil(check: () => boolean, attempts = 40): Promise<void> {
+const waitUntil = async (
+  check: () => boolean,
+  attempts = 40
+): Promise<void> => {
   for (let i = 0; i < attempts && !check(); i += 1) {
     await settle();
   }
   if (!check()) {
     throw new Error("condition not reached");
   }
-}
+};
 
 /** Real-time wait for the 2s revision poll (settle() alone runs no timers). */
-async function waitFor(check: () => boolean, timeoutMs: number): Promise<void> {
+const waitFor = async (
+  check: () => boolean,
+  timeoutMs: number
+): Promise<void> => {
   const deadline = Date.now() + timeoutMs;
   while (!check()) {
     if (Date.now() > deadline) {
       throw new Error("condition not reached");
     }
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
     });
   }
-}
+};
 
-function approveButton(): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+const approveButton = (): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
     // The header button renders a compact "OK" label beside "Approve".
     (button) => button.textContent?.trim().endsWith("Approve") ?? false
   );
-}
 
-async function mountPlan(): Promise<void> {
+const mountPlan = async (): Promise<void> => {
   setStorageBackend(memoryBackend);
   seedAnnouncementsSeen();
   globalThis.fetch = makeFetch();
@@ -192,7 +199,7 @@ async function mountPlan(): Promise<void> {
     () =>
       !!approveButton() && document.body.textContent.includes("sentinel alpha")
   );
-}
+};
 
 afterEach(async () => {
   if (root) {

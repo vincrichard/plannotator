@@ -224,7 +224,8 @@ process.exit(1);
       }
     },
     20_000
-  ); // spawns the stub CLI several times; the 5s default flakes
+    // spawns the stub CLI several times; the 5s default flakes
+  );
 
   // Several file paths are one review: each path its own CLI argument (one
   // joined argument would be "File not found"), the agent's prompt names

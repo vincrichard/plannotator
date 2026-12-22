@@ -34,7 +34,7 @@ const tempDirs: string[] = [];
 const PATCH =
   "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n";
 
-function sandbox(): void {
+const sandbox = (): void => {
   for (const key of ENV_KEYS) {
     saved[key] = process.env[key];
   }
@@ -45,7 +45,7 @@ function sandbox(): void {
   const dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-review-outcome-"));
   tempDirs.push(dataDir);
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
-}
+};
 
 afterEach(() => {
   for (const key of ENV_KEYS) {
@@ -60,7 +60,7 @@ afterEach(() => {
   }
 });
 
-async function decide(body: Record<string, unknown>) {
+const decide = async (body: Record<string, unknown>) => {
   sandbox();
   const server = await startReviewServer({
     rawPatch: PATCH,
@@ -78,7 +78,7 @@ async function decide(body: Record<string, unknown>) {
   } finally {
     server.stop();
   }
-}
+};
 
 describe("Pi review delivery", () => {
   test.each([

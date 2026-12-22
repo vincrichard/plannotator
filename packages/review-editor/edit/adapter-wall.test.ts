@@ -27,7 +27,7 @@ function* walk(dir: string): Generator<string> {
     }
     if (stat.isDirectory()) {
       yield* walk(full);
-    } else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry)) {
+    } else if (/\.(ts|tsx|js|jsx|mjs)$/u.test(entry)) {
       yield full;
     }
   }
@@ -57,7 +57,7 @@ describe("pierre edit adapter wall", () => {
     // `import type` and `typeof import(...)` are type-only; the single
     // runtime reference must be a dynamic import().
     const staticValueImport =
-      /^import\s+(?!type\b)[^;]*from\s+['"]@pierre\/diffs\/edit['"]/m;
+      /^import\s+(?!type\b)[^;]*from\s+['"]@pierre\/diffs\/edit['"]/mu;
     expect(staticValueImport.test(content)).toBe(false);
     expect(
       normalizeSource(content).includes("import('@pierre/diffs/edit')")

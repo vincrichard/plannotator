@@ -17,7 +17,7 @@ const TOOL_PREFIX = "mcp__plugin_plannotator_tools__";
 const TOOL = `${TOOL_PREFIX}plannotator`;
 
 /** The world beneath the mod: a session, a file map, and a CLI that comes up at once. */
-function world(
+const world = (
   on: any,
   options: {
     files?: Map<string, string>;
@@ -34,7 +34,7 @@ function world(
       files: Map<string, string>
     ) => { exitCode: number; stdout: string; stderr: string } | undefined;
   } = {}
-) {
+) => {
   const files = options.files ?? new Map<string, string>();
   const runs: string[][] = [];
   const submits: string[] = [];
@@ -127,7 +127,7 @@ function world(
     },
   }));
   return { files, runs, submits, logs, clock, env, registered, tools };
-}
+};
 
 describe("register", () => {
   test("ExitPlanMode is answered with deny at once and the review starts detached", async ($: any, on: any) => {
@@ -563,7 +563,7 @@ describe("register", () => {
       action: "annotate",
       target: "notes.md",
     });
-    const id = /Session: (pn-[0-9a-f]{6})/.exec(opened.result)?.[1];
+    const id = /Session: (pn-[0-9a-f]{6})/u.exec(opened.result)?.[1];
     expect(id).toBeDefined();
 
     const listed = await $.tool.call({ tool: TOOL, action: "list" });
@@ -650,12 +650,13 @@ describe("register", () => {
   });
 
   /** An Inbox on port 5150 answering /mcp with `tools`, health, and the bridge from `bridge`. */
-  function inbox(
-    tools: unknown[],
-    calls: { url: string; body: any }[],
-    bridge: (path: string, body: any) => unknown = () => ({ commands: [] })
-  ) {
-    return (e: any) => {
+  const inbox =
+    (
+      tools: unknown[],
+      calls: { url: string; body: any }[],
+      bridge: (path: string, body: any) => unknown = () => ({ commands: [] })
+    ) =>
+    (e: any) => {
       const body = e.init?.body ? JSON.parse(e.init.body) : undefined;
       calls.push({ url: e.url, body });
       const answer = (value: unknown) => ({
@@ -707,7 +708,6 @@ describe("register", () => {
       }
       return { status: 404, ok: false, headers: {}, text: "" };
     };
-  }
 
   const withRegistry = () =>
     new Map<string, string>([
@@ -977,7 +977,7 @@ describe("register", () => {
       }),
     });
     await $.session.start(SESSION);
-    for (let second = 0; second < 6; second++) {
+    for (let second = 0; second < 6; second += 1) {
       await w.clock.advance(1000);
     }
 
@@ -991,7 +991,7 @@ describe("register", () => {
         (c) => c.body.session === "session-1" && c.body.host === "claude-code"
       )
     ).toBe(true);
-    for (let second = 0; second < 10; second++) {
+    for (let second = 0; second < 10; second += 1) {
       await w.clock.advance(1000);
     }
     expect(w.submits).toHaveLength(1);

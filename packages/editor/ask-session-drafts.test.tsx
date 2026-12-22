@@ -67,18 +67,16 @@ const MESSAGE =
   "# Release plan\n\nOpen issues for the remaining work.\n\n- Ship the parser fix\n- Update the docs\n";
 const BLOCKS = parseMarkdownToBlocks(MESSAGE);
 
-function annotation(id: string, fields: Partial<Annotation>): Annotation {
-  return {
-    id,
-    blockId: "block-1",
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.COMMENT,
-    originalText: "",
-    createdA: 1,
-    ...fields,
-  };
-}
+const annotation = (id: string, fields: Partial<Annotation>): Annotation => ({
+  id,
+  blockId: "block-1",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.COMMENT,
+  originalText: "",
+  createdA: 1,
+  ...fields,
+});
 
 /** Two actionable drafts, like the report: the kind an agent would carry out. */
 const DRAFTS: Annotation[] = [
@@ -101,7 +99,9 @@ let container: HTMLDivElement | null = null;
 afterEach(async () => {
   resetAITransport();
   if (root) {
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
   }
   container?.remove();
   root = null;
@@ -113,7 +113,7 @@ afterEach(async () => {
 
 /** A server with a pull bridge, a host that answers every question, and the
  *  chat hook's transport routed into the server's real handlers. */
-function serverWithSession(): { received: string[] } {
+const serverWithSession = (): { received: string[] } => {
   const received: string[] = [];
   const bridge: SessionBridge = {
     host: "claude-code",
@@ -187,31 +187,31 @@ function serverWithSession(): { received: string[] } {
     permission: () => {},
   } satisfies AITransport);
   return { received };
-}
+};
 
 type Chat = ReturnType<typeof useAIChat>;
 
-async function mountChat(): Promise<{ current: Chat | null }> {
+const mountChat = async (): Promise<{ current: Chat | null }> => {
   container = document.createElement("div");
   document.body.append(container);
   const ref: { current: Chat | null } = { current: null };
-  function Harness() {
+  const Harness = () => {
     ref.current = useAIChat({
       context: CONTEXT,
       providerId: SESSION_BRIDGE_PROVIDER_NAME,
     });
     return null;
-  }
+  };
   await act(async () => {
     root = createRoot(container!);
     root.render(<Harness />);
   });
   return ref;
-}
+};
 
 /** What App's handleAskAI sends for these annotations. */
-function askParams(chat: Chat, drafts: Annotation[], sessionBridge: boolean) {
-  return askAIAnnotationParams({
+const askParams = (chat: Chat, drafts: Annotation[], sessionBridge: boolean) =>
+  askAIAnnotationParams({
     sessionBridge,
     hasSession: !!chat.sessionId,
     feedbackExport:
@@ -221,7 +221,6 @@ function askParams(chat: Chat, drafts: Annotation[], sessionBridge: boolean) {
     draftList: () =>
       formatDraftAnnotationsForAsk({ annotations: drafts, blocks: BLOCKS }),
   });
-}
 
 const DRAFT_LINES = [
   'Draft 1 (line 3): comment on "Open issues for the remaining work." — create these and assign to milestone 1.3',

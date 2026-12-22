@@ -48,14 +48,14 @@ afterAll(() => {
   }
 });
 
-function git(cwd: string, args: string[]): void {
+const git = (cwd: string, args: string[]): void => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
-}
+};
 
-function initRepo(): string {
+const initRepo = (): string => {
   const repoDir = mkdtempSync(join(tmpdir(), "plannotator-oc-advert-repo-"));
   tempDirs.push(repoDir);
   git(repoDir, ["init", "-q"]);
@@ -68,9 +68,9 @@ function initRepo(): string {
   // An uncommitted change so the default diff is non-empty.
   writeFileSync(join(repoDir, "app.ts"), "export const a = 2;\n");
   return repoDir;
-}
+};
 
-async function reservePort(): Promise<number> {
+const reservePort = async (): Promise<number> => {
   const server = createServer();
   await new Promise<void>((resolvePort, reject) => {
     server.once("error", reject);
@@ -80,21 +80,23 @@ async function reservePort(): Promise<number> {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolvePort) =>
+  await new Promise<void>((resolvePort) => {
     server.close(() => {
       resolvePort();
-    })
-  );
+    });
+  });
   return port;
-}
+};
 
 /** Spawn `plannotator opencode-review` with the given stdin, read the advert
  *  off /api/diff, dismiss the session, and return the served advert plus the
  *  CLI's final decision record. */
-async function runBridgeReview(stdinJson: object): Promise<{
+const runBridgeReview = async (
+  stdinJson: object
+): Promise<{
   advert: boolean | undefined;
   decision: string;
-}> {
+}> => {
   const repoDir = initRepo();
   const dataDir = mkdtempSync(join(tmpdir(), "plannotator-oc-advert-data-"));
   tempDirs.push(dataDir);
@@ -143,7 +145,7 @@ async function runBridgeReview(stdinJson: object): Promise<{
     ]);
     expect(code).toBe(0);
     const lines = stdout
-      .split(/\r?\n/)
+      .split(/\r?\n/u)
       .filter((line) => line.trim().startsWith("{"));
     const lastLine = lines.at(-1);
     if (lastLine === undefined) {
@@ -154,7 +156,7 @@ async function runBridgeReview(stdinJson: object): Promise<{
   } finally {
     proc.kill();
   }
-}
+};
 
 describe("opencode-review approval-notes handshake", () => {
   test("stdin without the plugin declaration serves approvalNotesSupported: false", async () => {

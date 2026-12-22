@@ -52,15 +52,15 @@ const pendingRevoke = new Set<string>();
 const cacheKey = (snapshot: string, path: string, side: ReviewImageSide) =>
   `${snapshot}|${side}|${path}`;
 
-function revokeWhenUnused(url: string): void {
+const revokeWhenUnused = (url: string): void => {
   if (urlUsers.has(url)) {
     pendingRevoke.add(url);
   } else {
     URL.revokeObjectURL(url);
   }
-}
+};
 
-function dropEntry(key: string): void {
+const dropEntry = (key: string): void => {
   const entry = cache.get(key);
   if (!entry) {
     return;
@@ -68,13 +68,13 @@ function dropEntry(key: string): void {
   cache.delete(key);
   cachedBytes -= entry.bytes;
   revokeWhenUnused(entry.url);
-}
+};
 
-function revokeAll(): void {
+const revokeAll = (): void => {
   for (const key of [...cache.keys()]) {
     dropEntry(key);
   }
-}
+};
 
 /**
  * Move the cache to `snapshot` when a request for it STARTS (switching back to
@@ -82,19 +82,19 @@ function revokeAll(): void {
  * snapshot makes every cached side meaningless, so they are dropped. Responses
  * never move the cache: see the check in `fetchReviewImage`.
  */
-function enterSnapshot(snapshot: string): void {
+const enterSnapshot = (snapshot: string): void => {
   if (cachedSnapshot === snapshot) {
     return;
   }
   revokeAll();
   cachedSnapshot = snapshot;
-}
+};
 
 /**
  * Mark an object URL as in use by a mounted <img>. Returns the release
  * function; the URL is revoked on release if it was evicted meanwhile.
  */
-export function retainReviewImageUrl(url: string): () => void {
+export const retainReviewImageUrl = (url: string): (() => void) => {
   urlUsers.set(url, (urlUsers.get(url) ?? 0) + 1);
   let released = false;
   return () => {
@@ -112,14 +112,14 @@ export function retainReviewImageUrl(url: string): () => void {
       URL.revokeObjectURL(url);
     }
   };
-}
+};
 
 /** Synchronous cache read, so a remounted card paints without a loading frame. */
-export function peekReviewImage(
+export const peekReviewImage = (
   snapshot: string,
   path: string,
   side: ReviewImageSide
-): ReviewImageData | undefined {
+): ReviewImageData | undefined => {
   if (cachedSnapshot !== snapshot) {
     return undefined;
   }
@@ -131,14 +131,14 @@ export function peekReviewImage(
     cache.set(key, entry);
   }
   return entry;
-}
+};
 
-async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
+const sha256Hex = async (buffer: ArrayBuffer): Promise<string> => {
   const digest = await crypto.subtle.digest("SHA-256", buffer);
   return Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, "0")
   ).join("");
-}
+};
 
 const numericHeader = (
   response: Response,
@@ -148,12 +148,12 @@ const numericHeader = (
   return Number.isFinite(value) && value > 0 ? value : undefined;
 };
 
-export async function fetchReviewImage(
+export const fetchReviewImage = async (
   snapshot: string,
   path: string,
   side: ReviewImageSide,
   signal: AbortSignal
-): Promise<ReviewImageResult> {
+): Promise<ReviewImageResult> => {
   const cached = peekReviewImage(snapshot, path, side);
   if (cached) {
     return { ok: true, image: cached };
@@ -209,8 +209,8 @@ export async function fetchReviewImage(
     bytes: buffer.byteLength,
     contentType,
     digest,
-    ...(width !== undefined ? { width } : {}),
-    ...(height !== undefined ? { height } : {}),
+    ...(width === undefined ? {} : { width }),
+    ...(height === undefined ? {} : { height }),
   };
   const key = cacheKey(snapshot, path, side);
   // Two fetches for the same side can overlap (a card remounting mid-fetch).
@@ -231,29 +231,27 @@ export async function fetchReviewImage(
     dropEntry(cache.keys().next().value as string);
   }
   return { ok: true, image };
-}
+};
 
 /** Test seam: drop every cached side. */
-export function resetReviewImageCache(): void {
+export const resetReviewImageCache = (): void => {
   revokeAll();
   cachedSnapshot = undefined;
-}
+};
 
 /** Test seam: what the cache currently holds. */
-export function reviewImageCacheStats(): {
+export const reviewImageCacheStats = (): {
   entries: number;
   bytes: number;
   snapshot?: string;
-} {
-  return {
-    entries: cache.size,
-    bytes: cachedBytes,
-    ...(cachedSnapshot !== undefined ? { snapshot: cachedSnapshot } : {}),
-  };
-}
+} => ({
+  entries: cache.size,
+  bytes: cachedBytes,
+  ...(cachedSnapshot === undefined ? {} : { snapshot: cachedSnapshot }),
+});
 
 /** `12.4 KB`, `3.1 MB`, `512 B`. */
-export function formatImageBytes(bytes: number): string {
+export const formatImageBytes = (bytes: number): string => {
   if (bytes < 1024) {
     return `${bytes} B`;
   }
@@ -261,4 +259,4 @@ export function formatImageBytes(bytes: number): string {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+};

@@ -71,45 +71,41 @@ const totals = (
   >
 ) => ({ threads: 0, messages: 0, files: 0, decisions: 0, projects: 0, ...t });
 
-function threadRow(
+const threadRow = (
   id: string,
   title: string,
   extra: Partial<InboxSearchThreadRow> = {}
-): InboxSearchThreadRow {
-  return {
-    type: "thread",
-    id,
-    thread_id: id,
-    project,
-    section: "quiet",
-    archived: false,
-    at: "2026-10-09T14:03:00Z",
-    title,
-    title_marks: [],
-    thread_name: null,
-    ...extra,
-  };
-}
-function messageRow(
+): InboxSearchThreadRow => ({
+  type: "thread",
+  id,
+  thread_id: id,
+  project,
+  section: "quiet",
+  archived: false,
+  at: "2026-10-09T14:03:00Z",
+  title,
+  title_marks: [],
+  thread_name: null,
+  ...extra,
+});
+const messageRow = (
   id: string,
   threadId: string,
   text: string,
   question: { key: string; replaced: boolean } | null = null
-): InboxSearchRow {
-  return {
-    type: "message",
-    id,
-    thread_id: threadId,
-    project,
-    section: "quiet",
-    archived: false,
-    at: "2026-10-09T14:03:00Z",
-    author: { kind: "agent", name: "Claude Code" },
-    title: "Retry storm",
-    snippet: { text, marks: [[0, 4]] },
-    question,
-  };
-}
+): InboxSearchRow => ({
+  type: "message",
+  id,
+  thread_id: threadId,
+  project,
+  section: "quiet",
+  archived: false,
+  at: "2026-10-09T14:03:00Z",
+  author: { kind: "agent", name: "Claude Code" },
+  title: "Retry storm",
+  snippet: { text, marks: [[0, 4]] },
+  question,
+});
 
 function answer(input: Partial<Answer>): Answer {
   return {
@@ -130,7 +126,7 @@ function answer(input: Partial<Answer>): Answer {
 const results = (q: string): Answer =>
   answer({
     q,
-    terms: q.split(/\s+/).filter(Boolean),
+    terms: q.split(/\s+/u).filter(Boolean),
     totals: totals({ threads: 1, messages: 12 }),
     groups: {
       threads: [
@@ -148,17 +144,19 @@ const results = (q: string): Answer =>
     recent: null,
   });
 
-async function waitFor(check: () => boolean, ms = 2000): Promise<void> {
+const waitFor = async (check: () => boolean, ms = 2000): Promise<void> => {
   const until = Date.now() + ms;
   while (!check()) {
     if (Date.now() > until) {
       throw new Error("waitFor timed out");
     }
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
+      await new Promise((r) => {
+        setTimeout(r, 10);
+      });
     });
   }
-}
+};
 
 beforeEach(() => {
   if (!hasDom) {
@@ -207,9 +205,9 @@ afterEach(() => {
   globalThis.fetch = savedFetch;
 });
 
-async function render(
+const render = async (
   props: { currentProject?: string | null } = {}
-): Promise<void> {
+): Promise<void> => {
   await act(async () => {
     root!.render(
       <SearchPalette
@@ -225,7 +223,7 @@ async function render(
       />
     );
   });
-}
+};
 
 const input = () => host!.querySelector<HTMLInputElement>('[role="combobox"]')!;
 const options = () => [
@@ -357,7 +355,9 @@ test.skipIf(!hasDom)(
     respond = async (call) => {
       const q = call.url.searchParams.get("q")!;
       if (q === "slow") {
-        await new Promise<void>((resolve) => gates.set(q, resolve));
+        await new Promise<void>((resolve) => {
+          gates.set(q, resolve);
+        });
       }
       return q ? results(q) : answer({});
     };
@@ -512,7 +512,9 @@ test.skipIf(!hasDom)(
       input().dispatchEvent(
         new CompositionEvent("compositionend", { bubbles: true })
       );
-      await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => {
+        setTimeout(r, 5);
+      });
     });
     await key(input(), { key: "ArrowDown" });
     expect(input().getAttribute("aria-activedescendant")).not.toBe(at);
@@ -565,7 +567,7 @@ test.skipIf(!hasDom)(
     });
     const menu = host!.querySelector('[role="menu"]')!;
     expect(menu.querySelectorAll('[role="menuitemradio"]')).toHaveLength(6);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 5; i += 1) {
       await key(menu, { key: "ArrowDown" });
     }
     await key(menu, { key: "Enter" });

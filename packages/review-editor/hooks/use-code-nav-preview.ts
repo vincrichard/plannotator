@@ -6,20 +6,20 @@ import { unchangedReferenceFile } from "../utils/reference-preview";
 import { useFileContents } from "./use-file-contents";
 
 /** Mounted per path/snapshot by the References panel; never caches working-tree bytes. */
-export function useCodeNavPreview(
+export const useCodeNavPreview = (
   filePath: string,
   changedFile: DiffFile | undefined,
   reviewBase?: string,
   snapshotId?: string
-) {
+) => {
   const [reloadToken, setReloadToken] = useState(0);
   const { fileContents, loading, stale } = useFileContents({
     filePath,
-    ...(changedFile?.oldPath !== undefined
-      ? { oldPath: changedFile.oldPath }
-      : {}),
-    ...(reviewBase !== undefined ? { reviewBase } : {}),
-    ...(snapshotId !== undefined ? { reviewSnapshotId: snapshotId } : {}),
+    ...(changedFile?.oldPath === undefined
+      ? {}
+      : { oldPath: changedFile.oldPath }),
+    ...(reviewBase === undefined ? {} : { reviewBase }),
+    ...(snapshotId === undefined ? {} : { reviewSnapshotId: snapshotId }),
     enabled: true,
     reloadToken,
   });
@@ -57,4 +57,4 @@ export function useCodeNavPreview(
         ? "This file is unavailable or differs from the selected review. Refresh or choose another diff."
         : null,
   };
-}
+};

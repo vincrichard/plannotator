@@ -63,14 +63,14 @@ const memoryBackend: StorageBackend = {
 /** Suppress the one-time dialog chain (guide intro → look-and-feel → edit
  *  mode → token hover → terminal tools) so the header is interactable on
  *  first render. */
-function seedFirstRunSeen(): void {
+const seedFirstRunSeen = (): void => {
   memory.set("plannotator-plan-look-choice-resolved", "true");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-guide-intro-seen", "2");
   memory.set("plannotator-guide-hint-acked", "true");
   memory.set("plannotator-edit-mode-announcement-seen", "3");
   memory.set("plannotator-review-dest-spotlight-seen", "1");
-}
+};
 
 /** External annotations delivered as the stream's opening snapshot, so a test
  *  can seed the session with pre-existing findings without driving the diff
@@ -167,7 +167,7 @@ const PR_METADATA = {
   url: "https://github.com/acme/widgets/pull/7",
 };
 
-function seedPlatformSession(options?: { selfAuthored?: boolean }): void {
+const seedPlatformSession = (options?: { selfAuthored?: boolean }): void => {
   prDiffExtras = {
     prMetadata: PR_METADATA,
     platformUser: options?.selfAuthored ? PR_METADATA.author : "reviewer",
@@ -175,7 +175,7 @@ function seedPlatformSession(options?: { selfAuthored?: boolean }): void {
   // The submission's success path opens the PR in a new tab by default;
   // window.open is not a browser here, so keep the toggle off.
   memory.set("plannotator-platform-open-pr", "false");
-}
+};
 
 const PATCH = [
   "diff --git a/src/parse.ts b/src/parse.ts",
@@ -200,7 +200,7 @@ const EXTERNAL_FINDING = {
   source: "eslint",
 };
 
-function makeFetch(): typeof fetch {
+const makeFetch = (): typeof fetch => {
   // SAFETY: the app only ever calls fetch(input, init); the double implements
   // that call signature and not `fetch.preconnect`.
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -232,8 +232,8 @@ function makeFetch(): typeof fetch {
       };
       submissions.push({
         endpoint: "pr-action",
-        ...(posted.action !== undefined ? { action: posted.action } : {}),
-        ...(posted.body !== undefined ? { body: posted.body } : {}),
+        ...(posted.action === undefined ? {} : { action: posted.action }),
+        ...(posted.body === undefined ? {} : { body: posted.body }),
       });
       return Response.json({ ok: true, submission: { status: "complete" } });
     }
@@ -276,56 +276,52 @@ function makeFetch(): typeof fetch {
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function primaryButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>("[data-decision-primary]");
-}
+const primaryButton = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>("[data-decision-primary]");
 
-function caretButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>("[data-decision-caret]");
-}
+const caretButton = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>("[data-decision-caret]");
 
-function noteInput(): HTMLTextAreaElement | null {
-  return document.querySelector<HTMLTextAreaElement>(
-    "[data-decision-note-input]"
+const noteInput = (): HTMLTextAreaElement | null =>
+  document.querySelector<HTMLTextAreaElement>("[data-decision-note-input]");
+
+const menuItem = (labelPart: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+    (el) => el.textContent?.includes(labelPart)
   );
-}
 
-function menuItem(labelPart: string): HTMLButtonElement | undefined {
-  return [
-    ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-  ].find((el) => el.textContent?.includes(labelPart));
-}
-
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
 /** seedFirstRunSeen minus the terminal-tools announcement, so one test can
  *  watch that dialog take its turn at the end of the chain. */
-function seedFirstRunSeenExceptTerminalTools(): void {
+const seedFirstRunSeenExceptTerminalTools = (): void => {
   seedFirstRunSeen();
   // Not in seedFirstRunSeen: this harness leaves the token hover announcement
   // pending, and it sits directly ahead of the terminal-tools one.
   memory.set("plannotator-token-hover-announcement-seen", "1");
   memory.delete("plannotator-announce-tui-herdr-seen");
-}
+};
 
-async function mount(
+const mount = async (
   waitFor: () => unknown,
   seed: () => void = seedFirstRunSeen
-): Promise<void> {
+): Promise<void> => {
   setStorageBackend(memoryBackend);
   seed();
   globalThis.fetch = makeFetch();
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
-  globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
+  globalThis.EventSource = StubEventSource;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -338,18 +334,18 @@ async function mount(
   if (!waitFor()) {
     throw new Error("app did not finish mounting");
   }
-}
+};
 
 const mountReview = () => mount(() => caretButton());
 
-async function openMenu(): Promise<void> {
+const openMenu = async (): Promise<void> => {
   await act(async () => {
     caretButton()!.click();
   });
   await settle();
-}
+};
 
-async function openComposer(labelPart: string): Promise<void> {
+const openComposer = async (labelPart: string): Promise<void> => {
   await openMenu();
   const item = menuItem(labelPart);
   if (!item) {
@@ -359,9 +355,9 @@ async function openComposer(labelPart: string): Promise<void> {
     item.click();
   });
   await settle();
-}
+};
 
-async function typeNote(text: string): Promise<void> {
+const typeNote = async (text: string): Promise<void> => {
   const input = noteInput();
   if (!input) {
     throw new Error("note field is not open");
@@ -374,12 +370,12 @@ async function typeNote(text: string): Promise<void> {
     setter.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
-async function pressNoteKey(
+const pressNoteKey = async (
   key: string,
   init: KeyboardEventInit = {}
-): Promise<void> {
+): Promise<void> => {
   const input = noteInput();
   if (!input) {
     throw new Error("note field is not open");
@@ -395,7 +391,7 @@ async function pressNoteKey(
     );
   });
   await settle();
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -516,7 +512,8 @@ describe.if(hasDom)("review decision control (agent mode)", () => {
     if (!confirm) {
       throw new Error("discard confirm did not open");
     }
-    expect(submissions).toHaveLength(0); // nothing sent before the confirm
+    // nothing sent before the confirm
+    expect(submissions).toHaveLength(0);
     await act(async () => {
       confirm.click();
     });
@@ -595,8 +592,10 @@ describe.if(hasDom)("review decision control (agent mode)", () => {
       )
     ).toBe(true);
     const primary = primaryButton();
-    expect(primary).not.toBeNull(); // still reviewable, not submitted
-    expect(primary!.title).toContain("Send"); // the note kept the feedback state
+    // still reviewable, not submitted
+    expect(primary).not.toBeNull();
+    // the note kept the feedback state
+    expect(primary!.title).toContain("Send");
 
     // Retry via the primary: the same note-carrying body posts and succeeds.
     await act(async () => {
@@ -661,7 +660,8 @@ describe.if(hasDom)("review decision control (agent mode)", () => {
 
     await openMenu();
     expect(menuItem("Approve with notes")).toBeUndefined();
-    expect(menuItem("discard 1 annotation")).toBeDefined(); // the menu itself is live
+    // the menu itself is live
+    expect(menuItem("discard 1 annotation")).toBeDefined();
     await act(async () => {
       document.body.dispatchEvent(
         new KeyboardEvent("keydown", {
@@ -731,7 +731,8 @@ describe.if(hasDom)("review decision control (agent mode)", () => {
     const addButton = document.querySelector<HTMLButtonElement>(
       "[data-add-general-comment]"
     );
-    expect(addButton).not.toBeNull(); // reachable at totalCount === 0
+    // reachable at totalCount === 0
+    expect(addButton).not.toBeNull();
     await act(async () => {
       addButton!.click();
     });
@@ -758,7 +759,7 @@ describe.if(hasDom)("review decision control (agent mode)", () => {
     // The control is state-driven: one durable comment flips the primary.
     // The label carries no count (maintainer ruling); the count lives in the menu copy only.
     expect(primaryButton()!.textContent).toContain("Send Feedback");
-    expect(primaryButton()!.textContent).not.toMatch(/\d/);
+    expect(primaryButton()!.textContent).not.toMatch(/\d/u);
 
     await act(async () => {
       primaryButton()!.click();
@@ -889,7 +890,7 @@ describe.if(hasDom)("review decision control (agent mode)", () => {
   test("compact touch offers a positive decision row at zero and it posts", async () => {
     // SAFETY: implements the MediaQueryList surface the shell hooks consume;
     // coarse-pointer matches put the app in its compact touch layout.
-    window.matchMedia = ((query: string) => ({
+    window.matchMedia = (query: string) => ({
       matches: query.includes("pointer: coarse"),
       media: query,
       onchange: null,
@@ -898,7 +899,7 @@ describe.if(hasDom)("review decision control (agent mode)", () => {
       addEventListener: () => {},
       removeEventListener: () => {},
       dispatchEvent: () => true,
-    })) as unknown as typeof window.matchMedia;
+    });
 
     await mount(() => document.querySelector('button[aria-label="Options"]'));
 
@@ -948,7 +949,7 @@ describe.if(hasDom)("review decision control (platform mode)", () => {
       (el) => el.textContent?.trim() === label
     );
 
-  async function typeGeneralComment(text: string): Promise<void> {
+  const typeGeneralComment = async (text: string): Promise<void> => {
     const input = document.querySelector<HTMLTextAreaElement>(
       'textarea[placeholder="Leave a comment..."]'
     );
@@ -963,9 +964,9 @@ describe.if(hasDom)("review decision control (platform mode)", () => {
       setter.call(input, text);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-  }
+  };
 
-  async function pressModEnter(): Promise<void> {
+  const pressModEnter = async (): Promise<void> => {
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", {
@@ -977,7 +978,7 @@ describe.if(hasDom)("review decision control (platform mode)", () => {
       );
     });
     await settle();
-  }
+  };
 
   test("with annotations the primary opens the dialog in comment mode and posts nothing", async () => {
     seedPlatformSession();
@@ -1120,7 +1121,8 @@ describe.if(hasDom)("review decision control (platform mode)", () => {
     if (!item) {
       throw new Error("Approve with comments… did not render");
     }
-    expect(item.disabled).toBe(false); // not self-authored
+    // not self-authored
+    expect(item.disabled).toBe(false);
     await act(async () => {
       item.click();
     });
@@ -1204,7 +1206,8 @@ describe.if(hasDom)("review decision control (platform mode)", () => {
     expect(document.getElementById(describedBy!)?.textContent).toBe(
       "You can't approve your own pull request on GitHub."
     );
-    expect(primary.title).toBe(""); // no native title doubling the tooltip
+    // no native title doubling the tooltip
+    expect(primary.title).toBe("");
 
     await act(async () => {
       primary.click();

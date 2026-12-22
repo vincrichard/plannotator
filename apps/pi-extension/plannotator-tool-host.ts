@@ -94,9 +94,9 @@ export interface PiReviewRegistry {
   ): { ok: boolean; text: string };
 }
 
-export function createPiReviewRegistry(
+export const createPiReviewRegistry = (
   options: { now?: () => number; randomHex?: () => string } = {}
-): PiReviewRegistry {
+): PiReviewRegistry => {
   const now = options.now ?? Date.now;
   const randomHex = options.randomHex ?? (() => randomBytes(3).toString("hex"));
   const reviews = new Map<string, PiOpenReview>();
@@ -231,7 +231,7 @@ export function createPiReviewRegistry(
       return { ok: outcome.closed, text: plannotatorToolCloseText([outcome]) };
     },
   };
-}
+};
 
 /**
  * Versioned: an extension of another Plannotator version loaded into the same
@@ -248,19 +248,15 @@ const REGISTRY_METHODS = [
   "close",
 ] as const;
 
-function isPiReviewRegistry(value: unknown): value is PiReviewRegistry {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    REGISTRY_METHODS.every(
-      (method) =>
-        typeof (value as Record<string, unknown>)[method] === "function"
-    )
+const isPiReviewRegistry = (value: unknown): value is PiReviewRegistry =>
+  typeof value === "object" &&
+  value !== null &&
+  REGISTRY_METHODS.every(
+    (method) => typeof (value as Record<string, unknown>)[method] === "function"
   );
-}
 
 /** The registry every extension instance in this process shares (see the file comment). */
-export function getProcessPiReviewRegistry(): PiReviewRegistry {
+export const getProcessPiReviewRegistry = (): PiReviewRegistry => {
   const store = globalThis as typeof globalThis & Record<string, unknown>;
   const existing = store[REGISTRY_KEY];
   if (isPiReviewRegistry(existing)) {
@@ -269,17 +265,17 @@ export function getProcessPiReviewRegistry(): PiReviewRegistry {
   const registry = createPiReviewRegistry();
   store[REGISTRY_KEY] = registry;
   return registry;
-}
+};
 
 /**
  * What the tool answers instead of opening a second review while one is open
  * and every server binds the SAME fixed port (remote mode, or a single
  * PLANNOTATOR_PORT): the new server would silently stop the open one.
  */
-export function fixedPortBusyText(
+export const fixedPortBusyText = (
   open: PiOpenReview,
   ownedByCaller: boolean
-): string {
+): string => {
   const lead =
     "Plannotator did not open: this Pi runs Plannotator on one fixed port (remote mode or PLANNOTATOR_PORT), so only one review can be open at a time.";
   if (!ownedByCaller) {
@@ -289,20 +285,20 @@ export function fixedPortBusyText(
     return `${lead} The plan review ${open.id} is open; wait for the reviewer's decision.`;
   }
   return `${lead} ${open.subject} (${open.id}) is open: wait for the reviewer's decision, or close it first with action "close" and session "${open.id}".`;
-}
+};
 
-function baseName(path: string): string {
-  const trimmed = path.replace(/[\\/]+$/, "");
+const baseName = (path: string): string => {
+  const trimmed = path.replace(/[\\/]+$/u, "");
   const slash = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
   return trimmed.slice(slash + 1) || trimmed;
-}
+};
 
 const PR_URL =
-  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(\d+)\b/i;
+  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(\d+)\b/iu;
 
 /** How a review names an annotate target: a URL by its host, a file or folder by its last segment. */
-export function annotateSubject(target: string): string {
-  if (/^https?:\/\//i.test(target)) {
+export const annotateSubject = (target: string): string => {
+  if (/^https?:\/\//iu.test(target)) {
     try {
       return new URL(target).host;
     } catch {
@@ -310,60 +306,54 @@ export function annotateSubject(target: string): string {
     }
   }
   return baseName(target) || "document";
-}
+};
 
 /** How a review names code review: `PR #12` / `MR !12`, the reviewed directory, or local changes. */
-export function reviewSubject(
+export const reviewSubject = (
   prUrl: string | undefined,
   directory: string | undefined
-): string {
+): string => {
   if (prUrl) {
     const match = PR_URL.exec(prUrl);
     if (match) {
-      return /merge_requests/i.test(prUrl)
+      return /merge_requests/iu.test(prUrl)
         ? `MR !${match[1]}`
         : `PR #${match[1]}`;
     }
     return prUrl;
   }
   return directory ? `changes in ${baseName(directory)}` : "local changes";
-}
+};
 
 /** How a plan review is named, as the Claude Code mod names it: `Plan v3` once the version is known. */
-export function planSubject(version: number | undefined): string {
-  return version && version > 0 ? `Plan v${version}` : "Plan";
-}
+export const planSubject = (version: number | undefined): string =>
+  version && version > 0 ? `Plan v${version}` : "Plan";
 
 /** How agent-facing texts name the last-message surface (several messages when the picker is offered). */
-export function lastMessageSubject(messageCount: number): string {
-  return messageCount > 1 ? "your recent messages" : "your last message";
-}
+export const lastMessageSubject = (messageCount: number): string =>
+  messageCount > 1 ? "your recent messages" : "your last message";
 
 /** How user-facing notices name the same surface. */
-export function lastMessageUserSubject(messageCount: number): string {
-  return messageCount > 1
-    ? "the agent's recent messages"
-    : "the agent's last message";
-}
+export const lastMessageUserSubject = (messageCount: number): string =>
+  messageCount > 1 ? "the agent's recent messages" : "the agent's last message";
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
+const plural = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
 
 /** ` · 3 comments` for a decision that carried comments; empty otherwise. */
-export function commentCountSuffix(annotations: unknown): string {
+export const commentCountSuffix = (annotations: unknown): string => {
   const count = Array.isArray(annotations) ? annotations.length : 0;
   return count > 0 ? ` · ${plural(count, "comment", "comments")}` : "";
-}
+};
 
 /** The notification after the agent closed a review: nothing is delivered for it. */
-export function agentClosedNotice(
+export const agentClosedNotice = (
   review: Pick<PiOpenReview, "id" | "subject" | "userSubject">,
   unsent: number | undefined
-): string {
+): string => {
   const saved =
     typeof unsent === "number" && unsent > 0
       ? ` ${plural(unsent, "unsent comment", "unsent comments")} kept in the draft.`
       : "";
   return `Plannotator: the agent closed ${review.userSubject ?? review.subject} (${review.id}).${saved} Nothing was sent to the agent.`;
-}
+};

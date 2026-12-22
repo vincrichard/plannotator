@@ -38,7 +38,7 @@ type Subscriber = () => void;
  * and hang the scroll listener on an element that never emits scroll events —
  * the CodeViews would then only mount on hover (`requestMount`).
  */
-function findScrollRoot(host: HTMLElement): HTMLElement | null {
+const findScrollRoot = (host: HTMLElement): HTMLElement | null => {
   let current = host.parentElement;
   while (current) {
     if (current === document.body || current === document.documentElement) {
@@ -51,12 +51,12 @@ function findScrollRoot(host: HTMLElement): HTMLElement | null {
     current = current.parentElement;
   }
   return null;
-}
+};
 
-function setEquals(
+const setEquals = (
   left: ReadonlySet<string>,
   right: ReadonlySet<string>
-): boolean {
+): boolean => {
   if (left.size !== right.size) {
     return false;
   }
@@ -66,7 +66,7 @@ function setEquals(
     }
   }
   return true;
-}
+};
 
 /**
  * One outer-window coordinator for every file shell in a Guided Review.
@@ -496,7 +496,7 @@ class GuideViewportManager {
 
 const GuideViewportContext = createContext<GuideViewportManager | null>(null);
 
-export function GuideViewportProvider({
+export const GuideViewportProvider = ({
   children,
   className,
   eager = false,
@@ -505,7 +505,7 @@ export function GuideViewportProvider({
   className?: string;
   /** Mount every registered shell immediately and keep it mounted (small guides). */
   eager?: boolean;
-}) {
+}) => {
   const [manager] = useState(() => new GuideViewportManager(eager));
   useEffect(() => {
     manager.setEager(eager);
@@ -517,16 +517,16 @@ export function GuideViewportProvider({
       </div>
     </GuideViewportContext.Provider>
   );
-}
+};
 
-export function useGuideFileWindow(
+export const useGuideFileWindow = (
   id: string,
   pinned = false
 ): {
   mounted: boolean;
   register: (element: HTMLElement | null) => void;
   requestMount: () => void;
-} {
+} => {
   const manager = useContext(GuideViewportContext);
   if (!manager) {
     throw new Error(
@@ -560,6 +560,6 @@ export function useGuideFileWindow(
   }, [manager, id, pinned]);
 
   return { mounted, register, requestMount };
-}
+};
 
 export const GUIDE_MAX_MOUNTED_CODE_VIEWS = MAX_MOUNTED_CODE_VIEWS;

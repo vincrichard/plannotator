@@ -71,13 +71,13 @@ interface LiveProxySocketData {
   protocols: string | null;
 }
 
-function stripHopByHop(headers: Headers): void {
+const stripHopByHop = (headers: Headers): void => {
   for (const name of HOP_BY_HOP_HEADERS) {
     headers.delete(name);
   }
-}
+};
 
-function toWebSocketPayload(data: unknown): string | ArrayBuffer {
+const toWebSocketPayload = (data: unknown): string | ArrayBuffer => {
   if (typeof data === "string") {
     return data;
   }
@@ -93,14 +93,14 @@ function toWebSocketPayload(data: unknown): string | ArrayBuffer {
       : Uint8Array.from(data).buffer;
   }
   return String(data);
-}
+};
 
 /**
  * Start the loopback reverse proxy for one live annotate session.
  * The caller owns its lifecycle: stop() closes tracked WS upstreams and the
  * listener.
  */
-export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
+export const startLiveAppProxy = (opts: LiveAppProxyOptions): LiveAppProxy => {
   const target = new URL(opts.targetUrl);
   if (target.protocol !== "http:") {
     throw new Error("Live app proxy supports http upstreams only.");
@@ -408,4 +408,4 @@ export function startLiveAppProxy(opts: LiveAppProxyOptions): LiveAppProxy {
       server.stop(true);
     },
   };
-}
+};

@@ -48,9 +48,8 @@ const workspaceRuntime = {
   unstageFile,
 };
 
-export async function buildLocalWorkspaceReview(
+export const buildLocalWorkspaceReview = async (
   root: string,
   options: WorkspaceReviewBuildOptions = {}
-): Promise<WorkspaceReviewSession> {
-  return await WorkspaceReviewSession.create(workspaceRuntime, root, options);
-}
+): Promise<WorkspaceReviewSession> =>
+  await WorkspaceReviewSession.create(workspaceRuntime, root, options);

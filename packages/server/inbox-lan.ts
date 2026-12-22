@@ -49,16 +49,12 @@ export interface LanState {
 export class LanUnavailableError extends Error {}
 
 /** `inbox/tls/`: the certificate the phone pins and its key. */
-export function inboxTlsDir(dataDir: string): string {
-  return join(inboxDir(dataDir), "tls");
-}
+export const inboxTlsDir = (dataDir: string): string =>
+  join(inboxDir(dataDir), "tls");
 
 /** SHA-256 of the certificate's DER bytes, 64 lowercase hex (contract section 3). */
-export function certificateFingerprint(pem: string): string {
-  return createHash("sha256")
-    .update(new X509Certificate(pem).raw)
-    .digest("hex");
-}
+export const certificateFingerprint = (pem: string): string =>
+  createHash("sha256").update(new X509Certificate(pem).raw).digest("hex");
 
 /**
  * The certificate and key, made with `openssl` the first time: ECDSA P-256,
@@ -66,11 +62,13 @@ export function certificateFingerprint(pem: string): string {
  * directory, then each file set to 0600. Throws LanUnavailableError when
  * `openssl` is missing or fails.
  */
-export function ensureInboxCertificate(dataDir: string): {
+export const ensureInboxCertificate = (
+  dataDir: string
+): {
   cert: string;
   key: string;
   fingerprint: string;
-} {
+} => {
   const dir = inboxTlsDir(dataDir);
   const certPath = join(dir, "cert.pem");
   const keyPath = join(dir, "key.pem");
@@ -124,14 +122,14 @@ export function ensureInboxCertificate(dataDir: string): {
     key: readFileSync(keyPath, "utf-8"),
     fingerprint: certificateFingerprint(cert),
   };
-}
+};
 
 /**
  * The address a phone on this network uses: the first IPv4 address of an
  * interface that is up, not loopback, not link-local (169.254/16) and not
  * Tailscale's (100.64/10), private ranges first. Null with no network.
  */
-export function lanAddress(): string | null {
+export const lanAddress = (): string | null => {
   const found: string[] = [];
   for (const entries of Object.values(networkInterfaces())) {
     for (const entry of entries ?? []) {
@@ -149,9 +147,9 @@ export function lanAddress(): string | null {
     }
   }
   const isPrivate = (ip: string) =>
-    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+    /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/u.test(ip);
   return found.find(isPrivate) ?? found[0] ?? null;
-}
+};
 
 /**
  * Publish the Bonjour record through `dns-sd -R` or `avahi-publish`, or
@@ -159,11 +157,11 @@ export function lanAddress(): string | null {
  * it when its stdin closes: on a clean stop (we close it) and when the Inbox
  * dies without one (the kernel closes it), so a crash leaves no record behind.
  */
-function publishBonjour(
+const publishBonjour = (
   name: string,
   port: number,
   fingerprint: string
-): ChildProcess | null {
+): ChildProcess | null => {
   const txt = ["v=1", `fp=${fingerprint}`];
   const dnsSd = process.platform === "darwin" ? Bun.which("dns-sd") : null;
   const avahi = dnsSd ? null : Bun.which("avahi-publish");
@@ -191,7 +189,7 @@ function publishBonjour(
   child.stdin?.on("error", () => {});
   child.unref();
   return child;
-}
+};
 
 export interface InboxLanContext {
   dataDir: string;
@@ -205,7 +203,7 @@ export interface InboxLanContext {
   fetch: (req: Request) => Response | Promise<Response>;
 }
 
-export function createInboxLan(context: InboxLanContext) {
+export const createInboxLan = (context: InboxLanContext) => {
   let server: ReturnType<typeof Bun.serve> | null = null;
   let bonjour: ChildProcess | null = null;
   let fingerprint: string | null = null;
@@ -313,4 +311,4 @@ export function createInboxLan(context: InboxLanContext) {
   };
 
   return { state, start, stop, set };
-}
+};

@@ -16,7 +16,7 @@ import { $ } from "bun";
 /**
  * Get current git branch
  */
-async function getCurrentBranch(cwd: string): Promise<string | undefined> {
+const getCurrentBranch = async (cwd: string): Promise<string | undefined> => {
   try {
     const result = await $`git rev-parse --abbrev-ref HEAD`
       .cwd(cwd)
@@ -30,7 +30,7 @@ async function getCurrentBranch(cwd: string): Promise<string | undefined> {
     // Not in a git repo
   }
   return undefined;
-}
+};
 
 /**
  * Detect repository info with fallback chain
@@ -39,9 +39,9 @@ async function getCurrentBranch(cwd: string): Promise<string | undefined> {
  * 2. Fall back to git repo root directory name
  * 3. Fall back to current working directory name
  */
-export async function getRepoInfo(
+export const getRepoInfo = async (
   cwd = process.cwd()
-): Promise<RepoInfo | null> {
+): Promise<RepoInfo | null> => {
   let branch: string | undefined;
 
   // Try git remote URL first
@@ -58,8 +58,8 @@ export async function getRepoInfo(
         const host = parseRemoteHost(remoteUrl) ?? undefined;
         return {
           display: orgRepo,
-          ...(branch !== undefined ? { branch } : {}),
-          ...(host !== undefined ? { host } : {}),
+          ...(branch === undefined ? {} : { branch }),
+          ...(host === undefined ? {} : { host }),
         };
       }
     }
@@ -79,7 +79,7 @@ export async function getRepoInfo(
         branch = await getCurrentBranch(cwd);
         return {
           display: repoName,
-          ...(branch !== undefined ? { branch } : {}),
+          ...(branch === undefined ? {} : { branch }),
         };
       }
     }
@@ -98,4 +98,4 @@ export async function getRepoInfo(
   }
 
   return null;
-}
+};

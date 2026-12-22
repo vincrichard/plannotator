@@ -24,10 +24,10 @@ interface MountProps {
   readonly reducedMotion?: boolean;
 }
 
-async function mountDialog(
+const mountDialog = async (
   onDismiss: () => void = () => {},
   props: MountProps = {}
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -36,17 +36,17 @@ async function mountDialog(
       <AskSessionAnnouncementDialog
         isOpen
         agent={props.agent ?? "claude-code"}
-        {...(props.reducedMotion !== undefined
-          ? { reducedMotion: props.reducedMotion }
-          : {})}
+        {...(props.reducedMotion === undefined
+          ? {}
+          : { reducedMotion: props.reducedMotion })}
         onDismiss={onDismiss}
       />
     );
   });
-}
+};
 
 /** Holds the open state so a dismiss actually unmounts, like the Apps do. */
-function Harness({ onDismiss }: { readonly onDismiss: () => void }) {
+const Harness = ({ onDismiss }: { readonly onDismiss: () => void }) => {
   const [open, setOpen] = useState(true);
   return (
     <AskSessionAnnouncementDialog
@@ -58,16 +58,16 @@ function Harness({ onDismiss }: { readonly onDismiss: () => void }) {
       }}
     />
   );
-}
+};
 
-async function mountHarness(onDismiss: () => void) {
+const mountHarness = async (onDismiss: () => void) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness onDismiss={onDismiss} />);
   });
-}
+};
 
 async function unmount() {
   if (root) {
@@ -83,7 +83,7 @@ async function unmount() {
   }
 }
 
-function gotItButton(): HTMLButtonElement {
+const gotItButton = (): HTMLButtonElement => {
   const match = [
     ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
   ].find((button) => button.textContent?.trim() === "Got it");
@@ -91,15 +91,15 @@ function gotItButton(): HTMLButtonElement {
     throw new Error("Dismiss action did not render");
   }
   return match;
-}
+};
 
-function video(): HTMLVideoElement {
+const video = (): HTMLVideoElement => {
   const match = document.querySelector<HTMLVideoElement>(VIDEO);
   if (!match) {
     throw new Error("Demo video did not render");
   }
   return match;
-}
+};
 
 describe("AskSessionAnnouncementDialog", () => {
   afterEach(unmount);
@@ -218,7 +218,7 @@ describe("AskSessionAnnouncementDialog", () => {
       expect(element.hasAttribute("loop")).toBe(true);
       expect(element.hasAttribute("autoplay")).toBe(true);
       expect(element.getAttribute("poster")).toMatch(
-        /^https:\/\/plannotator\.ai\/assets\//
+        /^https:\/\/plannotator\.ai\/assets\//u
       );
       const sources = [...element.querySelectorAll("source")];
       expect(sources.map((source) => source.type)).toEqual([
@@ -227,7 +227,7 @@ describe("AskSessionAnnouncementDialog", () => {
       ]);
       for (const source of sources) {
         expect(source.getAttribute("src")).toMatch(
-          /^https:\/\/plannotator\.ai\/assets\//
+          /^https:\/\/plannotator\.ai\/assets\//u
         );
       }
     }

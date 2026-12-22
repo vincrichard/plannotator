@@ -33,7 +33,7 @@ let accountHomeCache: string | null | undefined;
  * `userInfo().homedir` reads it, but Bun's returns $HOME, so on POSIX ask the
  * shell too: `~user` expands through getpwnam, never through $HOME.
  */
-export function accountHome(): string | null {
+export const accountHome = (): string | null => {
   if (accountHomeCache !== undefined) {
     return accountHomeCache;
   }
@@ -56,10 +56,10 @@ export function accountHome(): string | null {
   }
   accountHomeCache = home;
   return home;
-}
+};
 
 /** Every home this process could mean: $HOME (as `homedir()` reads it) and the account's. */
-function homes(): string[] {
+const homes = (): string[] => {
   const found = new Set<string>();
   for (const home of [homedir(), process.env.HOME, accountHome()]) {
     if (home && isAbsolute(home)) {
@@ -67,10 +67,10 @@ function homes(): string[] {
     }
   }
   return [...found];
-}
+};
 
 /** The real data directories, as written (not resolved). */
-export function realDataDirs(): string[] {
+export const realDataDirs = (): string[] => {
   const dirs = new Set<string>();
   for (const home of homes()) {
     dirs.add(join(home, ".plannotator"));
@@ -81,14 +81,14 @@ export function realDataDirs(): string[] {
     dirs.add(join(xdg, "plannotator"));
   }
   return [...dirs];
-}
+};
 
 /**
  * `path` with its longest existing prefix resolved through symlinks. A
  * dangling symlink on the way (a link to a data dir that does not exist yet)
  * is followed to its target, so it cannot hide what it points at.
  */
-function canonical(path: string, depth = 0): string {
+const canonical = (path: string, depth = 0): string => {
   let head = resolve(path);
   const tail: string[] = [];
   for (;;) {
@@ -122,10 +122,10 @@ function canonical(path: string, depth = 0): string {
   return process.platform === "darwin" || process.platform === "win32"
     ? full.toLowerCase()
     : full;
-}
+};
 
 /** Expand `~` the way Plannotator expands PLANNOTATOR_DATA_DIR, against every home. */
-function expansions(dir: string): string[] {
+const expansions = (dir: string): string[] => {
   const trimmed = dir.trim();
   if (trimmed === "~") {
     return homes();
@@ -134,10 +134,10 @@ function expansions(dir: string): string[] {
     return homes().map((home) => join(home, trimmed.slice(2)));
   }
   return [resolve(trimmed)];
-}
+};
 
 /** `dir` is a real data directory or inside one. */
-export function isRealDataDir(dir: string): boolean {
+export const isRealDataDir = (dir: string): boolean => {
   const reals = realDataDirs().map(canonical);
   return expansions(dir).some((candidate) => {
     const path = canonical(candidate);
@@ -145,7 +145,7 @@ export function isRealDataDir(dir: string): boolean {
       (real) => path === real || path.startsWith(`${real}${sep}`)
     );
   });
-}
+};
 
 /**
  * The marker the test preload (tests/setup/feedback-archive-off.ts) and the
@@ -155,7 +155,7 @@ export function isRealDataDir(dir: string): boolean {
 export const TEST_SANDBOX_ENV = "PLANNOTATOR_TEST_SANDBOX";
 
 /** The folders a scratch data dir lives under: the OS temp dir, $TMPDIR, /tmp and /var/tmp. */
-function scratchRoots(): string[] {
+const scratchRoots = (): string[] => {
   const roots = new Set<string>([tmpdir()]);
   if (process.env.TMPDIR && isAbsolute(process.env.TMPDIR)) {
     roots.add(process.env.TMPDIR);
@@ -169,7 +169,7 @@ function scratchRoots(): string[] {
     roots.add(marker);
   }
   return [...roots].map(canonical);
-}
+};
 
 /**
  * `dir` is a scratch folder: strictly inside a temp root (or at/inside the
@@ -177,7 +177,7 @@ function scratchRoots(): string[] {
  * the person's own: PLANNOTATOR_DATA_DIR=/custom in their shell IS their
  * real Inbox, so "not ~/.plannotator" is not enough.
  */
-export function isScratchDataDir(dir: string): boolean {
+export const isScratchDataDir = (dir: string): boolean => {
   if (isRealDataDir(dir)) {
     return false;
   }
@@ -194,16 +194,16 @@ export function isScratchDataDir(dir: string): boolean {
     }
     return roots.some((root) => path.startsWith(`${root}${sep}`));
   });
-}
+};
 
 /**
  * Throw unless `dir` is set and is a scratch folder (see `isScratchDataDir`):
  * never the person's real data directory, default or relocated. Returns `dir`.
  */
-export function refuseRealDataDir(
+export const refuseRealDataDir = (
   dir: string | undefined,
   what: string
-): string {
+): string => {
   if (!dir || !dir.trim()) {
     throw new Error(
       `${what}: no data directory. Set PLANNOTATOR_DATA_DIR to a scratch folder; tests and dev scripts never use the default ~/.plannotator.`
@@ -220,13 +220,12 @@ export function refuseRealDataDir(
     );
   }
   return dir;
-}
+};
 
 /**
  * Throw unless PLANNOTATOR_DATA_DIR is set and is a scratch folder. Every
  * Inbox test helper calls it before it starts, signals or removes anything,
  * so a test that pointed the env somewhere real fails instead of reaching it.
  */
-export function assertSandboxedDataDir(what = "Plannotator test"): string {
-  return refuseRealDataDir(process.env.PLANNOTATOR_DATA_DIR, what);
-}
+export const assertSandboxedDataDir = (what = "Plannotator test"): string =>
+  refuseRealDataDir(process.env.PLANNOTATOR_DATA_DIR, what);

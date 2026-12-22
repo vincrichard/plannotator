@@ -15,12 +15,12 @@ const READ_PERMISSIONS = [
   })),
 ];
 type JsonObject = Record<string, unknown>;
-function object(value: unknown): JsonObject {
+const object = (value: unknown): JsonObject => {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("OpenCode returned an invalid API response");
   }
   return value as JsonObject;
-}
+};
 
 /** Native OpenCode 2 API; owns its fork, never the shared server or parent execution. */
 export const opencodeAnswer: ForkAnswer = async (
@@ -138,7 +138,7 @@ export const opencodeAnswer: ForkAnswer = async (
     );
     if (
       typeof question.id !== "string" ||
-      !/^msg_[a-zA-Z0-9_-]+$/.test(question.id) ||
+      !/^msg_[a-zA-Z0-9_-]+$/u.test(question.id) ||
       question.sessionID !== id
     ) {
       throw new Error("OpenCode returned an invalid question identity");

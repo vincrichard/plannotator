@@ -88,10 +88,10 @@ export interface AnnotateClientLeaseTracker {
  * Create a tracker that invokes `onExpire` at most once, after the last
  * connected client has stayed disconnected for the full grace period.
  */
-export function createAnnotateClientLeaseTracker(
+export const createAnnotateClientLeaseTracker = (
   onExpire: () => void,
   options: AnnotateClientLeaseTrackerOptions = {}
-): AnnotateClientLeaseTracker {
+): AnnotateClientLeaseTracker => {
   const graceMs = options.graceMs ?? ANNOTATE_CLIENT_LEASE_GRACE_MS;
   const setTimer =
     options.setTimer ?? ((callback, ms) => setTimeout(callback, ms));
@@ -107,14 +107,14 @@ export function createAnnotateClientLeaseTracker(
   let graceTimer: AnnotateClientLeaseTimerHandle | null = null;
   const sessions = new Set<{ close: () => void }>();
 
-  function clearGraceTimer(): void {
+  const clearGraceTimer = (): void => {
     if (graceTimer !== null) {
       clearTimer(graceTimer);
       graceTimer = null;
     }
-  }
+  };
 
-  function scheduleExpiry(): void {
+  const scheduleExpiry = (): void => {
     clearGraceTimer();
     graceTimer = setTimer(() => {
       graceTimer = null;
@@ -124,7 +124,7 @@ export function createAnnotateClientLeaseTracker(
       expired = true;
       onExpire();
     }, graceMs);
-  }
+  };
 
   return {
     acquire() {
@@ -175,7 +175,7 @@ export function createAnnotateClientLeaseTracker(
       return () => sessions.delete(session);
     },
   };
-}
+};
 
 export interface AnnotateClientLeaseStreamSessionOptions {
   /** Tracker owning this session's presence slot. */
@@ -218,9 +218,9 @@ export interface AnnotateClientLeaseStreamSession {
  * to is a client that is no longer present. Leaving the slot held there would
  * make the gate un-dismissable for the rest of the session.
  */
-export function createAnnotateClientLeaseStreamSession(
+export const createAnnotateClientLeaseStreamSession = (
   options: AnnotateClientLeaseStreamSessionOptions
-): AnnotateClientLeaseStreamSession {
+): AnnotateClientLeaseStreamSession => {
   const heartbeatMs = options.heartbeatMs ?? ANNOTATE_CLIENT_LEASE_HEARTBEAT_MS;
   const setHeartbeat =
     options.setHeartbeat ?? ((callback, ms) => setInterval(callback, ms));
@@ -279,4 +279,4 @@ export function createAnnotateClientLeaseStreamSession(
   }, heartbeatMs);
 
   return { close, isClosed: () => closed };
-}
+};

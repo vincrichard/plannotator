@@ -27,13 +27,13 @@ export interface AnnotateMessageSelection {
 }
 
 /** The `agent` a host message records, when it is a non-empty string. */
-export function readMessageAgent(info: unknown): string | undefined {
+export const readMessageAgent = (info: unknown): string | undefined => {
   if (!info || typeof info !== "object") {
     return undefined;
   }
   const { agent } = info as { agent?: unknown };
   return typeof agent === "string" && agent.trim() ? agent.trim() : undefined;
-}
+};
 
 /**
  * The agent that wrote the annotated message, or undefined when that is not
@@ -44,10 +44,10 @@ export function readMessageAgent(info: unknown): string | undefined {
  *   submission, an older binary that omits the id on approval) the target is
  *   known only when every candidate message was written by the same agent.
  */
-export function resolveAnnotatedMessageAgent(
+export const resolveAnnotatedMessageAgent = (
   messages: readonly AgentTaggedMessage[],
   selection: AnnotateMessageSelection
-): string | undefined {
+): string | undefined => {
   if (selection.selectedMessageId && selection.feedbackScope !== "messages") {
     const selected = messages.find(
       (message) => message.messageId === selection.selectedMessageId
@@ -64,20 +64,20 @@ export function resolveAnnotatedMessageAgent(
   return messages.every((message) => message.agent === first)
     ? first
     : undefined;
-}
+};
 
 /**
  * The agent of the session's most recent user message: the closest thing
  * OpenCode 1 exposes to "the agent the user is talking to" from inside a
  * command hook, whose input carries no agent.
  */
-export function readLastUserAgent(
+export const readLastUserAgent = (
   messages: readonly unknown[] | undefined
-): string | undefined {
+): string | undefined => {
   if (!messages) {
     return undefined;
   }
-  for (let i = messages.length - 1; i >= 0; i--) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
     const info = (messages[i] as { info?: { role?: unknown } } | undefined)
       ?.info;
     if (info?.role !== "user") {
@@ -89,7 +89,7 @@ export function readLastUserAgent(
     }
   }
   return undefined;
-}
+};
 
 interface AgentListingClient {
   app?: {
@@ -111,11 +111,11 @@ interface AgentListingClient {
  * sending no agent: today's behavior. Silent by design, apart from a log line:
  * nothing here was configured by the user, so there is nothing to warn about.
  */
-export async function resolveAddressableAgent(input: {
+export const resolveAddressableAgent = async (input: {
   client: AgentListingClient;
   agent?: string;
   directory?: string;
-}): Promise<string | undefined> {
+}): Promise<string | undefined> => {
   const agent = input.agent?.trim();
   if (!agent) {
     return undefined;
@@ -140,4 +140,4 @@ export async function resolveAddressableAgent(input: {
     // Logging is best-effort.
   }
   return undefined;
-}
+};

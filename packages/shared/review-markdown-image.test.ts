@@ -15,7 +15,7 @@ import type { ReviewMarkdownImageRequest } from "./review-markdown-image";
 
 const encoder = new TextEncoder();
 
-function png(width: number, height: number): Uint8Array {
+const png = (width: number, height: number): Uint8Array => {
   const out = new Uint8Array(33 + 16);
   out.set([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48,
@@ -25,7 +25,7 @@ function png(width: number, height: number): Uint8Array {
   view.setUint32(16, width);
   view.setUint32(20, height);
   return out;
-}
+};
 
 const PATCH = [
   "diff --git a/docs/guide.md b/docs/guide.md",
@@ -67,11 +67,11 @@ const PATCH = [
 type Store = Record<string, Uint8Array | FileBytesRead>;
 
 /** A fake repository: `${side}:${path}` → bytes (or a read result). */
-function makeRequest(
+const makeRequest = (
   query: Record<string, string>,
   store: Store,
   overrides: Partial<ReviewMarkdownImageRequest> = {}
-): { request: ReviewMarkdownImageRequest; reads: string[] } {
+): { request: ReviewMarkdownImageRequest; reads: string[] } => {
   const reads: string[] = [];
   const request: ReviewMarkdownImageRequest = {
     params: new URLSearchParams({ snapshot: "s1", ...query }),
@@ -98,13 +98,13 @@ function makeRequest(
     ...overrides,
   };
   return { request, reads };
-}
+};
 
-async function answer(
+const answer = async (
   query: Record<string, string>,
   store: Store,
   overrides?: Partial<ReviewMarkdownImageRequest>
-) {
+) => {
   const { request, reads } = makeRequest(query, store, overrides);
   const response = await handleReviewMarkdownImageRequest(request);
   const reason =
@@ -112,7 +112,7 @@ async function answer(
       ? (JSON.parse(String(response.body)) as { reason: string }).reason
       : null;
   return { response, reason, reads };
-}
+};
 
 const doc = (text: string) => encoder.encode(text);
 

@@ -90,27 +90,25 @@ export interface GoalSetupFactsResult {
 
 export type GoalSetupResult = GoalSetupInterviewResult | GoalSetupFactsResult;
 
-function asRecord(value: unknown, context: string): Record<string, unknown> {
+const asRecord = (value: unknown, context: string): Record<string, unknown> => {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${context} must be an object`);
   }
   return value as Record<string, unknown>;
-}
+};
 
-function asString(value: unknown, fallback = ""): string {
-  return typeof value === "string" ? value : fallback;
-}
+const asString = (value: unknown, fallback = ""): string =>
+  typeof value === "string" ? value : fallback;
 
-function asBoolean(value: unknown, fallback: boolean): boolean {
-  return typeof value === "boolean" ? value : fallback;
-}
+const asBoolean = (value: unknown, fallback: boolean): boolean =>
+  typeof value === "boolean" ? value : fallback;
 
-function normalizeId(value: unknown, fallback: string): string {
+const normalizeId = (value: unknown, fallback: string): string => {
   const raw = asString(value, fallback).trim();
   return raw || fallback;
-}
+};
 
-function normalizeAnswerMode(value: unknown): GoalSetupAnswerMode {
+const normalizeAnswerMode = (value: unknown): GoalSetupAnswerMode => {
   switch (value) {
     case "single":
     case "multi":
@@ -124,12 +122,12 @@ function normalizeAnswerMode(value: unknown): GoalSetupAnswerMode {
       return "text";
     }
   }
-}
+};
 
-function normalizeOption(
+const normalizeOption = (
   value: unknown,
   index: number
-): GoalSetupQuestionOption {
+): GoalSetupQuestionOption => {
   const item = asRecord(value, `questions[].options[${index}]`);
   const label = asString(item.label).trim();
   if (!label) {
@@ -142,9 +140,12 @@ function normalizeOption(
       ? { description: asString(item.description).trim() }
       : {}),
   };
-}
+};
 
-function normalizeQuestion(value: unknown, index: number): GoalSetupQuestion {
+const normalizeQuestion = (
+  value: unknown,
+  index: number
+): GoalSetupQuestion => {
   const item = asRecord(value, `questions[${index}]`);
   const prompt = asString(item.prompt).trim();
   if (!prompt) {
@@ -176,9 +177,9 @@ function normalizeQuestion(value: unknown, index: number): GoalSetupQuestion {
     ...(options && options.length > 0 ? { options } : {}),
     required: asBoolean(item.required, true),
   };
-}
+};
 
-function normalizeFact(value: unknown, index: number): GoalSetupFact {
+const normalizeFact = (value: unknown, index: number): GoalSetupFact => {
   const item = asRecord(value, `facts[${index}]`);
   const text = asString(item.text).trim();
   if (!text) {
@@ -199,11 +200,11 @@ function normalizeFact(value: unknown, index: number): GoalSetupFact {
       ? { previousText: asString(item.previousText).trim() }
       : {}),
   };
-}
+};
 
-export function normalizeInterviewBundle(
+export const normalizeInterviewBundle = (
   value: unknown
-): GoalSetupInterviewBundle {
+): GoalSetupInterviewBundle => {
   const raw = asRecord(value, "goal setup interview bundle");
   if (!Array.isArray(raw.questions) || raw.questions.length === 0) {
     throw new Error("interview bundle requires at least one question");
@@ -218,9 +219,9 @@ export function normalizeInterviewBundle(
       : {}),
     questions: raw.questions.map(normalizeQuestion),
   };
-}
+};
 
-export function normalizeFactsBundle(value: unknown): GoalSetupFactsBundle {
+export const normalizeFactsBundle = (value: unknown): GoalSetupFactsBundle => {
   const raw = asRecord(value, "goal setup facts bundle");
   if (!Array.isArray(raw.facts)) {
     throw new TypeError("facts bundle requires a facts array");
@@ -236,12 +237,12 @@ export function normalizeFactsBundle(value: unknown): GoalSetupFactsBundle {
     facts: raw.facts.map(normalizeFact),
     showAccepted: asBoolean(raw.showAccepted, false),
   };
-}
+};
 
-export function normalizeGoalSetupBundle(
+export const normalizeGoalSetupBundle = (
   value: unknown,
   expectedStage?: GoalSetupStage
-): GoalSetupBundle {
+): GoalSetupBundle => {
   const raw = asRecord(value, "goal setup bundle");
   const stage = expectedStage ?? raw.stage;
   if (stage === "interview") {
@@ -251,25 +252,22 @@ export function normalizeGoalSetupBundle(
     return normalizeFactsBundle(raw);
   }
   throw new Error("goal setup bundle stage must be interview or facts");
-}
+};
 
-export function hasQuestionAnswer(answer: GoalSetupQuestionAnswer): boolean {
-  return (
-    answer.selectedOptionIds.length > 0 ||
-    answer.customAnswer.trim().length > 0 ||
-    answer.answer.trim().length > 0
-  );
-}
+export const hasQuestionAnswer = (answer: GoalSetupQuestionAnswer): boolean =>
+  answer.selectedOptionIds.length > 0 ||
+  answer.customAnswer.trim().length > 0 ||
+  answer.answer.trim().length > 0;
 
-export function createInterviewResult(
+export const createInterviewResult = (
   bundle: GoalSetupInterviewBundle,
   answers: GoalSetupQuestionAnswer[]
-): GoalSetupInterviewResult {
+): GoalSetupInterviewResult => {
   const byId = new Map(answers.map((answer) => [answer.questionId, answer]));
   return {
     stage: "interview",
-    ...(bundle.title !== undefined ? { title: bundle.title } : {}),
-    ...(bundle.goalSlug !== undefined ? { goalSlug: bundle.goalSlug } : {}),
+    ...(bundle.title === undefined ? {} : { title: bundle.title }),
+    ...(bundle.goalSlug === undefined ? {} : { goalSlug: bundle.goalSlug }),
     answers: bundle.questions.map((question) => {
       const answer = byId.get(question.id);
       const normalized: GoalSetupQuestionAnswer = {
@@ -293,21 +291,21 @@ export function createInterviewResult(
       };
     }),
   };
-}
+};
 
-export function filterReviewableFacts(
+export const filterReviewableFacts = (
   bundle: GoalSetupFactsBundle
-): GoalSetupFact[] {
+): GoalSetupFact[] => {
   if (bundle.showAccepted) {
     return bundle.facts;
   }
   return bundle.facts.filter((fact) => !fact.accepted);
-}
+};
 
-export function createFactsResult(
+export const createFactsResult = (
   bundle: GoalSetupFactsBundle,
   facts: GoalSetupFactResult[]
-): GoalSetupFactsResult {
+): GoalSetupFactsResult => {
   const byId = new Map(facts.map((fact) => [fact.id, fact]));
   const merged = bundle.facts.map((fact) => {
     const next = byId.get(fact.id);
@@ -336,20 +334,20 @@ export function createFactsResult(
         next?.automatedVerification,
         fact.automatedVerification
       ),
-      ...(recommendedAutomatedVerification !== undefined
-        ? { recommendedAutomatedVerification }
-        : {}),
+      ...(recommendedAutomatedVerification === undefined
+        ? {}
+        : { recommendedAutomatedVerification }),
     };
   });
 
   return {
     stage: "facts",
-    ...(bundle.title !== undefined ? { title: bundle.title } : {}),
-    ...(bundle.goalSlug !== undefined ? { goalSlug: bundle.goalSlug } : {}),
+    ...(bundle.title === undefined ? {} : { title: bundle.title }),
+    ...(bundle.goalSlug === undefined ? {} : { goalSlug: bundle.goalSlug }),
     facts: merged,
     factsMarkdown: factsResultToMarkdown(merged),
   };
-}
+};
 
 export function factsResultToMarkdown(facts: GoalSetupFactResult[]): string {
   const accepted = facts.filter((fact) => fact.accepted && !fact.removed);

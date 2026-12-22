@@ -193,13 +193,15 @@ afterEach(async () => {
   }
 });
 
-async function settle(ms = 25): Promise<void> {
+const settle = async (ms = 25): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
-async function waitFor(check: () => void, tries = 60): Promise<void> {
+const waitFor = async (check: () => void, tries = 60): Promise<void> => {
   let lastError: unknown;
   for (let i = 0; i < tries; i += 1) {
     try {
@@ -211,13 +213,13 @@ async function waitFor(check: () => void, tries = 60): Promise<void> {
     }
   }
   throw lastError;
-}
+};
 
 /** The engine, held until the test lets it arrive. */
-function gatedRuntime(): {
+const gatedRuntime = (): {
   arrive: () => void;
   loader: () => Promise<unknown>;
-} {
+} => {
   let release: (() => void) | null = null;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -236,7 +238,7 @@ function gatedRuntime(): {
       return runtime;
     },
   };
-}
+};
 
 describe.if(hasDom)(
   "Viewer: a diagram comment restored before the diagram mounts",

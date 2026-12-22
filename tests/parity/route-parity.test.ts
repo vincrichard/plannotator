@@ -15,10 +15,10 @@ const ROOT = join(import.meta.dir, "../..");
 // --- Route extraction ---
 
 /** Extract url.pathname === "/path" and url.pathname.startsWith("/path") */
-function extractInlineRoutes(filePath: string): string[] {
+const extractInlineRoutes = (filePath: string): string[] => {
   const src = readFileSync(filePath, "utf-8");
   const routes: string[] = [];
-  const re = /url\.pathname\s*(?:===|\.startsWith\()\s*["'`]([^"'`]+)["'`]/g;
+  const re = /url\.pathname\s*(?:===|\.startsWith\()\s*["'`]([^"'`]+)["'`]/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src)) !== null) {
     if (m[1]) {
@@ -26,13 +26,13 @@ function extractInlineRoutes(filePath: string): string[] {
     }
   }
   return routes;
-}
+};
 
 /** Extract AI endpoint object keys: "/api/ai/foo": async ... */
-function extractAIEndpointKeys(filePath: string): string[] {
+const extractAIEndpointKeys = (filePath: string): string[] => {
   const src = readFileSync(filePath, "utf-8");
   const routes: string[] = [];
-  const re = /"(\/api\/ai\/[^"]+)"\s*:\s*async/g;
+  const re = /"(\/api\/ai\/[^"]+)"\s*:\s*async/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src)) !== null) {
     if (m[1]) {
@@ -40,11 +40,9 @@ function extractAIEndpointKeys(filePath: string): string[] {
     }
   }
   return routes;
-}
+};
 
-function unique(routes: string[]): string[] {
-  return [...new Set(routes)].sort();
-}
+const unique = (routes: string[]): string[] => [...new Set(routes)].sort();
 
 // --- File paths ---
 

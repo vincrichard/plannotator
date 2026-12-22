@@ -31,7 +31,8 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
   test("the opencode job spawns with the build result's cwd and no --dir", async () => {
     if (process.platform === "win32") {
       return;
-    } // the fake binary relies on a shebang
+      // the fake binary relies on a shebang
+    }
 
     const root = mkdtempSync(join(tmpdir(), "plannotator-pi-opencode-cwd-"));
     const binDir = join(root, "bin");
@@ -100,9 +101,9 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
           res.end();
         }
       });
-      await new Promise<void>((resolve) =>
-        server.listen(0, "127.0.0.1", resolve)
-      );
+      await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+      });
       const address = server.address();
       if (!address || typeof address === "string") {
         throw new Error("no port");
@@ -121,7 +122,7 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
       const lines = (stdout ?? "").trim().split("\n");
       expect(lines[0]).toBe(`CWD:${realpathSync(reviewCwd)}`);
       expect(lines[1]).toBe(`PWD:${reviewCwd}`);
-      const args = lines.slice(2).map((line) => line.replace(/^ARG:/, ""));
+      const args = lines.slice(2).map((line) => line.replace(/^ARG:/u, ""));
       expect(args[0]).toBe("run");
       expect(args).not.toContain("--dir");
       expect(args[args.length - 1]).toBe("review this");
@@ -133,11 +134,11 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
       } else {
         process.env.PWD = realPwd;
       }
-      await new Promise<void>((resolve) =>
+      await new Promise<void>((resolve) => {
         server.close(() => {
           resolve();
-        })
-      );
+        });
+      });
       rmSync(root, { recursive: true, force: true });
     }
   });

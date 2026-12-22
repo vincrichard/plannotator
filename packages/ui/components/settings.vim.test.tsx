@@ -11,7 +11,7 @@ const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function buttonWithExactText(text: string): HTMLButtonElement {
+const buttonWithExactText = (text: string): HTMLButtonElement => {
   const button = [
     ...document.querySelectorAll<HTMLButtonElement>("button"),
   ].find((candidate) => candidate.textContent?.trim() === text);
@@ -19,11 +19,11 @@ function buttonWithExactText(text: string): HTMLButtonElement {
     throw new Error(`Button labelled "${text}" did not render`);
   }
   return button;
-}
+};
 
-async function mountSettings(
+const mountSettings = async (
   mode: "plan" | "annotate" | "review"
-): Promise<void> {
+): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -37,7 +37,7 @@ async function mountSettings(
       />
     );
   });
-}
+};
 
 describe("Settings Vim panel", () => {
   afterEach(async () => {

@@ -37,7 +37,7 @@ interface ShellChannels {
   plannotatorShell?: { postMessage: (message: string) => void };
 }
 
-export function postToShell(message: ToShell): void {
+export const postToShell = (message: ToShell): void => {
   const shell = window as unknown as ShellChannels;
   const wire = { v: INBOX_SURFACE_BRIDGE_VERSION, ...message };
   if (shell.webkit) {
@@ -46,15 +46,15 @@ export function postToShell(message: ToShell): void {
   }
   // Outside a shell (a desktop browser opening the file) there is nobody to tell.
   shell.plannotatorShell?.postMessage(JSON.stringify(wire));
-}
+};
 
 /**
  * Install `window.plannotatorSurface.receive`. A message this surface cannot
  * read is answered with `error` and goes no further.
  */
-export function listenToShell(
+export const listenToShell = (
   onMessage: (message: SurfaceShellMessage) => void
-): () => void {
+): (() => void) => {
   const receive = (value: unknown) => {
     const read = readSurfaceShellMessage(value);
     if (read.ok) {
@@ -71,4 +71,4 @@ export function listenToShell(
     delete (window as unknown as { plannotatorSurface?: unknown })
       .plannotatorSurface;
   };
-}
+};

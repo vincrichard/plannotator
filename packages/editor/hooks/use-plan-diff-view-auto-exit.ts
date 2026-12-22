@@ -17,17 +17,17 @@ import { useEffect } from "react";
  * for the session and selectBaseVersion never clears the base plan — so this
  * effect only ever fires on document switches.
  */
-export function usePlanDiffViewAutoExit(
+export const usePlanDiffViewAutoExit = (
   active: boolean,
   hasPreviousVersion: boolean,
   exitPlanDiff: () => void
-): void {
+): void => {
   useEffect(() => {
     if (active && !hasPreviousVersion) {
       exitPlanDiff();
     }
   }, [active, hasPreviousVersion, exitPlanDiff]);
-}
+};
 
 /**
  * Exits the diff only when navigation moves into the document-contents view.
@@ -36,13 +36,13 @@ export function usePlanDiffViewAutoExit(
  * remember the Contents tab while closed; activating the diff must not cause
  * that unchanged navigation state to close it in the same commit phase.
  */
-export function usePlanDiffNavigationAutoExit(
+export const usePlanDiffNavigationAutoExit = (
   contentsVisible: boolean,
   exitPlanDiff: () => void
-): void {
+): void => {
   useEffect(() => {
     if (contentsVisible) {
       exitPlanDiff();
     }
   }, [contentsVisible, exitPlanDiff]);
-}
+};

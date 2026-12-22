@@ -7,54 +7,50 @@ import { T3SessionBridge } from "./session-bridge";
 import { T3Thread, t3Endpoint } from "./t3-client";
 import type { T3Rpc, T3ThreadRead, T3TimelineItem } from "./t3-client";
 
-function item(
+const item = (
   position: number,
   type: string,
   text: string,
   overrides: Partial<T3TimelineItem> = {}
-): T3TimelineItem {
-  return {
-    position,
-    itemId: `item-${position}`,
-    messageId: type === "user_message" ? "question" : null,
-    runId: "answer-run",
-    sourceThreadId: "thread-a",
-    type,
-    text,
-    status: "completed",
-    textTruncated: false,
-    ...overrides,
-  };
-}
-function snapshot(
+): T3TimelineItem => ({
+  position,
+  itemId: `item-${position}`,
+  messageId: type === "user_message" ? "question" : null,
+  runId: "answer-run",
+  sourceThreadId: "thread-a",
+  type,
+  text,
+  status: "completed",
+  textTruncated: false,
+  ...overrides,
+});
+const snapshot = (
   items: T3TimelineItem[] = [],
   overrides: Partial<T3ThreadRead["thread"]> = {}
-): T3ThreadRead {
-  return {
-    thread: {
-      threadId: "thread-a",
-      projectId: "project",
-      status: "idle",
-      itemCount: 20,
-      activeRunId: null,
-      latestRunId: null,
-      worktreePath: null,
-      archived: false,
-      pendingRequestCount: 0,
-      ...overrides,
+): T3ThreadRead => ({
+  thread: {
+    threadId: "thread-a",
+    projectId: "project",
+    status: "idle",
+    itemCount: 20,
+    activeRunId: null,
+    latestRunId: null,
+    worktreePath: null,
+    archived: false,
+    pendingRequestCount: 0,
+    ...overrides,
+  },
+  items,
+  recentRuns: [
+    {
+      runId: "answer-run",
+      status: "completed",
+      startedAt: new Date().toISOString(),
     },
-    items,
-    recentRuns: [
-      {
-        runId: "answer-run",
-        status: "completed",
-        startedAt: new Date().toISOString(),
-      },
-    ],
-    nextPosition: null,
-    hasMore: false,
-  };
-}
+  ],
+  nextPosition: null,
+  hasMore: false,
+});
 class Scripted implements T3Rpc {
   calls: { name: string; args: Record<string, unknown> }[] = [];
   constructor(readonly read: (args: Record<string, unknown>) => T3ThreadRead) {}
@@ -72,7 +68,7 @@ class Scripted implements T3Rpc {
     return this.read(args);
   }
 }
-async function ask(
+const ask = async (
   rpc: T3Rpc,
   signal = new AbortController().signal
 ): Promise<{
@@ -80,7 +76,7 @@ async function ask(
   code?: string;
   message?: string;
   partial: string;
-}> {
+}> => {
   const bridge = new T3SessionBridge(new T3Thread(rpc, "thread-a"), 5, 1000);
   await bridge.refresh();
   return await new Promise((resolve) => {
@@ -98,7 +94,7 @@ async function ask(
     };
     bridge.ask({ askId: "ask-a", text: "Why?", mode: "turn" }, sink, signal);
   });
-}
+};
 
 describe("T3 question correlation", () => {
   test("queues a turn, follows all timeline pages and retrieves truncated text", async () => {

@@ -16,7 +16,7 @@ export default mergeConfig(
     resolve: {
       alias: [
         {
-          find: /^@plannotator\/inbox\/(.+)$/,
+          find: /^@plannotator\/inbox\/(.+)$/u,
           replacement: path.resolve(__dirname, "../../packages/inbox/$1"),
         },
       ],

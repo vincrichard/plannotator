@@ -70,11 +70,11 @@ afterAll(() => {
   otherApp.stop(true);
 });
 
-function resolve(
+const resolve = (
   rawFilePath: string,
   overrides: { forceApp?: boolean; forceStatic?: boolean } = {}
-) {
-  return resolveAnnotateTarget({
+) =>
+  resolveAnnotateTarget({
     rawFilePath,
     projectRoot: process.cwd(),
     noJina: true,
@@ -83,7 +83,6 @@ function resolve(
     forceStatic: overrides.forceStatic ?? false,
     log: () => {},
   });
-}
 
 describe("isLoopbackHostname", () => {
   test("accepts localhost, 127.x, and IPv6 loopback in both URL forms", () => {

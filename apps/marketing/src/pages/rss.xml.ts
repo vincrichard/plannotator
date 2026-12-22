@@ -27,7 +27,7 @@ interface BlogEntry {
   };
 }
 
-export async function GET(context: APIContext) {
+export const GET = async (context: APIContext) => {
   const allPosts: BlogEntry[] = await getCollection("blog");
   const posts = allPosts
     .filter((post: BlogEntry) => !post.data.draft)
@@ -47,4 +47,4 @@ export async function GET(context: APIContext) {
       link: migratedLinks[post.id] ?? `/blog/${post.id}/`,
     })),
   });
-}
+};

@@ -144,12 +144,12 @@ export const DEFAULT_MERMAID_SHADOW_AMOUNT = 0.7;
 export const MERMAID_DEFAULT_SHADOW_COLOR = "rgba(185, 185, 185, 1)";
 
 /** Clamp an amount to 0..1 and round it, so it is stable in a cache key. */
-export function clampShadowAmount(amount: number | undefined): number {
+export const clampShadowAmount = (amount: number | undefined): number => {
   if (typeof amount !== "number" || !Number.isFinite(amount)) {
     return DEFAULT_MERMAID_SHADOW_AMOUNT;
   }
   return Math.round(Math.min(1, Math.max(0, amount)) * 1000) / 1000;
-}
+};
 
 /** WCAG minimums the guard enforces. */
 export const MERMAID_TEXT_CONTRAST_MIN = 4.5;
@@ -188,9 +188,9 @@ const CANVAS_MUTED_ALPHA = 0.3;
  * `undefined` when neither `--background` nor `--foreground` resolves, which
  * is the signal to keep the static config.
  */
-export function readThemeTokens(
+export const readThemeTokens = (
   el?: Element | null
-): MermaidThemeTokens | undefined {
+): MermaidThemeTokens | undefined => {
   if (
     typeof document === "undefined" ||
     typeof getComputedStyle !== "function"
@@ -256,7 +256,7 @@ export function readThemeTokens(
     return undefined;
   }
   return tokens;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Mapping (pure)
@@ -288,7 +288,7 @@ interface Palette {
  * ones so the mapping below is total. Alpha (e.g. a `#ffffff99`
  * muted-foreground) is composited over the page background.
  */
-function resolvePalette(tokens: MermaidThemeTokens): Palette | null {
+const resolvePalette = (tokens: MermaidThemeTokens): Palette | null => {
   const background = parseCssColor(tokens.background);
   if (!background) {
     return null;
@@ -340,19 +340,19 @@ function resolvePalette(tokens: MermaidThemeTokens): Palette | null {
     warning: over(tokens.warning, parseCssColor("#d29922") as RgbColor),
     fontFamily: font || undefined,
   };
-}
+};
 
 /**
  * Repair `color` against `against` until the pair reaches `min`, by the
  * smallest OKLab step toward the first ink that can reach it (see the module
  * doc for the rule). Returns `color` unchanged when it already passes.
  */
-export function ensureContrast(
+export const ensureContrast = (
   color: RgbColor,
   against: RgbColor,
   min: number,
   inks: readonly RgbColor[]
-): RgbColor {
+): RgbColor => {
   const start = quantize(color);
   const fill = quantize(against);
   if (contrastRatio(start, fill) >= min) {
@@ -375,7 +375,7 @@ export function ensureContrast(
     // on the 8-bit colour Mermaid will receive.
     let lo = 0;
     let hi = 1;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 12; i += 1) {
       const mid = (lo + hi) / 2;
       if (contrastRatio(quantize(mixOklab(start, ink, mid)), fill) >= min) {
         hi = mid;
@@ -386,7 +386,7 @@ export function ensureContrast(
     return quantize(mixOklab(start, ink, hi));
   }
   return quantize(best);
-}
+};
 
 const BLACK: RgbColor = { r: 0, g: 0, b: 0, a: 1 };
 const WHITE: RgbColor = { r: 1, g: 1, b: 1, a: 1 };
@@ -397,15 +397,14 @@ const WHITE: RgbColor = { r: 1, g: 1, b: 1, a: 1 };
  * measured luminance rather than the mode label, so a dark-only palette that
  * a host renders under a light label still gets fills its ink can carry.
  */
-export function isDarkBackground(background: RgbColor): boolean {
-  return relativeLuminance(background) < 0.179;
-}
+export const isDarkBackground = (background: RgbColor): boolean =>
+  relativeLuminance(background) < 0.179;
 
 /** `rgba()` from an RgbColor plus an explicit alpha. */
-function rgba(c: RgbColor, alpha: number): string {
+const rgba = (c: RgbColor, alpha: number): string => {
   const ch = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
   return `rgba(${ch(c.r)}, ${ch(c.g)}, ${ch(c.b)}, ${Math.round(alpha * 1000) / 1000})`;
-}
+};
 
 /**
  * The node drop shadow, as the `drop-shadow(x y blur colour)` string Mermaid's
@@ -433,10 +432,10 @@ function rgba(c: RgbColor, alpha: number): string {
  *
  * Pure. `ground` is the page's opaque background.
  */
-export function buildMermaidShadow(
+export const buildMermaidShadow = (
   ground: RgbColor | undefined,
   amount: number
-): string | false {
+): string | false => {
   const a = clampShadowAmount(amount);
   if (a <= 0) {
     return false;
@@ -468,23 +467,23 @@ export function buildMermaidShadow(
     colour = BLACK;
   }
   return `drop-shadow(${geometry} ${rgba(colour, alpha)})`;
-}
+};
 
 /**
  * Push a fill's lightness away from `ink` until `ink` reads on it at 4.5:1.
  * Used for the categorical scale, whose single ink is fixed per mode.
  */
-function fitFillForInk(
+const fitFillForInk = (
   fill: RgbColor,
   ink: RgbColor,
   polarity: MermaidThemeMode
-): RgbColor {
+): RgbColor => {
   let current = quantize(fill);
   const step = polarity === "dark" ? 0.02 : -0.02;
   for (
     let i = 0;
     i < 24 && contrastRatio(ink, current) < MERMAID_TEXT_CONTRAST_MIN;
-    i++
+    i += 1
   ) {
     const L = rgbToOklch(current).L + step;
     if (L < 0.05 || L > 0.98) {
@@ -493,7 +492,7 @@ function fitFillForInk(
     current = quantize(withOklchLightness(current, L));
   }
   return current;
-}
+};
 
 /**
  * Twelve categorical fills for pie / git / mindmap / journey / timeline,
@@ -502,10 +501,10 @@ function fitFillForInk(
  * hue rotations of the first seed, all normalized to one lightness and a
  * chroma band so they read as one family and share one ink.
  */
-export function buildCategoricalScale(
+export const buildCategoricalScale = (
   p: Palette,
   polarity: MermaidThemeMode
-): RgbColor[] {
+): RgbColor[] => {
   const targetL = CATEGORICAL_LIGHTNESS[polarity];
   const normalize = (c: RgbColor): RgbColor => {
     const lch = rgbToOklch(c);
@@ -551,7 +550,7 @@ export function buildCategoricalScale(
   if (!out.length) {
     push(base);
   }
-  for (let k = 1; out.length < CATEGORICAL_COUNT && k < 40; k++) {
+  for (let k = 1; out.length < CATEGORICAL_COUNT && k < 40; k += 1) {
     // Golden-angle-ish stepping spreads the rotations before wrapping.
     push(rotateHue(base, (k * 137.5) % 360));
   }
@@ -559,18 +558,18 @@ export function buildCategoricalScale(
   return out
     .slice(0, CATEGORICAL_COUNT)
     .map((c) => fitFillForInk(c, p.background, polarity));
-}
+};
 
 /**
  * Derive the Mermaid base theme and a total `themeVariables` override from
  * the tokens. Returns `null` when the required tokens are missing or
  * unparsable, which callers treat as "use the static config".
  */
-export function buildMermaidThemeVariables(
+export const buildMermaidThemeVariables = (
   tokens: MermaidThemeTokens | undefined,
   mode: MermaidThemeMode,
   options?: MermaidThemeOptions
-): MermaidThemeSpec | null {
+): MermaidThemeSpec | null => {
   if (!tokens) {
     return null;
   }
@@ -901,14 +900,14 @@ export function buildMermaidThemeVariables(
     },
   };
 
-  for (let i = 0; i < CATEGORICAL_COUNT; i++) {
+  for (let i = 0; i < CATEGORICAL_COUNT; i += 1) {
     vars[`cScale${i}`] = scaleHex[i];
     vars[`cScaleInv${i}`] = scaleLabel[i];
     vars[`cScalePeer${i}`] = scalePeer[i];
     vars[`cScaleLabel${i}`] = scaleLabel[i];
     vars[`pie${i + 1}`] = scaleHex[i];
   }
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 8; i += 1) {
     vars[`git${i}`] = scaleHex[i];
     vars[`gitInv${i}`] = scaleLabel[i];
     vars[`gitBranchLabel${i}`] = scaleLabel[i];
@@ -920,12 +919,12 @@ export function buildMermaidThemeVariables(
     themeVariables: vars,
     shadowAmount,
   };
-}
+};
 
 /** The full Mermaid config for a spec: `MERMAID_CONFIG` with the theme swapped. */
-export function buildMermaidConfig(
+export const buildMermaidConfig = (
   spec: MermaidThemeSpec | null
-): MermaidConfig {
+): MermaidConfig => {
   if (!spec) {
     return MERMAID_CONFIG;
   }
@@ -934,7 +933,7 @@ export function buildMermaidConfig(
     theme: spec.theme,
     themeVariables: spec.themeVariables,
   };
-}
+};
 
 // ---------------------------------------------------------------------------
 // Runtime application (cached by key)
@@ -947,27 +946,26 @@ export function buildMermaidConfig(
  * byte-identical to the `(palette, mode)` pair it always was, which is also
  * what keeps a host that never names an amount on the same key it had.
  */
-export function mermaidThemeKey(
+export const mermaidThemeKey = (
   colorTheme: string,
   mode: MermaidThemeMode,
   shadowAmount: number = DEFAULT_MERMAID_SHADOW_AMOUNT
-): string {
+): string => {
   const amount = clampShadowAmount(shadowAmount);
   const base = `${mode}:${colorTheme}`;
   return amount === DEFAULT_MERMAID_SHADOW_AMOUNT ? base : `${base}#s${amount}`;
-}
+};
 
-function modeFromKey(key: string): MermaidThemeMode {
-  return key.startsWith("light:") ? "light" : "dark";
-}
+const modeFromKey = (key: string): MermaidThemeMode =>
+  key.startsWith("light:") ? "light" : "dark";
 
 /** The amount a key carries, the default when it carries none. */
-export function shadowAmountFromKey(key: string): number {
+export const shadowAmountFromKey = (key: string): number => {
   const match = /#s(\d*\.?\d+)$/u.exec(key);
   return match
     ? clampShadowAmount(Number(match[1]))
     : DEFAULT_MERMAID_SHADOW_AMOUNT;
-}
+};
 
 export type MermaidThemeApplyResult = "unchanged" | "dynamic" | "static";
 
@@ -982,11 +980,11 @@ let appliedKind: "dynamic" | "static" | null = null;
  * (no `initialize` call at all unless a dynamic theme was applied earlier),
  * which is the fallback contract for hosts.
  */
-export function applyMermaidTheme(
+export const applyMermaidTheme = (
   mermaid: Pick<Mermaid, "initialize">,
   key: string,
   root?: Element | null
-): MermaidThemeApplyResult {
+): MermaidThemeApplyResult => {
   if (appliedRuntime === mermaid && appliedKey === key) {
     return "unchanged";
   }
@@ -1010,11 +1008,11 @@ export function applyMermaidTheme(
   mermaid.initialize(buildMermaidConfig(spec));
   appliedKind = "dynamic";
   return "dynamic";
-}
+};
 
 /** Test hook: forget the last applied key so the next apply re-initializes. */
-export function __resetMermaidThemeForTests(): void {
+export const __resetMermaidThemeForTests = (): void => {
   appliedRuntime = null;
   appliedKey = null;
   appliedKind = null;
-}
+};

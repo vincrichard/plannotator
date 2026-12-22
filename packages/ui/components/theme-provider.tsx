@@ -73,10 +73,10 @@ const ThemeProviderContext = createContext<ThemeProviderState>({
 });
 
 /** Sync theme classes on <html> without stripping non-theme classes (e.g. transitions-ready). */
-function applyThemeClasses(
+const applyThemeClasses = (
   themeId: string,
   resolvedMode: "dark" | "light"
-): void {
+): void => {
   const el = document.documentElement;
   const themeClass = `theme-${themeId}`;
   const wantLight = resolvedMode === "light";
@@ -99,15 +99,12 @@ function applyThemeClasses(
   if (wantLight) {
     el.classList.add("light");
   }
-}
+};
 
 /** Read system preference synchronously */
-function getSystemIsLight(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-color-scheme: light)").matches
-  );
-}
+const getSystemIsLight = (): boolean =>
+  typeof window !== "undefined" &&
+  window.matchMedia("(prefers-color-scheme: light)").matches;
 
 interface ThemeProviderProps {
   children: React.ReactNode;
@@ -142,14 +139,14 @@ interface ThemeProviderProps {
   manageFavicon?: boolean;
 }
 
-export function ThemeProvider({
+export const ThemeProvider = ({
   children,
   defaultTheme = "dark",
   defaultColorTheme = "plannotator",
   storageKey = "plannotator-theme",
   colorThemeStorageKey = "plannotator-color-theme",
   manageFavicon = false,
-}: ThemeProviderProps) {
+}: ThemeProviderProps) => {
   const legacyKeys = useMemo(
     () => ({ mode: storageKey, colorTheme: colorThemeStorageKey }),
     [storageKey, colorThemeStorageKey]
@@ -393,7 +390,7 @@ export function ThemeProvider({
       {children}
     </ThemeProviderContext.Provider>
   );
-}
+};
 
 export const useTheme = () => {
   const context = useContext(ThemeProviderContext);

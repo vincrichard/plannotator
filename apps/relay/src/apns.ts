@@ -33,8 +33,8 @@ const TOKEN_LIFETIME_MS = 50 * 60_000;
  * service extension cannot run, and the envelope it decrypts. The Inbox sizes
  * its envelope against this same wrapper (packages/server/inbox-relay.ts).
  */
-export function apnsBody(envelope: string): string {
-  return JSON.stringify({
+export const apnsBody = (envelope: string): string =>
+  JSON.stringify({
     aps: {
       alert: { title: "Plannotator", body: "New in your Inbox" },
       "mutable-content": 1,
@@ -42,9 +42,8 @@ export function apnsBody(envelope: string): string {
     },
     e: envelope,
   });
-}
 
-function base64url(bytes: Uint8Array): string {
+const base64url = (bytes: Uint8Array): string => {
   let binary = "";
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
@@ -52,14 +51,14 @@ function base64url(bytes: Uint8Array): string {
   return btoa(binary)
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
+    .replace(/=+$/u, "");
+};
 
 const encoder = new TextEncoder();
 let cached: { signer: string; token: string; madeAt: number } | null = null;
 
 /** The provider token, made again after 50 minutes or when the team or the key id changes. */
-async function providerToken(apns: ApnsKey, now: number): Promise<string> {
+const providerToken = async (apns: ApnsKey, now: number): Promise<string> => {
   const signer = `${apns.teamId}\n${apns.keyId}`;
   if (
     cached &&
@@ -69,7 +68,7 @@ async function providerToken(apns: ApnsKey, now: number): Promise<string> {
     return cached.token;
   }
   const der = Uint8Array.from(
-    atob(apns.key.replaceAll(/-----[^-]+-----/g, "").replaceAll(/\s+/g, "")),
+    atob(apns.key.replaceAll(/-----[^-]+-----/gu, "").replaceAll(/\s+/gu, "")),
     (c) => c.charCodeAt(0)
   );
   const key = await crypto.subtle.importKey(
@@ -101,7 +100,7 @@ async function providerToken(apns: ApnsKey, now: number): Promise<string> {
     madeAt: now,
   };
   return cached.token;
-}
+};
 
 export interface ApnsResult {
   status: number;
@@ -115,14 +114,14 @@ export interface ApnsResult {
  * `wrangler dev`, loopback only; any other host is ignored); `http:` there
  * means cleartext HTTP/2.
  */
-export async function sendPush(input: {
+export const sendPush = async (input: {
   apns: ApnsKey;
   token: string;
   environment: ApnsEnvironment;
   collapseId: string;
   envelope: string;
   origin?: string;
-}): Promise<ApnsResult> {
+}): Promise<ApnsResult> => {
   const target = new URL(
     loopbackOverride("APNS_ORIGIN", input.origin) ||
       APNS_HOSTS[input.environment]
@@ -160,4 +159,4 @@ export async function sendPush(input: {
     }
   }
   return { status: answer.status, reason };
-}
+};

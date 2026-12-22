@@ -26,7 +26,7 @@ interface Options {
 }
 
 /** Owns the References dock lifecycle; lookup and visit history stay in useCodeNav. */
-export function useReferencePanel({
+export const useReferencePanel = ({
   dockApi,
   snapshotId,
   sourcePanelId,
@@ -34,7 +34,7 @@ export function useReferencePanel({
   guideOpen,
   closeTokenHover,
   onShowReferences,
-}: Options) {
+}: Options) => {
   const codeNav = useCodeNav(snapshotId);
   const origin = useRef<{ panelId: string; width?: number } | null>(null);
 
@@ -157,4 +157,4 @@ export function useReferencePanel({
   });
 
   return { codeNav, showReferences, handleCodeNavRequest };
-}
+};

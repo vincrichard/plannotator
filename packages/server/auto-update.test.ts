@@ -34,17 +34,15 @@ import type { SessionInfo } from "./sessions";
 
 const NOW = 1_800_000_000_000;
 
-function session(pid: number): SessionInfo {
-  return {
-    pid,
-    port: 1,
-    url: "http://localhost:1",
-    mode: "review",
-    project: "p",
-    startedAt: "2026-01-01",
-    label: "x",
-  };
-}
+const session = (pid: number): SessionInfo => ({
+  pid,
+  port: 1,
+  url: "http://localhost:1",
+  mode: "review",
+  project: "p",
+  startedAt: "2026-01-01",
+  label: "x",
+});
 
 let dataDir: string;
 let launches: InstallerLaunch[];
@@ -59,27 +57,25 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-function deps(overrides: Partial<AutoUpdateDeps> = {}): AutoUpdateDeps {
-  return {
-    currentVersion: "0.27.22",
-    execPath: "/home/u/.local/bin/plannotator",
-    platform: "linux",
-    pid: 100,
-    dataDir,
-    now: () => NOW,
-    enabled: () => true,
-    isManaged: () => true,
-    fetchLatestTag: async () => {
-      fetches++;
-      return "v0.28.0";
-    },
-    listSessions: () => [session(100)],
-    launchInstaller: (launch) => {
-      launches.push(launch);
-    },
-    ...overrides,
-  };
-}
+const deps = (overrides: Partial<AutoUpdateDeps> = {}): AutoUpdateDeps => ({
+  currentVersion: "0.27.22",
+  execPath: "/home/u/.local/bin/plannotator",
+  platform: "linux",
+  pid: 100,
+  dataDir,
+  now: () => NOW,
+  enabled: () => true,
+  isManaged: () => true,
+  fetchLatestTag: async () => {
+    fetches += 1;
+    return "v0.28.0";
+  },
+  listSessions: () => [session(100)],
+  launchInstaller: (launch) => {
+    launches.push(launch);
+  },
+  ...overrides,
+});
 
 describe("version comparison", () => {
   test("numeric, not lexicographic", () => {
@@ -718,13 +714,12 @@ describe("a failed fetch gives the install window back", () => {
 describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
   "interrupted installs release the lock",
   () => {
-    function fakeServer(body: string) {
-      return Bun.serve({
+    const fakeServer = (body: string) =>
+      Bun.serve({
         hostname: "127.0.0.1",
         port: 0,
         fetch: () => new Response(body),
       });
-    }
 
     test("a group SIGINT (Ctrl-C) to the wrapper records 130 and removes update.lock", async () => {
       const server = fakeServer('echo "fake installer started"\nsleep 30\n');
@@ -746,11 +741,11 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
         });
         let out = "";
         child.stdout.on("data", (c) => (out += c));
-        const exited = new Promise<number | null>((r) =>
+        const exited = new Promise<number | null>((r) => {
           child.on("close", (code) => {
             r(code);
-          })
-        );
+          });
+        });
         const deadline = Date.now() + 20_000;
         while (
           !out.includes("fake installer started") &&

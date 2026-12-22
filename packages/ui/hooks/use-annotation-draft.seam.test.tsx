@@ -38,14 +38,14 @@ afterEach(() => {
   }
 });
 
-function makeFakeTransport(): {
+const makeFakeTransport = (): {
   transport: DraftTransport;
   state: { loaded: number; saved: object[] };
-} {
+} => {
   const state = { loaded: 0, saved: [] as object[] };
   const transport: DraftTransport = {
     load: async () => {
-      state.loaded++;
+      state.loaded += 1;
       return { data: null, generation: null };
     },
     save: async (body: object) => {
@@ -54,7 +54,7 @@ function makeFakeTransport(): {
     remove: async () => {},
   };
   return { transport, state };
-}
+};
 
 const ANNOTATION: Annotation = {
   id: "ann-seam-1",
@@ -70,21 +70,23 @@ const ANNOTATION: Annotation = {
 type HookOptions = Parameters<typeof useAnnotationDraft>[0];
 type HookResult = ReturnType<typeof useAnnotationDraft>;
 
-function Harness({
+const Harness = ({
   opts,
   resultRef,
 }: {
   opts: HookOptions;
   resultRef: { current: HookResult | null };
-}) {
+}) => {
   resultRef.current = useAnnotationDraft(opts);
   return null;
-}
+};
 
-async function mountHook(opts: HookOptions): Promise<{
+const mountHook = async (
+  opts: HookOptions
+): Promise<{
   result: { readonly current: HookResult };
   unmount: () => Promise<void>;
-}> {
+}> => {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
@@ -105,11 +107,13 @@ async function mountHook(opts: HookOptions): Promise<{
       host.remove();
     },
   };
-}
+};
 
 const tick = (ms: number) =>
   act(async () => {
-    await new Promise<void>((r) => setTimeout(r, ms));
+    await new Promise<void>((r) => {
+      setTimeout(r, ms);
+    });
   });
 
 describe("DraftTransport seam", () => {
@@ -150,7 +154,8 @@ describe("DraftTransport seam", () => {
         submitted: false,
       });
 
-      await tick(50); // let the mount-load settle + hasMountedRef = true
+      // let the mount-load settle + hasMountedRef = true
+      await tick(50);
 
       await act(async () => {
         session.result.current.scheduleDraftSave();
@@ -223,7 +228,8 @@ describe("DraftTransport seam", () => {
             text: "Create",
             anchor: { selector: "span.btn", tagName: "span", text: "Create" },
           },
-          { label: "rowchip", text: "adopted by 1" }, // fail-closed target, no anchor
+          // fail-closed target, no anchor
+          { label: "rowchip", text: "adopted by 1" },
         ],
       };
 

@@ -55,7 +55,7 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 let closed = 0;
 
-async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
+const mountPopover = async (props: Partial<CommentPopoverProps> = {}) => {
   const { CommentPopover } = must(popoverMod, "popoverMod");
   const el = document.createElement("div");
   host = el;
@@ -71,7 +71,7 @@ async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
         isGlobal={false}
         onSubmit={() => {}}
         onClose={() => {
-          closed++;
+          closed += 1;
         }}
         skillReferences
         {...props}
@@ -80,7 +80,7 @@ async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
   });
   // Flush the catalog fetch effect.
   await act(async () => {});
-}
+};
 
 beforeEach(() => {
   if (!hasDom) {
@@ -107,7 +107,7 @@ afterEach(async () => {
   resetSkillCatalogTransport();
 });
 
-function textarea(): HTMLTextAreaElement {
+const textarea = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
@@ -115,9 +115,9 @@ function textarea(): HTMLTextAreaElement {
     throw new Error("CommentPopover textarea did not render");
   }
   return el;
-}
+};
 
-async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
+const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(el),
     "value"
@@ -138,13 +138,13 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
       new KeyboardEvent("keyup", { key: value.slice(-1) || "a", bubbles: true })
     );
   });
-}
+};
 
-async function press(
+const press = async (
   el: HTMLTextAreaElement,
   key: string,
   init: KeyboardEventInit = {}
-): Promise<KeyboardEvent> {
+): Promise<KeyboardEvent> => {
   const event = new KeyboardEvent("keydown", {
     key,
     bubbles: true,
@@ -155,17 +155,14 @@ async function press(
     el.dispatchEvent(event);
   });
   return event;
-}
+};
 
-function menu(): Element | null {
-  return document.querySelector("[data-skill-menu]");
-}
+const menu = (): Element | null => document.querySelector("[data-skill-menu]");
 
-function activeRow(): Element | null {
-  return document.querySelector("[data-skill-item-active]");
-}
+const activeRow = (): Element | null =>
+  document.querySelector("[data-skill-item-active]");
 
-function assertOpenAutocompleteTextbox(el: HTMLTextAreaElement): Element {
+const assertOpenAutocompleteTextbox = (el: HTMLTextAreaElement): Element => {
   expect(el.hasAttribute("role")).toBe(false);
   expect(el.getAttribute("aria-autocomplete")).toBe("list");
   expect(el.getAttribute("aria-haspopup")).toBe("listbox");
@@ -176,7 +173,7 @@ function assertOpenAutocompleteTextbox(el: HTMLTextAreaElement): Element {
   const listbox = document.querySelector(`#${controls}`);
   expect(listbox?.getAttribute("role")).toBe("listbox");
   return must(listbox, "listbox");
-}
+};
 
 describe("CommentPopover skill references — no-preselection keyboard state machine", () => {
   test.skipIf(!hasDom)(
@@ -185,14 +182,18 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       await mountPopover();
       const el = textarea();
       await type(el, "This costs $");
-      expect(menu()).not.toBeNull(); // bare trigger opens the catalog
+      // bare trigger opens the catalog
+      expect(menu()).not.toBeNull();
       expect(document.querySelectorAll("[data-skill-item]").length).toBe(
         catalog.length
       );
-      expect(activeRow()).toBeNull(); // and nothing is preselected
+      // and nothing is preselected
+      expect(activeRow()).toBeNull();
       const enter = await press(el, "Enter");
-      expect(enter.defaultPrevented).toBe(false); // the newline goes through
-      expect(el.value).toBe("This costs $"); // no skill text appeared
+      // the newline goes through
+      expect(enter.defaultPrevented).toBe(false);
+      // no skill text appeared
+      expect(el.value).toBe("This costs $");
     }
   );
 
@@ -301,12 +302,16 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       await type(el, "first line\ncost: $");
       expect(menu()).not.toBeNull();
       const up = await press(el, "ArrowUp");
-      expect(up.defaultPrevented).toBe(false); // caret navigation goes through
-      expect(menu()).toBeNull(); // and the menu is dismissed
+      // caret navigation goes through
+      expect(up.defaultPrevented).toBe(false);
+      // and the menu is dismissed
+      expect(menu()).toBeNull();
       expect(activeRow()).toBeNull();
       const enter = await press(el, "Enter");
-      expect(enter.defaultPrevented).toBe(false); // Enter stays a newline
-      expect(el.value).toBe("first line\ncost: $"); // no skill text appeared
+      // Enter stays a newline
+      expect(enter.defaultPrevented).toBe(false);
+      // no skill text appeared
+      expect(el.value).toBe("first line\ncost: $");
     }
   );
 
@@ -354,9 +359,11 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       await type(el, "/an");
       await press(el, "ArrowDown");
       expect(activeRow()).not.toBeNull();
-      await type(el, "/ani"); // keep filtering the same trigger
+      // keep filtering the same trigger
+      await type(el, "/ani");
       expect(menu()).not.toBeNull();
-      expect(activeRow()).toBeNull(); // the activation referred to the old list
+      // the activation referred to the old list
+      expect(activeRow()).toBeNull();
       const enter = await press(el, "Enter");
       expect(enter.defaultPrevented).toBe(false);
       expect(el.value).toBe("/ani");
@@ -380,8 +387,10 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       });
       expect(activeRow()).toBeNull();
       const enter = await press(el, "Enter");
-      expect(enter.defaultPrevented).toBe(false); // newline goes through
-      expect(el.value).toBe("This costs $"); // no skill text appeared
+      // newline goes through
+      expect(enter.defaultPrevented).toBe(false);
+      // no skill text appeared
+      expect(el.value).toBe("This costs $");
     }
   );
 
@@ -412,8 +421,10 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       expect(activeRow()).not.toBeNull();
       const enter = await press(el, "Enter", { isComposing: true });
       expect(enter.defaultPrevented).toBe(false);
-      expect(el.value).toBe("use /an"); // no skill inserted
-      expect(menu()).not.toBeNull(); // menu untouched
+      // no skill inserted
+      expect(el.value).toBe("use /an");
+      // menu untouched
+      expect(menu()).not.toBeNull();
 
       // Arrows mid-composition drive the IME candidate list, not the menu.
       const down = await press(el, "ArrowDown", { isComposing: true });
@@ -429,7 +440,8 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       await type(el, "This costs $");
       expect(menu()).not.toBeNull();
       await press(el, "Escape");
-      expect(closed).toBe(1); // one press, as if the menu were not open
+      // one press, as if the menu were not open
+      expect(closed).toBe(1);
     }
   );
 
@@ -456,7 +468,8 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
     async () => {
       await mountPopover();
       const el = textarea();
-      await type(el, "use $hum"); // typed query, then engage via arrows
+      // typed query, then engage via arrows
+      await type(el, "use $hum");
       await press(el, "ArrowDown");
       expect(activeRow()).not.toBeNull();
       await press(el, "Escape");
@@ -478,7 +491,8 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
       // the pointer and oscillated the hovered row every frame.
       await mountPopover();
       const el = textarea();
-      await type(el, "$a"); // animate, annotate-helper, humanizer, plannotator-review
+      // animate, annotate-helper, humanizer, plannotator-review
+      await type(el, "$a");
       expect(menu()).not.toBeNull();
       expect(document.querySelector("[data-skill-menu-disclosure]")).toBeNull();
       const humanOnlyRow = must(
@@ -522,7 +536,8 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
         // element, no style change — so the menu cannot grow, re-measure, or
         // shift the row out from under the pointer.
         expect(must(menu(), "menu").outerHTML).toBe(before);
-        expect(activeRow()).toBeNull(); // and it still never arms Enter
+        // and it still never arms Enter
+        expect(activeRow()).toBeNull();
         await act(async () => {
           row.dispatchEvent(new Event("pointerout", { bubbles: true }));
           row.dispatchEvent(new Event("pointerleave", { bubbles: true }));
@@ -564,7 +579,8 @@ describe("CommentPopover skill references — no-preselection keyboard state mac
   test.skipIf(!hasDom)(
     "skillReferences={false} stays inert even with a warm catalog (no menu, no overlay, no notice)",
     async () => {
-      await fetchSkillCatalog(); // warm the shared memory cache
+      // warm the shared memory cache
+      await fetchSkillCatalog();
       await mountPopover({
         skillReferences: false,
         initialText: "use $plannotator-review please",

@@ -14,18 +14,17 @@ import { PairFlow } from "./pair-flow";
 const PLATFORM: Record<string, string> = { ios: "iPhone", android: "Android" };
 
 /** The certificate's SHA-256 in groups of four, for a person comparing it by eye. */
-function grouped(hex: string): string {
-  return hex.match(/.{1,4}/g)?.join(" ") ?? hex;
-}
+const grouped = (hex: string): string =>
+  hex.match(/.{1,4}/gu)?.join(" ") ?? hex;
 
 /** Remove, asked twice like Delete thread: "Remove? Click again", then the phone's token stops working. */
-function RemoveLink({
+const RemoveLink = ({
   name,
   onRemove,
 }: {
   name: string;
   onRemove: () => Promise<void>;
-}) {
+}) => {
   const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
   useEffect(() => {
     if (state !== "confirm") {
@@ -65,7 +64,7 @@ function RemoveLink({
       {state === "confirm" ? "Remove? Click again" : "Remove"}
     </button>
   );
-}
+};
 
 export interface PhonesState {
   devices: PairedDevice[] | null;
@@ -86,7 +85,7 @@ export interface PhonesState {
  * reaches this computer. Read while Settings is open (the nav's Devices dot
  * needs it on every section), only when the Inbox serves phones.
  */
-export function usePhones(enabled: boolean): PhonesState {
+export const usePhones = (enabled: boolean): PhonesState => {
   const [devices, setDevices] = useState<PairedDevice[] | null>(null);
   const [tailnet, setTailnet] = useState<TailnetState | null>(null);
   const [lan, setLan] = useState<LanState | null>(null);
@@ -204,13 +203,13 @@ export function usePhones(enabled: boolean): PhonesState {
       setError(null);
     },
   };
-}
+};
 
 /** A way a phone reaches this computer, or Over your tailnet, is switched on and not working: the nav's Devices dot. */
-export function devicesNeedAttention(
+export const devicesNeedAttention = (
   phones: PhonesState | null,
   tailscale: TailscaleSettings | undefined
-): boolean {
+): boolean => {
   const way = (state: LanState | TailnetState | null) =>
     state?.on === true && (state.error !== null || state.address === null);
   const browser = tailscale
@@ -218,10 +217,10 @@ export function devicesNeedAttention(
       (tailscale.exposed?.length ?? 0) > 0
     : false;
   return way(phones?.lan ?? null) || way(phones?.tailnet ?? null) || browser;
-}
+};
 
 /** A switch whose name is its row's visible title (label in name). */
-function Switch({
+const Switch = ({
   on,
   labelledBy,
   disabled,
@@ -233,20 +232,18 @@ function Switch({
   label?: string;
   disabled?: boolean;
   onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      className="ib-sw"
-      aria-checked={on}
-      aria-labelledby={labelledBy}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-    />
-  );
-}
+}) => (
+  <button
+    type="button"
+    role="switch"
+    className="ib-sw"
+    aria-checked={on}
+    aria-labelledby={labelledBy}
+    aria-label={label}
+    disabled={disabled}
+    onClick={onClick}
+  />
+);
 
 /**
  * Over your tailnet, in Devices: the browser on your other devices, which
@@ -255,7 +252,7 @@ function Switch({
  * even while publishing fails, so a click turns it off. It cannot be turned
  * on from a page that came through the tailnet, and the env var locks it.
  */
-function OverYourTailnet({
+const OverYourTailnet = ({
   state,
   via,
   busy,
@@ -265,7 +262,7 @@ function OverYourTailnet({
   via: "local" | "tailnet";
   busy: boolean;
   onToggle: (next: boolean, replaceExposed?: boolean) => void;
-}) {
+}) => {
   const exposedPorts = (state.exposed ?? [])
     .map((e) => e.https_port)
     .filter((p): p is number => p !== null);
@@ -401,10 +398,10 @@ function OverYourTailnet({
       </div>
     </section>
   );
-}
+};
 
 /** One way a phone reaches this computer, as a row with its switch, address and, when not working, why. */
-function WayRow({
+const WayRow = ({
   kind,
   state,
   busy,
@@ -414,7 +411,7 @@ function WayRow({
   state: LanState | TailnetState | null;
   busy: boolean;
   onSwitch: (on: boolean) => void;
-}) {
+}) => {
   const isWifi = kind === "wifi";
   const on = state?.on === true;
   const working = on && state.address !== null && !state.error;
@@ -495,7 +492,7 @@ function WayRow({
       )}
     </>
   );
-}
+};
 
 export interface DevicesSectionProps {
   /** Null: this Inbox does not serve phones (PLANNOTATOR_INBOX_PHONES off), so Devices shows Over your tailnet only. */
@@ -515,7 +512,7 @@ export interface DevicesSectionProps {
  * Over your tailnet for browsers on other devices, the difference written
  * out (owner, decision 2).
  */
-export function DevicesSection({
+export const DevicesSection = ({
   phones,
   tailscale,
   via,
@@ -523,7 +520,7 @@ export function DevicesSection({
   onToggleTailscale,
   pairing,
   onPairing,
-}: DevicesSectionProps) {
+}: DevicesSectionProps) => {
   const remote = via === "tailnet";
   const pairButton = useRef<HTMLButtonElement>(null);
   const [justPaired, setJustPaired] = useState(false);
@@ -689,4 +686,4 @@ export function DevicesSection({
       )}
     </>
   );
-}
+};

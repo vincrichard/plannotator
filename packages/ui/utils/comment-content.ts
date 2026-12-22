@@ -1,8 +1,6 @@
 import type { ImageAttachment } from "../types";
 
-export function hasUnsavedCommentContent(
+export const hasUnsavedCommentContent = (
   text: string,
   images: readonly ImageAttachment[] = []
-): boolean {
-  return text.trim().length > 0 || images.length > 0;
-}
+): boolean => text.trim().length > 0 || images.length > 0;

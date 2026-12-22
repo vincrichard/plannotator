@@ -29,9 +29,9 @@ import { splitCallFlowFilePath } from "../utils/call-flow-presentation";
 import { CallFlowSearchControls } from "./call-flow-search-controls";
 
 /** Map a located CallDiff node to the old/new source range used by code review. */
-export function selectionForCallFlowNode(
+export const selectionForCallFlowNode = (
   node: CallFlowNode
-): SelectedLineRange | null {
+): SelectedLineRange | null => {
   if (!node.line) {
     return null;
   }
@@ -40,21 +40,19 @@ export function selectionForCallFlowNode(
     end: node.endLine && node.endLine >= node.line ? node.endLine : node.line,
     side: node.status === "removed" ? "deletions" : "additions",
   };
-}
+};
 
 /** Return the source range for any located Call Flow step. */
-export function annotationSelectionForCallFlowNode(
+export const annotationSelectionForCallFlowNode = (
   node: CallFlowNode
-): SelectedLineRange | null {
-  return selectionForCallFlowNode(node);
-}
+): SelectedLineRange | null => selectionForCallFlowNode(node);
 
 /** Build the durable source metadata carried by a Call Flow annotation. */
-export function annotationTargetForCallFlowNode(
+export const annotationTargetForCallFlowNode = (
   node: CallFlowNode,
   entry: string,
   treePath: string
-): CallFlowAnnotationTarget | null {
+): CallFlowAnnotationTarget | null => {
   const range = annotationSelectionForCallFlowNode(node);
   const target = {
     treePath,
@@ -77,9 +75,9 @@ export function annotationTargetForCallFlowNode(
     return { ...target, filePath: node.file };
   }
   return target;
-}
+};
 
-function statusGlyph(status: CallFlowNode["status"]): string {
+const statusGlyph = (status: CallFlowNode["status"]): string => {
   if (status === "added") {
     return "+";
   }
@@ -87,15 +85,15 @@ function statusGlyph(status: CallFlowNode["status"]): string {
     return "−";
   }
   return "·";
-}
+};
 
-function CallFlowSearchText({
+const CallFlowSearchText = ({
   text,
   query,
 }: {
   readonly text: string;
   readonly query: string;
-}) {
+}) => {
   const normalizedQuery = query.trim();
   if (!normalizedQuery) {
     return text;
@@ -117,7 +115,7 @@ function CallFlowSearchText({
   }
   content.push(text.slice(cursor));
   return content;
-}
+};
 
 interface CallFlowNodeRowProps {
   readonly node: CallFlowNode;
@@ -370,7 +368,7 @@ interface CallFlowTreeSearchMatch {
   readonly ancestorPaths: readonly string[];
 }
 
-function CallFlowEntrySection({
+const CallFlowEntrySection = ({
   entry,
   index,
   changedCount,
@@ -408,7 +406,7 @@ function CallFlowEntrySection({
   readonly onToggleNode: (treePath: string) => void;
   readonly expanded: boolean;
   readonly onToggleEntry: (treePath: string) => void;
-}) {
+}) => {
   const treePath = `${entry.entry}:${index}`;
   return (
     <section className="call-flow-entry">
@@ -453,10 +451,10 @@ function CallFlowEntrySection({
       )}
     </section>
   );
-}
+};
 
 /** Shared complete-tree renderer used by both the Dock and the per-file Lens. */
-export function CallFlowTreeView({
+export const CallFlowTreeView = ({
   trees,
   onOpenNode,
   onAnnotateTargets,
@@ -468,7 +466,7 @@ export function CallFlowTreeView({
   initialContext = "changed",
   findShortcutActive = false,
   findShortcutSurface = "dock",
-}: CallFlowTreeViewProps) {
+}: CallFlowTreeViewProps) => {
   const focused = useMemo(
     () => (focusFiles ? new Set(focusFiles) : undefined),
     [focusFiles]
@@ -1046,4 +1044,4 @@ export function CallFlowTreeView({
       </span>
     </>
   );
-}
+};

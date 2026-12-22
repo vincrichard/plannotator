@@ -30,18 +30,15 @@ interface Credentials {
   tokens?: StoredOAuthTokens;
 }
 
-export function connectionKey(endpoint: URL, thread = ""): string {
-  return createHash("sha256")
-    .update(`${endpoint.href}\n${thread}`)
-    .digest("hex");
-}
+export const connectionKey = (endpoint: URL, thread = ""): string =>
+  createHash("sha256").update(`${endpoint.href}\n${thread}`).digest("hex");
 
-export function privateWrite(path: string, value: unknown): void {
+export const privateWrite = (path: string, value: unknown): void => {
   const temporary = `${path}.${randomBytes(8).toString("hex")}.tmp`;
   writeFileSync(temporary, JSON.stringify(value), { mode: 0o600, flag: "wx" });
   renameSync(temporary, path);
   chmodSync(path, 0o600);
-}
+};
 
 export class T3Credentials {
   readonly directory: string;
@@ -173,11 +170,11 @@ export class T3OAuthProvider implements OAuthClientProvider {
 
 // SDK v2 validates issuer/PKCE; callback state remains the client's responsibility.
 // https://github.com/modelcontextprotocol/typescript-sdk/tree/v2.2.0/packages/client
-export async function loginT3(
+export const loginT3 = async (
   store: T3Credentials,
   authorize: (url: URL) => void | Promise<void>,
   timeoutMs = 300_000
-): Promise<void> {
+): Promise<void> => {
   let provider: T3OAuthProvider;
   let transport: StreamableHTTPClientTransport;
   let used = false;
@@ -256,4 +253,4 @@ export async function loginT3(
     callback.stop(false);
     await client.close().catch(() => {});
   }
-}
+};

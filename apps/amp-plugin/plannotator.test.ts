@@ -346,7 +346,7 @@ describe("Amp Plannotator registered commands", () => {
           );
           expect(approved.appended).toEqual([]);
           expect(approved.notifications).toEqual([
-            expect.stringMatching(/approved/i),
+            expect.stringMatching(/approved/iu),
           ]);
         }
 
@@ -356,7 +356,7 @@ describe("Amp Plannotator registered commands", () => {
         );
         expect(dismissed.appended).toEqual([]);
         expect(dismissed.notifications).toEqual([
-          expect.stringMatching(/closed/i),
+          expect.stringMatching(/closed/iu),
         ]);
 
         const empty = await run(
@@ -364,7 +364,9 @@ describe("Amp Plannotator registered commands", () => {
           JSON.stringify({ decision: "annotated", feedback: "" })
         );
         expect(empty.appended).toEqual([]);
-        expect(empty.notifications).toEqual([expect.stringMatching(/closed/i)]);
+        expect(empty.notifications).toEqual([
+          expect.stringMatching(/closed/iu),
+        ]);
 
         // #1701: a bare Done keeps the zero-state sentence as feedback and
         // marks it; it must not become a "please address the feedback" turn.
@@ -377,7 +379,7 @@ describe("Amp Plannotator registered commands", () => {
           })
         );
         expect(done.appended).toEqual([]);
-        expect(done.notifications).toEqual([expect.stringMatching(/closed/i)]);
+        expect(done.notifications).toEqual([expect.stringMatching(/closed/iu)]);
       });
     }
   );
@@ -486,10 +488,10 @@ describe("Amp Plannotator registered commands", () => {
         const delivered = await run(command, stdout, { stderr });
         expect(delivered.appended).toEqual([]);
         expect(delivered.notifications).toEqual([
-          expect.stringMatching(/invalid structured output/i),
+          expect.stringMatching(/invalid structured output/iu),
         ]);
         const notice = delivered.notifications[0];
-        expect(notice).toMatch(/update.*CLI/i);
+        expect(notice).toMatch(/update.*CLI/iu);
         expect(notice).toContain(
           "https://plannotator.ai/docs/getting-started/installation/"
         );
@@ -497,7 +499,7 @@ describe("Amp Plannotator registered commands", () => {
         if (stdout) {
           expect(notice).toContain(stdout);
         } else {
-          expect(notice).toMatch(/empty stdout/i);
+          expect(notice).toMatch(/empty stdout/iu);
         }
       });
     }
@@ -513,7 +515,7 @@ describe("Amp Plannotator registered commands", () => {
       });
       expect(delivered.appended).toEqual([]);
       expect(delivered.notifications).toEqual([
-        expect.stringMatching(/review failed/i),
+        expect.stringMatching(/review failed/iu),
       ]);
       expect(delivered.notifications[0]).toContain(stdout);
       expect(delivered.notifications[0]).toContain(stderr);

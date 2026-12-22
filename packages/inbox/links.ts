@@ -28,18 +28,15 @@ export type LinkableAttachment = Pick<
   "id" | "path" | "named_path" | "name" | "kind"
 >;
 
-const WINDOWS_DRIVE = /^[a-z]:[\\/]/i;
+const WINDOWS_DRIVE = /^[a-z]:[\\/]/iu;
 
-function isAbsolutePath(path: string): boolean {
-  return (
-    path.startsWith("/") || path.startsWith("\\") || WINDOWS_DRIVE.test(path)
-  );
-}
+const isAbsolutePath = (path: string): boolean =>
+  path.startsWith("/") || path.startsWith("\\") || WINDOWS_DRIVE.test(path);
 
 /** `a/b/../c/./d` as `a/c/d`, with `\` read as `/` so Windows paths compare. */
-export function normalizeLinkPath(path: string): string {
+export const normalizeLinkPath = (path: string): string => {
   const slashed = path.replaceAll("\\", "/");
-  const drive = /^[a-z]:/i.test(slashed)
+  const drive = /^[a-z]:/iu.test(slashed)
     ? slashed.slice(0, 2).toLowerCase()
     : "";
   const rest = drive ? slashed.slice(2) : slashed;
@@ -60,11 +57,11 @@ export function normalizeLinkPath(path: string): string {
     out.push(segment);
   }
   return `${drive}${absolute ? "/" : ""}${out.join("/")}`;
-}
+};
 
 /** The paths a link may mean: as written without `?`/`#`, and percent-decoded. */
-function linkCandidates(href: string): string[] {
-  const stripped = href.trim().replace(/[?#].*$/s, "");
+const linkCandidates = (href: string): string[] => {
+  const stripped = href.trim().replace(/[?#].*$/su, "");
   if (!stripped) {
     return [];
   }
@@ -80,17 +77,17 @@ function linkCandidates(href: string): string[] {
     }
   }
   return out;
-}
+};
 
 /**
  * The attachment of a message a link points to, or null. `root` is the
  * project's root and `base` the folder the agent sent from (the message's
  * `base_path`), both realpaths as the store keeps them.
  */
-export function attachmentForLink<T extends LinkableAttachment>(
+export const attachmentForLink = <T extends LinkableAttachment>(
   href: string,
   options: { attachments: readonly T[]; root: string; base?: string | null }
-): T | null {
+): T | null => {
   const { attachments } = options;
   if (attachments.length === 0) {
     return null;
@@ -123,7 +120,7 @@ export function attachmentForLink<T extends LinkableAttachment>(
   }
   // A bare file name: the one attachment of the message with that name.
   for (const candidate of candidates) {
-    if (/[\\/]/.test(candidate)) {
+    if (/[\\/]/u.test(candidate)) {
       continue;
     }
     const named = attachments.filter(
@@ -135,43 +132,42 @@ export function attachmentForLink<T extends LinkableAttachment>(
     }
   }
   return null;
-}
+};
 
 /**
  * Where an attachment is, as the person knows it: the path the agent named
  * (else its realpath), relative to the project root when it lies inside it.
  */
-export function attachmentDisplayPath(
+export const attachmentDisplayPath = (
   attachment: Pick<LinkableAttachment, "path" | "named_path">,
   root: string
-): string {
+): string => {
   const path = normalizeLinkPath(attachment.named_path || attachment.path);
   const base = normalizeLinkPath(root);
-  if (base && path.startsWith(`${base.replace(/\/$/, "")}/`)) {
-    return path.slice(base.replace(/\/$/, "").length + 1);
+  if (base && path.startsWith(`${base.replace(/\/$/u, "")}/`)) {
+    return path.slice(base.replace(/\/$/u, "").length + 1);
   }
   return path;
-}
+};
 
 /** The tooltip of a link that opens an attachment: its path in the project, so a match by bare name shows which file. */
-export function openAttachmentTitle(displayPath: string): string {
-  return `Open ${displayPath} beside the thread`;
-}
+export const openAttachmentTitle = (displayPath: string): string =>
+  `Open ${displayPath} beside the thread`;
 
 /**
  * The window's own address of an attachment open beside its thread, the
  * route the window reads (`#thread=…&file=…`), so "Open in new tab", drag
  * and copy land on the file rather than on a path the Inbox does not serve.
  */
-export function attachmentDeepLink(
+export const attachmentDeepLink = (
   threadId: string,
   attachmentId: string
-): string {
+): string => {
   const params = new URLSearchParams();
   params.set("thread", threadId);
   params.set("file", attachmentId);
   return `#${params.toString()}`;
-}
+};
 
 /** The tooltip of a local link that names no attachment of the message. */
 export const NOT_ATTACHED_TITLE = "Not attached to this message";
@@ -183,13 +179,13 @@ export const NOT_ATTACHED_TITLE = "Not attached to this message";
  * Kept stable while the repo is the same, so a re-read thread does not redraw
  * every message.
  */
-export function useRefRepo(
+export const useRefRepo = (
   repo: InboxProjectRepo | null | undefined
-): { display: string; host?: string } | null {
+): { display: string; host?: string } | null => {
   const display = repo?.display ?? null;
   const host = repo?.host ?? undefined;
   return useMemo(
     () => (display ? { display, ...(host ? { host } : {}) } : null),
     [display, host]
   );
-}
+};

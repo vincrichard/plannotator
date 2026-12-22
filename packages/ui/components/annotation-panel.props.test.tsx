@@ -32,7 +32,7 @@ const annotation: Annotation = {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(ui: React.ReactElement): Promise<void> {
+const mount = async (ui: React.ReactElement): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -41,7 +41,7 @@ async function mount(ui: React.ReactElement): Promise<void> {
     root = r;
     r.render(ui);
   });
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -138,7 +138,7 @@ describe("AnnotationPanel consumer props", () => {
               type="button"
               data-testid="reply"
               onClick={() => {
-                footerClicks++;
+                footerClicks += 1;
               }}
             >
               reply to {a.id}

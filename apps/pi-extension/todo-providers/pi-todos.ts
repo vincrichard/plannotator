@@ -38,7 +38,7 @@ const TODO_PATH_ENV = "PI_TODO_PATH";
 
 /** Tag marking every todo this provider owns. */
 const OWNER_TAG = "plannotator";
-const STEP_TAG_PATTERN = /^plannotator:step:(\d+)$/;
+const STEP_TAG_PATTERN = /^plannotator:step:(\d+)$/u;
 
 interface PiTodoFrontMatter {
   id: string;
@@ -63,13 +63,13 @@ interface OwnedTodo {
  * split described there. Exported for callers that need to report or compare
  * the nominal location.
  */
-export function resolveTodoDir(cwd: string): string {
+export const resolveTodoDir = (cwd: string): string => {
   const fromEnv = process.env[TODO_PATH_ENV]?.trim();
   if (fromEnv) {
     return path.resolve(cwd, fromEnv);
   }
   return path.join(cwd, TODO_DIR_NAME);
-}
+};
 
 /**
  * Realpath the deepest existing ancestor of `target`, re-appending the segments
@@ -85,7 +85,7 @@ export function resolveTodoDir(cwd: string): string {
  * Never throws: an unreadable or absent prefix walks up to the filesystem root
  * and, in the worst case, returns the plain lexical resolution.
  */
-function resolveThroughExistingAncestor(target: string): string {
+const resolveThroughExistingAncestor = (target: string): string => {
   const absolute = path.resolve(target);
   let current = absolute;
   const pending: string[] = [];
@@ -102,7 +102,7 @@ function resolveThroughExistingAncestor(target: string): string {
       current = parent;
     }
   }
-}
+};
 
 /**
  * The todo directory this provider is allowed to touch, or null when the
@@ -128,7 +128,7 @@ function resolveThroughExistingAncestor(target: string): string {
  * Failing closed is cheap: absent means no mirror, which is the documented
  * no-op behaviour for anyone not running pi-todos.
  */
-export function resolveContainedTodoDir(cwd: string): string | null {
+export const resolveContainedTodoDir = (cwd: string): string | null => {
   const todosDir = resolveTodoDir(cwd);
   if (process.env[TODO_PATH_ENV]?.trim()) {
     return todosDir;
@@ -136,7 +136,7 @@ export function resolveContainedTodoDir(cwd: string): string | null {
   return isWithinDirectory(resolveThroughExistingAncestor(todosDir), cwd)
     ? todosDir
     : null;
-}
+};
 
 /**
  * True when pi-todos looks present and in use.
@@ -157,12 +157,12 @@ export function resolveContainedTodoDir(cwd: string): string | null {
  * absent, and the provider then never writes: a false negative only costs the
  * mirror, which the widget does not depend on.
  */
-export function detectPiTodos(cwd: string): boolean {
+export const detectPiTodos = (cwd: string): boolean => {
   const todosDir = resolveContainedTodoDir(cwd);
   return todosDir !== null && existsSync(todosDir);
-}
+};
 
-function serialize(frontMatter: PiTodoFrontMatter, body: string): string {
+const serialize = (frontMatter: PiTodoFrontMatter, body: string): string => {
   const closed = ["closed", "done"].includes(frontMatter.status.toLowerCase());
   const json = JSON.stringify(
     {
@@ -178,15 +178,15 @@ function serialize(frontMatter: PiTodoFrontMatter, body: string): string {
     null,
     2
   );
-  const trimmed = body.replace(/^\n+/, "").replace(/\s+$/, "");
+  const trimmed = body.replace(/^\n+/u, "").replace(/\s+$/u, "");
   return trimmed ? `${json}\n\n${trimmed}\n` : `${json}\n`;
-}
+};
 
 /**
  * Split the leading JSON object off a todo file. Scans braces instead of using
  * a greedy regex so bodies containing braces survive intact.
  */
-function splitFrontMatter(content: string): { json: string; body: string } {
+const splitFrontMatter = (content: string): { json: string; body: string } => {
   if (!content.startsWith("{")) {
     return { json: "", body: content };
   }
@@ -214,18 +214,18 @@ function splitFrontMatter(content: string): { json: string; body: string } {
       if (depth === 0) {
         return {
           json: content.slice(0, i + 1),
-          body: content.slice(i + 1).replace(/^\r?\n+/, ""),
+          body: content.slice(i + 1).replace(/^\r?\n+/u, ""),
         };
       }
     }
   }
   return { json: "", body: content };
-}
+};
 
-function parseFrontMatter(
+const parseFrontMatter = (
   content: string,
   id: string
-): PiTodoFrontMatter | null {
+): PiTodoFrontMatter | null => {
   const { json } = splitFrontMatter(content);
   if (!json) {
     return null;
@@ -251,7 +251,7 @@ function parseFrontMatter(
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Take the same O_EXCL lock pi-todos takes, so a concurrent `/todos` edit can
@@ -260,11 +260,11 @@ function parseFrontMatter(
  * background sync has no business doing that, so we skip the todo and pick it
  * up on the next sync instead of blocking the agent.
  */
-async function withLock<T>(
+const withLock = async <T>(
   todosDir: string,
   id: string,
   fn: () => Promise<T>
-): Promise<T | null> {
+): Promise<T | null> => {
   const lockPath = path.join(todosDir, `${id}.lock`);
   let handle: FileHandle;
   try {
@@ -300,13 +300,13 @@ async function withLock<T>(
   } finally {
     await fs.unlink(lockPath).catch(() => {});
   }
-}
+};
 
 /** Existing plannotator-owned todos for a plan, keyed by step number. */
-async function readOwnedTodos(
+const readOwnedTodos = async (
   todosDir: string,
   planId: string
-): Promise<Map<number, OwnedTodo>> {
+): Promise<Map<number, OwnedTodo>> => {
   const owned = new Map<number, OwnedTodo>();
   const entries = await fs.readdir(todosDir).catch(() => [] as string[]);
   const wantPlan = `${OWNER_TAG}:plan:${planId}`;
@@ -338,19 +338,19 @@ async function readOwnedTodos(
     });
   }
   return owned;
-}
+};
 
-export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
+export const createPiTodosProvider = (env: TodoProviderEnv): TodoProvider => {
   // Serializes overlapping sync() calls on this instance. pi-todos has no
   // atomic upsert: two syncs racing between readOwnedTodos and its writes
   // would both see the same step as "missing" and each create a todo for
   // it. Chaining keeps every call's read-then-write pair uninterrupted.
   let queue: Promise<void> = Promise.resolve();
 
-  async function runSync(
+  const runSync = async (
     items: ChecklistItem[],
     planId: string
-  ): Promise<void> {
+  ): Promise<void> => {
     // Re-derived per sync rather than snapshotted at construction: the check
     // is cheap, and a repo that grows a `.pi/todos` symlink mid-session must
     // not be followed either. Not atomic with the mkdir below — nothing short
@@ -418,9 +418,9 @@ export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
               ],
               status,
               created_at: new Date(base + index).toISOString(),
-              ...(env.sessionId !== undefined
-                ? { assigned_to_session: env.sessionId }
-                : {}),
+              ...(env.sessionId === undefined
+                ? {}
+                : { assigned_to_session: env.sessionId }),
             },
             `Plan step ${item.step} from \`${planId}\`.`
           ),
@@ -452,7 +452,7 @@ export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
         )
       );
     }
-  }
+  };
 
   return {
     name: "pi-todos",
@@ -469,4 +469,4 @@ export function createPiTodosProvider(env: TodoProviderEnv): TodoProvider {
       return run;
     },
   };
-}
+};

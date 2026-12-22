@@ -10,7 +10,8 @@ describe("isCommitDiffType", () => {
     expect(
       isCommitDiffType("commit:36b855f57eb53531c1baa734586e2fb9981f9881")
     ).toBe(true);
-    expect(isCommitDiffType("commit:abcd")).toBe(true); // 4-char minimum, same as the parse
+    // 4-char minimum, same as the parse
+    expect(isCommitDiffType("commit:abcd")).toBe(true);
     expect(isCommitDiffType("worktree:/tmp/wt:commit:abcdef12")).toBe(true);
     // Worktree paths may contain colons; only the anchored tail decides.
     expect(isCommitDiffType("worktree:C:/work/tree:commit:abcdef12")).toBe(
@@ -28,12 +29,17 @@ describe("isCommitDiffType", () => {
       "worktree:/tmp/wt:since-base",
       "worktree:/tmp/wt:uncommitted",
       "gitbutler:workspace",
-      "commit:", // no sha
-      "commit:xyz!", // non-hex
-      "commit:abc", // below the 4-char minimum the parse enforces
-      "my-commit-mode", // contains the word, not the family
+      // no sha
+      "commit:",
+      // non-hex
+      "commit:xyz!",
+      // below the 4-char minimum the parse enforces
+      "commit:abc",
+      // contains the word, not the family
+      "my-commit-mode",
       "jj-current",
-      "jj-commit:main", // not an id
+      // not an id
+      "jj-commit:main",
     ]) {
       expect(isCommitDiffType(t)).toBe(false);
     }
@@ -72,7 +78,8 @@ describe("resolveCommitExitDiff", () => {
         ...fallback,
         preferredDefault: "merge-base",
       })
-    ).toEqual({ diffType: "since-base", base: null }); // first offered option
+      // first offered option
+    ).toEqual({ diffType: "since-base", base: null });
   });
 
   test("no memo, no options: uncommitted", () => {

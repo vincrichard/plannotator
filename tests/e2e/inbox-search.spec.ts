@@ -55,11 +55,11 @@ let context: BrowserContext;
 let page: Page;
 const errors: string[] = [];
 
-async function shot(
+const shot = async (
   p: Page,
   name: string,
   schemes: readonly ("light" | "dark")[] = ["light", "dark"]
-): Promise<void> {
+): Promise<void> => {
   for (const scheme of schemes) {
     await p.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await p.waitForTimeout(150);
@@ -69,24 +69,24 @@ async function shot(
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 const palette = (p: Page) => p.locator("dialog[data-search-palette]");
 const input = (p: Page) => palette(p).getByRole("combobox");
 
-async function openFromSidebar(p: Page): Promise<void> {
+const openFromSidebar = async (p: Page): Promise<void> => {
   await p.locator(".ib-side .ib-sp-entry").first().click();
   await expect(palette(p)).toBeVisible();
   await expect(input(p)).toBeFocused();
-}
+};
 
-async function settled(p: Page): Promise<void> {
+const settled = async (p: Page): Promise<void> => {
   await expect(palette(p).locator(".ib-sp-list")).not.toHaveAttribute(
     "data-dim",
     ""
   );
   await expect(palette(p).locator("[data-search-indexing]")).toHaveCount(0);
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -137,7 +137,7 @@ test.afterAll(async () => {
 test("the Search entry sits under the Tater mark; no key but the one chord opens the palette", async () => {
   await page.goto(url);
   const entry = page.locator(".ib-side .ib-sp-entry");
-  await expect(entry).toHaveText(/^Search(⌘K|Ctrl K)$/);
+  await expect(entry).toHaveText(/^Search(⌘K|Ctrl K)$/u);
   await expect(entry).toHaveAttribute("aria-haspopup", "dialog");
   // Under the brand, above Inbox.
   const brand = await page.locator(".ib-side .ib-brand").boundingBox();
@@ -190,7 +190,7 @@ test("an empty query lists the threads looked at last; typing groups the results
     palette(page).locator('[data-result="file"]').first()
   ).toContainText("relay-rate-limits.md");
   await expect(palette(page).locator("[data-search-live]")).toHaveText(
-    /^\d+ results? in 4 groups$/
+    /^\d+ results? in 4 groups$/u
   );
   // The first row is highlighted; the input keeps focus.
   const first = await palette(page)
@@ -214,7 +214,7 @@ test("↓ moves the highlight; Enter on a message lands on it with the words hig
     .evaluateAll((o) => o.map((x) => x.getAttribute("data-result-id")));
   const at = options.indexOf(world.retryBudget);
   expect(at).toBeGreaterThanOrEqual(0);
-  for (let i = 0; i < at; i++) {
+  for (let i = 0; i < at; i += 1) {
     await page.keyboard.press("ArrowDown");
   }
   await expect(input(page)).toHaveAttribute(
@@ -277,8 +277,8 @@ test("↓ moves the highlight; Enter on a message lands on it with the words hig
 });
 
 /** The project a thread is in (its root message's). */
-async function projectOf(p: Page, threadId: string): Promise<string> {
-  return await p.evaluate(async (id) => {
+const projectOf = async (p: Page, threadId: string): Promise<string> =>
+  await p.evaluate(async (id) => {
     const body = (await (await fetch(`/api/inbox/threads/${id}`)).json()) as {
       thread: { messages: { project_id: string }[] };
     };
@@ -288,7 +288,6 @@ async function projectOf(p: Page, threadId: string): Promise<string> {
     }
     return first.project_id;
   }, threadId);
-}
 
 test("searched from a project, a result keeps the list on that project; a result in the open thread replaces its entry; a stray msg= leaves the address", async () => {
   const projectId = await projectOf(page, world.threads.retry);
@@ -397,7 +396,7 @@ for (const platform of [
         .locator(".ib-pfoot")
         .getByRole("button", { name: "Reply", exact: true })
         .click();
-      const box = p.getByRole("textbox", { name: /^Reply to/ });
+      const box = p.getByRole("textbox", { name: /^Reply to/u });
       await box.fill("Half a sentence");
       await p.keyboard.press(platform.other);
       await expect(palette(p)).toBeHidden();
@@ -467,7 +466,7 @@ test("filters: a chip menu by keyboard, Escape closes the menu before the palett
   const menu = palette(page).getByRole("menu");
   await expect(menu).toBeVisible();
   await shot(page, "06-filter-menu", ["light"]);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 5; i += 1) {
     await page.keyboard.press("ArrowDown");
   }
   await page.keyboard.press("Enter");
@@ -537,7 +536,7 @@ test("long, right-to-left and CJK text stays inside the palette", async () => {
     `[data-result="thread"][data-result-id="${world.threads.arabic}"] .ib-sp-p`
   );
   await expect(arabic).toHaveAttribute("dir", "auto");
-  await expect(arabic).toHaveAttribute("title", /تقرير/);
+  await expect(arabic).toHaveAttribute("title", /تقرير/u);
   await shot(page, "09-stress-long-rtl");
 });
 
@@ -675,7 +674,7 @@ test("a phone, from a project list: a result keeps the project, and ‹ is the b
     const article = p.locator(
       `section.ib-pane [data-message-article="${world.retryBudget}"]`
     );
-    await expect(article).toHaveClass(/ib-q-target/);
+    await expect(article).toHaveClass(/ib-q-target/u);
     const ring = await article.evaluate((el) => {
       const style = getComputedStyle(el);
       return { padding: style.paddingLeft, margin: style.marginLeft };

@@ -8,10 +8,8 @@
 let unsent: { subject: string } | null = null;
 
 /** The open thread's reply box: its subject while it holds text, else null. */
-export function reportUnsentReply(value: { subject: string } | null): void {
+export const reportUnsentReply = (value: { subject: string } | null): void => {
   unsent = value;
-}
+};
 
-export function unsentReply(): { subject: string } | null {
-  return unsent;
-}
+export const unsentReply = (): { subject: string } | null => unsent;

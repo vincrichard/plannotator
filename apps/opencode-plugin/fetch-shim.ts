@@ -1,4 +1,4 @@
-export function recoverNativeFetchConstructors(): void {
+export const recoverNativeFetchConstructors = (): void => {
   // OpenCode's @hono/node-server can patch global.Response/Request with
   // polyfills that Bun.serve() rejects. Recover the native constructors from
   // the polyfill prototype chain before loading Bun-only server modules.
@@ -23,4 +23,4 @@ export function recoverNativeFetchConstructors(): void {
   ) {
     globalThis.Request = requestProto.constructor;
   }
-}
+};

@@ -39,7 +39,7 @@ export interface CreatePiAIRuntimeOptions {
   pullSessionBridge?: PullSessionBridgeConfig;
 }
 
-function whichCmd(cmd: string): string | null {
+const whichCmd = (cmd: string): string | null => {
   try {
     const bin = process.platform === "win32" ? "where" : "which";
     const output = execFileSync(bin, [cmd], {
@@ -50,11 +50,11 @@ function whichCmd(cmd: string): string | null {
   } catch {
     return null;
   }
-}
+};
 
-export async function createPiAIRuntime(
+export const createPiAIRuntime = async (
   options: CreatePiAIRuntimeOptions = {}
-): Promise<PiAIRuntime | null> {
+): Promise<PiAIRuntime | null> => {
   try {
     const ai = await import("../generated/ai/index.ts");
     const cwd = options.cwd ?? process.cwd();
@@ -170,7 +170,7 @@ export async function createPiAIRuntime(
         registry,
         ...(catalogRegistry ? { catalogRegistry } : {}),
         sessionManager,
-        ...(options.getCwd !== undefined ? { getCwd: options.getCwd } : {}),
+        ...(options.getCwd === undefined ? {} : { getCwd: options.getCwd }),
         beforeProviderSession: discovery.beforeProviderSession,
         authorizeSessionBridgeRequest: (req: Request) =>
           isLoopbackHostHeader(
@@ -192,14 +192,14 @@ export async function createPiAIRuntime(
   } catch {
     return null;
   }
-}
+};
 
-export async function handlePiAIRequest(
+export const handlePiAIRequest = async (
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
   runtime: PiAIRuntime | null
-): Promise<boolean> {
+): Promise<boolean> => {
   if (!url.pathname.startsWith("/api/ai/")) {
     return false;
   }
@@ -246,4 +246,4 @@ export async function handlePiAIRequest(
   }
 
   return true;
-}
+};

@@ -76,7 +76,7 @@ export interface SemanticPointerPosition {
   readonly clientY: number;
 }
 
-function getBlockElements(container: HTMLElement): HTMLElement[] {
+const getBlockElements = (container: HTMLElement): HTMLElement[] => {
   const seen = new Set<string>();
   const result: HTMLElement[] = [];
 
@@ -92,13 +92,12 @@ function getBlockElements(container: HTMLElement): HTMLElement[] {
     });
 
   return result;
-}
+};
 
-function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}...` : text;
-}
+const truncate = (text: string, max: number): string =>
+  text.length > max ? `${text.slice(0, max)}...` : text;
 
-function inlineLabel(element: HTMLElement): string {
+const inlineLabel = (element: HTMLElement): string => {
   const text = element.textContent?.trim() ?? "";
   const excerpt = truncate(text, 30);
   if (element.tagName === "STRONG") {
@@ -111,38 +110,38 @@ function inlineLabel(element: HTMLElement): string {
     return `link: "${truncate(text, 25)}"`;
   }
   return element.tagName === "CODE" ? `code: \`${excerpt}\`` : excerpt;
-}
+};
 
-function blockLabel(element: HTMLElement, listItem: boolean): string {
+const blockLabel = (element: HTMLElement, listItem: boolean): string => {
   const text = element.textContent?.trim() ?? "";
   const tag = element.tagName.toLowerCase();
   if (listItem) {
     return text ? `list item: "${truncate(text, 30)}"` : "list item";
   }
-  if (element.dataset.blockType === "heading" || /^h[1-6]$/.test(tag)) {
+  if (element.dataset.blockType === "heading" || /^h[1-6]$/u.test(tag)) {
     return `heading: "${truncate(text, 35)}"`;
   }
   if (tag === "blockquote") {
     return `blockquote: "${truncate(text, 30)}"`;
   }
   return text ? `paragraph: "${truncate(text, 35)}"` : tag;
-}
+};
 
-function codeBlockLabel(block: HTMLElement): string {
+const codeBlockLabel = (block: HTMLElement): string => {
   const code = block.querySelector("code");
-  const language = code?.className.match(/language-(\S+)/)?.[1];
+  const language = code?.className.match(/language-(\S+)/u)?.[1];
   return language ? `code block (${language})` : "code block";
-}
+};
 
-function groupKey(group: HTMLElement): string {
+const groupKey = (group: HTMLElement): string => {
   const type = group.dataset.pinpointGroup ?? "group";
   const ids = [...group.querySelectorAll<HTMLElement>("[data-block-id]")]
     .map((element) => element.dataset.blockId)
     .filter((id): id is string => Boolean(id));
   return `group:${type}:${ids[0] ?? "empty"}:${ids.at(-1) ?? "empty"}`;
-}
+};
 
-function groupLabel(group: HTMLElement): string {
+const groupLabel = (group: HTMLElement): string => {
   if (group.dataset.pinpointGroup === "list") {
     return "list";
   }
@@ -150,9 +149,9 @@ function groupLabel(group: HTMLElement): string {
     return "blockquote group";
   }
   return "group";
-}
+};
 
-function listContentElement(block: HTMLElement): HTMLElement | null {
+const listContentElement = (block: HTMLElement): HTMLElement | null => {
   // A question card also starts with a `select-none` child (its eyebrow), so
   // without this its second child, the prompt, stood in for the whole card:
   // every pinpoint hover or click inside it resolved to the prompt.
@@ -163,9 +162,9 @@ function listContentElement(block: HTMLElement): HTMLElement | null {
     return null;
   }
   return block.children[1] instanceof HTMLElement ? block.children[1] : null;
-}
+};
 
-function questionPartLabel(part: HTMLElement): string {
+const questionPartLabel = (part: HTMLElement): string => {
   const text = truncate(part.textContent?.trim() ?? "", 30);
   const kind = part.dataset.questionPart;
   if (kind === "choice") {
@@ -175,16 +174,16 @@ function questionPartLabel(part: HTMLElement): string {
     return `context: "${text}"`;
   }
   return `question: "${text}"`;
-}
+};
 
-function addInlineTargets(
+const addInlineTargets = (
   targets: SemanticTarget[],
   byElement: Map<HTMLElement, SemanticTarget>,
   blockId: string,
   parent: SemanticTarget,
   root: HTMLElement,
   keyPrefix: string
-): void {
+): void => {
   const elements = [
     ...root.querySelectorAll<HTMLElement>(INLINE_TARGET_SELECTOR),
   ].filter(
@@ -210,7 +209,7 @@ function addInlineTargets(
     targets.push(target);
     byElement.set(element, target);
   });
-}
+};
 
 /**
  * Build the canonical semantic target graph for a rendered Markdown document.
@@ -218,9 +217,9 @@ function addInlineTargets(
  * Each `[data-block-id]` contributes exactly one block-navigation entry.
  * Groups, table rows/cells, and inline formatting become hierarchy nodes.
  */
-export function buildSemanticTargetGraph(
+export const buildSemanticTargetGraph = (
   container: HTMLElement
-): SemanticTargetGraph {
+): SemanticTargetGraph => {
   const targets: SemanticTarget[] = [];
   const byElement = new Map<HTMLElement, SemanticTarget>();
   const blockKeys: string[] = [];
@@ -428,15 +427,13 @@ export function buildSemanticTargetGraph(
     byElement,
     blockKeys,
   };
-}
+};
 
 /** Resolve a stable target key against a freshly built graph. */
-export function resolveSemanticTarget(
+export const resolveSemanticTarget = (
   graph: SemanticTargetGraph,
   key: string | null
-): SemanticTarget | null {
-  return key ? (graph.byKey.get(key) ?? null) : null;
-}
+): SemanticTarget | null => (key ? (graph.byKey.get(key) ?? null) : null);
 
 /**
  * Create the annotation range owned by a semantic target.
@@ -444,29 +441,25 @@ export function resolveSemanticTarget(
  * Code and math targets use their existing specialized annotation paths;
  * every text-bearing graph node resolves through this one range seam.
  */
-export function createSemanticTargetRange(
+export const createSemanticTargetRange = (
   target: SemanticTarget
-): Range | null {
-  return target.kind === "code" || target.kind === "math"
+): Range | null =>
+  target.kind === "code" || target.kind === "math"
     ? null
     : createTextRange(target.element);
-}
 
 /** Return the direct semantic children of a target in document order. */
-export function getSemanticTargetChildren(
+export const getSemanticTargetChildren = (
   graph: SemanticTargetGraph,
   target: SemanticTarget
-): readonly SemanticTarget[] {
-  return graph.targets.filter(
-    (candidate) => candidate.parentKey === target.key
-  );
-}
+): readonly SemanticTarget[] =>
+  graph.targets.filter((candidate) => candidate.parentKey === target.key);
 
 /** Return the block-navigation target that owns a nested semantic target. */
-export function getOwningBlockTarget(
+export const getOwningBlockTarget = (
   graph: SemanticTargetGraph,
   target: SemanticTarget
-): SemanticTarget {
+): SemanticTarget => {
   let current = target;
   while (!graph.blockKeys.includes(current.key) && current.parentKey) {
     const parent = resolveSemanticTarget(graph, current.parentKey);
@@ -483,13 +476,13 @@ export function getOwningBlockTarget(
       .map((key) => resolveSemanticTarget(graph, key))
       .find((candidate) => candidate?.blockId === target.blockId) ?? target
   );
-}
+};
 
 /** Pick the block nearest the visible center of the document viewport. */
-export function findInitialSemanticTarget(
+export const findInitialSemanticTarget = (
   graph: SemanticTargetGraph,
   scrollViewport?: HTMLElement | null
-): SemanticTarget | null {
+): SemanticTarget | null => {
   const viewportRect = scrollViewport
     ? getScrollViewportRect(scrollViewport)
     : graph.container.getBoundingClientRect();
@@ -507,16 +500,16 @@ export function findInitialSemanticTarget(
         );
       })[0] ?? null
   );
-}
+};
 
 /**
  * Move through block order, sibling order, or one hierarchy level.
  */
-export function moveSemanticTarget(
+export const moveSemanticTarget = (
   graph: SemanticTargetGraph,
   current: SemanticTarget,
   motion: SemanticTargetMotion
-): SemanticTarget {
+): SemanticTarget => {
   if (motion === "parent") {
     return resolveSemanticTarget(graph, current.parentKey) ?? current;
   }
@@ -564,12 +557,12 @@ export function moveSemanticTarget(
   return (
     resolveSemanticTarget(graph, graph.blockKeys[nextIndex] ?? null) ?? current
   );
-}
+};
 
-function targetForBlock(
+const targetForBlock = (
   graph: SemanticTargetGraph,
   block: HTMLElement
-): SemanticTarget | null {
+): SemanticTarget | null => {
   const { blockId } = block.dataset;
   if (!blockId) {
     return null;
@@ -579,29 +572,26 @@ function targetForBlock(
       .map((key) => resolveSemanticTarget(graph, key))
       .find((target) => target?.blockId === blockId) ?? null
   );
-}
+};
 
-function rowAtY(
+const rowAtY = (
   table: HTMLTableElement,
   clientY: number
-): HTMLTableRowElement | null {
-  return (
-    [...table.rows].find((row) => {
-      const rect = row.getBoundingClientRect();
-      return clientY >= rect.top && clientY <= rect.bottom;
-    }) ?? null
-  );
-}
+): HTMLTableRowElement | null =>
+  [...table.rows].find((row) => {
+    const rect = row.getBoundingClientRect();
+    return clientY >= rect.top && clientY <= rect.bottom;
+  }) ?? null;
 
 /**
  * Resolve the pointer's semantic target from the same graph used by keyboard
  * navigation. Table edge zones select table/row scope; content selects cells.
  */
-export function resolveSemanticTargetAtPoint(
+export const resolveSemanticTargetAtPoint = (
   graph: SemanticTargetGraph,
   pointerTarget: HTMLElement,
   pointer?: SemanticPointerPosition
-): SemanticTarget | null {
+): SemanticTarget | null => {
   if (pointerTarget.closest(SKIP_SELECTORS)) {
     return null;
   }
@@ -681,7 +671,7 @@ export function resolveSemanticTargetAtPoint(
   }
 
   return blockTarget;
-}
+};
 
 /**
  * Backward-compatible pointer result used by existing Pinpoint consumers.
@@ -697,11 +687,11 @@ export interface PinpointTarget {
 }
 
 /** Resolve a pointer target through the canonical semantic graph. */
-export function resolvePinpointTarget(
+export const resolvePinpointTarget = (
   target: HTMLElement,
   container: HTMLElement,
   pointer?: SemanticPointerPosition
-): PinpointTarget | null {
+): PinpointTarget | null => {
   const semantic = resolveSemanticTargetAtPoint(
     buildSemanticTargetGraph(container),
     target,
@@ -715,4 +705,4 @@ export function resolvePinpointTarget(
         isCodeBlock: semantic.kind === "code",
       }
     : null;
-}
+};

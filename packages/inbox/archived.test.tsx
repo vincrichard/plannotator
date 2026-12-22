@@ -70,12 +70,12 @@ let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 let savedEventSource: unknown;
 
-function loopback(
+const loopback = (
   path: string,
   method = "GET",
   body?: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((done, fail) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((done, fail) => {
     const req = request(
       {
         host: "127.0.0.1",
@@ -104,18 +104,19 @@ function loopback(
     }
     req.end();
   });
-}
 
 /** Archive or unarchive a thread straight on the server (the thread id is its first message's). */
-async function setArchived(threadId: string, resolved: boolean) {
+const setArchived = async (threadId: string, resolved: boolean) => {
   const answer = await loopback(
     `/api/inbox/messages/${threadId}/resolve`,
     "POST",
     JSON.stringify({ resolved })
   );
   expect(answer.status).toBe(200);
-  await new Promise((r) => setTimeout(r, 5));
-}
+  await new Promise((r) => {
+    setTimeout(r, 5);
+  });
+};
 
 beforeAll(async () => {
   if (!hasDom) {
@@ -207,27 +208,31 @@ afterEach(() => {
   (globalThis as Record<string, unknown>).EventSource = savedEventSource;
 });
 
-async function settle(ms = 40) {
-  for (let i = 0; i < 6; i++) {
+const settle = async (ms = 40) => {
+  for (let i = 0; i < 6; i += 1) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, ms));
+      await new Promise((r) => {
+        setTimeout(r, ms);
+      });
     });
   }
-}
+};
 
-async function until(check: () => boolean | Promise<boolean>, what: string) {
-  for (let i = 0; i < 100; i++) {
+const until = async (check: () => boolean | Promise<boolean>, what: string) => {
+  for (let i = 0; i < 100; i += 1) {
     if (await check()) {
       return;
     }
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => {
+        setTimeout(r, 50);
+      });
     });
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
-async function renderApp(hash = "") {
+const renderApp = async (hash = "") => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
@@ -237,11 +242,11 @@ async function renderApp(hash = "") {
   });
   await settle();
   return host;
-}
+};
 
-function button(el: ParentNode, text: string): HTMLButtonElement {
+const button = (el: ParentNode, text: string): HTMLButtonElement => {
   const found = [...el.querySelectorAll("button")].find(
-    (b) => b.textContent?.replaceAll(/\s+/g, " ").trim() === text
+    (b) => b.textContent?.replaceAll(/\s+/gu, " ").trim() === text
   );
   if (!found) {
     throw new Error(
@@ -249,7 +254,7 @@ function button(el: ParentNode, text: string): HTMLButtonElement {
     );
   }
   return found;
-}
+};
 
 const listRow = (el: HTMLElement, threadId: string) =>
   el.querySelector(
@@ -278,13 +283,13 @@ test.skipIf(!hasDom)("Settings says when nothing is archived", async () => {
   expect(el.querySelector("[data-archived-project]")).toBeNull();
 });
 
-function worldAt(index: number): (typeof worlds)[number] {
+const worldAt = (index: number): (typeof worlds)[number] => {
   const world = worlds[index];
   if (!world) {
     throw new Error(`Expected world at index ${index}`);
   }
   return world;
-}
+};
 
 test.skipIf(!hasDom)(
   "archive the open thread: its row stays until the person leaves; Settings lists it; Unarchive puts it back and opens it",
@@ -339,7 +344,7 @@ test.skipIf(!hasDom)(
       "Which search index should the docs use?"
     );
     expect(row.textContent).toContain("Archived today");
-    expect(row.querySelector(".ib-d")?.textContent).toMatch(/· 1 message$/);
+    expect(row.querySelector(".ib-d")?.textContent).toMatch(/· 1 message$/u);
     expect(el.querySelector("[data-archived-count]")?.textContent).toBe(
       "1 archived thread"
     );
@@ -433,11 +438,11 @@ test.skipIf(!hasDom)(
       ]);
       expect(
         groups.map((g) =>
-          g.querySelector("h3")?.textContent?.replaceAll(/\s+/g, " ").trim()
+          g.querySelector("h3")?.textContent?.replaceAll(/\s+/gu, " ").trim()
         )
       ).toEqual([
-        expect.stringMatching(/ · 2$/),
-        expect.stringMatching(/ · 1$/),
+        expect.stringMatching(/ · 2$/u),
+        expect.stringMatching(/ · 1$/u),
       ]);
       expect(
         [...(groups[0]?.querySelectorAll("[data-archived-thread]") ?? [])].map(
@@ -562,7 +567,7 @@ test.skipIf(!hasDom)(
   }
 );
 
-function type(el: HTMLElement, words: string) {
+const type = (el: HTMLElement, words: string) => {
   const text = el.querySelector("textarea") as HTMLTextAreaElement;
   const setter = Object.getOwnPropertyDescriptor(
     HTMLTextAreaElement.prototype,
@@ -572,7 +577,7 @@ function type(el: HTMLElement, words: string) {
     setter.call(text, words);
     text.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
 test.skipIf(!hasDom)(
   "a came-back thread is answered without unarchiving: its later message takes a reply, the foot says so, the thread stays archived",

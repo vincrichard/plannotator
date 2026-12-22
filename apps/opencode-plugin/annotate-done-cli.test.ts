@@ -37,7 +37,7 @@ afterAll(() => {
   }
 });
 
-async function runAnnotate(body: Record<string, unknown>) {
+const runAnnotate = async (body: Record<string, unknown>) => {
   const root = realpathSync(
     mkdtempSync(path.join(tmpdir(), "plannotator-opencode-done-"))
   );
@@ -84,7 +84,7 @@ async function runAnnotate(body: Record<string, unknown>) {
     let url: string | undefined;
     while (!url && Date.now() < deadline) {
       url = logs
-        .map((m) => /Open annotation UI: (\S+)/.exec(m)?.[1])
+        .map((m) => /Open annotation UI: (\S+)/u.exec(m)?.[1])
         .find(Boolean);
       if (!url) {
         await Bun.sleep(50);
@@ -115,7 +115,7 @@ async function runAnnotate(body: Record<string, unknown>) {
       }
     }
   }
-}
+};
 
 describe.skipIf(process.platform === "win32")(
   "OpenCode CLI bridge: annotate Done",

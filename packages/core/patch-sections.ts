@@ -41,7 +41,7 @@ export interface PatchSections {
 }
 
 /** The sections of a patch's files, which must be in the patch's own order. */
-export function describePatchFiles(files: DiffFile[]): PatchSections {
+export const describePatchFiles = (files: DiffFile[]): PatchSections => {
   const all: PatchSection[] = [];
   const writers = new Map<string, PatchSection>();
   const diffs = splitPatchDiffs(files);
@@ -54,7 +54,7 @@ export function describePatchFiles(files: DiffFile[]): PatchSections {
         writer?.sameContent
           ? writer.from
           : {
-              ...(writer !== undefined ? { writer } : {}),
+              ...(writer === undefined ? {} : { writer }),
               path: formerPath(file),
             }
       );
@@ -80,7 +80,7 @@ export function describePatchFiles(files: DiffFile[]): PatchSections {
     ])
   );
   return { all, owners };
-}
+};
 
 /** Asked for again and again: by each search, hover and preview. */
 const shownBySection = new WeakMap<PatchSection, LineRun[]>();
@@ -89,7 +89,7 @@ const shownBySection = new WeakMap<PatchSection, LineRun[]>();
  * The lines the patch alone shows of the version a section leaves: its own
  * hunks, and what earlier commits of the patch showed that is still there.
  */
-export function shownLines(section: PatchSection): LineRun[] {
+export const shownLines = (section: PatchSection): LineRun[] => {
   const known = shownBySection.get(section);
   if (known) {
     return known;
@@ -121,7 +121,7 @@ export function shownLines(section: PatchSection): LineRun[] {
   const lines = carryLines(changes);
   shownBySection.set(section, lines);
   return lines;
-}
+};
 
 /** The name a file had before its section. */
 const formerPath = (file: DiffFile) => file.oldPath ?? file.path;
@@ -131,14 +131,13 @@ function describeSection(
   from: PatchSection["from"]
 ): PatchSection {
   const header = patchFileHeader(file.patch).join("\n");
-  const index = /^index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})(?: (\d+))?$/m.exec(
-    header
-  );
-  const id = (value: string) => (/^0+$/.test(value) ? null : value);
+  const index =
+    /^index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})(?: (\d+))?$/mu.exec(header);
+  const id = (value: string) => (/^0+$/u.test(value) ? null : value);
   const hunks = parsePatchHunks(file.patch);
   const isBinary =
     !hunks.length &&
-    /^(?:Binary files |GIT binary patch)/m.test(trimFilePatch(file.patch));
+    /^(?:Binary files |GIT binary patch)/mu.test(trimFilePatch(file.patch));
   return {
     file,
     hunks,
@@ -155,7 +154,7 @@ function describeSection(
     isBinary,
     isSubmodule:
       index?.[3] === "160000" ||
-      /^(?:new|deleted) file mode 160000$/m.test(header),
+      /^(?:new|deleted) file mode 160000$/mu.test(header),
     from,
   };
 }

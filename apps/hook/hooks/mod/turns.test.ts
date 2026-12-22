@@ -14,12 +14,12 @@ import {
 } from "./turns";
 import type { AskSink } from "./turns";
 
-function sink(): AskSink & {
+const sink = (): AskSink & {
   deltas: string[];
   errors: string[];
   messages: (string | undefined)[];
   answers: string[];
-} {
+} => {
   const deltas: string[] = [];
   const errors: string[] = [];
   const messages: (string | undefined)[] = [];
@@ -37,7 +37,7 @@ function sink(): AskSink & {
       messages.push(m);
     },
   };
-}
+};
 
 // The failure these guard: a prompt the USER typed that happens to contain the
 // question's text was claimed as the question's turn, so the user's turn was
@@ -121,7 +121,7 @@ describe("TurnTracker claims a question carrying a draft list", () => {
 });
 
 /** A question that is running as turn `t1`, with some answer already streamed. */
-function running() {
+const running = () => {
   const turns = new TurnTracker();
   const s = sink();
   turns.beginAsk("a1", "[Plannotator Ask AI] Why step 2?", s);
@@ -132,7 +132,7 @@ function running() {
   turns.onStep("t1");
   turns.onText("t1", "Because ");
   return { turns, s };
-}
+};
 
 const typed = (originKind: string, text = "also fix the tests") => ({
   text,

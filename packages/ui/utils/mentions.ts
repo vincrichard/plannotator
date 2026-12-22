@@ -78,19 +78,18 @@ export interface MentionSource {
  * word-boundary check that makes `a@b.com` safe is the caller's (below),
  * because a textarea walks the string.
  */
-export const MENTION_QUERY_RE = /@[\w .-]*$/;
+export const MENTION_QUERY_RE = /@[\w .-]*$/u;
 
 /**
  * Sanitize a display label for the inserted token: byte shapes that would
  * break a `[@…](…)` link grammar are replaced and whitespace collapsed, so a
  * host that later rewrites the body into links reads back what it wrote.
  */
-export function sanitizeMentionLabel(label: string): string {
-  return label
+export const sanitizeMentionLabel = (label: string): string =>
+  label
     .replaceAll(/[[\]|\n\r]/gu, " ")
     .replaceAll(/\s+/gu, " ")
     .trim();
-}
 
 export interface MentionTrigger {
   /** What was typed after the `@`, trimmed and lowercased for matching. */
@@ -106,10 +105,10 @@ export interface MentionTrigger {
  * email guard: the character before the `@` must be a line start or
  * whitespace, so typing `a@b.com` never opens the picker.
  */
-export function mentionTrigger(
+export const mentionTrigger = (
   text: string,
   caret: number
-): MentionTrigger | null {
+): MentionTrigger | null => {
   const before = text.slice(0, caret);
   const match = MENTION_QUERY_RE.exec(before);
   if (match === null) {
@@ -123,18 +122,18 @@ export function mentionTrigger(
     }
   }
   return { query: match[0].slice(1).trim().toLowerCase(), from, to: caret };
-}
+};
 
 /**
  * The people this trigger offers: users only (an agent is not taggable in a
  * comment), never one already tagged in this draft, de-duplicated by id, and
  * filtered on label or detail once a query character exists.
  */
-export function mentionMatches(
+export const mentionMatches = (
   people: readonly MentionPerson[],
   trigger: MentionTrigger,
   alreadyTagged: ReadonlySet<string>
-): readonly MentionPerson[] {
+): readonly MentionPerson[] => {
   const seen = new Set<string>();
   return people.filter((person) => {
     if (person.kind !== "user") {
@@ -152,37 +151,35 @@ export function mentionMatches(
       (person.detail ?? "").toLowerCase().includes(trigger.query)
     );
   });
-}
+};
 
 /** The readable token this person's name becomes in the body. */
-export function mentionToken(person: MentionPerson): string {
-  return `@${sanitizeMentionLabel(person.label)}`;
-}
+export const mentionToken = (person: MentionPerson): string =>
+  `@${sanitizeMentionLabel(person.label)}`;
 
 /**
  * Picking: the typed `@query` is replaced by the readable token plus one
  * space, and the caret lands after it.
  */
-export function applyMentionPick(
+export const applyMentionPick = (
   text: string,
   trigger: MentionTrigger,
   person: MentionPerson
-): { readonly text: string; readonly caret: number } {
+): { readonly text: string; readonly caret: number } => {
   const insert = `${mentionToken(person)} `;
   return {
     text: text.slice(0, trigger.from) + insert + text.slice(trigger.to),
     caret: trigger.from + insert.length,
   };
-}
+};
 
 /**
  * The people a draft still tags. A token the author deleted from the text
  * stops being a tag: the body and the reported ids never disagree about who
  * was named, which is what makes the readable `@Name` honest.
  */
-export function survivingMentions(
+export const survivingMentions = (
   text: string,
   tagged: readonly MentionPerson[]
-): readonly MentionPerson[] {
-  return tagged.filter((person) => text.includes(mentionToken(person)));
-}
+): readonly MentionPerson[] =>
+  tagged.filter((person) => text.includes(mentionToken(person)));

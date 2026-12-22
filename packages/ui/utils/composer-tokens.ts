@@ -39,16 +39,15 @@ export type ComposerTokenRange =
  * already found, unchanged. Order, spans and duplicates are preserved — a
  * name referenced twice highlights twice.
  */
-export function skillTokenRanges(
+export const skillTokenRanges = (
   tokens: readonly SkillReferenceToken[]
-): ComposerTokenRange[] {
-  return tokens.map((skill) => ({
+): ComposerTokenRange[] =>
+  tokens.map((skill) => ({
     kind: "skill",
     start: skill.start,
     end: skill.end,
     skill,
   }));
-}
 
 /**
  * The mention source: every occurrence of each tagged person's readable
@@ -68,10 +67,10 @@ export function skillTokenRanges(
  * `survivingMentions` applies to the ids; it renders a chip either way and
  * never throws.
  */
-export function mentionTokenRanges(
+export const mentionTokenRanges = (
   text: string,
   people: readonly MentionPerson[]
-): ComposerTokenRange[] {
+): ComposerTokenRange[] => {
   const ranges: ComposerTokenRange[] = [];
   const claimed = new Set<string>();
   for (const person of people) {
@@ -94,7 +93,7 @@ export function mentionTokenRanges(
     }
   }
   return ranges;
-}
+};
 
 /**
  * The one list the overlay paints: every source's ranges, in document order,
@@ -117,10 +116,10 @@ export function mentionTokenRanges(
  * ran past the text); its ranges arrive sorted and non-overlapping, so rules
  * 2-5 never fire.
  */
-export function mergeTokenRanges(
+export const mergeTokenRanges = (
   text: string,
   groups: readonly (readonly ComposerTokenRange[])[]
-): ComposerTokenRange[] {
+): ComposerTokenRange[] => {
   const candidates: { range: ComposerTokenRange; priority: number }[] = [];
   groups.forEach((group, priority) => {
     for (const range of group) {
@@ -153,4 +152,4 @@ export function mergeTokenRanges(
     pos = range.end;
   }
   return merged;
-}
+};

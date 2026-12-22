@@ -17,13 +17,13 @@ export type ForgePlatform = "github" | "gitlab";
  * is a local SSH alias or a parse artifact that says nothing reliable about
  * the forge, so callers treat it as absent.
  */
-export function normalizeForgeHost(
+export const normalizeForgeHost = (
   host: string | null | undefined
-): string | null {
+): string | null => {
   if (!host) {
     return null;
   }
-  let h = host.trim().toLowerCase().replace(/:\d+$/, "");
+  let h = host.trim().toLowerCase().replace(/:\d+$/u, "");
   if (
     h === "www.github.com" ||
     h === "ssh.github.com" ||
@@ -33,11 +33,11 @@ export function normalizeForgeHost(
   } else if (h === "altssh.gitlab.com") {
     h = "gitlab.com";
   }
-  if (!/^[a-z0-9.-]+$/.test(h) || !h.includes(".")) {
+  if (!/^[a-z0-9.-]+$/u.test(h) || !h.includes(".")) {
     return null;
   }
   return h;
-}
+};
 
 /**
  * Classify a remote host by name: exact/prefix github is GitHub (github.com
@@ -46,7 +46,7 @@ export function normalizeForgeHost(
  * `mygitlabproxy.example.com` does not qualify. Opaque self-hosted names
  * return null.
  */
-export function classifyForgeHost(host: string): ForgePlatform | null {
+export const classifyForgeHost = (host: string): ForgePlatform | null => {
   if (host === "github.com" || host.startsWith("github.")) {
     return "github";
   }
@@ -58,7 +58,7 @@ export function classifyForgeHost(host: string): ForgePlatform | null {
     return "gitlab";
   }
   return null;
-}
+};
 
 export interface ForgeRefLinks {
   issue(num: string | number): string;
@@ -77,10 +77,10 @@ export interface ForgeRefLinks {
  * - GitLab-like host → `https://<host>/<path>/-/issues/N`.
  * - Any other host → null: a wrong-forge link is worse than no link.
  */
-export function forgeRefLinks(repo: {
+export const forgeRefLinks = (repo: {
   display?: string;
   host?: string;
-}): ForgeRefLinks | null {
+}): ForgeRefLinks | null => {
   const path = repo.display;
   if (!path || !path.includes("/")) {
     return null;
@@ -99,4 +99,4 @@ export function forgeRefLinks(repo: {
     issue: (num) => `${issues}/${num}`,
     user: (handle) => `${base}/${handle}`,
   };
-}
+};

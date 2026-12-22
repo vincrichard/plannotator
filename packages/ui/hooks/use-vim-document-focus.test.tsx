@@ -18,7 +18,7 @@ interface HarnessProps {
   readonly blocked?: boolean;
 }
 
-function Harness({ enabled = true, blocked = false }: HarnessProps) {
+const Harness = ({ enabled = true, blocked = false }: HarnessProps) => {
   const documentRef = useRef<HTMLButtonElement>(null);
   const focusDocument = useCallback((): boolean => {
     const documentButton = documentRef.current;
@@ -35,11 +35,11 @@ function Harness({ enabled = true, blocked = false }: HarnessProps) {
   useVimDocumentFocus({ enabled, blocked, focusDocument });
 
   return <button ref={documentRef}>Document surface</button>;
-}
+};
 
-async function mountHarness(
+const mountHarness = async (
   props: HarnessProps = {}
-): Promise<HTMLButtonElement> {
+): Promise<HTMLButtonElement> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -51,9 +51,9 @@ async function mountHarness(
     throw new Error("Document focus surface did not render");
   }
   return documentButton;
-}
+};
 
-function escape(target: Element): KeyboardEvent {
+const escape = (target: Element): KeyboardEvent => {
   const event = new KeyboardEvent("keydown", {
     key: "Escape",
     bubbles: true,
@@ -61,7 +61,7 @@ function escape(target: Element): KeyboardEvent {
   });
   target.dispatchEvent(event);
   return event;
-}
+};
 
 describe("useVimDocumentFocus", () => {
   afterEach(async () => {

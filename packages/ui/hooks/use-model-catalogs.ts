@@ -69,7 +69,7 @@ const isCatalogEngine = (engine: unknown): engine is CatalogEngine =>
 // A failed request is forgotten so the next load retries it.
 const loads = new Map<CatalogEngine, Promise<LoadedCatalog>>();
 
-function loadCatalogEntry(engine: CatalogEngine): Promise<LoadedCatalog> {
+const loadCatalogEntry = (engine: CatalogEngine): Promise<LoadedCatalog> => {
   let load = loads.get(engine);
   if (!load) {
     const id = AI_PROVIDER_ID[engine];
@@ -113,22 +113,21 @@ function loadCatalogEntry(engine: CatalogEngine): Promise<LoadedCatalog> {
     loads.set(engine, load);
   }
   return load;
-}
+};
 
-export function loadModelCatalog(
+export const loadModelCatalog = (
   engine: CatalogEngine
-): Promise<CatalogModel[]> {
-  return loadCatalogEntry(engine).then((entry) => entry.models);
-}
+): Promise<CatalogModel[]> =>
+  loadCatalogEntry(engine).then((entry) => entry.models);
 
 /** Test seam: forget cached catalogs. */
-export function __resetModelCatalogsForTests(): void {
+export const __resetModelCatalogsForTests = (): void => {
   loads.clear();
-}
+};
 
-export function useModelCatalogs(
+export const useModelCatalogs = (
   capabilities: AgentCapabilities | null
-): ModelCatalogs {
+): ModelCatalogs => {
   const available = (id: CatalogEngine) =>
     capabilities?.providers.some((p) => p.id === id && p.available) ?? false;
   const claudeOn = available("claude");
@@ -175,4 +174,4 @@ export function useModelCatalogs(
     }),
     [loaded, load]
   );
-}
+};

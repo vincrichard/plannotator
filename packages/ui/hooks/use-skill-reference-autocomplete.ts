@@ -66,12 +66,12 @@ export interface UseSkillReferenceAutocompleteResult {
  * is active or a query was typed); on a bare-trigger menu with no engagement
  * it passes through, so Escape still closes the composer in one press.
  */
-export function useSkillReferenceAutocomplete(options: {
+export const useSkillReferenceAutocomplete = (options: {
   text: string;
   setText: (text: string) => void;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   enabled: boolean;
-}): UseSkillReferenceAutocompleteResult {
+}): UseSkillReferenceAutocompleteResult => {
   const { text, setText, textareaRef, enabled } = options;
   // Seed from the memory cache only when the surface opted in — a disabled
   // composer must stay inert even after another surface warmed the catalog.
@@ -283,4 +283,4 @@ export function useSkillReferenceAutocomplete(options: {
     humanOnlyReferences,
     referenceTokens,
   };
-}
+};

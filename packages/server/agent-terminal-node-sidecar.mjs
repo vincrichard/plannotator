@@ -119,7 +119,7 @@ function wrapPtySession(session) {
   const exitListeners = new Set();
   let underlyingExitUnsubscribe = null;
 
-  function markExited(exit) {
+  const markExited = (exit) => {
     if (exited) {
       return;
     }
@@ -130,11 +130,11 @@ function wrapPtySession(session) {
     exitListeners.clear();
     underlyingExitUnsubscribe?.();
     underlyingExitUnsubscribe = null;
-  }
+  };
 
-  function markClosed() {
+  const markClosed = () => {
     markExited({ exitCode: null, signal: "closed" });
-  }
+  };
 
   return {
     id: session.id,

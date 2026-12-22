@@ -32,16 +32,16 @@ let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 let stored: Map<string, string>;
 
-async function mount(node: React.ReactElement): Promise<void> {
+const mount = async (node: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(node);
   });
-}
+};
 
-function option(value: string): HTMLButtonElement {
+const option = (value: string): HTMLButtonElement => {
   const el = document.querySelector<HTMLButtonElement>(
     `[data-token-hover-trigger-option="${value}"]`
   );
@@ -49,13 +49,13 @@ function option(value: string): HTMLButtonElement {
     throw new Error(`no trigger option "${value}" in the dialog`);
   }
   return el;
-}
+};
 
-async function click(el: HTMLElement): Promise<void> {
+const click = async (el: HTMLElement): Promise<void> => {
   await act(async () => {
     el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
-}
+};
 
 beforeEach(() => {
   if (!hasDom) {

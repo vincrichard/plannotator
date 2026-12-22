@@ -38,22 +38,20 @@ const PROJECT = "archive-test";
 let savedDataDir: string | undefined;
 const tempDirs: string[] = [];
 
-function useTempDataDir(): string {
+const useTempDataDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-feedback-archive-"));
   tempDirs.push(dir);
   process.env.PLANNOTATOR_DATA_DIR = dir;
   return dir;
-}
+};
 
-function projectDir(dataDir: string, project = PROJECT): string {
-  return join(dataDir, "feedback", project);
-}
+const projectDir = (dataDir: string, project = PROJECT): string =>
+  join(dataDir, "feedback", project);
 
-function readIndex(dataDir: string, project = PROJECT): FeedbackRecord[] {
-  return parseFeedbackIndex(
+const readIndex = (dataDir: string, project = PROJECT): FeedbackRecord[] =>
+  parseFeedbackIndex(
     readFileSync(join(projectDir(dataDir, project), "index.jsonl"), "utf-8")
   );
-}
 
 beforeEach(() => {
   savedDataDir = process.env.PLANNOTATOR_DATA_DIR;

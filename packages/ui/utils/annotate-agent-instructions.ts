@@ -94,10 +94,10 @@ External comments cannot target a specific document. Every comment you post is a
   },
 };
 
-export function buildAnnotateAgentInstructions(
+export const buildAnnotateAgentInstructions = (
   origin: string,
   surface: AnnotateInstructionsSurface = "markdown"
-): string {
+): string => {
   const section = SURFACES[surface];
   return `# Plannotator — External Annotations (annotate session)
 
@@ -153,16 +153,16 @@ curl -s -X DELETE "${origin}/api/external-annotations?source=claude-code"  # rem
 - The document can change while the session is open; re-read it before re-posting.
 - This API is local to the user's machine. Treat it as a UI surface, not a public service.
 `;
-}
+};
 
 /** Which surface section an annotate session's instructions carry. A folder
  *  session is a folder whatever file type is open (the scoping rule is what
  *  the agent needs to know); a live app wins over its HTML render. */
-export function resolveAnnotateInstructionsSurface(input: {
+export const resolveAnnotateInstructionsSurface = (input: {
   liveApp: boolean;
   annotateSource: "file" | "message" | "folder" | null;
   renderAs: string;
-}): AnnotateInstructionsSurface {
+}): AnnotateInstructionsSurface => {
   if (input.liveApp) {
     return "live-app";
   }
@@ -179,4 +179,4 @@ export function resolveAnnotateInstructionsSurface(input: {
     return "diagram";
   }
   return "markdown";
-}
+};

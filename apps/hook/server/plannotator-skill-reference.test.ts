@@ -88,17 +88,16 @@ const PARSER_SOURCES = [
   ),
 ];
 
-const FLAG_TOKEN = /--[a-z][a-z0-9-]*/g;
+const FLAG_TOKEN = /--[a-z][a-z0-9-]*/gu;
 
-function extractFlagsFromUsageText(text: string): Set<string> {
-  return new Set(text.match(FLAG_TOKEN) ?? []);
-}
+const extractFlagsFromUsageText = (text: string): Set<string> =>
+  new Set(text.match(FLAG_TOKEN) ?? []);
 
-function extractFlagsFromParserSource(source: string): Set<string> {
+const extractFlagsFromParserSource = (source: string): Set<string> => {
   const flags = new Set<string>();
   // args.indexOf("--x") / args.includes("--x")
   for (const m of source.matchAll(
-    /args\.(?:indexOf|includes)\(\s*"(--[a-z][a-z0-9-]*)"/g
+    /args\.(?:indexOf|includes)\(\s*"(--[a-z][a-z0-9-]*)"/gu
   )) {
     if (m[1]) {
       flags.add(m[1]);
@@ -106,14 +105,14 @@ function extractFlagsFromParserSource(source: string): Set<string> {
   }
   // case "--x": / === "--x" / !== "--x" comparisons in hand-rolled parsers
   for (const m of source.matchAll(
-    /(?:case\s+|[=!]==\s*)"(--[a-z][a-z0-9-]*)"/g
+    /(?:case\s+|[=!]==\s*)"(--[a-z][a-z0-9-]*)"/gu
   )) {
     if (m[1]) {
       flags.add(m[1]);
     }
   }
   return flags;
-}
+};
 
 // --- The CLI's real surface ---
 
@@ -138,7 +137,7 @@ const cliSubcommands = new Set<string>([
   ...Object.keys(SUBCOMMAND_HELP_ALIASES),
 ]);
 for (const m of formatTopLevelHelp().matchAll(
-  /^ {2}plannotator ([a-z][a-z0-9-]*)/gm
+  /^ {2}plannotator ([a-z][a-z0-9-]*)/gmu
 )) {
   if (m[1]) {
     cliSubcommands.add(m[1]);
@@ -146,7 +145,7 @@ for (const m of formatTopLevelHelp().matchAll(
 }
 // Dispatch sites (`args[0] === "install-runtime"` etc.) cover internal
 // subcommands that have no usage entry but that the skill may still name.
-for (const m of indexSource.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/g)) {
+for (const m of indexSource.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/gu)) {
   if (m[1]) {
     cliSubcommands.add(m[1]);
   }
@@ -158,12 +157,12 @@ const skillDoc = readFileSync(SKILL_MD_PATH, "utf-8");
 const annotateSkillDoc = readFileSync(ANNOTATE_SKILL_MD_PATH, "utf-8");
 
 const documentedSubcommands = new Set<string>();
-for (const fence of skillDoc.matchAll(/```[a-z]*\n([\s\S]*?)```/g)) {
+for (const fence of skillDoc.matchAll(/```[a-z]*\n([\s\S]*?)```/gu)) {
   const body = fence[1];
   if (!body) {
     continue;
   }
-  for (const m of body.matchAll(/^\s*plannotator\s+([a-z][a-z0-9-]*)/gm)) {
+  for (const m of body.matchAll(/^\s*plannotator\s+([a-z][a-z0-9-]*)/gmu)) {
     if (m[1]) {
       documentedSubcommands.add(m[1]);
     }
@@ -171,7 +170,7 @@ for (const fence of skillDoc.matchAll(/```[a-z]*\n([\s\S]*?)```/g)) {
 }
 
 const documentedFlags = new Set<string>();
-for (const m of skillDoc.matchAll(/(?<![\w-])--[a-z][a-z0-9-]*/g)) {
+for (const m of skillDoc.matchAll(/(?<![\w-])--[a-z][a-z0-9-]*/gu)) {
   documentedFlags.add(m[0]);
 }
 
@@ -230,7 +229,7 @@ describe("plannotator knowledge skill freshness", () => {
     ).toBeDefined();
 
     const documentedOrigins = new Set(
-      [...(row ?? "").matchAll(/`([a-z][a-z0-9-]*)`/g)]
+      [...(row ?? "").matchAll(/`([a-z][a-z0-9-]*)`/gu)]
         .map((m) => m[1])
         .filter((origin): origin is string => origin !== undefined)
     );
@@ -258,7 +257,7 @@ describe("plannotator knowledge skill freshness", () => {
       ...Object.keys(SUBCOMMAND_HELP_ALIASES),
     ]);
     for (const m of formatTopLevelHelp().matchAll(
-      /^ {2}plannotator ([a-z][a-z0-9-]*)/gm
+      /^ {2}plannotator ([a-z][a-z0-9-]*)/gmu
     )) {
       if (m[1]) {
         userFacing.add(m[1]);
@@ -279,7 +278,7 @@ describe("plannotator knowledge skill freshness", () => {
   // Every way a hidden subcommand can leak, for one name. Separate from the
   // test so the check can be driven with a set other than HIDDEN_SUBCOMMANDS,
   // which is empty while nothing is unreleased.
-  function hiddenSubcommandLeaks(sub: string): string[] {
+  const hiddenSubcommandLeaks = (sub: string): string[] => {
     const leaks: string[] = [];
     if (!(sub in SUBCOMMAND_HELP)) {
       leaks.push(
@@ -300,7 +299,7 @@ describe("plannotator knowledge skill freshness", () => {
       );
     }
     return leaks;
-  }
+  };
 
   test("unreleased subcommands stay out of the skill and the top-level help", () => {
     // What regresses: someone documents a hidden subcommand and agents start
@@ -337,7 +336,7 @@ describe("plannotator knowledge skill freshness", () => {
 describe("plannotator skill: question authoring section", () => {
   const heading = QUESTION_AUTHORING_GUIDE.split("\n", 1)[0];
 
-  function skillSection(doc: string): string | null {
+  const skillSection = (doc: string): string | null => {
     const start = doc.indexOf(`\n${heading}\n`);
     if (start === -1) {
       return null;
@@ -345,12 +344,12 @@ describe("plannotator skill: question authoring section", () => {
     const lines = doc.slice(start + 1).split("\n");
     // The next level-2 heading outside a code fence ends the section.
     let inFence = false;
-    for (let i = 1; i < lines.length; i++) {
+    for (let i = 1; i < lines.length; i += 1) {
       const line = lines[i];
       if (line === undefined) {
         continue;
       }
-      if (/^(```|~~~)/.test(line)) {
+      if (/^(```|~~~)/u.test(line)) {
         inFence = !inFence;
       }
       if (!inFence && line.startsWith("## ")) {
@@ -358,7 +357,7 @@ describe("plannotator skill: question authoring section", () => {
       }
     }
     return lines.join("\n");
-  }
+  };
 
   test("the section exists and equals QUESTION_AUTHORING_GUIDE", () => {
     const section = skillSection(skillDoc);

@@ -33,12 +33,12 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function seedAnnouncementsSeen(): void {
+const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-look-feel-announcement-seen", "2");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
-}
+};
 
 class SilentEventSource {
   static readonly CONNECTING = 0;
@@ -158,13 +158,15 @@ const fakeFetch: typeof fetch = Object.assign(
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function settle(ms = 0): Promise<void> {
+const settle = async (ms = 0): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
-async function waitFor(check: () => boolean, label: string): Promise<void> {
+const waitFor = async (check: () => boolean, label: string): Promise<void> => {
   for (let attempt = 0; attempt < 60; attempt += 1) {
     if (check()) {
       return;
@@ -172,12 +174,12 @@ async function waitFor(check: () => boolean, label: string): Promise<void> {
     await settle(25);
   }
   throw new Error(`timed out waiting for ${label}`);
-}
+};
 
 const switcherText = () =>
   document.querySelector("[data-bundle-switcher]")?.textContent ?? "";
 
-async function mount(): Promise<void> {
+const mount = async (): Promise<void> => {
   setStorageBackend(memoryBackend);
   seedAnnouncementsSeen();
   globalThis.fetch = fakeFetch;
@@ -193,7 +195,7 @@ async function mount(): Promise<void> {
     () => switcherText().includes("1 of 2"),
     "the first file to open"
   );
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -235,7 +237,7 @@ interface RealBundle {
   stop: () => Promise<void>;
 }
 
-async function startRealBundle(): Promise<RealBundle> {
+const startRealBundle = async (): Promise<RealBundle> => {
   const { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } =
     await import("node:fs");
   const { tmpdir } = await import("node:os");
@@ -327,9 +329,9 @@ async function startRealBundle(): Promise<RealBundle> {
       rmSync(dir, { recursive: true, force: true });
     },
   };
-}
+};
 
-async function mountAgainstRealServer(): Promise<void> {
+const mountAgainstRealServer = async (): Promise<void> => {
   setStorageBackend(memoryBackend);
   seedAnnouncementsSeen();
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
@@ -344,7 +346,7 @@ async function mountAgainstRealServer(): Promise<void> {
     () => switcherText().includes("1 of 2"),
     "the first file to open"
   );
-}
+};
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll("button")].find(
@@ -358,10 +360,10 @@ const saveButton = (): HTMLButtonElement | undefined =>
   );
 
 /** The mounted CodeMirror view, from its DOM back-reference (see app.editModeShortcut.test.tsx). */
-function editorView(): {
+const editorView = (): {
   state: { doc: { toString(): string } };
   dispatch(spec: unknown): void;
-} {
+} => {
   const content = document.querySelector<HTMLElement>(".cm-editor .cm-content");
   if (!content) {
     throw new Error("CodeMirror content DOM did not render");
@@ -375,7 +377,7 @@ function editorView(): {
     throw new Error("EditorView not found from CodeMirror DOM back-reference");
   }
   return view;
-}
+};
 
 describe.if(hasDom)("annotate bundle Edit Mode", () => {
   let bundle: RealBundle | null = null;

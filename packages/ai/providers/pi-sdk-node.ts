@@ -165,7 +165,7 @@ export class PiProcessNode {
       this.buffer = lines.pop() ?? "";
 
       for (const line of lines) {
-        const trimmed = line.replace(/\r$/, "");
+        const trimmed = line.replace(/\r$/u, "");
         if (!trimmed) {
           continue;
         }
@@ -340,11 +340,11 @@ export class PiSDKNodeProvider implements AIProvider {
       await proc.spawn(piPath, this.config.cwd ?? process.cwd());
       const data = await Promise.race([
         proc.sendAndWait({ type: "get_available_models" }),
-        new Promise<never>((_, reject) =>
+        new Promise<never>((_, reject) => {
           setTimeout(() => {
             reject(new Error("Timeout"));
-          }, 10_000)
-        ),
+          }, 10_000);
+        }),
       ]);
       const rawModels = (data as { models?: PiRpcModel[] }).models;
       if (Array.isArray(rawModels) && rawModels.length > 0) {

@@ -4,23 +4,21 @@ import type { PRContext } from "@plannotator/shared/pr-types";
 
 import { getPRDiscussionCount } from "./pr-discussion";
 
-function makeContext(overrides: Partial<PRContext> = {}): PRContext {
-  return {
-    body: "",
-    state: "OPEN",
-    isDraft: false,
-    labels: [],
-    reviewDecision: "",
-    mergeable: "MERGEABLE",
-    mergeStateStatus: "CLEAN",
-    comments: [],
-    reviews: [],
-    reviewThreads: [],
-    checks: [],
-    linkedIssues: [],
-    ...overrides,
-  };
-}
+const makeContext = (overrides: Partial<PRContext> = {}): PRContext => ({
+  body: "",
+  state: "OPEN",
+  isDraft: false,
+  labels: [],
+  reviewDecision: "",
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  comments: [],
+  reviews: [],
+  reviewThreads: [],
+  checks: [],
+  linkedIssues: [],
+  ...overrides,
+});
 
 describe("getPRDiscussionCount", () => {
   test("returns zero for an empty discussion so the comments region stays hidden", () => {

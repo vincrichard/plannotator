@@ -7,41 +7,38 @@
  * This file is scheduled for removal in v2.0.
  */
 
-export function formatDate(date: Date): string {
-  return date.toISOString().split("T")[0] ?? "";
-}
+export const formatDate = (date: Date): string =>
+  date.toISOString().split("T")[0] ?? "";
 
-export function formatBytes(bytes: number): string {
+export const formatBytes = (bytes: number): string => {
   if (bytes === 0) {
     return "0 B";
   }
   const units = ["B", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
   return `${(bytes / 1024 ** i).toFixed(1)} ${units[i]}`;
-}
+};
 
-export function slugify(text: string): string {
-  return text
+export const slugify = (text: string): string =>
+  text
     .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, "-")
-    .replaceAll(/(^-|-$)/g, "");
-}
+    .replaceAll(/[^a-z0-9]+/gu, "-")
+    .replaceAll(/(^-|-$)/gu, "");
 
-export function parseJSON<T>(input: string): T | null {
+export const parseJSON = <T>(input: string): T | null => {
   try {
     return JSON.parse(input);
   } catch {
     return null;
   }
-}
+};
 
-export function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
+export const capitalize = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1);
 
-export function truncate(text: string, maxLength: number): string {
+export const truncate = (text: string, maxLength: number): string => {
   if (text.length <= maxLength) {
     return text;
   }
   return `${text.slice(0, maxLength - 3)}...`;
-}
+};

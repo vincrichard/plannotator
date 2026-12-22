@@ -147,7 +147,7 @@ describe("plannotator guide", () => {
     expect(existsSync(out)).toBe(true);
     const html = readFileSync(out, "utf-8");
     expect(html).toMatch(
-      /src="https:\/\/guides\.show\/v1\/viewer\.[A-Za-z0-9_-]+\.js" integrity="sha384-/
+      /src="https:\/\/guides\.show\/v1\/viewer\.[A-Za-z0-9_-]+\.js" integrity="sha384-/u
     );
     const snap = embeddedSnapshot(html);
     expect(snap.review.rawPatch).toBe(PATCH);
@@ -191,7 +191,8 @@ describe("plannotator guide", () => {
       env,
       workDir
     );
-    expect(toFile.code).toBe(1); // parent dir does not exist → write fails honestly
+    // parent dir does not exist → write fails honestly
+    expect(toFile.code).toBe(1);
     expect(toFile.stderr).toContain("Could not write");
     const ok = await runGuideCli(
       ["export", "--id", "1000-exportable", "--out", "out.html"],
@@ -322,7 +323,7 @@ describe("plannotator guide", () => {
     expect(snap.source.kind).toBe("local");
     expect(snap.source.repo).toBe("acme/widgets");
     expect(snap.source.branch).toBe("feature/refresh");
-    expect(snap.source.headSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(snap.source.headSha).toMatch(/^[0-9a-f]{40}$/u);
     expect(snap.generator).toEqual({
       engine: "claude-code",
       model: "claude-opus-5",

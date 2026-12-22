@@ -42,7 +42,7 @@ const VIEWER = {
  * `readEmbeddedGuideSnapshot` over a document that resolves elements by id, so a
  * writer/reader script-id divergence fails every export test below.
  */
-function snapshotFromHtml(html: string): GuideSnapshotV1 {
+const snapshotFromHtml = (html: string): GuideSnapshotV1 => {
   const doc = {
     getElementById(id: string) {
       const match = new RegExp(
@@ -59,7 +59,7 @@ function snapshotFromHtml(html: string): GuideSnapshotV1 {
     throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
   }
   return parsed.value;
-}
+};
 
 describe("compatibility: every shipped fixture parses with the current parser", () => {
   // This is the promise behind pinned exports (D8/D10). If this fails, an old
@@ -156,7 +156,7 @@ describe("createGuideHtml", () => {
     const escaped = escapeJsonForHtmlScript(
       JSON.stringify("a<b>&c\u2028d\u2029")
     );
-    expect(escaped).not.toMatch(/[<>&\u2028\u2029]/);
+    expect(escaped).not.toMatch(/[<>&\u2028\u2029]/u);
     expect(JSON.parse(escaped)).toBe("a<b>&c\u2028d\u2029");
   });
 
@@ -175,7 +175,7 @@ describe("createGuideHtml", () => {
 
   test("CSP allows only the viewer origin, inline styles, and blob workers", () => {
     const html = createGuideHtml(FIXTURE_V1_LOCAL, { viewer: VIEWER });
-    const csp = /Content-Security-Policy" content="([^"]+)"/.exec(html)![1];
+    const csp = /Content-Security-Policy" content="([^"]+)"/u.exec(html)![1];
     expect(csp).toContain("default-src 'none'");
     expect(csp).toContain(
       "script-src https://guides.show 'wasm-unsafe-eval' blob:"
@@ -208,7 +208,7 @@ describe("createGuideHtml", () => {
       const s = structuredClone(FIXTURE_V1_FOCUSED);
       s.review.rawPatch = edit("a.ts") + mail + move + mail + edit("b.ts");
       s.guide.sections = [{ ...s.guide.sections[0], diffs: [ref] }];
-      return /<pre class="pgr-code">(.*?)<\/pre>/s.exec(
+      return /<pre class="pgr-code">(.*?)<\/pre>/su.exec(
         renderGuideFallbackHtml(s)
       )![1];
     };
@@ -216,7 +216,7 @@ describe("createGuideHtml", () => {
     expect(
       [
         ...whole.matchAll(
-          /<span class="pgr-number">(\d*)<\/span><span class="pgr-number">(\d*)<\/span><code>(.*?)<\/code>/g
+          /<span class="pgr-number">(\d*)<\/span><span class="pgr-number">(\d*)<\/span><code>(.*?)<\/code>/gu
         ),
       ].map((row) => row.slice(1))
     ).toEqual([

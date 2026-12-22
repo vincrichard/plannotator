@@ -55,7 +55,7 @@ afterEach(() => {
   }
 });
 
-function setup(modes = { turn: true, transient: false }) {
+const setup = (modes = { turn: true, transient: false }) => {
   const asks: { req: SessionBridgeAskRequest; sink: SessionBridgeSink }[] = [];
   const bridge: SessionBridge = {
     host: "claude-code",
@@ -127,7 +127,8 @@ function setup(modes = { turn: true, transient: false }) {
     const before = asks.length;
     const res = await post("/api/ai/query", { sessionId, ...body });
     expect(res.status).toBe(200);
-    await res.text(); // drain the SSE answer
+    // drain the SSE answer
+    await res.text();
     expect(asks.length).toBe(before + 1);
     return asks[before].req.text;
   };
@@ -142,7 +143,7 @@ function setup(modes = { turn: true, transient: false }) {
   };
 
   return { ask, createSession };
-}
+};
 
 describe("Ask this session: draft annotations (#1748)", () => {
   // The failure this guards: the reviewer's unsubmitted annotations were
@@ -224,7 +225,7 @@ describe("Ask this session: draft annotations (#1748)", () => {
     });
     // Only the frame's own end marker is left.
     expect(
-      variant.match(/\[\s*end\s+of\s+(the\s+)?draft\s+annotation/gi)
+      variant.match(/\[\s*end\s+of\s+(the\s+)?draft\s+annotation/giu)
     ).toHaveLength(1);
     expect(variant.endsWith(`${SESSION_ASK_DRAFTS_END}\n\nq`)).toBe(true);
   });

@@ -20,7 +20,7 @@ const DIALOG = "[data-agent-tool-announcement-dialog]";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(onTurnOn: () => Promise<void>, onDismiss: () => void) {
+const mount = async (onTurnOn: () => Promise<void>, onDismiss: () => void) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -34,15 +34,15 @@ async function mount(onTurnOn: () => Promise<void>, onDismiss: () => void) {
       />
     );
   });
-}
+};
 
-function press(key: string) {
+const press = (key: string) => {
   document.activeElement?.dispatchEvent(
     new KeyboardEvent("keydown", { key, bubbles: true })
   );
-}
+};
 
-function button(label: string): HTMLButtonElement {
+const button = (label: string): HTMLButtonElement => {
   const found = [
     ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
   ].find((candidate) => candidate.textContent?.trim() === label);
@@ -50,7 +50,7 @@ function button(label: string): HTMLButtonElement {
     throw new Error(`"${label}" did not render`);
   }
   return found;
-}
+};
 
 describe("AgentToolAnnouncementDialog", () => {
   afterEach(async () => {

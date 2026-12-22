@@ -24,7 +24,7 @@ export const LIST_COLUMN_WIDTH_KEY = "plannotator-inbox-list-width";
  * open and the window is not a phone's; unmounting hands the width back to
  * the stylesheet.
  */
-export function ListColumnEdge({ controls }: { controls?: string }) {
+export const ListColumnEdge = ({ controls }: { controls?: string }) => {
   // The edge's own element, not a ref from the list: a child's ref is set
   // before its layout effects run, a parent's only after them.
   const edge = useRef<HTMLDivElement>(null);
@@ -78,7 +78,7 @@ export function ListColumnEdge({ controls }: { controls?: string }) {
       {room && (
         <CollapsibleEdge
           label="List width"
-          {...(controls !== undefined ? { controls } : {})}
+          {...(controls === undefined ? {} : { controls })}
           isDragging={resize.isDragging}
           resize={{
             value,
@@ -92,4 +92,4 @@ export function ListColumnEdge({ controls }: { controls?: string }) {
       )}
     </div>
   );
-}
+};

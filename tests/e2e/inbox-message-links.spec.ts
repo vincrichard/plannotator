@@ -116,7 +116,7 @@ test("a link to an attached file opens it beside the thread; an unattached one i
     const pane = page.locator("[data-attachment-pane]");
     await expect(pane).toBeVisible();
     await expect(pane).toHaveAttribute("aria-label", "mock.html");
-    await expect(page).toHaveURL(/file=att_/);
+    await expect(page).toHaveURL(/file=att_/u);
     // Focus moved into the pane.
     expect(await pane.evaluate((el) => el === document.activeElement)).toBe(
       true
@@ -134,7 +134,7 @@ test("a link to an attached file opens it beside the thread; an unattached one i
     const notes = body.locator('[data-local-link="unavailable"]', {
       hasText: "working notes",
     });
-    await expect(notes).toHaveAttribute("title", /Not attached/);
+    await expect(notes).toHaveAttribute("title", /Not attached/u);
     expect(await notes.evaluate((el) => el.tagName)).toBe("SPAN");
     await notes.click();
     await expect(page.locator("[data-attachment-pane]")).toHaveCount(0);

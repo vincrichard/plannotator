@@ -47,8 +47,8 @@ let exitCleanupInstalled = false;
 let cleanupRunner: TailscaleRunner = runTailscale;
 
 /** One off attempt plus one retry; true only when the CLI reported success. */
-function runServeOff(port: number, run: TailscaleRunner): boolean {
-  for (let attempt = 0; attempt < 2; attempt++) {
+const runServeOff = (port: number, run: TailscaleRunner): boolean => {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const result = run(buildServeOffArgs(port), TAILSCALE_SERVE_TIMEOUT_MS);
       if (!result.error && result.status === 0) {
@@ -59,16 +59,16 @@ function runServeOff(port: number, run: TailscaleRunner): boolean {
     }
   }
   return false;
-}
+};
 
-function warnLeakedMapping(port: number): void {
+const warnLeakedMapping = (port: number): void => {
   process.stderr.write(
     `[plannotator] Warning: could not remove the tailscale serve mapping for port ${port}. ` +
       `Remove it manually with: tailscale serve --https=${port} off\n`
   );
-}
+};
 
-function cleanupAllServeMappings(): void {
+const cleanupAllServeMappings = (): void => {
   for (const port of [...activePorts]) {
     if (runServeOff(port, cleanupRunner)) {
       activePorts.delete(port);
@@ -76,17 +76,17 @@ function cleanupAllServeMappings(): void {
       warnLeakedMapping(port);
     }
   }
-}
+};
 
-function onProcessExit(): void {
+const onProcessExit = (): void => {
   cleanupAllServeMappings();
-}
+};
 
 /** SIGHUP (terminal close) routed through process.exit so the "exit" handler
  *  above tears the serve mapping down. 129 = 128 + SIGHUP. */
-function onSigHup(): void {
+const onSigHup = (): void => {
   process.exit(129);
-}
+};
 
 /** Why publishing failed, for a caller that words it for its own screen (the Inbox's Settings). */
 export class TailscaleServeError extends Error {
@@ -129,11 +129,11 @@ export interface TailscaleServeOptions {
  * mapping (background or foreground), the status output is unrecognizable,
  * or the serve output carries no https URL for the requested port.
  */
-export function enableTailscaleServe(
+export const enableTailscaleServe = (
   port: number,
   run: TailscaleRunner = runTailscale,
   options: TailscaleServeOptions = {}
-): { url: string } {
+): { url: string } => {
   const httpsPort = options.httpsPort ?? port;
   const status = run(["serve", "status", "--json"], TAILSCALE_SERVE_TIMEOUT_MS);
   if (status.error || status.status !== 0) {
@@ -210,18 +210,16 @@ export function enableTailscaleServe(
     process.once("SIGHUP", onSigHup);
   }
   return { url };
-}
+};
 
 /**
  * Take down a mapping a caller kept with `persist` (the Inbox's switch going
  * off). True when the CLI reported success.
  */
-export function removeTailscaleServe(
+export const removeTailscaleServe = (
   httpsPort: number,
   run: TailscaleRunner = runTailscale
-): boolean {
-  return runServeOff(httpsPort, run);
-}
+): boolean => runServeOff(httpsPort, run);
 
 /**
  * Take down the mapping on `httpsPort` only when it points at one of
@@ -229,11 +227,11 @@ export function removeTailscaleServe(
  * port is never touched. "none" when there is no such mapping, "failed" when
  * Tailscale could not say or could not remove it.
  */
-export function takeDownOwnServeMapping(
+export const takeDownOwnServeMapping = (
   run: TailscaleRunner,
   httpsPort: number,
   targets: readonly string[]
-): "removed" | "none" | "failed" {
+): "removed" | "none" | "failed" => {
   if (targets.length === 0) {
     return "none";
   }
@@ -249,7 +247,7 @@ export function takeDownOwnServeMapping(
     return "none";
   }
   return runServeOff(httpsPort, run) ? "removed" : "failed";
-}
+};
 
 /**
  * Tear down one mapping this process created. No-op for unknown ports. The
@@ -257,10 +255,10 @@ export function takeDownOwnServeMapping(
  * with the manual command and leaves the port registered so the exit-time
  * cleanup retries it.
  */
-export function disableTailscaleServe(
+export const disableTailscaleServe = (
   port: number,
   run: TailscaleRunner = runTailscale
-): void {
+): void => {
   if (!activePorts.has(port)) {
     return;
   }
@@ -269,7 +267,7 @@ export function disableTailscaleServe(
   } else {
     warnLeakedMapping(port);
   }
-}
+};
 
 /**
  * Test-only: restore module state (registered ports, exit listener, cleanup
@@ -277,7 +275,7 @@ export function disableTailscaleServe(
  * leak an exit-time cleanup against the real CLI. Bun runs every test file in
  * one process; call from afterEach/finally.
  */
-export function resetTailscaleServeForTests(): void {
+export const resetTailscaleServeForTests = (): void => {
   activePorts.clear();
   resetServedHostnamesForTests();
   cleanupRunner = runTailscale;
@@ -286,4 +284,4 @@ export function resetTailscaleServeForTests(): void {
     process.removeListener("exit", onProcessExit);
     process.removeListener("SIGHUP", onSigHup);
   }
-}
+};

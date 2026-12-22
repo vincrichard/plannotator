@@ -37,12 +37,12 @@ export default {
         referer: request.headers.get("Referer"),
       },
       {
-        ...(env.ADMIN_TOKEN !== undefined
-          ? { adminToken: env.ADMIN_TOKEN }
-          : {}),
-        ...(env.TURNSTILE_SECRET_KEY !== undefined
-          ? { turnstileSecret: env.TURNSTILE_SECRET_KEY }
-          : {}),
+        ...(env.ADMIN_TOKEN === undefined
+          ? {}
+          : { adminToken: env.ADMIN_TOKEN }),
+        ...(env.TURNSTILE_SECRET_KEY === undefined
+          ? {}
+          : { turnstileSecret: env.TURNSTILE_SECRET_KEY }),
       }
     );
   },

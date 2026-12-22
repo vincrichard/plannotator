@@ -38,8 +38,8 @@ export {
 } from "./markdown-extensions";
 
 const WINDOWS_DRIVE_PATH_PATTERNS = [
-  /^\/cygdrive\/([a-zA-Z])\/(.+)$/,
-  /^\/([a-zA-Z])\/(.+)$/,
+  /^\/cygdrive\/([a-zA-Z])\/(.+)$/u,
+  /^\/([a-zA-Z])\/(.+)$/u,
 ];
 
 const IGNORED_DIRS = [
@@ -71,7 +71,7 @@ const DEFAULT_FILE_BROWSER_MAX_FILES = 5000;
  * and file-browser discovery. Invalid or non-positive overrides fall back to
  * the default.
  */
-export function getFileBrowserMaxFiles(): number {
+export const getFileBrowserMaxFiles = (): number => {
   const value = Number.parseInt(
     process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES ?? "",
     10
@@ -79,7 +79,7 @@ export function getFileBrowserMaxFiles(): number {
   return Number.isFinite(value) && value > 0
     ? value
     : DEFAULT_FILE_BROWSER_MAX_FILES;
-}
+};
 
 export type ResolveResult =
   | { kind: "found"; path: string }
@@ -87,15 +87,13 @@ export type ResolveResult =
   | { kind: "ambiguous"; input: string; matches: string[] }
   | { kind: "unavailable"; input: string };
 
-function normalizeSeparators(input: string): string {
-  return input.replaceAll("\\", "/");
-}
+const normalizeSeparators = (input: string): string =>
+  input.replaceAll("\\", "/");
 
-function stripTrailingSlashes(input: string): string {
-  return input.replace(/\/+$/, "");
-}
+const stripTrailingSlashes = (input: string): string =>
+  input.replace(/\/+$/u, "");
 
-export function expandHomePath(input: string, home = homedir()): string {
+export const expandHomePath = (input: string, home = homedir()): string => {
   if (input === "~") {
     return home;
   }
@@ -105,9 +103,9 @@ export function expandHomePath(input: string, home = homedir()): string {
   }
 
   return input;
-}
+};
 
-export function stripWrappingQuotes(input: string): string {
+export const stripWrappingQuotes = (input: string): string => {
   if (input.length < 2) {
     return input;
   }
@@ -119,12 +117,12 @@ export function stripWrappingQuotes(input: string): string {
   }
 
   return input;
-}
+};
 
-export function normalizeUserPathInput(
+export const normalizeUserPathInput = (
   input: string,
   platform = process.platform
-): string {
+): string => {
   const trimmedInput = input.trim();
   const unquotedInput = stripWrappingQuotes(trimmedInput);
   const expandedInput = expandHomePath(unquotedInput);
@@ -147,34 +145,33 @@ export function normalizeUserPathInput(
   }
 
   return expandedInput;
-}
+};
 
-function isAbsoluteNormalizedUserPath(
+const isAbsoluteNormalizedUserPath = (
   input: string,
   platform = process.platform
-): boolean {
+): boolean => {
   if (hasWindowsDriveLetter(input)) {
     return true;
   }
 
   return platform === "win32" ? win32.isAbsolute(input) : isAbsolute(input);
-}
+};
 
-export function isAbsoluteUserPath(
+export const isAbsoluteUserPath = (
   input: string,
   platform = process.platform
-): boolean {
-  return isAbsoluteNormalizedUserPath(
+): boolean =>
+  isAbsoluteNormalizedUserPath(
     normalizeUserPathInput(input, platform),
     platform
   );
-}
 
-export function resolveUserPath(
+export const resolveUserPath = (
   input: string,
   baseDir = process.cwd(),
   platform = process.platform
-): string {
+): string => {
   const normalizedInput = normalizeUserPathInput(input, platform);
   if (!normalizedInput) {
     return "";
@@ -182,32 +179,30 @@ export function resolveUserPath(
   return isAbsoluteNormalizedUserPath(normalizedInput, platform)
     ? resolveAbsolutePath(normalizedInput, platform)
     : resolve(baseDir, normalizedInput);
-}
+};
 
-function normalizeComparablePath(input: string): string {
-  return stripTrailingSlashes(normalizeSeparators(resolveUserPath(input)));
-}
+const normalizeComparablePath = (input: string): string =>
+  stripTrailingSlashes(normalizeSeparators(resolveUserPath(input)));
 
-export function isWithinProjectRoot(
+export const isWithinProjectRoot = (
   candidate: string,
   projectRoot: string
-): boolean {
+): boolean => {
   const normalizedCandidate = normalizeComparablePath(candidate);
   const normalizedProjectRoot = normalizeComparablePath(projectRoot);
   return (
     normalizedCandidate === normalizedProjectRoot ||
     normalizedCandidate.startsWith(`${normalizedProjectRoot}/`)
   );
-}
+};
 
-function getLowercaseBasename(input: string): string {
+const getLowercaseBasename = (input: string): string => {
   const normalizedInput = normalizeSeparators(input);
   return normalizedInput.split("/").pop()!.toLowerCase();
-}
+};
 
-function getLookupKey(input: string, isBareFilename: boolean): string {
-  return isBareFilename ? getLowercaseBasename(input) : input.toLowerCase();
-}
+const getLookupKey = (input: string, isBareFilename: boolean): string =>
+  isBareFilename ? getLowercaseBasename(input) : input.toLowerCase();
 
 function resolveAbsolutePath(
   input: string,
@@ -226,26 +221,24 @@ function resolveAbsolutePath(
  * (#1307). HTML is excluded — it has its own resolution branch at the call
  * sites.
  */
-function isSearchableMarkdownPath(
+const isSearchableMarkdownPath = (
   input: string,
   extra: readonly string[]
-): boolean {
-  return buildAnnotatableTextRegex(extra).test(input.trim());
-}
+): boolean => buildAnnotatableTextRegex(extra).test(input.trim());
 
 /** Check if a path looks like a Windows absolute path (e.g. C:\ or C:/) */
 function hasWindowsDriveLetter(input: string): boolean {
-  return /^[a-zA-Z]:[/\\]/.test(input);
+  return /^[a-zA-Z]:[/\\]/u.test(input);
 }
 
 /** Cross-platform file existence check using Node fs (more reliable than Bun.file in compiled exes) */
-function fileExists(filePath: string): boolean {
+const fileExists = (filePath: string): boolean => {
   try {
     return existsSync(filePath);
   } catch {
     return false;
   }
-}
+};
 
 interface FileWalkState {
   visitedFiles: number;
@@ -253,14 +246,14 @@ interface FileWalkState {
 }
 
 /** Recursively walk a directory collecting files matching `fileMatcher`, skipping ignored dirs. */
-function walkFiles(
+const walkFiles = (
   dir: string,
   root: string,
   results: string[],
   ignoredDirs: string[],
   fileMatcher: (name: string) => boolean,
   state: FileWalkState
-): void {
+): void => {
   if (state.visitedFiles >= state.limit) {
     return;
   }
@@ -295,15 +288,15 @@ function walkFiles(
       }
     }
   }
-}
+};
 
-function walkMarkdownFiles(
+const walkMarkdownFiles = (
   dir: string,
   root: string,
   results: string[],
   ignoredDirs: string[],
   extra: readonly string[]
-): void {
+): void => {
   const matcher = buildAnnotatableTextRegex(extra);
   try {
     walkFiles(dir, root, results, ignoredDirs, (name) => matcher.test(name), {
@@ -313,7 +306,7 @@ function walkMarkdownFiles(
   } catch {
     /* fail soft for markdown — preserves existing behavior */
   }
-}
+};
 
 // --- Code-file resolution (async, cached) ---
 
@@ -323,16 +316,15 @@ const fileListCache = new Map<
   { promise: Promise<string[] | null>; startedAt: number }
 >();
 
-function fileListCacheKey(projectRoot: string, kind: string): string {
-  return `${projectRoot}|${kind}`;
-}
+const fileListCacheKey = (projectRoot: string, kind: string): string =>
+  `${projectRoot}|${kind}`;
 
-async function walkCodeFiles(
+const walkCodeFiles = async (
   dir: string,
   root: string,
   results: string[],
   state: FileWalkState
-): Promise<void> {
+): Promise<void> => {
   if (state.visitedFiles >= state.limit) {
     return;
   }
@@ -360,9 +352,9 @@ async function walkCodeFiles(
       }
     }
   }
-}
+};
 
-async function startCodeWalk(projectRoot: string): Promise<string[] | null> {
+const startCodeWalk = async (projectRoot: string): Promise<string[] | null> => {
   try {
     const results: string[] = [];
     await walkCodeFiles(projectRoot, projectRoot, results, {
@@ -373,7 +365,7 @@ async function startCodeWalk(projectRoot: string): Promise<string[] | null> {
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Trigger (or return the in-flight) walk of `projectRoot` for code files.
@@ -382,10 +374,10 @@ async function startCodeWalk(projectRoot: string): Promise<string[] | null> {
  *
  * Returns `null` (wrapped in Promise) when the walk fails (perms, etc).
  */
-export function warmFileListCache(
+export const warmFileListCache = (
   projectRoot: string,
   kind: "code"
-): Promise<string[] | null> {
+): Promise<string[] | null> => {
   const key = fileListCacheKey(projectRoot, kind);
   const entry = fileListCache.get(key);
   if (entry && Date.now() - entry.startedAt < FILE_LIST_CACHE_TTL_MS) {
@@ -394,7 +386,7 @@ export function warmFileListCache(
   const promise = startCodeWalk(projectRoot);
   fileListCache.set(key, { promise, startedAt: Date.now() });
   return promise;
-}
+};
 
 /**
  * Resolve a code-file path within a project root.
@@ -415,11 +407,11 @@ export function warmFileListCache(
  * matching. `../foo.ts` without a `baseDir` correctly falls through to
  * not_found rather than fabricating a match against `foo.ts` somewhere in cwd.
  */
-export async function resolveCodeFile(
+export const resolveCodeFile = async (
   input: string,
   projectRoot: string,
   baseDir?: string
-): Promise<ResolveResult> {
+): Promise<ResolveResult> => {
   const originalInput = input.trim();
   const unquotedInput = stripWrappingQuotes(originalInput);
   const normalizedInput = normalizeUserPathInput(unquotedInput);
@@ -459,7 +451,7 @@ export async function resolveCodeFile(
   // `../` is intentionally NOT stripped: `..` is meaningful (escape parent),
   // not noise. If we can't honor it via baseDir, the input has no
   // suffix-match equivalent in the in-tree file list.
-  const cleanedInput = searchInput.replace(/^(?:\.\/)+/, "");
+  const cleanedInput = searchInput.replace(/^(?:\.\/)+/u, "");
   if (!cleanedInput || cleanedInput.startsWith("../")) {
     return { kind: "not_found", input: originalInput };
   }
@@ -489,7 +481,7 @@ export async function resolveCodeFile(
     return { kind: "ambiguous", input: originalInput, matches };
   }
   return { kind: "not_found", input: originalInput };
-}
+};
 
 /**
  * Resolve a markdown file path within a project root.
@@ -497,11 +489,11 @@ export async function resolveCodeFile(
  * @param input - User-provided path (absolute, relative, or bare filename)
  * @param projectRoot - Project root directory to search within
  */
-function resolveMarkdownFileCore(
+const resolveMarkdownFileCore = (
   input: string,
   projectRoot: string,
   extra: readonly string[]
-): ResolveResult {
+): ResolveResult => {
   const normalizedInput = normalizeUserPathInput(input);
   const searchInput = normalizeSeparators(normalizedInput);
   const isBareFilename = !searchInput.includes("/");
@@ -565,7 +557,7 @@ function resolveMarkdownFileCore(
   }
 
   return { kind: "not_found", input };
-}
+};
 
 /**
  * Resolve a markdown file path within a project root.
@@ -576,11 +568,11 @@ function resolveMarkdownFileCore(
  *   extensions (#1307). Defaults to the process-wide set resolved from
  *   `config.json`; pass an explicit list to resolve against a specific one.
  */
-export function resolveMarkdownFile(
+export const resolveMarkdownFile = (
   input: string,
   projectRoot: string,
   options?: { extraMarkdownExtensions?: readonly string[] }
-): ResolveResult {
+): ResolveResult => {
   const originalInput = input.trim();
   const unquotedInput = stripWrappingQuotes(originalInput);
   const extra =
@@ -598,7 +590,7 @@ export function resolveMarkdownFile(
     return { kind: "not_found", input: originalInput };
   }
 
-  const normalizedInput = unquotedInput.replace(/^@+/, "");
+  const normalizedInput = unquotedInput.replace(/^@+/u, "");
   if (!normalizedInput) {
     return { kind: "not_found", input: originalInput };
   }
@@ -612,7 +604,7 @@ export function resolveMarkdownFile(
   }
 
   return { kind: "not_found", input: originalInput };
-}
+};
 
 /**
  * Check if a directory contains at least one file matching the given extensions.
@@ -622,17 +614,17 @@ export function resolveMarkdownFile(
  * @param excludedDirs - Directory names to skip (with trailing slash, e.g. "node_modules/")
  * @param extensions - Regex to match file extensions (default: markdown only)
  */
-export function hasMarkdownFiles(
+export const hasMarkdownFiles = (
   dirPath: string,
   excludedDirs: string[] = IGNORED_DIRS,
-  extensions: RegExp = /\.mdx?$/i
-): boolean {
+  extensions: RegExp = /\.mdx?$/iu
+): boolean => {
   const state: FileWalkState = {
     visitedFiles: 0,
     limit: getFileBrowserMaxFiles(),
   };
 
-  function walk(dir: string): boolean {
+  const walk = (dir: string): boolean => {
     if (state.visitedFiles >= state.limit) {
       return false;
     }
@@ -661,6 +653,6 @@ export function hasMarkdownFiles(
       }
     }
     return false;
-  }
+  };
   return walk(dirPath);
-}
+};

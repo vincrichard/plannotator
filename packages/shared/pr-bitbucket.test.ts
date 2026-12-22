@@ -77,10 +77,10 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-function useFake(
+const useFake = (
   options: Partial<FakeBitbucketOptions> = {},
   creds: { email?: string | null; token?: string } = {}
-): FakeBitbucket {
+): FakeBitbucket => {
   fake = startFakeBitbucket({ email: EMAIL, token: TOKEN, ...options });
   process.env.PLANNOTATOR_BITBUCKET_API_URL = fake.apiUrl;
   process.env.PLANNOTATOR_BITBUCKET_TOKEN = creds.token ?? TOKEN;
@@ -90,7 +90,7 @@ function useFake(
     process.env.PLANNOTATOR_BITBUCKET_EMAIL = creds.email ?? EMAIL;
   }
   return fake;
-}
+};
 
 describe("fetchBbPR", () => {
   test("maps the PR, follows the diff redirect, and resolves full SHAs", async () => {
@@ -133,7 +133,7 @@ describe("fetchBbPR", () => {
     useFake({ truncateDiffToFiles: 2 });
     const { patchIncomplete, rawPatch } = await fetchBbPR(runtime, REF);
     expect(patchIncomplete).toBe(true);
-    expect((rawPatch.match(/^diff --git /gm) ?? []).length).toBe(2);
+    expect((rawPatch.match(/^diff --git /gmu) ?? []).length).toBe(2);
   });
 
   test("sends a Bearer token when no email is configured", async () => {
@@ -192,7 +192,8 @@ describe("auth errors", () => {
 
 describe("fetchBbPRContext", () => {
   test("maps comments, inline threads, participants and build statuses", async () => {
-    useFake({ commentsPageLen: 3 }); // exercises `next` pagination
+    // exercises `next` pagination
+    useFake({ commentsPageLen: 3 });
     const ctx = await fetchBbPRContext(runtime, REF);
 
     expect(ctx.state).toBe("OPEN");
@@ -282,7 +283,8 @@ describe("file content", () => {
     expect(png.kind).toBe("ok");
     if (png.kind === "ok") {
       expect([...png.bytes.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
-    } // "PNG"
+      // "PNG"
+    }
     expect(await fetchBbFileBytes(runtime, REF, HEAD, "dot.png", 10)).toEqual({
       kind: "too-large",
       size: 70,
@@ -329,14 +331,13 @@ describe("submitBbPRReview", () => {
     },
   ];
 
-  function posts(f: FakeBitbucket) {
-    return f.requests
+  const posts = (f: FakeBitbucket) =>
+    f.requests
       .filter((r) => r.method === "POST")
       .map((r) => ({
         path: r.path.replace("/2.0/repositories/ws/repo/pullrequests/1", ""),
         body: r.body,
       }));
-  }
 
   // Order is the fix for #1583: Bitbucket's Activity feed lists newest first,
   // so the general comment must be posted AFTER the inline comments to render

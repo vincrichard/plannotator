@@ -6,12 +6,10 @@ import type { SemanticTarget } from "./block-targeting";
 import { createVimHudCommand } from "./vim-hud";
 import { getVimReticleLabel } from "./vim-reticle";
 
-function target(
+const target = (
   kind: SemanticTarget["kind"],
   label: string
-): Pick<SemanticTarget, "kind" | "label"> {
-  return { kind, label };
-}
+): Pick<SemanticTarget, "kind" | "label"> => ({ kind, label });
 
 describe("Vim HUD reticle labels", () => {
   test("names semantic targets without leaking their full text", () => {
@@ -64,7 +62,7 @@ describe("Vim HUD reticle labels", () => {
     );
     const reticleCss = themeCss.slice(themeCss.indexOf(".vim-target-reticle"));
     expect(reticleCss).toContain("transition: transform");
-    expect(reticleCss).not.toMatch(/transition:\s*(top|left|width|height)/);
+    expect(reticleCss).not.toMatch(/transition:\s*(top|left|width|height)/u);
     expect(reticleCss).toContain("@media (prefers-reduced-motion: reduce)");
     expect(reticleCss).toContain("transition: none");
   });

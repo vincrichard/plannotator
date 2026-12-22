@@ -61,11 +61,8 @@ interface World {
 
 let world: World;
 
-function registry(): { pid: number } {
-  return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
-  );
-}
+const registry = (): { pid: number } =>
+  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
 
 const list = (page: Page) => page.locator(".ib-listcol");
 const edge = (page: Page) =>
@@ -73,11 +70,10 @@ const edge = (page: Page) =>
 const width = (page: Page, selector: string) =>
   page.locator(selector).evaluate((el) => el.getBoundingClientRect().width);
 
-async function cookie(page: Page, name: string): Promise<string | undefined> {
-  return (await page.context().cookies()).find((c) => c.name === name)?.value;
-}
+const cookie = async (page: Page, name: string): Promise<string | undefined> =>
+  (await page.context().cookies()).find((c) => c.name === name)?.value;
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
@@ -85,7 +81,7 @@ async function shot(name: string): Promise<void> {
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
   }
   await page.emulateMedia({ colorScheme: "light" });
-}
+};
 
 test.describe.configure({ mode: "serial" });
 

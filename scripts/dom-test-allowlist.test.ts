@@ -31,7 +31,7 @@ const SKIP_DIRS = new Set([
  *  otherwise flag itself. It needs no DOM and runs in the default sweep. */
 const SELF = "scripts/dom-test-allowlist.test.ts";
 
-function testFiles(dir: string, out: string[] = []): string[] {
+const testFiles = (dir: string, out: string[] = []): string[] => {
   let entries: string[];
   try {
     entries = readdirSync(dir);
@@ -51,12 +51,12 @@ function testFiles(dir: string, out: string[] = []): string[] {
     }
     if (stats.isDirectory()) {
       testFiles(full, out);
-    } else if (/\.test\.tsx?$/.test(entry)) {
+    } else if (/\.test\.tsx?$/u.test(entry)) {
       out.push(relative(repoRoot, full));
     }
   }
   return out;
-}
+};
 
 /**
  * A file is DOM-gated when it skips itself without happy-dom: the repo's
@@ -64,17 +64,17 @@ function testFiles(dir: string, out: string[] = []): string[] {
  * `skipIf`. Files that merely document `DOM_TESTS=1` in a header comment count
  * too — that comment is the author saying the file needs the flag.
  */
-function isDomGated(source: string): boolean {
-  if (/\b(describe|test|it)\.(if|skipIf)\(!?hasDom\)/.test(source)) {
+const isDomGated = (source: string): boolean => {
+  if (/\b(describe|test|it)\.(if|skipIf)\(!?hasDom\)/u.test(source)) {
     return true;
   }
   return source.includes("DOM_TESTS");
-}
+};
 
 describe("DOM test allowlist", () => {
   test("every DOM-gated test file is named in a DOM_TESTS step of the CI workflow", () => {
     const workflow = readFileSync(join(repoRoot, WORKFLOW), "utf-8");
-    const listed = new Set(workflow.match(/[\w./-]+\.test\.tsx?/g) ?? []);
+    const listed = new Set(workflow.match(/[\w./-]+\.test\.tsx?/gu) ?? []);
 
     const gated = SEARCH_ROOTS.flatMap((root) =>
       testFiles(join(repoRoot, root))

@@ -22,11 +22,11 @@
 import { GroupAnimationWithThen, animateSingleValue } from "motion/react";
 import type { MotionValue, ValueAnimationTransition } from "motion/react";
 
-export function animate(
+export const animate = (
   value: MotionValue<number>,
   target: number,
   options: ValueAnimationTransition<number>
-): GroupAnimationWithThen {
+): GroupAnimationWithThen => {
   const { onComplete, ...rest } = options;
   const animation = new GroupAnimationWithThen([
     animateSingleValue(value, target, rest),
@@ -35,7 +35,7 @@ export function animate(
     void animation.finished.then(onComplete);
   }
   return animation;
-}
+};
 
 /** Its type, for shell-motion.ts's type-only import (erased at build). */
 export type ShellAnimate = typeof animate;

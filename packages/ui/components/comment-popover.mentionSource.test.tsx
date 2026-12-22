@@ -59,10 +59,10 @@ interface Submitted {
   args: unknown[];
 }
 
-async function mountPopover(
+const mountPopover = async (
   mentionSource: MentionSource | undefined,
   submitted: Submitted
-) {
+) => {
   const { CommentPopover } = must(popoverMod, "popoverMod");
   const el = document.createElement("div");
   host = el;
@@ -84,9 +84,9 @@ async function mountPopover(
     );
   });
   await act(async () => {});
-}
+};
 
-function textarea(): HTMLTextAreaElement {
+const textarea = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
@@ -94,9 +94,9 @@ function textarea(): HTMLTextAreaElement {
     throw new Error("CommentPopover textarea did not render");
   }
   return el;
-}
+};
 
-async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
+const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(el),
     "value"
@@ -113,13 +113,13 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
       new KeyboardEvent("keyup", { key: value.slice(-1) || "a", bubbles: true })
     );
   });
-}
+};
 
-async function press(
+const press = async (
   el: HTMLTextAreaElement,
   key: string,
   init: KeyboardEventInit = {}
-) {
+) => {
   const event = new KeyboardEvent("keydown", {
     key,
     bubbles: true,
@@ -130,17 +130,15 @@ async function press(
     el.dispatchEvent(event);
   });
   return event;
-}
+};
 
-function picker(): Element | null {
-  return document.querySelector("[data-mention-picker]");
-}
+const picker = (): Element | null =>
+  document.querySelector("[data-mention-picker]");
 
-function options(): (string | null)[] {
-  return [...document.querySelectorAll("[data-mention-option]")].map((b) =>
+const options = (): (string | null)[] =>
+  [...document.querySelectorAll("[data-mention-option]")].map((b) =>
     b.getAttribute("data-mention-option")
   );
-}
 
 describe.if(hasDom)("CommentPopover mentionSource seam", () => {
   test("WITHOUT a source, typing @ opens nothing and submit stays a two-argument call", async () => {
@@ -233,7 +231,8 @@ describe.if(hasDom)("CommentPopover mentionSource seam", () => {
     await press(el, "ArrowDown");
     await press(el, "Enter");
     expect(blocked).toEqual(["user_3"]);
-    expect(el.value).toBe("ping @pri"); // nothing inserted
+    // nothing inserted
+    expect(el.value).toBe("ping @pri");
     expect(picker()).toBeNull();
   });
 

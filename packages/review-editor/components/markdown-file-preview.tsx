@@ -95,10 +95,10 @@ export interface MarkdownFilePreviewProps {
 }
 
 /** A comment made in this preview, as the text highlighter sees it. */
-function toHighlighterAnnotation(
+const toHighlighterAnnotation = (
   ann: CodeAnnotation,
   view: MarkdownPreviewView
-): Annotation {
+): Annotation => {
   const anchor = ann.markdownPreview;
   if (!anchor) {
     throw new Error("Expected markdownPreview anchor on annotation");
@@ -110,22 +110,22 @@ function toHighlighterAnnotation(
     startOffset: 0,
     endOffset: 0,
     type: AnnotationType.COMMENT,
-    ...(ann.text !== undefined ? { text: ann.text } : {}),
+    ...(ann.text === undefined ? {} : { text: ann.text }),
     originalText: anchor.originalText,
     createdA: ann.createdAt,
-    ...(ann.author !== undefined ? { author: ann.author } : {}),
+    ...(ann.author === undefined ? {} : { author: ann.author }),
     // Stored positions are only valid in the view they were made in; the
     // other view finds the quote by its text.
     ...(sameView && anchor.startMeta && anchor.endMeta
       ? { startMeta: anchor.startMeta, endMeta: anchor.endMeta }
       : {}),
   };
-}
+};
 
 /** The rendered-diff section a highlight starts in. */
-function diffContextOf(
+const diffContextOf = (
   mark: Element | null | undefined
-): MarkdownPreviewAnchor["diffContext"] {
+): MarkdownPreviewAnchor["diffContext"] => {
   const section = mark?.closest(
     ".plan-diff-added, .plan-diff-removed, .plan-diff-modified, .plan-diff-unchanged"
   );
@@ -145,7 +145,7 @@ function diffContextOf(
     return "modified";
   }
   return "unchanged";
-}
+};
 
 /**
  * A Markdown file of the review, rendered. Two views, picked on the file's
@@ -176,9 +176,9 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
   const state = useReviewStateOptional();
   const ownContents = useFileContents({
     filePath,
-    ...(oldPath !== undefined ? { oldPath } : {}),
-    ...(reviewBase !== undefined ? { reviewBase } : {}),
-    ...(reviewSnapshotId !== undefined ? { reviewSnapshotId } : {}),
+    ...(oldPath === undefined ? {} : { oldPath }),
+    ...(reviewBase === undefined ? {} : { reviewBase }),
+    ...(reviewSnapshotId === undefined ? {} : { reviewSnapshotId }),
     enabled: !providedContents,
   });
   const {
@@ -312,7 +312,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
             doc: filePath,
             side,
             src,
-            ...(snapshot !== undefined ? { snapshot } : {}),
+            ...(snapshot === undefined ? {} : { snapshot }),
           }),
         };
       },
@@ -561,7 +561,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
       if (!href) {
         return;
       }
-      if (/^https?:/i.test(href) || href.startsWith("//")) {
+      if (/^https?:/iu.test(href) || href.startsWith("//")) {
         if (anchor.getAttribute("target") === "_blank") {
           return;
         }
@@ -569,7 +569,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         window.open(href, "_blank", "noopener,noreferrer");
         return;
       }
-      if (/^(mailto|tel):/i.test(href)) {
+      if (/^(mailto|tel):/iu.test(href)) {
         return;
       }
       event.preventDefault();
@@ -596,7 +596,7 @@ export const MarkdownFilePreview: React.FC<MarkdownFilePreviewProps> = ({
         return;
       }
       const href = anchor.getAttribute("href");
-      if (href && !/^https?:/i.test(href) && !href.startsWith("//")) {
+      if (href && !/^https?:/iu.test(href) && !href.startsWith("//")) {
         event.preventDefault();
       }
     },

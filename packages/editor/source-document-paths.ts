@@ -15,9 +15,9 @@ export interface SourceWatchSubscription {
   key: string;
 }
 
-export function buildSourceWatchSubscription(
+export const buildSourceWatchSubscription = (
   paths: string[]
-): SourceWatchSubscription {
+): SourceWatchSubscription => {
   const normalizedPaths = [
     ...new Set(paths.map(normalizeBrowserPath).filter(Boolean)),
   ].sort();
@@ -31,4 +31,4 @@ export function buildSourceWatchSubscription(
     dirs: [...new Set(normalizedPaths.map(dirnameBrowserPath))].sort(),
     key: normalizedPaths.join("\n"),
   };
-}
+};

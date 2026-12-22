@@ -19,10 +19,10 @@
 
 /** A single span's text: word characters only, no leading-character rule — a
  *  fragment may legitimately start mid-identifier (`2bar` of `foo2bar`). */
-const FRAGMENT = /^[\w$]+$/;
+const FRAGMENT = /^[\w$]+$/u;
 
 /** What the whole stitched run must look like to be worth searching for. */
-const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
 
 const MIN_SYMBOL_LENGTH = 2;
 
@@ -57,14 +57,14 @@ const KEYWORD_STOPLIST = new Set([
   "this",
 ]);
 
-function readCharOffset(element: Element | null): number | null {
+const readCharOffset = (element: Element | null): number | null => {
   const raw = element?.getAttribute("data-char");
   if (raw == null) {
     return null;
   }
   const offset = Number.parseInt(raw, 10);
   return Number.isNaN(offset) ? null : offset;
-}
+};
 
 export interface StitchedToken {
   symbol: string;
@@ -72,9 +72,9 @@ export interface StitchedToken {
   charStart: number;
 }
 
-export function stitchTokenIdentifier(
+export const stitchTokenIdentifier = (
   tokenElement: HTMLElement
-): StitchedToken | null {
+): StitchedToken | null => {
   const charStart = readCharOffset(tokenElement);
   if (charStart == null) {
     return null;
@@ -134,4 +134,4 @@ export function stitchTokenIdentifier(
   }
 
   return { symbol, charStart: start };
-}
+};

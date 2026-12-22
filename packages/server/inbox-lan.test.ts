@@ -55,7 +55,7 @@ import { certificateFingerprint, INBOX_BONJOUR_TYPE } from "./inbox-lan";
 type Json = Record<string, any>;
 
 /** Read `dns-sd -L` for a few seconds: the record's port and TXT, or "" when nothing answers. */
-async function bonjourLookup(name: string, ms = 3000): Promise<string> {
+const bonjourLookup = async (name: string, ms = 3000): Promise<string> => {
   const child = Bun.spawn(["dns-sd", "-L", name, INBOX_BONJOUR_TYPE, "local"], {
     stdout: "pipe",
     stderr: "ignore",
@@ -63,13 +63,13 @@ async function bonjourLookup(name: string, ms = 3000): Promise<string> {
   await Bun.sleep(ms);
   child.kill();
   return await new Response(child.stdout).text();
-}
+};
 
 /**
  * Read `dns-sd -B` for a few seconds: the instance names whose last event is
  * Add. A record just taken down can show as a cached Add followed by its Rmv.
  */
-async function bonjourBrowse(ms = 3000): Promise<string[]> {
+const bonjourBrowse = async (ms = 3000): Promise<string[]> => {
   const child = Bun.spawn(["dns-sd", "-B", INBOX_BONJOUR_TYPE, "local"], {
     stdout: "pipe",
     stderr: "ignore",
@@ -79,14 +79,14 @@ async function bonjourBrowse(ms = 3000): Promise<string[]> {
   const out = await new Response(child.stdout).text();
   const last = new Map<string, string>();
   for (const line of out.split("\n")) {
-    const event = /\s(Add|Rmv)\s/.exec(line)?.[1];
+    const event = /\s(Add|Rmv)\s/u.exec(line)?.[1];
     const name = line.split(`${INBOX_BONJOUR_TYPE}.`)[1]?.trim();
     if (event && name) {
       last.set(name, event);
     }
   }
   return [...last].filter(([, event]) => event === "Add").map(([name]) => name);
-}
+};
 
 const canBrowse = process.platform === "darwin" && Bun.which("dns-sd") !== null;
 const canAdvertise =
@@ -180,8 +180,8 @@ describe("Reach from this Wi-Fi, on the binary", () => {
     expect(lan.on).toBe(true);
     expect(lan.error).toBeNull();
     expect(lan.bonjour).toBe(canAdvertise);
-    expect(lan.address).toMatch(/^\d{1,3}(\.\d{1,3}){3}:\d+$/);
-    expect(lan.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(lan.address).toMatch(/^\d{1,3}(\.\d{1,3}){3}:\d+$/u);
+    expect(lan.fingerprint).toMatch(/^[0-9a-f]{64}$/u);
     const port = Number(lan.address.split(":")[1]);
     expect(port).not.toBe(registry(w).port);
     expect((registry(w) as Json).lan).toEqual({ port, on: true });
@@ -339,7 +339,7 @@ describe("Reach from this Wi-Fi, on the binary", () => {
   });
 
   test("a wrong fingerprint is refused by the phone, before it sends a byte", async () => {
-    const wrong = lan.fingerprint.replace(/^./, (c: string) =>
+    const wrong = lan.fingerprint.replace(/^./u, (c: string) =>
       c === "0" ? "1" : "0"
     );
     const made = (await (

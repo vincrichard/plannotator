@@ -61,10 +61,10 @@ afterEach(async () => {
   }
 });
 
-async function mountViewer(
+const mountViewer = async (
   mentionSource: MentionSource | undefined,
   added: Annotation[]
-): Promise<HTMLElement> {
+): Promise<HTMLElement> => {
   const { Viewer } = must(viewerModule, "viewerModule");
   const { parseMarkdownToBlocks } = must(parserModule, "parserModule");
   const el = document.createElement("div");
@@ -87,18 +87,18 @@ async function mountViewer(
         stickyActions={false}
         disableCodePathValidation
         vimModeEnabled
-        {...(mentionSource !== undefined ? { mentionSource } : {})}
+        {...(mentionSource === undefined ? {} : { mentionSource })}
       />
     );
   });
   return el;
-}
+};
 
-function keydown(
+const keydown = (
   target: HTMLElement,
   key: string,
   init: KeyboardEventInit = {}
-): KeyboardEvent {
+): KeyboardEvent => {
   const event = new KeyboardEvent("keydown", {
     key,
     bubbles: true,
@@ -107,7 +107,7 @@ function keydown(
   });
   target.dispatchEvent(event);
   return event;
-}
+};
 
 /**
  * Open the TEXT-SELECTION composer the way the keyboard does in the real app:
@@ -115,7 +115,7 @@ function keydown(
  * letter at it is the toolbar's type-to-comment gesture. This is the composer
  * `useAnnotationHighlighter` owns (Viewer's first CommentPopover mount).
  */
-async function openSelectionComposer(container: HTMLElement): Promise<void> {
+const openSelectionComposer = async (container: HTMLElement): Promise<void> => {
   const article = container.querySelector<HTMLElement>(
     '[data-vim-mode="enabled"]'
   );
@@ -131,10 +131,10 @@ async function openSelectionComposer(container: HTMLElement): Promise<void> {
   await act(async () => {
     keydown(article, "x");
   });
-}
+};
 
 /** Open the GLOBAL composer (Viewer's second CommentPopover mount). */
-async function openGlobalComposer(container: HTMLElement): Promise<void> {
+const openGlobalComposer = async (container: HTMLElement): Promise<void> => {
   const button = container.querySelector<HTMLButtonElement>(
     'button[title="Add global comment"]'
   );
@@ -144,9 +144,9 @@ async function openGlobalComposer(container: HTMLElement): Promise<void> {
   await act(async () => {
     button.click();
   });
-}
+};
 
-function textarea(): HTMLTextAreaElement {
+const textarea = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
@@ -154,9 +154,9 @@ function textarea(): HTMLTextAreaElement {
     throw new Error("CommentPopover textarea did not render");
   }
   return el;
-}
+};
 
-async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
+const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(el),
     "value"
@@ -173,13 +173,13 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
       new KeyboardEvent("keyup", { key: value.slice(-1) || "a", bubbles: true })
     );
   });
-}
+};
 
-async function press(
+const press = async (
   el: HTMLTextAreaElement,
   key: string,
   init: KeyboardEventInit = {}
-) {
+) => {
   const event = new KeyboardEvent("keydown", {
     key,
     bubbles: true,
@@ -190,14 +190,13 @@ async function press(
     el.dispatchEvent(event);
   });
   return event;
-}
+};
 
-function picker(): Element | null {
-  return document.querySelector("[data-mention-picker]");
-}
+const picker = (): Element | null =>
+  document.querySelector("[data-mention-picker]");
 
 /** Type `@dan`, pick Dana Ruiz from the menu, and submit the composer. */
-async function mentionAndSubmit(): Promise<void> {
+const mentionAndSubmit = async (): Promise<void> => {
   const el = textarea();
   await type(el, "ask @dan");
   expect(picker()).not.toBeNull();
@@ -205,7 +204,7 @@ async function mentionAndSubmit(): Promise<void> {
   await press(el, "Enter");
   expect(el.value).toBe("ask @Dana Ruiz ");
   await press(el, "Enter", { metaKey: true });
-}
+};
 
 describe.if(hasDom)("Viewer mentionSource", () => {
   test("the selection composer opens the picker and puts the ids on the annotation", async () => {

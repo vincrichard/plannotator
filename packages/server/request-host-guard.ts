@@ -35,18 +35,18 @@ import { isRemoteSession } from "./remote";
  */
 const servedHostnames = new Set<string>();
 
-export function allowServedHostname(hostname: string): void {
+export const allowServedHostname = (hostname: string): void => {
   if (hostname) {
     servedHostnames.add(hostname.toLowerCase());
   }
-}
+};
 
-export function resetServedHostnamesForTests(): void {
+export const resetServedHostnamesForTests = (): void => {
   servedHostnames.clear();
-}
+};
 
 /** Remote-mode names: the configured urlHost (auto resolved) and this machine's hostname. */
-function remoteExtraHosts(): string[] {
+const remoteExtraHosts = (): string[] => {
   const hosts = machineHostnames(os.hostname());
   try {
     const urlHost = resolveUrlHost(loadConfig());
@@ -59,7 +59,7 @@ function remoteExtraHosts(): string[] {
     // A broken config never widens the allowlist.
   }
   return hosts;
-}
+};
 
 export interface RequestHostGuard {
   /** A 403 response when the request's Host is not allowed, else null. */
@@ -71,9 +71,9 @@ export interface RequestHostGuard {
  * `localOnly` (the Inbox, which always binds loopback and ignores
  * PLANNOTATOR_REMOTE) applies the local-mode rule whatever the environment.
  */
-export function createRequestHostGuard(
+export const createRequestHostGuard = (
   options: { localOnly?: boolean } = {}
-): RequestHostGuard {
+): RequestHostGuard => {
   const remote = options.localOnly ? false : isRemoteSession();
   const allowed = parseAllowedHosts(process.env[ALLOWED_HOSTS_ENV]);
   // A browser IDE's port proxy (code-server, Coder) forwards its own Host.
@@ -115,4 +115,4 @@ export function createRequestHostGuard(
       });
     },
   };
-}
+};

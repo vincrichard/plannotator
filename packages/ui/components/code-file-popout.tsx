@@ -75,7 +75,7 @@ const gutterButtonStyle: React.CSSProperties = {
   marginRight: "calc(1ch - 1lh)",
 };
 
-function getThemeColors(): { bg: string; fg: string } {
+const getThemeColors = (): { bg: string; fg: string } => {
   try {
     const styles = getComputedStyle(document.documentElement);
     return {
@@ -85,13 +85,13 @@ function getThemeColors(): { bg: string; fg: string } {
   } catch {
     return { bg: "", fg: "" };
   }
-}
+};
 
-function buildPierreCSS(
+const buildPierreCSS = (
   mode: "dark" | "light",
   bg: string,
   fg: string
-): string {
+): string => {
   if (!bg || !fg) {
     return "";
   }
@@ -114,20 +114,18 @@ function buildPierreCSS(
     [data-code] { height: 100% !important; overflow-y: auto !important; align-content: start; }
     [data-line] { cursor: pointer; }
   `;
-}
+};
 
-function getLineSlice(contents: string, start: number, end: number): string {
-  return contents
+const getLineSlice = (contents: string, start: number, end: number): string =>
+  contents
     .split("\n")
     .slice(Math.max(0, start - 1), Math.max(0, end))
     .join("\n");
-}
 
-function lineLabel(start: number, end: number): string {
-  return start === end ? `line ${start}` : `lines ${start}-${end}`;
-}
+const lineLabel = (start: number, end: number): string =>
+  start === end ? `line ${start}` : `lines ${start}-${end}`;
 
-function getLineNumberFromSelectionNode(node: Node | null): number | null {
+const getLineNumberFromSelectionNode = (node: Node | null): number | null => {
   let current: Node | null = node;
   if (current?.nodeType === Node.TEXT_NODE) {
     current = current.parentNode;
@@ -145,9 +143,9 @@ function getLineNumberFromSelectionNode(node: Node | null): number | null {
   }
 
   return null;
-}
+};
 
-function getPierreSelection(root: HTMLElement | null): Selection | null {
+const getPierreSelection = (root: HTMLElement | null): Selection | null => {
   const shadowRoot = root?.querySelector("diffs-container")?.shadowRoot;
   const shadowSelection = (
     shadowRoot as
@@ -157,7 +155,7 @@ function getPierreSelection(root: HTMLElement | null): Selection | null {
   return shadowSelection && !shadowSelection.isCollapsed
     ? shadowSelection
     : window.getSelection();
-}
+};
 
 const CodeInlineAnnotation: React.FC<{
   annotation: CodeAnnotation;
@@ -418,7 +416,7 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
   }, [filepath]);
 
   const displayName = filepath.split("/").pop() || filepath;
-  const relativePath = filepath.replace(/.*\/(?=.*\/)/, "");
+  const relativePath = filepath.replace(/.*\/(?=.*\/)/u, "");
   const selectedCodeAnnotation = useMemo(
     () => annotations.find((ann) => ann.id === selectedAnnotationId),
     [annotations, selectedAnnotationId]
@@ -483,10 +481,10 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
         undefined;
       setPendingComment({
         range: { start, end },
-        ...(anchorEl !== undefined ? { anchorEl } : {}),
-        ...(resolvedAnchorRect !== undefined
-          ? { anchorRect: resolvedAnchorRect }
-          : {}),
+        ...(anchorEl === undefined ? {} : { anchorEl }),
+        ...(resolvedAnchorRect === undefined
+          ? {}
+          : { anchorRect: resolvedAnchorRect }),
         contextText: `${relativePath} ${lineLabel(start, end)}`,
         originalCode: getLineSlice(contents, start, end),
       });
@@ -531,15 +529,15 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
         <CodeInlineAnnotation
           annotation={annotation.metadata}
           isSelected={selectedAnnotationId === annotation.metadata.id}
-          {...(onSelectAnnotation !== undefined
-            ? { onSelect: onSelectAnnotation }
-            : {})}
-          {...(onEditAnnotation !== undefined
-            ? { onEdit: onEditAnnotation }
-            : {})}
-          {...(onDeleteAnnotation !== undefined
-            ? { onDelete: onDeleteAnnotation }
-            : {})}
+          {...(onSelectAnnotation === undefined
+            ? {}
+            : { onSelect: onSelectAnnotation })}
+          {...(onEditAnnotation === undefined
+            ? {}
+            : { onEdit: onEditAnnotation })}
+          {...(onDeleteAnnotation === undefined
+            ? {}
+            : { onDelete: onDeleteAnnotation })}
         />
       );
     },
@@ -637,9 +635,9 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
               ? { name: displayName, contents, lang }
               : { name: displayName, contents }
           }
-          {...(effectivePrerenderedHTML !== undefined
-            ? { prerenderedHTML: effectivePrerenderedHTML }
-            : {})}
+          {...(effectivePrerenderedHTML === undefined
+            ? {}
+            : { prerenderedHTML: effectivePrerenderedHTML })}
           className="h-full"
           lineAnnotations={lineAnnotations}
           selectedLines={selectedLines}
@@ -680,7 +678,7 @@ export const CodeFileView: React.FC<CodeFileViewProps> = ({
               lineStart: pendingComment.range.start,
               lineEnd: pendingComment.range.end,
               text,
-              ...(images !== undefined ? { images } : {}),
+              ...(images === undefined ? {} : { images }),
               originalCode: pendingComment.originalCode,
             });
             setPendingComment(null);
@@ -713,7 +711,7 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
   const [copied, setCopied] = useState(false);
 
   const displayName = filepath.split("/").pop() || filepath;
-  const relativePath = filepath.replace(/.*\/(?=.*\/)/, "");
+  const relativePath = filepath.replace(/.*\/(?=.*\/)/u, "");
   const lineCount = useMemo(() => contents.split("\n").length, [contents]);
 
   const handleCopy = async () => {
@@ -733,7 +731,7 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
     // hardcoded "File not found in repo" regardless of cause, which was
     // misleading when an optimistic-link click hit an ambiguous response
     // before validation completed.
-    const isNotFound = /^file not found/i.test(error);
+    const isNotFound = /^file not found/iu.test(error);
     return (
       <PopoutDialog
         open={open}
@@ -838,15 +836,15 @@ export const CodeFilePopout: React.FC<CodeFilePopoutProps> = ({
       <CodeFileView
         filepath={filepath}
         contents={contents}
-        {...(prerenderedHTML !== undefined ? { prerenderedHTML } : {})}
+        {...(prerenderedHTML === undefined ? {} : { prerenderedHTML })}
         annotations={annotations}
-        {...(selectedAnnotationId !== undefined
-          ? { selectedAnnotationId }
-          : {})}
-        {...(onAddAnnotation !== undefined ? { onAddAnnotation } : {})}
-        {...(onEditAnnotation !== undefined ? { onEditAnnotation } : {})}
-        {...(onDeleteAnnotation !== undefined ? { onDeleteAnnotation } : {})}
-        {...(onSelectAnnotation !== undefined ? { onSelectAnnotation } : {})}
+        {...(selectedAnnotationId === undefined
+          ? {}
+          : { selectedAnnotationId })}
+        {...(onAddAnnotation === undefined ? {} : { onAddAnnotation })}
+        {...(onEditAnnotation === undefined ? {} : { onEditAnnotation })}
+        {...(onDeleteAnnotation === undefined ? {} : { onDeleteAnnotation })}
+        {...(onSelectAnnotation === undefined ? {} : { onSelectAnnotation })}
       />
     </PopoutDialog>
   );

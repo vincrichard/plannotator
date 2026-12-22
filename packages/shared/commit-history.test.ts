@@ -11,53 +11,49 @@ import type { ReviewGitRuntime } from "./review-core";
 // are this package's style — each suite stays runnable in isolation).
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function git(cwd: string, args: string[]): string {
+const git = (cwd: string, args: string[]): string => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
   return result.stdout.trim();
-}
+};
 
-function makeRuntime(baseCwd: string): ReviewGitRuntime {
-  return {
-    async getFileInfo() {
+const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
+  async getFileInfo() {
+    return null;
+  },
+  async readLink() {
+    return null;
+  },
+  async runGit(args: string[], options?: { cwd?: string }) {
+    const result = spawnSync("git", args, {
+      cwd: options?.cwd ?? baseCwd,
+      encoding: "utf-8",
+    });
+    return {
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+      exitCode: result.status ?? (result.error ? 1 : 0),
+    };
+  },
+  async readTextFile(path: string) {
+    try {
+      const fullPath = path.startsWith("/") ? path : resolvePath(baseCwd, path);
+      return readFileSync(fullPath, "utf-8");
+    } catch {
       return null;
-    },
-    async readLink() {
-      return null;
-    },
-    async runGit(args: string[], options?: { cwd?: string }) {
-      const result = spawnSync("git", args, {
-        cwd: options?.cwd ?? baseCwd,
-        encoding: "utf-8",
-      });
-      return {
-        stdout: result.stdout ?? "",
-        stderr: result.stderr ?? "",
-        exitCode: result.status ?? (result.error ? 1 : 0),
-      };
-    },
-    async readTextFile(path: string) {
-      try {
-        const fullPath = path.startsWith("/")
-          ? path
-          : resolvePath(baseCwd, path);
-        return readFileSync(fullPath, "utf-8");
-      } catch {
-        return null;
-      }
-    },
-  };
-}
+    }
+  },
+});
 
-function initRepo(initialBranch = "main"): string {
+const initRepo = (initialBranch = "main"): string => {
   const repoDir = makeTempDir("plannotator-commit-history-");
   git(repoDir, ["init"]);
   git(repoDir, ["branch", "-M", initialBranch]);
@@ -67,7 +63,7 @@ function initRepo(initialBranch = "main"): string {
   git(repoDir, ["add", "tracked.txt"]);
   git(repoDir, ["commit", "-m", "initial"]);
   return repoDir;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -110,10 +106,10 @@ describe("getCommitDiffInfo", () => {
 
 describe("listCommitHistory", () => {
   /** Commit an empty marker commit with a given subject and return its sha. */
-  function commit(repoDir: string, subject: string): string {
+  const commit = (repoDir: string, subject: string): string => {
     git(repoDir, ["commit", "--allow-empty", "-m", subject]);
     return git(repoDir, ["rev-parse", "HEAD"]);
-  }
+  };
 
   test("marks HEAD, carries authors, and marks where the branch meets the base", async () => {
     const repoDir = initRepo();
@@ -159,7 +155,7 @@ describe("listCommitHistory", () => {
   test("pages with before and reports hasMore honestly", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
-    for (let i = 2; i <= 5; i++) {
+    for (let i = 2; i <= 5; i += 1) {
       commit(repoDir, `commit ${i}`);
     }
 
@@ -201,14 +197,15 @@ describe("listCommitHistory", () => {
   test("a cursor orphaned by a history rewrite yields an empty terminal page", async () => {
     const repoDir = initRepo();
     const runtime = makeRuntime(repoDir);
-    for (let i = 2; i <= 4; i++) {
+    for (let i = 2; i <= 4; i += 1) {
       commit(repoDir, `commit ${i}`);
     }
 
     const first = await listCommitHistory(runtime, "main", repoDir, {
       limit: 2,
     });
-    const cursor = first!.commits[1].sha; // commit 3
+    // commit 3
+    const cursor = first!.commits[1].sha;
 
     // Rewrite history: drop commits 3-4, add different ones. The cursor still
     // resolves in the object store but is no longer on the branch — paging

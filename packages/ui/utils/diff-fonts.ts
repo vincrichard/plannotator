@@ -27,7 +27,7 @@ const FONT_URLS: Record<string, string> = {
 
 const loaded = new Set<string>();
 
-export function loadDiffFont(fontFamily: string): void {
+export const loadDiffFont = (fontFamily: string): void => {
   if (!fontFamily || loaded.has(fontFamily)) {
     return;
   }
@@ -42,4 +42,4 @@ export function loadDiffFont(fontFamily: string): void {
   link.dataset.diffFont = fontFamily;
   document.head.append(link);
   loaded.add(fontFamily);
-}
+};

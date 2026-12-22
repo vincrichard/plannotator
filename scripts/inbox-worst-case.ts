@@ -165,10 +165,10 @@ const METRICS_TABLE = [
 ].join("\n");
 
 /** A solid-striped PNG of `width` by `height` (a tall phone screenshot): stripes every 120 px so a crop shows. */
-export function stripedPng(width: number, height: number): Buffer {
+export const stripedPng = (width: number, height: number): Buffer => {
   const row = width * 3 + 1;
   const raw = Buffer.alloc(row * height);
-  for (let y = 0; y < height; y++) {
+  for (let y = 0; y < height; y += 1) {
     const band = Math.floor(y / 120) % 3;
     const [r, g, b] =
       band === 0
@@ -177,7 +177,7 @@ export function stripedPng(width: number, height: number): Buffer {
           ? [236, 239, 244]
           : [16, 185, 129];
     raw[y * row] = 0;
-    for (let x = 0; x < width; x++) {
+    for (let x = 0; x < width; x += 1) {
       const at = y * row + 1 + x * 3;
       raw[at] = r;
       raw[at + 1] = g;
@@ -195,21 +195,23 @@ export function stripedPng(width: number, height: number): Buffer {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
-  header[8] = 8; // bit depth
-  header[9] = 2; // RGB
+  // bit depth
+  header[8] = 8;
+  // RGB
+  header[9] = 2;
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk("IHDR", header),
     chunk("IDAT", deflateSync(raw)),
     chunk("IEND", Buffer.alloc(0)),
   ]);
-}
+};
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
+  for (let n = 0; n < 256; n += 1) {
     let c = n;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 8; k += 1) {
       c = c & 1 ? 0xed_b8_83_20 ^ (c >>> 1) : c >>> 1;
     }
     table[n] = c >>> 0;
@@ -226,7 +228,7 @@ function crc32(bytes: Buffer): number {
 }
 
 /** A git repository at `src/<folder>` (a project root, as an agent's project_path resolves). */
-function repo(src: string, folder: string): string {
+const repo = (src: string, folder: string): string => {
   const dir = join(src, folder);
   mkdirSync(dir, { recursive: true });
   spawnSync("git", ["init", "-q"], {
@@ -238,7 +240,7 @@ function repo(src: string, folder: string): string {
     },
   });
   return realpathSync(dir);
-}
+};
 
 const question = (prompt: string, options: string[], extra: string[] = []) =>
   [
@@ -256,12 +258,12 @@ const question = (prompt: string, options: string[], extra: string[] = []) =>
  * `now` is "today" (default the real now, so today's times read as the
  * clock); `bulk` adds that many waiting threads for a four-digit count.
  */
-export async function seedWorstCase(options: {
+export const seedWorstCase = async (options: {
   dataDir: string;
   src?: string;
   now?: Date;
   bulk?: number;
-}): Promise<WorstCaseWorld> {
+}): Promise<WorstCaseWorld> => {
   const dataDir = resolve(
     refuseRealDataDir(options.dataDir, "inbox-worst-case")
   );
@@ -542,7 +544,7 @@ export async function seedWorstCase(options: {
   );
   threads.pill = first.thread_id;
   store.markSeen(first.thread_id, store.messageCursor(first.id) ?? undefined);
-  for (let n = 1; n <= 8; n++) {
+  for (let n = 1; n <= 8; n += 1) {
     send(
       "long",
       CODEX,
@@ -876,7 +878,7 @@ export async function seedWorstCase(options: {
   store.markRead(closed.thread_id, true);
 
   // 46 projects: the sidebar's list scrolls (the nav items shrank to 20 px past about 17).
-  for (let n = 1; n <= 38; n++) {
+  for (let n = 1; n <= 38; n += 1) {
     const root = repo(src, `client-portal-${String(n).padStart(2, "0")}`);
     tick();
     const sent = store.sendMessage({
@@ -892,7 +894,7 @@ export async function seedWorstCase(options: {
   if (options.bulk && options.bulk > 0) {
     const root = repo(src, "bulk-load");
     const bulk = project(root).id;
-    for (let n = 0; n < options.bulk; n++) {
+    for (let n = 0; n < options.bulk; n += 1) {
       tick();
       store.sendMessage({
         project_id: bulk,
@@ -904,7 +906,7 @@ export async function seedWorstCase(options: {
   }
 
   return { dataDir, src, projects: roots, threads, files, kinds };
-}
+};
 
 /**
  * Agent sessions live in one project, as the connections hold them: each
@@ -921,7 +923,7 @@ export class LiveSessions {
     host = "claude-code"
   ) {
     const started = Date.now() - 60 * 60_000;
-    for (let n = 0; n < count; n++) {
+    for (let n = 0; n < count; n += 1) {
       this.loops.push(
         this.run(
           `ses_wc_live_${String(n).padStart(2, "0")}`,
@@ -958,7 +960,12 @@ export class LiveSessions {
           busy: false,
           idle_since: startedAt,
         }),
-      }).catch(() => new Promise((r) => setTimeout(r, 250)));
+      }).catch(
+        () =>
+          new Promise((r) => {
+            setTimeout(r, 250);
+          })
+      );
     }
   }
 
@@ -968,7 +975,7 @@ export class LiveSessions {
   }
 }
 
-async function main(): Promise<void> {
+const main = async (): Promise<void> => {
   const args = process.argv.slice(2);
   const flag = (name: string) => {
     const i = args.indexOf(name);
@@ -985,12 +992,12 @@ async function main(): Promise<void> {
   const src = flag("--src");
   const world = await seedWorstCase({
     dataDir,
-    ...(src !== undefined ? { src } : {}),
+    ...(src === undefined ? {} : { src }),
     bulk: Number(flag("--bulk") ?? 0),
     ...(now ? { now: new Date(now) } : {}),
   });
   process.stdout.write(`${JSON.stringify(world, null, 2)}\n`);
-}
+};
 
 if (
   typeof (globalThis as { Bun?: unknown }).Bun !== "undefined" &&

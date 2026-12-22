@@ -11,7 +11,7 @@ import { resolveFenceTheme } from "../utils/syntax-theme";
  * `ThemeProvider`'s default context supplies the Plannotator palette in dark
  * mode, so this is safe to call outside a provider.
  */
-export function useFenceTheme(): string {
+export const useFenceTheme = (): string => {
   const { colorTheme, resolvedMode } = useTheme();
   return resolveFenceTheme(colorTheme, resolvedMode ?? "dark");
-}
+};

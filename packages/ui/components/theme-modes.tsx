@@ -20,13 +20,9 @@ export const THEME_MODES = [
 export type Mode = (typeof THEME_MODES)[number]["id"];
 
 /** Return whether an unknown persisted value is a supported theme mode. */
-export function isThemeMode(value: unknown): value is Mode {
-  return (
-    typeof value === "string" && THEME_MODES.some(({ id }) => id === value)
-  );
-}
+export const isThemeMode = (value: unknown): value is Mode =>
+  typeof value === "string" && THEME_MODES.some(({ id }) => id === value);
 
 /** Parse an unknown persisted value, falling back to a caller-provided mode. */
-export function parseThemeMode(value: unknown, fallback: Mode): Mode {
-  return isThemeMode(value) ? value : fallback;
-}
+export const parseThemeMode = (value: unknown, fallback: Mode): Mode =>
+  isThemeMode(value) ? value : fallback;

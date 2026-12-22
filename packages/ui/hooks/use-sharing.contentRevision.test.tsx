@@ -32,14 +32,16 @@ type SharingResult = ReturnType<typeof useSharing>;
 // event-loop turns; invalidating before it exists leaves the request promise
 // unresolvable (the resolver is captured per call) and the test hangs. How
 // many turns that takes depends on what ran earlier in the same process.
-async function waitForPasteRequest(issued: () => boolean): Promise<void> {
-  for (let i = 0; i < 50 && !issued(); i++) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+const waitForPasteRequest = async (issued: () => boolean): Promise<void> => {
+  for (let i = 0; i < 50 && !issued(); i += 1) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   }
   expect(issued()).toBe(true);
-}
+};
 
-function Harness({
+const Harness = ({
   revision,
   annotationText = "",
   onResult,
@@ -47,7 +49,7 @@ function Harness({
   revision: number;
   annotationText?: string;
   onResult: (result: SharingResult) => void;
-}) {
+}) => {
   const [markdown, setMarkdown] = useState("");
   const annotations = useMemo<Annotation[]>(
     () =>
@@ -93,7 +95,7 @@ function Harness({
   );
   onResult(result);
   return null;
-}
+};
 
 describe.if(hasDom)("useSharing request invalidation", () => {
   test("discards an in-flight short link when rendered HTML refreshes without changing text", async () => {
@@ -209,11 +211,11 @@ describe.if(hasDom)("useSharing request invalidation", () => {
       });
     }) as unknown as typeof fetch;
 
-    function CachingResolverHarness({
+    const CachingResolverHarness = ({
       onResult,
     }: {
       onResult: (result: SharingResult) => void;
-    }) {
+    }) => {
       const [markdown, setMarkdown] = useState("");
       // Stable identity: a fresh [] per render would invalidate the request
       // context on its own and mask what this test isolates.
@@ -256,7 +258,7 @@ describe.if(hasDom)("useSharing request invalidation", () => {
       );
       onResult(result);
       return null;
-    }
+    };
 
     const latest: { current: SharingResult | null } = { current: null };
     host = document.createElement("div");

@@ -18,10 +18,10 @@ const LABEL: Record<MarkdownFileView, string> = {
   read: "Read",
 };
 
-function describe(
+const describe = (
   view: MarkdownFileView,
   status: MarkdownViewMenuProps["status"]
-): string {
+): string => {
   if (view === "source") {
     return "The line diff · comment on lines";
   }
@@ -35,36 +35,34 @@ function describe(
     return "The new file, rendered · select to comment";
   }
   return "The new version, rendered · select to comment";
-}
+};
 
-function ViewIcon({
+const ViewIcon = ({
   view,
   className,
 }: {
   view: MarkdownFileView;
   className: string;
-}) {
-  return (
-    <svg
-      className={className}
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {view === "source" && <path d="m8 6-6 6 6 6M16 6l6 6-6 6" />}
-      {view === "changes" && (
-        <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM9 10h6M12 7v6M9 17h6" />
-      )}
-      {view === "read" && (
-        <path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
-      )}
-    </svg>
-  );
-}
+}) => (
+  <svg
+    className={className}
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {view === "source" && <path d="m8 6-6 6 6 6M16 6l6 6-6 6" />}
+    {view === "changes" && (
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM9 10h6M12 7v6M9 17h6" />
+    )}
+    {view === "read" && (
+      <path d="M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+    )}
+  </svg>
+);
 
 export interface MarkdownViewMenuProps {
   /** The file's path (named by the phone sheet and the accessible label). */

@@ -81,7 +81,7 @@ let documentLoadGate: Promise<void> | null = null;
 
 const noteSettings = new Map<string, string>();
 
-function configureNotesApps(): void {
+const configureNotesApps = (): void => {
   storageModule?.setStorageBackend({
     getItem: (key) => noteSettings.get(key) ?? null,
     setItem: (key, value) => noteSettings.set(key, value),
@@ -95,9 +95,9 @@ function configureNotesApps(): void {
   noteSettings.set("plannotator-octarine-enabled", "true");
   noteSettings.set("plannotator-octarine-workspace", "TestWorkspace");
   noteSettings.set("plannotator-default-notes-app", "obsidian");
-}
+};
 
-function useCompactTouchMedia(): void {
+const useCompactTouchMedia = (): void => {
   if (!hasDom) {
     return;
   }
@@ -111,9 +111,9 @@ function useCompactTouchMedia(): void {
     removeEventListener: () => {},
     dispatchEvent: () => true,
   });
-}
+};
 
-function useSingleFileTree(): void {
+const useSingleFileTree = (): void => {
   fileTreeModule?.setFileTreeBackend({
     loadTree: async () =>
       Response.json({
@@ -123,22 +123,20 @@ function useSingleFileTree(): void {
       Response.json({ error: "Unavailable" }, { status: 404 }),
     watchTrees: () => {},
   });
-}
+};
 
-function findButton(label: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll("button")].find(
+const findButton = (label: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === label
   );
-}
 
-function findButtonContaining(label: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll("button")].find((button) =>
+const findButtonContaining = (label: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find((button) =>
     button.textContent?.includes(label)
   );
-}
 
-function responseFor(planResponse: PlanResponse): typeof fetch {
-  return Object.assign(
+const responseFor = (planResponse: PlanResponse): typeof fetch =>
+  Object.assign(
     async (
       input: Parameters<typeof fetch>[0],
       init?: Parameters<typeof fetch>[1]
@@ -213,9 +211,8 @@ function responseFor(planResponse: PlanResponse): typeof fetch {
     },
     { preconnect: originalFetch.preconnect }
   );
-}
 
-async function mountApp(planResponse: PlanResponse): Promise<void> {
+const mountApp = async (planResponse: PlanResponse): Promise<void> => {
   requestedRoutes = [];
   globalThis.fetch = responseFor(planResponse);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close;
@@ -229,17 +226,19 @@ async function mountApp(planResponse: PlanResponse): Promise<void> {
   });
 
   const expectedTitle =
-    /^#\s+(.+)$/m.exec(planResponse.plan)?.[1] ?? planResponse.plan;
+    /^#\s+(.+)$/mu.exec(planResponse.plan)?.[1] ?? planResponse.plan;
   for (
     let attempt = 0;
     attempt < 20 && !document.body.textContent?.includes(expectedTitle);
     attempt += 1
   ) {
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     });
   }
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -412,7 +411,9 @@ describe.if(hasDom)("App document permissions", () => {
           metaKey: true,
         })
       );
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     });
     expect(requestedRoutes).toContain("POST /api/save-notes");
   });
@@ -494,9 +495,11 @@ describe.if(hasDom)("App document permissions", () => {
       attempt < 20 && !findButtonContaining("Ask AI");
       attempt += 1
     ) {
-      await act(
-        async () => await new Promise((resolve) => setTimeout(resolve, 0))
-      );
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      });
     }
     expect(findButtonContaining("Annotations")).not.toBeUndefined();
     expect(findButtonContaining("Ask AI")).not.toBeUndefined();
@@ -623,7 +626,9 @@ describe.if(hasDom)("App document permissions", () => {
     requestedRoutes = [];
     await act(async () => {
       approve.click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     });
     expect(requestedRoutes).toContain("POST /api/approve");
   });
@@ -647,9 +652,11 @@ describe.if(hasDom)("App document permissions", () => {
       attempt < 20 && !findButton("Choose a file");
       attempt += 1
     ) {
-      await act(
-        async () => await new Promise((resolve) => setTimeout(resolve, 0))
-      );
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      });
     }
     const chooseFile = findButton("Choose a file");
     if (!chooseFile) {
@@ -664,9 +671,11 @@ describe.if(hasDom)("App document permissions", () => {
       attempt < 20 && !findButtonContaining("alpha");
       attempt += 1
     ) {
-      await act(
-        async () => await new Promise((resolve) => setTimeout(resolve, 0))
-      );
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      });
     }
     const alphaFile = findButtonContaining("alpha");
     if (!alphaFile) {
@@ -680,7 +689,9 @@ describe.if(hasDom)("App document permissions", () => {
     });
     await act(async () => {
       alphaFile.click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     });
 
     const pendingNavigator = document.querySelector<HTMLElement>(
@@ -693,7 +704,9 @@ describe.if(hasDom)("App document permissions", () => {
 
     await act(async () => {
       releaseDocumentLoad?.();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     });
 
     expect(document.querySelector("[data-pn-plan-navigator]")).toBeNull();

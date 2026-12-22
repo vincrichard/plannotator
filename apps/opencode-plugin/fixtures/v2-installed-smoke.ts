@@ -348,7 +348,7 @@ interface CommandOwnership {
 }
 
 /** One read of /api/command, classified by which definition owns each name. */
-async function readCommandOwnership(url: string): Promise<CommandOwnership> {
+const readCommandOwnership = async (url: string): Promise<CommandOwnership> => {
   const response = await fetch(`${url}/api/command`, {
     headers: {
       ...authHeaders(),
@@ -385,7 +385,7 @@ async function readCommandOwnership(url: string): Promise<CommandOwnership> {
     owners.push({ name: command.name, native });
   }
   return { body, missing, shadowed, owners };
-}
+};
 
 /**
  * Assert the three slash commands resolve, and report WHICH definition owns

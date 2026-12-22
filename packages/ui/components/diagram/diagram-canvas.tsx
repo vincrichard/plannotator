@@ -88,7 +88,7 @@ export interface DiagramCanvasHandle {
  * reach whatever holds the canvas (a popout's close). */
 export type DiagramEscapeOutcome = "consumed" | "pass";
 
-export function DiagramCanvas({
+export const DiagramCanvas = ({
   svgNode,
   targetSelector,
   pickTarget,
@@ -128,7 +128,7 @@ export function DiagramCanvas({
   /** `touch-none` for a host that owns the whole screen (a popout); the
    * default lets a finger scroll the page past an inline diagram. */
   className?: string;
-}) {
+}) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [content, setContent] = useState<ContentSize | null>(null);
@@ -534,4 +534,4 @@ export function DiagramCanvas({
       </div>
     </div>
   );
-}
+};

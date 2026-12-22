@@ -5,10 +5,10 @@ import { getCallbackConfig, executeCallback, CallbackAction } from "./callback";
 
 // --- getCallbackConfig ---
 
-function loc(url: string): { search: string; hash: string } {
+const loc = (url: string): { search: string; hash: string } => {
   const parsed = new URL(url);
   return { search: parsed.search, hash: parsed.hash };
-}
+};
 
 describe("getCallbackConfig", () => {
   test("returns null when no cb/ct params", () => {

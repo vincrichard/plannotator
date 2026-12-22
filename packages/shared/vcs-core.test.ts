@@ -13,28 +13,26 @@ import {
 } from "./vcs-core";
 import type { VcsProvider } from "./vcs-core";
 
-function context(overrides: Partial<GitContext>): GitContext {
-  return {
-    currentBranch: "feature",
-    defaultBranch: "main",
-    diffOptions: [
-      { id: "uncommitted", label: "Uncommitted changes" },
-      { id: "merge-base", label: "Committed changes" },
-    ],
-    worktrees: [],
-    availableBranches: { local: [], remote: [] },
-    vcsType: "git",
-    ...overrides,
-  };
-}
+const context = (overrides: Partial<GitContext>): GitContext => ({
+  currentBranch: "feature",
+  defaultBranch: "main",
+  diffOptions: [
+    { id: "uncommitted", label: "Uncommitted changes" },
+    { id: "merge-base", label: "Committed changes" },
+  ],
+  worktrees: [],
+  availableBranches: { local: [], remote: [] },
+  vcsType: "git",
+  ...overrides,
+});
 
-function provider(
+const provider = (
   id: string,
   detected: boolean | (() => boolean),
   ownedTypes: string[],
   contextOverrides: Partial<GitContext> = {},
   root?: string
-): VcsProvider {
+): VcsProvider => {
   const isDetected = () =>
     typeof detected === "function" ? detected() : detected;
   return {
@@ -67,7 +65,7 @@ function provider(
       return { oldContent: id, newContent: id };
     },
   };
-}
+};
 
 const gitRuntime: ReviewGitRuntime = {
   async getFileInfo() {

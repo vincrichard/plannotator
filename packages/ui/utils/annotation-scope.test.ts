@@ -25,17 +25,15 @@ import {
   ROOT_DOCUMENT_GROUP_KEY,
 } from "./annotation-scope";
 
-function ann(id: string): Annotation {
-  return {
-    id,
-    blockId: "b1",
-    startOffset: 0,
-    endOffset: 1,
-    type: AnnotationType.COMMENT,
-    originalText: "x",
-    createdA: 1,
-  };
-}
+const ann = (id: string): Annotation => ({
+  id,
+  blockId: "b1",
+  startOffset: 0,
+  endOffset: 1,
+  type: AnnotationType.COMMENT,
+  originalText: "x",
+  createdA: 1,
+});
 
 describe("groupAnnotationsByDocument", () => {
   test("puts the open document first and orders the rest by path", () => {

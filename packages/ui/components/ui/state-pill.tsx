@@ -31,18 +31,16 @@ export type StatePillTone = NonNullable<
   VariantProps<typeof statePillVariants>["tone"]
 >;
 
-function StatePill({
+const StatePill = ({
   className,
   tone,
   ...props
-}: React.ComponentProps<"span"> & VariantProps<typeof statePillVariants>) {
-  return (
-    <span
-      data-slot="state-pill"
-      className={cn(statePillVariants({ tone }), className)}
-      {...props}
-    />
-  );
-}
+}: React.ComponentProps<"span"> & VariantProps<typeof statePillVariants>) => (
+  <span
+    data-slot="state-pill"
+    className={cn(statePillVariants({ tone }), className)}
+    {...props}
+  />
+);
 
 export { StatePill, statePillVariants };

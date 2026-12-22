@@ -349,7 +349,7 @@ export class InboxApiError extends Error {
   }
 }
 
-async function readJson<T>(response: Response): Promise<T> {
+const readJson = async <T>(response: Response): Promise<T> => {
   const body = (await response.json().catch(() => ({}))) as Record<
     string,
     unknown
@@ -364,31 +364,30 @@ async function readJson<T>(response: Response): Promise<T> {
     );
   }
   return body as T;
-}
+};
 
-async function get<T>(path: string): Promise<T> {
-  return await readJson<T>(
+const get = async <T>(path: string): Promise<T> =>
+  await readJson<T>(
     await fetch(path, {
       headers: { Accept: "application/json" },
       cache: "no-store",
     })
   );
-}
 
 /** The serverSession every POST carries; set from the first list read. */
 let pageSession: string | null = null;
 
-export function setPageSession(value: string): void {
+export const setPageSession = (value: string): void => {
   if (pageSession === null) {
     pageSession = value;
   }
-}
+};
 
-async function post<T>(
+const post = async <T>(
   path: string,
   body: Record<string, unknown>
-): Promise<T> {
-  return await readJson<T>(
+): Promise<T> =>
+  await readJson<T>(
     await fetch(path, {
       method: "POST",
       headers: {
@@ -400,7 +399,6 @@ async function post<T>(
       ),
     })
   );
-}
 
 /** config.json `theme`: the mode and the palette for each half (ThemeConfig in @plannotator/core/config-types). */
 export interface InboxThemeConfig {
@@ -428,10 +426,10 @@ export interface SearchRequest {
 }
 
 /** Search (read only). `signal` aborts a request a newer query replaced. */
-export async function searchInbox(
+export const searchInbox = async (
   request: SearchRequest,
   signal?: AbortSignal
-): Promise<SearchModel> {
+): Promise<SearchModel> => {
   const query = new URLSearchParams({ q: request.q });
   if (request.project) {
     query.set("project", request.project);
@@ -458,17 +456,16 @@ export async function searchInbox(
     await fetch(`/api/inbox/search?${query}`, {
       headers: { Accept: "application/json" },
       cache: "no-store",
-      ...(signal !== undefined ? { signal } : {}),
+      ...(signal === undefined ? {} : { signal }),
     })
   );
-}
+};
 
 /** Remember a search the person opened a result from (the last 6), or forget them all. */
-export function saveRecentSearch(
+export const saveRecentSearch = (
   input: { q: string } | { clear: true }
-): Promise<{ recent_searches: string[] }> {
-  return post<{ recent_searches: string[] }>("/api/inbox/search/recent", input);
-}
+): Promise<{ recent_searches: string[] }> =>
+  post<{ recent_searches: string[] }>("/api/inbox/search/recent", input);
 
 export const inboxApi = {
   // Archived threads leave the window's list (Settings lists them): an older
@@ -778,14 +775,14 @@ export interface AttachmentView {
  * cursor (the line, for the notifications), `onStatus` for restart-to-update. EventSource reconnects on its
  * own and resumes from the last event id.
  */
-export function subscribeInboxEvents(
+export const subscribeInboxEvents = (
   cursor: number,
   handlers: {
     onRecord: (event: InboxEvent | null) => void;
     /** `updated` is undefined from an Inbox older than the field (the "What's new in X" link stays as the list said). */
     onStatus: (update: InboxHealth["update"], updated?: string | null) => void;
   }
-): () => void {
+): (() => void) => {
   const source = new EventSource(`/api/inbox/events?cursor=${cursor}`);
   source.addEventListener("record", (event) => {
     let parsed: InboxEvent | null = null;
@@ -813,4 +810,4 @@ export function subscribeInboxEvents(
   return () => {
     source.close();
   };
-}
+};

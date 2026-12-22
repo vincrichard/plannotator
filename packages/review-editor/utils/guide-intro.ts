@@ -13,18 +13,16 @@ const HINT_ACKED_KEY = "plannotator-guide-hint-acked";
 // the intro after a meaningful revision. v2: full-width layout, first in chain.
 const INTRO_VERSION = "2";
 
-export function needsGuideIntro(): boolean {
-  return storage.getItem(INTRO_SEEN_KEY) !== INTRO_VERSION;
-}
+export const needsGuideIntro = (): boolean =>
+  storage.getItem(INTRO_SEEN_KEY) !== INTRO_VERSION;
 
-export function markGuideIntroSeen(): void {
+export const markGuideIntroSeen = (): void => {
   storage.setItem(INTRO_SEEN_KEY, INTRO_VERSION);
-}
+};
 
-export function needsGuideHint(): boolean {
-  return storage.getItem(HINT_ACKED_KEY) !== "true";
-}
+export const needsGuideHint = (): boolean =>
+  storage.getItem(HINT_ACKED_KEY) !== "true";
 
-export function markGuideHintSeen(): void {
+export const markGuideHintSeen = (): void => {
   storage.setItem(HINT_ACKED_KEY, "true");
-}
+};

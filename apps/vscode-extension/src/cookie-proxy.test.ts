@@ -172,9 +172,9 @@ describe("createCookieProxy", () => {
         "<html><head><title>Test</title></head><body>Hello</body></html>"
       );
     });
-    await new Promise<void>((resolve) =>
-      upstream.listen(0, "127.0.0.1", resolve)
-    );
+    await new Promise<void>((resolve) => {
+      upstream.listen(0, "127.0.0.1", resolve);
+    });
     const upstreamPort = (upstream.address() as { port: number }).port;
 
     try {
@@ -211,9 +211,9 @@ describe("createCookieProxy", () => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end('{"status":"ok"}');
     });
-    await new Promise<void>((resolve) =>
-      upstream.listen(0, "127.0.0.1", resolve)
-    );
+    await new Promise<void>((resolve) => {
+      upstream.listen(0, "127.0.0.1", resolve);
+    });
     const upstreamPort = (upstream.address() as { port: number }).port;
 
     try {

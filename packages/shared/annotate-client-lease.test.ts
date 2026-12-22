@@ -14,7 +14,7 @@ import {
  * time instead of sleeping on the real 30s grace period. Timers fire in
  * scheduled order when `advance()` crosses their deadline.
  */
-function createFakeScheduler() {
+const createFakeScheduler = () => {
   let nextId = 1;
   let now = 0;
   const timers = new Map<number, { at: number; callback: () => void }>();
@@ -39,7 +39,7 @@ function createFakeScheduler() {
       }
     },
   };
-}
+};
 
 describe("annotate client-lease tracker: defaults", () => {
   test("exposes the documented heartbeat and grace constants", () => {
@@ -283,9 +283,9 @@ describe("annotate client-lease tracker: once", () => {
 });
 
 describe("annotate client-lease stream session", () => {
-  function setup(
+  const setup = (
     options: { failReady?: boolean; failHeartbeatAfter?: number } = {}
-  ) {
+  ) => {
     const scheduler = createFakeScheduler();
     let expireCalls = 0;
     const tracker = createAnnotateClientLeaseTracker(
@@ -338,7 +338,7 @@ describe("annotate client-lease stream session", () => {
       written,
       expireCalls: () => expireCalls,
     };
-  }
+  };
 
   test("acquires the slot and writes the ready comment on connect", () => {
     const { tracker, written, session } = setup();

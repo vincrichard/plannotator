@@ -46,48 +46,56 @@ export interface FirstLines extends Span {
 }
 
 /** The first lines of a message: from the top of its sender row to 96 px under it, or its bottom when it is shorter. */
-export function firstLines(
+export const firstLines = (
   article: Span,
   senderTop: number | null,
   senderBottom: number | null
-): FirstLines {
+): FirstLines => {
   const top = senderTop ?? article.top;
   return {
     top,
     bottom: Math.min(article.bottom, (senderBottom ?? top) + FIRST_LINES_PX),
     line: Math.min(article.bottom, senderBottom ?? top + FIRST_LINE_PX),
   };
-}
+};
 
 /**
  * What must be on screen: the first lines, or only the first line when the
  * view is too short to hold the first lines above the pill's band (a phone on
  * its side with the keyboard up), so a short view can still see a message.
  */
-export function requiredLines(lines: FirstLines, view: Span, band = 0): Span {
+export const requiredLines = (
+  lines: FirstLines,
+  view: Span,
+  band = 0
+): Span => {
   if (view.bottom - band - view.top >= lines.bottom - lines.top) {
     return { top: lines.top, bottom: lines.bottom };
   }
   return { top: lines.top, bottom: lines.line };
-}
+};
 
 /** The first lines are wholly inside the view, above the band the pill covers (0 when it does not show). */
-export function firstLinesInView(lines: Span, view: Span, band = 0): boolean {
+export const firstLinesInView = (
+  lines: Span,
+  view: Span,
+  band = 0
+): boolean => {
   if (lines.bottom <= lines.top) {
     return false;
   }
   return lines.top >= view.top - 1 && lines.bottom <= view.bottom - band + 1;
-}
+};
 
 /**
  * The points to test for something drawn over the first lines: the middle
  * of the article's visible width, near the top of the lines and halfway down.
  */
-export function samplePoints(
+export const samplePoints = (
   lines: Span,
   article: { left: number; right: number },
   view: { left: number; right: number }
-): { x: number; y: number }[] {
+): { x: number; y: number }[] => {
   const left = Math.max(article.left, view.left);
   const right = Math.min(article.right, view.right);
   const x =
@@ -97,7 +105,7 @@ export function samplePoints(
     { x, y: lines.top + Math.min(8, height / 2) },
     { x, y: lines.top + height / 2 },
   ];
-}
+};
 
 /**
  * The seq of the newest agent message in a thread the window read: what the
@@ -105,9 +113,9 @@ export function samplePoints(
  * carries no seqs (an older Inbox: the look then goes without the cap) or no
  * agent message.
  */
-export function latestAgentSeq(thread: {
+export const latestAgentSeq = (thread: {
   messages: readonly InboxMessageWire[];
-}): number | null {
+}): number | null => {
   if (thread.messages.some((m) => typeof m.seq !== "number")) {
     return null;
   }
@@ -118,7 +126,7 @@ export function latestAgentSeq(thread: {
     }
   }
   return latest;
-}
+};
 
 /**
  * The agent messages that arrived after what the window's looks covered
@@ -127,10 +135,10 @@ export function latestAgentSeq(thread: {
  * message they answered is not waiting to be seen. Null `through`: the
  * thread carries no seqs (an older Inbox), and nothing is tracked.
  */
-export function unseenArrivals(
+export const unseenArrivals = (
   messages: readonly InboxMessageWire[],
   through: number | null
-): InboxMessageWire[] {
+): InboxMessageWire[] => {
   if (through === null) {
     return [];
   }
@@ -144,7 +152,7 @@ export function unseenArrivals(
     (m) =>
       m.author.kind === "agent" && typeof m.seq === "number" && m.seq > floor
   );
-}
+};
 
 /**
  * How far the look may go once `seen` have been on screen: the seq of the
@@ -152,10 +160,10 @@ export function unseenArrivals(
  * the first one still waits (the look never passes a message the person was
  * not shown: the store keeps one high-water mark per thread).
  */
-export function lookThrough(
+export const lookThrough = (
   arrivals: readonly InboxMessageWire[],
   seen: ReadonlySet<string>
-): number | null {
+): number | null => {
   let through: number | null = null;
   for (const message of arrivals) {
     if (!seen.has(message.id)) {
@@ -164,37 +172,32 @@ export function lookThrough(
     through = message.seq ?? through;
   }
   return through;
-}
+};
 
 /** Scrolled to within AT_END_PX of the bottom. */
-export function atEnd(
+export const atEnd = (
   body: Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">
-): boolean {
-  return body.scrollHeight - body.scrollTop - body.clientHeight <= AT_END_PX;
-}
+): boolean =>
+  body.scrollHeight - body.scrollTop - body.clientHeight <= AT_END_PX;
 
 /**
  * How far to scroll down so an arrival's first lines show (with a little
  * room under them), or 0: never upward, never past what they need.
  */
-export function followBy(lines: Span, view: Span, room = 12): number {
-  return Math.max(0, lines.bottom - (view.bottom - room));
-}
+export const followBy = (lines: Span, view: Span, room = 12): number =>
+  Math.max(0, lines.bottom - (view.bottom - room));
 
 /** A native modal dialog is open over the window (the Inbox's update and sound dialogs are `<dialog>`s). */
-function dialogOpen(): boolean {
-  return (
-    typeof document !== "undefined" &&
-    document.querySelector("dialog[open]") !== null
-  );
-}
+const dialogOpen = (): boolean =>
+  typeof document !== "undefined" &&
+  document.querySelector("dialog[open]") !== null;
 
 /**
  * How far the article is drawn from where it sits: the entrance animation of
  * an arrival (`data-arrived`, a 6 px rise) moves it while it runs, and where
  * it sits is what counts.
  */
-function entranceShift(article: HTMLElement): number {
+const entranceShift = (article: HTMLElement): number => {
   if (
     !article.hasAttribute("data-arrived") ||
     typeof window === "undefined" ||
@@ -206,7 +209,7 @@ function entranceShift(article: HTMLElement): number {
   if (!transform || transform === "none") {
     return 0;
   }
-  const values = /^matrix(3d)?\(([^)]*)\)$/
+  const values = /^matrix(3d)?\(([^)]*)\)$/u
     .exec(transform)?.[2]
     ?.split(",")
     .map(Number);
@@ -215,10 +218,10 @@ function entranceShift(article: HTMLElement): number {
   }
   const ty = values.length === 16 ? values[13] : values[5];
   return ty !== undefined && Number.isFinite(ty) ? ty : 0;
-}
+};
 
 /** The first lines of a message article, measured now, without the entrance animation's shift. */
-export function measureFirstLines(article: HTMLElement): FirstLines {
+export const measureFirstLines = (article: HTMLElement): FirstLines => {
   const shift = entranceShift(article);
   const box = article.getBoundingClientRect();
   const sender = article.querySelector<HTMLElement>(".ib-sender, .ib-fline");
@@ -228,7 +231,7 @@ export function measureFirstLines(article: HTMLElement): FirstLines {
     head ? head.top - shift : null,
     head ? head.bottom - shift : null
   );
-}
+};
 
 /**
  * Nothing is drawn over the first lines: at each sample point the topmost
@@ -236,7 +239,7 @@ export function measureFirstLines(article: HTMLElement): FirstLines {
  * them is not). Where the browser cannot tell (no `elementFromPoint`), the
  * other checks decide alone.
  */
-function onTop(article: HTMLElement, lines: Span, view: DOMRect): boolean {
+const onTop = (article: HTMLElement, lines: Span, view: DOMRect): boolean => {
   if (typeof document.elementFromPoint !== "function") {
     return true;
   }
@@ -246,7 +249,7 @@ function onTop(article: HTMLElement, lines: Span, view: DOMRect): boolean {
       return hit !== null && article.contains(hit);
     }
   );
-}
+};
 
 export interface SeenOnSightOptions {
   /** The thread's scrolling body (the view). */
@@ -267,13 +270,13 @@ export interface SeenOnSightOptions {
  * the thread uncovered. Any break (scrolled away, the tab hidden, the window
  * behind, a cover) restarts that message's dwell.
  */
-export function useSeenOnSight({
+export const useSeenOnSight = ({
   bodyRef,
   candidates,
   covered,
   pill,
   onSeen,
-}: SeenOnSightOptions): void {
+}: SeenOnSightOptions): void => {
   const onSeenRef = useRef(onSeen);
   onSeenRef.current = onSeen;
   const state = useRef({ covered, pill });
@@ -398,4 +401,4 @@ export function useSeenOnSight({
     };
     // The candidates by their ids (a new list each render).
   }, [bodyRef, key]);
-}
+};

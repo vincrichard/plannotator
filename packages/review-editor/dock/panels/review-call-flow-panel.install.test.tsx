@@ -23,11 +23,11 @@ const hasDom = typeof document !== "undefined";
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-function advert(
+const advert = (
   overrides: Partial<Omit<CallFlowAdvert, "installPlan">> & {
     installPlan?: CallFlowAdvert["installPlan"] | undefined;
   }
-): CallFlowAdvert {
+): CallFlowAdvert => {
   const { installPlan, ...rest } = overrides;
   const hasExplicitInstallPlan = "installPlan" in overrides;
   return {
@@ -37,9 +37,9 @@ function advert(
     provider: "calldiff",
     installable: true,
     ...(hasExplicitInstallPlan
-      ? installPlan !== undefined
-        ? { installPlan }
-        : {}
+      ? installPlan === undefined
+        ? {}
+        : { installPlan }
       : {
           installPlan: {
             languageIds: ["javascript-typescript"],
@@ -50,16 +50,16 @@ function advert(
         }),
     ...rest,
   };
-}
+};
 
-function stateWith(
+const stateWith = (
   callFlowAdvert: CallFlowAdvert,
   installStatus: CallFlowInstallStatus,
   startInstall: (languageIds?: readonly CallFlowLanguageId[]) => void = () => {}
-): ReviewState {
+): ReviewState =>
   // The panel's pre-analysis branches only touch these fields; the partial
   // cast keeps the harness honest about what the funnel depends on.
-  return {
+  ({
     callFlowAdvert,
     callFlowAvailable: callFlowAdvert.available,
     callFlowAnalysis: { status: "idle" },
@@ -72,8 +72,7 @@ function stateWith(
     onLineSelection: () => {},
     onRequestLineAnnotation: () => {},
     onAddCallFlowAnnotation: () => true,
-  } as unknown as ReviewState;
-}
+  }) as unknown as ReviewState;
 
 async function render(state: ReviewState) {
   if (!host) {
@@ -91,15 +90,12 @@ async function render(state: ReviewState) {
   });
 }
 
-function installButton(): HTMLButtonElement | null {
-  return (
-    [...(host?.querySelectorAll("button") ?? [])].find((button) =>
-      /retry install/i.test(button.textContent ?? "")
-    ) ?? null
-  );
-}
+const installButton = (): HTMLButtonElement | null =>
+  [...(host?.querySelectorAll("button") ?? [])].find((button) =>
+    /retry install/iu.test(button.textContent ?? "")
+  ) ?? null;
 
-async function openLanguagesMenu(): Promise<HTMLElement> {
+const openLanguagesMenu = async (): Promise<HTMLElement> => {
   const trigger = host?.querySelector<HTMLButtonElement>(
     ".call-flow-languages-trigger"
   );
@@ -113,7 +109,7 @@ async function openLanguagesMenu(): Promise<HTMLElement> {
   );
   expect(popup).not.toBeNull();
   return popup!;
-}
+};
 
 afterEach(async () => {
   if (root) {

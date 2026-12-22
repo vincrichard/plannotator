@@ -48,7 +48,7 @@ interface ViewerHandle {
   applySharedAnnotations: (annotations: Annotation[]) => void;
 }
 
-async function mount(): Promise<{ readonly current: ViewerHandle }> {
+const mount = async (): Promise<{ readonly current: ViewerHandle }> => {
   const { Viewer } = must(viewerMod, "viewerMod");
   const el = document.createElement("div");
   host = el;
@@ -77,7 +77,7 @@ async function mount(): Promise<{ readonly current: ViewerHandle }> {
       return must(ref.current, "viewer handle");
     },
   };
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -111,7 +111,7 @@ const articleRoot = (): HTMLElement => {
  * quote, the offsets inside the paragraph) is unchanged, which is what makes
  * the stale index resolve silently onto a different paragraph.
  */
-function preUpgradeDraft(): Annotation {
+const preUpgradeDraft = (): Annotation => {
   const paragraphs = [...articleRoot().querySelectorAll("p")];
   const index = paragraphs.findIndex((p) =>
     (p.textContent ?? "").includes(QUOTE)
@@ -148,7 +148,7 @@ function preUpgradeDraft(): Annotation {
       textOffset: textOffset + QUOTE.length,
     },
   };
-}
+};
 
 describe("Viewer restore after an element-census change", () => {
   test.skipIf(!hasDom)(

@@ -69,20 +69,22 @@ const TOKEN_COLOR_MAP = new Map<string, string>(Object.entries(TOKEN_COLOR));
  * becomes available: `'immediate'` resolves on the microtask queue, `'gated'`
  * hands back a release function so a test can hold the async swap open.
  */
-function fakePierre(attach: "immediate" | "gated"): {
+const fakePierre = (
+  attach: "immediate" | "gated"
+): {
   mod: typeof import("@pierre/diffs");
   release: () => void;
-} {
+} => {
   const pending: (() => void)[] = [];
   const mod = {
     getSharedHighlighter: () =>
       attach === "immediate"
         ? Promise.resolve(undefined)
-        : new Promise((resolve) =>
+        : new Promise((resolve) => {
             pending.push(() => {
               resolve(undefined);
-            })
-          ),
+            });
+          }),
     getHighlighterIfLoaded: () => ({
       codeToTokens: (code: string, { theme }: { theme: string }) => ({
         // One token per line reproduces the source byte-for-byte, which is what
@@ -105,20 +107,18 @@ function fakePierre(attach: "immediate" | "gated"): {
       });
     },
   };
-}
+};
 
 /** A whole-fence annotation, the shape `applyCodeBlockAnnotation` produces. */
-function codeBlockAnnotation(id: string, type: AnnotationType): Annotation {
-  return {
-    id,
-    blockId: "code-1",
-    startOffset: 0,
-    endOffset: CODE.length,
-    type,
-    originalText: CODE,
-    createdA: Date.now(),
-  };
-}
+const codeBlockAnnotation = (id: string, type: AnnotationType): Annotation => ({
+  id,
+  blockId: "code-1",
+  startOffset: 0,
+  endOffset: CODE.length,
+  type,
+  originalText: CODE,
+  createdA: Date.now(),
+});
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -179,7 +179,7 @@ const Harness: React.FC<{ initial: Annotation[] }> = ({ initial }) => {
   );
 };
 
-async function mountHarness(initial: Annotation[] = []): Promise<void> {
+const mountHarness = async (initial: Annotation[] = []): Promise<void> => {
   const { ThemeProvider } = must(themeMod, "themeMod");
   const el = document.createElement("div");
   host = el;
@@ -200,17 +200,17 @@ async function mountHarness(initial: Annotation[] = []): Promise<void> {
       </ThemeProvider>
     );
   });
-}
+};
 
 /** Let queued microtasks (the highlighter attach + its swap) run. */
-async function flush(): Promise<void> {
+const flush = async (): Promise<void> => {
   await act(async () => {
     await Promise.resolve();
     await Promise.resolve();
   });
-}
+};
 
-function codeEl(): HTMLElement {
+const codeEl = (): HTMLElement => {
   const el = document.querySelector<HTMLElement>(
     '[data-block-id="code-1"] code'
   );
@@ -218,13 +218,12 @@ function codeEl(): HTMLElement {
     throw new Error("fenced code block did not render");
   }
   return el;
-}
+};
 
-function tokenColors(): string[] {
-  return [...codeEl().querySelectorAll<HTMLElement>("span[style]")].map(
+const tokenColors = (): string[] =>
+  [...codeEl().querySelectorAll<HTMLElement>("span[style]")].map(
     (span) => span.getAttribute("style") ?? ""
   );
-}
 
 afterEach(async () => {
   if (root) {

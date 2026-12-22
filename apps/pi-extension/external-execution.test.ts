@@ -8,11 +8,11 @@ import { PLANNOTATOR_PLAN_APPROVED_CHANNEL } from "./plannotator-events.ts";
 
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -25,7 +25,7 @@ afterEach(() => {
  * plan, and finish a turn, while recording every side effect the extension is
  * expected to produce (events, session entries, tool scope, model, thinking).
  */
-function createHarness(cwd: string) {
+const createHarness = (cwd: string) => {
   const commands = new Map<
     string,
     { handler: (args: string, ctx: unknown) => Promise<void> }
@@ -139,15 +139,17 @@ function createHarness(cwd: string) {
         await handler({ messages: [] }, ctx);
       }
       // The automatic-execution continuation is scheduled on a macrotask.
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     },
   };
-}
+};
 
-function writePlannotatorConfig(cwd: string, config: unknown): void {
+const writePlannotatorConfig = (cwd: string, config: unknown): void => {
   mkdirSync(join(cwd, ".pi"), { recursive: true });
   writeFileSync(join(cwd, ".pi", "plannotator.json"), JSON.stringify(config));
-}
+};
 
 const PLAN_CONTENT = "# Plan\n\n- [ ] Implement the change\n";
 

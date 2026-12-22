@@ -69,10 +69,10 @@ interface World {
 
 let world: World;
 
-async function shot(
+const shot = async (
   name: string,
   schemes: readonly ("light" | "dark")[] = ["light", "dark"]
-): Promise<void> {
+): Promise<void> => {
   const { page } = world;
   for (const scheme of schemes) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -83,14 +83,13 @@ async function shot(
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 /** Every thread id in the list, in any section. */
-async function listed(page: Page): Promise<string[]> {
-  return await page
+const listed = async (page: Page): Promise<string[]> =>
+  await page
     .locator(".ib-lbody [data-row]")
     .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-row") ?? ""));
-}
 
 const openQuiet = async (page: Page) => {
   const band = page.locator('[data-section-id="quiet"] .ib-band');
@@ -103,7 +102,7 @@ const openQuiet = async (page: Page) => {
 };
 
 /** Archive a thread through the window's own route (the thread id is its first message's). */
-async function archive(page: Page, threadId: string): Promise<void> {
+const archive = async (page: Page, threadId: string): Promise<void> => {
   const status = await page.evaluate(async (id) => {
     const health = (await (await fetch("/api/inbox/health")).json()) as {
       serverSession: string;
@@ -120,7 +119,7 @@ async function archive(page: Page, threadId: string): Promise<void> {
   }, threadId);
   expect(status).toBe(200);
   await page.waitForTimeout(20);
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -168,7 +167,10 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     name: "Codex",
     host: "codex",
   });
-  const pause = () => new Promise((r) => setTimeout(r, 20));
+  const pause = () =>
+    new Promise((r) => {
+      setTimeout(r, 20);
+    });
   const notes = await claude.send({
     project_path: billing,
     subject: "Release notes drafted",
@@ -403,9 +405,9 @@ test("an agent's reply into an archived thread brings it back to the list and ou
   await shot("08-agent-reply-thread", ["light"]);
 
   // Answered without unarchiving: pick, then Send.
-  await pane.getByRole("radio", { name: /^Yes/ }).click();
+  await pane.getByRole("radio", { name: /^Yes/u }).click();
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
-  await expect(pane.getByText(/^Sent /).first()).toBeVisible();
+  await expect(pane.getByText(/^Sent /u).first()).toBeVisible();
   await shot("09-came-back-answered", ["light"]);
   const thread = await page.evaluate(
     async (id) =>

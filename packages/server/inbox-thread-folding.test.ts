@@ -44,7 +44,7 @@ afterEach(async () => {
   }
 });
 
-async function world() {
+const world = async () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-folding-"))
   );
@@ -65,7 +65,7 @@ async function world() {
   );
   clients.push(client);
   return { project, server, client };
-}
+};
 
 async function call(
   client: Client,
@@ -83,28 +83,27 @@ async function call(
   return result.structuredContent;
 }
 
-function post(
+const post = (
   server: InboxServer,
   path: string,
   body: unknown
-): Promise<Response> {
-  return fetch(`http://127.0.0.1:${server.port}${path}`, {
+): Promise<Response> =>
+  fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-}
 
-async function windowThread(
+const windowThread = async (
   server: InboxServer,
   threadId: string
-): Promise<InboxThread> {
+): Promise<InboxThread> => {
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
   expect(response.status).toBe(200);
   return ((await response.json()) as { thread: InboxThread }).thread;
-}
+};
 
 test("the window's thread carries each message's seq: the event-log seq it was sent at, in thread order", async () => {
   const { project, server, client } = await world();

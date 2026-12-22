@@ -19,14 +19,14 @@ export interface BundleSwitcherProps {
   onNext: () => void;
 }
 
-export function BundleSwitcher({
+export const BundleSwitcher = ({
   index,
   total,
   name,
   title,
   onPrevious,
   onNext,
-}: BundleSwitcherProps) {
+}: BundleSwitcherProps) => {
   const inBundle = index > 0;
   const canGoBack = inBundle && index > 1;
   const canGoForward = !inBundle || index < total;
@@ -77,4 +77,4 @@ export function BundleSwitcher({
       </button>
     </nav>
   );
-}
+};

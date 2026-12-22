@@ -4,29 +4,27 @@ import type { DraftEditedDocument } from "@plannotator/ui/hooks/use-annotation-d
 
 import { pickRestoredSingleFileDraftToDisplay } from "./draft-restore-selection";
 
-function draft(
+const draft = (
   key: string,
   scope: "single-file" | "folder-file" = "single-file"
-): DraftEditedDocument {
-  return {
-    key,
-    sourceSave: {
-      enabled: true,
-      kind: "local-text-file",
-      scope,
-      path: `/repo/${key}.md`,
-      basename: `${key}.md`,
-      language: "markdown",
-      hash: `sha256:${key}`,
-      mtimeMs: 1,
-      size: 2,
-      eol: "lf",
-    },
-    sessionOpenText: "a\n",
-    diskBaseline: "a\n",
-    currentText: "b\n",
-  };
-}
+): DraftEditedDocument => ({
+  key,
+  sourceSave: {
+    enabled: true,
+    kind: "local-text-file",
+    scope,
+    path: `/repo/${key}.md`,
+    basename: `${key}.md`,
+    language: "markdown",
+    hash: `sha256:${key}`,
+    mtimeMs: 1,
+    size: 2,
+    eol: "lf",
+  },
+  sessionOpenText: "a\n",
+  diskBaseline: "a\n",
+  currentText: "b\n",
+});
 
 describe("pickRestoredSingleFileDraftToDisplay", () => {
   test("keeps the active restored single-file draft visible", () => {

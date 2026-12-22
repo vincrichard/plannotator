@@ -13,12 +13,12 @@ import { backLanded, backTo, pushScreen } from "./history";
 import type { HistoryLike } from "./history";
 
 /** A history whose Back lands only when `land()` is called, as a browser's traversal does a task later. */
-function fakeHistory(): HistoryLike & {
+const fakeHistory = (): HistoryLike & {
   entries: { state: unknown; url: string }[];
   index: number;
   backs: number;
   land: () => void;
-} {
+} => {
   const h = {
     entries: [{ state: null as unknown, url: "/" }],
     index: 0,
@@ -43,7 +43,7 @@ function fakeHistory(): HistoryLike & {
     },
   };
   return h;
-}
+};
 
 describe("the history stack", () => {
   test("a thread opened from the list goes back to it with Back, leaving no entry to reopen it", () => {

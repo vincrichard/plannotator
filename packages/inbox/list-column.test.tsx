@@ -41,41 +41,39 @@ const stored = new Map<string, string>();
 // The room `.ib-main` reports: happy-dom lays nothing out.
 const ROOM = 1400;
 
-function row(id: string): InboxListRow {
-  return {
-    thread_id: id,
-    project_id: "prj_1",
-    subject: `Subject ${id}`,
-    author: {
-      kind: "agent",
-      host: "claude-code",
-      session: "ses_a",
-      name: null,
-    },
-    created_at: "2026-10-10T10:00:00.000Z",
-    last_at: "2026-10-10T10:00:00.000Z",
-    last_author: "agent",
-    message_count: 1,
-    resolved_at: null,
-    questions: {
-      open: 1,
-      picked: 0,
-      stopped: false,
-      holds_up: [],
-      prompt: null,
-    },
-    waiting_on_person: true,
-    project: { id: "prj_1", name: "billing-svc" },
-    thread_name: null,
-    section: "waiting",
-    unread: true,
-    answered_not_sent: false,
-    waiting_since: null,
-    unseen: 0,
-    sent: null,
-    guide: false,
-  };
-}
+const row = (id: string): InboxListRow => ({
+  thread_id: id,
+  project_id: "prj_1",
+  subject: `Subject ${id}`,
+  author: {
+    kind: "agent",
+    host: "claude-code",
+    session: "ses_a",
+    name: null,
+  },
+  created_at: "2026-10-10T10:00:00.000Z",
+  last_at: "2026-10-10T10:00:00.000Z",
+  last_author: "agent",
+  message_count: 1,
+  resolved_at: null,
+  questions: {
+    open: 1,
+    picked: 0,
+    stopped: false,
+    holds_up: [],
+    prompt: null,
+  },
+  waiting_on_person: true,
+  project: { id: "prj_1", name: "billing-svc" },
+  thread_name: null,
+  section: "waiting",
+  unread: true,
+  answered_not_sent: false,
+  waiting_since: null,
+  unseen: 0,
+  sent: null,
+  guide: false,
+});
 
 const SECTIONS: InboxListSection[] = [
   {
@@ -89,7 +87,7 @@ const SECTIONS: InboxListSection[] = [
 // box (the inline width) and a content box 1px narrower (its right border).
 const observed: { el: Element; callback: ResizeObserverCallback }[] = [];
 const savedObserver = hasDom ? globalThis.ResizeObserver : undefined;
-function reportListWidth() {
+const reportListWidth = () => {
   for (const { el, callback } of observed) {
     if (!el.classList.contains("ib-listcol")) {
       continue;
@@ -106,7 +104,7 @@ function reportListWidth() {
       {} as ResizeObserver
     );
   }
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -143,7 +141,7 @@ beforeEach(() => {
     }
     unobserve() {}
     disconnect() {
-      for (let i = observed.length - 1; i >= 0; i--) {
+      for (let i = observed.length - 1; i >= 0; i -= 1) {
         if (observed[i]?.callback === this.callback) {
           observed.splice(i, 1);
         }
@@ -174,7 +172,7 @@ afterEach(() => {
   }
 });
 
-function render(narrow: boolean): HTMLElement {
+const render = (narrow: boolean): HTMLElement => {
   host = document.createElement("div");
   host.className = "pn-inbox";
   document.body.append(host);
@@ -200,23 +198,23 @@ function render(narrow: boolean): HTMLElement {
   };
   act(draw);
   return host;
-}
+};
 
-function separator(el: HTMLElement): HTMLElement {
+const separator = (el: HTMLElement): HTMLElement => {
   const sep = el.querySelector<HTMLElement>(
     '[role="separator"][aria-label="List width"]'
   );
   expect(sep).not.toBeNull();
   return sep!;
-}
+};
 
-function press(sep: HTMLElement, key: string) {
+const press = (sep: HTMLElement, key: string) => {
   act(() => {
     sep.dispatchEvent(
       new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
     );
   });
-}
+};
 
 const column = (el: HTMLElement) =>
   el.querySelector<HTMLElement>(".ib-listcol")!;
@@ -254,7 +252,11 @@ describe.if(hasDom)("the list column beside an open thread", () => {
   test("the wide rows start at a 900px border box (the content box is 899 there)", () => {
     const el = render(true);
     const sep = separator(el);
-    for (let i = 0; LIST_COLUMN_MIN + 10 * i < WIDE_ROWS_MIN_LIST_WIDTH; i++) {
+    for (
+      let i = 0;
+      LIST_COLUMN_MIN + 10 * i < WIDE_ROWS_MIN_LIST_WIDTH;
+      i += 1
+    ) {
       press(sep, "ArrowRight");
     }
     expect(column(el).style.width).toBe(`${WIDE_ROWS_MIN_LIST_WIDTH}px`);
@@ -310,7 +312,7 @@ describe.if(hasDom)("the list column beside an open thread", () => {
     for (
       let i = 0;
       LIST_COLUMN_MIN + 10 * i < WIDE_ROWS_MIN_LIST_WIDTH - 10;
-      i++
+      i += 1
     ) {
       press(sep, "ArrowRight");
     }

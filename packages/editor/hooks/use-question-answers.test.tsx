@@ -50,7 +50,7 @@ let clock = 0;
 let history: UndoHistoryApi<CollectionMutation<Annotation>> | null = null;
 let latest: Annotation[] = [];
 
-function Harness() {
+const Harness = () => {
   const blocks = parseMarkdownToBlocks(DOC);
   const index = indexQuestionBlocks(blocks);
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
@@ -97,22 +97,26 @@ function Harness() {
       })}
     </div>
   );
-}
+};
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-async function mount() {
+const mount = async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(<Harness />));
+  await act(async () => {
+    root!.render(<Harness />);
+  });
   return host;
-}
+};
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root!.unmount());
+    await act(async () => {
+      root!.unmount();
+    });
   }
   host?.remove();
   root = null;
@@ -140,11 +144,11 @@ const answerAt = (n: number) =>
   latest.find((a) => a.questionAnswer?.key === cardAt(n).dataset.questionKey)
     ?.questionAnswer;
 
-async function type(
+const type = async (
   el: HTMLTextAreaElement | HTMLInputElement,
   value: string,
   at: number
-) {
+) => {
   clock = at;
   const proto =
     el instanceof HTMLTextAreaElement
@@ -154,9 +158,9 @@ async function type(
     Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
-async function clickRow(text: HTMLElement, at: number, detail = 1) {
+const clickRow = async (text: HTMLElement, at: number, detail = 1) => {
   clock = at;
   await act(async () => {
     text.dispatchEvent(
@@ -177,7 +181,7 @@ async function clickRow(text: HTMLElement, at: number, detail = 1) {
       })
     );
   });
-}
+};
 
 const undo = async () =>
   act(async () => {

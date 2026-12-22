@@ -65,23 +65,21 @@ const ENV_KEYS = [
 const saved: Record<string, string | undefined> = {};
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function useTempDataDir(): string {
+const useTempDataDir = (): string => {
   const dir = makeTempDir("plannotator-pi-feedback-");
   process.env.PLANNOTATOR_DATA_DIR = dir;
   return dir;
-}
+};
 
-function feedbackDir(dataDir: string): string {
-  return join(dataDir, "feedback");
-}
+const feedbackDir = (dataDir: string): string => join(dataDir, "feedback");
 
-function readOnlyIndex(dataDir: string): FeedbackRecord[] {
+const readOnlyIndex = (dataDir: string): FeedbackRecord[] => {
   const projects = readdirSync(feedbackDir(dataDir));
   expect(projects.length).toBe(1);
   return parseFeedbackIndex(
@@ -90,15 +88,15 @@ function readOnlyIndex(dataDir: string): FeedbackRecord[] {
       "utf-8"
     )
   );
-}
+};
 
-function sidecarBody(dataDir: string, record: FeedbackRecord): string {
+const sidecarBody = (dataDir: string, record: FeedbackRecord): string => {
   const projects = readdirSync(feedbackDir(dataDir));
   return readFileSync(
     join(feedbackDir(dataDir), projects[0], record.recordFile!),
     "utf-8"
   );
-}
+};
 
 beforeEach(() => {
   for (const key of ENV_KEYS) {

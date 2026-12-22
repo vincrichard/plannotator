@@ -68,7 +68,7 @@ export const THEME_MODE_COOKIE = "plannotator-theme";
  * Returns inline JS for the wrapper page (panel-manager.ts).
  * Reads VS Code CSS variables and posts them to the iframe.
  */
-export function buildWrapperThemeScript(): string {
+export const buildWrapperThemeScript = (): string => {
   const varsJson = JSON.stringify(VSCODE_VARS);
   return `<script>(function(){
   var vars=${varsJson};
@@ -91,14 +91,14 @@ export function buildWrapperThemeScript(): string {
   ob.observe(document.documentElement,{attributes:true,attributeFilter:["style","class"]});
   ob.observe(document.body,{attributes:true,attributeFilter:["data-vscode-theme-kind"]});
 })();</script>`;
-}
+};
 
 /**
  * Returns inline JS injected into the iframe HTML (via cookie proxy).
  * Listens for theme messages from the wrapper and applies CSS overrides,
  * subject to the precedence contract documented at the top of this file.
  */
-export function buildThemeListenerScript(): string {
+export const buildThemeListenerScript = (): string => {
   const pairsJson = JSON.stringify(TOKEN_PAIRS);
   const defaultThemeClass = JSON.stringify(DEFAULT_THEME_CLASS);
   const modeCookie = JSON.stringify(THEME_MODE_COOKIE);
@@ -184,4 +184,4 @@ export function buildThemeListenerScript(): string {
       .observe(root,{attributes:true,attributeFilter:["class"]});
   }
 })();</script>`;
-}
+};

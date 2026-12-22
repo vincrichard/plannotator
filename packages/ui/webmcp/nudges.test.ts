@@ -13,23 +13,21 @@ import type { NudgeCode } from "./toolset";
 
 const toolName = (bare: string) => `plannotator.${bare}`;
 
-function quiet(overrides: Partial<NudgeSnapshot> = {}): NudgeSnapshot {
-  return {
-    surface: "markdown",
-    composer: { open: false },
-    sourceStale: false,
-    documentEdited: false,
-    pageUrl: null,
-    lastPageUrl: null,
-    annotationCount: 0,
-    decided: false,
-    firstResponse: false,
-    annotations: [],
-    otherDocuments: [],
-    since: 0,
-    ...overrides,
-  };
-}
+const quiet = (overrides: Partial<NudgeSnapshot> = {}): NudgeSnapshot => ({
+  surface: "markdown",
+  composer: { open: false },
+  sourceStale: false,
+  documentEdited: false,
+  pageUrl: null,
+  lastPageUrl: null,
+  annotationCount: 0,
+  decided: false,
+  firstResponse: false,
+  annotations: [],
+  otherDocuments: [],
+  since: 0,
+  ...overrides,
+});
 
 const codes = (nudges: ReturnType<typeof buildNudges>): NudgeCode[] =>
   nudges.map((n) => n.code);

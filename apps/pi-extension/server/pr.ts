@@ -80,12 +80,8 @@ export const prCommandRuntime: PRRuntime = prRuntime;
 export const parsePRUrl = parsePRUrlCore;
 export const parseFileLevelComments = parseFileLevelCommentsCore;
 export const parsePRReviewAction = parsePRReviewActionCore;
-export function checkPRAuth(ref: PRRef) {
-  return checkAuthCore(prRuntime, ref);
-}
-export function getPRUser(ref: PRRef) {
-  return getUserCore(prRuntime, ref);
-}
+export const checkPRAuth = (ref: PRRef) => checkAuthCore(prRuntime, ref);
+export const getPRUser = (ref: PRRef) => getUserCore(prRuntime, ref);
 export function fetchPR(ref: PRRef) {
   return fetchPRCore(prRuntime, ref);
 }

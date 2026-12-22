@@ -17,7 +17,7 @@ const FIXTURES = [
   "12-gfm-and-inline-extras.md",
 ] as const;
 
-function keydown(target: HTMLElement, key: string): KeyboardEvent {
+const keydown = (target: HTMLElement, key: string): KeyboardEvent => {
   const event = new KeyboardEvent("keydown", {
     key,
     bubbles: true,
@@ -25,7 +25,7 @@ function keydown(target: HTMLElement, key: string): KeyboardEvent {
   });
   target.dispatchEvent(event);
   return event;
-}
+};
 
 describe.if(hasDom)("Viewer Vim mode with repository fixtures", () => {
   for (const fixture of FIXTURES) {

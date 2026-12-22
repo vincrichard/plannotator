@@ -38,12 +38,12 @@ const envKeys = [
   "PLANNOTATOR_URL_HOST",
 ];
 
-function clearEnv() {
+const clearEnv = () => {
   for (const key of envKeys) {
     savedEnv[key] = process.env[key];
     delete process.env[key];
   }
-}
+};
 
 afterEach(() => {
   for (const key of envKeys) {
@@ -333,7 +333,9 @@ describe("pi PLANNOTATOR_BROWSER script path", () => {
         // spawn is detached; poll briefly for the marker
         const deadline = Date.now() + 2000;
         while (!existsSync(marker) && Date.now() < deadline) {
-          await new Promise((r) => setTimeout(r, 25));
+          await new Promise((r) => {
+            setTimeout(r, 25);
+          });
         }
         expect(readFileSync(marker, "utf-8")).toBe("http://127.0.0.1:19432");
       } finally {
@@ -397,38 +399,40 @@ const realPlatform = process.platform;
 const realRelease = os.release;
 
 /** Pretend to run under WSL: the WSL test is process.platform + os.release(). */
-function mockWsl() {
+const mockWsl = () => {
   Object.defineProperty(process, "platform", {
     value: "linux",
     configurable: true,
   });
   os.release = () => "5.15.90.1-microsoft-standard-WSL2";
-}
+};
 
-function restoreHostPlatform() {
+const restoreHostPlatform = () => {
   Object.defineProperty(process, "platform", {
     value: realPlatform,
     configurable: true,
   });
   os.release = realRelease;
-}
+};
 
-function writeExecutable(dir: string, name: string, body: string): string {
+const writeExecutable = (dir: string, name: string, body: string): string => {
   const file = join(dir, name);
   writeFileSync(file, `#!/bin/sh\n${body}\n`);
   chmodSync(file, 0o755);
   return file;
-}
+};
 
-async function waitForFile(file: string, timeoutMs = 2000): Promise<void> {
+const waitForFile = async (file: string, timeoutMs = 2000): Promise<void> => {
   const deadline = Date.now() + timeoutMs;
   while (!existsSync(file)) {
     if (Date.now() > deadline) {
       throw new Error(`timed out waiting for ${file}`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
   }
-}
+};
 
 const URL = "http://127.0.0.1:19432/plan";
 
@@ -519,12 +523,12 @@ describe("pi WSL configured browser launch", () => {
 // --- darwin PLANNOTATOR_BROWSER routing (#1391) ---
 
 /** Pretend to run on macOS: the darwin branch is chosen by process.platform alone. */
-function mockDarwin() {
+const mockDarwin = () => {
   Object.defineProperty(process, "platform", {
     value: "darwin",
     configurable: true,
   });
-}
+};
 
 describe("pi darwin configured browser launch", () => {
   afterEach(() => {

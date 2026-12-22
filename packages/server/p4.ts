@@ -18,13 +18,13 @@ import type {
 
 // --- P4 command runner ---
 
-async function runP4(
+const runP4 = async (
   args: string[],
   options?: { cwd?: string | undefined }
-): Promise<GitCommandResult> {
+): Promise<GitCommandResult> => {
   try {
     const proc = Bun.spawn(["p4", ...args], {
-      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -40,15 +40,13 @@ async function runP4(
     // p4 not installed or not in PATH — treat as command failure
     return { stdout: "", stderr: "p4 not found", exitCode: 1 };
   }
-}
+};
 
 // --- Path helpers ---
 
-function normalizePath(p: string): string {
-  return p.replaceAll("\\", "/");
-}
+const normalizePath = (p: string): string => p.replaceAll("\\", "/");
 
-function toRelativePath(absPath: string, normalizedRoot: string): string {
+const toRelativePath = (absPath: string, normalizedRoot: string): string => {
   const normalized = normalizePath(absPath);
   if (normalized.startsWith(`${normalizedRoot}/`)) {
     return normalized.slice(normalizedRoot.length + 1);
@@ -57,7 +55,7 @@ function toRelativePath(absPath: string, normalizedRoot: string): string {
     return normalized.slice(normalizedRoot.length);
   }
   return normalized;
-}
+};
 
 // --- P4 workspace detection (cached) ---
 
@@ -76,9 +74,9 @@ const workspaceCache = new Map<
 >();
 const CACHE_TTL_MS = 30_000;
 
-export async function detectP4Workspace(
+export const detectP4Workspace = async (
   cwd?: string
-): Promise<P4WorkspaceInfo | null> {
+): Promise<P4WorkspaceInfo | null> => {
   const key = cwd ?? process.cwd();
   const cached = workspaceCache.get(key);
   if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
@@ -112,17 +110,17 @@ export async function detectP4Workspace(
   const wsInfo: P4WorkspaceInfo = {
     clientName,
     clientRoot,
-    normalizedRoot: normalizePath(clientRoot).replace(/\/$/, ""),
+    normalizedRoot: normalizePath(clientRoot).replace(/\/$/u, ""),
     userName,
     serverAddress,
   };
   workspaceCache.set(key, { info: wsInfo, ts: Date.now() });
   return wsInfo;
-}
+};
 
 // --- P4 context (GitContext compatible) ---
 
-export async function getP4Context(cwd?: string): Promise<GitContext> {
+export const getP4Context = async (cwd?: string): Promise<GitContext> => {
   const workspace = await detectP4Workspace(cwd);
   if (!workspace) {
     return {
@@ -131,7 +129,7 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
       diffOptions: [],
       worktrees: [],
       availableBranches: { local: [], remote: [] },
-      ...(cwd !== undefined ? { cwd } : {}),
+      ...(cwd === undefined ? {} : { cwd }),
       vcsType: "p4",
     };
   }
@@ -166,7 +164,7 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
       if (!line) {
         continue;
       }
-      const match = /^Change (\d+) on .+? by .+? \*?'(.*)'\s*$/.exec(line);
+      const match = /^Change (\d+) on .+? by .+? \*?'(.*)'\s*$/u.exec(line);
       if (match?.[1] !== undefined && match[2] !== undefined) {
         const desc =
           match[2].length > 40 ? `${match[2].slice(0, 40)}...` : match[2];
@@ -201,7 +199,7 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
     cwd: cwd ?? workspace.clientRoot,
     vcsType: "p4",
   };
-}
+};
 
 // --- P4 diff ---
 
@@ -219,21 +217,21 @@ export async function getP4Context(cwd?: string): Promise<GitContext> {
  *   +++ b/relative/file.cpp
  *   @@ hunks @@
  */
-function convertP4DiffToGitFormat(
+const convertP4DiffToGitFormat = (
   rawOutput: string,
   normalizedRoot: string
-): string {
+): string => {
   const lines = rawOutput.split("\n");
   const result: string[] = [];
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (line === undefined) {
       continue;
     }
 
     // Match ==== separator (some P4 versions use this)
-    const separatorMatch = /^==== .+#\d+ - (.+?) ====/.exec(line);
+    const separatorMatch = /^==== .+#\d+ - (.+?) ====/u.exec(line);
     if (separatorMatch?.[1] !== undefined) {
       const relativePath = toRelativePath(separatorMatch[1], normalizedRoot);
       result.push(`diff --git a/${relativePath} b/${relativePath}`);
@@ -269,15 +267,15 @@ function convertP4DiffToGitFormat(
   }
 
   return result.join("\n");
-}
+};
 
 /**
  * Get unified diff for new files (p4 add) that have no depot version yet.
  */
-async function getNewFileDiff(
+const getNewFileDiff = async (
   localPath: string,
   relativePath: string
-): Promise<string> {
+): Promise<string> => {
   try {
     const content = await Bun.file(localPath).text();
     const lines = content.replaceAll("\r\n", "\n").split("\n");
@@ -292,17 +290,17 @@ async function getNewFileDiff(
   } catch {
     return "";
   }
-}
+};
 
 /**
  * Batch-resolve depot paths to local paths via a single `p4 where` call.
  * Returns a map from depot path to { localPath, relativePath }.
  */
-async function batchResolveDepotPaths(
+const batchResolveDepotPaths = async (
   depotPaths: string[],
   normalizedRoot: string,
   cwd?: string
-): Promise<Map<string, { localPath: string; relativePath: string }>> {
+): Promise<Map<string, { localPath: string; relativePath: string }>> => {
   const result = new Map<string, { localPath: string; relativePath: string }>();
   if (depotPaths.length === 0) {
     return result;
@@ -319,7 +317,7 @@ async function batchResolveDepotPaths(
   let currentPath = "";
 
   for (const line of whereResult.stdout.split("\n")) {
-    const tagMatch = /^\.\.\. (\w+) (.+)/.exec(line);
+    const tagMatch = /^\.\.\. (\w+) (.+)/u.exec(line);
     if (!tagMatch) {
       if (currentDepot && currentPath) {
         const localPath = normalizePath(currentPath);
@@ -348,12 +346,12 @@ async function batchResolveDepotPaths(
   }
 
   return result;
-}
+};
 
-export async function runP4Diff(
+export const runP4Diff = async (
   diffType: DiffType,
   cwd?: string
-): Promise<DiffResult> {
+): Promise<DiffResult> => {
   const workspace = await detectP4Workspace(cwd);
   if (!workspace) {
     return {
@@ -396,7 +394,7 @@ export async function runP4Diff(
         continue;
       }
       // Skip binary files — type in parentheses, e.g. "(binary)", "(binary+l)"
-      const typeMatch = /\((\S+)\)\s*(by\s|$)/.exec(line);
+      const typeMatch = /\((\S+)\)\s*(by\s|$)/u.exec(line);
       if (typeMatch?.[1]?.startsWith("binary")) {
         continue;
       }
@@ -452,15 +450,15 @@ export async function runP4Diff(
     const message = error instanceof Error ? error.message : String(error);
     return { patch: "", label: "P4 error", error: message };
   }
-}
+};
 
 // --- File content retrieval ---
 
-export async function getP4FileContentsForDiff(
+export const getP4FileContentsForDiff = async (
   diffType: DiffType,
   filePath: string,
   cwd?: string
-): Promise<{ oldContent: string | null; newContent: string | null }> {
+): Promise<{ oldContent: string | null; newContent: string | null }> => {
   const workspace = await detectP4Workspace(cwd);
   if (!workspace) {
     return { oldContent: null, newContent: null };
@@ -481,4 +479,4 @@ export async function getP4FileContentsForDiff(
     oldContent: printResult.exitCode === 0 ? printResult.stdout : null,
     newContent,
   };
-}
+};

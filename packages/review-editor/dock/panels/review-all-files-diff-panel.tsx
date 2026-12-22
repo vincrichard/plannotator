@@ -21,7 +21,7 @@ import {
  * slot republishes only on updateItem, but a context consumer inside it still
  * re-renders, so Changes <-> Read updates the label without touching the item.
  */
-function ReviewMarkdownViewControl({
+const ReviewMarkdownViewControl = ({
   file,
   iconOnly,
   touch,
@@ -29,7 +29,7 @@ function ReviewMarkdownViewControl({
   file: DiffFile;
   iconOnly: boolean;
   touch: boolean;
-}) {
+}) => {
   const preview = useReviewStateOptional()?.markdownPreview;
   if (!preview) {
     return null;
@@ -48,7 +48,7 @@ function ReviewMarkdownViewControl({
       disabledReason={preview.lockReason(file.path)}
     />
   );
-}
+};
 
 export const ReviewAllFilesDiffPanel: React.FC<IDockviewPanelProps> = () => {
   const state = useReviewState();

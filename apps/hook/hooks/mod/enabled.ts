@@ -15,9 +15,9 @@
  */
 
 /** The env override: true/false, or undefined when it does not decide (unset, empty, unrecognized). */
-export function parseClaudeModEnv(
+export const parseClaudeModEnv = (
   value: string | undefined
-): boolean | undefined {
+): boolean | undefined => {
   const v = value?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") {
     return true;
@@ -26,16 +26,16 @@ export function parseClaudeModEnv(
     return false;
   }
   return undefined;
-}
+};
 
 /**
  * config.json's `claudeCodeMod`, coerced like the CLI's other boolean keys
  * (`coerceConfigBoolean`): a boolean, or the strings true/1 and false/0.
  * Anything else, a missing key, or an unreadable file is the default: on.
  */
-export function parseClaudeModConfig(
+export const parseClaudeModConfig = (
   configText: string | null | undefined
-): boolean {
+): boolean => {
   if (!configText) {
     return true;
   }
@@ -59,14 +59,12 @@ export function parseClaudeModConfig(
     }
   }
   return true;
-}
+};
 
-export function resolveClaudeModEnabled(
+export const resolveClaudeModEnabled = (
   envValue: string | undefined,
   configText: string | null | undefined
-): boolean {
-  return parseClaudeModEnv(envValue) ?? parseClaudeModConfig(configText);
-}
+): boolean => parseClaudeModEnv(envValue) ?? parseClaudeModConfig(configText);
 
 /**
  * Whether the mod registers Claude's `plannotator` tool when nothing is set.
@@ -87,10 +85,10 @@ export const AGENT_TOOL_DEFAULT = true;
  * first session.start of the Claude Code process: the tool list is part of
  * the prompt, so it never changes under a running session.
  */
-export function resolveAgentToolEnabled(
+export const resolveAgentToolEnabled = (
   envValue: string | undefined,
   configText: string | null | undefined
-): boolean {
+): boolean => {
   const fromEnv = parseClaudeModEnv(envValue);
   if (fromEnv !== undefined) {
     return fromEnv;
@@ -118,7 +116,7 @@ export function resolveAgentToolEnabled(
     }
   }
   return AGENT_TOOL_DEFAULT;
-}
+};
 
 /**
  * Whether the mod registers the `plannotator_inbox` tool and runs the reply
@@ -141,10 +139,10 @@ export const INBOX_TOOL_DEFAULT = true;
  * packages/shared/config.ts. Read once, at the first session.start of the
  * Claude Code process, like the agent tool switch.
  */
-export function resolveInboxToolEnabled(
+export const resolveInboxToolEnabled = (
   envValue: string | undefined,
   configText: string | null | undefined
-): boolean {
+): boolean => {
   const fromEnv = parseClaudeModEnv(envValue);
   if (fromEnv !== undefined) {
     return fromEnv;
@@ -175,7 +173,7 @@ export function resolveInboxToolEnabled(
     }
   }
   return INBOX_TOOL_DEFAULT;
-}
+};
 
 /**
  * Whether a session that has the `plannotator_inbox` tool starts with the
@@ -190,10 +188,10 @@ export function resolveInboxToolEnabled(
  * the tool. Mirrors `resolveInboxReminder(config, env, 'claude-code')` in
  * packages/shared/config.ts. Read once, at the first session.start, with the tool.
  */
-export function resolveInboxReminderEnabled(
+export const resolveInboxReminderEnabled = (
   inboxToolEnv: string | undefined,
   configText: string | null | undefined
-): boolean {
+): boolean => {
   if (!resolveInboxToolEnabled(inboxToolEnv, configText)) {
     return false;
   }
@@ -223,4 +221,4 @@ export function resolveInboxReminderEnabled(
     }
   }
   return true;
-}
+};

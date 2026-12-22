@@ -27,24 +27,20 @@ import type {
   SourceSaveScope,
 } from "./source-save";
 
-export function hashSourceBytes(bytes: Uint8Array): string {
-  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-}
+export const hashSourceBytes = (bytes: Uint8Array): string =>
+  `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 
-function isFileExistsError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "EEXIST"
-  );
-}
+const isFileExistsError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error as { code?: unknown }).code === "EEXIST";
 
-export function detectSourceEol(text: string): SourceFileEol {
-  const crlf = (text.match(/\r\n/g) ?? []).length;
+export const detectSourceEol = (text: string): SourceFileEol => {
+  const crlf = (text.match(/\r\n/gu) ?? []).length;
   const withoutCrlf = text.replaceAll("\r\n", "");
-  const loneCr = (withoutCrlf.match(/\r/g) ?? []).length;
-  const loneLf = (withoutCrlf.match(/\n/g) ?? []).length;
+  const loneCr = (withoutCrlf.match(/\r/gu) ?? []).length;
+  const loneLf = (withoutCrlf.match(/\n/gu) ?? []).length;
   const lf = loneLf + loneCr;
 
   if (crlf === 0 && lf === 0) {
@@ -57,17 +53,22 @@ export function detectSourceEol(text: string): SourceFileEol {
     return "lf";
   }
   return "mixed";
-}
+};
 
-export function applySourceEolPolicy(text: string, eol: SourceFileEol): string {
-  const normalized = text.replaceAll(/\r\n?/g, "\n");
+export const applySourceEolPolicy = (
+  text: string,
+  eol: SourceFileEol
+): string => {
+  const normalized = text.replaceAll(/\r\n?/gu, "\n");
   if (eol === "crlf") {
     return normalized.replaceAll("\n", "\r\n");
   }
   return normalized;
-}
+};
 
-export function readSourceFileSnapshot(filePath: string): SourceFileSnapshot {
+export const readSourceFileSnapshot = (
+  filePath: string
+): SourceFileSnapshot => {
   const bytes = readFileSync(filePath);
   const stat = statSync(filePath);
   const text = bytes.toString("utf-8");
@@ -78,9 +79,11 @@ export function readSourceFileSnapshot(filePath: string): SourceFileSnapshot {
     size: stat.size,
     eol: detectSourceEol(text),
   };
-}
+};
 
-export function sourceFileSnapshotFromText(text: string): SourceFileSnapshot {
+export const sourceFileSnapshotFromText = (
+  text: string
+): SourceFileSnapshot => {
   const bytes = Buffer.from(text, "utf-8");
   return {
     text,
@@ -89,12 +92,12 @@ export function sourceFileSnapshotFromText(text: string): SourceFileSnapshot {
     size: bytes.byteLength,
     eol: detectSourceEol(text),
   };
-}
+};
 
-export function resolveFolderSourceFile(
+export const resolveFolderSourceFile = (
   filePath: string,
   folderPath: string
-): string | null {
+): string | null => {
   if (!isSourceSaveFilePath(filePath)) {
     return null;
   }
@@ -116,12 +119,12 @@ export function resolveFolderSourceFile(
     return null;
   }
   return candidate;
-}
+};
 
-export function resolveFolderSourceFileForSave(
+export const resolveFolderSourceFileForSave = (
   filePath: string,
   folderPath: string
-): string | null {
+): string | null => {
   if (!isSourceSaveFilePath(filePath)) {
     return null;
   }
@@ -152,13 +155,13 @@ export function resolveFolderSourceFileForSave(
   } catch {
     return null;
   }
-}
+};
 
-export function resolveExistingSourceSaveFile(
+export const resolveExistingSourceSaveFile = (
   scope: SourceSaveScope,
   filePath: string,
   folderPath?: string
-): string | null {
+): string | null => {
   if (!isSourceSaveFilePath(filePath)) {
     return null;
   }
@@ -191,14 +194,14 @@ export function resolveExistingSourceSaveFile(
   } catch {
     return null;
   }
-}
+};
 
-export function createSourceSaveCapabilityFromSnapshot(
+export const createSourceSaveCapabilityFromSnapshot = (
   scope: SourceSaveScope,
   filePath: string,
   snapshot: SourceFileSnapshot,
   folderPath?: string
-): SourceSaveCapability {
+): SourceSaveCapability => {
   if (!isSourceSaveFilePath(filePath)) {
     return disabledSourceSave("unsupported-extension");
   }
@@ -208,17 +211,17 @@ export function createSourceSaveCapabilityFromSnapshot(
     return disabledSourceSave("not-local-file");
   }
   return enabledSourceSave(scope, resolved, snapshot);
-}
+};
 
 // Used when Plannotator already read the source text, but the file vanished
 // before the browser asked for /api/plan. Disk reads should use
 // createSourceSaveCapability/createSourceSaveCapabilityFromSnapshot instead.
-export function createSourceSaveCapabilityFromText(
+export const createSourceSaveCapabilityFromText = (
   scope: SourceSaveScope,
   filePath: string,
   text: string,
   folderPath?: string
-): SourceSaveCapability {
+): SourceSaveCapability => {
   if (!isSourceSaveFilePath(filePath)) {
     return disabledSourceSave("unsupported-extension");
   }
@@ -254,13 +257,13 @@ export function createSourceSaveCapabilityFromText(
   } catch {
     return disabledSourceSave("missing-file");
   }
-}
+};
 
-export function createSourceSaveCapability(
+export const createSourceSaveCapability = (
   scope: SourceSaveScope,
   filePath: string,
   folderPath?: string
-): SourceSaveCapability {
+): SourceSaveCapability => {
   if (!isSourceSaveFilePath(filePath)) {
     return disabledSourceSave("unsupported-extension");
   }
@@ -294,7 +297,7 @@ export function createSourceSaveCapability(
   } catch {
     return disabledSourceSave("unreadable-file");
   }
-}
+};
 
 // --- Reviews of several files (annotate bundles) ---
 //
@@ -306,7 +309,7 @@ export function createSourceSaveCapability(
 // documents linked from a single file do.
 
 /** Where `filePath` lives: its real path, or for a missing file its real parent plus its name. */
-function resolveSourceSaveLocation(filePath: string): string | null {
+const resolveSourceSaveLocation = (filePath: string): string | null => {
   const resolved = resolveUserPath(filePath);
   if (!resolved) {
     return null;
@@ -319,7 +322,7 @@ function resolveSourceSaveLocation(filePath: string): string | null {
   } catch {
     return null;
   }
-}
+};
 
 /**
  * The real paths source save may write in a review of several files: each
@@ -327,9 +330,9 @@ function resolveSourceSaveLocation(filePath: string): string | null {
  * (`SOURCE_SAVE_FILE_REGEX`) and which is a regular file. Raw HTML, diagram
  * sources and data files are left out, as they are for a single file.
  */
-export function resolveBundleSourceSavePaths(
+export const resolveBundleSourceSavePaths = (
   paths: readonly string[]
-): Set<string> {
+): Set<string> => {
   const allowed = new Set<string>();
   for (const path of paths) {
     if (!isSourceSaveFilePath(path)) {
@@ -351,19 +354,19 @@ export function resolveBundleSourceSavePaths(
     allowed.add(real);
   }
   return allowed;
-}
+};
 
 /** Where a save request for `filePath` writes in a bundle, or null when it names none of the bundle's files. */
-export function resolveBundleSourceSaveTarget(
+export const resolveBundleSourceSaveTarget = (
   filePath: string,
   allowed: ReadonlySet<string>
-): string | null {
+): string | null => {
   if (!isSourceSaveFilePath(filePath)) {
     return null;
   }
   const real = resolveSourceSaveLocation(filePath);
   return real && allowed.has(real) ? real : null;
-}
+};
 
 /**
  * The source-save capability of a document served in a bundle: enabled only
@@ -371,11 +374,11 @@ export function resolveBundleSourceSaveTarget(
  * "folder-file" because the client addresses the save by path
  * (`SourceSaveRequest.path`), as it does in a folder session.
  */
-export function createBundleSourceSaveCapability(
+export const createBundleSourceSaveCapability = (
   filePath: string,
   allowed: ReadonlySet<string>,
   snapshot?: SourceFileSnapshot
-): SourceSaveCapability | null {
+): SourceSaveCapability | null => {
   if (!resolveBundleSourceSaveTarget(filePath, allowed)) {
     return null;
   }
@@ -383,9 +386,9 @@ export function createBundleSourceSaveCapability(
     ? createSourceSaveCapabilityFromSnapshot("folder-file", filePath, snapshot)
     : createSourceSaveCapability("folder-file", filePath);
   return capability.enabled && allowed.has(capability.path) ? capability : null;
-}
+};
 
-export function saveSourceFileAtomic(
+export const saveSourceFileAtomic = (
   filePath: string,
   text: string,
   baseHash: string,
@@ -396,7 +399,7 @@ export function saveSourceFileAtomic(
     /** Only these real paths may be written (a review of several files: its own files). */
     allowedFiles?: ReadonlySet<string>;
   } = {}
-): SourceSaveResponse {
+): SourceSaveResponse => {
   if (!isSourceSaveFilePath(filePath)) {
     return {
       ok: false,
@@ -582,4 +585,4 @@ export function saveSourceFileAtomic(
       message: "Failed to save the file.",
     };
   }
-}
+};

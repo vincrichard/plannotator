@@ -326,7 +326,7 @@ problems. Most clean changesets should have zero warnings and zero [!WARNING]
 callouts. The primary question is "what does this change do and why?" not
 "what's wrong with this code?"`;
 
-export function buildTourUserMessage(
+export const buildTourUserMessage = (
   patch: string,
   diffType: DiffType,
   options?: {
@@ -336,7 +336,7 @@ export function buildTourUserMessage(
     workspace?: WorkspaceReviewPromptContext;
   },
   prMetadata?: PRMetadata
-): string {
+): string => {
   if (options?.workspace) {
     return buildWorkspaceTourUserMessage(patch, options.workspace);
   }
@@ -397,7 +397,7 @@ export function buildTourUserMessage(
     patch,
     "```",
   ].join("\n");
-}
+};
 
 function buildWorkspaceTourUserMessage(
   patch: string,
@@ -419,43 +419,40 @@ export interface TourClaudeCommandResult {
   stdinPrompt: string;
 }
 
-export function buildTourClaudeCommand(
+export const buildTourClaudeCommand = (
   prompt: string,
   model: string = "sonnet",
   effort?: string,
   opts?: ClaudeJobCommandOptions
-): TourClaudeCommandResult {
-  return {
-    command: [
-      "claude",
-      "-p",
-      "--permission-mode",
-      "dontAsk",
-      "--output-format",
-      "stream-json",
-      "--verbose",
-      "--json-schema",
-      TOUR_SCHEMA_JSON,
-      "--no-session-persistence",
-      "--model",
-      model,
-      ...(effort ? ["--effort", effort] : []),
-      ...claudeJobToolArgs(),
-      ...claudeJobIsolationArgs(opts),
-    ],
-    stdinPrompt: prompt,
-  };
-}
+): TourClaudeCommandResult => ({
+  command: [
+    "claude",
+    "-p",
+    "--permission-mode",
+    "dontAsk",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--json-schema",
+    TOUR_SCHEMA_JSON,
+    "--no-session-persistence",
+    "--model",
+    model,
+    ...(effort ? ["--effort", effort] : []),
+    ...claudeJobToolArgs(),
+    ...claudeJobIsolationArgs(opts),
+  ],
+  stdinPrompt: prompt,
+});
 
 /** Materialized schema path under the current data directory. */
-function tourSchemaPath(): string {
-  return join(getPlannotatorDataDir(), "tour-schema.json");
-}
+const tourSchemaPath = (): string =>
+  join(getPlannotatorDataDir(), "tour-schema.json");
 
 /** Schema paths this process has already refreshed with its own schema. */
 const materializedTourSchemaPaths = new Set<string>();
 
-async function ensureTourSchemaFile(): Promise<string> {
+const ensureTourSchemaFile = async (): Promise<string> => {
   const schemaPath = tourSchemaPath();
   // Guarded per resolved path, not per process and not by file existence: a
   // PLANNOTATOR_DATA_DIR change after import materializes the schema in the
@@ -467,20 +464,19 @@ async function ensureTourSchemaFile(): Promise<string> {
     materializedTourSchemaPaths.add(schemaPath);
   }
   return schemaPath;
-}
+};
 
-export function generateTourOutputPath(): string {
-  return join(tmpdir(), `plannotator-tour-${crypto.randomUUID()}.json`);
-}
+export const generateTourOutputPath = (): string =>
+  join(tmpdir(), `plannotator-tour-${crypto.randomUUID()}.json`);
 
-export async function buildTourCodexCommand(options: {
+export const buildTourCodexCommand = async (options: {
   cwd: string;
   outputPath: string;
   prompt: string;
   model?: string;
   reasoningEffort?: string;
   fastMode?: boolean;
-}): Promise<string[]> {
+}): Promise<string[]> => {
   const { cwd, outputPath, prompt, model, reasoningEffort, fastMode } = options;
   const schemaPath = await ensureTourSchemaFile();
 
@@ -505,12 +501,12 @@ export async function buildTourCodexCommand(options: {
   ];
 
   return command;
-}
+};
 
-export function parseTourStreamOutput(stdout: string): CodeTourOutput | null {
+export const parseTourStreamOutput = (stdout: string): CodeTourOutput | null =>
   // A tour with no stops isn't a tour — treat as invalid so the UI error state
   // fires instead of rendering an empty walkthrough.
-  return findClaudeStructuredOutput(stdout, (output) => {
+  findClaudeStructuredOutput(stdout, (output) => {
     const stops =
       output && typeof output === "object"
         ? (output as { stops?: unknown }).stops
@@ -519,11 +515,10 @@ export function parseTourStreamOutput(stdout: string): CodeTourOutput | null {
       ? (output as CodeTourOutput)
       : null;
   });
-}
 
-export async function parseTourFileOutput(
+export const parseTourFileOutput = async (
   outputPath: string
-): Promise<CodeTourOutput | null> {
+): Promise<CodeTourOutput | null> => {
   try {
     const text = await readFile(outputPath, "utf-8");
     try {
@@ -549,7 +544,7 @@ export async function parseTourFileOutput(
     }
     return null;
   }
-}
+};
 
 export interface TourSessionBuildCommandOptions {
   cwd: string;
@@ -609,7 +604,7 @@ export interface TourSession {
   saveChecklist(jobId: string, checked: boolean[]): void;
 }
 
-export function createTourSession(): TourSession {
+export const createTourSession = (): TourSession => {
   const tourResults = new Map<string, CodeTourOutput>();
   const tourChecklists = new Map<string, boolean[]>();
 
@@ -650,7 +645,7 @@ export function createTourSession(): TourSession {
           outputPath,
           prompt,
           ...(model ? { model } : {}),
-          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
           fastMode,
         });
         return {
@@ -660,7 +655,7 @@ export function createTourSession(): TourSession {
           label: "Code Tour",
           engine: "codex",
           model,
-          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
           ...(fastMode ? { fastMode } : {}),
         };
       }
@@ -680,7 +675,7 @@ export function createTourSession(): TourSession {
         captureStdout: true,
         engine: "claude",
         model,
-        ...(effort !== undefined ? { effort } : {}),
+        ...(effort === undefined ? {} : { effort }),
       };
     },
 
@@ -718,4 +713,4 @@ export function createTourSession(): TourSession {
       tourChecklists.set(jobId, checked);
     },
   };
-}
+};

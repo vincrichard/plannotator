@@ -43,10 +43,10 @@ interface HostAsk {
 }
 
 /** The host side: an in-process bridge the test drives by hand. */
-function fakeHost(
+const fakeHost = (
   initial: SessionBridgeStatus = "ready",
   modes = { turn: true, transient: false }
-) {
+) => {
   let status = initial;
   const asks: HostAsk[] = [];
   let interrupts = 0;
@@ -72,22 +72,24 @@ function fakeHost(
       status = next;
     },
   };
-}
+};
 
-async function waitFor(
+const waitFor = async (
   predicate: () => boolean,
   timeoutMs = 3000
-): Promise<void> {
+): Promise<void> => {
   const start = Date.now();
   while (!predicate()) {
     if (Date.now() - start > timeoutMs) {
       throw new Error("timed out waiting");
     }
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 5);
+    });
   }
-}
+};
 
-function collect(iterable: AsyncIterable<AIMessage>) {
+const collect = (iterable: AsyncIterable<AIMessage>) => {
   const messages: AIMessage[] = [];
   const done = (async () => {
     for await (const message of iterable) {
@@ -95,7 +97,7 @@ function collect(iterable: AsyncIterable<AIMessage>) {
     }
   })();
   return { messages, done };
-}
+};
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -108,11 +110,11 @@ afterEach(() => {
  * A Plannotator server's AI runtime with a pull bridge, plus a host process
  * simulated by the real pull client talking to it through `fetch`.
  */
-function setup(
+const setup = (
   options: Partial<PullSessionBridgeOptions> = {},
   host = fakeHost(),
   wire: { olderServer?: boolean } = {}
-) {
+) => {
   const pull = createPullSessionBridge({
     token: TOKEN,
     host: "opencode",
@@ -191,7 +193,7 @@ function setup(
       controller.abort();
     },
   };
-}
+};
 
 describe("pull session bridge", () => {
   test("a host that never interrupts says so on its polls; every other host's advert is unchanged", async () => {
@@ -203,7 +205,9 @@ describe("pull session bridge", () => {
         ordinary.pull.bridge.status() === "ready" &&
         !!ordinary.provider.sessionBridge
     );
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
     expect(ordinary.provider.sessionBridge).toEqual({
       host: "opencode",
       status: "ready",
@@ -310,7 +314,9 @@ describe("pull session bridge", () => {
     const { provider, host, startHost } = setup();
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("early"));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
     expect(host.asks.length).toBe(0);
     void startHost();
     await waitFor(() => host.asks.length === 1);
@@ -337,7 +343,9 @@ describe("pull session bridge", () => {
 
     const waiting = collect(session.query("q", { busyPolicy: "wait" }));
     await waitFor(() => waiting.messages.some((m) => m.type === "status"));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
     expect(host.asks.length).toBe(0);
     host.setStatus("ready");
     await waitFor(() => host.asks.length === 1);
@@ -375,7 +383,9 @@ describe("pull session bridge", () => {
     const run = collect(session.query("long one"));
     await waitFor(() => host.asks.length === 1);
     host.asks[0].sink.delta("partial");
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
 
     session.abort();
     await run.done;
@@ -391,7 +401,9 @@ describe("pull session bridge", () => {
     });
 
     host.asks[0].sink.error("aborted");
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
     const third = collect(second.query("next"));
     await waitFor(() => host.asks.length === 2);
     host.asks[1].sink.done("ok");
@@ -407,11 +419,15 @@ describe("pull session bridge", () => {
     const { provider, host, startHost } = setup();
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("never"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     session.abort();
     await run.done;
     void startHost();
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 150);
+    });
     expect(host.asks.length).toBe(0);
   });
 
@@ -435,7 +451,9 @@ describe("pull session bridge", () => {
   test("a host that never connects is gone after the connect timeout", async () => {
     const { pull } = setup({ connectTimeoutMs: 50 });
     expect(pull.bridge.status()).toBe("ready");
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 80);
+    });
     expect(pull.bridge.status()).toBe("gone");
   });
 
@@ -513,7 +531,9 @@ describe("pull session bridge", () => {
       { method: "POST", body: JSON.stringify({ waitMs: 5000 }) },
       auth
     );
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
     const second = call(
       SESSION_BRIDGE_POLL_PATH,
       { method: "POST", body: JSON.stringify({ waitMs: 5000 }) },
@@ -524,7 +544,9 @@ describe("pull session bridge", () => {
       superseded: true,
       features: ["taken_over"],
     });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
     pull.dispose();
     expect(await (await second).json()).toEqual({
       commands: [],
@@ -538,10 +560,14 @@ describe("pull session bridge", () => {
     const { provider, host, startHost, pull } = setup();
     const session = await provider.createSession({ context: CONTEXT });
     const run = collect(session.query("pending"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     provider.detach();
     void startHost();
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 150);
+    });
     expect(host.asks.length).toBe(0);
     session.abort();
     await run.done;

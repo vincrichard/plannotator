@@ -218,7 +218,7 @@ describe("Codex schema is OpenAI strict-mode compliant", () => {
   // must be nullable-and-required, not omitted from `required`. Dropping a key
   // (e.g. line_range) from `required` makes codex exec fail with a 400 before
   // the review runs.
-  function assertStrict(node: any, path: string): void {
+  const assertStrict = (node: any, path: string): void => {
     if (!node || typeof node !== "object") {
       return;
     }
@@ -245,7 +245,7 @@ describe("Codex schema is OpenAI strict-mode compliant", () => {
     if (types.includes("array") && node.items) {
       assertStrict(node.items, `${path}[]`);
     }
-  }
+  };
 
   test("Codex schema: every object property is required (nullable, never omitted)", () => {
     assertStrict(JSON.parse(CODEX_REVIEW_SCHEMA), "codex");

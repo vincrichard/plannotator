@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const PNPM_VERSION = "10.34.3";
 const EXACT_SEMVER =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const uiDir = resolve(scriptsDir, "..");
@@ -36,10 +36,10 @@ interface PackageManifest {
   readonly exports: Readonly<Record<string, string>>;
 }
 
-function parseStringRecord(
+const parseStringRecord = (
   input: unknown,
   label: string
-): Record<string, string> {
+): Record<string, string> => {
   assert(
     typeof input === "object" && input !== null,
     `${label} must be an object`
@@ -50,9 +50,9 @@ function parseStringRecord(
     parsed[key] = value;
   }
   return parsed;
-}
+};
 
-function parseManifest(text: string, label: string): PackageManifest {
+const parseManifest = (text: string, label: string): PackageManifest => {
   const input: unknown = JSON.parse(text);
   assert(
     typeof input === "object" && input !== null,
@@ -72,7 +72,7 @@ function parseManifest(text: string, label: string): PackageManifest {
     ),
     exports: parseStringRecord(input.exports, `${label} exports`),
   };
-}
+};
 
 const sourceManifest = parseManifest(
   readFileSync(sourceManifestPath, "utf-8"),
@@ -83,20 +83,19 @@ const coreSourceManifest = parseManifest(
   "core source manifest"
 );
 
-function run(command: string, args: string[], cwd = repoDir): string {
-  return execFileSync(command, args, {
+const run = (command: string, args: string[], cwd = repoDir): string =>
+  execFileSync(command, args, {
     cwd,
     encoding: "utf-8",
     stdio: ["ignore", "pipe", "inherit"],
   });
-}
 
-function assertManifest(
+const assertManifest = (
   manifest: PackageManifest,
   expectedUiVersion: string,
   expectedCoreVersion: string,
   label: string
-): void {
+): void => {
   assert(
     manifest.version === expectedUiVersion,
     `${label} version must be ${expectedUiVersion}; got ${String(manifest.version)}`
@@ -109,15 +108,15 @@ function assertManifest(
     !JSON.stringify(manifest.dependencies).includes("workspace:"),
     `${label} must not expose a workspace: dependency`
   );
-}
+};
 
-function assertExportTargets(
+const assertExportTargets = (
   manifest: PackageManifest,
   entries: ReadonlySet<string>,
   label: string
-): void {
+): void => {
   for (const [subpath, target] of Object.entries(manifest.exports)) {
-    const packedTarget = target.replace(/^\.\//, "");
+    const packedTarget = target.replace(/^\.\//u, "");
     if (!packedTarget.includes("*")) {
       assert(
         entries.has(packedTarget),
@@ -127,7 +126,7 @@ function assertExportTargets(
     }
     const targetPattern = new RegExp(
       `^${packedTarget
-        .replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        .replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")
         .replaceAll("\\*", ".+")}$`
     );
     assert(
@@ -135,7 +134,7 @@ function assertExportTargets(
       `${label} ${subpath} has no packed file matching ${packedTarget}`
     );
   }
-}
+};
 
 const expectedUiVersion = sourceManifest.version;
 const expectedCoreVersion = sourceManifest.dependencies["@plannotator/core"];
@@ -177,7 +176,7 @@ assert(
 // the pinned core version already exists there). ui 0.38.0 shipped importing
 // @plannotator/core/token-hover while the pinned core 0.25.1 on npm had no such
 // export: the consumer below installs core from the local tarball, so it never saw it.
-function coreSubpathsImportedByUi(): string[] {
+const coreSubpathsImportedByUi = (): string[] => {
   const out = run("grep", [
     "-rhoE",
     "@plannotator/core/[A-Za-z0-9_-]+",
@@ -190,9 +189,9 @@ function coreSubpathsImportedByUi(): string[] {
     uiDir,
   ]);
   return [...new Set(out.split("\n").filter(Boolean))]
-    .map((specifier) => specifier.replace(/^@plannotator\/core/, "."))
+    .map((specifier) => specifier.replace(/^@plannotator\/core/u, "."))
     .sort();
-}
+};
 const importedCoreSubpaths = coreSubpathsImportedByUi();
 assert(
   importedCoreSubpaths.length > 0,
@@ -201,10 +200,12 @@ assert(
 for (const subpath of importedCoreSubpaths) {
   assert(
     subpath in coreSourceManifest.exports,
-    `UI imports ${subpath.replace(/^\./, "@plannotator/core")} but the core source manifest does not export it`
+    `UI imports ${subpath.replace(/^\./u, "@plannotator/core")} but the core source manifest does not export it`
   );
 }
-function publishedCoreExports(version: string): Record<string, string> | null {
+const publishedCoreExports = (
+  version: string
+): Record<string, string> | null => {
   // Capture both streams: npm reports E404 on stderr (and, with --json, as a
   // JSON error on stdout), and execFileSync's message carries neither.
   const result = spawnSync(
@@ -221,13 +222,13 @@ function publishedCoreExports(version: string): Record<string, string> | null {
       ? parseStringRecord(JSON.parse(result.stdout), "published core exports")
       : null;
   }
-  if (/E404|404 Not Found|No match found/.test(combined)) {
+  if (/E404|404 Not Found|No match found/u.test(combined)) {
     return null;
   }
   throw new Error(
     `could not read @plannotator/core@${version} from the registry (network?): ${combined.trim()}`
   );
-}
+};
 const published = publishedCoreExports(expectedCoreVersion);
 if (published === null) {
   console.log(
@@ -237,7 +238,7 @@ if (published === null) {
   for (const subpath of importedCoreSubpaths) {
     assert(
       subpath in published,
-      `UI imports ${subpath.replace(/^\./, "@plannotator/core")} but the PUBLISHED @plannotator/core@${expectedCoreVersion} does not export it; core changed since it was published, so bump core, update the UI pin, and publish core first`
+      `UI imports ${subpath.replace(/^\./u, "@plannotator/core")} but the PUBLISHED @plannotator/core@${expectedCoreVersion} does not export it; core changed since it was published, so bump core, update the UI pin, and publish core first`
     );
   }
   for (const [subpath, target] of Object.entries(coreSourceManifest.exports)) {
@@ -272,7 +273,7 @@ try {
     run("tar", ["-tzf", coreTarballPath])
       .split("\n")
       .filter(Boolean)
-      .map((entry) => entry.replace(/^package\//, ""))
+      .map((entry) => entry.replace(/^package\//u, ""))
   );
   assertExportTargets(packedCoreManifest, coreEntries, "packed core manifest");
 
@@ -291,7 +292,7 @@ try {
     run("tar", ["-tzf", tarballPath])
       .split("\n")
       .filter(Boolean)
-      .map((entry) => entry.replace(/^package\//, ""))
+      .map((entry) => entry.replace(/^package\//u, ""))
   );
   const requiredEntries = [
     "components/annotation-toolstrip.tsx",

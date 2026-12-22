@@ -23,7 +23,7 @@ type AnyRecord = Record<string, unknown>;
 const restorers: (() => void)[] = [];
 
 /** Override a property (saving whatever was there) and restore it afterEach. */
-function override(target: object, key: string, value: unknown): void {
+const override = (target: object, key: string, value: unknown): void => {
   const original = Object.getOwnPropertyDescriptor(target, key);
   Object.defineProperty(target, key, {
     value,
@@ -37,7 +37,7 @@ function override(target: object, key: string, value: unknown): void {
       delete (target as AnyRecord)[key];
     }
   });
-}
+};
 
 afterEach(() => {
   while (restorers.length > 0) {
@@ -169,7 +169,8 @@ describe("copyTextToClipboard", () => {
           // Native copy "succeeded", but our payload was never written.
           return !event.defaultPrevented;
         }
-        return false; // textarea retry also fails
+        // textarea retry also fails
+        return false;
       });
       override(document, "execCommand", execCommand);
 

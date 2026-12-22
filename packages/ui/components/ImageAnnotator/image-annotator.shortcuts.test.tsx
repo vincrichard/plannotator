@@ -10,7 +10,7 @@ const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-function selectedTool(title: string): boolean {
+const selectedTool = (title: string): boolean => {
   const button = host?.querySelector<HTMLButtonElement>(
     `button[title="${title}"]`
   );
@@ -18,7 +18,7 @@ function selectedTool(title: string): boolean {
     throw new Error(`missing ${title} tool button`);
   }
   return button.className.includes("bg-primary");
-}
+};
 
 afterEach(async () => {
   if (root) {

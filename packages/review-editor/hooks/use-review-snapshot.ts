@@ -44,10 +44,10 @@ interface ReviewSnapshot {
 }
 
 // Only sort when a fresh snapshot arrives. Live staging overrides must not move files.
-function orderFilesBySections(
+const orderFilesBySections = (
   files: DiffFile[],
   sections?: SinceBaseSections
-): DiffFile[] {
+): DiffFile[] => {
   if (!sections) {
     return files;
   }
@@ -66,10 +66,10 @@ function orderFilesBySections(
     .map((file, index) => ({ file, index }))
     .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
     .map((entry) => entry.file);
-}
+};
 
 /** Keeps the rendered patch, file order and snapshot metadata in one update. */
-export function useReviewSnapshot() {
+export const useReviewSnapshot = () => {
   const [state, setState] = useState<ReviewSnapshot>({
     diffData: null,
     files: [],
@@ -91,14 +91,14 @@ export function useReviewSnapshot() {
         diffData: {
           rawPatch: data.rawPatch,
           gitRef: data.gitRef,
-          ...(data.aiReviewContext !== undefined
-            ? { aiReviewContext: data.aiReviewContext }
-            : {}),
+          ...(data.aiReviewContext === undefined
+            ? {}
+            : { aiReviewContext: data.aiReviewContext }),
         },
         files,
-        ...(data.snapshotId !== undefined
-          ? { snapshotId: data.snapshotId }
-          : {}),
+        ...(data.snapshotId === undefined
+          ? {}
+          : { snapshotId: data.snapshotId }),
         sections: data.sections ?? null,
         commitInfo: data.commitInfo ?? null,
         generatedFiles: new Set(data.generatedFiles ?? []),
@@ -129,4 +129,4 @@ export function useReviewSnapshot() {
     );
   }, []);
   return { ...state, applySnapshot, setBaseBehindRemote };
-}
+};

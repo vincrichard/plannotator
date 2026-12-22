@@ -18,19 +18,18 @@ import {
   settleThread,
 } from "./held";
 
-function row(
+const row = (
   id: string,
   project: string,
   last_at: string,
   last_author: "agent" | "person"
-): InboxListRow {
-  return {
+): InboxListRow =>
+  ({
     thread_id: id,
     project: { id: `prj_${project}`, name: project },
     last_at,
     last_author,
-  } as InboxListRow;
-}
+  }) as InboxListRow;
 
 const sections = (...rows: InboxListRow[]): InboxListSection[] => [
   { id: "waiting", label: "Waiting on you", threads: rows },

@@ -238,42 +238,40 @@ const LANGUAGE_BY_EXTENSION = new Map<string, CallFlowLanguageDefinition>(
 );
 
 /** Return the pinned definition for a trusted language id. */
-export function getCallFlowLanguage(
+export const getCallFlowLanguage = (
   id: CallFlowLanguageId
-): CallFlowLanguageDefinition {
+): CallFlowLanguageDefinition => {
   const language = LANGUAGE_BY_ID.get(id);
   if (!language) {
     throw new Error(`Unknown CallDiff language: ${id}`);
   }
   return language;
-}
+};
 
 /** Parse an untrusted language identifier at an HTTP/process boundary. */
-export function parseCallFlowLanguageId(
+export const parseCallFlowLanguageId = (
   value: unknown
-): CallFlowLanguageId | null {
-  return typeof value === "string" &&
-    LANGUAGE_BY_ID.has(value as CallFlowLanguageId)
+): CallFlowLanguageId | null =>
+  typeof value === "string" && LANGUAGE_BY_ID.has(value as CallFlowLanguageId)
     ? (value as CallFlowLanguageId)
     : null;
-}
 
 /** Resolve a repository-relative path to the language CallDiff would load. */
-export function getCallFlowLanguageForPath(
+export const getCallFlowLanguageForPath = (
   filePath: string
-): CallFlowLanguageDefinition | null {
+): CallFlowLanguageDefinition | null => {
   const slash = filePath.lastIndexOf("/");
   const dot = filePath.lastIndexOf(".");
   if (dot <= slash) {
     return null;
   }
   return LANGUAGE_BY_EXTENSION.get(filePath.slice(dot).toLowerCase()) ?? null;
-}
+};
 
 /** Extract both sides of every patch file, including quoted and renamed paths. */
-export function getCallFlowPatchFiles(rawPatch: string): string[] {
+export const getCallFlowPatchFiles = (rawPatch: string): string[] => {
   const files = new Set<string>();
-  for (const chunk of rawPatch.split(/(?=^diff --git )/m)) {
+  for (const chunk of rawPatch.split(/(?=^diff --git )/mu)) {
     if (!chunk.startsWith("diff --git ")) {
       continue;
     }
@@ -290,7 +288,7 @@ export function getCallFlowPatchFiles(rawPatch: string): string[] {
     }
   }
   return [...files];
-}
+};
 
 export interface CallFlowPatchLanguageUsage {
   readonly language: CallFlowLanguageDefinition;
@@ -298,9 +296,9 @@ export interface CallFlowPatchLanguageUsage {
 }
 
 /** Group supported changed paths by the grammar family they require. */
-export function getCallFlowPatchLanguageUsage(
+export const getCallFlowPatchLanguageUsage = (
   rawPatch: string
-): CallFlowPatchLanguageUsage[] {
+): CallFlowPatchLanguageUsage[] => {
   const filesByLanguage = new Map<CallFlowLanguageId, string[]>();
   for (const filePath of getCallFlowPatchFiles(rawPatch)) {
     const language = getCallFlowLanguageForPath(filePath);
@@ -315,12 +313,12 @@ export function getCallFlowPatchLanguageUsage(
     const files = filesByLanguage.get(language.id);
     return files ? [{ language, files }] : [];
   });
-}
+};
 
 /** Strict request body for POST /api/call-flow/install. */
-export function parseCallFlowInstallRequest(
+export const parseCallFlowInstallRequest = (
   value: unknown
-): { languageIds?: CallFlowLanguageId[] } | null {
+): { languageIds?: CallFlowLanguageId[] } | null => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
   }
@@ -343,18 +341,18 @@ export function parseCallFlowInstallRequest(
     return null;
   }
   return { languageIds: [...new Set(parsed as CallFlowLanguageId[])] };
-}
+};
 
 /**
  * Resolve an install POST without mixing the current review's default packs
  * into an explicit Languages-list request. A missing core is the only target
  * the server prepends to an explicit request.
  */
-export function resolveCallFlowInstallTargets(
+export const resolveCallFlowInstallTargets = (
   requestedIds: readonly CallFlowLanguageId[] | undefined,
   defaultPlanIds: readonly CallFlowLanguageId[] | undefined,
   runtimeAvailable: boolean
-): CallFlowLanguageId[] {
+): CallFlowLanguageId[] => {
   if (requestedIds === undefined) {
     return [...(defaultPlanIds ?? [])];
   }
@@ -365,4 +363,4 @@ export function resolveCallFlowInstallTargets(
       needsCore ? [CALL_FLOW_CORE_LANGUAGE_ID, ...requestedIds] : requestedIds
     ),
   ];
-}
+};

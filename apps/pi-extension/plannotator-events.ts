@@ -29,89 +29,78 @@ import type { DiffType, VcsSelection } from "./server.ts";
 type PlannotatorBrowserModule = typeof import("./plannotator-browser.ts");
 
 /** Start a plan-review browser session after loading the browser/server graph on demand. */
-export function startPlanReviewBrowserSession(
+export const startPlanReviewBrowserSession = (
   ...args: Parameters<PlannotatorBrowserModule["startPlanReviewBrowserSession"]>
-): ReturnType<PlannotatorBrowserModule["startPlanReviewBrowserSession"]> {
-  return loadPlannotatorBrowser().then((browser) =>
+): ReturnType<PlannotatorBrowserModule["startPlanReviewBrowserSession"]> =>
+  loadPlannotatorBrowser().then((browser) =>
     browser.startPlanReviewBrowserSession(...args)
   );
-}
 
 /** Open a plan review after loading the browser/server graph on demand. */
-export function openPlanReviewBrowser(
+export const openPlanReviewBrowser = (
   ...args: Parameters<PlannotatorBrowserModule["openPlanReviewBrowser"]>
-): ReturnType<PlannotatorBrowserModule["openPlanReviewBrowser"]> {
-  return loadPlannotatorBrowser().then((browser) =>
+): ReturnType<PlannotatorBrowserModule["openPlanReviewBrowser"]> =>
+  loadPlannotatorBrowser().then((browser) =>
     browser.openPlanReviewBrowser(...args)
   );
-}
 
 /** Start a code-review browser session after loading the browser/server graph on demand. */
-export function startCodeReviewBrowserSession(
+export const startCodeReviewBrowserSession = (
   ...args: Parameters<PlannotatorBrowserModule["startCodeReviewBrowserSession"]>
-): ReturnType<PlannotatorBrowserModule["startCodeReviewBrowserSession"]> {
-  return loadPlannotatorBrowser().then((browser) =>
+): ReturnType<PlannotatorBrowserModule["startCodeReviewBrowserSession"]> =>
+  loadPlannotatorBrowser().then((browser) =>
     browser.startCodeReviewBrowserSession(...args)
   );
-}
 
 /** Open a code review after loading the browser/server graph on demand. */
-export function openCodeReview(
+export const openCodeReview = (
   ...args: Parameters<PlannotatorBrowserModule["openCodeReview"]>
-): ReturnType<PlannotatorBrowserModule["openCodeReview"]> {
-  return loadPlannotatorBrowser().then((browser) =>
-    browser.openCodeReview(...args)
-  );
-}
+): ReturnType<PlannotatorBrowserModule["openCodeReview"]> =>
+  loadPlannotatorBrowser().then((browser) => browser.openCodeReview(...args));
 
 /** Start a markdown-annotation session after loading the browser/server graph on demand. */
-export function startMarkdownAnnotationSession(
+export const startMarkdownAnnotationSession = (
   ...args: Parameters<
     PlannotatorBrowserModule["startMarkdownAnnotationSession"]
   >
-): ReturnType<PlannotatorBrowserModule["startMarkdownAnnotationSession"]> {
-  return loadPlannotatorBrowser().then((browser) =>
+): ReturnType<PlannotatorBrowserModule["startMarkdownAnnotationSession"]> =>
+  loadPlannotatorBrowser().then((browser) =>
     browser.startMarkdownAnnotationSession(...args)
   );
-}
 
 /** Open a markdown annotation after loading the browser/server graph on demand. */
-export function openMarkdownAnnotation(
+export const openMarkdownAnnotation = (
   ...args: Parameters<PlannotatorBrowserModule["openMarkdownAnnotation"]>
-): ReturnType<PlannotatorBrowserModule["openMarkdownAnnotation"]> {
-  return loadPlannotatorBrowser().then((browser) =>
+): ReturnType<PlannotatorBrowserModule["openMarkdownAnnotation"]> =>
+  loadPlannotatorBrowser().then((browser) =>
     browser.openMarkdownAnnotation(...args)
   );
-}
 
 /** Start a last-message annotation session after loading the browser/server graph on demand. */
-export function startLastMessageAnnotationSession(
+export const startLastMessageAnnotationSession = (
   ...args: Parameters<
     PlannotatorBrowserModule["startLastMessageAnnotationSession"]
   >
-): ReturnType<PlannotatorBrowserModule["startLastMessageAnnotationSession"]> {
-  return loadPlannotatorBrowser().then((browser) =>
+): ReturnType<PlannotatorBrowserModule["startLastMessageAnnotationSession"]> =>
+  loadPlannotatorBrowser().then((browser) =>
     browser.startLastMessageAnnotationSession(...args)
   );
-}
 
 /** Open a last-message annotation after loading the browser/server graph on demand. */
-export function openLastMessageAnnotation(
+export const openLastMessageAnnotation = (
   ...args: Parameters<PlannotatorBrowserModule["openLastMessageAnnotation"]>
-): ReturnType<PlannotatorBrowserModule["openLastMessageAnnotation"]> {
-  return loadPlannotatorBrowser().then((browser) =>
+): ReturnType<PlannotatorBrowserModule["openLastMessageAnnotation"]> =>
+  loadPlannotatorBrowser().then((browser) =>
     browser.openLastMessageAnnotation(...args)
   );
-}
 
 /** Open the plan archive after loading the browser/server graph on demand. */
-export function openArchiveBrowserAction(
+export const openArchiveBrowserAction = (
   ...args: Parameters<PlannotatorBrowserModule["openArchiveBrowserAction"]>
-): ReturnType<PlannotatorBrowserModule["openArchiveBrowserAction"]> {
-  return loadPlannotatorBrowser().then((browser) =>
+): ReturnType<PlannotatorBrowserModule["openArchiveBrowserAction"]> =>
+  loadPlannotatorBrowser().then((browser) =>
     browser.openArchiveBrowserAction(...args)
   );
-}
 
 export const PLANNOTATOR_REQUEST_CHANNEL = "plannotator:request" as const;
 export const PLANNOTATOR_REVIEW_RESULT_CHANNEL =
@@ -302,21 +291,17 @@ export interface PlannotatorResponseMap {
   "annotate-last": PlannotatorResponse<PlannotatorAnnotationResult>;
   archive: PlannotatorResponse<PlannotatorArchiveResult>;
 }
-function isPlannotatorAction(value: unknown): value is PlannotatorAction {
-  return (
-    value === "plan-mode" ||
-    value === "plan-review" ||
-    value === "review-status" ||
-    value === "code-review" ||
-    value === "annotate" ||
-    value === "annotate-last" ||
-    value === "archive"
-  );
-}
+const isPlannotatorAction = (value: unknown): value is PlannotatorAction =>
+  value === "plan-mode" ||
+  value === "plan-review" ||
+  value === "review-status" ||
+  value === "code-review" ||
+  value === "annotate" ||
+  value === "annotate-last" ||
+  value === "archive";
 
-function defaultReviewStatusPath(): string {
-  return join(homedir(), ".pi", "plannotator-review-status.json");
-}
+const defaultReviewStatusPath = (): string =>
+  join(homedir(), ".pi", "plannotator-review-status.json");
 
 type StoredReviewStatus = Record<string, PlannotatorReviewStatusResult>;
 
@@ -325,7 +310,7 @@ type StoredReviewStatusRead =
   /** The file exists but cannot be read or parsed (torn, hand-edited). */
   | { ok: false; error: string };
 
-function readStoredReviewStatuses(path: string): StoredReviewStatusRead {
+const readStoredReviewStatuses = (path: string): StoredReviewStatusRead => {
   let raw: string;
   try {
     raw = readFileSync(path, "utf-8");
@@ -344,17 +329,17 @@ function readStoredReviewStatuses(path: string): StoredReviewStatusRead {
   } catch (error) {
     return { ok: false, error: describeError(error) };
   }
-}
+};
 
 /**
  * Replace the status file atomically: a same-directory temp file, then a
  * rename, so a reader (or a crash mid-write) never sees a torn file. The temp
  * file is removed when either step fails. Exported for tests.
  */
-export function writeReviewStatusesAtomically(
+export const writeReviewStatusesAtomically = (
   path: string,
   statuses: StoredReviewStatus
-): void {
+): void => {
   mkdirSync(dirname(path), { recursive: true });
   const temp = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
   try {
@@ -364,13 +349,13 @@ export function writeReviewStatusesAtomically(
     rmSync(temp, { force: true });
     throw error;
   }
-}
+};
 
-function setStoredReviewStatus(
+const setStoredReviewStatus = (
   path: string,
   reviewId: string,
   status: PlannotatorReviewStatusResult
-): void {
+): void => {
   const read = readStoredReviewStatuses(path);
   if (!read.ok) {
     // Never start over from {}: that would wipe every other review's
@@ -382,23 +367,23 @@ function setStoredReviewStatus(
   }
   read.statuses[reviewId] = status;
   writeReviewStatusesAtomically(path, read.statuses);
-}
+};
 
-function getStoredReviewStatus(
+const getStoredReviewStatus = (
   path: string,
   reviewId: string
-): PlannotatorReviewStatusResult {
+): PlannotatorReviewStatusResult => {
   const read = readStoredReviewStatuses(path);
   return (
     (read.ok ? read.statuses[reviewId] : undefined) ?? { status: "missing" }
   );
-}
+};
 
 function describeError(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function createActiveSessionContext() {
+const createActiveSessionContext = () => {
   let currentCtx: ExtensionContext | undefined;
 
   return {
@@ -412,7 +397,7 @@ function createActiveSessionContext() {
       return currentCtx;
     },
   };
-}
+};
 
 export interface PlannotatorEventListenerOptions {
   handlePlanMode?: (
@@ -425,10 +410,10 @@ export interface PlannotatorEventListenerOptions {
   startPlanReviewSession?: typeof startPlanReviewBrowserSession;
 }
 
-export function registerPlannotatorEventListeners(
+export const registerPlannotatorEventListeners = (
   pi: ExtensionAPI,
   options: PlannotatorEventListenerOptions = {}
-): void {
+): void => {
   const activeSessionContext = createActiveSessionContext();
   const reviewStatusPath =
     options.reviewStatusPath ?? defaultReviewStatusPath();
@@ -572,18 +557,18 @@ export function registerPlannotatorEventListeners(
             const reviewResult = {
               reviewId: session.reviewId,
               approved: result.approved,
-              ...(result.feedback !== undefined
-                ? { feedback: result.feedback }
-                : {}),
-              ...(result.savedPath !== undefined
-                ? { savedPath: result.savedPath }
-                : {}),
-              ...(result.agentSwitch !== undefined
-                ? { agentSwitch: result.agentSwitch }
-                : {}),
-              ...(result.permissionMode !== undefined
-                ? { permissionMode: result.permissionMode }
-                : {}),
+              ...(result.feedback === undefined
+                ? {}
+                : { feedback: result.feedback }),
+              ...(result.savedPath === undefined
+                ? {}
+                : { savedPath: result.savedPath }),
+              ...(result.agentSwitch === undefined
+                ? {}
+                : { agentSwitch: result.agentSwitch }),
+              ...(result.permissionMode === undefined
+                ? {}
+                : { permissionMode: result.permissionMode }),
               ...(result.answersOnly ? { answersOnly: true } : {}),
             } satisfies PlannotatorReviewResultEvent;
             // Recorded first, so `review-status` reports it whatever happens next.
@@ -629,8 +614,8 @@ export function registerPlannotatorEventListeners(
             return;
           }
           const sourceConverted =
-            /\.html?$/i.test(payload.filePath) ||
-            /^https?:\/\//i.test(payload.filePath);
+            /\.html?$/iu.test(payload.filePath) ||
+            /^https?:\/\//iu.test(payload.filePath);
           const result = await openMarkdownAnnotation(
             ctx,
             payload.filePath,
@@ -681,14 +666,14 @@ export function registerPlannotatorEventListeners(
       }
     } catch (error) {
       const message = getStartupErrorMessage(error);
-      if (/unavailable|not available/i.test(message)) {
+      if (/unavailable|not available/iu.test(message)) {
         answer({ status: "unavailable", error: message });
         return;
       }
       answer({ status: "error", error: message });
     }
   });
-}
+};
 
 export {
   getLastAssistantMessageText,

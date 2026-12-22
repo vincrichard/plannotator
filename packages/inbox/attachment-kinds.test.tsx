@@ -62,23 +62,21 @@ const base = {
   unavailable: null,
 };
 
-function file(
+const file = (
   id: string,
   name: string,
   kind: string,
   extra: Partial<InboxAttachmentState> = {}
-): InboxAttachmentState {
-  return {
-    ...base,
-    id,
-    name,
-    path: `/work/api/${name}`,
-    kind: kind as InboxAttachmentState["kind"],
-    size: 81_000,
-    current: { sha256: "a".repeat(64), size: 81_000, mtime: base.sent_mtime },
-    ...extra,
-  };
-}
+): InboxAttachmentState => ({
+  ...base,
+  id,
+  name,
+  path: `/work/api/${name}`,
+  kind: kind as InboxAttachmentState["kind"],
+  size: 81_000,
+  current: { sha256: "a".repeat(64), size: 81_000, mtime: base.sent_mtime },
+  ...extra,
+});
 
 const shot = file("att_01K7AAAAAAAAAAAAAAAAAAAAAA", "checkout.png", "image", {
   media_type: "image/png",
@@ -268,9 +266,11 @@ test.skipIf(!hasDom)(
       for (
         let i = 0;
         i < 100 && !host!.querySelector("[data-download-card]");
-        i++
+        i += 1
       ) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
       }
     });
     const card = host!.querySelector("[data-download-card]")!;
@@ -282,14 +282,14 @@ test.skipIf(!hasDom)(
   }
 );
 
-function renderPane(
+const renderPane = (
   attachment: InboxAttachmentState,
   options: {
     phone?: boolean;
     others?: InboxAttachmentState[];
     records?: InboxAnnotationRecord[];
   } = {}
-) {
+) => {
   globalThis.fetch = (async () =>
     new Response("{}", { status: 404 })) as unknown as typeof fetch;
   const noop = () => {};
@@ -305,7 +305,7 @@ function renderPane(
       onVersion={noop}
       full={options.phone === true}
       fullLocked={options.phone === true}
-      {...(options.phone !== undefined ? { phone: options.phone } : {})}
+      {...(options.phone === undefined ? {} : { phone: options.phone })}
       onToggleFull={noop}
       focusId={null}
       readOnly={false}
@@ -316,7 +316,7 @@ function renderPane(
       strip={{ picks: 0, annotations: 0, onBack: noop, onWriteReply: noop }}
     />
   );
-}
+};
 
 // Rows 47 and 61: a PDF takes no comments, so it has no panel beside it and no Comments button on a phone.
 test.skipIf(!hasDom)(
@@ -361,7 +361,7 @@ test.skipIf(!hasDom)(
       "[data-annotations-sheet]"
     )!;
     expect(button).not.toBeNull();
-    expect(button.getAttribute("aria-label")).toMatch(/^Comments, \d+$/);
+    expect(button.getAttribute("aria-label")).toMatch(/^Comments, \d+$/u);
     const panel = host!.querySelector(".ib-apanel")!;
     expect(button.getAttribute("aria-controls")).toBe(panel.id);
     // The sheet's close, and Escape inside it, close it and give focus back to the button.
@@ -427,7 +427,7 @@ test.skipIf(!hasDom)(
       )!;
     expect(frame(pano).classList.contains("ib-wide")).toBe(true);
     expect(frame(pano).getAttribute("style")).toMatch(
-      /aspect-ratio: 4( \/ 1)?;/
+      /aspect-ratio: 4( \/ 1)?;/u
     );
     expect(frame(shot).classList.contains("ib-wide")).toBe(false);
   }

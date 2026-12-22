@@ -285,11 +285,11 @@ describe("annotate server: local rendered-HTML root freshness", () => {
   });
 
   const mintedProjects: string[] = [];
-  function uniqueProject(label: string): string {
+  const uniqueProject = (label: string): string => {
     const project = `_annotate_root_html_test_${label}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     mintedProjects.push(project);
     return project;
-  }
+  };
 
   afterAll(() => {
     const historyDir = join(getPlannotatorDataDir(), "history");
@@ -448,9 +448,9 @@ describe("annotate server: local rendered-HTML root freshness", () => {
   // directory already took the missing path (the case guards the Pi mirror,
   // where existsSync is true and the read throws); the chmod 000 case below
   // is the one that made the Bun handler throw and answer 500.
-  async function seedTwoVersions(
+  const seedTwoVersions = async (
     label: string
-  ): Promise<{ pagePath: string; project: string }> {
+  ): Promise<{ pagePath: string; project: string }> => {
     const pagePath = join(freshDocDir(label), "page.html");
     const project = uniqueProject(label);
     writeFileSync(pagePath, page("V1"), "utf-8");
@@ -465,7 +465,7 @@ describe("annotate server: local rendered-HTML root freshness", () => {
     seed.stop();
     writeFileSync(pagePath, page("V2"), "utf-8");
     return { pagePath, project };
-  }
+  };
 
   interface FallbackPayload {
     rawHtml?: string;
@@ -1829,9 +1829,9 @@ describe("annotate server: client lease", () => {
    * aborting the request closes the connection the way an abandoned browser
    * tab actually would.
    */
-  async function connectClientLease(
+  const connectClientLease = async (
     url: string
-  ): Promise<{ disconnect: () => Promise<void> }> {
+  ): Promise<{ disconnect: () => Promise<void> }> => {
     const controller = new AbortController();
     const response = await fetch(`${url}/api/annotate/client-lease`, {
       signal: controller.signal,
@@ -1853,7 +1853,7 @@ describe("annotate server: client lease", () => {
         await reader.cancel().catch(() => {});
       },
     };
-  }
+  };
 
   /**
    * Track whether a promise has settled without racing it against a timer —
@@ -1861,13 +1861,13 @@ describe("annotate server: client lease", () => {
    * may or may not have settled is nondeterministic. Attaching `.then` up
    * front and reading a flag afterward is reliable regardless of timing.
    */
-  function trackSettled<T>(promise: Promise<T>): () => boolean {
+  const trackSettled = <T>(promise: Promise<T>): (() => boolean) => {
     let settled = false;
     promise.then(() => {
       settled = true;
     });
     return () => settled;
-  }
+  };
 
   test("advertises the effective client-lease capability in /api/plan", async () => {
     for (const clientLeaseSupported of [true, false]) {
@@ -2204,20 +2204,19 @@ describe("annotate server: durable submit records (#678)", () => {
     }
   });
 
-  function submissionsDir(project: string, docPath: string): string {
-    return join(
+  const submissionsDir = (project: string, docPath: string): string =>
+    join(
       getPlannotatorDataDir(),
       "history",
       project,
       deriveAnnotateHistorySlug(resolve(docPath)),
       "submissions"
     );
-  }
 
   // The project name is baked into the markdown so every test gets a unique
   // content-hashed draft key — drafts live in the real data dir and identical
   // markdown across tests would collide on one draft file.
-  async function startServer(project: string, docPath: string) {
+  const startServer = async (project: string, docPath: string) => {
     const markdown = `# Doc ${project}\n\nBody\n`;
     writeFileSync(docPath, markdown, "utf-8");
     return await startAnnotateServer({
@@ -2226,7 +2225,7 @@ describe("annotate server: durable submit records (#678)", () => {
       htmlContent: MINIMAL_HTML,
       project,
     });
-  }
+  };
 
   test("feedback submit writes a durable record and only then deletes the draft", async () => {
     const dir = mkdtempSync(join(tmpdir(), "plannotator-submit-durable-"));
@@ -2510,8 +2509,8 @@ describe("annotate server: live app mode (annotate-app)", () => {
     }
   });
 
-  function startFakeApp() {
-    return Bun.serve({
+  const startFakeApp = () =>
+    Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       fetch: () =>
@@ -2522,13 +2521,12 @@ describe("annotate server: live app mode (annotate-app)", () => {
           }
         ),
     });
-  }
 
-  async function startLiveServer(
+  const startLiveServer = async (
     targetUrl: string,
     extra?: { tailnetPublished?: boolean }
-  ) {
-    return await startAnnotateServer({
+  ) =>
+    await startAnnotateServer({
       markdown: "",
       filePath: targetUrl,
       htmlContent: MINIMAL_HTML,
@@ -2542,7 +2540,6 @@ describe("annotate server: live app mode (annotate-app)", () => {
       },
       ...extra,
     });
-  }
 
   test("/api/plan returns the live payload and the proxy serves the composed bridge", async () => {
     const app = startFakeApp();
@@ -2556,13 +2553,13 @@ describe("annotate server: live app mode (annotate-app)", () => {
       expect(plan.mode).toBe("annotate-app");
       expect(plan.filePath).toBe(targetUrl);
       expect(plan.targetUrl).toBe(targetUrl);
-      expect(plan.liveToken).toMatch(/^[0-9a-f]{32}$/);
+      expect(plan.liveToken).toMatch(/^[0-9a-f]{32}$/u);
       expect(plan.sharingEnabled).toBe(false);
       expect(plan.convertHtml).toBe(false);
       // appUrl is the live loopback proxy under its LOCALHOST spelling (so
       // the framed app is same-site with the editor and shares the dev
       // app's host-only localhost cookies), never an advertised-host URL.
-      expect(plan.appUrl).toMatch(/^http:\/\/localhost:\d+\/$/);
+      expect(plan.appUrl).toMatch(/^http:\/\/localhost:\d+\/$/u);
       // No srcdoc payloads, no version fields.
       expect(plan.rawHtml).toBeUndefined();
       expect(plan.renderAs).toBeUndefined();
@@ -2611,7 +2608,7 @@ describe("annotate server: live app mode (annotate-app)", () => {
         appUrl: string;
       };
       expect(plan.appUrl).toMatch(
-        /^http:\/\/localhost:\d+\/admin\/settings\?tab=2$/
+        /^http:\/\/localhost:\d+\/admin\/settings\?tab=2$/u
       );
       // The advertised page is reachable through the proxy under the
       // localhost Host spelling.
@@ -2685,28 +2682,28 @@ describe("annotate server: live app mode (annotate-app)", () => {
       rmSync(draftDataDir, { recursive: true, force: true });
     });
 
-    async function saveDraft(
+    const saveDraft = async (
       server: { url: string },
       feedback: string
-    ): Promise<void> {
+    ): Promise<void> => {
       const res = await fetch(`${server.url}/api/draft`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ feedback, annotations: [] }),
       });
       expect(res.status).toBe(200);
-    }
+    };
 
-    async function loadDraft(server: {
+    const loadDraft = async (server: {
       url: string;
-    }): Promise<{ feedback?: string } | null> {
+    }): Promise<{ feedback?: string } | null> => {
       const res = await fetch(`${server.url}/api/draft`);
       if (res.status === 404) {
         return null;
       }
       expect(res.status).toBe(200);
       return (await res.json()) as { feedback?: string };
-    }
+    };
 
     test("two live sessions on different targets keep independent drafts", async () => {
       const appX = startFakeApp();

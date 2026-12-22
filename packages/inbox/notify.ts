@@ -45,10 +45,10 @@ export interface InboxNotificationOptions extends NotificationOptions {
  * never displayed, say) with no banner and no sound, so a new question would
  * arrive silently.
  */
-export function inboxNotificationOptions(
+export const inboxNotificationOptions = (
   text: { body: string },
   options: { silent?: boolean } = {}
-): InboxNotificationOptions {
+): InboxNotificationOptions => {
   const base: InboxNotificationOptions = {
     body: text.body,
     tag: NOTIFICATION_TAG,
@@ -56,10 +56,10 @@ export function inboxNotificationOptions(
   };
   // The Inbox's own sound is on (sound.ts): the system's chime (Windows, Linux) would make it two.
   return options.silent ? { ...base, silent: true } : base;
-}
+};
 
 /** One thread's banner (record 6.2): "billing-svc: Claude Code stopped on you", then the subject. */
-export function threadNotificationText(input: {
+export const threadNotificationText = (input: {
   project: string;
   agent: string;
   subject: string;
@@ -67,20 +67,22 @@ export function threadNotificationText(input: {
 }): {
   title: string;
   body: string;
-} {
+} => {
   const what =
     input.section === "stopped" ? "stopped on you" : "is waiting on you";
   return {
     title: `${input.project}: ${input.agent} ${what}`,
     body: input.subject,
   };
-}
+};
 
 /** A burst (record 6.2): "3 waiting in 2 projects", or "2 waiting in billing-svc"; the body names the projects. */
-export function burstNotificationText(projects: readonly string[]): {
+export const burstNotificationText = (
+  projects: readonly string[]
+): {
   title: string;
   body: string;
-} {
+} => {
   const distinct = [...new Set(projects)];
   const where =
     distinct.length === 1 ? distinct[0] : plural(distinct.length, "project");
@@ -88,7 +90,7 @@ export function burstNotificationText(projects: readonly string[]): {
     title: `${projects.length} waiting in ${where}`,
     body: distinct.join(", "),
   };
-}
+};
 
 export type AskKind = "ask" | "moved";
 
@@ -98,11 +100,11 @@ export type AskKind = "ask" | "moved";
  * Inbox moved to a new address". Never once they said "Not now", turned
  * notifications off, or the browser already decided.
  */
-export function askKind(
+export const askKind = (
   settings: NotificationSettings,
   permission: NotificationPermission,
   origin: string
-): AskKind | null {
+): AskKind | null => {
   if (permission !== "default" || !settings.enabled || settings.dismissed) {
     return null;
   }
@@ -111,7 +113,7 @@ export function askKind(
     sameHost(settings.allowed_origin, origin)
     ? "moved"
     : "ask";
-}
+};
 
 /**
  * "Moved" is the Inbox's port changing under the same name. Another name
@@ -130,13 +132,11 @@ function sameHost(a: string, b: string): boolean {
   }
 }
 
-function supported(): boolean {
-  return typeof window !== "undefined" && "Notification" in window;
-}
+const supported = (): boolean =>
+  typeof window !== "undefined" && "Notification" in window;
 
-function currentPermission(): NotificationPermission | "unsupported" {
-  return supported() ? Notification.permission : "unsupported";
-}
+const currentPermission = (): NotificationPermission | "unsupported" =>
+  supported() ? Notification.permission : "unsupported";
 
 export interface InboxNotifications {
   /** The browser's answer for this origin. */
@@ -152,7 +152,7 @@ export interface InboxNotifications {
   setEnabled: (next: boolean) => Promise<void>;
 }
 
-export function useInboxNotifications(options: {
+export const useInboxNotifications = (options: {
   settings: NotificationSettings | null;
   onSettings: (next: NotificationSettings) => void;
   openThread: (threadId: string) => void;
@@ -161,7 +161,7 @@ export function useInboxNotifications(options: {
   onQuestions?: () => void;
   /** The Inbox's own sound is on: notifications are raised silent, so there is one sound on every OS. */
   silent?: () => boolean;
-}): InboxNotifications {
+}): InboxNotifications => {
   const [permission, setPermission] = useState(currentPermission);
   const [askRaised, setAskRaised] = useState(false);
   const settingsRef = useRef(options.settings);
@@ -395,4 +395,4 @@ export function useInboxNotifications(options: {
       : null;
 
   return { permission, ask, observe, flush, turnOn, notNow, setEnabled };
-}
+};

@@ -25,7 +25,7 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 const chosen: MarkdownFileView[] = [];
 
-function Harness(props: Partial<MarkdownViewMenuProps>) {
+const Harness = (props: Partial<MarkdownViewMenuProps>) => {
   const [view, setView] = useState<MarkdownFileView>(props.view ?? "source");
   return (
     <MarkdownViewMenu
@@ -39,20 +39,22 @@ function Harness(props: Partial<MarkdownViewMenuProps>) {
       }}
     />
   );
-}
+};
 
-async function mount(props: Partial<MarkdownViewMenuProps> = {}) {
+const mount = async (props: Partial<MarkdownViewMenuProps> = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(<Harness {...props} />);
   });
-}
+};
 
 const settle = () =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
   });
 const trigger = () =>
   document.querySelector<HTMLButtonElement>("[data-markdown-view-menu]")!;
@@ -63,12 +65,12 @@ const items = () => [
 const names = () =>
   items().map((item) => item.getAttribute("data-markdown-view-option"));
 
-async function open() {
+const open = async () => {
   await act(async () => {
     trigger().click();
   });
   await settle();
-}
+};
 
 async function key(target: Element, keyName: string) {
   await act(async () => {

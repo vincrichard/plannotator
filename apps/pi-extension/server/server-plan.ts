@@ -161,7 +161,7 @@ export interface PlanServerResult {
   closeKeepingDraft: () => HostCloseOutcome;
 }
 
-export async function startPlanReviewServer(options: {
+export const startPlanReviewServer = async (options: {
   /** Turns on `/api/host/status` for a caller in another process (never in remote mode or archive mode). */
   hostControlToken?: string;
   plan: string;
@@ -181,7 +181,7 @@ export async function startPlanReviewServer(options: {
    * /api/plan/revision; off by default so a review nobody revises never polls.
    */
   planRevisions?: boolean;
-}): Promise<PlanServerResult> {
+}): Promise<PlanServerResult> => {
   const gitUser = detectGitUser();
   const sharingEnabled =
     options.sharingEnabled ?? resolveSharingEnabled(loadConfig());
@@ -277,7 +277,7 @@ export async function startPlanReviewServer(options: {
             }
           : {}),
       },
-      ...(feedback !== undefined ? { feedback } : {}),
+      ...(feedback === undefined ? {} : { feedback }),
     });
   };
 
@@ -350,9 +350,9 @@ export async function startPlanReviewServer(options: {
   const aiRuntime =
     options.mode !== "archive" && resolveAIEnabled()
       ? await createPiAIRuntime({
-          ...(options.sessionBridge !== undefined
-            ? { sessionBridge: options.sessionBridge }
-            : {}),
+          ...(options.sessionBridge === undefined
+            ? {}
+            : { sessionBridge: options.sessionBridge }),
           getServerPort: () => boundPort,
         })
       : null;
@@ -785,12 +785,12 @@ export async function startPlanReviewServer(options: {
       publishDecision({
         approved: true,
         plan: currentPlan,
-        ...(feedback !== undefined ? { feedback } : {}),
-        ...(savedPath !== undefined ? { savedPath } : {}),
-        ...(agentSwitch !== undefined ? { agentSwitch } : {}),
-        ...(effectivePermissionMode !== undefined
-          ? { permissionMode: effectivePermissionMode }
-          : {}),
+        ...(feedback === undefined ? {} : { feedback }),
+        ...(savedPath === undefined ? {} : { savedPath }),
+        ...(agentSwitch === undefined ? {} : { agentSwitch }),
+        ...(effectivePermissionMode === undefined
+          ? {}
+          : { permissionMode: effectivePermissionMode }),
       });
       json(res, { ok: true, savedPath });
     } else if (url.pathname === "/api/deny" && req.method === "POST") {
@@ -850,7 +850,7 @@ export async function startPlanReviewServer(options: {
       publishDecision({
         approved: false,
         feedback,
-        ...(savedPath !== undefined ? { savedPath } : {}),
+        ...(savedPath === undefined ? {} : { savedPath }),
         ...(answersOnly ? { answersOnly: true } : {}),
       });
       json(res, { ok: true, savedPath });
@@ -954,4 +954,4 @@ export async function startPlanReviewServer(options: {
       }
     },
   };
-}
+};

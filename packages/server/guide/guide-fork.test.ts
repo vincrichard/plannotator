@@ -46,10 +46,10 @@ afterEach(() => {
   }
 });
 
-function fixture(
+const fixture = (
   provider: "codex" | "claude" | "opencode",
   mode: "success" | "failure" | "pending" | "malformed" | "partial" = "success"
-) {
+) => {
   const cwd = mkdtempSync(join(tmpdir(), "guide-fork-"));
   dirs.push(cwd);
   const partial = JSON.parse(output);
@@ -178,8 +178,8 @@ require('node:readline').createInterface({input:process.stdin}).on('line',line=>
     },
   });
   return { cwd, guide, handler };
-}
-async function launch(handler: ReturnType<typeof createAgentJobHandler>) {
+};
+const launch = async (handler: ReturnType<typeof createAgentJobHandler>) => {
   const response = await handler.handle(
     new Request(jobsUrl, {
       method: "POST",
@@ -198,12 +198,12 @@ async function launch(handler: ReturnType<typeof createAgentJobHandler>) {
   const { job } = await response!.json();
   expect(JSON.stringify(job)).not.toContain(parentId);
   return job.id as string;
-}
-async function terminal(
+};
+const terminal = async (
   handler: ReturnType<typeof createAgentJobHandler>,
   id: string
-) {
-  for (let i = 0; i < 200; i++) {
+) => {
+  for (let i = 0; i < 200; i += 1) {
     const job = handler.getJob(id)!;
     if (["done", "failed", "killed"].includes(job.status)) {
       return job;
@@ -211,7 +211,7 @@ async function terminal(
     await Bun.sleep(10);
   }
   throw new Error("Guide did not finish");
-}
+};
 
 for (const provider of ["codex", "claude", "opencode"] as const) {
   test(`${provider} guide inherits parent and validates final output through normal job ingestion`, async () => {
@@ -278,7 +278,7 @@ for (const provider of ["codex", "opencode"] as const) {
 test("cancelling a fork never publishes its result", async () => {
   const { handler, guide, cwd } = fixture("codex", "pending");
   const id = await launch(handler);
-  for (let i = 0; i < 200 && !existsSync(join(cwd, "prompt.txt")); i++) {
+  for (let i = 0; i < 200 && !existsSync(join(cwd, "prompt.txt")); i += 1) {
     await Bun.sleep(10);
   }
   expect(existsSync(join(cwd, "prompt.txt"))).toBe(true);

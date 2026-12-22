@@ -116,14 +116,14 @@ const FORBIDDEN_ELEMENTS = "script, iframe, object, embed, link, meta";
  * Returns the sanitized svg root, or null when the string carries no svg or
  * there is no document to parse it with.
  */
-export function sanitizeDiagramSvg(svg: string): SVGSVGElement | null {
+export const sanitizeDiagramSvg = (svg: string): SVGSVGElement | null => {
   const root = parseSvg(svg);
   if (root === null) {
     return null;
   }
   scrubDiagramSvg(root);
   return root;
-}
+};
 
 /**
  * Step one of the sanitizer: DOMPurify parses the markup under the svg,
@@ -132,7 +132,7 @@ export function sanitizeDiagramSvg(svg: string): SVGSVGElement | null {
  * belongs to it. Null when the markup carries no svg root, when there is no
  * document, or when the fragment cannot be adopted.
  */
-export function parseDiagramSvg(svg: string): SVGSVGElement | null {
+export const parseDiagramSvg = (svg: string): SVGSVGElement | null => {
   if (typeof document === "undefined") {
     return null;
   }
@@ -152,7 +152,7 @@ export function parseDiagramSvg(svg: string): SVGSVGElement | null {
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Step two, in place on the tree that is about to be mounted: the belt that
@@ -250,16 +250,15 @@ const HIT_GEOMETRY_ATTRS = ["d", "x1", "y1", "x2", "y2", "points"];
 const hitSources = new WeakMap<Element, Element>();
 
 /** The visible edge a hit path stands for, or null for any other element. */
-export function diagramHitSource(el: Element): Element | null {
-  return hitSources.get(el) ?? null;
-}
+export const diagramHitSource = (el: Element): Element | null =>
+  hitSources.get(el) ?? null;
 
 /** The transform list that places `el` in the svg root's user space: every
  * ancestor's `transform` attribute, outermost first, then the element's
  * own. An svg transform list composes left to right, so joining the
  * attribute strings IS the composed transform — no layout needed, which is
  * what lets this run on the detached node the slot hands over. */
-function transformToRoot(el: Element, root: Element): string {
+const transformToRoot = (el: Element, root: Element): string => {
   const parts: string[] = [];
   for (
     let node: Element | null = el;
@@ -272,7 +271,7 @@ function transformToRoot(el: Element, root: Element): string {
     }
   }
   return parts.join(" ");
-}
+};
 
 /**
  * Give every edge an invisible hit target, in ONE layer appended last in
@@ -289,7 +288,7 @@ function transformToRoot(el: Element, root: Element): string {
  * scrub, on the tree about to be mounted, so nothing it adds passes through
  * DOMPurify.
  */
-export function widenEdgeHitAreas(svg: SVGSVGElement): void {
+export const widenEdgeHitAreas = (svg: SVGSVGElement): void => {
   const doc = svg.ownerDocument;
   svg.querySelector(`:scope > [${DIAGRAM_HIT_LAYER_ATTR}]`)?.remove();
   const edges = [...new Set(svg.querySelectorAll(EDGE_SELECTOR))];
@@ -337,7 +336,7 @@ export function widenEdgeHitAreas(svg: SVGSVGElement): void {
     layer.append(hit);
   });
   svg.append(layer);
-}
+};
 
 /** CSS functions that fetch. `url(#fragment)` is the one reference kept. */
 const CSS_FETCHERS =
@@ -345,8 +344,8 @@ const CSS_FETCHERS =
 
 /** Resolve CSS escapes (`u\72l(` IS `url(` to a browser) so the checks
  * below read what the engine would. */
-function decodeCssEscapes(css: string): string {
-  return css.replaceAll(
+const decodeCssEscapes = (css: string): string =>
+  css.replaceAll(
     /\\([0-9a-f]{1,6})\s?|\\(.)/giu,
     (_m, hex: string | undefined, ch: string | undefined) =>
       hex === undefined
@@ -355,9 +354,8 @@ function decodeCssEscapes(css: string): string {
             Math.min(Number.parseInt(hex, 16) || 0xff_fd, 0x10_ff_ff)
           )
   );
-}
 
-function cssFetches(block: string): boolean {
+const cssFetches = (block: string): boolean => {
   const decoded = decodeCssEscapes(block).toLowerCase();
   if (decoded.includes("@import")) {
     return true;
@@ -379,10 +377,10 @@ function cssFetches(block: string): boolean {
     }
   }
   return false;
-}
+};
 
 /** Split on top-level commas (not inside parens, brackets or strings). */
-function splitSelectors(list: string): string[] {
+const splitSelectors = (list: string): string[] => {
   const out: string[] = [];
   let depth = 0;
   let quote = "";
@@ -409,7 +407,7 @@ function splitSelectors(list: string): string[] {
     out.push(current.trim());
   }
   return out;
-}
+};
 
 /**
  * Keep only what a diagram's own stylesheet may say. Mermaid scopes every
@@ -536,16 +534,16 @@ let parseSvg: (svg: string) => SVGSVGElement | null = parseDiagramSvg;
  * parse through an inert `<template>` instead; `scrubDiagramSvg` still runs
  * on every test render. The real parse is proven in a browser.
  */
-export function __setDiagramSvgParserForTests(
+export const __setDiagramSvgParserForTests = (
   next: ((svg: string) => SVGSVGElement | null) | undefined
-): void {
+): void => {
   parseSvg = next ?? parseDiagramSvg;
-}
+};
 
 /** Mermaid's parse errors say "Parse error on line N" (the hash carries the
  * line for the parser errors that have one); Graphviz's say "syntax error
  * in line N near '...'". */
-function errorLine(error: unknown): number | null {
+const errorLine = (error: unknown): number | null => {
   if (typeof error === "object" && error !== null) {
     const { hash } = error as {
       hash?: { line?: unknown; loc?: { first_line?: unknown } };
@@ -558,17 +556,19 @@ function errorLine(error: unknown): number | null {
   const message = error instanceof Error ? error.message : String(error);
   const m = /line (\d+)/iu.exec(message);
   return m === null ? null : Number(m[1]);
-}
+};
 
-function errorMessage(error: unknown, fallback: string): string {
+const errorMessage = (error: unknown, fallback: string): string => {
   const message = error instanceof Error ? error.message : String(error);
   // Mermaid appends the expected-token dump after the first line; the
   // first line is the human sentence.
   return message.split("\n")[0]?.trim() || fallback;
-}
+};
 
 const wait = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 /**
  * Load an engine through its slot with ONE automatic re-attempt after a
@@ -576,23 +576,23 @@ const wait = (ms: number) =>
  * single-file build the first await never rejects, so the second attempt is
  * unreachable there and the success path is unchanged.
  */
-async function loadWithRetry<T>(
+const loadWithRetry = async <T>(
   load: () => Promise<T>,
   delayMs: number
-): Promise<T> {
+): Promise<T> => {
   try {
     return await load();
   } catch {
     await wait(delayMs);
     return await load();
   }
-}
+};
 
-async function renderMermaid(
+const renderMermaid = async (
   runtime: Mermaid,
   renderId: string,
   source: string
-): Promise<DiagramRenderResult> {
+): Promise<DiagramRenderResult> => {
   try {
     const { svg } = await runtime.render(renderId, source);
     const svgNode = sanitizeDiagramSvg(svg);
@@ -614,7 +614,7 @@ async function renderMermaid(
       runtimeUnavailable: false,
     };
   }
-}
+};
 
 const mermaidRenderer: DiagramRenderer = {
   finder: MERMAID_FINDER,
@@ -662,13 +662,16 @@ const mermaidRenderer: DiagramRenderer = {
 /** A Graphviz default color, as `viz` writes it: a named default or its
  * hex spelling. An author's hex spelling of the same default is
  * indistinguishable from the default and is themed with it. */
-function isGraphvizDefault(value: string | null, ...names: string[]): boolean {
+const isGraphvizDefault = (
+  value: string | null,
+  ...names: string[]
+): boolean => {
   if (value === null) {
     return false;
   }
   const bare = value.trim().toLowerCase();
   return names.includes(bare.startsWith("#") ? bare.slice(1) : bare);
-}
+};
 
 const BLACK = ["black", "000000", "000"];
 const WHITE = ["white", "ffffff", "fff"];
@@ -692,7 +695,7 @@ const LIGHTGREY = ["lightgrey", "lightgray", "d3d3d3"];
  * (`fillcolor=gold`, `color=red`), `bgcolor`, font families and sizes,
  * stroke widths and dash patterns. Idempotent.
  */
-export function themeGraphvizSvg(svg: SVGSVGElement): void {
+export const themeGraphvizSvg = (svg: SVGSVGElement): void => {
   const graph = svg.querySelector(":scope > g.graph");
   const page = graph?.querySelector(":scope > polygon") ?? null;
   if (page !== null && isGraphvizDefault(page.getAttribute("fill"), ...WHITE)) {
@@ -738,7 +741,7 @@ export function themeGraphvizSvg(svg: SVGSVGElement): void {
       text.setAttribute("fill", "var(--foreground)");
     }
   }
-}
+};
 
 /**
  * The Graphviz entry: `@viz-js/viz` behind the runtime slot,
@@ -814,20 +817,18 @@ const RENDERERS: Record<DiagramKind, DiagramRenderer> = {
 
 /** The finder for a kind, synchronously: the viewer wires the pointer and
  * the anchors to it before the first render lands. */
-export function diagramFinder(kind: DiagramKind): DiagramFinder {
-  return RENDERERS[kind].finder;
-}
+export const diagramFinder = (kind: DiagramKind): DiagramFinder =>
+  RENDERERS[kind].finder;
 
 /**
  * Render one diagram source. `renderId` is the caller's stable prefix for
  * the element ids; the finder in the result strips it when it matches
  * anchors.
  */
-export function renderDiagram(
+export const renderDiagram = (
   kind: DiagramKind,
   renderId: string,
   source: string,
   theme: DiagramTheme
-): Promise<DiagramRenderResult> {
-  return RENDERERS[kind].render(renderId, source, theme);
-}
+): Promise<DiagramRenderResult> =>
+  RENDERERS[kind].render(renderId, source, theme);

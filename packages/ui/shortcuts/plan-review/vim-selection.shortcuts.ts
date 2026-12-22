@@ -185,10 +185,10 @@ export type VimSelectionHudContext =
  * Contextual movement keys keep one registered shortcut while accurately
  * describing whether they moved by document structure, line, or character.
  */
-export function describeVimSelectionAction(
+export const describeVimSelectionAction = (
   actionId: VimSelectionActionId,
   context: VimSelectionHudContext
-): string {
+): string => {
   switch (actionId) {
     case "moveDown": {
       if (context === "inline") {
@@ -256,17 +256,14 @@ export function describeVimSelectionAction(
       return vimSelectionShortcuts.shortcuts[actionId].description;
     }
   }
-}
+};
 
 /** Parse an unknown bridge value into a registered Vim action identifier. */
-export function isVimSelectionActionId(
+export const isVimSelectionActionId = (
   value: unknown
-): value is VimSelectionActionId {
-  return (
-    typeof value === "string" &&
-    Object.hasOwn(vimSelectionShortcuts.shortcuts, value)
-  );
-}
+): value is VimSelectionActionId =>
+  typeof value === "string" &&
+  Object.hasOwn(vimSelectionShortcuts.shortcuts, value);
 
 /** Bind Vim selection handlers to the opted-in document focus surface. */
 export const useVimSelectionShortcuts = createShortcutScopeHook(

@@ -43,12 +43,12 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function seedAnnouncementsSeen(): void {
+const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-look-feel-announcement-seen", "2");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
-}
+};
 
 class SilentEventSource {
   static readonly CONNECTING = 0;
@@ -112,8 +112,8 @@ const DRAFT = {
   ts: 1,
 };
 
-function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
-  return Object.assign(
+const fetchForPlan = (plan: Record<string, unknown>): typeof fetch =>
+  Object.assign(
     async (
       input: Parameters<typeof fetch>[0],
       init?: Parameters<typeof fetch>[1]
@@ -145,26 +145,27 @@ function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
     },
     { preconnect: originalFetch.preconnect }
   );
-}
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function settle(ms = 0): Promise<void> {
+const settle = async (ms = 0): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
 /** The App defers every highlight repaint behind a `setTimeout(…, 100)`, so a
  *  run of zero-delay macrotasks is not enough to see one land. */
-async function settleRepaint(): Promise<void> {
+const settleRepaint = async (): Promise<void> => {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     await settle(60);
   }
-}
+};
 
-async function mount(plan: Record<string, unknown>): Promise<void> {
+const mount = async (plan: Record<string, unknown>): Promise<void> => {
   setStorageBackend(memoryBackend);
   seedAnnouncementsSeen();
   globalThis.fetch = fetchForPlan(plan);
@@ -179,7 +180,7 @@ async function mount(plan: Record<string, unknown>): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     await settle();
   }
-}
+};
 
 const findButton = (label: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll("button")].find(
@@ -196,7 +197,7 @@ const paintedText = (id: string): string =>
     .map((el) => el.textContent ?? "")
     .join("");
 
-function pressModE(target: EventTarget): void {
+const pressModE = (target: EventTarget): void => {
   target.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: "e",
@@ -205,14 +206,14 @@ function pressModE(target: EventTarget): void {
       cancelable: true,
     })
   );
-}
+};
 
 /** CodeMirror's EditorView, via the DOM back-reference EditorView.findFromDOM
  *  reads (@codemirror/view is not a dependency of this package). */
-function editorView(): {
+const editorView = (): {
   state: { doc: { toString(): string } };
   dispatch(spec: unknown): void;
-} {
+} => {
   const content = document.querySelector<HTMLElement>(".cm-editor .cm-content");
   if (!content) {
     throw new Error("CodeMirror content DOM did not render");
@@ -236,7 +237,7 @@ function editorView(): {
     throw new Error("EditorView not found from CodeMirror DOM back-reference");
   }
   return view;
-}
+};
 
 afterEach(async () => {
   if (root) {

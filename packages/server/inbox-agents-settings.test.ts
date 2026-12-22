@@ -62,9 +62,9 @@ interface Model {
   last_report: { seen: boolean } | null;
 }
 
-async function start(
+const start = async (
   extraEnv: Record<string, string> = {}
-): Promise<InboxServer> {
+): Promise<InboxServer> => {
   server = await startInboxServer({
     dataDir,
     selfCommand: ["/opt/plannotator"],
@@ -75,7 +75,7 @@ async function start(
     }),
   });
   return server;
-}
+};
 
 const url = (s: InboxServer, path: string) =>
   `http://127.0.0.1:${s.port}${path}`;

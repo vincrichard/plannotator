@@ -91,7 +91,7 @@ afterEach(() => {
 const latest =
   (tag = "v0.28.12"): (() => Promise<FetchReleaseResult>) =>
   async () => {
-    fetches++;
+    fetches += 1;
     return {
       ok: true,
       release: { tag, publishedAt: "2026-10-11T00:00:00Z", body: BODY },
@@ -109,9 +109,9 @@ const tagged =
     },
   });
 
-async function start(
+const start = async (
   overrides: Parameters<typeof startInboxServer>[0] = {}
-): Promise<InboxServer> {
+): Promise<InboxServer> => {
   const server = await startInboxServer({
     dataDir,
     version: "0.28.10",
@@ -130,7 +130,7 @@ async function start(
   });
   servers.push(server);
   return server;
-}
+};
 
 const health = async (server: InboxServer) =>
   (
@@ -139,11 +139,11 @@ const health = async (server: InboxServer) =>
     ).json()) as { update: InboxUpdate | null }
   ).update;
 
-async function waitFor<T>(
+const waitFor = async <T>(
   read: () => Promise<T>,
   ok: (value: T) => boolean,
   ms = 5000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + ms;
   let value = await read();
   while (!ok(value) && Date.now() < deadline) {
@@ -151,7 +151,7 @@ async function waitFor<T>(
     value = await read();
   }
   return value;
-}
+};
 
 const post = (
   server: InboxServer,
@@ -453,7 +453,7 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
       port: 0,
       fetch(req) {
         const path = new URL(req.url).pathname;
-        const m = /\/releases\/tags\/v(\d+\.\d+\.\d+)$/.exec(path);
+        const m = /\/releases\/tags\/v(\d+\.\d+\.\d+)$/u.exec(path);
         if (!m) {
           return new Response("not found", { status: 404 });
         }
@@ -520,7 +520,8 @@ describe("What's new for a version installed outside the Inbox (no notes saved)"
     const res = await whatsNew(server, "0.28.10");
     expect(res.status).toBe(404);
     expect((await res.json()).code).toBe("notes_not_found");
-    await Bun.sleep(150); // a few health ticks
+    // a few health ticks
+    await Bun.sleep(150);
     expect(tagRequests).toEqual([]);
   });
 

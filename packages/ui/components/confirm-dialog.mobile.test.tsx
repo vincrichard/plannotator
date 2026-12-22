@@ -17,7 +17,7 @@ interface HarnessProps {
   readonly showCancel?: boolean;
 }
 
-function Harness({ onClose, onConfirm, showCancel = false }: HarnessProps) {
+const Harness = ({ onClose, onConfirm, showCancel = false }: HarnessProps) => {
   const [isOpen, setIsOpen] = useState(true);
 
   return (
@@ -27,7 +27,7 @@ function Harness({ onClose, onConfirm, showCancel = false }: HarnessProps) {
         onClose?.();
         setIsOpen(false);
       }}
-      {...(onConfirm !== undefined ? { onConfirm } : {})}
+      {...(onConfirm === undefined ? {} : { onConfirm })}
       title="Discard changes?"
       message="This action cannot be undone."
       confirmText="Discard"
@@ -36,9 +36,9 @@ function Harness({ onClose, onConfirm, showCancel = false }: HarnessProps) {
       variant="warning"
     />
   );
-}
+};
 
-async function mount(ui: React.ReactElement): Promise<void> {
+const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -46,9 +46,11 @@ async function mount(ui: React.ReactElement): Promise<void> {
     root?.render(ui);
   });
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
 afterEach(async () => {
   if (root) {

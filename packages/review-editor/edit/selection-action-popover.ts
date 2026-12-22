@@ -44,9 +44,9 @@ const BUTTON_HOVER_BACKGROUND = "var(--muted)";
  * closes the Pierre popover right after, and the editor selection may
  * collapse as soon as focus moves to the app-side entry.
  */
-export function buildSelectionActionElement(
+export const buildSelectionActionElement = (
   onMakeAnnotation: (anchorRect: DOMRect) => void
-): HTMLElement {
+): HTMLElement => {
   const container = document.createElement("div");
   container.style.cssText = "display: flex; gap: 4px;";
   container.dataset.testid = "edit-selection-action";
@@ -76,4 +76,4 @@ export function buildSelectionActionElement(
 
   container.append(button);
   return container;
-}
+};

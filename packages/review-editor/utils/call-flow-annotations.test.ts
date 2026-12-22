@@ -23,22 +23,20 @@ const files: DiffFile[] = [
   },
 ];
 
-function target(
+const target = (
   overrides: Partial<
     Extract<CallFlowAnnotationTarget, { lineStart: number }>
   > = {}
-): CallFlowAnnotationTarget {
-  return {
-    treePath: "entry:0/step:0",
-    entry: "entry()",
-    label: "existing()",
-    filePath: "src/flow.ts",
-    lineStart: 12,
-    lineEnd: 12,
-    side: "new",
-    ...overrides,
-  };
-}
+): CallFlowAnnotationTarget => ({
+  treePath: "entry:0/step:0",
+  entry: "entry()",
+  label: "existing()",
+  filePath: "src/flow.ts",
+  lineStart: 12,
+  lineEnd: 12,
+  side: "new",
+  ...overrides,
+});
 
 describe("resolveCallFlowAnnotationPlacement", () => {
   test("uses unchanged in-hunk context as a native inline anchor", () => {

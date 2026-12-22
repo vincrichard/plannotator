@@ -76,8 +76,8 @@ const BODY2 = [
 const WITHDRAW =
   "You settled this in our session: neither question applies any more.";
 
-function questionsOf(messageId: string, body: string): InboxQuestion[] {
-  return parseInboxQuestionBlocks(body).map((q) => ({
+const questionsOf = (messageId: string, body: string): InboxQuestion[] =>
+  parseInboxQuestionBlocks(body).map((q) => ({
     key: q.key,
     position: q.position,
     kind: q.kind,
@@ -104,45 +104,41 @@ function questionsOf(messageId: string, body: string): InboxQuestion[] {
     decision_draft: null,
     superseded_by: null,
   }));
-}
 
-function message(
+const message = (
   id: string,
   body: string,
   at: string,
   questions: InboxQuestion[]
-): InboxMessageWire {
-  return {
-    id,
-    project_id: PROJECT.id,
-    thread_id: M1,
-    reply_to: id === M1 ? null : M1,
-    author: AGENT,
-    subject:
-      id === M1 ? "Which way should the worker go on a Stripe 409?" : null,
-    body,
-    created_at: at,
-    resolved_at: null,
-    idempotency_key: null,
-    ...(questions.length > 0 ? { questions } : {}),
-  };
-}
+): InboxMessageWire => ({
+  id,
+  project_id: PROJECT.id,
+  thread_id: M1,
+  reply_to: id === M1 ? null : M1,
+  author: AGENT,
+  subject: id === M1 ? "Which way should the worker go on a Stripe 409?" : null,
+  body,
+  created_at: at,
+  resolved_at: null,
+  idempotency_key: null,
+  ...(questions.length > 0 ? { questions } : {}),
+});
 
 const PICK = "Fail the job and send it to the dead-letter queue";
 
-function questionAt(
+const questionAt = (
   questions: readonly InboxQuestion[] | undefined,
   index: number
-): InboxQuestion {
+): InboxQuestion => {
   const q = questions?.[index];
   if (!q) {
     throw new Error(`Expected question at index ${index}`);
   }
   return q;
-}
+};
 
 /** The thread before the replacement: question 1 picked at 10:51, not sent. */
-function before(): InboxThread {
+const before = (): InboxThread => {
   const qs = questionsOf(M1, BODY1);
   const q1 = questionAt(qs, 0);
   const q2 = questionAt(qs, 1);
@@ -167,10 +163,10 @@ function before(): InboxThread {
     resolved_at: null,
     messages: [message(M1, BODY1, "2026-10-10T10:42:00.000Z", [picked, q2])],
   };
-}
+};
 
 /** After: the agent replaced question 1 with the queue question (or withdrew the whole message). */
-function after(kind: "replace" | "withdraw"): InboxThread {
+const after = (kind: "replace" | "withdraw"): InboxThread => {
   const base = before();
   const q1 = questionAt(base.messages[0]?.questions, 0);
   const q2 = questionAt(base.messages[0]?.questions, 1);
@@ -202,7 +198,7 @@ function after(kind: "replace" | "withdraw"): InboxThread {
       message(M2, WITHDRAW, "2026-10-10T11:05:00.000Z", []),
     ],
   };
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -262,33 +258,33 @@ afterEach(() => {
   globalThis.fetch = savedFetch;
 });
 
-async function settle() {
+const settle = async () => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-function pane(
+const pane = (
   thread: InboxThread,
   onChanged: () => Promise<void> = async () => {}
-) {
-  return (
-    <div className="pn-inbox">
-      <ThreadPane
-        thread={thread}
-        sent={null}
-        onQuestions={() => {}}
-        onChanged={onChanged}
-        onClose={() => {}}
-        decisions={[]}
-        onOpenDecisionPage={() => {}}
-        file={null}
-        onOpenFile={() => {}}
-        onOpenGuide={() => {}}
-      />
-    </div>
-  );
-}
+) => (
+  <div className="pn-inbox">
+    <ThreadPane
+      thread={thread}
+      sent={null}
+      onQuestions={() => {}}
+      onChanged={onChanged}
+      onClose={() => {}}
+      decisions={[]}
+      onOpenDecisionPage={() => {}}
+      file={null}
+      onOpenFile={() => {}}
+      onOpenGuide={() => {}}
+    />
+  </div>
+);
 
 async function render(thread: InboxThread, onChanged?: () => Promise<void>) {
   host = document.createElement("div");
@@ -301,7 +297,7 @@ async function render(thread: InboxThread, onChanged?: () => Promise<void>) {
   return host;
 }
 
-function button(el: HTMLElement, text: string): HTMLButtonElement {
+const button = (el: HTMLElement, text: string): HTMLButtonElement => {
   // A jump link is an inline element with the button role (ReplacedQuestion's JumpLink).
   const found = [...el.querySelectorAll('button, [role="button"]')].find(
     (b) => b.textContent?.trim() === text
@@ -312,13 +308,12 @@ function button(el: HTMLElement, text: string): HTMLButtonElement {
     );
   }
   return found as HTMLButtonElement;
-}
+};
 
-function card(el: HTMLElement, messageId: string, key: string): HTMLElement {
-  return el.querySelector(
+const card = (el: HTMLElement, messageId: string, key: string): HTMLElement =>
+  el.querySelector(
     `[data-message-id="${messageId}"] [data-question-key="${key}"]`
   ) as HTMLElement;
-}
 
 test.skipIf(!hasDom)(
   "the replaced card: tag, the row naming the new question, the unsent pick, no answer controls, old options folded",
@@ -514,7 +509,9 @@ test.skipIf(!hasDom)(
       ).click();
     });
     await settle();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     const thread = after("replace");
     expect(el.querySelector("[data-stale-guard]")).toBeNull();
     expect(document.activeElement).toBe(

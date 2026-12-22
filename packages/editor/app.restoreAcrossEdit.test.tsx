@@ -49,12 +49,12 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function seedAnnouncementsSeen(): void {
+const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-look-feel-announcement-seen", "2");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
-}
+};
 
 class SilentEventSource {
   static readonly CONNECTING = 0;
@@ -163,7 +163,7 @@ interface FeedbackBody {
 let submissions: FeedbackBody[] = [];
 let draftAnnotations: Annotation[] = DRAFT_ANNOTATIONS;
 
-function fetchFor(document: string): typeof fetch {
+const fetchFor = (document: string): typeof fetch => {
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://api.github.com/")) {
@@ -204,25 +204,27 @@ function fetchFor(document: string): typeof fetch {
   };
   // SAFETY: the app only ever calls fetch(input, init).
   return impl as unknown as typeof fetch;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function settle(ms = 0): Promise<void> {
+const settle = async (ms = 0): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
 /** Highlight repaints are deferred behind a `setTimeout(…, 100)`. */
-async function settleRepaint(): Promise<void> {
+const settleRepaint = async (): Promise<void> => {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     await settle(60);
   }
-}
+};
 
-async function mountAndRestore(document_: string): Promise<void> {
+const mountAndRestore = async (document_: string): Promise<void> => {
   setStorageBackend(memoryBackend);
   seedAnnouncementsSeen();
   globalThis.fetch = fetchFor(document_);
@@ -248,9 +250,9 @@ async function mountAndRestore(document_: string): Promise<void> {
     restore.click();
   });
   await settleRepaint();
-}
+};
 
-async function sendFeedback(): Promise<FeedbackBody> {
+const sendFeedback = async (): Promise<FeedbackBody> => {
   const primary = document.querySelector<HTMLButtonElement>(
     "[data-decision-primary]"
   );
@@ -272,13 +274,13 @@ async function sendFeedback(): Promise<FeedbackBody> {
     throw new Error(`expected one feedback post, saw ${submissions.length}`);
   }
   return submission;
-}
+};
 
 /** The numbered entry heading that quotes `quote`. */
 const entryHeading = (feedback: string, quote: string): string => {
   const line = feedback
     .split("\n")
-    .find((l) => /^#+ \d+\. /.test(l) && l.includes(quote));
+    .find((l) => /^#+ \d+\. /u.test(l) && l.includes(quote));
   if (!line) {
     throw new Error(`no entry quoting "${quote}" in:\n${feedback}`);
   }

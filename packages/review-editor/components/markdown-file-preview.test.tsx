@@ -66,7 +66,7 @@ let added: {
 }[] = [];
 let setViewFromTest: ((view: MarkdownPreviewView) => void) | null = null;
 
-function Harness({
+const Harness = ({
   initial = [],
   oldText = OLD,
   newText = NEW,
@@ -76,7 +76,7 @@ function Harness({
   oldText?: string;
   newText?: string;
   patch?: string;
-}) {
+}) => {
   const [annotations, setAnnotations] = useState<CodeAnnotation[]>(initial);
   const [view, setView] = useState<MarkdownPreviewView>("diff");
   setViewFromTest = setView;
@@ -141,27 +141,31 @@ function Harness({
       />
     </ReviewStateProvider>
   );
-}
+};
 
-async function mount(props: React.ComponentProps<typeof Harness> = {}) {
+const mount = async (props: React.ComponentProps<typeof Harness> = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(<Harness {...props} />);
-    await new Promise((r) => setTimeout(r, 30));
+    await new Promise((r) => {
+      setTimeout(r, 30);
+    });
   });
   return host;
-}
+};
 
-async function settle(ms = 30) {
+const settle = async (ms = 30) => {
   await act(async () => {
-    await new Promise((r) => setTimeout(r, ms));
+    await new Promise((r) => {
+      setTimeout(r, ms);
+    });
   });
-}
+};
 
 /** Select `text` inside the first element whose own text contains it, then release the pointer. */
-async function selectText(container: HTMLElement, text: string) {
+const selectText = async (container: HTMLElement, text: string) => {
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   let node: Text | null;
   while ((node = walker.nextNode() as Text | null)) {
@@ -179,14 +183,16 @@ async function selectText(container: HTMLElement, text: string) {
       node!.parentElement!.dispatchEvent(
         new MouseEvent("mouseup", { bubbles: true, cancelable: true })
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => {
+        setTimeout(r, 30);
+      });
     });
     return;
   }
   throw new Error(`"${text}" is not in the preview`);
-}
+};
 
-async function typeAndSave(text: string) {
+const typeAndSave = async (text: string) => {
   const textarea = document.body.querySelector("textarea")!;
   expect(textarea).not.toBeNull();
   await act(async () => {
@@ -206,9 +212,11 @@ async function typeAndSave(text: string) {
         cancelable: true,
       })
     );
-    await new Promise((r) => setTimeout(r, 30));
+    await new Promise((r) => {
+      setTimeout(r, 30);
+    });
   });
-}
+};
 
 const marksText = (el: HTMLElement) =>
   [...el.querySelectorAll("[data-markdown-preview] mark")]
@@ -297,10 +305,10 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
   });
 
   /** An added Markdown file, previewed whole, under the given review state. */
-  async function mountAdded(
+  const mountAdded = async (
     text: string,
     stateExtras: Record<string, unknown> = {}
-  ) {
+  ) => {
     const patch = [
       "diff --git a/docs/guide.md b/docs/guide.md",
       "new file mode 100644",
@@ -343,10 +351,12 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
           />
         </ReviewStateProvider>
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => {
+        setTimeout(r, 30);
+      });
     });
     return host;
-  }
+  };
 
   const REMOTE_DOC = [
     "# Shots",
@@ -394,7 +404,9 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     ) as HTMLElement;
     await act(async () => {
       placeholder.click();
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => {
+        setTimeout(r, 30);
+      });
     });
     await settle(30);
     expect(imgSrcs(el).sort()).toEqual([
@@ -444,7 +456,9 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
     ) as HTMLButtonElement;
     await act(async () => {
       button.click();
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => {
+        setTimeout(r, 30);
+      });
     });
     await settle(30);
     expect(imgSrcs(el)).toContain("https://tracker.example/p.png");
@@ -512,7 +526,9 @@ describe.if(hasDom)("commenting in a Markdown preview", () => {
           />
         </ReviewStateProvider>
       );
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise((r) => {
+        setTimeout(r, 30);
+      });
     });
     await settle(60);
     expect(host.querySelector("[data-diagram-block]")).toBeNull();

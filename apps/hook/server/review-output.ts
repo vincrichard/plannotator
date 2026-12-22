@@ -28,22 +28,22 @@ export interface ReviewOutput {
  * marks with `platform: true` and which only reports where the review went.
  * Never inferred from an empty annotation list.
  */
-export function reviewFeedbackWantsSuffix(result: {
+export const reviewFeedbackWantsSuffix = (result: {
   feedback: string;
   annotations: readonly unknown[];
   platform?: boolean;
-}): boolean {
+}): boolean => {
   if (result.platform === true) {
     return false;
   }
   return result.annotations.length > 0 || result.feedback.trim() !== "";
-}
+};
 
-export function buildReviewOutput(
+export const buildReviewOutput = (
   result: ReviewOutcome,
   origin: Origin | undefined,
   config?: PlannotatorConfig
-): ReviewOutput {
+): ReviewOutput => {
   if (result.exit) {
     return {
       decision: "dismissed",
@@ -64,15 +64,13 @@ export function buildReviewOutput(
       ? `${result.feedback}\n${getReviewDeniedSuffix(origin, config)}`
       : result.feedback,
   };
-}
+};
 
 /**
  * Whether this CLI's review consumer delivers approval notes for the origin.
  * Direct review renders notes in both plaintext and JSON messages. The OpenCode
  * bridge also checks the plugin's declared support before advertising this.
  */
-export function supportsReviewApprovalNotes(
+export const supportsReviewApprovalNotes = (
   _origin: Origin | undefined
-): boolean {
-  return true;
-}
+): boolean => true;

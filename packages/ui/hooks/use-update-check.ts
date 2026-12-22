@@ -27,13 +27,13 @@ export interface UpdateInfo {
 
 const DISMISSED_VERSION_KEY = "update-dismissed-version";
 
-function isDismissedVersion(latestVersion: string): boolean {
+const isDismissedVersion = (latestVersion: string): boolean => {
   const dismissed = getItem(DISMISSED_VERSION_KEY);
   if (!dismissed) {
     return false;
   }
-  return latestVersion.replace(/^v/, "") === dismissed.replace(/^v/, "");
-}
+  return latestVersion.replace(/^v/u, "") === dismissed.replace(/^v/u, "");
+};
 
 /**
  * The Options menu's update state, from the server's advert (`updateAvailable`
@@ -44,9 +44,9 @@ function isDismissedVersion(latestVersion: string): boolean {
  *
  * `?preview-update=0.29.0` still simulates an update, for screenshots.
  */
-export function useUpdateCheck(
+export const useUpdateCheck = (
   advert?: UpdateAdvert | null
-): UpdateInfo | null {
+): UpdateInfo | null => {
   const preview = useMemo(() => {
     if (typeof window === "undefined") {
       return null;
@@ -54,7 +54,7 @@ export function useUpdateCheck(
     const version = new URLSearchParams(window.location.search).get(
       "preview-update"
     );
-    return version ? version.replace(/^v/, "") : null;
+    return version ? version.replace(/^v/u, "") : null;
   }, []);
   const latestVersion = preview ?? advert?.version ?? null;
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
@@ -87,4 +87,4 @@ export function useUpdateCheck(
       advert?.command ?? "curl -fsSL https://plannotator.ai/install.sh | bash",
     dismiss,
   };
-}
+};

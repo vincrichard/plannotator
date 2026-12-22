@@ -55,13 +55,13 @@ interface Options {
   }): ReadOnlyFork;
 }
 const BASE = "/api/review-discussions";
-const ID = /^[a-zA-Z0-9_-]{1,128}$/;
+const ID = /^[a-zA-Z0-9_-]{1,128}$/u;
 const text = (value: unknown, max = 32_000): value is string =>
   typeof value === "string" && !!value.trim() && value.length <= max;
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
-function anchorInput(value: unknown): ReviewDiscussionAnchor | null {
+const anchorInput = (value: unknown): ReviewDiscussionAnchor | null => {
   if (!object(value)) {
     return null;
   }
@@ -76,7 +76,7 @@ function anchorInput(value: unknown): ReviewDiscussionAnchor | null {
     scope !== "general" &&
     (!value.filePath ||
       value.filePath.startsWith("/") ||
-      value.filePath.split(/[\\/]/).includes(".."))
+      value.filePath.split(/[\\/]/u).includes(".."))
   ) {
     return null;
   }
@@ -128,10 +128,10 @@ function anchorInput(value: unknown): ReviewDiscussionAnchor | null {
   return Object.fromEntries(
     keys.filter((k) => fields[k] !== undefined).map((k) => [k, fields[k]])
   ) as unknown as ReviewDiscussionAnchor;
-}
+};
 
 /** Paths on one line each, within a size the prompt can spare. */
-function listPaths(paths: string[], max = 2000): string {
+const listPaths = (paths: string[], max = 2000): string => {
   let size = 0;
   const shown = paths.filter((path) => (size += path.length + 3) <= max);
   return [
@@ -140,17 +140,17 @@ function listPaths(paths: string[], max = 2000): string {
       ? [`- and ${paths.length - shown.length} more`]
       : []),
   ].join("\n");
-}
+};
 
 /**
  * Where the reviewed code is, for an agent that would otherwise read whatever
  * its directory holds. `excerpt`: part of the patch follows in the prompt.
  */
-function patchSourceNote(
+const patchSourceNote = (
   backing: PatchBacking,
   excerpt: boolean,
   otherPaths: string[]
-): string {
+): string => {
   const source =
     backing.kind === "none"
       ? `This review shows a caller-supplied patch. Files on disk in the current directory are NOT the reviewed code: do not read them to answer. Answer strictly from ${excerpt ? "the patch below" : "the code included here"} and the parent conversation, and say so when they are not enough.`
@@ -159,10 +159,10 @@ function patchSourceNote(
     return source;
   }
   return `${source}\n${excerpt ? "The patch also changes these files" : "The patch changes these files"}${backing.kind === "none" ? "" : ", so on disk they may not be the reviewed code either"}:\n${listPaths(otherPaths)}`;
-}
+};
 
 /** Session-owned discussion store: ordinary annotation drafts never contain questions. */
-export function createReviewDiscussions(options: Options) {
+export const createReviewDiscussions = (options: Options) => {
   let threads: StoredThread[] = [];
   let version = 0;
   let stopped = false;
@@ -207,7 +207,7 @@ export function createReviewDiscussions(options: Options) {
       { mode: 0o600 }
     );
     renameSync(temporary, options.file);
-    version++;
+    version += 1;
   };
   const snapshot = (): ReviewDiscussionsSnapshot => {
     const unavailableReason =
@@ -235,12 +235,12 @@ export function createReviewDiscussions(options: Options) {
   const run = (thread: StoredThread, question: string) => {
     const controller = new AbortController();
     thread.activity = { startedAt: Date.now() };
-    version++;
+    version += 1;
     let agent: ReadOnlyFork;
     try {
       agent = options.createAgent({
         cwd: thread.cwd,
-        ...(thread.forkId !== undefined ? { sessionId: thread.forkId } : {}),
+        ...(thread.forkId === undefined ? {} : { sessionId: thread.forkId }),
         onSessionId(id) {
           if (controller.signal.aborted) {
             return;
@@ -265,7 +265,7 @@ export function createReviewDiscussions(options: Options) {
       "\nSelected code from the review:\n"
     )
       ? thread.context.replace(
-          /\nReviewed patch(?: \(truncated\))?:\n[\s\S]*?(?=\n\nAgent opening message:\n|$)/,
+          /\nReviewed patch(?: \(truncated\))?:\n[\s\S]*?(?=\n\nAgent opening message:\n|$)/u,
           ""
         )
       : thread.context;
@@ -289,7 +289,7 @@ export function createReviewDiscussions(options: Options) {
           return;
         }
         thread.activity = { ...thread.activity!, lastActivityAt: now };
-        version++;
+        version += 1;
       })
       .then(({ sessionId, text: answer }) => {
         if (controller.signal.aborted || stopped) {
@@ -576,7 +576,7 @@ export function createReviewDiscussions(options: Options) {
           );
         }
         const match =
-          /^\/api\/review-discussions\/([a-zA-Z0-9_-]{1,128})(\/messages)?$/.exec(
+          /^\/api\/review-discussions\/([a-zA-Z0-9_-]{1,128})(\/messages)?$/u.exec(
             url.pathname
           );
         const thread = match && threads.find((t) => t.id === match[1]);
@@ -737,4 +737,4 @@ export function createReviewDiscussions(options: Options) {
       }
     },
   };
-}
+};

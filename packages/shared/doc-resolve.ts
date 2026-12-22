@@ -69,10 +69,10 @@ export const DOC_TOO_LARGE: DocErrorPayload = {
   body: { error: "File too large (max 2MB)" },
 };
 
-export function getAllowedRootPaths(options?: {
+export const getAllowedRootPaths = (options?: {
   rootPath?: string;
   rootPaths?: string[];
-}): string[] {
+}): string[] => {
   const rawRoots = options?.rootPaths?.length
     ? options.rootPaths
     : [options?.rootPath ?? process.cwd()];
@@ -102,7 +102,7 @@ export function getAllowedRootPaths(options?: {
     addRoot(process.cwd());
   }
   return roots;
-}
+};
 
 /**
  * Realpath the deepest existing ancestor and re-join the rest, so a candidate
@@ -145,7 +145,7 @@ function realpathAllowingMissingLeaf(candidate: string): string | null {
  * Path-based, so it does not survive a local writer swapping the path between
  * this check and the reader's open.
  */
-export function isPathAllowed(candidate: string, roots: string[]): boolean {
+export const isPathAllowed = (candidate: string, roots: string[]): boolean => {
   if (!candidate) {
     return false;
   }
@@ -157,18 +157,18 @@ export function isPathAllowed(candidate: string, roots: string[]): boolean {
     return false;
   }
   return roots.some((root) => isWithinProjectRoot(real, root));
-}
+};
 
-export function getTrustedBaseDir(
+export const getTrustedBaseDir = (
   base: string | null | undefined,
   roots: string[]
-): string | null {
+): string | null => {
   if (!base) {
     return null;
   }
   const resolvedBase = resolveUserPath(base);
   return isPathAllowed(resolvedBase, roots) ? resolvedBase : null;
-}
+};
 
 /**
  * A plan file on disk whose contents match the plan under review. Its
@@ -185,14 +185,14 @@ export interface PlanFile {
  * plan under review. The path is model-generated tool input, so without the
  * content check it could name any directory as the plan's own.
  */
-export function readPlanFile(
+export const readPlanFile = (
   planFilePath: unknown,
   plan: string
-): PlanFile | null {
+): PlanFile | null => {
   if (typeof planFilePath !== "string" || !plan) {
     return null;
   }
-  if (!isAbsoluteUserPath(planFilePath) || !/\.md$/i.test(planFilePath)) {
+  if (!isAbsoluteUserPath(planFilePath) || !/\.md$/iu.test(planFilePath)) {
     return null;
   }
   const path = resolveUserPath(planFilePath);
@@ -209,28 +209,28 @@ export function readPlanFile(
   } catch {
     return null;
   }
-}
+};
 
 // A link target and a requested path compare equal after this: no fragment or
 // query, percent-decoded, and `./` or `a/../` segments collapsed.
-function normalizeLinkTarget(target: string): string {
-  let path = target.trim().replace(/[?#].*$/, "");
+const normalizeLinkTarget = (target: string): string => {
+  let path = target.trim().replace(/[?#].*$/u, "");
   try {
     path = decodeURIComponent(path);
   } catch {
     // A malformed escape stays literal.
   }
   return path ? posix.normalize(path) : "";
-}
+};
 
 // Code renders as text, so a link written inside a fence or a code span is not
 // one. A line scan rather than one regex: a fence regex backtracks
 // quadratically on a long run of backticks or tildes.
-function stripCode(plan: string): string {
+const stripCode = (plan: string): string => {
   const kept: string[] = [];
   let fence: string | null = null;
   for (const line of plan.split("\n")) {
-    const opener = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const opener = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
     const openFence = opener?.[1];
     const openInfo = opener?.[2];
     if (fence) {
@@ -256,11 +256,11 @@ function stripCode(plan: string): string {
     }
     kept.push(line);
   }
-  return kept.join("\n").replaceAll(/`[^`\n]*`/g, "");
-}
+  return kept.join("\n").replaceAll(/`[^`\n]*`/gu, "");
+};
 
 // Wiki-link targets without an extension open as `.md`, as the renderer does.
-const WIKI_LINK_DOC_EXTENSION = /\.(mdx?|txt|html?)$/i;
+const WIKI_LINK_DOC_EXTENSION = /\.(mdx?|txt|html?)$/iu;
 
 /**
  * The link targets the plan text makes clickable: markdown links
@@ -279,12 +279,12 @@ export function planLinkTargets(plan: string): Set<string> {
     }
   };
   // One level of balanced parentheses, as the renderer allows in a destination.
-  for (const match of text.matchAll(/\]\(((?:[^()\n]|\([^()\n]*\))+)\)/g)) {
+  for (const match of text.matchAll(/\]\(((?:[^()\n]|\([^()\n]*\))+)\)/gu)) {
     if (match[1] !== undefined) {
       add(match[1]);
     }
   }
-  for (const match of text.matchAll(/\[\[([^\]|[\n]+)(?:\|[^\]\n]+)?\]\]/g)) {
+  for (const match of text.matchAll(/\[\[([^\]|[\n]+)(?:\|[^\]\n]+)?\]\]/gu)) {
     if (match[1] === undefined) {
       continue;
     }
@@ -297,7 +297,7 @@ export function planLinkTargets(plan: string): Set<string> {
     add(hasExtension ? target : `${target}.md`);
   }
   for (const match of text.matchAll(
-    /\bhref\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)')/gi
+    /\bhref\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)')/giu
   )) {
     const href = match[1] ?? match[2];
     if (href !== undefined) {
@@ -308,12 +308,10 @@ export function planLinkTargets(plan: string): Set<string> {
 }
 
 /** Whether `base` is the plan file's directory, the base the plan review client sends. */
-export function isPlanDirBase(
+export const isPlanDirBase = (
   base: string | null | undefined,
   planFile: PlanFile | null | undefined
-): boolean {
-  return !!planFile && !!base && resolveUserPath(base) === planFile.dir;
-}
+): boolean => !!planFile && !!base && resolveUserPath(base) === planFile.dir;
 
 /**
  * A document the plan links relative to its own directory. Only a relative
@@ -324,11 +322,11 @@ export function isPlanDirBase(
  * This runs before root resolution, so a linked file beside the plan shadows
  * a project document of the same relative name.
  */
-export function resolvePlanLinkedDoc(
+export const resolvePlanLinkedDoc = (
   requestedPath: string,
   base: string | null | undefined,
   planFile: PlanFile | null | undefined
-): string | null {
+): string | null => {
   if (!planFile || !isPlanDirBase(base, planFile)) {
     return null;
   }
@@ -339,7 +337,7 @@ export function resolvePlanLinkedDoc(
   if (!key || isAbsoluteUserPath(key)) {
     return null;
   }
-  if (!getAnnotatableDocRegex().test(key) && !/\.html?$/i.test(key)) {
+  if (!getAnnotatableDocRegex().test(key) && !/\.html?$/iu.test(key)) {
     return null;
   }
   if (!planFile.targets.has(key)) {
@@ -350,7 +348,7 @@ export function resolvePlanLinkedDoc(
     return null;
   }
   return isReadableFile(candidate) ? candidate : null;
-}
+};
 
 export type ResolveAllowedDocPathResult =
   | { kind: "resolved"; path: string }
@@ -362,23 +360,23 @@ export type ResolveAllowedDocPathResult =
  * endpoints derive a history slug from it, since the history dir lookup joins
  * the slug into a path unsanitized.
  */
-export function resolveAllowedDocPath(
+export const resolveAllowedDocPath = (
   requestedPath: string,
   base: string | null,
   options?: { rootPaths?: string[] }
-): ResolveAllowedDocPathResult {
+): ResolveAllowedDocPathResult => {
   const allowedRoots = getAllowedRootPaths(options);
   const resolvedBase = getTrustedBaseDir(base, allowedRoots);
   const candidate = resolveUserPath(requestedPath, resolvedBase ?? undefined);
   return isPathAllowed(candidate, allowedRoots)
     ? { kind: "resolved", path: candidate }
     : { kind: "denied" };
-}
+};
 
-export function relativizeToAllowedRoots(
+export const relativizeToAllowedRoots = (
   path: string,
   roots: string[]
-): string {
+): string => {
   for (const root of roots) {
     const prefix = `${root}/`;
     if (path.startsWith(prefix)) {
@@ -389,7 +387,7 @@ export function relativizeToAllowedRoots(
     }
   }
   return path;
-}
+};
 
 function isReadableFile(path: string): boolean {
   try {
@@ -401,12 +399,12 @@ function isReadableFile(path: string): boolean {
 
 // A symlinked root is searched under both spellings; the same file found twice
 // that way is one match, not an ambiguity.
-function matchKey(path: string): string {
+const matchKey = (path: string): string => {
   if (!isAbsoluteUserPath(path)) {
     return path;
   }
   return realpathAllowingMissingLeaf(path) ?? path;
-}
+};
 
 export type RootSearchResult =
   | { kind: "found"; path: string }
@@ -414,14 +412,14 @@ export type RootSearchResult =
   | { kind: "ambiguous"; matches: string[] }
   | { kind: "unavailable" };
 
-function collectRootSearch(
+const collectRootSearch = (
   found: Map<string, string>,
   ambiguous: Map<string, string>,
   results: readonly {
     root: string;
     result: ReturnType<typeof resolveMarkdownFile>;
   }[]
-): boolean {
+): boolean => {
   let unavailable = false;
   for (const { root, result } of results) {
     if (result.kind === "found") {
@@ -444,13 +442,13 @@ function collectRootSearch(
     }
   }
   return unavailable;
-}
+};
 
-function summarizeRootSearch(
+const summarizeRootSearch = (
   found: Map<string, string>,
   ambiguous: Map<string, string>,
   unavailable: boolean
-): RootSearchResult {
+): RootSearchResult => {
   const [onlyFound] = found.values();
   if (found.size === 1 && onlyFound !== undefined) {
     return { kind: "found", path: onlyFound };
@@ -465,13 +463,13 @@ function summarizeRootSearch(
     return { kind: "unavailable" };
   }
   return { kind: "not_found" };
-}
+};
 
-export async function resolveCodeFileInRoots(
+export const resolveCodeFileInRoots = async (
   input: string,
   roots: string[],
   baseDir: string | null
-): Promise<RootSearchResult> {
+): Promise<RootSearchResult> => {
   const results = await Promise.all(
     roots.map(async (root) => {
       const rootBase =
@@ -483,9 +481,12 @@ export async function resolveCodeFileInRoots(
   const ambiguous = new Map<string, string>();
   const unavailable = collectRootSearch(found, ambiguous, results);
   return summarizeRootSearch(found, ambiguous, unavailable);
-}
+};
 
-function searchMarkdownFile(input: string, roots: string[]): RootSearchResult {
+const searchMarkdownFile = (
+  input: string,
+  roots: string[]
+): RootSearchResult => {
   const results = roots.map((root) => ({
     root,
     result: resolveMarkdownFile(input, root),
@@ -494,13 +495,13 @@ function searchMarkdownFile(input: string, roots: string[]): RootSearchResult {
   const ambiguous = new Map<string, string>();
   const unavailable = collectRootSearch(found, ambiguous, results);
   return summarizeRootSearch(found, ambiguous, unavailable);
-}
+};
 
 /** The returned path is not authorized here. */
-export async function resolveDocTarget(
+export const resolveDocTarget = async (
   requestedPath: string,
   options: DocResolveOptions
-): Promise<DocResolution> {
+): Promise<DocResolution> => {
   const { roots } = options;
   const base = options.base ?? null;
   const projectRoot = roots[0];
@@ -525,7 +526,7 @@ export async function resolveDocTarget(
   }
 
   // resolveMarkdownFile only handles plain text, so HTML resolves directly.
-  if (/\.html?$/i.test(requestedPath)) {
+  if (/\.html?$/iu.test(requestedPath)) {
     const resolvedHtml = resolveUserPath(requestedPath, base || projectRoot);
     return isReadableFile(resolvedHtml)
       ? { kind: "file", path: resolvedHtml, render: "document" }
@@ -596,13 +597,13 @@ export async function resolveDocTarget(
     return { kind: "unavailable", input: requestedPath };
   }
   return { kind: "not_found", input: requestedPath };
-}
+};
 
 /** The response both transports send for a non-`file` resolution. */
-export function docResolutionError(
+export const docResolutionError = (
   resolution: Exclude<DocResolution, { kind: "file" }>,
   roots: string[]
-): DocErrorPayload {
+): DocErrorPayload => {
   if (resolution.kind === "ambiguous") {
     const matches = resolution.matches.map((match) =>
       relativizeToAllowedRoots(match, roots)
@@ -633,4 +634,4 @@ export function docResolutionError(
     status: 404,
     body: { error: `File not found: ${resolution.input}` },
   };
-}
+};

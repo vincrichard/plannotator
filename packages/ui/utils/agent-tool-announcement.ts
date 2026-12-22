@@ -20,13 +20,12 @@ const STORAGE_KEY = "plannotator-announce-agent-tool-seen";
 // Bump to re-offer after a meaningful revision.
 const CURRENT_VERSION = "1";
 
-export function needsAgentToolAnnouncement(): boolean {
-  return storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
-}
+export const needsAgentToolAnnouncement = (): boolean =>
+  storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
 
-export function markAgentToolAnnouncementSeen(): void {
+export const markAgentToolAnnouncementSeen = (): void => {
   storage.setItem(STORAGE_KEY, CURRENT_VERSION);
-}
+};
 
 /**
  * Whether this page load may show the offer, latched at mount by the Apps.
@@ -36,9 +35,8 @@ export function markAgentToolAnnouncementSeen(): void {
  * only shows in a connected session and a reader who never has one must
  * still get this offer.
  */
-export function agentToolAnnouncementPendingThisLoad(): boolean {
-  return needsAgentToolAnnouncement() && !needsTerminalToolsAnnouncement();
-}
+export const agentToolAnnouncementPendingThisLoad = (): boolean =>
+  needsAgentToolAnnouncement() && !needsTerminalToolsAnnouncement();
 
 /**
  * The offer describes something the reader can actually do here: a host
@@ -47,30 +45,24 @@ export function agentToolAnnouncementPendingThisLoad(): boolean {
  * is not asked again), and not decided by PLANNOTATOR_AGENT_TOOL (a toggle
  * cannot change that).
  */
-export function agentToolOfferApplies(
+export const agentToolOfferApplies = (
   setting: AgentToolSetting | undefined
-): setting is AgentToolSetting {
-  return (
-    setting !== undefined &&
-    (setting.host === "pi" || setting.host === "opencode") &&
-    !setting.enabled &&
-    !setting.configured &&
-    setting.env === undefined
-  );
-}
+): setting is AgentToolSetting =>
+  setting !== undefined &&
+  (setting.host === "pi" || setting.host === "opencode") &&
+  !setting.enabled &&
+  !setting.configured &&
+  setting.env === undefined;
 
 /**
  * The host an open offer names, or null where there is never an offer. Read
  * from the host alone: after "Turn it on" succeeds the setting is on, and the
  * open dialog must stay to say so.
  */
-export function agentToolOfferHostOf(
+export const agentToolOfferHostOf = (
   setting: AgentToolSetting | undefined
-): "pi" | "opencode" | null {
-  return setting?.host === "pi" || setting?.host === "opencode"
-    ? setting.host
-    : null;
-}
+): "pi" | "opencode" | null =>
+  setting?.host === "pi" || setting?.host === "opencode" ? setting.host : null;
 
 export interface AgentToolAnnouncementGateState {
   /** Latched at mount from agentToolAnnouncementPendingThisLoad(). */
@@ -102,16 +94,13 @@ export interface AgentToolAnnouncementGateState {
  * through useFirstRunAnnouncementWindow, so it only opens before the reader
  * has started working.
  */
-export function agentToolAnnouncementEligible(
+export const agentToolAnnouncementEligible = (
   state: AgentToolAnnouncementGateState
-): boolean {
-  return (
-    state.announcementPending &&
-    !state.isLoading &&
-    agentToolOfferApplies(state.setting) &&
-    !state.readOnlySession &&
-    !state.compact &&
-    !state.otherFirstRunDialogVisible &&
-    !state.earlierAnnouncementMayShow
-  );
-}
+): boolean =>
+  state.announcementPending &&
+  !state.isLoading &&
+  agentToolOfferApplies(state.setting) &&
+  !state.readOnlySession &&
+  !state.compact &&
+  !state.otherFirstRunDialogVisible &&
+  !state.earlierAnnouncementMayShow;

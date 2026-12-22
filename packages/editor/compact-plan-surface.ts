@@ -14,9 +14,9 @@ export type CompactPlanSurface =
 
 export const COMPACT_PLAN_ARTIFACT: CompactPlanSurface = { type: "artifact" };
 
-export function openCompactPlanNavigator(tab: SidebarTab): CompactPlanSurface {
-  return { type: "navigator", tab };
-}
+export const openCompactPlanNavigator = (
+  tab: SidebarTab
+): CompactPlanSurface => ({ type: "navigator", tab });
 
 /**
  * The header trigger behaves like a disclosure: it returns to the document
@@ -24,20 +24,18 @@ export function openCompactPlanNavigator(tab: SidebarTab): CompactPlanSurface {
  * the requested tab. Tabs inside the navigator use openCompactPlanNavigator
  * directly so tapping the active tab never dismisses the surface.
  */
-export function toggleCompactPlanNavigator(
+export const toggleCompactPlanNavigator = (
   surface: CompactPlanSurface,
   tab: SidebarTab
-): CompactPlanSurface {
+): CompactPlanSurface => {
   if (surface.type === "navigator" && surface.tab === tab) {
     return COMPACT_PLAN_ARTIFACT;
   }
   return openCompactPlanNavigator(tab);
-}
+};
 
 /** Compact foreground surfaces never borrow the desktop panel presentation. */
-export function shouldPresentDesktopPlanPanel(
+export const shouldPresentDesktopPlanPanel = (
   compactTouchLayout: boolean,
   desktopPanelOpen: boolean
-): boolean {
-  return !compactTouchLayout && desktopPanelOpen;
-}
+): boolean => !compactTouchLayout && desktopPanelOpen;

@@ -92,7 +92,7 @@ const config = () => {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf-8")) : {};
 };
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -104,9 +104,9 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
-function startInbox(args: string[]): string {
+const startInbox = (args: string[]): string => {
   // PATH: the fake first, then this Node; no system directory, so no real tailscale is ever reachable.
   const env = {
     PATH: `${world.bin}:${dirname(process.execPath)}`,
@@ -124,7 +124,7 @@ function startInbox(args: string[]): string {
   rememberInboxOf(world.dataDir);
   expect(started.status, started.stderr).toBe(0);
   return started.stdout.trim();
-}
+};
 
 /**
  * SIGTERM, then wait until the PROCESS is gone, not only its port: a stopping
@@ -132,9 +132,9 @@ function startInbox(args: string[]): string {
  * listening, and the next start must not overlap it. Only the proven Inbox
  * this spec started (inbox-scratch.ts).
  */
-async function stopInbox(): Promise<void> {
+const stopInbox = async (): Promise<void> => {
   await stopScratchInbox(world.dataDir);
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -205,7 +205,7 @@ test("the switch publishes at once and shows the tailnet address; off takes it d
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => config().inboxTailscale).toBe(true);
   const target = serveConfig()[String(port)];
-  expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+  expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
   expect(target).not.toBe(`http://127.0.0.1:${port}`);
   expect(registry().tailscale.url).toBe(address);
   await shot("settings-tailscale-on");
@@ -315,7 +315,7 @@ test("a hand-made mapping onto the window's own port: Settings says it exposes t
   );
   await expect(block.locator("[data-tailscale-exposed]")).toHaveCount(0);
   const target = serveConfig()[String(port)];
-  expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+  expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
   expect(target).not.toBe(`http://127.0.0.1:${port}`);
   expect(world.errors).toEqual([]);
 });

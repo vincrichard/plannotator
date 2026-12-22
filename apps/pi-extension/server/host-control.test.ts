@@ -28,7 +28,7 @@ const ENV_KEYS = [
   "PLANNOTATOR_ANNOTATE_HISTORY",
 ] as const;
 
-async function sandboxed(run: () => Promise<void>): Promise<void> {
+const sandboxed = async (run: () => Promise<void>): Promise<void> => {
   const saved: Record<string, string | undefined> = {};
   for (const key of ENV_KEYS) {
     saved[key] = process.env[key];
@@ -52,7 +52,7 @@ async function sandboxed(run: () => Promise<void>): Promise<void> {
     }
     rmSync(dataDir, { recursive: true, force: true });
   }
-}
+};
 
 const auth = { Authorization: `Bearer ${TOKEN}` };
 const saveDraft = (url: string, draft: Record<string, unknown>) =>

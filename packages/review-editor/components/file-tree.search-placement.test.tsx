@@ -22,27 +22,25 @@ const files: DiffFile[] = [
   },
 ];
 
-function Tree({ query }: { query: string }) {
-  return (
-    <FileTree
-      files={files}
-      activeFileIndex={0}
-      onSelectFile={() => {}}
-      annotations={[]}
-      viewedFiles={new Set()}
-      stagedFiles={new Set()}
-      searchQuery={query}
-      isSearchOpen
-      isSearchPending={false}
-      onOpenSearch={() => {}}
-      onSearchChange={() => {}}
-      onSearchClear={() => {}}
-      onSearchClose={() => {}}
-      searchGroups={[]}
-      searchMatches={[]}
-    />
-  );
-}
+const Tree = ({ query }: { query: string }) => (
+  <FileTree
+    files={files}
+    activeFileIndex={0}
+    onSelectFile={() => {}}
+    annotations={[]}
+    viewedFiles={new Set()}
+    stagedFiles={new Set()}
+    searchQuery={query}
+    isSearchOpen
+    isSearchPending={false}
+    onOpenSearch={() => {}}
+    onSearchChange={() => {}}
+    onSearchClear={() => {}}
+    onSearchClose={() => {}}
+    searchGroups={[]}
+    searchMatches={[]}
+  />
+);
 
 afterEach(async () => {
   if (root) {

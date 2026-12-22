@@ -36,7 +36,7 @@ export interface PRSessionUpdate {
   prPatchUpgradeAvailable?: boolean;
 }
 
-export function usePRSession() {
+export const usePRSession = () => {
   const [state, setState] = useState<PRSessionState>({
     prMetadata: null,
     prStackInfo: null,
@@ -76,4 +76,4 @@ export function usePRSession() {
   }, []);
 
   return { ...state, updatePRSession };
-}
+};

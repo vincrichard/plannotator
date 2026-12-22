@@ -18,19 +18,19 @@ import {
 export { needsAutoViewedNotice, markAutoViewedNoticeSeen };
 
 /** The notice's "Turn off" action. */
-export function turnOffAutoViewed(
+export const turnOffAutoViewed = (
   store: typeof configStore = configStore
-): void {
+): void => {
   setReviewAutoViewed(false, store);
-}
+};
 
 /**
  * Flip the setting from a UI control (Settings, the gear popover). Consumes
  * the notice gate — see above.
  */
-export function toggleAutoViewed(
+export const toggleAutoViewed = (
   next: boolean,
   store: typeof configStore = configStore
-): void {
+): void => {
   setReviewAutoViewed(next, store);
-}
+};

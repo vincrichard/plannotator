@@ -46,7 +46,7 @@ describe("exportReviewFeedback - review-level note", () => {
     );
     // No group header for the empty sentinel path.
     expect(output).not.toContain("## \n");
-    expect(output).not.toMatch(/^## $/m);
+    expect(output).not.toMatch(/^## $/mu);
   });
 
   // Guards the general/placed partition being bypassed, which would drop one

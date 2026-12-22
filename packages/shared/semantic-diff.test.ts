@@ -19,7 +19,7 @@ interface MockCommand {
   exitCode?: number;
 }
 
-function makeRuntime(
+const makeRuntime = (
   options: {
     cwd?: string;
     env?: Record<string, string | undefined>;
@@ -30,7 +30,7 @@ function makeRuntime(
   } = {}
 ): SemanticDiffRuntime & {
   calls: { command: string; args: string[]; input?: string }[];
-} {
+} => {
   const calls: { command: string; args: string[]; input?: string }[] = [];
   const files = new Set(options.files ?? []);
   const commands = options.commands ?? {};
@@ -70,7 +70,7 @@ function makeRuntime(
       };
     },
   };
-}
+};
 
 describe("semantic diff runner", () => {
   test("parses real sem version output and rejects other sem commands", () => {

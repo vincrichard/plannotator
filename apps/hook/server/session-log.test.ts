@@ -47,12 +47,12 @@ import type { SessionLogEntry } from "./session-log";
 // --- Fixture Helpers ---
 
 /** Minimal assistant entry with text content */
-function assistantText(
+const assistantText = (
   msgId: string,
   text: string,
   opts: { stopReason?: string | null } = {}
-): string {
-  return JSON.stringify({
+): string =>
+  JSON.stringify({
     type: "assistant",
     message: {
       id: msgId,
@@ -63,15 +63,14 @@ function assistantText(
     uuid: crypto.randomUUID(),
     parentUuid: crypto.randomUUID(),
   });
-}
 
 /** Assistant entry with only a tool_use block (no text) */
-function assistantToolUse(
+const assistantToolUse = (
   msgId: string,
   toolName: string,
   opts: { stopReason?: string } = {}
-): string {
-  return JSON.stringify({
+): string =>
+  JSON.stringify({
     type: "assistant",
     message: {
       id: msgId,
@@ -89,15 +88,14 @@ function assistantToolUse(
     uuid: crypto.randomUUID(),
     parentUuid: crypto.randomUUID(),
   });
-}
 
 /** Assistant entry with both text and tool_use */
-function assistantTextAndToolUse(
+const assistantTextAndToolUse = (
   msgId: string,
   text: string,
   toolName: string
-): string {
-  return JSON.stringify({
+): string =>
+  JSON.stringify({
     type: "assistant",
     message: {
       id: msgId,
@@ -116,22 +114,20 @@ function assistantTextAndToolUse(
     uuid: crypto.randomUUID(),
     parentUuid: crypto.randomUUID(),
   });
-}
 
 /** Human user prompt (string content) */
-function userPrompt(text: string): string {
-  return JSON.stringify({
+const userPrompt = (text: string): string =>
+  JSON.stringify({
     type: "user",
     message: { role: "user", content: text },
     uuid: crypto.randomUUID(),
     parentUuid: crypto.randomUUID(),
     promptId: crypto.randomUUID(),
   });
-}
 
 /** Tool result (array content — NOT a human prompt) */
-function userToolResult(toolUseId: string, output: string): string {
-  return JSON.stringify({
+const userToolResult = (toolUseId: string, output: string): string =>
+  JSON.stringify({
     type: "user",
     message: {
       role: "user",
@@ -142,48 +138,42 @@ function userToolResult(toolUseId: string, output: string): string {
     uuid: crypto.randomUUID(),
     parentUuid: crypto.randomUUID(),
   });
-}
 
 /** Progress entry (sub-agent noise) */
-function progress(subtype: string = "agent_progress"): string {
-  return JSON.stringify({
+const progress = (subtype: string = "agent_progress"): string =>
+  JSON.stringify({
     type: "progress",
     data: { type: subtype },
     uuid: crypto.randomUUID(),
     parentUuid: crypto.randomUUID(),
   });
-}
 
 /** System entry (hook summary, etc.) */
-function systemEntry(subtype: string = "stop_hook_summary"): string {
-  return JSON.stringify({
+const systemEntry = (subtype: string = "stop_hook_summary"): string =>
+  JSON.stringify({
     type: "system",
     subtype,
     uuid: crypto.randomUUID(),
     parentUuid: crypto.randomUUID(),
   });
-}
 
 /** File history snapshot */
-function fileSnapshot(): string {
-  return JSON.stringify({
+const fileSnapshot = (): string =>
+  JSON.stringify({
     type: "file-history-snapshot",
     uuid: crypto.randomUUID(),
   });
-}
 
 /** Queue operation (background agent completed) */
-function queueOp(): string {
-  return JSON.stringify({
+const queueOp = (): string =>
+  JSON.stringify({
     type: "queue-operation",
     uuid: crypto.randomUUID(),
   });
-}
 
 /** Bookkeeping entry with no id at all — Claude Code often writes these last. */
-function lastPromptEntry(lastPrompt: string, leafUuid: string): string {
-  return JSON.stringify({ type: "last-prompt", lastPrompt, leafUuid });
-}
+const lastPromptEntry = (lastPrompt: string, leafUuid: string): string =>
+  JSON.stringify({ type: "last-prompt", lastPrompt, leafUuid });
 
 /**
  * Link fixture lines into one parent chain, the way Claude Code records a
@@ -191,10 +181,10 @@ function lastPromptEntry(lastPrompt: string, leafUuid: string): string {
  * otherwise leave every entry an orphan and make branch resolution untestable.
  * Entries with no `uuid` (bookkeeping types) are passed through untouched.
  */
-function linkChain(
+const linkChain = (
   lines: string[],
   parentUuid: string | null = null
-): string[] {
+): string[] => {
   let previous = parentUuid;
   return lines.map((line) => {
     const entry = JSON.parse(line);
@@ -205,11 +195,11 @@ function linkChain(
     previous = entry.uuid;
     return JSON.stringify(entry);
   });
-}
+};
 
 /** Last `uuid` in a set of already-linked lines. */
-function tailUuid(lines: string[]): string {
-  for (let i = lines.length - 1; i >= 0; i--) {
+const tailUuid = (lines: string[]): string => {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i];
     if (line === undefined) {
       continue;
@@ -220,11 +210,9 @@ function tailUuid(lines: string[]): string {
     }
   }
   throw new Error("no id-bearing entry in lines");
-}
+};
 
-function buildLog(...lines: string[]): string {
-  return linkChain(lines).join("\n");
-}
+const buildLog = (...lines: string[]): string => linkChain(lines).join("\n");
 
 /**
  * A log recording a `/rewind`. `kept` runs to the rewind target, `abandoned` is
@@ -232,11 +220,11 @@ function buildLog(...lines: string[]): string {
  * the target. File order stays kept → abandoned → resumed, because the
  * transcript is append-only and the rewind itself writes nothing.
  */
-function buildRewoundLog(opts: {
+const buildRewoundLog = (opts: {
   kept: string[];
   abandoned: string[];
   resumed: string[];
-}): string {
+}): string => {
   const kept = linkChain(opts.kept);
   const forkPoint = tailUuid(kept);
   return [
@@ -244,14 +232,14 @@ function buildRewoundLog(opts: {
     ...linkChain(opts.abandoned, forkPoint),
     ...linkChain(opts.resumed, forkPoint),
   ].join("\n");
-}
+};
 
-function droidMessage(
+const droidMessage = (
   id: string,
   role: "user" | "assistant",
   text: string,
   opts: { visibility?: string; visibilityPlacement?: "message" | "entry" } = {}
-): string {
+): string => {
   const message = {
     role,
     content: [{ type: "text", text }],
@@ -268,7 +256,7 @@ function droidMessage(
       ? { visibility: opts.visibility }
       : {}),
   });
-}
+};
 
 // --- Tests ---
 
@@ -1101,7 +1089,7 @@ describe("findSessionLogsByAncestorWalk", () => {
       const testId = `plannotator-test-${Date.now()}`;
       const testDir = join(tmpdir(), testId, "sub", "deep");
       const parentSlug = join(tmpdir(), testId).replaceAll(
-        /[^a-zA-Z0-9-]/g,
+        /[^a-zA-Z0-9-]/gu,
         "-"
       );
       const slugDir = join(projectsDir, parentSlug);
@@ -1125,7 +1113,7 @@ describe("findSessionLogsByAncestorWalk", () => {
     try {
       const testId = `plannotator-test-exact-${Date.now()}`;
       const testDir = join(tmpdir(), testId);
-      const cwdSlug = testDir.replaceAll(/[^a-zA-Z0-9-]/g, "-");
+      const cwdSlug = testDir.replaceAll(/[^a-zA-Z0-9-]/gu, "-");
       const slugDir = join(projectsDir, cwdSlug);
       mkdirSync(slugDir, { recursive: true });
       writeFileSync(
@@ -1278,11 +1266,11 @@ function makeTempDirs(label: string): {
 }
 
 /** Write a session metadata file for a PID. */
-function writeSessionMeta(
+const writeSessionMeta = (
   sessionsDir: string,
   pid: number,
   meta: { sessionId: string; cwd: string; startedAt?: number }
-): void {
+): void => {
   writeFileSync(
     join(sessionsDir, `${pid}.json`),
     JSON.stringify({
@@ -1292,7 +1280,7 @@ function writeSessionMeta(
       startedAt: meta.startedAt ?? Date.now(),
     })
   );
-}
+};
 
 /** Create a session jsonl for a given cwd + sessionId. */
 function writeSessionLog(
@@ -1301,7 +1289,7 @@ function writeSessionLog(
   sessionId: string,
   content = '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"hi"}]}}\n'
 ): string {
-  const slug = cwd.replaceAll(/[^a-zA-Z0-9-]/g, "-");
+  const slug = cwd.replaceAll(/[^a-zA-Z0-9-]/gu, "-");
   const dir = join(projectsDir, slug);
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${sessionId}.jsonl`);

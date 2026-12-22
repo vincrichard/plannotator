@@ -62,9 +62,9 @@ interface Mounted {
   unmount: () => Promise<void>;
 }
 
-async function mountDiff(
+const mountDiff = async (
   props: Partial<MarkdownDiffProps> & { defaultTheme?: "dark" | "light" }
-): Promise<Mounted> {
+): Promise<Mounted> => {
   const { defaultTheme, ...diffProps } = props;
   const host = document.createElement("div");
   host.style.width = "600px";
@@ -88,7 +88,9 @@ async function mountDiff(
   // Flush the engine's post-mount async work (change-count state, async
   // resolvers) inside act so assertions see the settled surface.
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
   return {
     host,
@@ -100,7 +102,7 @@ async function mountDiff(
       host.remove();
     },
   };
-}
+};
 
 describe("MarkdownDiff shim: byte preservation", () => {
   for (const [name, { older, newer }] of Object.entries(BYTE_FIXTURES)) {

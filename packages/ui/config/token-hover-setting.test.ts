@@ -17,9 +17,9 @@ const TRIGGER_KEY = "plannotator-token-hover-trigger";
 const DELAY_KEY = "plannotator-token-hover-delay";
 const LEGACY_KEY = "plannotator-token-hover-cards";
 
-function installBackend(
+const installBackend = (
   seed: Record<string, string> = {}
-): Map<string, string> {
+): Map<string, string> => {
   const values = new Map(Object.entries(seed));
   setStorageBackend({
     getItem: (key) => values.get(key) ?? null,
@@ -31,7 +31,7 @@ function installBackend(
     },
   });
   return values;
-}
+};
 
 afterEach(() => {
   resetStorageBackend();

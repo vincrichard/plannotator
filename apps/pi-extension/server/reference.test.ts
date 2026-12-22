@@ -28,24 +28,24 @@ import { handleDocExistsRequest, handleDocRequest } from "./reference.ts";
 const tempDirs: string[] = [];
 let currentRoots: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function writeTempFile(
+const writeTempFile = (
   root: string,
   relativePath: string,
   content: string
-): string {
+): string => {
   const full = join(root, relativePath);
   mkdirSync(dirname(full), { recursive: true });
   writeFileSync(full, content);
   return full;
-}
+};
 
-function makeEscapeFixture(): { root: string; outside: string } {
+const makeEscapeFixture = (): { root: string; outside: string } => {
   const root = makeTempDir("pi-symlink-root-");
   const outside = makeTempDir("pi-symlink-outside-");
   writeTempFile(outside, "secret.md", "SECRET-MD\n");
@@ -59,7 +59,7 @@ function makeEscapeFixture(): { root: string; outside: string } {
   symlinkSync(outside, join(root, "linkdir"));
   currentRoots = [root];
   return { root, outside };
-}
+};
 
 describe("pi /api/doc containment", () => {
   let server: Server;
@@ -79,9 +79,9 @@ describe("pi /api/doc containment", () => {
       res.writeHead(404);
       res.end();
     });
-    await new Promise<void>((resolve) =>
-      server.listen(0, "127.0.0.1", resolve)
-    );
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
     const address = server.address();
     if (!address || typeof address === "string") {
       throw new Error("no port");

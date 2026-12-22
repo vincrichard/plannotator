@@ -6,7 +6,7 @@ const BASE_CORS_HEADERS = {
 
 // Defaults target the hosted plannotator.ai site. Override ALLOWED_ORIGINS in
 // wrangler.toml or via `wrangler secret put` for self-hosted deployments.
-export function getAllowedOrigins(envValue?: string): string[] {
+export const getAllowedOrigins = (envValue?: string): string[] => {
   if (envValue) {
     return envValue
       .split(",")
@@ -14,13 +14,13 @@ export function getAllowedOrigins(envValue?: string): string[] {
       .filter(Boolean);
   }
   return ["https://plannotator.ai", "http://localhost:3002"];
-}
+};
 
-export function corsHeaders(
+export const corsHeaders = (
   requestOrigin: string,
   allowedOrigins: string[]
-): Record<string, string> {
-  const isLocalhost = /^https?:\/\/localhost(:\d+)?$/.test(requestOrigin);
+): Record<string, string> => {
+  const isLocalhost = /^https?:\/\/localhost(:\d+)?$/u.test(requestOrigin);
   if (
     isLocalhost ||
     allowedOrigins.includes(requestOrigin) ||
@@ -33,4 +33,4 @@ export function corsHeaders(
     };
   }
   return {};
-}
+};

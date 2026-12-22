@@ -1,5 +1,5 @@
 /** Map file extension to a Shiki language name (undefined = render plain) */
-export function detectLanguage(filePath: string): string | undefined {
+export const detectLanguage = (filePath: string): string | undefined => {
   const ext = filePath.split(".").pop()?.toLowerCase();
   const map: Record<string, string> = {
     ts: "typescript",
@@ -36,4 +36,4 @@ export function detectLanguage(filePath: string): string | undefined {
     php: "php",
   };
   return ext ? map[ext] : undefined;
-}
+};

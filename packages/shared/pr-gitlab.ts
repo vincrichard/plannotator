@@ -35,22 +35,21 @@ interface GlMRRef {
 }
 
 /** URL-encode the project path for GitLab API (group/project → group%2Fproject) */
-function encodeProject(projectPath: string): string {
-  return encodeURIComponent(projectPath);
-}
+const encodeProject = (projectPath: string): string =>
+  encodeURIComponent(projectPath);
 
 /** Build glab API args with optional --hostname for self-hosted */
-function apiArgs(
+const apiArgs = (
   host: string,
   endpoint: string,
   extra: string[] = []
-): string[] {
+): string[] => {
   const args = ["api", endpoint, ...extra];
   if (host !== "gitlab.com") {
     args.push("--hostname", host);
   }
   return args;
-}
+};
 
 /** Shape of each entry from the GitLab merge_request diffs API */
 interface GitLabDiffEntry {
@@ -75,7 +74,7 @@ import { parsePaginatedArray } from "./cli-pagination";
  * Each entry has: { diff, old_path, new_path, new_file, deleted_file, renamed_file }
  * We construct proper `diff --git` headers that the UI parser expects.
  */
-function reconstructPatch(diffs: GitLabDiffEntry[]): string {
+const reconstructPatch = (diffs: GitLabDiffEntry[]): string => {
   const parts: string[] = [];
 
   for (const d of diffs) {
@@ -106,14 +105,14 @@ function reconstructPatch(diffs: GitLabDiffEntry[]): string {
   }
 
   return parts.join("");
-}
+};
 
 // --- Auth ---
 
-export async function checkGlAuth(
+export const checkGlAuth = async (
   runtime: PRRuntime,
   host: string
-): Promise<void> {
+): Promise<void> => {
   const args = ["auth", "status"];
   if (host !== "gitlab.com") {
     args.push("--hostname", host);
@@ -126,12 +125,12 @@ export async function checkGlAuth(
       `GitLab CLI not authenticated. Run \`glab auth login${hostHint}\` first.\n${stderr}`
     );
   }
-}
+};
 
-export async function getGlUser(
+export const getGlUser = async (
   runtime: PRRuntime,
   host: string
-): Promise<string | null> {
+): Promise<string | null> => {
   try {
     const result = await runtime.runCommand("glab", apiArgs(host, "/user"));
     if (result.exitCode === 0 && result.stdout.trim()) {
@@ -142,7 +141,7 @@ export async function getGlUser(
   } catch {
     return null;
   }
-}
+};
 
 // --- Fetch MR ---
 
@@ -158,7 +157,7 @@ export async function getGlUser(
  * flags entirely; there an empty diff on a plain modification is the only
  * reliable withheld signal — empty adds/deletes/renames stay exempt.
  */
-function entryMissingContent(d: GitLabDiffEntry): boolean {
+const entryMissingContent = (d: GitLabDiffEntry): boolean => {
   if (d.diff.trim() !== "") {
     return false;
   }
@@ -172,16 +171,16 @@ function entryMissingContent(d: GitLabDiffEntry): boolean {
     return !d.renamed_file && !d.new_file && !d.deleted_file;
   }
   return false;
-}
+};
 
-export async function fetchGlMR(
+export const fetchGlMR = async (
   runtime: PRRuntime,
   ref: GlMRRef
 ): Promise<{
   metadata: PRMetadata;
   rawPatch: string;
   patchIncomplete?: boolean;
-}> {
+}> => {
   const encoded = encodeProject(ref.projectPath);
 
   // Primary: raw_diffs — preserves Git's binary-marker shape and includes
@@ -292,14 +291,14 @@ export async function fetchGlMR(
     author: raw.author.username,
     baseBranch: raw.target_branch,
     headBranch: raw.source_branch,
-    ...(defaultBranch !== undefined ? { defaultBranch } : {}),
+    ...(defaultBranch === undefined ? {} : { defaultBranch }),
     baseSha: raw.diff_refs.base_sha,
     headSha: raw.diff_refs.head_sha,
     url: raw.web_url,
   };
 
   return { metadata, rawPatch, ...(patchIncomplete && { patchIncomplete }) };
-}
+};
 
 // --- MR Context ---
 
@@ -311,7 +310,7 @@ export async function fetchGlMR(
  * `group_<id>_bot…`), a `_bot`/`[bot]` suffix, and the `ghost` placeholder.
  * Conservative on purpose — better to miss a bot than hide a real person.
  */
-function isGitlabBot(user: any): boolean {
+const isGitlabBot = (user: any): boolean => {
   if (!user) {
     return false;
   }
@@ -320,17 +319,17 @@ function isGitlabBot(user: any): boolean {
   }
   const name = String(user.username ?? "").toLowerCase();
   return (
-    /^(project|group)_\d+_bot/.test(name) ||
+    /^(project|group)_\d+_bot/u.test(name) ||
     name.endsWith("_bot") ||
     name.endsWith("[bot]") ||
     name === "ghost"
   );
-}
+};
 
-export async function fetchGlMRContext(
+export const fetchGlMRContext = async (
   runtime: PRRuntime,
   ref: GlMRRef
-): Promise<PRContext> {
+): Promise<PRContext> => {
   const encoded = encodeProject(ref.projectPath);
   const mrEndpoint = `projects/${encoded}/merge_requests/${ref.iid}`;
 
@@ -404,7 +403,7 @@ export async function fetchGlMRContext(
 
   const isDraft =
     mr.draft === true ||
-    (typeof mr.title === "string" && /^(Draft:|WIP:)/i.test(mr.title));
+    (typeof mr.title === "string" && /^(Draft:|WIP:)/iu.test(mr.title));
 
   const labels = arr(mr.labels).map((l: any) => {
     if (typeof l === "string") {
@@ -688,7 +687,7 @@ export async function fetchGlMRContext(
     checks,
     linkedIssues,
   };
-}
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -706,12 +705,12 @@ function numberValue(value: unknown): number | null {
 
 // --- File Content ---
 
-export async function fetchGlFileContent(
+export const fetchGlFileContent = async (
   runtime: PRRuntime,
   ref: GlMRRef,
   sha: string,
   filePath: string
-): Promise<string | null> {
+): Promise<string | null> => {
   const encoded = encodeProject(ref.projectPath);
   const encodedPath = encodeApiFilePath(filePath);
 
@@ -729,7 +728,7 @@ export async function fetchGlFileContent(
 
   // GitLab returns raw file content (no base64 encoding)
   return result.stdout;
-}
+};
 
 /**
  * One file at one commit as raw bytes (image preview), from the JSON files
@@ -737,13 +736,13 @@ export async function fetchGlFileContent(
  * `/raw` endpoint the text path uses would not). The size is checked before
  * anything is decoded.
  */
-export async function fetchGlFileBytes(
+export const fetchGlFileBytes = async (
   runtime: PRRuntime,
   ref: GlMRRef,
   sha: string,
   filePath: string,
   maxBytes: number
-): Promise<PRFileBytesResult> {
+): Promise<PRFileBytesResult> => {
   const encoded = encodeProject(ref.projectPath);
   const encodedPath = encodeApiFilePath(filePath);
   const result = await runtime.runCommand(
@@ -782,7 +781,7 @@ export async function fetchGlFileBytes(
     bytes: decodeBase64Bytes(body.content),
     ...(etag ? { etag } : {}),
   };
-}
+};
 
 // --- Submit MR Review ---
 
@@ -793,14 +792,14 @@ export async function fetchGlFileBytes(
  * Returns a narrowed retry contract whenever GitLab accepts only part of the
  * review. Throws only while replaying the original request is still safe.
  */
-export async function submitGlMRReview(
+export const submitGlMRReview = async (
   runtime: PRRuntime,
   ref: GlMRRef,
   headSha: string,
   action: PRReviewAction,
   body: string,
   fileComments: PRReviewFileComment[]
-): Promise<PRReviewSubmissionResult> {
+): Promise<PRReviewSubmissionResult> => {
   if (!runtime.runCommandWithInput) {
     throw new Error(
       "Runtime does not support stdin input; cannot submit MR review"
@@ -846,7 +845,8 @@ export async function submitGlMRReview(
   // 2. Post inline file comments as discussions with position
   if (fileComments.length > 0) {
     // We need the MR's diff_refs for the position SHAs.
-    let baseSha = headSha; // fallback
+    // fallback
+    let baseSha = headSha;
     let startSha = headSha;
     let diffRefsError: string | undefined;
     try {
@@ -1062,4 +1062,4 @@ export async function submitGlMRReview(
   }
 
   return { status: "complete" };
-}
+};

@@ -94,13 +94,13 @@ export interface HtmlLinkContext {
 }
 
 /** Control characters never appear in a real href; they are how structure gets smuggled. */
-const CONTROL_CHARS = /[\u0000-\u001F\u007F]/;
-const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const CONTROL_CHARS = /[\u0000-\u001F\u007F]/u;
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/iu;
 
-export function resolveHtmlLinkIntent(
+export const resolveHtmlLinkIntent = (
   href: string,
   context: HtmlLinkContext
-): HtmlLinkIntent {
+): HtmlLinkIntent => {
   if (typeof href !== "string") {
     return { kind: "ignored", reason: "invalid" };
   }
@@ -128,7 +128,7 @@ export function resolveHtmlLinkIntent(
   const rootRelative = raw.startsWith("/");
   const base = rootRelative ? context.rootDir : context.baseDir;
   return resolveRelative(raw, base, context);
-}
+};
 
 function resolveAbsolute(
   raw: string,
@@ -211,7 +211,7 @@ function resolveImage(
   if (!assetRoot?.dir || !assetRoot.url) {
     return { kind: "unsupported", path, label, reason: "no-asset-root" };
   }
-  const dir = assetRoot.dir.replaceAll("\\", "/").replace(/\/+$/, "");
+  const dir = assetRoot.dir.replaceAll("\\", "/").replace(/\/+$/u, "");
   if (!path.startsWith(`${dir}/`)) {
     return { kind: "unsupported", path, label, reason: "outside-asset-root" };
   }
@@ -238,24 +238,24 @@ function resolveImage(
  */
 const HTML_COMMENT_PATTERN = new RegExp("<!--[\\s\\S]*?(?:-->|$)", "g");
 
-export function htmlAssetRouteFromDocument(
+export const htmlAssetRouteFromDocument = (
   rawHtml: string | null | undefined
-): string | null {
+): string | null => {
   if (!rawHtml) {
     return null;
   }
   // RegExp constructor, not a literal: Semgrep's TS parser chokes on `<!--` in a regex literal.
   const withoutComments = rawHtml.replaceAll(HTML_COMMENT_PATTERN, "");
-  const baseTag = /<base\b[^>]*>/i.exec(withoutComments);
+  const baseTag = /<base\b[^>]*>/iu.exec(withoutComments);
   if (!baseTag) {
     return null;
   }
   const match =
-    /\bhref\s*=\s*["']?\/api\/html-assets\/([A-Za-z0-9_-]+)\//i.exec(
+    /\bhref\s*=\s*["']?\/api\/html-assets\/([A-Za-z0-9_-]+)\//iu.exec(
       baseTag[0]
     );
   return match ? `${HTML_ASSET_ROUTE_PREFIX}/${match[1]}/` : null;
-}
+};
 
 /**
  * Whether opening `path` lands on another raw-HTML surface rather than a
@@ -269,7 +269,7 @@ export function documentRendersHtml(
   path: string,
   convertHtml?: boolean
 ): boolean {
-  return /\.html?$/i.test(path) && !convertHtml;
+  return /\.html?$/iu.test(path) && !convertHtml;
 }
 
 function stripQuery(value: string): string {
@@ -309,8 +309,8 @@ function basename(path: string): string {
  * the caller has already chosen which directory plays the role of root.
  */
 function joinPath(baseDir: string, relative: string): string | null {
-  const base = baseDir.replaceAll("\\", "/").replace(/\/+$/, "");
-  const rel = relative.replaceAll("\\", "/").replace(/^\/+/, "");
+  const base = baseDir.replaceAll("\\", "/").replace(/\/+$/u, "");
+  const rel = relative.replaceAll("\\", "/").replace(/^\/+/u, "");
   if (!rel) {
     return null;
   }

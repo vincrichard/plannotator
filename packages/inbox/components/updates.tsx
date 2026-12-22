@@ -30,7 +30,7 @@ const NO_ANNOTATIONS: never[] = [];
 const noop = () => {};
 
 /** a > b for X.Y.Z versions (anything else: false). */
-function newerThan(a: string, b: string): boolean {
+const newerThan = (a: string, b: string): boolean => {
   const pa = a.split(".").map(Number);
   const pb = b.split(".").map(Number);
   if (
@@ -40,7 +40,7 @@ function newerThan(a: string, b: string): boolean {
   ) {
     return false;
   }
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 3; i += 1) {
     const av = pa[i] ?? 0;
     const bv = pb[i] ?? 0;
     if (av !== bv) {
@@ -48,10 +48,10 @@ function newerThan(a: string, b: string): boolean {
     }
   }
   return false;
-}
+};
 
 /** "Oct 9", from an ISO date. */
-function releasedOn(iso: string | null | undefined): string | null {
+const releasedOn = (iso: string | null | undefined): string | null => {
   if (!iso) {
     return null;
   }
@@ -62,7 +62,7 @@ function releasedOn(iso: string | null | undefined): string | null {
         month: "short",
         day: "numeric",
       }).format(date);
-}
+};
 
 // ───────────────────────────── The sidebar button ─────────────────────────────
 
@@ -83,7 +83,7 @@ const LABEL: Record<Update["state"], string> = {
   failed: "Update failed",
 };
 
-function tipFor(update: Update, restarting: boolean): string {
+const tipFor = (update: Update, restarting: boolean): string => {
   if (restarting) {
     return `Restarting into ${update.version}`;
   }
@@ -101,20 +101,20 @@ function tipFor(update: Update, restarting: boolean): string {
       return `Plannotator ${update.version} didn't install`;
     }
   }
-}
+};
 
 /**
  * Up to date: nothing. Available and Ready: the filled Update. Updating and
  * Restarting: the same button, disabled, with a small spinner. Failed: a
  * neutral outline button. Updated: no button, a quiet link for this run.
  */
-export function UpdateButton({
+export const UpdateButton = ({
   update,
   restarting,
   updated,
   onPress,
   onWhatsNew,
-}: UpdateButtonProps) {
+}: UpdateButtonProps) => {
   if (!update) {
     return updated ? (
       <button
@@ -160,7 +160,7 @@ export function UpdateButton({
       </span>
     </div>
   );
-}
+};
 
 // ───────────────────────────── Dialogs ─────────────────────────────
 
@@ -188,7 +188,7 @@ export interface ModalProps {
 }
 
 /** A native modal dialog: focus stays inside, Escape closes, focus returns to what opened it. */
-export function Modal({
+export const Modal = ({
   label,
   labelledBy,
   describedBy,
@@ -198,7 +198,7 @@ export function Modal({
   ownKeys,
   fallbackFocus,
   className,
-}: ModalProps) {
+}: ModalProps) => {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
   const fallback = useRef(fallbackFocus);
@@ -292,16 +292,14 @@ export function Modal({
       <div className="ib-dlg-in">{children}</div>
     </dialog>
   );
-}
+};
 
-function CommandRow({ text }: { text: string }) {
-  return (
-    <div className="ib-cmd">
-      <code>{text}</code>
-      <CopyButton text={text} />
-    </div>
-  );
-}
+const CommandRow = ({ text }: { text: string }) => (
+  <div className="ib-cmd">
+    <code>{text}</code>
+    <CopyButton text={text} />
+  </div>
+);
 
 export interface UpdateDialogProps {
   details: UpdateDetails | null;
@@ -319,7 +317,7 @@ export interface UpdateDialogProps {
 const SESSIONS_SHOWN = 5;
 
 /** Available → press. Update now in the first step (the owner's answer 4). */
-export function UpdateDialog({
+export const UpdateDialog = ({
   details,
   update,
   error,
@@ -329,7 +327,7 @@ export function UpdateDialog({
   onCancel,
   onWhatsNew,
   onAutoUpdate,
-}: UpdateDialogProps) {
+}: UpdateDialogProps) => {
   const released = releasedOn(
     details?.latest?.published_at ?? update.publishedAt
   );
@@ -479,10 +477,10 @@ export function UpdateDialog({
       </div>
     </Modal>
   );
-}
+};
 
 /** Ready → press with a reply in the box: say what a restart loses. */
-export function RestartDialog({
+export const RestartDialog = ({
   update,
   subject,
   onRestart,
@@ -492,41 +490,39 @@ export function RestartDialog({
   subject: string;
   onRestart: () => void;
   onCancel: () => void;
-}) {
-  return (
-    <Modal
-      label="Restart the Inbox to finish updating?"
-      onClose={onCancel}
-      testId="restart"
-    >
-      <h2>Restart the Inbox to finish updating?</h2>
-      <p className="ib-sub">
-        Plannotator {update.version} is installed. The Inbox is still running{" "}
-        {update.current}.
-      </p>
-      <ul className="ib-what" style={{ marginTop: 14 }}>
-        <li>
-          <Icon name="info" />
-          <span>
-            Your reply to “{subject}” is not sent and will be lost. Picks and
-            comments are saved.
-          </span>
-        </li>
-      </ul>
-      <div className="ib-acts-row">
-        <button type="button" className="ib-btn" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="button" className="ib-btn ib-pri" onClick={onRestart}>
-          Restart Now
-        </button>
-      </div>
-    </Modal>
-  );
-}
+}) => (
+  <Modal
+    label="Restart the Inbox to finish updating?"
+    onClose={onCancel}
+    testId="restart"
+  >
+    <h2>Restart the Inbox to finish updating?</h2>
+    <p className="ib-sub">
+      Plannotator {update.version} is installed. The Inbox is still running{" "}
+      {update.current}.
+    </p>
+    <ul className="ib-what" style={{ marginTop: 14 }}>
+      <li>
+        <Icon name="info" />
+        <span>
+          Your reply to “{subject}” is not sent and will be lost. Picks and
+          comments are saved.
+        </span>
+      </li>
+    </ul>
+    <div className="ib-acts-row">
+      <button type="button" className="ib-btn" onClick={onCancel}>
+        Cancel
+      </button>
+      <button type="button" className="ib-btn ib-pri" onClick={onRestart}>
+        Restart Now
+      </button>
+    </div>
+  </Modal>
+);
 
 /** Failed → press: the plain reason, the log, Try Again. */
-export function FailedDialog({
+export const FailedDialog = ({
   update,
   details,
   home,
@@ -538,7 +534,7 @@ export function FailedDialog({
   home: string | null;
   onRetry: () => void;
   onClose: () => void;
-}) {
+}) => {
   const code = details?.failure?.exit_code;
   return (
     <Modal label="The update didn't install" onClose={onClose} testId="failed">
@@ -567,11 +563,11 @@ export function FailedDialog({
       </div>
     </Modal>
   );
-}
+};
 
 // ───────────────────────────── What's new ─────────────────────────────
 
-export function WhatsNewPage({
+export const WhatsNewPage = ({
   model,
   error,
   update,
@@ -583,7 +579,7 @@ export function WhatsNewPage({
   update: InboxHealth["update"];
   onBack: () => void;
   onUpdate: () => void;
-}) {
+}) => {
   const blocks = useMemo(
     () => parseMarkdownToBlocks(model?.notes ?? "", { frontmatter: false }),
     [model?.notes]
@@ -673,7 +669,7 @@ export function WhatsNewPage({
       </div>
     </div>
   );
-}
+};
 
 /** More skipped releases than this are folded under their heading. */
 const SKIPPED_SHOWN = 3;
@@ -722,7 +718,7 @@ function SkippedReleases({
  * the version with its status, Check now, Update now when a release is
  * available, the two update switches, and where things are on this computer.
  */
-export function AboutBlock({
+export const AboutBlock = ({
   version,
   details,
   switches,
@@ -748,7 +744,7 @@ export function AboutBlock({
   onWhatsNew?: (version: string) => void;
   /** "Where things are": the data folder and the MCP address and command. */
   where?: { data: string; mcpUrl: string; mcpCommand: string } | null;
-}) {
+}) => {
   const latest = details?.latest;
   const last = details?.check.last_attempt_at;
   let status = "";
@@ -811,7 +807,7 @@ export function AboutBlock({
                 {[checked, status]
                   .filter(Boolean)
                   .join(" · ")
-                  .replace(/^./, (first) => first.toUpperCase())}
+                  .replace(/^./u, (first) => first.toUpperCase())}
                 {available && onWhatsNew && (
                   <>
                     {" · "}
@@ -940,4 +936,4 @@ export function AboutBlock({
       )}
     </>
   );
-}
+};

@@ -15,7 +15,9 @@ interface DragPosition {
  *
  * @param elementRef - Ref to the positioned element (the popover/toolbar container)
  */
-export function useDraggable(elementRef: React.RefObject<HTMLElement | null>) {
+export const useDraggable = (
+  elementRef: React.RefObject<HTMLElement | null>
+) => {
   const [dragPosition, setDragPosition] = useState<DragPosition | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [wasDragged, setWasDragged] = useState(false);
@@ -115,4 +117,4 @@ export function useDraggable(elementRef: React.RefObject<HTMLElement | null>) {
       },
     },
   };
-}
+};

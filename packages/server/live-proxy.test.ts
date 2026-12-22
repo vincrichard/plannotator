@@ -43,9 +43,7 @@ let recordedHeaders: Record<string, string | null> = {};
 let upstream: ReturnType<typeof Bun.serve<{ hits: number }>>;
 let proxy: LiveAppProxy;
 
-function proxyUrl(path: string): string {
-  return proxy.origin + path;
-}
+const proxyUrl = (path: string): string => proxy.origin + path;
 
 beforeAll(() => {
   upstream = Bun.serve<{ hits: number }>({
@@ -824,7 +822,7 @@ describe("live proxy: unit helpers", () => {
     const html =
       '<!doctype html><!-- gen: keep <head> as is --><html><head lang="en"><title>t</title></head><body>b</body></html>';
     const expected = html.replace('<head lang="en">', '<head lang="en"><INJ>');
-    for (let split = 0; split <= html.length; split++) {
+    for (let split = 0; split <= html.length; split += 1) {
       expect(runInjector(html, [split, html.length])).toBe(expected);
     }
     // And byte-at-a-time, the worst case for a holdback-based scanner.
@@ -912,7 +910,7 @@ function rawHttpRequest(
         return;
       }
       const head = all.subarray(0, split).toString("utf-8").toLowerCase();
-      const match = /content-length: (\d+)/.exec(head);
+      const match = /content-length: (\d+)/u.exec(head);
       if (match && all.length >= split + 4 + Number(match[1])) {
         socket.destroy();
       }

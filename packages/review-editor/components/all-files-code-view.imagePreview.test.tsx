@@ -47,7 +47,7 @@ mock.module("@pierre/diffs", () => ({
   DEFAULT_CODE_VIEW_FILE_METRICS:
     realPierreDiffs.DEFAULT_CODE_VIEW_FILE_METRICS,
   getSingularPatch: (patch: string) => ({
-    name: /diff --git a\/(\S+)/.exec(patch)?.[1] ?? "file.ts",
+    name: /diff --git a\/(\S+)/u.exec(patch)?.[1] ?? "file.ts",
     type: "change",
     hunks: [],
     splitLineCount: 1,
@@ -133,7 +133,8 @@ const hasDom = typeof document !== "undefined";
 
 /** Height the "browser" reports for a header slot that holds a preview. */
 let previewHeaderHeight = 0;
-const HEADER_HEIGHT = 33; // PANEL_HEADER_HEIGHT
+// PANEL_HEADER_HEIGHT
+const HEADER_HEIGHT = 33;
 
 const observers = new Set<FakeResizeObserver>();
 class FakeResizeObserver {
@@ -174,7 +175,7 @@ const originalRect = hasDom
   ? HTMLElement.prototype.getBoundingClientRect
   : undefined;
 
-function installLayout() {
+const installLayout = () => {
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver =
     FakeResizeObserver;
   HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRect(
@@ -195,7 +196,7 @@ function installLayout() {
       toJSON() {},
     };
   };
-}
+};
 
 // --- Fixtures ------------------------------------------------------------------
 
@@ -245,7 +246,9 @@ async function render(overrides: Props = {}) {
         {...overrides}
       />
     );
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+    });
   });
 }
 
@@ -259,7 +262,7 @@ const seededItem = (id: string) =>
   )!;
 
 /** Mount one item's custom header the way CodeView's header slot would. */
-async function mountHeader(id: string, item: SeededItem = seededItem(id)) {
+const mountHeader = async (id: string, item: SeededItem = seededItem(id)) => {
   const renderCustomHeader = lastCodeViewProps?.renderCustomHeader as (
     item: SeededItem
   ) => React.ReactNode;
@@ -271,13 +274,13 @@ async function mountHeader(id: string, item: SeededItem = seededItem(id)) {
   await act(async () => {
     headerRoot!.render(<>{renderCustomHeader(item)}</>);
   });
-}
+};
 
 /** Fire CodeView's onPostRender for an item with a stand-in instance. */
-function postRender(
+const postRender = (
   id: string,
   instance = { setMetrics: mock((_metrics?: Record<string, unknown>) => {}) }
-) {
+) => {
   const options = lastCodeViewProps?.options as {
     onPostRender: (
       node: HTMLElement,
@@ -292,7 +295,7 @@ function postRender(
     });
   });
   return instance;
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -349,13 +352,15 @@ describe.if(hasDom)(
 
     test("the card growing after its images load, and collapsing to a bare header, both re-size the item", async () => {
       installLayout();
-      previewHeaderHeight = 233; // loading placeholder
+      // loading placeholder
+      previewHeaderHeight = 233;
       await render({ renderImagePreview });
       await mountHeader(imageFile.path);
       const { setMetrics } = postRender(imageFile.path);
       expect(setMetrics.mock.calls.at(-1)?.[0]?.diffHeaderHeight).toBe(233);
 
-      previewHeaderHeight = 391; // images decoded
+      // images decoded
+      previewHeaderHeight = 391;
       act(() => {
         resizeAll();
       });
@@ -401,7 +406,8 @@ describe.if(hasDom)(
         await act(async () => root?.unmount());
       }
       host?.remove();
-      await render(); // no renderImagePreview
+      // no renderImagePreview
+      await render();
       await mountHeader(imageFile.path);
       expect(postRender(imageFile.path).setMetrics).not.toHaveBeenCalled();
     });

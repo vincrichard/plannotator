@@ -37,10 +37,10 @@ afterAll(() => {
   }
 });
 
-async function waitFor<T>(
+const waitFor = async <T>(
   read: () => T | null | undefined,
   ms = 20_000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -52,9 +52,9 @@ async function waitFor<T>(
     }
     await Bun.sleep(25);
   }
-}
+};
 
-function start(plan: string) {
+const start = (plan: string) => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-claude-mod-plan-"))
   );
@@ -96,7 +96,7 @@ function start(plan: string) {
     return (JSON.parse(line) as { port: number }).port;
   };
   return { proc, files, port };
-}
+};
 
 describe("claude-mod-plan", () => {
   test("a revision lands in the open review, and the approval carries exactly that text", async () => {

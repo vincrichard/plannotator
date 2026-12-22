@@ -26,11 +26,11 @@ export type ValidatedMap = Map<string, ValidationEntry>;
  * relative references (e.g. `../script.ts` in `~/notes/foo.md`) don't get
  * demoted to plain text.
  */
-export function useValidatedCodePaths(
+export const useValidatedCodePaths = (
   markdown: string,
   baseDir?: string,
   disabled?: boolean
-): { validated: ValidatedMap; ready: boolean } {
+): { validated: ValidatedMap; ready: boolean } => {
   const [validated, setValidated] = useState<ValidatedMap>(new Map());
   const [ready, setReady] = useState<boolean>(false);
 
@@ -99,4 +99,4 @@ export function useValidatedCodePaths(
   // Without memoization, the parent provider's value is a fresh object every
   // render, forcing all context consumers (every InlineMarkdown) to re-render.
   return useMemo(() => ({ validated, ready }), [validated, ready]);
-}
+};

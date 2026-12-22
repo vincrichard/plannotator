@@ -7,18 +7,18 @@ const MAX_REDIRECTS = 4;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const AUTH_CACHE_MS = 5 * 60 * 1000;
 const PRIVATE_IPV4_RE =
-  /^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/;
-const PRIVATE_IPV6_RE = /^\[(?:::1|::ffff:|fe80:|fc|fd)/i;
+  /^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/u;
+const PRIVATE_IPV6_RE = /^\[(?:::1|::ffff:|fe80:|fc|fd)/iu;
 /**
  * A GitLab upload secret is 32 lowercase hex characters and the filename is a single path
  * segment. Matching a looser shape would let a link in an attacker-authored MR body steer
  * the rewritten, credentialed GET at an arbitrary `/api/v4/...` path, leaving the safety of
  * that request to GitLab's router rather than to this allowlist.
  */
-const GITLAB_UPLOAD_RE = /^\/uploads\/([0-9a-f]{32})\/([^/]+)$/;
+const GITLAB_UPLOAD_RE = /^\/uploads\/([0-9a-f]{32})\/([^/]+)$/u;
 /** Provider sign-in entry points. Landing here means our credentials were not accepted. */
 const SIGN_IN_PATH_RE =
-  /^\/(?:users\/(?:sign_in|auth)|login|session|oauth\/authorize)(?:\/|$)/;
+  /^\/(?:users\/(?:sign_in|auth)|login|session|oauth\/authorize)(?:\/|$)/u;
 
 interface ProviderAuthCacheEntry {
   readonly expiresAt: number;
@@ -58,52 +58,46 @@ export interface PRArtifactContentOptions {
   readonly range?: string;
 }
 
-function contextMarkdown(context: PRContext): readonly string[] {
-  return [
-    context.body,
-    ...context.comments.map((comment) => comment.body),
-    ...context.reviews.map((review) => review.body),
-    ...context.reviewThreads.flatMap((thread) =>
-      thread.comments.map((comment) => comment.body)
-    ),
-  ];
-}
+const contextMarkdown = (context: PRContext): readonly string[] => [
+  context.body,
+  ...context.comments.map((comment) => comment.body),
+  ...context.reviews.map((review) => review.body),
+  ...context.reviewThreads.flatMap((thread) =>
+    thread.comments.map((comment) => comment.body)
+  ),
+];
 
-function decodeHtmlEntities(value: string): string {
-  return value.replaceAll(
-    /&(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);/gi,
-    (entity) => {
-      const normalized = entity.toLowerCase();
-      if (normalized === "&amp;") {
-        return "&";
-      }
-      if (normalized === "&quot;") {
-        return '"';
-      }
-      if (normalized === "&apos;") {
-        return "'";
-      }
-      if (normalized === "&lt;") {
-        return "<";
-      }
-      if (normalized === "&gt;") {
-        return ">";
-      }
-      const numeric = normalized.startsWith("&#x")
-        ? Number.parseInt(normalized.slice(3, -1), 16)
-        : Number.parseInt(normalized.slice(2, -1), 10);
-      return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10_ff_ff
-        ? String.fromCodePoint(numeric)
-        : entity;
+const decodeHtmlEntities = (value: string): string =>
+  value.replaceAll(/&(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);/giu, (entity) => {
+    const normalized = entity.toLowerCase();
+    if (normalized === "&amp;") {
+      return "&";
     }
-  );
-}
+    if (normalized === "&quot;") {
+      return '"';
+    }
+    if (normalized === "&apos;") {
+      return "'";
+    }
+    if (normalized === "&lt;") {
+      return "<";
+    }
+    if (normalized === "&gt;") {
+      return ">";
+    }
+    const numeric = normalized.startsWith("&#x")
+      ? Number.parseInt(normalized.slice(3, -1), 16)
+      : Number.parseInt(normalized.slice(2, -1), 10);
+    return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10_ff_ff
+      ? String.fromCodePoint(numeric)
+      : entity;
+  });
 
-function isReferencedByContext(
+const isReferencedByContext = (
   url: URL,
   metadata: PRMetadata,
   context: PRContext
-): boolean {
+): boolean => {
   const metadataOrigin = new URL(metadata.url).origin.toLowerCase();
   const needles = [url.href];
   if (url.origin.toLowerCase() === metadataOrigin) {
@@ -113,25 +107,23 @@ function isReferencedByContext(
     const decodedEntities = decodeHtmlEntities(markdown);
     return needles.some((needle) => decodedEntities.includes(needle));
   });
-}
+};
 
-function providerOrigin(metadata: PRMetadata): string {
-  return new URL(metadata.url).origin.toLowerCase();
-}
+const providerOrigin = (metadata: PRMetadata): string =>
+  new URL(metadata.url).origin.toLowerCase();
 
-function isSameOrigin(url: URL, origin: string): boolean {
-  return url.origin.toLowerCase() === origin;
-}
+const isSameOrigin = (url: URL, origin: string): boolean =>
+  url.origin.toLowerCase() === origin;
 
 interface GitHubRepositoryPath {
   readonly mode: "blob" | "raw";
   readonly remainder: string;
 }
 
-function githubRepositoryPath(
+const githubRepositoryPath = (
   url: URL,
   metadata: Extract<PRMetadata, { platform: "github" }>
-): GitHubRepositoryPath | null {
+): GitHubRepositoryPath | null => {
   const [owner, repo, rawMode, ...remainder] = url.pathname
     .split("/")
     .filter(Boolean);
@@ -146,16 +138,16 @@ function githubRepositoryPath(
     return null;
   }
   return { mode, remainder: remainder.join("/") };
-}
+};
 
-function isGitHubArtifactHost(
+const isGitHubArtifactHost = (
   url: URL,
   metadata: Extract<PRMetadata, { platform: "github" }>
-): boolean {
+): boolean => {
   const origin = url.origin.toLowerCase();
   const metadataOrigin = providerOrigin(metadata);
   if (origin === metadataOrigin) {
-    if (/^\/user-attachments\/(?:assets|files)\//.test(url.pathname)) {
+    if (/^\/user-attachments\/(?:assets|files)\//u.test(url.pathname)) {
       return true;
     }
     return githubRepositoryPath(url, metadata) !== null;
@@ -174,29 +166,27 @@ function isGitHubArtifactHost(
     origin === "https://user-images.githubusercontent.com" ||
     origin === "https://private-user-images.githubusercontent.com"
   );
-}
+};
 
-function isGitLabArtifactHost(
+const isGitLabArtifactHost = (
   url: URL,
   metadata: Extract<PRMetadata, { platform: "gitlab" }>
-): boolean {
+): boolean => {
   if (!isSameOrigin(url, providerOrigin(metadata))) {
     return false;
   }
-  const projectPath = `/${metadata.projectPath.replaceAll(/^\/+|\/+$/g, "")}`;
+  const projectPath = `/${metadata.projectPath.replaceAll(/^\/+|\/+$/gu, "")}`;
   return (
     url.pathname.startsWith("/uploads/") ||
     url.pathname.startsWith(`${projectPath}/uploads/`) ||
     url.pathname.startsWith(`${projectPath}/-/raw/`) ||
     url.pathname.startsWith(`${projectPath}/-/blob/`)
   );
-}
+};
 
-function gitlabProjectPath(
+const gitlabProjectPath = (
   metadata: Extract<PRMetadata, { platform: "gitlab" }>
-): string {
-  return metadata.projectPath.replaceAll(/^\/+|\/+$/g, "");
-}
+): string => metadata.projectPath.replaceAll(/^\/+|\/+$/gu, "");
 
 /**
  * GitLab serves `/uploads/<secret>/<file>` from a Rails web route that only honors
@@ -204,10 +194,10 @@ function gitlabProjectPath(
  * link is unreadable from a CLI. The uploads REST API serves the same bytes for a token,
  * so route upload links through it.
  */
-function gitlabUploadApiUrl(
+const gitlabUploadApiUrl = (
   url: URL,
   metadata: Extract<PRMetadata, { platform: "gitlab" }>
-): URL | null {
+): URL | null => {
   const projectPath = gitlabProjectPath(metadata);
   const projectPrefix = `/${projectPath}`;
   const uploadPath = url.pathname.startsWith(`${projectPrefix}/uploads/`)
@@ -221,9 +211,9 @@ function gitlabUploadApiUrl(
   return new URL(
     `${url.origin}/api/v4/projects/${encodeURIComponent(projectPath)}/uploads/${secret}/${filename}${url.search}`
   );
-}
+};
 
-function isProviderArtifactUrl(url: URL, metadata: PRMetadata): boolean {
+const isProviderArtifactUrl = (url: URL, metadata: PRMetadata): boolean => {
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     return false;
   }
@@ -234,9 +224,9 @@ function isProviderArtifactUrl(url: URL, metadata: PRMetadata): boolean {
   return metadata.platform === "github"
     ? isGitHubArtifactHost(url, metadata)
     : isGitLabArtifactHost(url, metadata);
-}
+};
 
-function providerContentUrl(url: URL, metadata: PRMetadata): URL {
+const providerContentUrl = (url: URL, metadata: PRMetadata): URL => {
   if (metadata.platform === "bitbucket") {
     return url;
   }
@@ -273,14 +263,14 @@ function providerContentUrl(url: URL, metadata: PRMetadata): URL {
     return rawUrl;
   }
   return url;
-}
+};
 
 /** True only for context-referenced attachment/file URLs on the active provider. */
-export function isPRArtifactDocumentUrlAllowed(
+export const isPRArtifactDocumentUrlAllowed = (
   rawUrl: string,
   metadata: PRMetadata,
   context: PRContext
-): boolean {
+): boolean => {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -292,14 +282,14 @@ export function isPRArtifactDocumentUrlAllowed(
     isProviderArtifactUrl(url, metadata) &&
     isReferencedByContext(url, metadata, context)
   );
-}
+};
 
-function isPRArtifactContentUrlAllowed(
+const isPRArtifactContentUrlAllowed = (
   rawUrl: string,
   sourceUrl: string | undefined,
   metadata: PRMetadata,
   context: PRContext
-): boolean {
+): boolean => {
   if (sourceUrl === undefined) {
     return isPRArtifactDocumentUrlAllowed(rawUrl, metadata, context);
   }
@@ -313,9 +303,9 @@ function isPRArtifactContentUrlAllowed(
   } catch {
     return false;
   }
-}
+};
 
-function isPrivateNetworkUrl(url: URL): boolean {
+const isPrivateNetworkUrl = (url: URL): boolean => {
   const host = url.hostname.toLowerCase();
   return (
     host === "localhost" ||
@@ -326,9 +316,9 @@ function isPrivateNetworkUrl(url: URL): boolean {
     PRIVATE_IPV4_RE.test(host) ||
     PRIVATE_IPV6_RE.test(host)
   );
-}
+};
 
-function mayFollowProviderRedirect(currentUrl: URL, nextUrl: URL): boolean {
+const mayFollowProviderRedirect = (currentUrl: URL, nextUrl: URL): boolean => {
   if (currentUrl.protocol === "https:" && nextUrl.protocol !== "https:") {
     return false;
   }
@@ -336,12 +326,12 @@ function mayFollowProviderRedirect(currentUrl: URL, nextUrl: URL): boolean {
     (nextUrl.protocol === "https:" || nextUrl.protocol === "http:") &&
     !isPrivateNetworkUrl(nextUrl)
   );
-}
+};
 
-async function providerAuthHeaders(
+const providerAuthHeaders = async (
   runtime: PRRuntime,
   metadata: PRMetadata
-): Promise<Record<string, string>> {
+): Promise<Record<string, string>> => {
   const cacheKey = `${metadata.platform}:${metadata.host.toLowerCase()}`;
   const cached = providerAuthCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -379,9 +369,9 @@ async function providerAuthHeaders(
     providerAuthCache.delete(cacheKey);
   }
   return headers;
-}
+};
 
-function shouldSendProviderAuth(url: URL, metadata: PRMetadata): boolean {
+const shouldSendProviderAuth = (url: URL, metadata: PRMetadata): boolean => {
   const origin = url.origin.toLowerCase();
   const metadataOrigin = providerOrigin(metadata);
   if (origin === metadataOrigin) {
@@ -397,15 +387,15 @@ function shouldSendProviderAuth(url: URL, metadata: PRMetadata): boolean {
     origin === "https://raw.githubusercontent.com" ||
     origin === "https://private-user-images.githubusercontent.com"
   );
-}
+};
 
 /**
  * Our credentials were not accepted. Name the command that fixes it: the alternative is a
  * bare transport status, which reads as a broken artifact rather than a missing login.
  */
-function providerAuthRequiredError(
+const providerAuthRequiredError = (
   metadata: PRMetadata
-): PRArtifactDocumentError {
+): PRArtifactDocumentError => {
   const loginHint =
     metadata.platform === "github"
       ? `gh auth login --hostname ${metadata.host}`
@@ -416,7 +406,7 @@ function providerAuthRequiredError(
     `Artifact host requires authentication: run \`${loginHint}\``,
     401
   );
-}
+};
 
 /**
  * A direct refusal carries the same diagnosis as a sign-in redirect: GitLab's `/api/v4`
@@ -424,11 +414,10 @@ function providerAuthRequiredError(
  * excluded because it also covers rate limiting and SSO enforcement, where a login hint
  * would point at the wrong problem.
  */
-function isProviderAuthRefusal(status: number, metadata: PRMetadata): boolean {
-  return status === 401 || (status === 403 && metadata.platform === "gitlab");
-}
+const isProviderAuthRefusal = (status: number, metadata: PRMetadata): boolean =>
+  status === 401 || (status === 403 && metadata.platform === "gitlab");
 
-function responseContentLength(response: Response): number | undefined {
+const responseContentLength = (response: Response): number | undefined => {
   const contentEncoding = response.headers.get("content-encoding");
   if (
     contentEncoding !== null &&
@@ -437,17 +426,17 @@ function responseContentLength(response: Response): number | undefined {
     return undefined;
   }
   const rawLength = response.headers.get("content-length");
-  if (rawLength === null || !/^\d+$/.test(rawLength)) {
+  if (rawLength === null || !/^\d+$/u.test(rawLength)) {
     return undefined;
   }
   const contentLength = Number(rawLength);
   return Number.isSafeInteger(contentLength) ? contentLength : undefined;
-}
+};
 
-async function rejectOversizedResponse(
+const rejectOversizedResponse = async (
   response: Response,
   maxBytes: number
-): Promise<void> {
+): Promise<void> => {
   const contentLength = responseContentLength(response);
   if (contentLength === undefined || contentLength <= maxBytes) {
     return;
@@ -457,12 +446,12 @@ async function rejectOversizedResponse(
     "Artifact content is too large to preview",
     413
   );
-}
+};
 
-async function readBytesWithLimit(
+const readBytesWithLimit = async (
   response: Response,
   maxBytes: number
-): Promise<Uint8Array> {
+): Promise<Uint8Array> => {
   await rejectOversizedResponse(response, maxBytes);
   const reader = response.body?.getReader();
   if (reader === undefined) {
@@ -500,7 +489,7 @@ async function readBytesWithLimit(
     offset += chunk.byteLength;
   }
   return content;
-}
+};
 
 /**
  * The GitLab uploads API answers every file with `application/octet-stream`. Responses are
@@ -528,34 +517,32 @@ const EXTENSION_CONTENT_TYPES: Readonly<Record<string, string>> = {
   webp: "image/webp",
 };
 
-function refineOpaqueContentType(contentType: string, url: URL): string {
+const refineOpaqueContentType = (contentType: string, url: URL): string => {
   if (contentType !== "application/octet-stream") {
     return contentType;
   }
   const extension = url.pathname.split(".").pop()?.toLowerCase() ?? "";
   return EXTENSION_CONTENT_TYPES[extension] ?? contentType;
-}
+};
 
-function isValidRangeHeader(range: string | undefined): range is string {
-  return range !== undefined && /^bytes=\d*-\d*$/.test(range);
-}
+const isValidRangeHeader = (range: string | undefined): range is string =>
+  range !== undefined && /^bytes=\d*-\d*$/u.test(range);
 
-function proxyUrl(rawUrl: string, sourceUrl: string): string {
-  return `/api/pr-artifact-content?${new URLSearchParams({ url: rawUrl, source: sourceUrl })}`;
-}
+const proxyUrl = (rawUrl: string, sourceUrl: string): string =>
+  `/api/pr-artifact-content?${new URLSearchParams({ url: rawUrl, source: sourceUrl })}`;
 
-function rewriteCssReferences(
+const rewriteCssReferences = (
   css: string,
   cssUrl: URL,
   sourceUrl: string,
   metadata: PRMetadata
-): string {
+): string => {
   const rewriteReference = (rawReference: string): string | null => {
     const reference = rawReference.trim();
     if (
       reference === "" ||
       reference.startsWith("#") ||
-      /^(?:data|blob):/i.test(reference)
+      /^(?:data|blob):/iu.test(reference)
     ) {
       return null;
     }
@@ -573,14 +560,14 @@ function rewriteCssReferences(
     }
   };
   const urlsRewritten = css.replaceAll(
-    /url\(\s*(["']?)([^"')]+)\1\s*\)/gi,
+    /url\(\s*(["']?)([^"')]+)\1\s*\)/giu,
     (match, quote: string, rawReference: string) => {
       const rewritten = rewriteReference(rawReference);
       return rewritten === null ? match : `url(${quote}${rewritten}${quote})`;
     }
   );
   return urlsRewritten.replaceAll(
-    /(@import\s+)(["'])([^"']+)\2/gi,
+    /(@import\s+)(["'])([^"']+)\2/giu,
     (match, prefix: string, quote: string, rawReference: string) => {
       const rewritten = rewriteReference(rawReference);
       return rewritten === null
@@ -588,16 +575,16 @@ function rewriteCssReferences(
         : `${prefix}${quote}${rewritten}${quote}`;
     }
   );
-}
+};
 
-async function fetchArtifactContent(
+const fetchArtifactContent = async (
   runtime: PRRuntime,
   metadata: PRMetadata,
   context: PRContext,
   rawUrl: string,
   maxBytes: number,
   options: PRArtifactContentOptions
-): Promise<PRArtifactContent> {
+): Promise<PRArtifactContent> => {
   if (
     !isPRArtifactContentUrlAllowed(rawUrl, options.sourceUrl, metadata, context)
   ) {
@@ -727,17 +714,17 @@ async function fetchArtifactContent(
   } finally {
     clearTimeout(timeout);
   }
-}
+};
 
 /** Fetch bounded media or a derived document resource with provider authentication. */
-export function fetchPRArtifactContent(
+export const fetchPRArtifactContent = (
   runtime: PRRuntime,
   metadata: PRMetadata,
   context: PRContext,
   rawUrl: string,
   options: PRArtifactContentOptions = {}
-): Promise<PRArtifactContent> {
-  return fetchArtifactContent(
+): Promise<PRArtifactContent> =>
+  fetchArtifactContent(
     runtime,
     metadata,
     context,
@@ -745,15 +732,14 @@ export function fetchPRArtifactContent(
     MAX_MEDIA_BYTES,
     options
   );
-}
 
 /** Fetch one active PR/MR text document without exposing provider credentials to the browser. */
-export async function fetchPRArtifactDocument(
+export const fetchPRArtifactDocument = async (
   runtime: PRRuntime,
   metadata: PRMetadata,
   context: PRContext,
   rawUrl: string
-): Promise<PRArtifactDocument> {
+): Promise<PRArtifactDocument> => {
   const result = await fetchArtifactContent(
     runtime,
     metadata,
@@ -766,4 +752,4 @@ export async function fetchPRArtifactDocument(
     content: new TextDecoder().decode(result.content),
     contentType: result.contentType,
   };
-}
+};

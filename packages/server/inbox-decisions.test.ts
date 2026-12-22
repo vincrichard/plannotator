@@ -52,7 +52,7 @@ afterEach(async () => {
   }
 });
 
-function world(): { dataDir: string; project: string } {
+const world = (): { dataDir: string; project: string } => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-decisions-"))
   );
@@ -68,13 +68,13 @@ function world(): { dataDir: string; project: string } {
     },
   });
   return { dataDir: join(root, "data"), project };
-}
+};
 
-async function start(dataDir: string): Promise<InboxServer> {
+const start = async (dataDir: string): Promise<InboxServer> => {
   const server = await startInboxServer({ dataDir });
   servers.push(server);
   return server;
-}
+};
 
 async function agent(server: InboxServer) {
   const client = new Client({ name: "inbox-decisions-test", version: "1.0.0" });
@@ -96,24 +96,23 @@ async function agent(server: InboxServer) {
   };
 }
 
-async function post(
+const post = async (
   server: InboxServer,
   path: string,
   body: Record<string, unknown>
-): Promise<{ status: number; body: any }> {
+): Promise<{ status: number; body: any }> => {
   const response = await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...body, serverSession: server.serverSession }),
   });
   return { status: response.status, body: await response.json() };
-}
+};
 
-async function thread(server: InboxServer, threadId: string): Promise<any> {
-  return await (
+const thread = async (server: InboxServer, threadId: string): Promise<any> =>
+  await (
     await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`)
   ).json();
-}
 
 const ASK = [
   ":::question",
@@ -126,7 +125,7 @@ const ASK = [
 ].join("\n");
 
 /** An agent asks; the person picks the first choice. Returns the ids and the picked question. */
-async function askAndPick(server: InboxServer, project: string) {
+const askAndPick = async (server: InboxServer, project: string) => {
   const call = await agent(server);
   const sent = await call("send_message", {
     project_path: project,
@@ -151,12 +150,12 @@ async function askAndPick(server: InboxServer, project: string) {
   );
   expect(picked.status).toBe(200);
   return { call, sent, key };
-}
+};
 
-function decisionsFile(dataDir: string): string {
+const decisionsFile = (dataDir: string): string => {
   const projects = join(dataDir, "inbox", "projects");
   return join(projects, readdirSync(projects)[0], "decisions.jsonl");
-}
+};
 
 test("a decision that cannot be written never undoes the sent answer, and the Send's retry records it", async () => {
   const { dataDir, project } = world();
@@ -357,12 +356,12 @@ test("the one-pass counts equal each project's Waiting group and current decisio
     name: "Claude Code",
   };
   const ids: string[] = [];
-  for (let p = 0; p < 4; p++) {
+  for (let p = 0; p < 4; p += 1) {
     const root = join(project, `p${p}`);
     mkdirSync(root);
     const prj = store.ensureProject({ name: `p${p}`, root });
     ids.push(prj.id);
-    for (let q = 0; q < p + 1; q++) {
+    for (let q = 0; q < p + 1; q += 1) {
       const sent = store.sendMessage({
         project_id: prj.id,
         author: { ...author, session: `ses_${p}_${q}` },
@@ -392,7 +391,7 @@ test("the one-pass counts equal each project's Waiting group and current decisio
         ":::",
       ].join("\n"),
     });
-    for (let d = 0; d < p; d++) {
+    for (let d = 0; d < p; d += 1) {
       const { decision } = recordAgentDecision(store, {
         project_id: prj.id,
         text: `p${p} decision ${d}`,

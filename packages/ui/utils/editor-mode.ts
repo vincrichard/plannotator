@@ -15,7 +15,7 @@ const DEFAULT_MODE: EditorMode = "selection";
 /**
  * Get the last-used editor mode from storage
  */
-export function getEditorMode(): EditorMode {
+export const getEditorMode = (): EditorMode => {
   const stored = storage.getItem(STORAGE_KEY);
   if (
     stored === "selection" ||
@@ -26,11 +26,11 @@ export function getEditorMode(): EditorMode {
     return stored;
   }
   return DEFAULT_MODE;
-}
+};
 
 /**
  * Save editor mode to storage
  */
-export function saveEditorMode(mode: EditorMode): void {
+export const saveEditorMode = (mode: EditorMode): void => {
   storage.setItem(STORAGE_KEY, mode);
-}
+};

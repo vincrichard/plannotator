@@ -35,7 +35,7 @@ interface ObjectSpan {
 
 class ScanError extends Error {}
 
-function skipWs(t: string, i: number): number {
+const skipWs = (t: string, i: number): number => {
   while (
     i < t.length &&
     (t[i] === " " || t[i] === "\t" || t[i] === "\n" || t[i] === "\r")
@@ -43,9 +43,9 @@ function skipWs(t: string, i: number): number {
     i += 1;
   }
   return i;
-}
+};
 
-function scanString(t: string, i: number): number {
+const scanString = (t: string, i: number): number => {
   if (t[i] !== '"') {
     throw new ScanError("expected a string");
   }
@@ -60,9 +60,9 @@ function scanString(t: string, i: number): number {
     }
   }
   throw new ScanError("unterminated string");
-}
+};
 
-function scanObject(t: string, i: number): ObjectSpan {
+const scanObject = (t: string, i: number): ObjectSpan => {
   const open = i;
   i = skipWs(t, i + 1);
   const members: Member[] = [];
@@ -90,7 +90,7 @@ function scanObject(t: string, i: number): ObjectSpan {
     }
     throw new ScanError("expected a comma or a closing brace");
   }
-}
+};
 
 function scanValue(t: string, i: number): number {
   const c = t[i];
@@ -118,7 +118,7 @@ function scanValue(t: string, i: number): number {
     return scanString(t, i);
   }
   const literal =
-    /^(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(
+    /^(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/u.exec(
       t.slice(i, i + 400)
     );
   if (!literal) {
@@ -128,11 +128,11 @@ function scanValue(t: string, i: number): number {
 }
 
 /** The objects on `path` from the root: [root, root[path[0]], …]; the last may be missing. */
-function walk(
+const walk = (
   t: string,
   start: number,
   path: readonly string[]
-): { chain: ObjectSpan[]; missingAt: number | null } | { error: string } {
+): { chain: ObjectSpan[]; missingAt: number | null } | { error: string } => {
   if (t[start] !== "{") {
     return { error: "it is not a JSON object" };
   }
@@ -157,49 +157,49 @@ function walk(
     chain.push(scanObject(t, member.valueStart));
   }
   return { chain, missingAt: null };
-}
+};
 
 /** The whitespace at the start of the line holding `index`. */
-function lineIndent(t: string, index: number): string {
+const lineIndent = (t: string, index: number): string => {
   const lineStart = t.lastIndexOf("\n", index - 1) + 1;
-  return /^[ \t]*/.exec(t.slice(lineStart))![0];
-}
+  return /^[ \t]*/u.exec(t.slice(lineStart))![0];
+};
 
 /** The file's indent unit: its first indented line, else two spaces. */
-function indentUnit(t: string): string {
-  const match = /\n([ \t]+)\S/.exec(t);
+const indentUnit = (t: string): string => {
+  const match = /\n([ \t]+)\S/u.exec(t);
   const indent = match?.[1];
-  return indent !== undefined ? (indent.includes("\t") ? "\t" : indent) : "  ";
-}
+  return indent === undefined ? "  " : indent.includes("\t") ? "\t" : indent;
+};
 
 /** `value` as JSON whose lines after the first are indented by `indent` (pretty) or on one line (compact), with `nl` line endings. */
-function render(
+const render = (
   value: unknown,
   pretty: boolean,
   unit: string,
   indent: string,
   nl: string
-): string {
+): string => {
   if (!pretty) {
     return JSON.stringify(value);
   }
   return JSON.stringify(value, null, unit).replaceAll("\n", `${nl}${indent}`);
-}
+};
 
 /** The file's dominant line ending (more CRLF than lone LF: CRLF). */
-function newlineOf(t: string): string {
-  const crlf = (t.match(/\r\n/g) ?? []).length;
-  return crlf > (t.match(/\n/g) ?? []).length - crlf ? "\r\n" : "\n";
-}
+const newlineOf = (t: string): string => {
+  const crlf = (t.match(/\r\n/gu) ?? []).length;
+  return crlf > (t.match(/\n/gu) ?? []).length - crlf ? "\r\n" : "\n";
+};
 
 /** Insert `"key": value` into the object `span`, in its own style. */
-function insertMember(
+const insertMember = (
   t: string,
   span: ObjectSpan,
   key: string,
   value: unknown,
   unit: string
-): string {
+): string => {
   const nl = newlineOf(t);
   const keyText = JSON.stringify(key);
   const first = span.members[0];
@@ -220,11 +220,10 @@ function insertMember(
   }
   const inner = outer + unit;
   return `${t.slice(0, span.open + 1)}${nl}${inner}${keyText}: ${render(value, true, unit, inner, nl)}${nl}${outer}${t.slice(span.close)}`;
-}
+};
 
-function sameJson(a: unknown, b: unknown): boolean {
-  return JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
-}
+const sameJson = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
 
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -240,9 +239,9 @@ function sortKeys(value: unknown): unknown {
   return value;
 }
 
-function prepare(
+const prepare = (
   text: string
-): { bom: string; body: string; start: number } | { error: string } {
+): { bom: string; body: string; start: number } | { error: string } => {
   const bom = text.charCodeAt(0) === 0xfe_ff ? "﻿" : "";
   const body = bom ? text.slice(1) : text;
   try {
@@ -251,15 +250,15 @@ function prepare(
     return { error: "it is not plain JSON" };
   }
   return { bom, body, start: skipWs(body, 0) };
-}
+};
 
 /** `(text with path + key = value)` when `key` is absent at `path`; unchanged when present (any value). */
-export function addJsonMember(
+export const addJsonMember = (
   text: string,
   path: readonly string[],
   key: string,
   value: unknown
-): JsonEdit {
+): JsonEdit => {
   if (!text.trim()) {
     let next: unknown = { [key]: value };
     for (const name of [...path].reverse()) {
@@ -335,14 +334,14 @@ export function addJsonMember(
     return { ok: false, reason: "the edit would change more than one entry" };
   }
   return { ok: true, text: prep.bom + out, changed: true };
-}
+};
 
 /** `text` without `key` at `path`; unchanged when it is not there. */
-export function removeJsonMember(
+export const removeJsonMember = (
   text: string,
   path: readonly string[],
   key: string
-): JsonEdit {
+): JsonEdit => {
   if (!text.trim()) {
     return { ok: true, text, changed: false };
   }
@@ -409,4 +408,4 @@ export function removeJsonMember(
     return { ok: false, reason: "the edit would change more than one entry" };
   }
   return { ok: true, text: prep.bom + out, changed: true };
-}
+};

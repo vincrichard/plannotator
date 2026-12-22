@@ -23,11 +23,16 @@ export interface AnnotatorState {
 }
 
 export const COLORS = [
-  "#ef4444", // red
-  "#eab308", // yellow
-  "#22c55e", // green
-  "#3b82f6", // blue
-  "#ffffff", // white
+  // red
+  "#ef4444",
+  // yellow
+  "#eab308",
+  // green
+  "#22c55e",
+  // blue
+  "#3b82f6",
+  // white
+  "#ffffff",
 ] as const;
 
 export const DEFAULT_STATE: AnnotatorState = {

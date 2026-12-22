@@ -12,9 +12,9 @@
  * - ciphertext: base64url-encoded (12-byte IV prepended to GCM output)
  * - key: base64url-encoded 256-bit key for the URL fragment
  */
-export async function encrypt(
+export const encrypt = async (
   compressedData: string
-): Promise<{ ciphertext: string; key: string }> {
+): Promise<{ ciphertext: string; key: string }> => {
   const cryptoKey = await crypto.subtle.generateKey(
     { name: "AES-GCM", length: 256 },
     true,
@@ -41,7 +41,7 @@ export async function encrypt(
     ciphertext: bytesToBase64url(combined),
     key: bytesToBase64url(new Uint8Array(rawKey)),
   };
-}
+};
 
 /**
  * Decrypt a ciphertext string using a base64url-encoded AES-256-GCM key.
@@ -49,10 +49,10 @@ export async function encrypt(
  * Expects ciphertext format: base64url(IV || encrypted+tag)
  * Returns the original compressed base64url string.
  */
-export async function decrypt(
+export const decrypt = async (
   ciphertext: string,
   key: string
-): Promise<string> {
+): Promise<string> => {
   const combined = base64urlToBytes(ciphertext);
   const rawKey = base64urlToBytes(key);
 
@@ -74,7 +74,7 @@ export async function decrypt(
   );
 
   return new TextDecoder().decode(decrypted);
-}
+};
 
 /**
  * The Inbox relay's envelope (adr/implementation/inbox-mobile.md, section 4):
@@ -82,10 +82,10 @@ export async function decrypt(
  * with a fresh 12-byte IV, under a key the caller holds (base64url, 32 bytes).
  * The plaintext is UTF-8 text, JSON in practice.
  */
-export async function encryptWithKey(
+export const encryptWithKey = async (
   plaintext: string,
   key: string
-): Promise<string> {
+): Promise<string> => {
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
     base64urlToBytes(key).buffer as ArrayBuffer,
@@ -103,12 +103,13 @@ export async function encryptWithKey(
   combined.set(iv, 0);
   combined.set(new Uint8Array(encrypted), iv.length);
   return bytesToBase64url(combined);
-}
+};
 
 /** Open an envelope from `encryptWithKey` (or `encrypt`): the same layout, so the same reader. Throws on a wrong key or a changed byte. */
-export function decryptWithKey(envelope: string, key: string): Promise<string> {
-  return decrypt(envelope, key);
-}
+export const decryptWithKey = (
+  envelope: string,
+  key: string
+): Promise<string> => decrypt(envelope, key);
 
 const RELAY_KEY_INFO = "plannotator-inbox relay key v1";
 const RELAY_AUTH_INFO = "plannotator-inbox relay auth v1";
@@ -125,7 +126,7 @@ const RELAY_COLLAPSE_INFO = "plannotator-inbox relay collapse v1";
  * a MAC under the envelope key would reuse one key for two jobs); and `relaySecret`, the phone's bearer at the relay (which keeps only the
  * SHA-256 of that string). All base64url without padding.
  */
-export async function deriveRelayKeys(
+export const deriveRelayKeys = async (
   pairingSecret: string,
   deviceId: string
 ): Promise<{
@@ -133,7 +134,7 @@ export async function deriveRelayKeys(
   upKey: string;
   collapseKey: string;
   relaySecret: string;
-}> {
+}> => {
   const ikm = await crypto.subtle.importKey(
     "raw",
     base64urlToBytes(pairingSecret).buffer as ArrayBuffer,
@@ -163,7 +164,7 @@ export async function deriveRelayKeys(
     collapseKey: await derive(RELAY_COLLAPSE_INFO),
     relaySecret: await derive(RELAY_AUTH_INFO),
   };
-}
+};
 
 // --- Helpers ---
 

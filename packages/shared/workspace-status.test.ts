@@ -24,19 +24,19 @@ const tempDirs: string[] = [];
 const originalPath = process.env.PATH;
 const originalGitTimeout = process.env.PLANNOTATOR_GIT_TIMEOUT_MS;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function tempRepo(): string {
+const tempRepo = (): string => {
   const dir = makeTempDir("plannotator-workspace-status-");
   git(dir, "init", "-b", "main");
   git(dir, "config", "user.email", "test@test");
   git(dir, "config", "user.name", "Test");
   return dir;
-}
+};
 
 function git(cwd: string, ...args: string[]): void {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
@@ -45,29 +45,31 @@ function git(cwd: string, ...args: string[]): void {
   }
 }
 
-function findGit(): string {
+const findGit = (): string => {
   const command = process.platform === "win32" ? "where.exe" : "which";
   const result = spawnSync(command, ["git"], { encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || "Unable to find git");
   }
-  return result.stdout.split(/\r?\n/).find(Boolean)?.trim() ?? "";
-}
+  return result.stdout.split(/\r?\n/u).find(Boolean)?.trim() ?? "";
+};
 
-async function waitForFile(path: string): Promise<void> {
-  for (let i = 0; i < 50; i++) {
+const waitForFile = async (path: string): Promise<void> => {
+  for (let i = 0; i < 50; i += 1) {
     if (existsSync(path)) {
       return;
     }
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
   }
   throw new Error(`Timed out waiting for ${path}`);
-}
+};
 
-function installDelayedStatusGitWrapper(
+const installDelayedStatusGitWrapper = (
   wrapperDir: string,
   signalPath: string
-): void {
+): void => {
   const realGit = findGit();
   const scriptPath = join(wrapperDir, "git-wrapper.mjs");
   const releasePath = `${signalPath}.release`;
@@ -113,12 +115,12 @@ function installDelayedStatusGitWrapper(
     [`@echo off`, `"${process.execPath}" "${scriptPath}" %*`, ""].join("\r\n")
   );
   process.env.PATH = [wrapperDir, originalPath].filter(Boolean).join(delimiter);
-}
+};
 
-function installHangingOnceStatusGitWrapper(
+const installHangingOnceStatusGitWrapper = (
   wrapperDir: string,
   markerPath: string
-): void {
+): void => {
   const realGit = findGit();
   const scriptPath = join(wrapperDir, "git-wrapper.mjs");
   writeFileSync(
@@ -159,7 +161,7 @@ function installHangingOnceStatusGitWrapper(
     [`@echo off`, `"${process.execPath}" "${scriptPath}" %*`, ""].join("\r\n")
   );
   process.env.PATH = [wrapperDir, originalPath].filter(Boolean).join(delimiter);
-}
+};
 
 afterEach(() => {
   if (originalPath === undefined) {
@@ -257,7 +259,7 @@ describe("workspace status", () => {
     writeFileSync(join(subdir, "plan.md"), "# Plan\n");
     git(repo, "add", "-A");
     git(repo, "commit", "-m", "init");
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 64; i += 1) {
       const refDir = join(repo, ".git", "refs", "remotes", `remote-${i}`);
       mkdirSync(refDir, { recursive: true });
       writeFileSync(join(refDir, "topic"), `${"0".repeat(40)}\n`);

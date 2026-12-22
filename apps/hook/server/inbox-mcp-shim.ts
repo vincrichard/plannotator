@@ -58,7 +58,7 @@ export const INBOX_SESSION_HOST_NAMES: Readonly<Record<string, string>> = {
 };
 
 /** A host session id: what Claude Code, Pi and OpenCode use (UUIDs, `ses_` ids), and nothing that could carry anything else. */
-const HOST_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const HOST_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 
 /** The agent host session a shim process runs inside. */
 export interface InboxHostSession {
@@ -74,9 +74,9 @@ export interface InboxHostSession {
  * `PI_SESSION_ID`, which Pi sets on each bash tool call. Anything malformed or
  * naming another host is ignored, never guessed at.
  */
-export function inboxHostSessionFromEnv(
+export const inboxHostSessionFromEnv = (
   env: Record<string, string | undefined>
-): InboxHostSession | null {
+): InboxHostSession | null => {
   const tag = env.PLANNOTATOR_SESSION_TAG;
   if (typeof tag === "string") {
     const colon = tag.indexOf(":");
@@ -99,7 +99,7 @@ export function inboxHostSessionFromEnv(
     return { host: "pi", session: pi, name: piName };
   }
   return null;
-}
+};
 /** The 2026-07-28 per-request envelope's protocol-version key. */
 const PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/protocolVersion";
 
@@ -122,17 +122,16 @@ interface JsonRpc {
   result?: Record<string, unknown>;
 }
 
-function rpcError(
+const rpcError = (
   id: string | number | null | undefined,
   message: string,
   code = -32_603
-): string {
-  return JSON.stringify({
+): string =>
+  JSON.stringify({
     jsonrpc: "2.0",
     id: id ?? null,
     error: { code, message },
   });
-}
 
 /**
  * Fill `project_path` and `agent_session` on the Inbox's tools when absent.
@@ -182,24 +181,24 @@ export function fillInboxToolArguments(
 }
 
 /** The JSON-RPC messages in an SSE body (`data:` lines, joined per event). */
-function sseMessages(text: string): string[] {
+const sseMessages = (text: string): string[] => {
   const out: string[] = [];
-  for (const block of text.split(/\r?\n\r?\n/)) {
+  for (const block of text.split(/\r?\n\r?\n/u)) {
     const data = block
-      .split(/\r?\n/)
+      .split(/\r?\n/u)
       .filter((line) => line.startsWith("data:"))
-      .map((line) => line.slice(5).replace(/^ /, ""))
+      .map((line) => line.slice(5).replace(/^ /u, ""))
       .join("\n");
     if (data.trim()) {
       out.push(data);
     }
   }
   return out;
-}
+};
 
-export async function runInboxMcpShim(
+export const runInboxMcpShim = async (
   options: InboxMcpShimOptions
-): Promise<void> {
+): Promise<void> => {
   const own = inboxId("ses");
   const hostSession = options.hostSession ?? null;
   const write =
@@ -344,8 +343,7 @@ export async function runInboxMcpShim(
     }
   };
 
-  const input =
-    options.input ?? (Bun.stdin.stream() as ReadableStream<Uint8Array>);
+  const input = options.input ?? Bun.stdin.stream();
   const inFlight = new Set<Promise<void>>();
   const dispatch = (line: string) => {
     if (!line.trim()) {
@@ -386,4 +384,4 @@ export async function runInboxMcpShim(
     takeLine(new Uint8Array(0));
   }
   await Promise.all(inFlight);
-}
+};

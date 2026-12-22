@@ -63,7 +63,7 @@ type SaveFn = (
 
 let saves: [string, QuestionAnswer | null][] = [];
 
-function Harness({
+const Harness = ({
   readOnly = false,
   save,
   footer,
@@ -80,7 +80,7 @@ function Harness({
     a: QuestionAnswer | undefined
   ) => React.ReactNode;
   initial?: Record<string, QuestionAnswer>;
-}) {
+}) => {
   const blocks = parseMarkdownToBlocks(DOC);
   const index = indexQuestionBlocks(blocks);
   const [answers, setAnswers] =
@@ -128,12 +128,12 @@ function Harness({
       })}
     </div>
   );
-}
+};
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-async function mount(node: React.ReactElement) {
+const mount = async (node: React.ReactElement) => {
   host = document.createElement("div");
   document.body.append(host);
   const nextRoot = createRoot(host);
@@ -142,7 +142,7 @@ async function mount(node: React.ReactElement) {
     nextRoot.render(node);
   });
   return host;
-}
+};
 
 afterEach(async () => {
   if (root) {

@@ -55,7 +55,7 @@ const fencedCodeBlocks: Block[] = [
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(ui: React.ReactElement): Promise<void> {
+const mount = async (ui: React.ReactElement): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -64,7 +64,7 @@ async function mount(ui: React.ReactElement): Promise<void> {
     root = r;
     r.render(ui);
   });
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -94,9 +94,8 @@ const viewerProps = {
   disableCodePathValidation: true,
 };
 
-function globalCommentButton(): Element | null {
-  return document.querySelector('button[title="Add global comment"]');
-}
+const globalCommentButton = (): Element | null =>
+  document.querySelector('button[title="Add global comment"]');
 
 describe("Viewer consumer props", () => {
   test.skipIf(!hasDom)(
@@ -213,7 +212,7 @@ describe("HtmlViewer consumer props", () => {
     onRemoveGlobalAttachment: () => {},
   };
 
-  function dispatchSelection(modeOverride?: "redline"): void {
+  const dispatchSelection = (modeOverride?: "redline"): void => {
     const iframe = document.querySelector<HTMLIFrameElement>("iframe");
     if (!iframe?.contentWindow) {
       throw new Error("HTML iframe missing");
@@ -229,7 +228,7 @@ describe("HtmlViewer consumer props", () => {
         },
       })
     );
-  }
+  };
 
   test.skipIf(!hasDom)(
     "default remains writable for raw-HTML annotate surfaces",
@@ -276,12 +275,12 @@ describe("HtmlViewer consumer props", () => {
 });
 
 describe("CommentPopover allowImages", () => {
-  function makeAnchor(): HTMLElement {
+  const makeAnchor = (): HTMLElement => {
     const el = document.createElement("span");
     el.textContent = "anchor";
     document.body.append(el);
     return el;
-  }
+  };
   const popoverProps = {
     contextText: "ctx",
     isGlobal: true,

@@ -88,8 +88,8 @@ const LATEST = [
 const ANSWERS_SECTION =
   "## Answers to your questions\n\n1. **Which search index should the docs site use?** Pagefind\n2. **Which sections go in the index?** Guides, API reference";
 
-function questionsOf(messageId: string, body: string): InboxQuestion[] {
-  return parseInboxQuestionBlocks(body).map((q) => ({
+const questionsOf = (messageId: string, body: string): InboxQuestion[] =>
+  parseInboxQuestionBlocks(body).map((q) => ({
     key: q.key,
     position: q.position,
     kind: q.kind,
@@ -116,72 +116,67 @@ function questionsOf(messageId: string, body: string): InboxQuestion[] {
     decision_draft: null,
     superseded_by: null,
   }));
-}
 
-function sentAs(
+const sentAs = (
   q: InboxQuestion,
   selected: string[],
   replyId: string
-): InboxQuestion {
-  return {
-    ...q,
-    state: "sent",
-    revision: 1,
-    sent_revision: 1,
-    sent_reply_id: replyId,
-    answer: { v: 1, key: q.key, kind: q.kind, prompt: q.prompt, selected },
-  };
-}
+): InboxQuestion => ({
+  ...q,
+  state: "sent",
+  revision: 1,
+  sent_revision: 1,
+  sent_reply_id: replyId,
+  answer: { v: 1, key: q.key, kind: q.kind, prompt: q.prompt, selected },
+});
 
-function message(
+const message = (
   id: string,
   author: InboxAuthor,
   seq: number,
   body: string,
   extra: Partial<InboxMessageWire> = {}
-): InboxMessageWire {
-  return {
-    id,
-    project_id: PROJECT.id,
-    thread_id: ROOT,
-    reply_to: id === ROOT ? null : ROOT,
-    author,
-    subject: id === ROOT ? "Search for the docs site" : null,
-    body,
-    created_at: `2026-10-10T${String(9 + Math.floor(seq / 2)).padStart(2, "0")}:${String((seq * 7) % 60).padStart(2, "0")}:00.000Z`,
-    resolved_at: null,
-    idempotency_key: null,
-    seq,
-    ...(author.kind === "person" ? { sent_annotations: 0 } : {}),
-    ...extra,
-  };
-}
+): InboxMessageWire => ({
+  id,
+  project_id: PROJECT.id,
+  thread_id: ROOT,
+  reply_to: id === ROOT ? null : ROOT,
+  author,
+  subject: id === ROOT ? "Search for the docs site" : null,
+  body,
+  created_at: `2026-10-10T${String(9 + Math.floor(seq / 2)).padStart(2, "0")}:${String((seq * 7) % 60).padStart(2, "0")}:00.000Z`,
+  resolved_at: null,
+  idempotency_key: null,
+  seq,
+  ...(author.kind === "person" ? { sent_annotations: 0 } : {}),
+  ...extra,
+});
 
-function questionAt(
+const questionAt = (
   questions: readonly InboxQuestion[],
   index: number
-): InboxQuestion {
+): InboxQuestion => {
   const q = questions[index];
   if (!q) {
     throw new Error(`Expected question at index ${index}`);
   }
   return q;
-}
+};
 
-function messageAt(thread: InboxThread, index: number): InboxMessageWire {
+const messageAt = (thread: InboxThread, index: number): InboxMessageWire => {
   const m = thread.messages[index];
   if (!m) {
     throw new Error(`Expected message at index ${index}`);
   }
   return m;
-}
+};
 
 /**
  * Seven messages: two questions answered, a reply, a plan with a file and an
  * answered question, a reply with two annotations, a plain note, the person's
  * last reply (read by the agent), and one message after the person's look.
  */
-function seven(options: { lookAt?: number } = {}): InboxThread {
+const seven = (options: { lookAt?: number } = {}): InboxThread => {
   const rootQs = questionsOf(ROOT, ASK);
   const index = questionAt(rootQs, 0);
   const sections = questionAt(rootQs, 1);
@@ -247,7 +242,7 @@ function seven(options: { lookAt?: number } = {}): InboxThread {
     resolved_at: null,
     messages,
   };
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -293,11 +288,11 @@ afterEach(() => {
 });
 
 /** Override a prototype property for this test only. */
-function stub<T extends object>(
+const stub = <T extends object>(
   target: T,
   key: string,
   descriptor: PropertyDescriptor
-) {
+) => {
   const saved = Object.getOwnPropertyDescriptor(target, key);
   Object.defineProperty(target, key, { configurable: true, ...descriptor });
   restore.push(() =>
@@ -305,33 +300,33 @@ function stub<T extends object>(
       ? Object.defineProperty(target, key, saved)
       : delete (target as Record<string, unknown>)[key]
   );
-}
+};
 
-async function settle() {
+const settle = async () => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-function pane(thread: InboxThread, lookSeq?: number | null) {
-  return (
-    <div className="pn-inbox">
-      <ThreadPane
-        thread={thread}
-        sent={null}
-        onQuestions={() => {}}
-        onChanged={async () => {}}
-        onClose={() => {}}
-        decisions={[]}
-        onOpenDecisionPage={() => {}}
-        file={null}
-        onOpenFile={() => {}}
-        onOpenGuide={() => {}}
-        {...(lookSeq !== undefined ? { lookSeq } : {})}
-      />
-    </div>
-  );
-}
+const pane = (thread: InboxThread, lookSeq?: number | null) => (
+  <div className="pn-inbox">
+    <ThreadPane
+      thread={thread}
+      sent={null}
+      onQuestions={() => {}}
+      onChanged={async () => {}}
+      onClose={() => {}}
+      decisions={[]}
+      onOpenDecisionPage={() => {}}
+      file={null}
+      onOpenFile={() => {}}
+      onOpenGuide={() => {}}
+      {...(lookSeq === undefined ? {} : { lookSeq })}
+    />
+  </div>
+);
 
 async function render(thread: InboxThread, lookSeq?: number | null) {
   host = document.createElement("div");
@@ -518,7 +513,7 @@ test.skipIf(!hasDom)(
         .querySelector("[data-fold-head]")!
         .getAttribute("aria-label")
     ).toMatch(
-      /^Claude Code, (?:[A-Z][a-z]{2} \d{1,2}, (?:\d{4}, )?)?\d{1,2}:\d{2} [AP]M\. 2 questions answered\. Which search index should the docs site use: Pagefind; Which sections go in the index: Guides, API reference$/
+      /^Claude Code, (?:[A-Z][a-z]{2} \d{1,2}, (?:\d{4}, )?)?\d{1,2}:\d{2} [AP]M\. 2 questions answered\. Which search index should the docs site use: Pagefind; Which sections go in the index: Guides, API reference$/u
     );
 
     // One question answered, one still open: the first words, and "1 open question".
@@ -564,7 +559,9 @@ test.skipIf(!hasDom)(
       "msg_P1"
     );
     await settle();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 40);
+    });
     expect(el.querySelector("[data-fold-live]")!.textContent).toBe(
       "3 earlier messages shown"
     );
@@ -898,7 +895,9 @@ test.skipIf(!hasDom)(
       link.click();
     });
     await settle();
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 40);
+    });
     expect(article(el, ROOT)!.hasAttribute("data-open")).toBe(true);
     expect(document.activeElement?.getAttribute("data-question-key")).toBe(
       index.key
@@ -1006,7 +1005,7 @@ test.skipIf(!hasDom)(
     const span =
       el.querySelectorAll("[data-thread-meta] > span")[2]?.textContent ?? "";
     expect(span).not.toContain(" to ");
-    expect(span).toMatch(/\d{1,2}:\d{2} [AP]M$/);
+    expect(span).toMatch(/\d{1,2}:\d{2} [AP]M$/u);
     expect(el.querySelectorAll("button div").length).toBe(0);
   }
 );
@@ -1190,11 +1189,11 @@ test.skipIf(!hasDom)(
 const SET_ASIDE_NOTE =
   "Set aside for now; don't wait on these:\n\n- Q1. Which shortcut opens search?";
 
-async function renderWithSent(
+const renderWithSent = async (
   thread: InboxThread,
   sent: { at: string; checked_at: string | null } | null,
   lookSeq?: number | null
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
@@ -1212,14 +1211,14 @@ async function renderWithSent(
           file={null}
           onOpenFile={() => {}}
           onOpenGuide={() => {}}
-          {...(lookSeq !== undefined ? { lookSeq } : {})}
+          {...(lookSeq === undefined ? {} : { lookSeq })}
         />
       </div>
     );
   });
   await settle();
   return host;
-}
+};
 
 test.skipIf(!hasDom)(
   "a reply, then the Inbox's set-aside note: the Saved for / Delivered to line sits on the reply, never on the note",

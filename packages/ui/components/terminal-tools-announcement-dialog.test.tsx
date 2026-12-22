@@ -17,10 +17,10 @@ let host: HTMLElement | null = null;
 const DIALOG = "[data-terminal-tools-announcement-dialog]";
 const VIDEO = `${DIALOG} video[data-terminal-tools-demo]`;
 
-async function mountDialog(
+const mountDialog = async (
   onDismiss: () => void = () => {},
   props: { readonly reducedMotion?: boolean } = {}
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -33,10 +33,10 @@ async function mountDialog(
       />
     );
   });
-}
+};
 
 /** Holds the open state so a dismiss actually unmounts, like the Apps do. */
-function Harness({ onDismiss }: { readonly onDismiss: () => void }) {
+const Harness = ({ onDismiss }: { readonly onDismiss: () => void }) => {
   const [open, setOpen] = useState(true);
   return (
     <TerminalToolsAnnouncementDialog
@@ -47,18 +47,18 @@ function Harness({ onDismiss }: { readonly onDismiss: () => void }) {
       }}
     />
   );
-}
+};
 
-async function mountHarness(onDismiss: () => void) {
+const mountHarness = async (onDismiss: () => void) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness onDismiss={onDismiss} />);
   });
-}
+};
 
-function gotItButton(): HTMLButtonElement {
+const gotItButton = (): HTMLButtonElement => {
   const match = [
     ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} button`),
   ].find((button) => button.textContent?.trim() === "Got it");
@@ -66,17 +66,17 @@ function gotItButton(): HTMLButtonElement {
     throw new Error("Dismiss action did not render");
   }
   return match;
-}
+};
 
-function video(): HTMLVideoElement {
+const video = (): HTMLVideoElement => {
   const match = document.querySelector<HTMLVideoElement>(VIDEO);
   if (!match) {
     throw new Error("Demo video did not render");
   }
   return match;
-}
+};
 
-function tab(label: string): HTMLButtonElement {
+const tab = (label: string): HTMLButtonElement => {
   const match = [
     ...document.querySelectorAll<HTMLButtonElement>(`${DIALOG} [role="tab"]`),
   ].find((button) => button.textContent?.trim() === label);
@@ -84,7 +84,7 @@ function tab(label: string): HTMLButtonElement {
     throw new Error(`Demo tab "${label}" did not render`);
   }
   return match;
-}
+};
 
 describe("TerminalToolsAnnouncementDialog", () => {
   afterEach(async () => {
@@ -137,7 +137,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
       expect(element.hasAttribute("loop")).toBe(true);
       expect(element.hasAttribute("autoplay")).toBe(true);
       expect(element.getAttribute("poster")).toMatch(
-        /^https:\/\/plannotator\.ai\/assets\//
+        /^https:\/\/plannotator\.ai\/assets\//u
       );
 
       // mp4 is the first source every browser can play; webm is the fallback.
@@ -228,7 +228,7 @@ describe("TerminalToolsAnnouncementDialog", () => {
       for (const link of links) {
         expect(link.getAttribute("target")).toBe("_blank");
         expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-        expect(link.getAttribute("href")).toMatch(/^https:\/\//);
+        expect(link.getAttribute("href")).toMatch(/^https:\/\//u);
       }
     }
   );

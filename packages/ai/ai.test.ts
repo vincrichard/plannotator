@@ -35,10 +35,10 @@ import type {
 // Helpers — mock provider/session for testing
 // ---------------------------------------------------------------------------
 
-function mockSession(
+const mockSession = (
   id: string,
   parentSessionId: string | null = null
-): AISession {
+): AISession => {
   let active = false;
   return {
     get id() {
@@ -63,30 +63,25 @@ function mockSession(
       active = false;
     },
   };
-}
+};
 
 let sessionCounter = 0;
 
-function mockProvider(name = "mock"): AIProvider {
-  return {
-    name,
-    capabilities: { fork: true, resume: true, streaming: true, tools: false },
-    async createSession(opts) {
-      return mockSession(`session-${++sessionCounter}`, null);
-    },
-    async forkSession(opts) {
-      const { parent } = opts.context;
-      return mockSession(
-        `forked-${++sessionCounter}`,
-        parent?.sessionId ?? null
-      );
-    },
-    async resumeSession(sessionId) {
-      return mockSession(sessionId, null);
-    },
-    dispose() {},
-  };
-}
+const mockProvider = (name = "mock"): AIProvider => ({
+  name,
+  capabilities: { fork: true, resume: true, streaming: true, tools: false },
+  async createSession(opts) {
+    return mockSession(`session-${++sessionCounter}`, null);
+  },
+  async forkSession(opts) {
+    const { parent } = opts.context;
+    return mockSession(`forked-${++sessionCounter}`, parent?.sessionId ?? null);
+  },
+  async resumeSession(sessionId) {
+    return mockSession(sessionId, null);
+  },
+  dispose() {},
+});
 
 describe("createBestEffortOnce", () => {
   test("coalesces concurrent calls and caches completion", async () => {
@@ -96,7 +91,7 @@ describe("createBestEffortOnce", () => {
       release = resolve;
     });
     const initialize = createBestEffortOnce(async () => {
-      calls++;
+      calls += 1;
       await gate;
     });
 
@@ -112,7 +107,7 @@ describe("createBestEffortOnce", () => {
   test("swallows a failure and retries only once the cooldown has passed", async () => {
     let calls = 0;
     const failing = async () => {
-      calls++;
+      calls += 1;
       throw new Error("discovery failed");
     };
 
@@ -277,7 +272,9 @@ describe("SessionManager", () => {
     sm.track(mockSession("s1"), "plan-review");
     const before = sm.get("s1")!.lastActiveAt;
 
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => {
+      setTimeout(r, 10);
+    });
     sm.touch("s1");
 
     expect(sm.get("s1")!.lastActiveAt).toBeGreaterThan(before);
@@ -364,7 +361,8 @@ describe("SessionManager", () => {
     sm.track(mockSession("temp"), "plan-review");
     sm.remapId("temp", "real");
 
-    sm.remove("temp"); // remove via alias
+    // remove via alias
+    sm.remove("temp");
     expect(sm.get("real")).toBeUndefined();
     expect(sm.get("temp")).toBeUndefined();
   });
@@ -531,8 +529,8 @@ describe("Context builders", () => {
       mode: "code-review",
       review: { patch: "+x" },
     });
-    expect(prompt).toMatch(/messages/i);
-    expect(prompt).toMatch(/inspect/i);
+    expect(prompt).toMatch(/messages/iu);
+    expect(prompt).toMatch(/inspect/iu);
   });
 });
 
@@ -625,12 +623,12 @@ describe("ProviderRegistry", () => {
 // ---------------------------------------------------------------------------
 
 describe("AI endpoints", () => {
-  function setup() {
+  const setup = () => {
     const reg = new ProviderRegistry();
     const sm = new SessionManager();
     const endpoints = createAIEndpoints({ registry: reg, sessionManager: sm });
     return { reg, sm, endpoints };
-  }
+  };
 
   test("canonical path list matches the runtime endpoint map", () => {
     const { endpoints } = setup();
@@ -991,7 +989,7 @@ describe("AI endpoints", () => {
     // Two sessions with the stale pre-discovery fallback id: the second one
     // runs after activation already happened, and must not pin the stale id
     // just because it no longer matches the pre-activation default.
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 2; i += 1) {
       const res = await endpoints["/api/ai/session"](
         new Request("http://localhost/api/ai/session", {
           method: "POST",

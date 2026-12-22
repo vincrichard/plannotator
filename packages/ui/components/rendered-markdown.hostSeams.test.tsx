@@ -44,13 +44,13 @@ const DOC = [
 ].join("\n");
 
 /** RenderedMarkdown's body as it was before the host seams. */
-function Baseline({
+const Baseline = ({
   markdown,
   className,
 }: {
   markdown: string;
   className?: string;
-}) {
+}) => {
   const groups = groupBlocks(parseMarkdownToBlocks(markdown));
   return (
     <div className={className}>
@@ -76,13 +76,13 @@ function Baseline({
       )}
     </div>
   );
-}
+};
 
 describe.if(hasDom)("RenderedMarkdown host seams (DOM)", () => {
   let roots: Root[] = [];
   let hosts: HTMLElement[] = [];
 
-  async function render(node: React.ReactElement): Promise<HTMLElement> {
+  const render = async (node: React.ReactElement): Promise<HTMLElement> => {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
@@ -90,10 +90,12 @@ describe.if(hasDom)("RenderedMarkdown host seams (DOM)", () => {
     hosts.push(host);
     await act(async () => {
       root.render(node);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
     });
     return host;
-  }
+  };
 
   afterEach(async () => {
     for (const root of roots) {

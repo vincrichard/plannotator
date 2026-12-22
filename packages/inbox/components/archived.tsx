@@ -32,7 +32,7 @@ interface Loaded {
 }
 
 /** Read the first `count` archived rows, as many reads as the server's page limit needs. */
-async function readArchived(count: number): Promise<Loaded> {
+const readArchived = async (count: number): Promise<Loaded> => {
   const rows: InboxListRow[] = [];
   let model: ArchivedModel | null = null;
   do {
@@ -47,10 +47,10 @@ async function readArchived(count: number): Promise<Loaded> {
     model.threads.length > 0
   );
   return { projects: model.projects, total: model.total, rows };
-}
+};
 
 /** One archived thread: no project label, since a header names it when several projects have some. */
-function ArchivedRow({
+const ArchivedRow = ({
   row,
   busy,
   onUnarchive,
@@ -58,7 +58,7 @@ function ArchivedRow({
   row: InboxListRow;
   busy: boolean;
   onUnarchive: () => void;
-}) {
+}) => {
   const subject = row.subject ?? "(no subject)";
   return (
     <li className="ib-srow ib-arcrow" data-archived-thread={row.thread_id}>
@@ -96,12 +96,12 @@ function ArchivedRow({
       </span>
     </li>
   );
-}
+};
 
 /** The loaded rows grouped by project, a group per project in the order its newest archived row appears. */
-function groupByProject(
+const groupByProject = (
   rows: readonly InboxListRow[]
-): { id: string; name: string; rows: InboxListRow[] }[] {
+): { id: string; name: string; rows: InboxListRow[] }[] => {
   const groups = new Map<
     string,
     { id: string; name: string; rows: InboxListRow[] }
@@ -116,7 +116,7 @@ function groupByProject(
     groups.set(row.project.id, group);
   }
   return [...groups.values()];
-}
+};
 
 /**
  * Settings → Archived (owner ruling 2026-10-12; drawn as the Archived
@@ -127,7 +127,10 @@ function groupByProject(
  * with its count ("billing · 2"). Unarchive puts the thread back in the list
  * and opens it there.
  */
-export function ArchivedBlock({ refreshKey, onUnarchive }: ArchivedBlockProps) {
+export const ArchivedBlock = ({
+  refreshKey,
+  onUnarchive,
+}: ArchivedBlockProps) => {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -281,4 +284,4 @@ export function ArchivedBlock({ refreshKey, onUnarchive }: ArchivedBlockProps) {
       {error && <div className="ib-error">{error}</div>}
     </div>
   );
-}
+};

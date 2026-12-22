@@ -32,21 +32,19 @@ afterEach(() => {
   environment.restore();
 });
 
-async function reserveFreePort(): Promise<number> {
+const reserveFreePort = async (): Promise<number> => {
   const { start, servers } = await occupyConsecutivePorts(1);
   await closeServer(servers[0]);
   return start;
-}
+};
 
-function annotateOptions(name: string) {
-  return {
-    markdown: `# ${name}`,
-    filePath: `${name}.md`,
-    htmlContent: "<html></html>",
-    mode: "annotate" as const,
-    agentCwd: "/tmp/plannotator-agent-cwd",
-  };
-}
+const annotateOptions = (name: string) => ({
+  markdown: `# ${name}`,
+  filePath: `${name}.md`,
+  htmlContent: "<html></html>",
+  mode: "annotate" as const,
+  agentCwd: "/tmp/plannotator-agent-cwd",
+});
 
 describe("Pi annotate on a fixed local port", () => {
   test("a busy port fails startup with the port-in-use error instead of crashing", async () => {
@@ -89,7 +87,7 @@ describe("Pi annotate on a fixed local port", () => {
     const second = await startServerWithSelfPreemption(
       () => startAnnotateServer(annotateOptions("second")),
       () => {
-        stoppedFirst++;
+        stoppedFirst += 1;
         first.stop();
         return true;
       }

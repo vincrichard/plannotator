@@ -42,20 +42,20 @@ const RUNTIMES = [
   ["Pi", startPiReviewServer],
 ] as const;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function git(cwd: string, args: string[]): void {
+const git = (cwd: string, args: string[]): void => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
-}
+};
 
-function initRepo(): string {
+const initRepo = (): string => {
   const repoDir = makeTempDir("plannotator-open-state-repo-");
   git(repoDir, ["init", "-q"]);
   git(repoDir, ["branch", "-M", "main"]);
@@ -65,10 +65,10 @@ function initRepo(): string {
   git(repoDir, ["add", "README.md"]);
   git(repoDir, ["commit", "-q", "-m", "initial"]);
   return repoDir;
-}
+};
 
 /** A repo whose detected remote default resolves to origin/main via a local bare origin. */
-function initRepoWithOrigin(): string {
+const initRepoWithOrigin = (): string => {
   const repoDir = initRepo();
   const bareDir = makeTempDir("plannotator-open-state-origin-");
   spawnSync("git", ["init", "-q", "--bare", "-b", "main", bareDir], {
@@ -83,9 +83,9 @@ function initRepoWithOrigin(): string {
   git(repoDir, ["add", "feature.txt"]);
   git(repoDir, ["commit", "-q", "-m", "feature"]);
   return repoDir;
-}
+};
 
-async function reservePort(): Promise<number> {
+const reservePort = async (): Promise<number> => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -95,24 +95,24 @@ async function reservePort(): Promise<number> {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   return port;
-}
+};
 
-async function preparePiPort(runtime: "Bun" | "Pi"): Promise<void> {
+const preparePiPort = async (runtime: "Bun" | "Pi"): Promise<void> => {
   if (runtime === "Pi") {
     process.env.PLANNOTATOR_PORT = String(await reservePort());
   }
-}
+};
 
-async function finishSession(server: {
+const finishSession = async (server: {
   url: string;
   waitForDecision: () => Promise<unknown>;
-}): Promise<void> {
+}): Promise<void> => {
   await fetch(`${server.url}/api/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -123,25 +123,26 @@ async function finishSession(server: {
     }),
   });
   await server.waitForDecision();
-}
+};
 
-async function fetchDiff(url: string): Promise<{
+const fetchDiff = async (
+  url: string
+): Promise<{
   base?: string;
   openStatePinned?: boolean;
   gitContext?: { defaultBranch: string };
-}> {
-  return (await fetch(`${url}/api/diff`).then((r) => r.json())) as {
+}> =>
+  (await fetch(`${url}/api/diff`).then((r) => r.json())) as {
     base?: string;
     openStatePinned?: boolean;
     gitContext?: { defaultBranch: string };
   };
-}
 
-async function waitForBase(
+const waitForBase = async (
   url: string,
   predicate: (base: string | undefined) => boolean,
   timeoutMs: number
-): Promise<string | undefined> {
+): Promise<string | undefined> => {
   const deadline = Date.now() + timeoutMs;
   let base: string | undefined;
   while (Date.now() < deadline) {
@@ -152,7 +153,7 @@ async function waitForBase(
     await Bun.sleep(100);
   }
   return base;
-}
+};
 
 afterEach(() => {
   if (originalDataDir === undefined) {

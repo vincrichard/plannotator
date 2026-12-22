@@ -87,7 +87,7 @@ describe("id-like tokens", () => {
     expect(vocab.prefixIds("9fceb02")).toEqual([]);
     expect(vocab.prefixIds(hash)).toEqual([]);
     // Never more buckets than ID_BUCKETS of each kind, however many ids.
-    for (let i = 0; i < 200_000; i++) {
+    for (let i = 0; i < 200_000; i += 1) {
       vocab.idOfToken(
         `${((i * 2_654_435_761) >>> 0).toString(16).padStart(8, "0")}${i}`
       );

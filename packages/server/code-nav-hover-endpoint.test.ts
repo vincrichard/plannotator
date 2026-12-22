@@ -30,18 +30,18 @@ const tempDirs: string[] = [];
 // so only the enrichment assertions are gated on it.
 const hasRipgrep = spawnSync("rg", ["--version"]).status === 0;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function git(cwd: string, args: string[]): void {
+const git = (cwd: string, args: string[]): void => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
-}
+};
 
 const SOURCE = [
   "// Charges the card.",
@@ -59,7 +59,7 @@ const SOURCE = [
   "",
 ].join("\n");
 
-function initRepo(): string {
+const initRepo = (): string => {
   const repoDir = makeTempDir("plannotator-hover-endpoint-");
   git(repoDir, ["init", "-q"]);
   git(repoDir, ["branch", "-M", "main"]);
@@ -69,9 +69,9 @@ function initRepo(): string {
   git(repoDir, ["add", "pay.js"]);
   git(repoDir, ["commit", "-q", "-m", "initial"]);
   return repoDir;
-}
+};
 
-async function reservePort(): Promise<number> {
+const reservePort = async (): Promise<number> => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -81,13 +81,13 @@ async function reservePort(): Promise<number> {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   return port;
-}
+};
 
 const RAW_PATCH = [
   "diff --git a/pay.js b/pay.js",

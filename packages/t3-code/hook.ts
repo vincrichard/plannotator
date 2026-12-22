@@ -40,20 +40,19 @@ const launchSchema = z.object({
   thread: z.string(),
   input: z.unknown(),
 });
-const launchName = /^[0-9a-f-]{36}\.json$/;
+const launchName = /^[0-9a-f-]{36}\.json$/u;
 
-function shellWord(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
+const shellWord = (value: string): string =>
+  `'${value.replaceAll("'", "'\\''")}'`;
 
-function configuredEndpoints(dataDir: string): URL[] {
+const configuredEndpoints = (dataDir: string): URL[] => {
   const root = join(dataDir, "t3-code");
   if (!existsSync(root)) {
     return [];
   }
   const endpoints: URL[] = [];
   for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !/^[0-9a-f]{64}$/.test(entry.name)) {
+    if (!entry.isDirectory() || !/^[0-9a-f]{64}$/u.test(entry.name)) {
       continue;
     }
     try {
@@ -73,7 +72,7 @@ function configuredEndpoints(dataDir: string): URL[] {
     }
   }
   return endpoints;
-}
+};
 
 /**
  * The hook's answer for one Bash call: `{}` (run the command as written)
@@ -81,13 +80,13 @@ function configuredEndpoints(dataDir: string): URL[] {
  * machine is authorized for. Only Agent SDK sessions can be T3's, so every
  * other Claude session is answered before anything is read or contacted.
  */
-export async function prepareT3Hook(
+export const prepareT3Hook = async (
   value: unknown,
   selfCommand: readonly string[],
   dataDir: string,
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs = 6500
-): Promise<Record<string, unknown>> {
+): Promise<Record<string, unknown>> => {
   if (!isAgentSdkEntrypoint(env.CLAUDE_CODE_ENTRYPOINT)) {
     return {};
   }
@@ -179,7 +178,7 @@ export async function prepareT3Hook(
   } finally {
     clearTimeout(timer);
   }
-}
+};
 
 /** `work`, or the signal's reason once it aborts; a result that arrives after that is handed to `discard`. */
 function untilAborted<T>(
@@ -210,7 +209,7 @@ function untilAborted<T>(
   });
 }
 
-function logHookFailure(dataDir: string, error: unknown): void {
+const logHookFailure = (dataDir: string, error: unknown): void => {
   try {
     const directory = join(dataDir, "t3-code");
     if (!existsSync(directory)) {
@@ -219,18 +218,18 @@ function logHookFailure(dataDir: string, error: unknown): void {
     const reason = error instanceof Error ? error.message : String(error);
     appendFileSync(
       join(directory, "hook.log"),
-      `${new Date().toISOString()} automatic T3 connection unavailable: ${reason.replaceAll(/\s+/g, " ")}\n`,
+      `${new Date().toISOString()} automatic T3 connection unavailable: ${reason.replaceAll(/\s+/gu, " ")}\n`,
       { mode: 0o600 }
     );
   } catch {
     /* Logging must never change the hook's answer. */
   }
-}
+};
 
-export async function runT3Hook(
+export const runT3Hook = async (
   args: readonly string[],
   selfCommand: readonly string[]
-): Promise<void> {
+): Promise<void> => {
   if (args[0] === "install" || args[0] === "remove") {
     const [
       operation,
@@ -328,4 +327,4 @@ export async function runT3Hook(
   } finally {
     rmSync(path, { force: true });
   }
-}
+};

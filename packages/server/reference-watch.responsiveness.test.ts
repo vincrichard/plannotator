@@ -19,16 +19,16 @@ afterAll(() => {
   }
 });
 
-function buildLargeTree(root: string): void {
+const buildLargeTree = (root: string): void => {
   // Depth and breadth are both amplifiers and the blowup is nonlinear: this
   // exact 780-directory shape blocked the pre-#1313 implementation for 77
   // seconds in measurement, while a flat tree of similar size and a
   // 340-directory nested variant scanned in under a second.
   const build = (base: string, depth: number): void => {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 5; i += 1) {
       const dir = join(base, `d${i}`);
       mkdirSync(dir);
-      for (let f = 0; f < 8; f++) {
+      for (let f = 0; f < 8; f += 1) {
         writeFileSync(join(dir, `f${f}.md`), "content");
       }
       if (depth > 1) {
@@ -37,19 +37,19 @@ function buildLargeTree(root: string): void {
     }
   };
   build(root, 4);
-}
+};
 
-async function readFirstEvent(
+const readFirstEvent = async (
   reader: ReadableStreamDefaultReader<Uint8Array>,
   timeoutMs: number
-): Promise<void> {
+): Promise<void> => {
   const timeout = new Promise<never>((_, reject) => {
     setTimeout(() => {
       reject(new Error("Timed out waiting for SSE ready"));
     }, timeoutMs);
   });
   await Promise.race([reader.read(), timeout]);
-}
+};
 
 describe("file browser watcher responsiveness (#1313)", () => {
   // chokidar's directory scan under Bun costs ~40ms per directory and, before
@@ -89,8 +89,10 @@ describe("file browser watcher responsiveness (#1313)", () => {
         // Stand-ins for the /api/doc requests a user's file click issues
         // while the watcher warms: each hop must schedule promptly instead
         // of queueing behind a directory scan.
-        for (let i = 0; i < 10; i++) {
-          await new Promise((resolve) => setTimeout(resolve, 0));
+        for (let i = 0; i < 10; i += 1) {
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
         }
         const elapsed = performance.now() - started;
         expect(elapsed).toBeLessThan(1500);

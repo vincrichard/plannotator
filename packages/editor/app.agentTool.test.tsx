@@ -82,21 +82,19 @@ interface Session {
 }
 
 /** What #1724's getServerConfig sends for a host whose tool is off by default and unset. */
-function offByDefault(host: "pi" | "opencode"): Record<string, unknown> {
-  return {
-    agentTool: false,
-    agentToolConfigured: false,
-    agentToolHost: host,
-    agentToolEnabled: false,
-  };
-}
+const offByDefault = (host: "pi" | "opencode"): Record<string, unknown> => ({
+  agentTool: false,
+  agentToolConfigured: false,
+  agentToolHost: host,
+  agentToolEnabled: false,
+});
 
 let configPosts: unknown[] = [];
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function stubFetch(session: Session): typeof fetch {
-  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+const stubFetch = (session: Session): typeof fetch =>
+  (async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
     if (rawUrl.startsWith("https://")) {
       return new Response(null, { status: 404 });
@@ -158,15 +156,16 @@ function stubFetch(session: Session): typeof fetch {
     }
     return Response.json({});
   }) as typeof fetch;
-}
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-async function mountApp(session: Session): Promise<void> {
+const mountApp = async (session: Session): Promise<void> => {
   globalThis.fetch = stubFetch(session);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
   globalThis.EventSource = SilentEventSource;
@@ -186,9 +185,9 @@ async function mountApp(session: Session): Promise<void> {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     await settle();
   }
-}
+};
 
-async function unmountApp(): Promise<void> {
+const unmountApp = async (): Promise<void> => {
   if (root) {
     await act(async () => root?.unmount());
   }
@@ -198,9 +197,9 @@ async function unmountApp(): Promise<void> {
   if (hasDom) {
     document.body.replaceChildren();
   }
-}
+};
 
-function buttonIn(selector: string, label: string): HTMLButtonElement {
+const buttonIn = (selector: string, label: string): HTMLButtonElement => {
   const button = [
     ...document.querySelectorAll<HTMLButtonElement>(`${selector} button`),
   ].find((candidate) => candidate.textContent?.trim() === label);
@@ -208,19 +207,19 @@ function buttonIn(selector: string, label: string): HTMLButtonElement {
     throw new Error(`"${label}" did not render`);
   }
   return button;
-}
+};
 
 /** A browser that has answered every earlier first-run dialog, Ask this session included. */
-function seedEarlierChainSeen({ askSession = true } = {}): void {
+const seedEarlierChainSeen = ({ askSession = true } = {}): void => {
   memory.set("plannotator-plan-look-choice-resolved", "true");
   memory.set("plannotator-permission-mode-configured", "true");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   if (askSession) {
     memory.set(ASK_KEY, "1");
   }
-}
+};
 
-async function openSettings(): Promise<void> {
+const openSettings = async (): Promise<void> => {
   const options = document.querySelector<HTMLButtonElement>(
     'button[aria-label="Options"]'
   );
@@ -240,13 +239,12 @@ async function openSettings(): Promise<void> {
     item.click();
   });
   await settle();
-}
+};
 
-function settingSwitch(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>(
+const settingSwitch = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>(
     `${SETTING_ROW} button[role="switch"]`
   );
-}
 
 describe.if(hasDom)("agent tool offer in the plan editor", () => {
   beforeEach(() => {
@@ -481,7 +479,7 @@ describe.if(hasDom)("agent tool switch in plan and annotate Settings", () => {
     test(`${surface}: the switch reads and writes the next session's value`, async () => {
       await mountApp({
         origin: "claude-code",
-        ...(mode !== undefined ? { mode } : {}),
+        ...(mode === undefined ? {} : { mode }),
         agentTool: {
           agentTool: true,
           agentToolConfigured: false,
@@ -503,7 +501,7 @@ describe.if(hasDom)("agent tool switch in plan and annotate Settings", () => {
     test(`${surface}: locked under PLANNOTATOR_AGENT_TOOL`, async () => {
       await mountApp({
         origin: "pi",
-        ...(mode !== undefined ? { mode } : {}),
+        ...(mode === undefined ? {} : { mode }),
         agentTool: {
           ...offByDefault("pi"),
           agentToolEnv: true,
@@ -522,7 +520,7 @@ describe.if(hasDom)("agent tool switch in plan and annotate Settings", () => {
     test(`${surface}: absent where the server reports no tool host`, async () => {
       await mountApp({
         origin: "opencode",
-        ...(mode !== undefined ? { mode } : {}),
+        ...(mode === undefined ? {} : { mode }),
       });
       await openSettings();
       // Settings itself is open (its tab list rendered), only this row is missing.

@@ -66,16 +66,16 @@ let envLaunchingHost: SessionBridgeHost | undefined;
  * it also deletes the variables, so agent jobs and terminals spawned later
  * never inherit the token.
  */
-export function takeEnvPullSessionBridgeConfig():
+export const takeEnvPullSessionBridgeConfig = ():
   | PullSessionBridgeConfig
-  | undefined {
+  | undefined => {
   if (!envPullBridgeTaken) {
     envPullBridgeTaken = true;
     envPullBridge = takePullSessionBridgeConfig(process.env);
     envLaunchingHost = envPullBridge?.host;
   }
   return envPullBridge;
-}
+};
 
 /**
  * The agent host integration that launched this process (the Claude Code
@@ -85,10 +85,10 @@ export function takeEnvPullSessionBridgeConfig():
  * `discardEnvPullSessionBridgeConfig` (--tailscale): the integration is still
  * what started the session even when "Ask this session" is not served.
  */
-export function launchingSessionHost(): SessionBridgeHost | undefined {
+export const launchingSessionHost = (): SessionBridgeHost | undefined => {
   takeEnvPullSessionBridgeConfig();
   return envLaunchingHost;
-}
+};
 
 /**
  * Set to "1" by the OpenCode 2 plugin on the CLI it launches when its host can
@@ -108,10 +108,10 @@ export const OPENCODE_TOOL_CAPABLE_ENV = "PLANNOTATOR_OPENCODE_TOOL_CAPABLE";
  * OpenCode host only when it says it can (`opencodeToolCapable`, the plugin's
  * in-process plan server; else OPENCODE_TOOL_CAPABLE_ENV on the CLI).
  */
-export function agentToolHostForServer(
+export const agentToolHostForServer = (
   sessionBridge?: { host: SessionBridgeHost } | null,
   opencodeToolCapable?: boolean
-): SessionBridgeHost | undefined {
+): SessionBridgeHost | undefined => {
   const host = sessionBridge?.host ?? launchingSessionHost();
   if (host === "t3") {
     return undefined;
@@ -123,21 +123,21 @@ export function agentToolHostForServer(
     return undefined;
   }
   return host;
-}
+};
 
 /**
  * Take the pull-bridge config from the environment and throw it away, so no
  * later `createAIRuntime` in this process serves it (a `--tailscale` session
  * is reachable from other devices, like remote mode). Also scrubs the env.
  */
-export function discardEnvPullSessionBridgeConfig(): void {
+export const discardEnvPullSessionBridgeConfig = (): void => {
   takeEnvPullSessionBridgeConfig();
   envPullBridge = undefined;
-}
+};
 
-export async function createAIRuntime(
+export const createAIRuntime = async (
   options: CreateAIRuntimeOptions = {}
-): Promise<AIRuntime> {
+): Promise<AIRuntime> => {
   const cwd = options.cwd ?? process.cwd();
   const registry = new ProviderRegistry();
   const sessionManager = new SessionManager();
@@ -260,7 +260,7 @@ export async function createAIRuntime(
     registry,
     ...(catalogRegistry ? { catalogRegistry } : {}),
     sessionManager,
-    ...(options.getCwd !== undefined ? { getCwd: options.getCwd } : {}),
+    ...(options.getCwd === undefined ? {} : { getCwd: options.getCwd }),
     beforeProviderSession: discovery.beforeProviderSession,
     authorizeSessionBridgeRequest: (req) =>
       isLoopbackHostHeader(req.headers.get("host"), options.getServerPort?.()),
@@ -279,4 +279,4 @@ export async function createAIRuntime(
       pullBridge?.dispose();
     },
   };
-}
+};

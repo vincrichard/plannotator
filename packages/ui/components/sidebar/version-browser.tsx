@@ -23,7 +23,7 @@ interface VersionBrowserProps {
   onFetchVersions: () => void;
 }
 
-function relativeTime(timestamp: string): string {
+const relativeTime = (timestamp: string): string => {
   if (!timestamp) {
     return "";
   }
@@ -44,7 +44,7 @@ function relativeTime(timestamp: string): string {
     return `${Math.floor(diff / 86_400_000)}d ago`;
   }
   return new Date(timestamp).toLocaleDateString();
-}
+};
 
 export const VersionBrowser: React.FC<VersionBrowserProps> = ({
   versionInfo,

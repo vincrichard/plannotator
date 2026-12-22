@@ -24,9 +24,9 @@ import {
   turnOffAutoViewed,
 } from "./auto-viewed-notice";
 
-function installMemoryBackend(
+const installMemoryBackend = (
   initial: Readonly<Record<string, string>> = {}
-): Map<string, string> {
+): Map<string, string> => {
   const values = new Map(Object.entries(initial));
   setStorageBackend({
     getItem: (key) => values.get(key) ?? null,
@@ -38,13 +38,13 @@ function installMemoryBackend(
     },
   });
   return values;
-}
+};
 
-function makeStore(): ConfigStoreForTest {
+const makeStore = (): ConfigStoreForTest => {
   const store = new ConfigStoreForTest();
   store.setServerSync(() => {});
   return store;
-}
+};
 
 afterEach(() => {
   resetStorageBackend();

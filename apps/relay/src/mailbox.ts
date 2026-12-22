@@ -57,54 +57,51 @@ interface DeviceRow {
 /** One row's share of an envelope: well under the 2 MB a SQLite-backed object allows a row. */
 const PART = 1_000_000;
 
-function parts(envelope: string): string[] {
+const parts = (envelope: string): string[] => {
   const out: string[] = [];
   for (let at = 0; at < envelope.length; at += PART) {
     out.push(envelope.slice(at, at + PART));
   }
   return out.length ? out : [""];
-}
+};
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
 };
 
-export function json(
+export const json = (
   body: unknown,
   status = 200,
   extra: Record<string, string> = {}
-): Response {
-  return new Response(JSON.stringify(body), {
+): Response =>
+  new Response(JSON.stringify(body), {
     status,
     headers: { ...JSON_HEADERS, ...extra },
   });
-}
 
-export function refuse(
+export const refuse = (
   status: number,
   code: string,
   error = code.replaceAll("_", " ")
-): Response {
-  return json({ error, code }, status);
-}
+): Response => json({ error, code }, status);
 
-export async function sha256Hex(value: string): Promise<string> {
+export const sha256Hex = async (value: string): Promise<string> => {
   const digest = new Uint8Array(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
   );
   return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+};
 
-export const HASH = /^[0-9a-f]{64}$/;
-const DEVICE_ID = /^dev_[A-Za-z0-9]+$/;
-const APNS_TOKEN = /^[0-9a-fA-F]+$/;
+export const HASH = /^[0-9a-f]{64}$/u;
+const DEVICE_ID = /^dev_[A-Za-z0-9]+$/u;
+const APNS_TOKEN = /^[0-9a-fA-F]+$/u;
 /** An FCM registration token: base64url text and colons, well under 4 KiB. */
-const FCM_TOKEN = /^[A-Za-z0-9_:.-]{1,4096}$/;
-const ENVELOPE = /^[A-Za-z0-9_-]+$/;
-const COLLAPSE_ID = /^[\u0021-\u007E]{1,64}$/;
+const FCM_TOKEN = /^[A-Za-z0-9_:.-]{1,4096}$/u;
+const ENVELOPE = /^[A-Za-z0-9_-]+$/u;
+const COLLAPSE_ID = /^[\u0021-\u007E]{1,64}$/u;
 /** A command's id: the phone's idempotency key, or a fresh random id for a read. */
-const COMMAND_ID = /^[A-Za-z0-9_.:-]+$/;
+const COMMAND_ID = /^[A-Za-z0-9_.:-]+$/u;
 /** Cloudflare's WebSocket message limit (32 MiB), the platform's: a command whose frame to the Inbox would pass it could never be handed over. */
 const WEBSOCKET_MESSAGE_LIMIT = 32 * 1024 * 1024;
 
@@ -122,12 +119,12 @@ async function body(req: Request): Promise<Record<string, unknown> | null> {
   }
 }
 
-function bearer(req: Request): string | null {
-  const match = /^Bearer\s+(\S+)$/i.exec(
+const bearer = (req: Request): string | null => {
+  const match = /^Bearer\s+(\S+)$/iu.exec(
     (req.headers.get("authorization") ?? "").trim()
   );
   return match?.[1] ?? null;
-}
+};
 
 let missingKeyLogged = false;
 let missingFcmKeyLogged = false;
@@ -303,7 +300,7 @@ export class Mailbox extends DurableObject<Env> {
     }
 
     const match =
-      /^\/devices\/([^/]+)(?:\/(carriage|apns|fcm|items|ack|commands))?$/.exec(
+      /^\/devices\/([^/]+)(?:\/(carriage|apns|fcm|items|ack|commands))?$/u.exec(
         path
       );
     if (!match?.[1] || !DEVICE_ID.test(match[1])) {
@@ -653,9 +650,9 @@ export class Mailbox extends DurableObject<Env> {
         environment: device.apns_environment as ApnsEnvironment,
         collapseId,
         envelope,
-        ...(this.env.APNS_ORIGIN !== undefined
-          ? { origin: this.env.APNS_ORIGIN }
-          : {}),
+        ...(this.env.APNS_ORIGIN === undefined
+          ? {}
+          : { origin: this.env.APNS_ORIGIN }),
       });
     } catch (error) {
       console.log(`relay: push ${device.id} transport failed`);
@@ -715,12 +712,12 @@ export class Mailbox extends DurableObject<Env> {
         token,
         collapseKey: collapseId,
         envelope,
-        ...(this.env.FCM_ORIGIN !== undefined
-          ? { origin: this.env.FCM_ORIGIN }
-          : {}),
-        ...(this.env.FCM_OAUTH_ORIGIN !== undefined
-          ? { oauthOrigin: this.env.FCM_OAUTH_ORIGIN }
-          : {}),
+        ...(this.env.FCM_ORIGIN === undefined
+          ? {}
+          : { origin: this.env.FCM_ORIGIN }),
+        ...(this.env.FCM_OAUTH_ORIGIN === undefined
+          ? {}
+          : { oauthOrigin: this.env.FCM_OAUTH_ORIGIN }),
       });
     } catch (error) {
       console.log(

@@ -36,21 +36,19 @@ const COMMANDS = [
   "plannotator-last",
 ] as const;
 
-function makeClient() {
-  return {
-    app: {
-      log: async () => ({}),
-      agents: async () => ({ data: [] }),
-    },
-    config: { get: async () => ({ data: {} }) },
-    session: {
-      messages: async () => ({ data: [] }),
-      prompt: async () => ({}),
-    },
-  };
-}
+const makeClient = () => ({
+  app: {
+    log: async () => ({}),
+    agents: async () => ({ data: [] }),
+  },
+  config: { get: async () => ({ data: {} }) },
+  session: {
+    messages: async () => ({ data: [] }),
+    prompt: async () => ({}),
+  },
+});
 
-async function interceptionHandler(options: Record<string, unknown>) {
+const interceptionHandler = async (options: Record<string, unknown>) => {
   const plugin = await PlannotatorPlugin(
     { client: makeClient(), directory: "/project" } as never,
     // "cli" keeps the embedded server out of the test; the CLI spawn then fails
@@ -62,7 +60,7 @@ async function interceptionHandler(options: Record<string, unknown>) {
     input: Record<string, unknown>,
     output: { parts: unknown[] }
   ) => Promise<void>;
-}
+};
 
 describe("OpenCode 1 command interception", () => {
   for (const workflow of ["plan-agent", "manual"] as const) {

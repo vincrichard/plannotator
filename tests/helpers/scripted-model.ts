@@ -30,7 +30,7 @@ export interface ScriptedModel {
 }
 
 /** The text of a chat message's content (a string, or text parts). */
-export function messageText(content: unknown): string {
+export const messageText = (content: unknown): string => {
   if (typeof content === "string") {
     return content;
   }
@@ -44,20 +44,22 @@ export function messageText(content: unknown): string {
         : ""
     )
     .join("");
-}
+};
 
 /** The last message of a request that is not the system prompt. */
-export function lastMessage(request: ScriptedRequest): {
+export const lastMessage = (
+  request: ScriptedRequest
+): {
   role: string;
   text: string;
-} {
+} => {
   const last = request.messages[request.messages.length - 1];
   return { role: last?.role ?? "", text: messageText(last?.content) };
-}
+};
 
-export function startScriptedModel(
+export const startScriptedModel = (
   script: (request: ScriptedRequest) => ScriptedTurn
-): ScriptedModel {
+): ScriptedModel => {
   const requests: ScriptedRequest[] = [];
   let calls = 0;
   const server = Bun.serve({
@@ -159,4 +161,4 @@ export function startScriptedModel(
     requests,
     stop: () => server.stop(true),
   };
-}
+};

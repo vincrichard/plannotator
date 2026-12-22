@@ -33,13 +33,13 @@ let cwd: string;
 let restoreEnv: () => void;
 const servers: { stop: () => void }[] = [];
 
-function git(...args: string[]) {
+const git = (...args: string[]) => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr);
   }
   return result.stdout.trim();
-}
+};
 
 beforeEach(() => {
   const env = { ...process.env };
@@ -87,7 +87,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function snapshot() {
+const snapshot = async () => {
   const result = await runGitDiff(gitRuntime, "since-base", "main", cwd, {
     captureFileIdentities: true,
   });
@@ -105,14 +105,14 @@ async function snapshot() {
     throw new Error("Missing progress identity");
   }
   return value;
-}
+};
 
 for (const [name, start] of [
   ["Bun", startBun],
   ["Pi", startPi],
 ] as const) {
   describe(`${name} durable review progress`, () => {
-    async function open() {
+    const open = async () => {
       const gitContext = await getGitContext(gitRuntime, cwd);
       const diff = await runGitDiff(gitRuntime, "since-base", "main", cwd, {
         captureFileIdentities: true,
@@ -128,20 +128,20 @@ for (const [name, start] of [
       });
       servers.push(server);
       return server;
-    }
-    async function progress(url: string) {
+    };
+    const progress = async (url: string) => {
       const diff = await (await fetch(`${url}/api/diff`)).json();
       const endpoint = `${url}/api/review-progress?snapshot=${encodeURIComponent(diff.snapshotId)}`;
       const response = await fetch(endpoint);
       expect(response.status).toBe(200);
       return { endpoint, data: await response.json() };
-    }
-    async function mark(
+    };
+    const mark = async (
       p: Awaited<ReturnType<typeof progress>>,
       paths: string[],
       viewed = true
-    ) {
-      return await fetch(p.endpoint, {
+    ) =>
+      await fetch(p.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -153,7 +153,6 @@ for (const [name, start] of [
           })),
         }),
       });
-    }
 
     test("PLANNOTATOR_REVIEW_PROGRESS=0 neither reads nor writes progress", async () => {
       // A record from an earlier session must not be served while the opt-out is on.
@@ -518,8 +517,10 @@ test("worktree identities are hashed in one batch and match the displayed index 
   expect(result.patch).toContain("new\\nline.txt");
   expect(calls.filter((args) => args.includes("--stdin-paths"))).toHaveLength(
     2
-  ); // tracked + untracked
-  expect(calls.filter((args) => args.includes("--stdin"))).toHaveLength(1); // the symlink
+    // tracked + untracked
+  );
+  // the symlink
+  expect(calls.filter((args) => args.includes("--stdin"))).toHaveLength(1);
   expect(
     calls.filter(
       (args) => args[0] === "rev-parse" && args.includes("--show-toplevel")

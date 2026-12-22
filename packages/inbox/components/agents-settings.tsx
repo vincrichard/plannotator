@@ -20,7 +20,7 @@ interface Change {
   note?: boolean;
 }
 
-function Switch({
+const Switch = ({
   on,
   label,
   disabled,
@@ -32,24 +32,22 @@ function Switch({
   disabled?: boolean;
   busy?: boolean;
   onClick: () => void;
-}) {
+}) => (
   // While a change to this agent is saving, a second click is ignored (aria-busy), never queued.
-  return (
-    <button
-      type="button"
-      role="switch"
-      className="ib-sw"
-      aria-checked={on}
-      aria-label={label}
-      aria-busy={busy || undefined}
-      disabled={disabled}
-      onClick={() => !busy && onClick()}
-    />
-  );
-}
+  <button
+    type="button"
+    role="switch"
+    className="ib-sw"
+    aria-checked={on}
+    aria-label={label}
+    aria-busy={busy || undefined}
+    disabled={disabled}
+    onClick={() => !busy && onClick()}
+  />
+);
 
 /** How an agent reaches the Inbox, beside its name. */
-function viaOf(row: InboxAgentRow): string {
+const viaOf = (row: InboxAgentRow): string => {
   if (row.reach.kind === "tool") {
     return row.id === "pi" ? "Plannotator's extension" : "Plannotator's plugin";
   }
@@ -57,12 +55,14 @@ function viaOf(row: InboxAgentRow): string {
     return "MCP server";
   }
   return "connected by hand";
-}
+};
 
-function stateOf(row: InboxAgentRow): {
+const stateOf = (
+  row: InboxAgentRow
+): {
   text: string;
   tone: "on" | "off" | "bad";
-} {
+} => {
   switch (row.reach.state) {
     case "connected": {
       return { text: "Connected", tone: "on" };
@@ -86,7 +86,7 @@ function stateOf(row: InboxAgentRow): {
       return { text: "Off", tone: "off" };
     }
   }
-}
+};
 
 /** Agents whose instructions live in their own settings, not a file. */
 const NO_NOTE_FILE: Partial<Record<InboxAgentId, string>> = {
@@ -95,7 +95,7 @@ const NO_NOTE_FILE: Partial<Record<InboxAgentId, string>> = {
   kiro: "Kiro CLI has no global instructions file, so there is no file to add a note to.",
 };
 
-function Row({
+const Row = ({
   k,
   v,
   r,
@@ -109,23 +109,21 @@ function Row({
   sub?: ReactNode;
   warn?: boolean;
   na?: boolean;
-}) {
-  return (
-    <div className={`ib-agrow${na ? " ib-agna" : ""}`}>
-      <span className="ib-agk">{k}</span>
-      <span className="ib-agv">{v}</span>
-      <span className="ib-agr">{r}</span>
-      {sub && (
-        <span className={`ib-agsub${warn ? " ib-agwarn" : ""}`}>
-          <Icon name={warn ? "warn" : "info"} />
-          <span>{sub}</span>
-        </span>
-      )}
-    </div>
-  );
-}
+}) => (
+  <div className={`ib-agrow${na ? " ib-agna" : ""}`}>
+    <span className="ib-agk">{k}</span>
+    <span className="ib-agv">{v}</span>
+    <span className="ib-agr">{r}</span>
+    {sub && (
+      <span className={`ib-agsub${warn ? " ib-agwarn" : ""}`}>
+        <Icon name={warn ? "warn" : "info"} />
+        <span>{sub}</span>
+      </span>
+    )}
+  </div>
+);
 
-function AgentGroup({
+const AgentGroup = ({
   row,
   noteText,
   onChange,
@@ -137,7 +135,7 @@ function AgentGroup({
   onChange: (change: Change) => void;
   pending: Set<string>;
   busy: boolean;
-}) {
+}) => {
   const [show, setShow] = useState(false);
   const id = useId();
   const state = row.detected
@@ -365,7 +363,7 @@ function AgentGroup({
       ) : null}
     </div>
   );
-}
+};
 
 /**
  * Settings → Agents (the approved "inbox-agent-awareness" design, 08-09):
@@ -374,7 +372,7 @@ function AgentGroup({
  * and Note in its instructions; the agents not found folded behind the
  * harness picker. Every change applies to that agent's next session.
  */
-export function AgentsSettings({
+export const AgentsSettings = ({
   model,
   onModel,
   context,
@@ -382,7 +380,7 @@ export function AgentsSettings({
   model: InboxAgentsModel;
   onModel: (next: InboxAgentsModel) => void;
   context: ConnectContext | null;
-}) {
+}) => {
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -513,4 +511,4 @@ export function AgentsSettings({
       </p>
     </div>
   );
-}
+};

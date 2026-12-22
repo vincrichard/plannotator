@@ -131,12 +131,12 @@ interface Probe {
  * Scroll `scroller` so the first `blockSelector` sits under `stripSelector`,
  * then ask the browser what is on top at points across the strip.
  */
-async function probe(
+const probe = async (
   page: Page,
   scrollerSelector: string,
   stripSelector: string,
   blockSelector: string
-): Promise<Probe> {
+): Promise<Probe> => {
   const placed = await page.evaluate(
     ({ scrollerSelector, stripSelector, blockSelector }) => {
       const scroller =
@@ -154,7 +154,7 @@ async function probe(
         return { found: false };
       }
       // Twice: a sticky strip moves on the first scroll.
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 2; i += 1) {
         const s = strip.getBoundingClientRect();
         const b = block.getBoundingClientRect();
         scroller.scrollTop += b.top - (s.top - 6);
@@ -202,15 +202,15 @@ async function probe(
     },
     { scrollerSelector, stripSelector, blockSelector }
   );
-}
+};
 
 /** Every block kind under the strip, one screenshot each; the table and the card must have crossed it. */
-async function checkSurface(
+const checkSurface = async (
   page: Page,
   label: string,
   scroller: string,
   strip: string
-): Promise<void> {
+): Promise<void> => {
   await expect(page.locator(strip)).toBeVisible();
   for (const block of BLOCKS) {
     const result = await probe(page, scroller, strip, block.selector);
@@ -232,15 +232,15 @@ async function checkSurface(
       )
       .toEqual([]);
   }
-}
+};
 
 /** A dialog still covers the strip: the table popout, which the Viewer portals into its own article. */
-async function checkTablePopoutCovers(
+const checkTablePopoutCovers = async (
   page: Page,
   label: string,
   scroller: string,
   strip: string
-): Promise<void> {
+): Promise<void> => {
   await probe(page, scroller, strip, "table");
   const table = page.locator(`${scroller} table`).first();
   await table.hover();
@@ -269,10 +269,10 @@ async function checkTablePopoutCovers(
     .toBe(false);
   await page.keyboard.press("Escape");
   await expect(popout).toHaveCount(0);
-}
+};
 
 /** The stepping bar's list of files opens up over the document and stays above it. */
-async function checkStepListAbove(page: Page, label: string): Promise<void> {
+const checkStepListAbove = async (page: Page, label: string): Promise<void> => {
   await page
     .locator('[data-attachment-stepper] [aria-haspopup="menu"]')
     .click();
@@ -303,7 +303,7 @@ async function checkStepListAbove(page: Page, label: string): Promise<void> {
     .toEqual([]);
   await page.keyboard.press("Escape");
   await expect(list).toHaveCount(0);
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -497,7 +497,7 @@ test("Annotate (the editor plan review shares): the document never paints over t
             el &&
             !(
               el.scrollHeight > el.clientHeight &&
-              /auto|scroll/.test(getComputedStyle(el).overflowY)
+              /auto|scroll/u.test(getComputedStyle(el).overflowY)
             )
           ) {
             el = el.parentElement;

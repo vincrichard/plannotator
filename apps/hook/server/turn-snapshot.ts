@@ -2,7 +2,7 @@ import { isAbsolute } from "node:path";
 
 import { captureReviewTurn } from "@plannotator/shared/review-turn";
 
-export async function runTurnSnapshotHook(input: unknown): Promise<void> {
+export const runTurnSnapshotHook = async (input: unknown): Promise<void> => {
   if (!input || typeof input !== "object") {
     throw new Error("Invalid turn hook input");
   }
@@ -29,4 +29,4 @@ export async function runTurnSnapshotHook(input: unknown): Promise<void> {
     data.session_id,
     typeof data.turn_id === "string" ? data.turn_id : undefined
   );
-}
+};

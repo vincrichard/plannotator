@@ -50,11 +50,14 @@ afterEach(() => {
   }
 });
 
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
+const shellQuote = (value: string): string =>
+  `'${value.replaceAll("'", `'\\''`)}'`;
 
-function createSshFixture(): { repo: string; marker: string; command: string } {
+const createSshFixture = (): {
+  repo: string;
+  marker: string;
+  command: string;
+} => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-git-background-"));
   tempDirs.push(root);
   const repo = join(root, "repo");
@@ -109,7 +112,7 @@ process.exit(1);
     marker,
     command: `${shellQuote(process.execPath)} ${shellQuote(fakeSsh)}`,
   };
-}
+};
 
 describe.skipIf(process.platform === "win32")(
   "review runtime filesystem seam",
@@ -158,11 +161,13 @@ describe.skipIf(process.platform === "win32")(
   }
 );
 
-function createHttpCredentialFixture(remoteUrl: string): {
+const createHttpCredentialFixture = (
+  remoteUrl: string
+): {
   repo: string;
   askpassMarker: string;
   askpass: string;
-} {
+} => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-git-credentials-"));
   tempDirs.push(root);
   const repo = join(root, "repo");
@@ -194,9 +199,9 @@ await Bun.sleep(30_000);
   chmodSync(askpass, 0o755);
 
   return { repo, askpassMarker, askpass };
-}
+};
 
-function parseSshInvocation(line: string): SshInvocation | null {
+const parseSshInvocation = (line: string): SshInvocation | null => {
   const value: unknown = JSON.parse(line);
   if (
     typeof value !== "object" ||
@@ -223,9 +228,9 @@ function parseSshInvocation(line: string): SshInvocation | null {
     gitTerminalPrompt,
     sshAskpassRequire,
   };
-}
+};
 
-function readInvocations(marker: string): SshInvocation[] {
+const readInvocations = (marker: string): SshInvocation[] => {
   try {
     return readFileSync(marker, "utf-8")
       .trim()
@@ -238,9 +243,9 @@ function readInvocations(marker: string): SshInvocation[] {
   } catch {
     return [];
   }
-}
+};
 
-function terminateTransports(invocations: SshInvocation[]): void {
+const terminateTransports = (invocations: SshInvocation[]): void => {
   for (const invocation of invocations) {
     try {
       process.kill(invocation.pid, "SIGKILL");
@@ -248,7 +253,7 @@ function terminateTransports(invocations: SshInvocation[]): void {
       // The fixed path exits before cleanup reaches it.
     }
   }
-}
+};
 
 describe.skipIf(process.platform === "win32")(
   "background remote discovery",
@@ -295,7 +300,7 @@ describe.skipIf(process.platform === "win32")(
         ).toBe(true);
         expect(
           invocations.every((invocation) =>
-            invocation.args.some((arg) => /^(?:-o)?BatchMode=yes$/i.test(arg))
+            invocation.args.some((arg) => /^(?:-o)?BatchMode=yes$/iu.test(arg))
           )
         ).toBe(true);
         expect(result.error).toBeUndefined();
@@ -433,7 +438,9 @@ describe.skipIf(process.platform === "win32")(
         ).toBe(true);
         expect(
           invocations.every((invocation) =>
-            invocation.args.every((arg) => !/^(?:-o)?BatchMode=yes$/i.test(arg))
+            invocation.args.every(
+              (arg) => !/^(?:-o)?BatchMode=yes$/iu.test(arg)
+            )
           )
         ).toBe(true);
         expect(result.error).toBeUndefined();

@@ -75,7 +75,7 @@ describe.if(hasDom)("link-click at the trust boundary", () => {
 });
 
 describe.if(hasDom)("HtmlViewer link delivery", () => {
-  async function mountViewer(props: Record<string, unknown>) {
+  const mountViewer = async (props: Record<string, unknown>) => {
     if (!htmlViewerModule) {
       throw new Error("htmlViewerModule missing");
     }
@@ -110,7 +110,7 @@ describe.if(hasDom)("HtmlViewer link delivery", () => {
       });
     };
     return { postFromBridge };
-  }
+  };
 
   test("a validated link-click reaches the host", async () => {
     const seen: string[] = [];
@@ -148,10 +148,10 @@ describe.if(hasDom)("HtmlViewer link delivery", () => {
 
 describe("live app sessions keep their own navigation", () => {
   /** The balanced `{ … }` body of the `if (!LIVE) { … }` block at `from`. */
-  function liveExcludedBlock(source: string, from: number): string {
+  const liveExcludedBlock = (source: string, from: number): string => {
     const open = source.indexOf("{", from);
     let depth = 0;
-    for (let i = open; i < source.length; i++) {
+    for (let i = open; i < source.length; i += 1) {
       if (source[i] === "{") {
         depth += 1;
       } else if (source[i] === "}") {
@@ -162,7 +162,7 @@ describe("live app sessions keep their own navigation", () => {
       }
     }
     throw new Error("unbalanced !LIVE block");
-  }
+  };
 
   test("the link interceptor is installed only outside live mode", () => {
     // A live session mirrors a real dev server through the proxy: its links

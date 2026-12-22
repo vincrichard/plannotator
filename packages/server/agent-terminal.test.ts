@@ -246,7 +246,9 @@ async function waitForFile(path: string): Promise<void> {
     if (existsSync(path)) {
       return;
     }
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+    });
   }
   throw new Error(`Timed out waiting for ${path}`);
 }

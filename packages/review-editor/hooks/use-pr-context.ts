@@ -6,7 +6,7 @@ const STREAM_URL = "/api/pr-context/stream";
 const SNAPSHOT_URL = "/api/pr-context";
 const POLL_INTERVAL_MS = 30_000;
 
-export function usePRContext(prMetadata: PRMetadata | null) {
+export const usePRContext = (prMetadata: PRMetadata | null) => {
   const [prContext, setPRContext] = useState<PRContext | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -186,7 +186,7 @@ export function usePRContext(prMetadata: PRMetadata | null) {
     error: isCurrentPR ? error : null,
     fetchContext,
   };
-}
+};
 
 function parsePRContextStreamEvent(
   value: unknown

@@ -79,7 +79,7 @@ type StubBehavior =
   | "nobundle"
   | "targets";
 
-function writeStub(root: string, behavior: StubBehavior): string {
+const writeStub = (root: string, behavior: StubBehavior): string => {
   const binary = path.join(root, `cli-${behavior}.ts`);
   const record = path.join(root, `argv-${behavior}.jsonl`);
   writeFileSync(
@@ -178,12 +178,12 @@ process.exit(0);
     { mode: 0o755 }
   );
   return binary;
-}
+};
 
-function readArgv(
+const readArgv = (
   root: string,
   behavior: StubBehavior
-): { argv: string[]; stdin: string; token: string | null }[] {
+): { argv: string[]; stdin: string; token: string | null }[] => {
   const file = path.join(root, `argv-${behavior}.jsonl`);
   if (!existsSync(file)) {
     return [];
@@ -193,12 +193,12 @@ function readArgv(
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line));
-}
+};
 
-async function waitFor<T>(
+const waitFor = async <T>(
   read: () => T | undefined | null | false,
   ms = 8000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -210,13 +210,13 @@ async function waitFor<T>(
     }
     await Bun.sleep(25);
   }
-}
+};
 
 /** The fake OpenCode 2 context the real launch path runs against. */
-function makeHost(
+const makeHost = (
   root: string,
   options: { parents?: Record<string, string> } = {}
-) {
+) => {
   const prompts: {
     sessionID: string;
     text: string;
@@ -280,32 +280,32 @@ function makeHost(
     readyWaitMs: { review: 8000, other: 8000 },
   };
   return { ctx, prompts, prompt, notices, registry, nativeDeps, toolDeps };
-}
+};
 
-const SESSION_ID_LINE = /^Session: (pn-[0-9a-f]{6})$/m;
+const SESSION_ID_LINE = /^Session: (pn-[0-9a-f]{6})$/mu;
 
-function sessionIdOf(text: string): string {
+const sessionIdOf = (text: string): string => {
   const match = SESSION_ID_LINE.exec(text);
   if (!match) {
     throw new Error(`no session id in: ${text}`);
   }
   return match[1];
-}
+};
 
-function portOf(text: string): number {
-  const match = /http:\/\/localhost:(\d+)/.exec(text);
+const portOf = (text: string): number => {
+  const match = /http:\/\/localhost:(\d+)/u.exec(text);
   if (!match) {
     throw new Error(`no url in: ${text}`);
   }
   return Number(match[1]);
-}
+};
 
-async function decide(port: number, outcome: unknown): Promise<void> {
+const decide = async (port: number, outcome: unknown): Promise<void> => {
   await fetch(`http://127.0.0.1:${port}/test/decide`, {
     method: "POST",
     body: JSON.stringify(outcome),
   });
-}
+};
 
 // Sandbox every run: the launch path reads config and may resolve the data
 // dir; nothing here may touch the real ~/.plannotator or ~/.config/opencode.
@@ -349,7 +349,7 @@ afterEach(() => {
 });
 
 describe("registration", () => {
-  function toolDomain() {
+  const toolDomain = () => {
     const added: Record<string, any>[] = [];
     return {
       added,
@@ -363,7 +363,7 @@ describe("registration", () => {
         },
       },
     };
-  }
+  };
   const deps = (): PlannotatorToolDeps => ({
     registry: new OpenCodeLaunchRegistry(),
     launch: async () => {},
@@ -424,9 +424,9 @@ describe("registration", () => {
     ).toBe(false);
   });
 
-  async function setupAddedTools(
+  const setupAddedTools = async (
     workflow: "plan-agent" | "manual"
-  ): Promise<string[]> {
+  ): Promise<string[]> => {
     const added: string[] = [];
     await serverPlugin.setup({
       options: { workflow },
@@ -444,13 +444,13 @@ describe("registration", () => {
       },
     } as never);
     return added;
-  }
+  };
 
   /** Run `fn` with PLANNOTATOR_AGENT_TOOL set (or unset), restoring it after. */
-  async function withAgentToolEnv<T>(
+  const withAgentToolEnv = async <T>(
     value: string | undefined,
     fn: () => Promise<T>
-  ): Promise<T> {
+  ): Promise<T> => {
     const saved = process.env.PLANNOTATOR_AGENT_TOOL;
     if (value === undefined) {
       delete process.env.PLANNOTATOR_AGENT_TOOL;
@@ -466,7 +466,7 @@ describe("registration", () => {
         process.env.PLANNOTATOR_AGENT_TOOL = saved;
       }
     }
-  }
+  };
 
   // Failure caught: the tool registered only for some workflows, or setup
   // wiring that never reaches it, once the user turned it on.
@@ -851,7 +851,8 @@ describe.skipIf(isWindows)(
       expect(delivered.text).toContain("Clarify the description.");
       expect(delivered.text.trim().endsWith("Clarify the description.")).toBe(
         false
-      ); // the change-request suffix follows
+        // the change-request suffix follows
+      );
 
       const posted = await runPlannotatorTool(
         { action: "review", target: pr },

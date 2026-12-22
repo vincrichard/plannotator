@@ -14,27 +14,27 @@ export interface UndoHistoryStep<TAction> {
 }
 
 /** Create an empty undo/redo state. */
-export function createUndoHistoryState<TAction>(): UndoHistoryState<TAction> {
-  return { past: [], future: [] };
-}
+export const createUndoHistoryState = <
+  TAction,
+>(): UndoHistoryState<TAction> => ({ past: [], future: [] });
 
 /** Record an already-applied action and invalidate the redo branch. */
-export function recordUndoAction<TAction>(
+export const recordUndoAction = <TAction>(
   state: UndoHistoryState<TAction>,
   action: TAction,
   capacity: number
-): UndoHistoryState<TAction> {
+): UndoHistoryState<TAction> => {
   const boundedCapacity = Math.max(1, Math.floor(capacity));
   return {
     past: [...state.past, action].slice(-boundedCapacity),
     future: [],
   };
-}
+};
 
 /** Take the newest undo action, if one exists. */
-export function takeUndoAction<TAction>(
+export const takeUndoAction = <TAction>(
   state: UndoHistoryState<TAction>
-): UndoHistoryStep<TAction> {
+): UndoHistoryStep<TAction> => {
   const action = state.past.at(-1) ?? null;
   if (action === null) {
     return { state, action: null };
@@ -46,13 +46,13 @@ export function takeUndoAction<TAction>(
       future: [...state.future, action],
     },
   };
-}
+};
 
 /** Take the newest redo action, if one exists. */
-export function takeRedoAction<TAction>(
+export const takeRedoAction = <TAction>(
   state: UndoHistoryState<TAction>,
   capacity: number
-): UndoHistoryStep<TAction> {
+): UndoHistoryStep<TAction> => {
   const action = state.future.at(-1) ?? null;
   if (action === null) {
     return { state, action: null };
@@ -65,7 +65,7 @@ export function takeRedoAction<TAction>(
       future: state.future.slice(0, -1),
     },
   };
-}
+};
 
 /** One reversible mutation to an ID-addressed collection. */
 export type CollectionMutation<TItem> =
@@ -73,26 +73,26 @@ export type CollectionMutation<TItem> =
   | { readonly kind: "edit"; readonly before: TItem; readonly after: TItem }
   | { readonly kind: "delete"; readonly item: TItem; readonly index: number };
 
-function insertAt<TItem>(
+const insertAt = <TItem>(
   items: readonly TItem[],
   item: TItem,
   index: number
-): TItem[] {
+): TItem[] => {
   const insertionIndex = Math.max(0, Math.min(index, items.length));
   return [
     ...items.slice(0, insertionIndex),
     item,
     ...items.slice(insertionIndex),
   ];
-}
+};
 
 /** Apply or invert one collection mutation while preserving the recorded item index. */
-export function applyCollectionMutation<TItem>(
+export const applyCollectionMutation = <TItem>(
   items: readonly TItem[],
   mutation: CollectionMutation<TItem>,
   direction: HistoryDirection,
   getId: (item: TItem) => string
-): TItem[] {
+): TItem[] => {
   switch (mutation.kind) {
     case "add": {
       return direction === "undo"
@@ -112,22 +112,22 @@ export function applyCollectionMutation<TItem>(
       );
     }
   }
-}
+};
 
 /** Apply a compound collection action in the order required for exact inversion. */
-export function applyCollectionMutations<TItem>(
+export const applyCollectionMutations = <TItem>(
   items: readonly TItem[],
   mutations: readonly CollectionMutation<TItem>[],
   direction: HistoryDirection,
   getId: (item: TItem) => string
-): TItem[] {
+): TItem[] => {
   const ordered = direction === "undo" ? [...mutations].reverse() : mutations;
   return ordered.reduce<TItem[]>(
     (current, mutation) =>
       applyCollectionMutation(current, mutation, direction, getId),
     [...items]
   );
-}
+};
 
 const NATIVE_HISTORY_SELECTOR = [
   "input",
@@ -149,7 +149,7 @@ const ACTIVE_HISTORY_OVERLAY_SELECTOR = [
  * Return whether the event belongs to native text history or another active
  * tool. `composedPath()` is required for editors mounted inside shadow DOM.
  */
-export function isNativeHistoryOwner(event: KeyboardEvent): boolean {
+export const isNativeHistoryOwner = (event: KeyboardEvent): boolean => {
   const first = event.composedPath()[0];
   if (!(first instanceof Element)) {
     return false;
@@ -158,19 +158,16 @@ export function isNativeHistoryOwner(event: KeyboardEvent): boolean {
     first.matches(NATIVE_HISTORY_SELECTOR) ||
     first.closest(NATIVE_HISTORY_SELECTOR) !== null
   );
-}
+};
 
 /** Return whether a dialog, composer, or source editor currently owns history. */
-export function hasActiveHistoryOverlay(root: ParentNode): boolean {
-  return root.querySelector(ACTIVE_HISTORY_OVERLAY_SELECTOR) !== null;
-}
+export const hasActiveHistoryOverlay = (root: ParentNode): boolean =>
+  root.querySelector(ACTIVE_HISTORY_OVERLAY_SELECTOR) !== null;
 
 /** External or agent-authored annotations never enter human undo history. */
-export function isHumanHistoryMutation(item: {
+export const isHumanHistoryMutation = (item: {
   readonly source?: string;
-}): boolean {
-  return !item.source;
-}
+}): boolean => !item.source;
 
 /** Minimal imperative highlight surface used by annotation-history replay. */
 export interface HistoryHighlightTarget<TItem extends { readonly id: string }> {
@@ -182,11 +179,11 @@ export interface HistoryHighlightTarget<TItem extends { readonly id: string }> {
  * Synchronize one replayed annotation without tombstoning retained highlights.
  * Removal is reserved for actions whose result no longer contains the item.
  */
-export function syncHistoryHighlight<TItem extends { readonly id: string }>(
+export const syncHistoryHighlight = <TItem extends { readonly id: string }>(
   target: HistoryHighlightTarget<TItem> | null,
   item: TItem,
   visible: boolean
-): void {
+): void => {
   if (!target) {
     return;
   }
@@ -195,4 +192,4 @@ export function syncHistoryHighlight<TItem extends { readonly id: string }>(
   } else {
     target.removeHighlight(item.id);
   }
-}
+};

@@ -40,9 +40,9 @@ export { normalizeMarkdownExtensions };
  * object. Pure: invalid entries are dropped, `.env` is denylisted, and
  * built-in extensions are deduplicated (see `normalizeMarkdownExtensions`).
  */
-export function resolveMarkdownExtensions(config: PlannotatorConfig): string[] {
-  return normalizeMarkdownExtensions(config.markdownExtensions);
-}
+export const resolveMarkdownExtensions = (
+  config: PlannotatorConfig
+): string[] => normalizeMarkdownExtensions(config.markdownExtensions);
 
 let cached: string[] | null = null;
 
@@ -51,9 +51,9 @@ let cached: string[] | null = null;
  * and memoized: a session's accepted set must not change halfway through a
  * directory walk. Pass an explicit config to bypass the memo entirely.
  */
-export function getExtraMarkdownExtensions(
+export const getExtraMarkdownExtensions = (
   config?: PlannotatorConfig
-): string[] {
+): string[] => {
   if (config) {
     return resolveMarkdownExtensions(config);
   }
@@ -61,27 +61,24 @@ export function getExtraMarkdownExtensions(
     cached = resolveMarkdownExtensions(loadConfig());
   }
   return cached;
-}
+};
 
 /** Drop the memo so the next read re-reads `config.json`. Tests only. */
-export function resetMarkdownExtensionsCache(): void {
+export const resetMarkdownExtensionsCache = (): void => {
   cached = null;
-}
+};
 
 /** Plain-text (markdown-rendered) matcher including the configured extras. */
-export function getAnnotatableTextRegex(): RegExp {
-  return buildAnnotatableTextRegex(getExtraMarkdownExtensions());
-}
+export const getAnnotatableTextRegex = (): RegExp =>
+  buildAnnotatableTextRegex(getExtraMarkdownExtensions());
 
 /** Plain-text + raw-HTML matcher including the configured extras. */
-export function getAnnotatableDocRegex(): RegExp {
-  return buildAnnotatableDocRegex(getExtraMarkdownExtensions());
-}
+export const getAnnotatableDocRegex = (): RegExp =>
+  buildAnnotatableDocRegex(getExtraMarkdownExtensions());
 
 /** Accepted-set hint for error messages, including the configured extras. */
-export function getAnnotatableExtensionsHint(): string {
-  return buildAnnotatableExtensionsHint(getExtraMarkdownExtensions());
-}
+export const getAnnotatableExtensionsHint = (): string =>
+  buildAnnotatableExtensionsHint(getExtraMarkdownExtensions());
 
 /**
  * True when annotate can open `input` as a plain-text (markdown-rendered)

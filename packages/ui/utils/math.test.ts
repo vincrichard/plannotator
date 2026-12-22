@@ -125,7 +125,8 @@ describe("filled slot", () => {
       calls += 1;
     });
     setMathRenderer(katex);
-    setMathRenderer(katex); // same renderer: no notification
+    // same renderer: no notification
+    setMathRenderer(katex);
     expect(calls).toBe(1);
     unsubscribe();
     resetMathRenderer();
@@ -191,7 +192,9 @@ describe("loadMathRenderer", () => {
       throw new Error("host chunk failed");
     });
     await expect(loadMathRenderer()).rejects.toThrow("host chunk failed");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     expect(getMathRenderer()).toBeNull();
     expect(getMathRendererSource()).toBeNull();
   });
@@ -250,8 +253,10 @@ describe("resetMathRenderer", () => {
     const stale = loadMathRenderer();
     resetMathRenderer();
     release(hostRenderer);
-    expect(await stale).toBe(hostRenderer); // the caller that awaited it still gets its value
-    expect(getMathRenderer()).toBeNull(); // but the reset slot stays empty
+    // the caller that awaited it still gets its value
+    expect(await stale).toBe(hostRenderer);
+    // but the reset slot stays empty
+    expect(getMathRenderer()).toBeNull();
 
     const fresh = loadMathRenderer();
     expect(loads).toBe(2);

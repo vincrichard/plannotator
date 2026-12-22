@@ -73,8 +73,8 @@ const LONG_TOKEN = `example_token_${"0123456789abcdef".repeat(6)}`;
 const LONG_ID = `idem_01HZX9QW3E5R7T9Y1U3I5O7P9A1S3D5F7G9H1J3K5L7Z9X1C3V5B7N9M1Q3W5E7R9T1Y3U5I7O9P1A3S5D7F9G1H3J5K7L9`;
 
 /** The question card and its eyebrow's tags stay inside the thread's column. */
-async function cardFits(page: Page): Promise<string[]> {
-  return await page.evaluate(() => {
+const cardFits = async (page: Page): Promise<string[]> =>
+  await page.evaluate(() => {
     const out: string[] = [];
     const body = document
       .querySelector("section.ib-pane .ib-pbody")!
@@ -102,7 +102,6 @@ async function cardFits(page: Page): Promise<string[]> {
     }
     return out;
   });
-}
 
 test.describe.configure({ mode: "serial" });
 
@@ -181,7 +180,7 @@ test.beforeAll(async () => {
     body: "Starting the nightly reconciliation work. I will post progress here.",
   });
   let last = long.message_id as string;
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 3; i += 1) {
     const reply = await fetch(
       `http://127.0.0.1:${port()}/api/inbox/messages/${last}/reply`,
       {
@@ -251,7 +250,7 @@ test.beforeAll(async () => {
     body: DEMO_MESSAGES.stopped,
   });
   // Enough rows that the list scrolls on a phone.
-  for (let i = 1; i <= 10; i++) {
+  for (let i = 1; i <= 10; i += 1) {
     await (
       await agent("OpenCode", "opencode")
     ).send({
@@ -288,8 +287,8 @@ test.afterAll(async () => {
 });
 
 /** What sticks out sideways: the page itself, any box past the window, any container that scrolls sideways. */
-async function sideways(page: Page): Promise<string[]> {
-  return await page.evaluate(() => {
+const sideways = async (page: Page): Promise<string[]> =>
+  await page.evaluate(() => {
     const W = window.innerWidth;
     const out: string[] = [];
     const scroller = document.scrollingElement!;
@@ -336,15 +335,14 @@ async function sideways(page: Page): Promise<string[]> {
     }
     return out;
   });
-}
 
 /** Pairs of parts drawn over each other inside each row or header matched by `selector`, and parts cut off by it. */
-async function overlaps(
+const overlaps = async (
   page: Page,
   selector: string,
   parts: string
-): Promise<string[]> {
-  return await page.evaluate(
+): Promise<string[]> =>
+  await page.evaluate(
     ({ selector, parts }) => {
       const out: string[] = [];
       for (const row of document.querySelectorAll(selector)) {
@@ -372,12 +370,12 @@ async function overlaps(
             out.push(`${label(el)} leaves its row`);
           }
         }
-        for (let i = 0; i < items.length; i++) {
+        for (let i = 0; i < items.length; i += 1) {
           const a = items[i];
           if (!a) {
             continue;
           }
-          for (let j = i + 1; j < items.length; j++) {
+          for (let j = i + 1; j < items.length; j += 1) {
             const b = items[j];
             if (!b || a.contains(b) || b.contains(a)) {
               continue;
@@ -396,11 +394,10 @@ async function overlaps(
     },
     { selector, parts }
   );
-}
 
 /** The primary actions on screen smaller than a thumb (44 by 44). */
-async function smallTargets(page: Page, selector: string): Promise<string[]> {
-  return await page.locator(selector).evaluateAll((els) =>
+const smallTargets = async (page: Page, selector: string): Promise<string[]> =>
+  await page.locator(selector).evaluateAll((els) =>
     els
       .filter(
         (el) =>
@@ -414,7 +411,6 @@ async function smallTargets(page: Page, selector: string): Promise<string[]> {
           `${el.getAttribute("aria-label") ?? (el.textContent ?? "").trim().slice(0, 24)} is ${Math.round(r.width)}x${Math.round(r.height)}`
       )
   );
-}
 
 /**
  * Controls whose hit area is shorter than a thumb (44 px): a tap 21 px above
@@ -422,11 +418,11 @@ async function smallTargets(page: Page, selector: string): Promise<string[]> {
  * look may stay small; only where a tap lands is measured. Returns how many
  * were measured, so a test can tell "all fine" from "none found".
  */
-async function shortHitAreas(
+const shortHitAreas = async (
   page: Page,
   selector: string
-): Promise<{ measured: number; short: string[] }> {
-  return await page.locator(selector).evaluateAll((els) => {
+): Promise<{ measured: number; short: string[] }> =>
+  await page.locator(selector).evaluateAll((els) => {
     const short: string[] = [];
     let measured = 0;
     for (const el of els) {
@@ -438,7 +434,7 @@ async function shortHitAreas(
       }
       el.scrollIntoView({ block: "center", inline: "nearest" });
       const r = el.getBoundingClientRect();
-      measured++;
+      measured += 1;
       const x = r.left + r.width / 2;
       const y = r.top + r.height / 2;
       for (const dy of [-21, 21]) {
@@ -452,7 +448,6 @@ async function shortHitAreas(
     }
     return { measured, short };
   });
-}
 
 const ROW_PARTS =
   ".ib-mk, .ib-p, .ib-t, .ib-m2, .ib-badge, .ib-key, .ib-c, .ib-att";
@@ -490,17 +485,17 @@ for (const phone of [
     test.afterAll(async () => {
       await browser?.close();
     });
-    async function open(): Promise<Page> {
+    const open = async (): Promise<Page> => {
       const context = await browser!.newContext(device);
       contexts.push(context);
       return await context.newPage();
-    }
+    };
     const tag = phone.browserName;
 
-    async function shot(page: Page, name: string): Promise<void> {
+    const shot = async (page: Page, name: string): Promise<void> => {
       await page.waitForTimeout(250);
       await page.screenshot({ path: join(proofDir, `${tag}-${name}.png`) });
-    }
+    };
 
     test("the list: mail rows, nothing sideways, nothing over anything, a thumb-sized trigger", async () => {
       const page = await open();
@@ -603,7 +598,7 @@ for (const phone of [
         .locator(`.ib-mrow[data-thread-id="${world.threads.stopped}"]`)
         .click();
       await expect(
-        pane.getByRole("heading", { name: /Stripe 409/ })
+        pane.getByRole("heading", { name: /Stripe 409/u })
       ).toBeVisible();
       // One screen: the thread spans the window and the list is gone from view.
       const viewport = page.viewportSize()!;
@@ -787,7 +782,7 @@ for (const phone of [
       await expect(
         view.getByText("Failed refunds are retried with exponential backoff")
       ).toBeVisible();
-      await view.getByRole("button", { name: /^Next attachment/ }).click();
+      await view.getByRole("button", { name: /^Next attachment/u }).click();
       await expect(
         view.getByText("The on-call is paged once per refund")
       ).toBeVisible();
@@ -888,7 +883,7 @@ for (const phone of [
       await page.goto(`${world.url}#thread=${world.threads.stopped}`);
       const pane = page.locator("section.ib-pane");
       await expect(
-        pane.getByRole("heading", { name: /Stripe 409/ })
+        pane.getByRole("heading", { name: /Stripe 409/u })
       ).toBeVisible();
       // The question card's "Records a decision" (ui's QuestionBlock): its look is ui's, its hit area 44 px tall.
       const decision = await shortHitAreas(
@@ -912,7 +907,7 @@ for (const phone of [
       expect(skip.measured).toBeGreaterThan(0);
       expect(skip.short).toEqual([]);
       await keep.click();
-      await expect(chip.getByRole("button", { name: /^Skip/ })).toBeVisible();
+      await expect(chip.getByRole("button", { name: /^Skip/u })).toBeVisible();
       await pane
         .locator(".ib-pfoot")
         .getByRole("button", { name: "Cancel" })
@@ -934,7 +929,7 @@ for (const phone of [
       // The keyboard's focus ring on a toolstrip button lies inside its clip (4 px out at the sides, 8 above and
       // below). Reached with Tab so the browser draws it; checked in Chromium (WebKit's Tab skips buttons by default).
       if (phone.browserName === "chromium") {
-        for (let i = 0; i < 60; i++) {
+        for (let i = 0; i < 60; i += 1) {
           if (
             await page.evaluate(
               () => !!document.activeElement?.closest(".ib-toolstrip")
@@ -973,7 +968,7 @@ for (const phone of [
       await page.goto(`${world.url}#thread=${world.threads.holding}`);
       const pane = page.locator("section.ib-pane");
       await expect(
-        pane.getByRole("heading", { name: /Install page/ })
+        pane.getByRole("heading", { name: /Install page/u })
       ).toBeVisible();
       const read = pane.locator(".ib-phead .ib-hbtn");
       await expect(read).toHaveAttribute("aria-pressed", "false");
@@ -1006,7 +1001,7 @@ for (const phone of [
       // With the reply box open the foot is much taller: the toast still sits above it.
       await pane
         .locator(".ib-pfoot")
-        .getByRole("button", { name: /^(Reply|Edit the reply)$/ })
+        .getByRole("button", { name: /^(Reply|Edit the reply)$/u })
         .click();
       await expect(pane.locator(".ib-pfoot textarea")).toBeVisible();
       await read.click();
@@ -1094,7 +1089,7 @@ for (const side of [
         ).toEqual([]);
         // Previous and Next keep their names for a screen reader.
         await expect(
-          foot.getByRole("button", { name: /^Next attachment/ })
+          foot.getByRole("button", { name: /^Next attachment/u })
         ).toBeVisible();
         await view.locator("[data-annotations-sheet]").click();
         const sheet = view.getByRole("region", { name: "Comments" });
@@ -1166,7 +1161,7 @@ for (const narrow of [
           .click();
         const pane = page.locator("section.ib-pane");
         await expect(
-          pane.getByRole("heading", { name: /Stripe 409/ })
+          pane.getByRole("heading", { name: /Stripe 409/u })
         ).toBeVisible();
         await expect(page.locator(".ib-listcol")).toBeHidden();
         const [paneBox, mainBox] = await Promise.all([
@@ -1214,7 +1209,7 @@ for (const narrow of [
         expect(await page.evaluate(() => window.location.hash)).toBe("");
         await page.goForward();
         await expect(
-          pane.getByRole("heading", { name: /Stripe 409/ })
+          pane.getByRole("heading", { name: /Stripe 409/u })
         ).toBeVisible();
 
         // An open decision covers the Decisions list (460 px beside it would leave the decision 120 to 210 px).
@@ -1279,7 +1274,7 @@ for (const narrow of [
         expect(viewBox.width).toBeGreaterThan(page.viewportSize()!.width - 2);
         // Full screen is all the window can do here, so there is no toggle.
         await expect(
-          view.getByRole("button", { name: /full screen/i })
+          view.getByRole("button", { name: /full screen/iu })
         ).toHaveCount(0);
         await expect(view.locator(".ib-apanel")).toBeVisible();
         await page.screenshot({ path: join(proofDir, `${tag}-3-file.png`) });
@@ -1372,7 +1367,7 @@ test.describe("a desktop window", () => {
       await page.goto(`${world.url}#thread=${world.threads.stopped}`);
       const pane = page.locator("section.ib-pane");
       await expect(
-        pane.getByRole("heading", { name: /Stripe 409/ })
+        pane.getByRole("heading", { name: /Stripe 409/u })
       ).toBeVisible();
       // Beside the list, not stacked.
       await expect(page.locator(".ib-listcol.ib-narrow")).toBeVisible();
@@ -1413,12 +1408,12 @@ test.describe("a desktop window", () => {
       expect(notSent!.height, `at ${width}px`).toBeLessThan(24);
       // A tap on Keep open lands on it.
       await keep.click();
-      await expect(foot.getByRole("button", { name: /^Skip/ })).toBeVisible();
+      await expect(foot.getByRole("button", { name: /^Skip/u })).toBeVisible();
       await page.screenshot({
         path: join(proofDir, `desktop-${width}-foot.png`),
       });
       // Back to skipping, for the next width.
-      await foot.getByRole("button", { name: /^Skip/ }).click();
+      await foot.getByRole("button", { name: /^Skip/u }).click();
       await expect(keep).toBeVisible();
     }
   });
@@ -1434,7 +1429,7 @@ test.describe("a desktop window", () => {
     await row.click();
     const pane = page.locator("section.ib-pane");
     await expect(
-      pane.getByRole("heading", { name: /Stripe 409/ })
+      pane.getByRole("heading", { name: /Stripe 409/u })
     ).toBeVisible();
     await expect(page.locator(".ib-listcol")).toBeHidden();
     // The row clicked is under the thread now: focus moves to the way back.
@@ -1449,7 +1444,7 @@ test.describe("a desktop window", () => {
     expect(await page.evaluate(() => window.location.hash)).toBe("");
     await page.goForward();
     await expect(
-      pane.getByRole("heading", { name: /Stripe 409/ })
+      pane.getByRole("heading", { name: /Stripe 409/u })
     ).toBeVisible();
     // Escape is the same Back.
     await page.keyboard.press("Escape");
@@ -1457,7 +1452,7 @@ test.describe("a desktop window", () => {
     expect(await page.evaluate(() => window.location.hash)).toBe("");
     await page.goForward();
     await expect(
-      pane.getByRole("heading", { name: /Stripe 409/ })
+      pane.getByRole("heading", { name: /Stripe 409/u })
     ).toBeVisible();
   });
 
@@ -1539,7 +1534,7 @@ test.describe("a desktop window", () => {
     );
     const pane = page.locator("section.ib-pane");
     await expect(
-      pane.getByRole("heading", { name: /Stripe 409/ })
+      pane.getByRole("heading", { name: /Stripe 409/u })
     ).toBeVisible();
     await expect(page.locator(".ib-listcol")).toBeVisible();
     await rowOf(world.threads.holding).focus();
@@ -1608,7 +1603,7 @@ test.describe("a desktop window", () => {
     await page.goto(`${world.url}#thread=${world.threads.stopped}`);
     const pane = page.locator("section.ib-pane");
     await expect(
-      pane.getByRole("heading", { name: /Stripe 409/ })
+      pane.getByRole("heading", { name: /Stripe 409/u })
     ).toBeVisible();
     await expect(page.locator(".ib-listcol.ib-narrow")).toBeVisible();
     expect(Math.round((await pane.boundingBox())!.width)).toBe(
@@ -1631,7 +1626,7 @@ test.describe("a desktop window", () => {
     await page.goto(`${world.url}#thread=${world.threads.stopped}`);
     const pane = page.locator("section.ib-pane");
     await expect(
-      pane.getByRole("heading", { name: /Stripe 409/ })
+      pane.getByRole("heading", { name: /Stripe 409/u })
     ).toBeVisible();
     await expect(page.locator(".ib-listcol.ib-narrow")).toBeVisible();
     expect((await pane.boundingBox())!.width).toBeGreaterThanOrEqual(480);
@@ -1654,7 +1649,7 @@ test.describe("a desktop window", () => {
     await page.goto(`${world.url}#thread=${world.threads.stopped}`);
     const pane = page.locator("section.ib-pane");
     await expect(
-      pane.getByRole("heading", { name: /Stripe 409/ })
+      pane.getByRole("heading", { name: /Stripe 409/u })
     ).toBeVisible();
     await expect(page.locator(".ib-listcol.ib-narrow")).toBeVisible();
     expect((await page.locator(".ib-listcol").boundingBox())!.width).toBe(380);

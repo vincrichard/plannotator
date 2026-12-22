@@ -27,7 +27,7 @@ afterEach(() => {
   rmSync(fakeHome, { recursive: true, force: true });
 });
 
-function resolveDataDir(env: Record<string, string>): string {
+const resolveDataDir = (env: Record<string, string>): string => {
   const script = `console.log(require(${JSON.stringify(MODULE_PATH)}).getPlannotatorDataDir());`;
   const result = Bun.spawnSync({
     cmd: [process.execPath, "-e", script],
@@ -37,7 +37,7 @@ function resolveDataDir(env: Record<string, string>): string {
     throw new Error(`resolver subprocess failed: ${result.stderr.toString()}`);
   }
   return result.stdout.toString().trim();
-}
+};
 
 describe("getPlannotatorDataDir", () => {
   test("PLANNOTATOR_DATA_DIR wins over the legacy directory and XDG_DATA_HOME", () => {

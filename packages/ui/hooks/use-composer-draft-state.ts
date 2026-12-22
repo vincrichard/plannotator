@@ -10,10 +10,10 @@ import {
 const fields = createComposerDraftStore<unknown>("fields");
 
 /** Behaves as useState unless the host explicitly restores durable composer drafts. */
-export function useComposerDraftState<T>(
+export const useComposerDraftState = <T>(
   key: string | undefined,
   initial: T
-): [T, Dispatch<SetStateAction<T>>] {
+): [T, Dispatch<SetStateAction<T>>] => {
   const version = useSyncExternalStore(
     subscribeComposerRestore,
     composerDraftVersion,
@@ -41,4 +41,4 @@ export function useComposerDraftState<T>(
     [key, version, initial]
   );
   return [value, set];
-}
+};

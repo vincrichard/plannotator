@@ -42,7 +42,7 @@ const QUESTION = (prompt: string, replaces?: string) =>
     ":::",
   ].join("\n");
 
-async function world() {
+const world = async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "plannotator-inbox-relay-push-"));
   cleanup.push(() => {
     rmSync(dataDir, { recursive: true, force: true });
@@ -101,7 +101,7 @@ async function world() {
   });
   /** The next push, opened with the phone's key. */
   const nextPush = async (after: number) => {
-    for (let i = 0; i < 200 && pushes.length <= after; i++) {
+    for (let i = 0; i < 200 && pushes.length <= after; i += 1) {
       await Bun.sleep(10);
     }
     const push = pushes[after];
@@ -120,7 +120,7 @@ async function world() {
       .update(threadId)
       .digest("hex");
   return { store, project, pushes, nextPush, collapseOf };
-}
+};
 
 test("a withdrawal that asks nothing pushes on the thread's collapse id with no question; plain news still does not", async () => {
   const w = await world();

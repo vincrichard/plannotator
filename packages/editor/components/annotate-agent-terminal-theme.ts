@@ -522,58 +522,59 @@ for (const themeId of ["everforest", "everforest-hard", "everforest-soft"]) {
   };
 }
 
-export function useAnnotateAgentTerminalTheme(): AnnotateAgentTerminalThemeState {
-  const { colorTheme, resolvedMode } = useTheme();
-  const terminalMode = resolveActiveAnnotateAgentTerminalMode(
-    colorTheme,
-    resolvedMode
-  );
-  const [palette, setPalette] = useState<ResolvedTerminalPalette>(() =>
-    readResolvedTerminalPalette(terminalMode, colorTheme)
-  );
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      setPalette(readResolvedTerminalPalette(terminalMode, colorTheme));
-    });
-    return () => {
-      window.cancelAnimationFrame(frame);
-    };
-  }, [colorTheme, terminalMode]);
-
-  return useMemo(() => {
-    const theme = resolveAnnotateAgentTerminalTheme(
+export const useAnnotateAgentTerminalTheme =
+  (): AnnotateAgentTerminalThemeState => {
+    const { colorTheme, resolvedMode } = useTheme();
+    const terminalMode = resolveActiveAnnotateAgentTerminalMode(
       colorTheme,
-      terminalMode,
-      palette
+      resolvedMode
     );
-    return {
-      theme,
-      terminalOptions: {
-        fontFamily: palette.fontMono,
-        scrollbar: {
-          width: 0,
-        },
-        theme,
-      },
-      colorScheme: terminalMode,
-      shellStyle: {
-        "--webtui-background":
-          theme.background ?? PLANNOTATOR_DARK_TERMINAL_THEME.background!,
-        "--webtui-foreground":
-          theme.foreground ?? PLANNOTATOR_DARK_TERMINAL_THEME.foreground!,
-        "--webtui-border": palette.border,
-        backgroundColor:
-          theme.background ?? PLANNOTATOR_DARK_TERMINAL_THEME.background,
-      },
-    };
-  }, [colorTheme, palette, terminalMode]);
-}
+    const [palette, setPalette] = useState<ResolvedTerminalPalette>(() =>
+      readResolvedTerminalPalette(terminalMode, colorTheme)
+    );
 
-export function resolveAnnotateAgentTerminalMode(
+    useEffect(() => {
+      const frame = window.requestAnimationFrame(() => {
+        setPalette(readResolvedTerminalPalette(terminalMode, colorTheme));
+      });
+      return () => {
+        window.cancelAnimationFrame(frame);
+      };
+    }, [colorTheme, terminalMode]);
+
+    return useMemo(() => {
+      const theme = resolveAnnotateAgentTerminalTheme(
+        colorTheme,
+        terminalMode,
+        palette
+      );
+      return {
+        theme,
+        terminalOptions: {
+          fontFamily: palette.fontMono,
+          scrollbar: {
+            width: 0,
+          },
+          theme,
+        },
+        colorScheme: terminalMode,
+        shellStyle: {
+          "--webtui-background":
+            theme.background ?? PLANNOTATOR_DARK_TERMINAL_THEME.background!,
+          "--webtui-foreground":
+            theme.foreground ?? PLANNOTATOR_DARK_TERMINAL_THEME.foreground!,
+          "--webtui-border": palette.border,
+          backgroundColor:
+            theme.background ?? PLANNOTATOR_DARK_TERMINAL_THEME.background,
+        },
+      };
+    }, [colorTheme, palette, terminalMode]);
+  };
+
+export const resolveAnnotateAgentTerminalMode = (
   colorTheme: string,
   requestedMode: TerminalThemeMode
-): TerminalThemeMode {
+): TerminalThemeMode => {
   const themeInfo = BUILT_IN_THEMES.find((theme) => theme.id === colorTheme);
   if (themeInfo?.modeSupport === "dark-only") {
     return "dark";
@@ -582,7 +583,7 @@ export function resolveAnnotateAgentTerminalMode(
     return "light";
   }
   return requestedMode;
-}
+};
 
 export function resolveAnnotateAgentTerminalTheme(
   _colorTheme: string,
@@ -875,7 +876,7 @@ function createFallbackTerminalPalette(
     warning: mode === "light" ? "#a16207" : "#f5c451",
     focus: secondary,
     fontMono: FALLBACK_MONO_FONT,
-    ...(terminalTheme !== undefined ? { terminalTheme } : {}),
+    ...(terminalTheme === undefined ? {} : { terminalTheme }),
   };
 }
 
@@ -1000,7 +1001,7 @@ function normalizeKnownCssColor(value: string): string | null {
 }
 
 function isSentinelColor(value: string): boolean {
-  const normalized = value.replaceAll(/\s+/g, "").toLowerCase();
+  const normalized = value.replaceAll(/\s+/gu, "").toLowerCase();
   return normalized === "#010203" || normalized === "rgb(1,2,3)";
 }
 
@@ -1040,7 +1041,7 @@ function resolveTerminalMutedForeground(
 
 function parseRgb(color: string): [number, number, number] | null {
   const match = color.match(
-    /rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/i
+    /rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/iu
   );
   if (!match) {
     return null;
@@ -1054,7 +1055,7 @@ function parseRgb(color: string): [number, number, number] | null {
 
 function parseHex(color: string): [number, number, number] | null {
   const trimmed = color.trim();
-  const short = trimmed.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+  const short = trimmed.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/iu);
   if (
     short &&
     short[1] !== undefined &&
@@ -1067,7 +1068,7 @@ function parseHex(color: string): [number, number, number] | null {
       Number.parseInt(short[3] + short[3], 16),
     ];
   }
-  const long = trimmed.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
+  const long = trimmed.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/iu);
   if (
     !long ||
     long[1] === undefined ||
@@ -1087,7 +1088,7 @@ function parseOklch(color: string): [number, number, number] | null {
   const match = color
     .trim()
     .match(
-      /^oklch\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+)(?:deg)?(?:\s*\/\s*[\d.]+%?)?\s*\)$/i
+      /^oklch\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+)(?:deg)?(?:\s*\/\s*[\d.]+%?)?\s*\)$/iu
     );
   if (
     !match ||
@@ -1110,7 +1111,7 @@ function parseOklab(color: string): [number, number, number] | null {
   const match = color
     .trim()
     .match(
-      /^oklab\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)(?:\s*\/\s*[\d.]+%?)?\s*\)$/i
+      /^oklab\(\s*([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)\s+([+-]?[\d.]+%?)(?:\s*\/\s*[\d.]+%?)?\s*\)$/iu
     );
   if (
     !match ||

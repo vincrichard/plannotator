@@ -60,18 +60,18 @@ export const INBOX_AGENT_PROJECT_PATH_DESCRIPTION =
   "The repository or folder this is about; defaults to your working folder.";
 
 /** Why an agent's `project_path` is refused before any folder is looked at, or null when its shape passes. */
-export function inboxProjectPathShapeRefusal(value: unknown): string | null {
+export const inboxProjectPathShapeRefusal = (value: unknown): string | null => {
   if (typeof value !== "string" || value.trim() === "") {
     return "project_path: a folder path (absolute, or relative to your working folder).";
   }
-  if (/[\u0000-\u001F\u007F]/.test(value)) {
+  if (/[\u0000-\u001F\u007F]/u.test(value)) {
     return "project_path: no control characters or line breaks.";
   }
   if (value.length > 4096) {
     return "project_path: at most 4096 characters.";
   }
   return null;
-}
+};
 
 /**
  * The `_meta` key a connection sets to `true` on its `tools/call` when the
@@ -109,7 +109,7 @@ export interface InboxToolInfo {
 }
 
 /** The tools in a `tools/list` result that the agent tool can carry, in INBOX_TOOL_ACTIONS order. */
-export function parseInboxToolList(result: unknown): InboxToolInfo[] {
+export const parseInboxToolList = (result: unknown): InboxToolInfo[] => {
   const listed =
     result && typeof result === "object"
       ? (result as { tools?: unknown }).tools
@@ -147,27 +147,26 @@ export function parseInboxToolList(result: unknown): InboxToolInfo[] {
     const tool = byName.get(name);
     return tool ? [tool] : [];
   });
-}
+};
 
-function propertiesOf(
+const propertiesOf = (
   tool: InboxToolInfo
-): Record<string, Record<string, unknown>> {
+): Record<string, Record<string, unknown>> => {
   const { properties } = tool.inputSchema;
   return properties && typeof properties === "object"
     ? (properties as Record<string, Record<string, unknown>>)
     : {};
-}
+};
 
-function isFilled(name: string): boolean {
-  return (INBOX_FILLED_ARGUMENTS as readonly string[]).includes(name);
-}
+const isFilled = (name: string): boolean =>
+  (INBOX_FILLED_ARGUMENTS as readonly string[]).includes(name);
 
 /** The first sentence of a description (up to the first ". " or line break). */
-function leadOf(description: string): string {
+const leadOf = (description: string): string => {
   const line = description.split("\n", 1)[0] ?? "";
-  const stop = line.search(/\.\s/);
+  const stop = line.search(/\.\s/u);
   return (stop >= 0 ? line.slice(0, stop + 1) : line).trim();
-}
+};
 
 /** What the agent tool says, before the per-action lines. Fixed text. */
 export const INBOX_TOOL_LEAD =
@@ -206,14 +205,14 @@ export const INBOX_REMINDER_TEXT_NO_WAKE =
  * so the line carries that full name for the search to find; other hosts use
  * the plain name. Fixed per process: the name never changes under a session.
  */
-export function inboxReminderText(
+export const inboxReminderText = (
   toolName: string = INBOX_TOOL_NAME,
   options: { wakes?: boolean } = {}
-): string {
+): string => {
   const text =
     options.wakes === false ? INBOX_REMINDER_TEXT_NO_WAKE : INBOX_REMINDER_TEXT;
   return text.replace(INBOX_TOOL_NAME, toolName);
-}
+};
 
 /**
  * The agent tool: name, description and input schema, built from the Inbox's
@@ -221,14 +220,14 @@ export function inboxReminderText(
  * deliver a reply as a turn (OpenCode 1): the description then says nothing
  * about replies arriving by themselves.
  */
-export function inboxAgentTool(
+export const inboxAgentTool = (
   tools: readonly InboxToolInfo[],
   options: { wakes?: boolean } = {}
 ): {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-} | null {
+} | null => {
   if (tools.length === 0) {
     return null;
   }
@@ -298,7 +297,7 @@ export function inboxAgentTool(
       additionalProperties: false,
     },
   };
-}
+};
 
 /**
  * The Inbox tool call an agent tool call stands for: the action's own fields
@@ -365,10 +364,12 @@ export function inboxToolCall(
 }
 
 /** An MCP `tools/call` result as the text the agent tool answers with: the text, then any structured content as JSON. */
-export function inboxToolResultText(result: unknown): {
+export const inboxToolResultText = (
+  result: unknown
+): {
   text: string;
   isError: boolean;
-} {
+} => {
   const value =
     result && typeof result === "object"
       ? (result as {
@@ -397,20 +398,20 @@ export function inboxToolResultText(result: unknown): {
     text: `${text}${value.isError === true ? "" : structured}`.trim(),
     isError: value.isError === true,
   };
-}
+};
 
 /** The JSON-RPC message in an MCP answer: a JSON body, or the `data:` lines of an SSE body. */
-export function mcpAnswerOf(
+export const mcpAnswerOf = (
   text: string
-): { result?: unknown; error?: { message?: string } } | null {
-  const candidates = /^\s*(event:|data:|:)/m.test(text)
+): { result?: unknown; error?: { message?: string } } | null => {
+  const candidates = /^\s*(event:|data:|:)/mu.test(text)
     ? text
-        .split(/\r?\n\r?\n/)
+        .split(/\r?\n\r?\n/u)
         .map((block) =>
           block
-            .split(/\r?\n/)
+            .split(/\r?\n/u)
             .filter((line) => line.startsWith("data:"))
-            .map((line) => line.slice(5).replace(/^ /, ""))
+            .map((line) => line.slice(5).replace(/^ /u, ""))
             .join("\n")
         )
         .filter((data) => data.trim())
@@ -433,7 +434,7 @@ export function mcpAnswerOf(
     }
   }
   return null;
-}
+};
 
 /**
  * The one bound on a request body the Inbox reads, `/mcp` included: Bun's own
@@ -446,23 +447,20 @@ export function mcpAnswerOf(
 export const INBOX_MAX_REQUEST_BYTES = 128 * 1024 * 1024;
 
 /** The refusal for a request over {@link INBOX_MAX_REQUEST_BYTES}, naming the bound. */
-export function inboxRequestTooLargeMessage(bytes?: number): string {
+export const inboxRequestTooLargeMessage = (bytes?: number): string => {
   const size = bytes === undefined ? "" : ` (${bytes} bytes)`;
   return `The message is too large for the Plannotator Inbox${size}: one request may carry at most ${INBOX_MAX_REQUEST_BYTES} bytes (128 MiB). Send a smaller message, or attach the content as a file.`;
-}
+};
 
 /** {@link mcpAnswerOf} with the HTTP status: an unreadable 413 (the server's own refusal, no body) is the request bound. */
-export function mcpAnswerOfResponse(
+export const mcpAnswerOfResponse = (
   status: number,
   text: string
-): { result?: unknown; error?: { message?: string } } | null {
-  return (
-    mcpAnswerOf(text) ??
-    (status === 413
-      ? { error: { message: inboxRequestTooLargeMessage() } }
-      : null)
-  );
-}
+): { result?: unknown; error?: { message?: string } } | null =>
+  mcpAnswerOf(text) ??
+  (status === 413
+    ? { error: { message: inboxRequestTooLargeMessage() } }
+    : null);
 
 /** The registry fields a connection reads (`inbox/inbox.json`), re-read on every call. */
 export interface InboxRegistryView {
@@ -473,9 +471,9 @@ export interface InboxRegistryView {
   url: string;
 }
 
-export function parseInboxRegistry(
+export const parseInboxRegistry = (
   text: string | null | undefined
-): InboxRegistryView | null {
+): InboxRegistryView | null => {
   if (!text) {
     return null;
   }
@@ -505,7 +503,7 @@ export function parseInboxRegistry(
     // Unreadable: the same as none.
   }
   return null;
-}
+};
 
 /**
  * One thing the person sent the polling session: a `reply` to a message it
@@ -533,7 +531,7 @@ export interface InboxReplyCommand {
   redirected_from?: string | null;
 }
 
-export function parseInboxBridgeCommands(text: string): InboxReplyCommand[] {
+export const parseInboxBridgeCommands = (text: string): InboxReplyCommand[] => {
   try {
     const body = JSON.parse(text) as { commands?: unknown };
     if (!Array.isArray(body.commands)) {
@@ -554,7 +552,7 @@ export function parseInboxBridgeCommands(text: string): InboxReplyCommand[] {
   } catch {
     return [];
   }
-}
+};
 
 /** The fixed second line of every wake: who is speaking, and how to answer. */
 export const INBOX_WAKE_INSTRUCTION =
@@ -575,23 +573,22 @@ export const INBOX_REDIRECTED_NAME_MAX = 40;
  * The line under the instruction on a reply written to another session that
  * has ended: the session reading it never asked, so it reads the thread first.
  */
-export function inboxRedirectedLine(asker: string, id: string): string {
-  return `This reply was written to another ${asker} session that has ended. Read the thread with read_thread to see what it asked, then answer with reply_to ${id}.`;
-}
+export const inboxRedirectedLine = (asker: string, id: string): string =>
+  `This reply was written to another ${asker} session that has ended. Read the thread with read_thread to see what it asked, then answer with reply_to ${id}.`;
 
 /**
  * The turn a reply or a message becomes: `Plannotator Inbox: <subject> (<id>)`,
  * the fixed instruction line for its type (on a redirected reply, the line
  * saying so under it), then the words verbatim. Never the thread re-sent.
  */
-export function inboxWakeText(
+export const inboxWakeText = (
   command: Pick<InboxReplyCommand, "id" | "subject" | "body"> & {
     type?: InboxReplyCommand["type"];
     redirected_from?: string | null;
   }
-): string {
+): string => {
   const subject =
-    (command.subject ?? "").replaceAll(/\s+/g, " ").trim() ||
+    (command.subject ?? "").replaceAll(/\s+/gu, " ").trim() ||
     (command.type === "message" ? "a message" : "a reply");
   const instruction =
     command.type === "message"
@@ -600,14 +597,14 @@ export function inboxWakeText(
   const asker =
     command.type !== "message" && typeof command.redirected_from === "string"
       ? command.redirected_from
-          .replaceAll(/[\u0000-\u001F\u007F-\u009F\s]+/g, " ")
+          .replaceAll(/[\u0000-\u001F\u007F-\u009F\s]+/gu, " ")
           .trim()
           .slice(0, INBOX_REDIRECTED_NAME_MAX)
           .trim()
       : "";
   const redirected = asker ? `\n${inboxRedirectedLine(asker, command.id)}` : "";
   return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}\n\n${command.body}`;
-}
+};
 
 /**
  * A session is live while its connection polled within this long (plan step

@@ -17,20 +17,18 @@ import { turnSessionId } from "@plannotator/core/agent-session";
 import type { GitContext } from "./review-core";
 
 const exec = promisify(execFile);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 /** Use only the explicitly launching session, never the newest session on disk. */
-export function reviewTurnSession(
+export const reviewTurnSession = (
   env: NodeJS.ProcessEnv = process.env
-): string | undefined {
-  return turnSessionId(env);
-}
+): string | undefined => turnSessionId(env);
 
-async function git(
+const git = async (
   cwd: string,
   args: string[],
   index?: string
-): Promise<string> {
+): Promise<string> => {
   const { stdout } = await exec(
     "git",
     ["--no-pager", "-c", "color.ui=false", ...args],
@@ -41,18 +39,18 @@ async function git(
       env: { ...process.env, ...(index && { GIT_INDEX_FILE: index }) },
     }
   );
-  return stdout.replace(/\r?\n$/, "");
-}
+  return stdout.replace(/\r?\n$/u, "");
+};
 
-async function ref(cwd: string, name: string): Promise<string | null> {
+const ref = async (cwd: string, name: string): Promise<string | null> => {
   try {
     return await git(cwd, ["rev-parse", "--verify", "--quiet", name]);
   } catch {
     return null;
   }
-}
+};
 
-async function location(cwd: string, session: string) {
+const location = async (cwd: string, session: string) => {
   if (!UUID.test(session)) {
     throw new Error("Invalid review turn session");
   }
@@ -74,18 +72,18 @@ async function location(cwd: string, session: string) {
     legacy: `${prefix}/legacy`,
     bounded: `${prefix}/bounded`,
   };
-}
+};
 
-export async function readReviewTurn(
+export const readReviewTurn = async (
   cwd: string,
   session: string
-): Promise<string | null> {
+): Promise<string | null> => {
   const loc = await location(cwd, session);
   return loc ? await ref(loc.root, `${loc.latest}^{commit}`) : null;
-}
+};
 
 /** Keep every advertised turn readable until this review closes, even after Git GC. */
-export function createReviewTurnPins() {
+export const createReviewTurnPins = () => {
   // shortcut: abrupt process death can leave pins; add lease cleanup if stale pins accumulate.
   const prefix = `refs/plannotator/reviews/${randomUUID()}`;
   const refs = new Map<string, Set<string>>();
@@ -124,7 +122,9 @@ export function createReviewTurnPins() {
         if (option.label !== "Last turn changes") {
           continue;
         }
-        const sha = /^commit:([a-f0-9]{40}|[a-f0-9]{64})$/.exec(option.id)?.[1];
+        const sha = /^commit:([a-f0-9]{40}|[a-f0-9]{64})$/u.exec(
+          option.id
+        )?.[1];
         if (!sha) {
           continue;
         }
@@ -147,9 +147,9 @@ export function createReviewTurnPins() {
     },
     dispose,
   };
-}
+};
 
-async function updateRefs(cwd: string, commands: string[]) {
+const updateRefs = async (cwd: string, commands: string[]) => {
   await new Promise<void>((resolve, reject) => {
     const child = execFile(
       "git",
@@ -162,9 +162,9 @@ async function updateRefs(cwd: string, commands: string[]) {
     child.stdin!.on("error", reject);
     child.stdin!.end(`${commands.join("\n")}\n`);
   });
-}
+};
 
-async function snapshotTree(cwd: string): Promise<string> {
+const snapshotTree = async (cwd: string): Promise<string> => {
   const dir = await mkdtemp(join(tmpdir(), "plannotator-turn-"));
   try {
     const index = join(dir, "index");
@@ -189,15 +189,15 @@ async function snapshotTree(cwd: string): Promise<string> {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-}
+};
 
-async function commit(
+const commit = async (
   cwd: string,
   tree: string,
   parent: string | null,
   message: string
-) {
-  return await git(cwd, [
+) =>
+  await git(cwd, [
     "-c",
     "user.name=Plannotator",
     "-c",
@@ -208,18 +208,17 @@ async function commit(
     "-m",
     message,
   ]);
-}
 
 /** Private refs and a temporary index leave HEAD, the real index and working files untouched. */
-export async function captureReviewTurn(
+export const captureReviewTurn = async (
   phase: "start" | "review" | "stop",
   cwd: string,
   session: string,
   turnId?: string
-): Promise<void> {
+): Promise<void> => {
   if (
     turnId !== undefined &&
-    (!turnId || turnId.length > 200 || /[\r\n\0]/.test(turnId))
+    (!turnId || turnId.length > 200 || /[\r\n\0]/u.test(turnId))
   ) {
     throw new Error("Invalid review turn id");
   }
@@ -322,4 +321,4 @@ export async function captureReviewTurn(
     commands.push(`update ${loc.stopped} ${before}`);
   }
   await updateRefs(loc.root, commands);
-}
+};

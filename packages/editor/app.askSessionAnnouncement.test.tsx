@@ -84,8 +84,8 @@ let capabilitiesGate: Promise<void> | null = null;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function stubFetch(session: Session): typeof fetch {
-  return Object.assign(
+const stubFetch = (session: Session): typeof fetch =>
+  Object.assign(
     async (input: Parameters<typeof fetch>[0]) => {
       const rawUrl = input instanceof Request ? input.url : String(input);
       if (rawUrl.startsWith("https://")) {
@@ -146,9 +146,8 @@ function stubFetch(session: Session): typeof fetch {
     },
     { preconnect: originalFetch.preconnect }
   );
-}
 
-function useCompactTouchMedia(): void {
+const useCompactTouchMedia = (): void => {
   window.matchMedia = (query: string): MediaQueryList => ({
     matches: query.includes("max-width") || query.includes("pointer: coarse"),
     media: query,
@@ -159,15 +158,17 @@ function useCompactTouchMedia(): void {
     removeEventListener: () => {},
     dispatchEvent: () => true,
   });
-}
+};
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-async function mountApp(session: Session): Promise<void> {
+const mountApp = async (session: Session): Promise<void> => {
   globalThis.fetch = stubFetch(session);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
   globalThis.EventSource = SilentEventSource;
@@ -188,9 +189,9 @@ async function mountApp(session: Session): Promise<void> {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     await settle();
   }
-}
+};
 
-async function unmountApp(): Promise<void> {
+const unmountApp = async (): Promise<void> => {
   if (root) {
     await act(async () => root?.unmount());
   }
@@ -200,9 +201,9 @@ async function unmountApp(): Promise<void> {
   if (hasDom) {
     document.body.replaceChildren();
   }
-}
+};
 
-function gotIt(selector: string): HTMLButtonElement {
+const gotIt = (selector: string): HTMLButtonElement => {
   const button = [
     ...document.querySelectorAll<HTMLButtonElement>(`${selector} button`),
   ].find((candidate) => candidate.textContent?.trim() === "Got it");
@@ -210,14 +211,14 @@ function gotIt(selector: string): HTMLButtonElement {
     throw new Error("Dismiss action did not render");
   }
   return button;
-}
+};
 
 /** A browser that has already answered every earlier first-run dialog. */
-function seedEarlierChainSeen(): void {
+const seedEarlierChainSeen = (): void => {
   memory.set(LOOK_AND_FEEL_KEY, "true");
   memory.set(PERMISSION_MODE_KEY, "true");
   memory.set(TERMINAL_TOOLS_KEY, "1");
-}
+};
 
 describe.if(hasDom)("Ask this session announcement in the plan editor", () => {
   beforeEach(() => {

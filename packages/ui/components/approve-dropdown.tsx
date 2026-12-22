@@ -15,10 +15,10 @@ interface ApproveDropdownProps {
   isLoading?: boolean;
 }
 
-function getSelectedLabel(
+const getSelectedLabel = (
   setting: AgentSwitchSettings,
   agents: Agent[]
-): string | null {
+): string | null => {
   if (setting.switchTo === "disabled") {
     return null;
   }
@@ -29,9 +29,9 @@ function getSelectedLabel(
     (a) => a.id.toLowerCase() === setting.switchTo.toLowerCase()
   );
   return match?.name ?? setting.switchTo;
-}
+};
 
-function isSelected(agentId: string, setting: AgentSwitchSettings): boolean {
+const isSelected = (agentId: string, setting: AgentSwitchSettings): boolean => {
   if (setting.switchTo === "custom") {
     return false;
   }
@@ -39,7 +39,7 @@ function isSelected(agentId: string, setting: AgentSwitchSettings): boolean {
     return false;
   }
   return agentId.toLowerCase() === setting.switchTo.toLowerCase();
-}
+};
 
 const Checkmark = () => (
   <svg

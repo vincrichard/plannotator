@@ -119,7 +119,7 @@ describe.if(hasDom)("page-change message validation (trust boundary)", () => {
 describe.if(hasDom)(
   "live parent side (HtmlViewer with src + liveSession)",
   () => {
-    async function mountLiveViewer(
+    const mountLiveViewer = async (
       options: {
         onAdd?: (ann: Annotation) => void;
         onPageChange?: (pageUrl: string) => void;
@@ -129,7 +129,7 @@ describe.if(hasDom)(
         onAnnotateModeExit?: () => void;
         onAnnotateModeToggle?: () => void;
       } = {}
-    ) {
+    ) => {
       if (!htmlViewerModule) {
         throw new Error("DOM test environment is not registered");
       }
@@ -206,7 +206,7 @@ describe.if(hasDom)(
         });
       };
       return { iframe, post, postedToIframe };
-    }
+    };
 
     const selectionMessage = {
       type: "plannotator-bridge-selection",
@@ -577,10 +577,10 @@ describe.if(hasDom)(
       performance.now = realPerformanceNow;
     });
 
-    function postToBridge(
+    const postToBridge = (
       data: Record<string, unknown>,
       origin: string = editorOrigin
-    ) {
+    ) => {
       bridgeWindow.dispatchEvent(
         new MessageEvent("message", {
           data,
@@ -589,7 +589,7 @@ describe.if(hasDom)(
           source: fakeParent as unknown as Window,
         })
       );
-    }
+    };
 
     beforeAll(() => {
       bridgeFrame = document.createElement("iframe");
@@ -674,24 +674,23 @@ describe.if(hasDom)(
 
     /** One logical post goes out once per listed editor origin; count only the
      * primary origin's copy so assertions read in logical messages. */
-    function primaryPosts(type: string): ParentPost[] {
-      return parentPosts.filter(
+    const primaryPosts = (type: string): ParentPost[] =>
+      parentPosts.filter(
         (p) =>
           p.data.type === `plannotator-bridge-${type}` &&
           p.targetOrigin === editorOrigin
       );
-    }
 
-    function selectionPosts(): ParentPost[] {
-      return primaryPosts("selection");
-    }
+    const selectionPosts = (): ParentPost[] => primaryPosts("selection");
 
     /** Dispatch a real cancelable click and report whether the bridge captured
      * it (preventDefault + a posted selection) or let it through to the page. */
-    function clickProbe(el: HTMLElement): {
+    const clickProbe = (
+      el: HTMLElement
+    ): {
       prevented: boolean;
       selections: number;
-    } {
+    } => {
       const before = selectionPosts().length;
       const click = new MouseEvent("click", {
         bubbles: true,
@@ -702,9 +701,9 @@ describe.if(hasDom)(
         prevented: click.defaultPrevented,
         selections: selectionPosts().length - before,
       };
-    }
+    };
 
-    function pressEscape() {
+    const pressEscape = () => {
       bridgeDocument.body.dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "Escape",
@@ -712,9 +711,9 @@ describe.if(hasDom)(
           cancelable: true,
         })
       );
-    }
+    };
 
-    function probeButton(): HTMLElement {
+    const probeButton = (): HTMLElement => {
       let btn = bridgeDocument.querySelector("#live-probe-button");
       if (!btn) {
         btn = bridgeDocument.createElement("button");
@@ -723,12 +722,12 @@ describe.if(hasDom)(
         bridgeDocument.body.append(btn);
       }
       return btn as HTMLElement;
-    }
+    };
 
     /** Simulate a real text drag over `el`: select its contents, then run the
      * mousedown → >4px mousemove (button held) → mouseup sequence the drag
      * arming keys off. Returns after the 10ms selection pass has run. */
-    async function dragSelectContents(el: HTMLElement) {
+    const dragSelectContents = async (el: HTMLElement) => {
       const range = bridgeDocument.createRange();
       range.selectNodeContents(el);
       const sel = must(bridgeWindow.getSelection(), "bridge selection");
@@ -761,10 +760,12 @@ describe.if(hasDom)(
           clientY: 12,
         })
       );
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
+    };
 
-    function dragProbeParagraph(): HTMLElement {
+    const dragProbeParagraph = (): HTMLElement => {
       let p = bridgeDocument.querySelector("#live-drag-probe");
       if (!p) {
         p = bridgeDocument.createElement("p");
@@ -773,7 +774,7 @@ describe.if(hasDom)(
         bridgeDocument.body.append(p);
       }
       return p as HTMLElement;
-    }
+    };
 
     test("live sessions start ARMED: pinpoint capture and the cursor affordance are live before any parent message", () => {
       // No set-annotate-mode or set-input-method has arrived yet — the default
@@ -921,7 +922,9 @@ describe.if(hasDom)(
         expect(pageClicks).toBe(0);
         // No trailing drag-selection pass runs to clear the draft just opened.
         const clearsBefore = primaryPosts("selection-clear").length;
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 25);
+        });
         expect(primaryPosts("selection-clear").length).toBe(clearsBefore);
       } finally {
         btn.removeEventListener("click", pageListener);
@@ -1073,7 +1076,9 @@ describe.if(hasDom)(
         btn.dispatchEvent(click);
         expect(click.defaultPrevented).toBe(false);
         expect(pageClicks).toBe(1);
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 25);
+        });
         expect(selectionPosts().length).toBe(before);
       } finally {
         btn.removeEventListener("click", pageListener);
@@ -1139,7 +1144,9 @@ describe.if(hasDom)(
         anchor: { selector: "#interact-marker-host", tagName: "div" },
         token: bridgeToken,
       });
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
       const overlay = bridgeDocument.querySelector(
         "[data-plannotator-overlay-host]"
       );
@@ -1199,7 +1206,9 @@ describe.if(hasDom)(
       const beforeAlternate = changesFor("http://127.0.0.1:4100").length;
       bridgeWindow.history.pushState({}, "", "/first");
       bridgeWindow.history.pushState({}, "", "/second?tab=2");
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
       const primary = changesFor(editorOrigin);
       expect(primary.length).toBe(beforePrimary + 1);
       expect(changesFor("http://127.0.0.1:4100").length).toBe(
@@ -1240,7 +1249,9 @@ describe.if(hasDom)(
       expect(applied.length).toBeGreaterThan(0);
       expect(at(applied, 0).data.success).toBe(false);
       // Let the queued overlay pass run (and fail its first dead search).
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
       // The route finishes rendering: the anchored element appears.
       const late = bridgeDocument.createElement("div");
@@ -1252,7 +1263,9 @@ describe.if(hasDom)(
       // harness cannot rely on MutationObserver delivery timing).
       monotonicOffsetMs += 6000;
       late.dispatchEvent(new Event("transitionend", { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
       // scroll-to proves the record still exists and its placeholder target
       // re-resolved to the late element: a dropped record would scroll nothing.
@@ -1291,8 +1304,10 @@ describe.if(hasDom)(
         token: bridgeToken,
       });
       let reports: ParentPost[] = [];
-      for (let i = 0; i < 50 && reports.length === 0; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 10));
+      for (let i = 0; i < 50 && reports.length === 0; i += 1) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
         reports = parentPosts.filter(
           (p) => p.data.type === "plannotator-bridge-unanchored"
         );

@@ -118,7 +118,7 @@ class StubEventSource {
 
 let switchRequests: { diffType: string; base?: string }[] = [];
 
-function makeFetch(initialDiffType: string): typeof fetch {
+const makeFetch = (initialDiffType: string): typeof fetch => {
   // SAFETY: the app only ever calls fetch(input, init); the double implements
   // that call signature and not `fetch.preconnect`.
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -192,36 +192,38 @@ function makeFetch(initialDiffType: string): typeof fetch {
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function panelSegment(label: string): HTMLButtonElement | undefined {
+const panelSegment = (label: string): HTMLButtonElement | undefined => {
   const group = document.querySelector<HTMLElement>(
     '[role="group"][aria-label="Panel view"]'
   );
   return [...(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
     (el) => el.textContent?.trim() === label
   );
-}
+};
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-async function waitFor(check: () => boolean, what: string): Promise<void> {
+const waitFor = async (check: () => boolean, what: string): Promise<void> => {
   for (let attempt = 0; attempt < 60 && !check(); attempt += 1) {
     await settle();
   }
   if (!check()) {
     throw new Error(`timed out waiting for ${what}`);
   }
-}
+};
 
-function seedUnrelatedAnnouncementsSeen(): void {
+const seedUnrelatedAnnouncementsSeen = (): void => {
   memory.set("plannotator-plan-look-choice-resolved", "true");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-guide-intro-seen", "2");
@@ -229,9 +231,9 @@ function seedUnrelatedAnnouncementsSeen(): void {
   memory.set("plannotator-edit-mode-announcement-seen", "3");
   memory.set("plannotator-token-hover-announcement-seen", "1");
   memory.set("plannotator-review-dest-spotlight-seen", "1");
-}
+};
 
-async function mount(initialDiffType = "jj-current"): Promise<void> {
+const mount = async (initialDiffType = "jj-current"): Promise<void> => {
   setStorageBackend(memoryBackend);
   seedUnrelatedAnnouncementsSeen();
   configStore.loadFromBackend();
@@ -246,7 +248,7 @@ async function mount(initialDiffType = "jj-current"): Promise<void> {
     root?.render(<App />);
   });
   await waitFor(() => !!panelSegment("Tree"), "the panel view toggle");
-}
+};
 
 afterEach(async () => {
   if (root) {

@@ -13,13 +13,13 @@ export interface SourceLineQuote {
 }
 
 /** A leading BOM is part of the file's bytes, but never of what a search quotes. */
-const normalized = (line: string) => line.replace(/^\uFEFF/, "").trimEnd();
+const normalized = (line: string) => line.replace(/^\uFEFF/u, "").trimEnd();
 
 /** 64 bits of FNV-1a over UTF-16 units: tells lines apart, proves nothing. */
-function hashLine(text: string): string {
+const hashLine = (text: string): string => {
   let a = 0x81_1c_9d_c5;
   let b = 0x01_00_01_93;
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i < text.length; i += 1) {
     const unit = text.charCodeAt(i);
     a = Math.imul(a ^ unit, 0x01_00_01_93);
     b = Math.imul(b ^ unit, 0x85_eb_ca_6b);
@@ -27,9 +27,9 @@ function hashLine(text: string): string {
   return [a, b]
     .map((half) => (half >>> 0).toString(16).padStart(8, "0"))
     .join("");
-}
+};
 
-export function quoteSourceLine(line: string): SourceLineQuote {
+export const quoteSourceLine = (line: string): SourceLineQuote => {
   const text = normalized(line);
   return text.length > MAX_QUOTE_CHARS
     ? {
@@ -37,16 +37,16 @@ export function quoteSourceLine(line: string): SourceLineQuote {
         lineHash: hashLine(text),
       }
     : { snippet: text };
-}
+};
 
 /**
  * Whether a source line is the one a quote was taken from. "prefix" means only
  * that its start matches a cut quote that carries no hash: other lines may too.
  */
-export function matchSourceLine(
+export const matchSourceLine = (
   line: string | null | undefined,
   quote: SourceLineQuote
-): "line" | "prefix" | null {
+): "line" | "prefix" | null => {
   if (line == null) {
     return null;
   }
@@ -67,4 +67,4 @@ export function matchSourceLine(
     return null;
   }
   return quote.lineHash === undefined ? "prefix" : "line";
-}
+};

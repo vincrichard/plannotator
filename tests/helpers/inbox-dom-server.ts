@@ -136,7 +136,7 @@ const tailscale = (args: string[]) => {
     );
     return ok(JSON.stringify({ TCP, Web }));
   }
-  const httpsPort = Number(/--https=(\d+)/.exec(args.join(" "))![1]);
+  const httpsPort = Number(/--https=(\d+)/u.exec(args.join(" "))![1]);
   if (args.includes("off")) {
     serve.delete(httpsPort);
     return ok();
@@ -177,7 +177,7 @@ if (whatsNewMode) {
       if (path.endsWith("/releases/latest")) {
         return Response.json({ tag_name: "v0.28.19", body: "" });
       }
-      const m = /\/releases\/tags\/v(\d+\.\d+\.\d+)$/.exec(path);
+      const m = /\/releases\/tags\/v(\d+\.\d+\.\d+)$/u.exec(path);
       if (!m) {
         return new Response("not found", { status: 404 });
       }
@@ -219,7 +219,7 @@ interface World {
   news: string[];
 }
 const worlds: World[] = [];
-for (let i = 0; i < count; i++) {
+for (let i = 0; i < count; i += 1) {
   const root = join(projectsDir, `billing-${i}`);
   mkdirSync(root, { recursive: true });
   const project = store.ensureProject({ name: `billing-${i}`, root });

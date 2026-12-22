@@ -17,23 +17,21 @@ import type { Annotation } from "../types";
 const hasDom = typeof document !== "undefined";
 const panelModule = hasDom ? await import("./annotation-panel") : null;
 
-function ann(
+const ann = (
   id: string,
   createdA: number,
   extra: Partial<Annotation> = {}
-): Annotation {
-  return {
-    id,
-    blockId: "blk-a",
-    startOffset: 0,
-    endOffset: 3,
-    type: AnnotationType.COMMENT,
-    text: `text ${id}`,
-    originalText: "abc",
-    createdA,
-    ...extra,
-  };
-}
+): Annotation => ({
+  id,
+  blockId: "blk-a",
+  startOffset: 0,
+  endOffset: 3,
+  type: AnnotationType.COMMENT,
+  text: `text ${id}`,
+  originalText: "abc",
+  createdA,
+  ...extra,
+});
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;

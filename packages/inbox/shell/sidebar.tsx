@@ -64,11 +64,11 @@ const SidebarContext = React.createContext<SidebarContext | null>(null);
 
 /** Base UI render-prop adapter for MotionStyleDiv: the MotionValue styles
  * merge over Base UI's own style, as they did on `m.div`. */
-function renderMotionDiv(
+const renderMotionDiv = (
   motionStyle: MotionStyleValues,
   staticStyle?: React.CSSProperties
-) {
-  return function motionSurface(props: React.ComponentProps<"div">) {
+) =>
+  function motionSurface(props: React.ComponentProps<"div">) {
     return (
       <MotionStyleDiv
         {...props}
@@ -77,10 +77,9 @@ function renderMotionDiv(
       />
     );
   };
-}
 
 /** An input, a textarea or contentEditable: where ⌘B belongs to the text. */
-function isEditable(target: EventTarget | undefined): boolean {
+const isEditable = (target: EventTarget | undefined): boolean => {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
@@ -89,18 +88,18 @@ function isEditable(target: EventTarget | undefined): boolean {
     target instanceof HTMLTextAreaElement ||
     target.isContentEditable
   );
-}
+};
 
-function useSidebar() {
+const useSidebar = () => {
   const context = React.useContext(SidebarContext);
   if (!context) {
     throw new Error("useSidebar must be used within a SidebarProvider.");
   }
 
   return context;
-}
+};
 
-function SidebarProvider({
+const SidebarProvider = ({
   defaultOpen = true,
   open: openProp,
   onOpenChange: setOpenProp,
@@ -116,7 +115,7 @@ function SidebarProvider({
   /** Live accepted-width MotionValue (see SidebarContext.widthValue).
    * Optional so bare mounts get the static twin. */
   widthValue?: MotionValue<number>;
-}) {
+}) => {
   const isMobile = useIsMobile();
   const [openMobile, setOpenMobile] = React.useState(false);
   const [container, setContainer] = React.useState<HTMLDivElement | null>(null);
@@ -216,13 +215,13 @@ function SidebarProvider({
       </div>
     </SidebarContext.Provider>
   );
-}
+};
 
-function Sidebar({
+const Sidebar = ({
   className,
   children,
   ...props
-}: React.ComponentProps<"div">) {
+}: React.ComponentProps<"div">) => {
   const { isMobile, state, openMobile, setOpenMobile, widthValue, container } =
     useSidebar();
 
@@ -342,13 +341,13 @@ function Sidebar({
       </MotionStyleDiv>
     </div>
   );
-}
+};
 
-function SidebarTrigger({
+const SidebarTrigger = ({
   className,
   onClick,
   ...props
-}: React.ComponentProps<"button">) {
+}: React.ComponentProps<"button">) => {
   const { toggleSidebar } = useSidebar();
 
   return (
@@ -367,7 +366,7 @@ function SidebarTrigger({
       <PanelLeftIcon />
     </button>
   );
-}
+};
 
 /**
  * The sidebar-toggle glyph, from the Workspaces app's PanelLeftIcon, which

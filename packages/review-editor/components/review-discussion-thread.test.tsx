@@ -31,13 +31,13 @@ const thread: ReviewDiscussion = {
 let root: Root | undefined;
 let host: HTMLElement | undefined;
 let originalFetch: typeof fetch;
-function Harness({
+const Harness = ({
   ready,
   currentThread,
 }: {
   ready: boolean;
   currentThread?: ReviewDiscussion;
-}) {
+}) => {
   const discussions = useReviewDiscussionState("snapshot");
   return (
     <ReviewDiscussionsProvider
@@ -52,7 +52,7 @@ function Harness({
       />
     </ReviewDiscussionsProvider>
   );
-}
+};
 afterEach(async () => {
   if (root) {
     await act(async () => {
@@ -102,10 +102,12 @@ describe.if(typeof document !== "undefined")("discussion conversion", () => {
     for (
       let i = 0;
       i < 50 && !python.querySelector('span[style*="color"]');
-      i++
+      i += 1
     ) {
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
       });
     }
     expect(python.querySelector('span[style*="color"]')).not.toBeNull();

@@ -12,7 +12,7 @@
  * - remove special characters
  * - trim to reasonable length
  */
-export function sanitizeTag(name: string): string | null {
+export const sanitizeTag = (name: string): string | null => {
   if (!name || typeof name !== "string") {
     return null;
   }
@@ -20,39 +20,45 @@ export function sanitizeTag(name: string): string | null {
   const sanitized = name
     .toLowerCase()
     .trim()
-    .replaceAll(/[\s_]+/g, "-") // spaces/underscores -> hyphens
-    .replaceAll(/[^a-z0-9-]/g, "") // remove special chars
-    .replaceAll(/-+/g, "-") // collapse multiple hyphens
-    .replaceAll(/^-|-$/g, "") // trim leading/trailing hyphens
-    .slice(0, 30); // max 30 chars
+    // spaces/underscores -> hyphens
+    .replaceAll(/[\s_]+/gu, "-")
+    // remove special chars
+    .replaceAll(/[^a-z0-9-]/gu, "")
+    // collapse multiple hyphens
+    .replaceAll(/-+/gu, "-")
+    // trim leading/trailing hyphens
+    .replaceAll(/^-|-$/gu, "")
+    // max 30 chars
+    .slice(0, 30);
 
   return sanitized.length >= 2 ? sanitized : null;
-}
+};
 
 /**
  * Extract repo name from a git root path
  */
-export function extractRepoName(gitRootPath: string): string | null {
+export const extractRepoName = (gitRootPath: string): string | null => {
   if (!gitRootPath || typeof gitRootPath !== "string") {
     return null;
   }
 
-  const trimmed = gitRootPath.trim().replace(/\/+$/, ""); // remove trailing slashes
+  // remove trailing slashes
+  const trimmed = gitRootPath.trim().replace(/\/+$/u, "");
   const parts = trimmed.split("/");
   const name = parts[parts.length - 1] ?? "";
 
   return sanitizeTag(name);
-}
+};
 
 /**
  * Extract directory name from a path
  */
-export function extractDirName(path: string): string | null {
+export const extractDirName = (path: string): string | null => {
   if (!path || typeof path !== "string") {
     return null;
   }
 
-  const trimmed = path.trim().replace(/\/+$/, "");
+  const trimmed = path.trim().replace(/\/+$/u, "");
   if (trimmed === "" || trimmed === "/") {
     return null;
   }
@@ -67,15 +73,15 @@ export function extractDirName(path: string): string | null {
   }
 
   return sanitizeTag(name);
-}
+};
 
 /**
  * Extract hostname from a URL string, or return the original string on failure.
  */
-export function hostnameOrFallback(url: string): string {
+export const hostnameOrFallback = (url: string): string => {
   try {
     return new URL(url).hostname;
   } catch {
     return url;
   }
-}
+};

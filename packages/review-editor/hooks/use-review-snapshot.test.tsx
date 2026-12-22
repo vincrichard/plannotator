@@ -18,22 +18,22 @@ const patch = (...paths: string[]) =>
         `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new\n`
     )
     .join("");
-function Harness() {
+const Harness = () => {
   snapshot = useReviewSnapshot();
   rendered.push({
-    ...(snapshot.snapshotId !== undefined ? { id: snapshot.snapshotId } : {}),
+    ...(snapshot.snapshotId === undefined ? {} : { id: snapshot.snapshotId }),
     paths: snapshot.files.map((file) => file.path),
   });
   return null;
-}
-async function mount() {
+};
+const mount = async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(<Harness />);
   });
-}
+};
 afterEach(async () => {
   if (root) {
     await act(async () => {

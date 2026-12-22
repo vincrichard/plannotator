@@ -77,10 +77,10 @@ export const askerCanEnd = (asking: AskingSession | null): boolean =>
  * message came through a waking connection, and the Inbox has not heard from
  * it since (no poll, no MCP call, no open wait; with the server's 60 s grace).
  */
-export function askerHasEnded(
+export const askerHasEnded = (
   asking: AskingSession | null,
   live: LiveSessionsModel | null
-): boolean {
+): boolean => {
   if (
     !asking ||
     !askerCanEnd(asking) ||
@@ -90,7 +90,7 @@ export function askerHasEnded(
     return false;
   }
   return !live.asker.live;
-}
+};
 
 /** The project's live sessions other than the one that asked. */
 export const othersLive = (
@@ -106,11 +106,11 @@ export const othersLive = (
  * the asking session when it came back, else the one kept, else the first
  * live row, else Leave.
  */
-export function mergeRouteRows(
+export const mergeRouteRows = (
   current: RouteState,
   asking: AskingSession,
   live: LiveSessionsModel | null
-): RouteState {
+): RouteState => {
   const sessions = live?.sessions ?? [];
   const byId = new Map(sessions.map((s) => [s.session, s]));
   const askerBack = byId.get(asking.session) ?? null;
@@ -151,22 +151,20 @@ export function mergeRouteRows(
     selected = rows.find((row) => !row.ended)?.live.session ?? LEAVE;
   }
   return { ...current, rows, selected };
-}
+};
 
 /** The asking message's sender row: "to you · session ended". */
-export function SessionEndedMark() {
-  return (
-    <>
-      {" · "}
-      <span className="ib-gone" data-session-ended="">
-        session ended
-      </span>
-    </>
-  );
-}
+export const SessionEndedMark = () => (
+  <>
+    {" · "}
+    <span className="ib-gone" data-session-ended="">
+      session ended
+    </span>
+  </>
+);
 
 /** The note at the top of the foot, before the person replies (two variants); the host's always-mounted status region holds it. */
-export function AskerEndedNote({
+export const AskerEndedNote = ({
   asking,
   project,
   anyLive,
@@ -174,35 +172,30 @@ export function AskerEndedNote({
   asking: AskingSession;
   project: string;
   anyLive: boolean;
-}) {
-  return (
-    <p
-      className="ib-sessnote"
-      data-asker-ended={anyLive ? "live" : "none-live"}
-    >
-      <Icon name="info" size={15} />
-      {anyLive ? (
-        <span>
-          <b>The {asking.name} session that asked has ended.</b> When you send,
-          you can pick a live session in {project} to take your reply.
-        </span>
-      ) : (
-        <span>
-          <b>The {asking.name} session that asked has ended</b>, and no agent is
-          running in {project} now. Your reply will wait here until an agent
-          reads this thread.
-        </span>
-      )}
-    </p>
-  );
-}
+}) => (
+  <p className="ib-sessnote" data-asker-ended={anyLive ? "live" : "none-live"}>
+    <Icon name="info" size={15} />
+    {anyLive ? (
+      <span>
+        <b>The {asking.name} session that asked has ended.</b> When you send,
+        you can pick a live session in {project} to take your reply.
+      </span>
+    ) : (
+      <span>
+        <b>The {asking.name} session that asked has ended</b>, and no agent is
+        running in {project} now. Your reply will wait here until an agent reads
+        this thread.
+      </span>
+    )}
+  </p>
+);
 
 /**
  * The choice at Send, in place of the actions row: one radio group of the
  * project's live sessions (New message's rows) and "Leave it for the next
  * agent". The primary button names the result.
  */
-export function RouteChoice({
+export const RouteChoice = ({
   name,
   asking,
   project,
@@ -223,7 +216,7 @@ export function RouteChoice({
   onSubmit: () => void;
   onBack: () => void;
   onShowAll: () => void;
-}) {
+}) => {
   const formRef = useRef<HTMLFormElement>(null);
   // Send (or Cmd/Ctrl+Enter) puts focus on the selected radio; so does the race.
   useEffect(() => {
@@ -377,7 +370,7 @@ export function RouteChoice({
       </div>
     </form>
   );
-}
+};
 
 /**
  * The race: the chosen session ended before the reply went. The row greys,
@@ -385,11 +378,11 @@ export function RouteChoice({
  * several messages posts one reply each; when some went before the refusal,
  * the error says how many, never "Nothing was sent".
  */
-export function routeRace(
+export const routeRace = (
   state: RouteState,
   ended: string,
   sent: { went: number; total: number } = { went: 0, total: 1 }
-): RouteState {
+): RouteState => {
   const rows = state.rows.map((row) =>
     row.live.session === ended ? { ...row, ended: true } : row
   );
@@ -408,17 +401,17 @@ export function routeRace(
     error,
     focus: state.focus + 1,
   };
-}
+};
 
 /**
  * "Claude Code (another session)": the host of the session that took a reply
  * the person sent elsewhere, marked when it is the asker's own host, because
  * only then can the person confuse the two.
  */
-export function redirectedName(
+export const redirectedName = (
   to: { host: string; session: string },
   asked: InboxMessageWire | undefined
-): string {
+): string => {
   const name = hostName(to.host);
   if (!asked || asked.author.kind !== "agent") {
     return name;
@@ -428,7 +421,7 @@ export function redirectedName(
   return sameHost && asked.author.session !== to.session
     ? `${name} (another session)`
     : name;
-}
+};
 
 /** Whether the person's reply went to another session than the one that asked. */
 export const isRedirected = (message: InboxMessageWire): boolean =>

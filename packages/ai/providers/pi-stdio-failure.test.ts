@@ -194,7 +194,7 @@ describeE2E("Pi provider stdio failure (real node child)", () => {
 type WriteCb = (err?: Error | null) => void;
 
 /** Minimal stand-in for a child's stdin with a scriptable failure mode. */
-function fakeStdin(mode: "sync-throw" | "async-error" | "ok") {
+const fakeStdin = (mode: "sync-throw" | "async-error" | "ok") => {
   const stream = new EventEmitter() as EventEmitter & {
     destroyed: boolean;
     writableEnded: boolean;
@@ -218,7 +218,7 @@ function fakeStdin(mode: "sync-throw" | "async-error" | "ok") {
     return true;
   };
   return stream;
-}
+};
 
 const asProc = (stdin: unknown): ChildProcess =>
   ({ stdin }) as unknown as ChildProcess;
@@ -252,7 +252,9 @@ describe("writeChildLine", () => {
     );
     // The write was accepted, so nothing is known yet at call time.
     expect(returned).toBeNull();
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => {
+      setTimeout(r, 5);
+    });
     expect(failures).toHaveLength(1);
     expect(failures[0].message).toContain("EPIPE");
   });
@@ -294,7 +296,8 @@ describe("guardChildStreams", () => {
     const proc = new EventEmitter() as EventEmitter & Record<string, unknown>;
     proc.stdin = new EventEmitter();
     proc.stdout = new EventEmitter();
-    proc.stderr = null; // stdio: "ignore" leaves this null
+    // stdio: "ignore" leaves this null
+    proc.stderr = null;
 
     const failures: string[] = [];
     guardChildStreams(proc as unknown as ChildProcess, "Pi process", (e) =>

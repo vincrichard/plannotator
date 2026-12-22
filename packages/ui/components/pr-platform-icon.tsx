@@ -22,7 +22,7 @@ export const PRPlatformIcon: React.FC<{
   platform: string;
   className?: string | undefined;
 }> = ({ platform, className }) => {
-  const iconProps = className !== undefined ? { className } : {};
+  const iconProps = className === undefined ? {} : { className };
   if (platform === "gitlab") {
     return <GitLabIcon {...iconProps} />;
   }

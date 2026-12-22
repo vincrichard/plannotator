@@ -156,10 +156,10 @@ export type WhatsNewAnswer =
   | { kind: "missing" };
 
 /** The installed binary's version (`plannotator X` on stdout), or null. */
-export async function probeBinaryVersion(
+export const probeBinaryVersion = async (
   binaryPath: string
-): Promise<string | null> {
-  return await new Promise((resolve) => {
+): Promise<string | null> =>
+  await new Promise((resolve) => {
     let out = "";
     let settled = false;
     const finish = (value: string | null) => {
@@ -188,18 +188,17 @@ export async function probeBinaryVersion(
       finish(null);
     });
     child.on("close", (code) => {
-      const match = /^plannotator\s+(\S+)/.exec(out.trim());
+      const match = /^plannotator\s+(\S+)/u.exec(out.trim());
       finish(code === 0 ? (match?.[1] ?? null) : null);
     });
   });
-}
 
 /**
  * The button's state from the facts on this machine. Pure, for the tests.
  * `onDisk` is the probed version of the installed binary (null: unknown or
  * the same file).
  */
-export function deriveInboxUpdate(input: {
+export const deriveInboxUpdate = (input: {
   current: string;
   onDisk: string | null;
   checksOn: boolean;
@@ -208,7 +207,7 @@ export function deriveInboxUpdate(input: {
   state: ReturnType<typeof readUpdateState>;
   result: { version: string; exitCode: number } | null;
   now: number;
-}): InboxUpdate | null {
+}): InboxUpdate | null => {
   const current = normalizeStableVersion(input.current);
   if (!current) {
     return null;
@@ -260,9 +259,9 @@ export function deriveInboxUpdate(input: {
     return null;
   }
   return base(latest.version, "available");
-}
+};
 
-export function createInboxUpdates(options: InboxUpdatesOptions) {
+export const createInboxUpdates = (options: InboxUpdatesOptions) => {
   const now = options.now ?? Date.now;
   const release = normalizeStableVersion(options.version) !== null;
   const isManaged =
@@ -674,6 +673,6 @@ export function createInboxUpdates(options: InboxUpdatesOptions) {
       };
     },
   };
-}
+};
 
 export type InboxUpdates = ReturnType<typeof createInboxUpdates>;

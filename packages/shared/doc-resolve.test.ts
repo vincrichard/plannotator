@@ -26,11 +26,11 @@ import {
 
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -119,7 +119,7 @@ describe("readPlanFile", () => {
 });
 
 describe("resolvePlanLinkedDoc", () => {
-  function setup() {
+  const setup = () => {
     const dir = realpathSync(makeTempDir("plannotator-plan-docs-"));
     const outside = makeTempDir("plannotator-plan-docs-outside-");
     const plan =
@@ -135,7 +135,7 @@ describe("resolvePlanLinkedDoc", () => {
       throw new Error("plan did not match");
     }
     return { dir, planFile };
-  }
+  };
 
   test("serves a sibling the plan links, including by wikilink", () => {
     const { dir, planFile } = setup();

@@ -21,13 +21,11 @@ const agents = async () =>
     { name: "explore", mode: "subagent" },
   ] as never;
 
-function request(
+const request = (
   agent: string,
   tools: Record<string, unknown> = { plannotator_inbox: {} },
   system = "You are OpenCode."
-) {
-  return { agent, tools, system: [{ type: "text" as const, text: system }] };
-}
+) => ({ agent, tools, system: [{ type: "text" as const, text: system }] });
 
 describe("addInboxReminder", () => {
   test("a primary agent's request with the tool gets the line once, composed into the one system part, the same every time", async () => {

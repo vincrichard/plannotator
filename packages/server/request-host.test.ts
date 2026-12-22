@@ -63,12 +63,12 @@ describe("bun goal-setup server and tailnet names", () => {
     environment.restore();
   });
 
-  function isolate(): void {
+  const isolate = (): void => {
     environment.reset();
     process.env.PLANNOTATOR_DATA_DIR = environment.makeTempDir();
     process.env.PLANNOTATOR_BROWSER = "/usr/bin/true";
     process.env.PLANNOTATOR_REMOTE = "0";
-  }
+  };
 
   test("goal setup refuses a foreign Host", async () => {
     isolate();

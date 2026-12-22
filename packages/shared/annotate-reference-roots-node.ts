@@ -17,9 +17,9 @@ export interface AnnotateReferenceRootOptions {
   bundlePaths?: readonly string[];
 }
 
-export function getAnnotateReferenceRootPaths(
+export const getAnnotateReferenceRootPaths = (
   options: AnnotateReferenceRootOptions
-): string[] {
+): string[] => {
   const roots: string[] = [];
   const addRoot = (root: string | null | undefined) => {
     if (!root) {
@@ -59,7 +59,7 @@ export function getAnnotateReferenceRootPaths(
     }
     return roots;
   }
-  if (/^https?:\/\//i.test(options.filePath)) {
+  if (/^https?:\/\//iu.test(options.filePath)) {
     return roots;
   }
 
@@ -70,4 +70,4 @@ export function getAnnotateReferenceRootPaths(
       : null
   );
   return roots;
-}
+};

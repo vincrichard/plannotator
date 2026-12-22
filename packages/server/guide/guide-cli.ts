@@ -104,10 +104,10 @@ export const GUIDE_CLI_USAGE = [
   "Exit codes: 0 done · 1 not found / not exportable / invalid guide or snapshot / share service error · 2 usage",
 ].join("\n");
 
-function takeOption(
+const takeOption = (
   args: string[],
   name: string
-): { value?: string; rest: string[] } | { error: string } {
+): { value?: string; rest: string[] } | { error: string } => {
   const i = args.indexOf(name);
   if (i === -1) {
     return { rest: args };
@@ -117,25 +117,25 @@ function takeOption(
     return { error: `${name} requires a value` };
   }
   return { value, rest: [...args.slice(0, i), ...args.slice(i + 2)] };
-}
+};
 
-function takeFlag(
+const takeFlag = (
   args: string[],
   name: string
-): { present: boolean; rest: string[] } {
+): { present: boolean; rest: string[] } => {
   const i = args.indexOf(name);
   if (i === -1) {
     return { present: false, rest: args };
   }
   return { present: true, rest: [...args.slice(0, i), ...args.slice(i + 1)] };
-}
+};
 
 /**
  * `--ttl` values: whole seconds, or a number with an s / m / h / d suffix
  * (`30m`, `24h`, `7d`). Null when the text is not a positive duration.
  */
-export function parseGuideShareTtl(text: string): number | null {
-  const m = /^\s*(\d+)\s*([smhd]?)\s*$/i.exec(text);
+export const parseGuideShareTtl = (text: string): number | null => {
+  const m = /^\s*(\d+)\s*([smhd]?)\s*$/iu.exec(text);
   if (!m) {
     return null;
   }
@@ -148,7 +148,7 @@ export function parseGuideShareTtl(text: string): number | null {
     unit === "d" ? 86_400 : unit === "h" ? 3600 : unit === "m" ? 60 : 1;
   const seconds = n * factor;
   return Number.isSafeInteger(seconds) ? seconds : null;
-}
+};
 
 /** What `runGuideCli` may inject: stdin for `--patch -`, a fixed clock, a fetch for the share service. */
 export interface GuideCliIo {
@@ -157,7 +157,7 @@ export interface GuideCliIo {
   fetch?: typeof fetch;
 }
 
-export function runGuideList(): GuideCliResult {
+export const runGuideList = (): GuideCliResult => {
   const guides = listAllSavedGuides();
   if (guides.length === 0) {
     return { code: 0, stdout: "No saved guides.\n" };
@@ -185,9 +185,9 @@ export function runGuideList(): GuideCliResult {
     "EXPORT=no: the guide predates portable exports (its diff was not retained).",
   ];
   return { code: 0, stdout: `${lines.join("\n")}\n` };
-}
+};
 
-function git(args: string[], cwd: string): string | undefined {
+const git = (args: string[], cwd: string): string | undefined => {
   try {
     return (
       execFileSync("git", args, {
@@ -199,10 +199,10 @@ function git(args: string[], cwd: string): string | undefined {
   } catch {
     return undefined;
   }
-}
+};
 
 /** Best-effort provenance for an authored guide: repo from origin (or the directory name), branch, head. */
-export function inferGuideSource(cwd: string): GuideSnapshotSource {
+export const inferGuideSource = (cwd: string): GuideSnapshotSource => {
   const remote = git(["remote", "get-url", "origin"], cwd);
   const repo = (remote && parseRemoteUrl(remote)) || basename(cwd);
   const branch = git(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
@@ -213,7 +213,7 @@ export function inferGuideSource(cwd: string): GuideSnapshotSource {
     ...(branch && branch !== "HEAD" && { branch }),
     ...(headSha && { headSha }),
   };
-}
+};
 
 interface AuthoredGuideOptions {
   readonly cwd: string;
@@ -230,11 +230,11 @@ interface AuthoredGuideOptions {
  * that ARE in the patch, so the author can fix the guide instead of silently
  * losing a chapter. Files the guide leaves out land in "Everything else".
  */
-export function buildAuthoredGuideSnapshot(
+export const buildAuthoredGuideSnapshot = (
   guideJson: string,
   rawPatch: string,
   opts: AuthoredGuideOptions
-): { ok: true; snapshot: GuideSnapshot } | { ok: false; error: string } {
+): { ok: true; snapshot: GuideSnapshot } | { ok: false; error: string } => {
   let raw: unknown;
   try {
     raw = JSON.parse(guideJson);
@@ -404,7 +404,7 @@ export function buildAuthoredGuideSnapshot(
     reviewed: [],
     review: { rawPatch, gitRef, ...(base && { base }), source },
     generator,
-    ...(opts.now !== undefined ? { exportedAt: opts.now } : {}),
+    ...(opts.now === undefined ? {} : { exportedAt: opts.now }),
   });
   // The strict format parser is the authority on user-supplied `source` /
   // `generator` / `review` shapes — round-trip so a bad field fails here, not
@@ -417,7 +417,7 @@ export function buildAuthoredGuideSnapshot(
     };
   }
   return { ok: true, snapshot: parsed.value };
-}
+};
 
 interface SourceArgs {
   id?: string;
@@ -442,9 +442,9 @@ type SnapshotSource =
  * come back as exit-2 results so callers can finish their own argument
  * checks before anything is read from disk.
  */
-function parseSourceArgs(
+const parseSourceArgs = (
   argv: string[]
-): { ok: true; args: SourceArgs } | { ok: false; result: GuideCliResult } {
+): { ok: true; args: SourceArgs } | { ok: false; result: GuideCliResult } => {
   const usage = (msg: string) => ({
     ok: false as const,
     result: { code: 2 as const, stderr: `${msg}\n\n${GUIDE_CLI_USAGE}\n` },
@@ -481,21 +481,21 @@ function parseSourceArgs(
   return {
     ok: true,
     args: {
-      ...(idOpt.value !== undefined ? { id: idOpt.value } : {}),
-      ...(snapOpt.value !== undefined ? { snapshot: snapOpt.value } : {}),
-      ...(guideOpt.value !== undefined ? { guide: guideOpt.value } : {}),
-      ...(patchOpt.value !== undefined ? { patch: patchOpt.value } : {}),
+      ...(idOpt.value === undefined ? {} : { id: idOpt.value }),
+      ...(snapOpt.value === undefined ? {} : { snapshot: snapOpt.value }),
+      ...(guideOpt.value === undefined ? {} : { guide: guideOpt.value }),
+      ...(patchOpt.value === undefined ? {} : { patch: patchOpt.value }),
       rest: patchOpt.rest,
     },
   };
-}
+};
 
 /** Load the snapshot a parsed source names. `saved` is set for `--id` so a share can be recorded on its envelope (and carries any link it already has). */
-function loadSnapshotSource(
+const loadSnapshotSource = (
   args: SourceArgs,
   cwd: string,
   io: GuideCliIo
-): SnapshotSource {
+): SnapshotSource => {
   if (args.id) {
     const found = findSavedGuideById(args.id);
     if (!found) {
@@ -551,7 +551,7 @@ function loadSnapshotSource(
     const built = buildAuthoredGuideSnapshot(
       readFileSync(guideFile, "utf-8"),
       rawPatch,
-      { cwd, ...(io.now !== undefined ? { now: io.now } : {}) }
+      { cwd, ...(io.now === undefined ? {} : { now: io.now }) }
     );
     if (!built.ok) {
       return { ok: false, result: { code: 1, stderr: `${built.error}\n` } };
@@ -576,14 +576,14 @@ function loadSnapshotSource(
     };
   }
   return { ok: true, snapshot: parsed.value };
-}
+};
 
-export function runGuideExport(
+export const runGuideExport = (
   argv: string[],
   env: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd(),
   io: GuideCliIo = {}
-): GuideCliResult {
+): GuideCliResult => {
   const outOpt = takeOption(argv, "--out");
   if ("error" in outOpt) {
     return { code: 2, stderr: `${outOpt.error}\n\n${GUIDE_CLI_USAGE}\n` };
@@ -611,7 +611,7 @@ export function runGuideExport(
   const viewerBaseUrl = viewerOpt.value ?? env.PLANNOTATOR_GUIDE_VIEWER_URL;
   const viewer = resolveGuideViewerAssets(
     GUIDE_VIEWER_MANIFEST,
-    viewerBaseUrl !== undefined ? { baseUrl: viewerBaseUrl } : {}
+    viewerBaseUrl === undefined ? {} : { baseUrl: viewerBaseUrl }
   );
   const html = createGuideHtml(snapshot, { viewer });
   if (outOpt.value === "-") {
@@ -634,7 +634,7 @@ export function runGuideExport(
     stdout: `${outPath}\n`,
     stderr: `Exported ${snapshot.guide.title} (${(Buffer.byteLength(html, "utf-8") / 1024).toFixed(0)} KB)\n`,
   };
-}
+};
 
 /**
  * `plannotator guide share`: upload the guide (encrypted unless `--public`)
@@ -642,12 +642,12 @@ export function runGuideExport(
  * exact `unshare` command; a `--id` share is also recorded on the saved
  * envelope so the in-app share menu sees the same link.
  */
-export async function runGuideShare(
+export const runGuideShare = async (
   argv: string[],
   env: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd(),
   io: GuideCliIo = {}
-): Promise<GuideCliResult> {
+): Promise<GuideCliResult> => {
   const publicFlag = takeFlag(argv, "--public");
   const jsonFlag = takeFlag(publicFlag.rest, "--json");
   const ttlOpt = takeOption(jsonFlag.rest, "--ttl");
@@ -711,9 +711,9 @@ export async function runGuideShare(
     shared = await shareGuide(source.snapshot, {
       serviceUrl,
       mode,
-      ...(ttlSeconds !== undefined ? { ttlSeconds } : {}),
+      ...(ttlSeconds === undefined ? {} : { ttlSeconds }),
       viewer: GUIDE_VIEWER_MANIFEST,
-      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+      ...(io.fetch === undefined ? {} : { fetch: io.fetch }),
     });
   } catch (error) {
     if (error instanceof GuideShareError) {
@@ -750,7 +750,7 @@ export async function runGuideShare(
     return { code: 0, stdout: `${JSON.stringify(record)}\n`, stderr };
   }
   return { code: 0, stdout: `${shared.url}\n`, stderr };
-}
+};
 
 /**
  * `plannotator guide unshare <id> --token <t>`: remove the link on the host;
@@ -758,11 +758,11 @@ export async function runGuideShare(
  * remembers is removed from the host it was created on, whatever the
  * configured share URL is now; otherwise the configured host is used.
  */
-export async function runGuideUnshare(
+export const runGuideUnshare = async (
   argv: string[],
   env: NodeJS.ProcessEnv = process.env,
   io: GuideCliIo = {}
-): Promise<GuideCliResult> {
+): Promise<GuideCliResult> => {
   const tokenOpt = takeOption(argv, "--token");
   if ("error" in tokenOpt) {
     return { code: 2, stderr: `${tokenOpt.error}\n\n${GUIDE_CLI_USAGE}\n` };
@@ -796,7 +796,7 @@ export async function runGuideUnshare(
   try {
     await unshareGuide(id, tokenOpt.value, {
       serviceUrl,
-      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+      ...(io.fetch === undefined ? {} : { fetch: io.fetch }),
     });
   } catch (error) {
     if (error instanceof GuideShareError) {
@@ -808,14 +808,14 @@ export async function runGuideUnshare(
     updateGuideShare(repoKey, savedId, null);
   }
   return { code: 0, stdout: "Removed\n" };
-}
+};
 
-export async function runGuideCli(
+export const runGuideCli = async (
   argv: string[],
   env: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd(),
   io: GuideCliIo = {}
-): Promise<GuideCliResult> {
+): Promise<GuideCliResult> => {
   const [sub, ...rest] = argv;
   if (sub === "list") {
     if (rest.length > 0) {
@@ -836,4 +836,4 @@ export async function runGuideCli(
     return await runGuideUnshare(rest, env, io);
   }
   return { code: 2, stderr: `${GUIDE_CLI_USAGE}\n` };
-}
+};

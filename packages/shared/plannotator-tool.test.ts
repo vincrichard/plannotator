@@ -16,13 +16,13 @@ import {
   PLANNOTATOR_TOOL_INPUT_SCHEMA,
 } from "./plannotator-tool";
 
-function args(value: unknown): string[] {
+const args = (value: unknown): string[] => {
   const parsed = parsePlannotatorToolInput(value);
   if (!parsed.ok) {
     throw new Error(parsed.error);
   }
   return plannotatorToolArgs(parsed.input);
-}
+};
 
 function error(value: unknown): string {
   const parsed = parsePlannotatorToolInput(value);
@@ -393,7 +393,7 @@ describe("plannotator tool v2: texts name the session id", () => {
     ]);
     expect(text).toContain("pn-aaaaaa");
     expect(text).toContain("3 unsent comments");
-    expect(text).toMatch(/Not closed: Plan v2 \(pn-bbbbbb\)/);
+    expect(text).toMatch(/Not closed: Plan v2 \(pn-bbbbbb\)/u);
   });
 });
 

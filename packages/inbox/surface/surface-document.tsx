@@ -68,21 +68,20 @@ interface Props {
 }
 
 /** A fresh annotation id; `randomUUID` needs a secure context, which an app scheme may not be. */
-function newId(): string {
-  return typeof crypto.randomUUID === "function" && window.isSecureContext
+const newId = (): string =>
+  typeof crypto.randomUUID === "function" && window.isSecureContext
     ? crypto.randomUUID()
     : `ann-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
 /** A quote as a sheet's title names it: one line, cut at a word. */
-function shortLabel(text: string): string {
-  const line = text.replaceAll(/\s+/g, " ").trim();
+const shortLabel = (text: string): string => {
+  const line = text.replaceAll(/\s+/gu, " ").trim();
   if (line.length <= 60) {
     return line;
   }
   const cut = line.slice(0, 60);
   return `${cut.lastIndexOf(" ") > 30 ? cut.slice(0, cut.lastIndexOf(" ")) : sliceText(line, 60)}…`;
-}
+};
 
 export const SurfaceDocument = forwardRef<SurfaceDocumentHandle, Props>(
   ({ open, records, interact }, ref) => {

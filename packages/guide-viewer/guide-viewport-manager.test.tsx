@@ -34,54 +34,48 @@ class SilentIntersectionObserver {
 }
 
 /** One registered shell; renders a marker only while the manager admits it. */
-function Shell({ id }: { id: string }) {
+const Shell = ({ id }: { id: string }) => {
   const { mounted, register } = useGuideFileWindow(id);
   return (
     <div ref={register} data-shell={id}>
       {mounted && <span data-testid="mounted" data-shell-mounted={id} />}
     </div>
   );
-}
+};
 
-function FakeDiffRenderer(props: Record<string, unknown>) {
+const FakeDiffRenderer = (props: Record<string, unknown>) => {
   const files = props.files as DiffFile[];
   return <div data-testid="file-code-view" data-file={files[0]?.path} />;
-}
+};
 
-function makeFile(path: string): DiffFile {
-  return {
-    path,
-    patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new`,
-    additions: 1,
-    deletions: 1,
-    status: "modified",
-  };
-}
+const makeFile = (path: string): DiffFile => ({
+  path,
+  patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new`,
+  additions: 1,
+  deletions: 1,
+  status: "modified",
+});
 
-function makeHost(files: DiffFile[]): GuideHostValue {
-  return {
-    files,
-    DiffRenderer: FakeDiffRenderer,
-    getDiffRendererProps: () => ({}),
-    revealFile: null,
-    activeSearchMatch: null,
-  };
-}
+const makeHost = (files: DiffFile[]): GuideHostValue => ({
+  files,
+  DiffRenderer: FakeDiffRenderer,
+  getDiffRendererProps: () => ({}),
+  revealFile: null,
+  activeSearchMatch: null,
+});
 
-function makeGuide(files: DiffFile[]): CodeGuideData {
-  return {
-    title: "Guide",
-    intent: "",
-    sections: [
-      {
-        title: "All",
-        overview: "",
-        diffs: files.map((file) => ({ file: file.path })),
-      },
-    ],
-    reviewed: [false],
-  };
-}
+const makeGuide = (files: DiffFile[]): CodeGuideData => ({
+  title: "Guide",
+  intent: "",
+  sections: [
+    {
+      title: "All",
+      overview: "",
+      diffs: files.map((file) => ({ file: file.path })),
+    },
+  ],
+  reviewed: [false],
+});
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -117,11 +111,10 @@ async function render(node: React.ReactNode) {
   });
 }
 
-function mountedIds(): string[] {
-  return [...host!.querySelectorAll<HTMLElement>("[data-shell-mounted]")].map(
+const mountedIds = (): string[] =>
+  [...host!.querySelectorAll<HTMLElement>("[data-shell-mounted]")].map(
     (el) => el.dataset.shellMounted!
   );
-}
 
 describe("GuideViewportProvider eager mode", () => {
   const ids = Array.from({ length: 12 }, (_, index) => `src/file-${index}.ts`);
@@ -207,8 +200,8 @@ describe("GuideViewportProvider eager mode", () => {
 });
 
 describe("GuideView eager threshold", () => {
-  function renderGuide(files: DiffFile[], hostFiles: DiffFile[] = files) {
-    return render(
+  const renderGuide = (files: DiffFile[], hostFiles: DiffFile[] = files) =>
+    render(
       <GuideHostProvider value={makeHost(hostFiles)}>
         <GuideView
           guide={makeGuide(files)}
@@ -219,7 +212,6 @@ describe("GuideView eager threshold", () => {
         />
       </GuideHostProvider>
     );
-  }
 
   test.skipIf(!hasDom)(
     "a guide at the file limit mounts every CodeView up front, however large the review",

@@ -19,14 +19,14 @@ import type { RingGate } from "./sound";
 const away = { enabled: true, inFront: false, otherTabInFront: false };
 
 /** Questions arriving at these times (ms), all while away: which of them ring. */
-function rings(times: number[], start: RingGate = QUIET_GATE): boolean[] {
+const rings = (times: number[], start: RingGate = QUIET_GATE): boolean[] => {
   let gate = start;
   return times.map((now) => {
     const decided = decideRing(gate, { ...away, now });
     gate = decided.gate;
     return decided.ring;
   });
-}
+};
 
 describe("decideRing", () => {
   test("the first question while away rings; a burst of three rings once", () => {

@@ -12,7 +12,7 @@ import React from "react";
  * file list, below the "All files" entry. One source so both views keep the
  * same cluster in the same order.
  */
-export function PanelControlsRow({
+export const PanelControlsRow = ({
   stagedCount = 0,
   isSearchVisible = false,
   onOpenSearch,
@@ -56,7 +56,7 @@ export function PanelControlsRow({
    *  unchanged. */
   autoViewed?: boolean | undefined;
   onToggleAutoViewed?: (() => void) | undefined;
-}) {
+}) => {
   const copyLabel =
     copyRawDiffStatus === "success"
       ? "Copied all diffs"
@@ -373,9 +373,9 @@ export function PanelControlsRow({
       </span>
     </div>
   );
-}
+};
 
-export function PanelSearchField({
+export const PanelSearchField = ({
   inputRef,
   query,
   resultCount,
@@ -393,7 +393,7 @@ export function PanelSearchField({
   onKeyDown: React.KeyboardEventHandler<HTMLInputElement>;
   onClear?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
-}) {
+}) => {
   const hasQuery = !!query.trim();
   const actionLabel = hasQuery ? "Clear search" : "Close search";
 
@@ -464,4 +464,4 @@ export function PanelSearchField({
       </div>
     </div>
   );
-}
+};

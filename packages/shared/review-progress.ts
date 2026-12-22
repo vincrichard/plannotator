@@ -36,10 +36,10 @@ interface ViewedRecord {
  * Platform patches have no sidecar: text hunks can use an exact patch hash,
  * but opaque binary/metadata-only patches cannot prove unchanged content.
  */
-export function reviewFileFingerprints(
+export const reviewFileFingerprints = (
   patch: string,
   identities?: Record<string, string>
-): Record<string, string> {
+): Record<string, string> => {
   const result: Record<string, string> = Object.create(null);
   for (const file of parseDiffToFiles(patch)) {
     if (identities) {
@@ -52,19 +52,20 @@ export function reviewFileFingerprints(
       continue;
     }
     const header =
-      file.patch.split(/^(?:@@|--- |Binary files |GIT binary patch)/m)[0] ?? "";
+      file.patch.split(/^(?:@@|--- |Binary files |GIT binary patch)/mu)[0] ??
+      "";
     const index =
-      /^index ([a-f0-9]{40}|[a-f0-9]{64})\.\.([a-f0-9]{40}|[a-f0-9]{64})(?: (\d+))?$/m.exec(
+      /^index ([a-f0-9]{40}|[a-f0-9]{64})\.\.([a-f0-9]{40}|[a-f0-9]{64})(?: (\d+))?$/mu.exec(
         header
       );
     const modes = header
       .split("\n")
       .filter((line) =>
-        /^(?:old mode|new mode|new file mode|deleted file mode) /.test(line)
+        /^(?:old mode|new mode|new file mode|deleted file mode) /u.test(line)
       );
     // An opaque binary stub without IDs cannot prove that its bytes stayed the
     // same. It may be marked for this session, but must not restore as viewed.
-    if (!index && !/^@@ /m.test(file.patch)) {
+    if (!index && !/^@@ /mu.test(file.patch)) {
       continue;
     }
     result[file.path] = hash(
@@ -76,7 +77,7 @@ export function reviewFileFingerprints(
     );
   }
   return result;
-}
+};
 
 export interface ReviewProgressInput {
   patch: string;
@@ -91,10 +92,10 @@ export interface ReviewProgressInput {
 }
 
 /** Resolve identity once per snapshot; a new commit must not create a new key. */
-export async function captureReviewProgress(
+export const captureReviewProgress = async (
   input: ReviewProgressInput,
   runGit: ReviewGitRuntime["runGit"]
-): Promise<ReviewProgressSnapshot | null> {
+): Promise<ReviewProgressSnapshot | null> => {
   const fingerprints = reviewFileFingerprints(
     input.patch,
     input.fileIdentities
@@ -151,7 +152,7 @@ export async function captureReviewProgress(
     return null;
   }
   return { key: hash(JSON.stringify(identity)), fingerprints };
-}
+};
 
 function canonicalPath(path: string): string {
   try {
@@ -161,19 +162,18 @@ function canonicalPath(path: string): string {
   }
 }
 
-function recordPath(snapshot: ReviewProgressSnapshot, path: string): string {
-  return join(
+const recordPath = (snapshot: ReviewProgressSnapshot, path: string): string =>
+  join(
     getPlannotatorDataDir(),
     "review-progress",
     snapshot.key,
     `${hash(path)}.json`
   );
-}
 
-export function loadReviewProgress(
+export const loadReviewProgress = (
   snapshot: ReviewProgressSnapshot,
   platformViewed: string[] = []
-) {
+) => {
   const viewedFiles: string[] = [];
   const suppressedFiles: string[] = [];
   const platform = new Set(platformViewed);
@@ -209,7 +209,7 @@ export function loadReviewProgress(
     }
   }
   return { viewedFiles, suppressedFiles };
-}
+};
 
 export interface ReviewProgressChange {
   path: string;
@@ -217,34 +217,31 @@ export interface ReviewProgressChange {
   viewed: boolean;
 }
 
-export function validReviewProgressChanges(
+export const validReviewProgressChanges = (
   value: unknown,
   snapshot: ReviewProgressSnapshot
-): value is ReviewProgressChange[] {
-  return (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.length <= 5000 &&
-    value.every(
-      (change) =>
-        change &&
-        typeof change.path === "string" &&
-        typeof change.fingerprint === "string" &&
-        typeof change.viewed === "boolean" &&
-        Object.hasOwn(snapshot.fingerprints, change.path) &&
-        snapshot.fingerprints[change.path] === change.fingerprint
-    )
+): value is ReviewProgressChange[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.length <= 5000 &&
+  value.every(
+    (change) =>
+      change &&
+      typeof change.path === "string" &&
+      typeof change.fingerprint === "string" &&
+      typeof change.viewed === "boolean" &&
+      Object.hasOwn(snapshot.fingerprints, change.path) &&
+      snapshot.fingerprints[change.path] === change.fingerprint
   );
-}
 
 /** One atomic record per file: independent tabs/processes cannot clobber each
  * other's unrelated marks through a whole-review read/modify/write race.
  * Explicit false records override GitHub's potentially stale viewed seed.
  */
-export function saveReviewProgress(
+export const saveReviewProgress = (
   snapshot: ReviewProgressSnapshot,
   changes: ReviewProgressChange[]
-): void {
+): void => {
   for (const change of changes) {
     const file = recordPath(snapshot, change.path);
     const tmp = `${file}.${randomUUID()}.tmp`;
@@ -269,10 +266,10 @@ export function saveReviewProgress(
       }
     }
   }
-}
+};
 
 /** Both HTTP runtimes use the same snapshot/validation boundary. */
-export async function handleReviewProgress(input: {
+export const handleReviewProgress = async (input: {
   method: string;
   snapshotId: string | null;
   currentSnapshotId: () => string;
@@ -280,7 +277,7 @@ export async function handleReviewProgress(input: {
   currentProgress: () => Promise<ReviewProgressSnapshot | null>;
   body?: unknown;
   platformViewed?: string[];
-}): Promise<{ status: number; body: object }> {
+}): Promise<{ status: number; body: object }> => {
   if (input.method !== "GET" && input.method !== "POST") {
     return { status: 405, body: { error: "Method not allowed" } };
   }
@@ -320,4 +317,4 @@ export async function handleReviewProgress(input: {
     console.error("[plannotator] Could not save review progress:", error);
     return { status: 500, body: { error: "Could not save review progress" } };
   }
-}
+};

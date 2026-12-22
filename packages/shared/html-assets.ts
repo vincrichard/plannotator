@@ -38,14 +38,14 @@ export const MAX_HTML_ASSET_DOCUMENT_BYTES = MAX_ANNOTATABLE_FILE_BYTES;
  * roots refuse what is hidden. Judge both the path as requested and where it
  * really leads under the root (`htmlAssetPathRefused` in html-assets-node).
  */
-export function refusesHiddenHtmlAssetPath(relativePath: string): boolean {
-  const segments = relativePath.split(/[\\/]+/).filter(Boolean);
+export const refusesHiddenHtmlAssetPath = (relativePath: string): boolean => {
+  const segments = relativePath.split(/[\\/]+/u).filter(Boolean);
   if (segments.some((segment) => segment.startsWith("."))) {
     return true;
   }
-  const parts = relativePath.split(/[\\/]/);
+  const parts = relativePath.split(/[\\/]/u);
   return isDotenvFileName(parts[parts.length - 1] ?? relativePath);
-}
+};
 
 /** Fetch destinations that mean "this response will become a nested document". */
 const FRAMED_FETCH_DESTS = new Set(["iframe", "frame", "embed", "object"]);
@@ -58,30 +58,26 @@ const FRAME_URL_ATTRS: Record<string, string> = {
   object: "data",
 };
 
-export function isHtmlDocumentAssetPath(assetPath: string): boolean {
-  return /\.html?$/i.test(assetPath);
-}
+export const isHtmlDocumentAssetPath = (assetPath: string): boolean =>
+  /\.html?$/iu.test(assetPath);
 
 /**
  * `Sec-Fetch-Dest` of a request the browser is about to render as a nested
  * document. Chromium, Firefox and Safari all send it; a header-less client
  * simply reads as not-framed, which only ever costs it the friendlier 404.
  */
-export function isFramedFetchDest(
+export const isFramedFetchDest = (
   secFetchDest: string | null | undefined
-): boolean {
-  return (
-    typeof secFetchDest === "string" &&
-    FRAMED_FETCH_DESTS.has(secFetchDest.trim().toLowerCase())
-  );
-}
+): boolean =>
+  typeof secFetchDest === "string" &&
+  FRAMED_FETCH_DESTS.has(secFetchDest.trim().toLowerCase());
 
 /**
  * A single path segment that names a file: `page.html`, `chart.svg`, `app.js`.
  * Bounded on purpose — a long trailing dot-run in a slug (`v1.2.3-release`) is
  * still a file shape, but an arbitrary tail is not worth treating as one.
  */
-const FILE_NAME_SEGMENT = /\.[A-Za-z0-9][A-Za-z0-9_-]{0,9}$/;
+const FILE_NAME_SEGMENT = /\.[A-Za-z0-9][A-Za-z0-9_-]{0,9}$/u;
 
 /**
  * Could this path name a MISSING embedded document, as opposed to the app
@@ -103,7 +99,7 @@ const FILE_NAME_SEGMENT = /\.[A-Za-z0-9][A-Za-z0-9_-]{0,9}$/;
  * anchored at `/api/html-assets/<token>/` by #1561's `<base href>`, which has
  * its own 404).
  */
-export function pathNamesEmbeddedDocument(pathname: string): boolean {
+export const pathNamesEmbeddedDocument = (pathname: string): boolean => {
   const segments = pathname.split("/").filter(Boolean);
   // `/` (and `//`): the app document. Never a missing embed.
   if (segments.length === 0) {
@@ -118,35 +114,33 @@ export function pathNamesEmbeddedDocument(pathname: string): boolean {
   // stays with the app so a future SPA route cannot 404 inside a frame.
   const [onlySegment] = segments;
   return onlySegment !== undefined && FILE_NAME_SEGMENT.test(onlySegment);
-}
+};
 
 /**
  * The catch-all's guard, shared by both runtimes: a request the browser will
  * render as a nested document AND whose path names a file gets the small 404
  * document instead of the editor app.
  */
-export function isFramedEmbeddedDocumentRequest(
+export const isFramedEmbeddedDocumentRequest = (
   secFetchDest: string | null | undefined,
   pathname: string
-): boolean {
-  return isFramedFetchDest(secFetchDest) && pathNamesEmbeddedDocument(pathname);
-}
+): boolean =>
+  isFramedFetchDest(secFetchDest) && pathNamesEmbeddedDocument(pathname);
 
 /** `<base href>` value that anchors a document's relative URLs at its own directory. */
-export function htmlAssetBaseHref(token: string): string {
-  return `${HTML_ASSET_ROUTE_PREFIX}/${encodeURIComponent(token)}/`;
-}
+export const htmlAssetBaseHref = (token: string): string =>
+  `${HTML_ASSET_ROUTE_PREFIX}/${encodeURIComponent(token)}/`;
 
 /**
  * The tiny document a framed request gets instead of the app's catch-all HTML.
  * Naming the missing file is the whole point: an empty frame says nothing,
  * while "prototype-slash.html — not found" tells the author what to fix.
  */
-export function buildHtmlAssetErrorDocument(
+export const buildHtmlAssetErrorDocument = (
   status: number,
   message: string,
   name?: string
-): string {
+): string => {
   const detail = name
     ? `${escapeHtmlText(name)} — ${escapeHtmlText(message)}`
     : escapeHtmlText(message);
@@ -159,7 +153,7 @@ export function buildHtmlAssetErrorDocument(
     `p{margin:0;padding:16px;text-align:center;word-break:break-word}</style></head>` +
     `<body><p>${detail}</p></body></html>`
   );
-}
+};
 
 function escapeHtmlText(value: string): string {
   return value
@@ -213,15 +207,11 @@ interface HtmlNode {
 
 type HtmlAssetUrlMapper = (assetPath: string) => string | null;
 
-export function htmlAssetContentType(assetPath: string): string | null {
-  return (
-    CONTENT_TYPES_BY_EXT[pathPosix.extname(assetPath).toLowerCase()] ?? null
-  );
-}
+export const htmlAssetContentType = (assetPath: string): string | null =>
+  CONTENT_TYPES_BY_EXT[pathPosix.extname(assetPath).toLowerCase()] ?? null;
 
-export function encodeHtmlAssetPath(assetPath: string): string {
-  return assetPath.split("/").map(encodeURIComponent).join("/");
-}
+export const encodeHtmlAssetPath = (assetPath: string): string =>
+  assetPath.split("/").map(encodeURIComponent).join("/");
 
 /**
  * The whole decision an `/api/html-assets/<token>/<path>` request needs, made
@@ -260,10 +250,10 @@ export interface HtmlAssetRouteRequest {
   secFetchDest?: string | null;
 }
 
-export function resolveHtmlAssetRoute(
+export const resolveHtmlAssetRoute = (
   request: HtmlAssetRouteRequest,
   lookupRoot: (token: string) => string | undefined
-): HtmlAssetRouteDecision {
+): HtmlAssetRouteDecision => {
   const prefix = `${HTML_ASSET_ROUTE_PREFIX}/`;
   if (!request.pathname.startsWith(prefix)) {
     return { kind: "not-asset-route" };
@@ -297,7 +287,7 @@ export function resolveHtmlAssetRoute(
       status: 404,
       message: "Unknown asset root",
       asDocument: htmlRequest,
-      ...(name !== undefined ? { name } : {}),
+      ...(name === undefined ? {} : { name }),
     };
   }
 
@@ -308,7 +298,7 @@ export function resolveHtmlAssetRoute(
       status: 400,
       message: "Invalid asset path",
       asDocument: htmlRequest,
-      ...(name !== undefined ? { name } : {}),
+      ...(name === undefined ? {} : { name }),
     };
   }
 
@@ -322,7 +312,7 @@ export function resolveHtmlAssetRoute(
       status: 415,
       message: "Unsupported asset type",
       asDocument: htmlRequest,
-      ...(name !== undefined ? { name } : {}),
+      ...(name === undefined ? {} : { name }),
     };
   }
 
@@ -338,7 +328,7 @@ export function resolveHtmlAssetRoute(
       ? MAX_HTML_ASSET_DOCUMENT_BYTES
       : MAX_HTML_ASSET_BYTES_HINT,
   };
-}
+};
 
 /**
  * Upper bound for non-document assets. The real constant lives in
@@ -349,17 +339,17 @@ export function resolveHtmlAssetRoute(
 export const MAX_HTML_ASSET_BYTES_HINT = 50 * 1024 * 1024;
 
 /** Headers every HTML response from the asset route must carry. */
-export function htmlAssetDocumentHeaders(csp: string): Record<string, string> {
-  return {
-    "Content-Type": HTML_ASSET_DOCUMENT_CONTENT_TYPE,
-    // No allow-same-origin: an embedded document gets an opaque origin, so it
-    // can never read cookies or call /api/feedback, /api/approve or the PTY
-    // websocket as this session.
-    "Content-Security-Policy": csp,
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store",
-  };
-}
+export const htmlAssetDocumentHeaders = (
+  csp: string
+): Record<string, string> => ({
+  "Content-Type": HTML_ASSET_DOCUMENT_CONTENT_TYPE,
+  // No allow-same-origin: an embedded document gets an opaque origin, so it
+  // can never read cookies or call /api/feedback, /api/approve or the PTY
+  // websocket as this session.
+  "Content-Security-Policy": csp,
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "no-store",
+});
 
 function stripUrlSuffix(value: string): string {
   return splitPathSuffix(value).path;
@@ -413,11 +403,11 @@ export interface RewriteHtmlAssetOptions {
 /** A base URL that no relative reference can resolve against. */
 export const INERT_HTML_BASE_HREF = "about:blank";
 
-export function rewriteHtmlAssetReferences(
+export const rewriteHtmlAssetReferences = (
   html: string,
   assetUrlFor: HtmlAssetUrlMapper,
   options: RewriteHtmlAssetOptions = {}
-): string {
+): string => {
   const tree = looksLikeFullDocument(html)
     ? parse5.parse(html)
     : parse5.parseFragment(html);
@@ -437,7 +427,7 @@ export function rewriteHtmlAssetReferences(
     applyDocumentBase(root, baseHref);
   }
   return parse5.serialize(tree);
-}
+};
 
 /**
  * Install (or re-anchor) the document's base URL.
@@ -501,13 +491,13 @@ function findElement(root: HtmlNode, tagName: string): HtmlNode | null {
   return found;
 }
 
-export function rewriteCssAssetReferences(
+export const rewriteCssAssetReferences = (
   css: string,
   assetUrlFor: HtmlAssetUrlMapper,
   basePath = ""
-): string {
+): string => {
   let rewritten = css.replaceAll(
-    /url\(\s*(["']?)([^"')]+)\1\s*\)/gi,
+    /url\(\s*(["']?)([^"')]+)\1\s*\)/giu,
     (match, _quote: string, value: string) => {
       const next = rewriteLocalAssetUrl(value, assetUrlFor, basePath);
       return next === null ? match : `url("${next}")`;
@@ -515,7 +505,7 @@ export function rewriteCssAssetReferences(
   );
 
   rewritten = rewritten.replaceAll(
-    /@import\s+(?:url\(\s*)?(["'])([^"']+)\1\s*\)?/gi,
+    /@import\s+(?:url\(\s*)?(["'])([^"']+)\1\s*\)?/giu,
     (match, _quote: string, value: string) => {
       const next = rewriteLocalAssetUrl(value, assetUrlFor, basePath);
       return next === null ? match : `@import url("${next}")`;
@@ -523,7 +513,7 @@ export function rewriteCssAssetReferences(
   );
 
   return rewritten;
-}
+};
 
 function rewriteNodeAssetReferences(
   node: HtmlNode,
@@ -614,9 +604,8 @@ function findAttr(node: HtmlNode, name: string): HtmlAttr | null {
   return node.attrs?.find((attr) => attr.name.toLowerCase() === target) ?? null;
 }
 
-function attrValue(node: HtmlNode, name: string): string | null {
-  return findAttr(node, name)?.value.trim() ?? null;
-}
+const attrValue = (node: HtmlNode, name: string): string | null =>
+  findAttr(node, name)?.value.trim() ?? null;
 
 function rewriteStyleAttr(
   node: HtmlNode,
@@ -651,7 +640,7 @@ function isSupportLink(node: HtmlNode): boolean {
   if (!rel) {
     return false;
   }
-  const tokens = new Set(rel.toLowerCase().split(/\s+/).filter(Boolean));
+  const tokens = new Set(rel.toLowerCase().split(/\s+/u).filter(Boolean));
   return (
     tokens.has("stylesheet") ||
     tokens.has("preload") ||
@@ -692,7 +681,7 @@ function rewriteLocalAssetUrl(
   if (next === null) {
     return null;
   }
-  return /^data:/i.test(next) ? next : `${next}${suffix}`;
+  return /^data:/iu.test(next) ? next : `${next}${suffix}`;
 }
 
 function rewriteSrcset(
@@ -706,7 +695,7 @@ function rewriteSrcset(
 
   while (i < srcset.length) {
     while (i < srcset.length && /[\s,]/u.test(srcset.charAt(i))) {
-      i++;
+      i += 1;
     }
     if (i >= srcset.length) {
       break;
@@ -714,19 +703,19 @@ function rewriteSrcset(
 
     const urlStart = i;
     while (i < srcset.length && !/[\s,]/u.test(srcset.charAt(i))) {
-      i++;
+      i += 1;
     }
 
     if (srcset.slice(urlStart, i).toLowerCase().startsWith("data:")) {
       while (i < srcset.length && !/\s/u.test(srcset.charAt(i))) {
-        i++;
+        i += 1;
       }
     }
 
     const originalUrl = srcset.slice(urlStart, i);
     const descriptorStart = i;
     while (i < srcset.length && srcset[i] !== ",") {
-      i++;
+      i += 1;
     }
     const descriptor = srcset.slice(descriptorStart, i).trim();
 
@@ -738,7 +727,7 @@ function rewriteSrcset(
     rewritten.push(descriptor ? `${nextUrl} ${descriptor}` : nextUrl);
 
     if (srcset[i] === ",") {
-      i++;
+      i += 1;
     }
   }
 
@@ -754,7 +743,7 @@ function shouldSkipUrl(value: string): boolean {
   ) {
     return true;
   }
-  return /^[a-z][a-z0-9+.-]*:/i.test(value);
+  return /^[a-z][a-z0-9+.-]*:/iu.test(value);
 }
 
 function splitPathSuffix(value: string): { path: string; suffix: string } {
@@ -808,5 +797,5 @@ function normalizeDecodedLocalAssetPath(value: string): string | null {
 }
 
 function looksLikeFullDocument(html: string): boolean {
-  return /<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>]/i.test(html);
+  return /<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>]/iu.test(html);
 }

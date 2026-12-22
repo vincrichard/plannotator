@@ -26,11 +26,11 @@ import {
 
 const tempDirs: string[] = [];
 
-function tempRoot(): string {
+const tempRoot = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-source-save-"));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -51,7 +51,7 @@ describe("source-save node helpers", () => {
       expect(capability.kind).toBe("local-text-file");
       expect(capability.language).toBe("text");
       expect(capability.basename).toBe("notes.txt");
-      expect(capability.hash).toMatch(/^sha256:/);
+      expect(capability.hash).toMatch(/^sha256:/u);
     }
   });
 
@@ -91,7 +91,7 @@ describe("source-save node helpers", () => {
       throw new Error("expected source-save capability");
     }
     expect(capability.path).toBe(join(realpathSync(root), "missing.md"));
-    expect(capability.hash).toMatch(/^sha256:/);
+    expect(capability.hash).toMatch(/^sha256:/u);
     expect(capability.eol).toBe("crlf");
     expect(capability.size).toBe(Buffer.byteLength("Recovered\r\n", "utf-8"));
   });
@@ -144,7 +144,7 @@ describe("source-save node helpers", () => {
         throw new Error("expected conflict");
       }
       expect(result.currentText).toBe("External change\n");
-      expect(result.currentHash).toMatch(/^sha256:/);
+      expect(result.currentHash).toMatch(/^sha256:/u);
       expect(typeof result.currentMtimeMs).toBe("number");
       expect(result.currentSize).toBe("External change\n".length);
       expect(result.currentEol).toBe("lf");

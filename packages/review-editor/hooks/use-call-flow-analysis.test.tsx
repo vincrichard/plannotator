@@ -34,7 +34,7 @@ const okPayload = {
   skippedLanguages: [],
 };
 
-function Harness({ snapshotId }: { snapshotId: string }) {
+const Harness = ({ snapshotId }: { snapshotId: string }) => {
   const analysis = useCallFlowAnalysis(snapshotId, true);
   return (
     <div>
@@ -44,7 +44,7 @@ function Harness({ snapshotId }: { snapshotId: string }) {
       </button>
     </div>
   );
-}
+};
 
 async function render(snapshotId = "snapshot") {
   if (!host) {

@@ -27,10 +27,10 @@ export const INBOX_REPO_GIT_TIMEOUT_MS = 3000;
 export const INBOX_REPO_MAX_CONCURRENT = 4;
 
 /** The repository a project root's `origin` names, or null. Never throws. */
-export async function readInboxProjectRepo(
+export const readInboxProjectRepo = async (
   root: string,
   timeoutMs = INBOX_REPO_GIT_TIMEOUT_MS
-): Promise<InboxProjectRepo | null> {
+): Promise<InboxProjectRepo | null> => {
   try {
     // `prepareGitCommand` (inside runGit) keeps color and pagers out; "forbid"
     // also rules out a credential prompt, though get-url never asks for one.
@@ -51,7 +51,7 @@ export async function readInboxProjectRepo(
   } catch {
     return null;
   }
-}
+};
 
 export interface InboxRepoCache {
   /** The cached repo for a root (null when unknown or none); refreshes it in the background when missing or stale. */
@@ -60,7 +60,7 @@ export interface InboxRepoCache {
   refresh(root: string): Promise<InboxProjectRepo | null>;
 }
 
-export function createInboxRepoCache(
+export const createInboxRepoCache = (
   options: {
     ttlMs?: number;
     now?: () => number;
@@ -68,7 +68,7 @@ export function createInboxRepoCache(
     /** At most this many reads run at once; the rest wait their turn. */
     maxConcurrent?: number;
   } = {}
-): InboxRepoCache {
+): InboxRepoCache => {
   const ttlMs = options.ttlMs ?? INBOX_REPO_TTL_MS;
   const now = options.now ?? Date.now;
   const read = options.read ?? ((root: string) => readInboxProjectRepo(root));
@@ -88,9 +88,11 @@ export function createInboxRepoCache(
   const limited = async (root: string): Promise<InboxProjectRepo | null> => {
     // A finished read hands its slot straight to the next waiter, so the count never overshoots.
     if (running >= maxConcurrent) {
-      await new Promise<void>((resolve) => waiting.push(resolve));
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+      });
     } else {
-      running++;
+      running += 1;
     }
     try {
       return await read(root);
@@ -99,7 +101,7 @@ export function createInboxRepoCache(
       if (next) {
         next();
       } else {
-        running--;
+        running -= 1;
       }
     }
   };
@@ -130,4 +132,4 @@ export function createInboxRepoCache(
     },
     refresh,
   };
-}
+};

@@ -17,10 +17,10 @@ export interface CallFlowAnalysisController {
 }
 
 /** Run once per visible review snapshot; all Dock/Lens consumers share this state. */
-export function useCallFlowAnalysis(
+export const useCallFlowAnalysis = (
   snapshotId: string | undefined,
   available: boolean
-): CallFlowAnalysisController {
+): CallFlowAnalysisController => {
   const [state, setState] = useState<CallFlowAnalysisState>({ status: "idle" });
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => {
@@ -67,4 +67,4 @@ export function useCallFlowAnalysis(
   }, [attempt, available, snapshotId]);
 
   return { state, retry };
-}
+};

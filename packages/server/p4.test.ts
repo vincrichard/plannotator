@@ -5,11 +5,11 @@ import { join } from "node:path";
 
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const path = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(path);
   return path;
-}
+};
 
 afterEach(() => {
   for (const path of tempDirs.splice(0)) {

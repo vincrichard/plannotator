@@ -82,16 +82,16 @@ afterEach(() => {
   }
 });
 
-function tempDir(): string {
+const tempDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-patch-references-"));
   dirs.push(dir);
   return dir;
-}
+};
 
 const hasRipgrep = spawnSync("rg", ["--version"]).status === 0;
 
 /** A repository with a patch made for it, left unapplied unless `applied`. */
-function repoWithPatch(applied: boolean) {
+const repoWithPatch = (applied: boolean) => {
   const root = tempDir();
   const git = (...args: string[]) => {
     const result = spawnSync(
@@ -140,16 +140,16 @@ function repoWithPatch(applied: boolean) {
     git("clean", "-fdq");
   }
   return { root, patch, reviewedPay };
-}
+};
 
 /** A repository whose files are `base`, and the diff git makes of `change`, left unapplied. */
-function repoAndDiff(
+const repoAndDiff = (
   base: Record<string, string>,
   change: (
     git: (...args: string[]) => string,
     write: (path: string, text: string) => void
   ) => string
-) {
+) => {
   const root = tempDir();
   const git = (...args: string[]) => {
     const result = spawnSync(
@@ -182,19 +182,21 @@ function repoAndDiff(
   git("reset", "-q", "--hard", start);
   git("clean", "-fdq");
   return { root, patch, git, write };
-}
+};
 
-async function freePort(): Promise<string> {
+const freePort = async (): Promise<string> => {
   const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    probe.listen(0, "127.0.0.1", resolve);
+  });
   const address = probe.address();
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     probe.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   return String(typeof address === "object" && address ? address.port : 0);
-}
+};
 
 for (const [runtime, startServer] of [
   ["Bun", startBunReviewServer],
@@ -305,9 +307,12 @@ for (const [runtime, startServer] of [
             // One definition: the one under review, never the one it replaces.
             expect(places(result.definitions)).toEqual(["src/pay.ts:3"]);
             expect(places(result.references)).toEqual([
-              "src/added.ts:1", // only in the patch
-              "src/pay.ts:35", // outside the hunks, moved by the patch
-              "src/unchanged.ts:1", // only in the repository
+              // only in the patch
+              "src/added.ts:1",
+              // outside the hunks, moved by the patch
+              "src/pay.ts:35",
+              // only in the repository
+              "src/unchanged.ts:1",
               "src/unchanged.ts:2",
             ]);
             const hover = await (
@@ -404,7 +409,7 @@ for (const [runtime, startServer] of [
     });
 
     /** Every hit for `symbol` as "path:line kind text", from a review of `patch` in the repository at `root`. */
-    async function review(
+    const review = async (
       root: string,
       patch: string,
       use: (
@@ -412,7 +417,7 @@ for (const [runtime, startServer] of [
         read: (path: string) => Promise<any>,
         hover: (symbol: string) => Promise<any>
       ) => Promise<void>
-    ) {
+    ) => {
       const patchBacking = await resolvePatchBacking(gitRuntime, patch, root);
       expect(patchBacking.kind).toBe("checkout");
       const server = await start({ rawPatch: patch, patchBacking });
@@ -445,7 +450,7 @@ for (const [runtime, startServer] of [
       } finally {
         server.stop();
       }
-    }
+    };
 
     test.if(hasRipgrep)(
       "code an unapplied patch deletes is not offered, and what follows has its reviewed line",
@@ -886,7 +891,7 @@ for (const [runtime, startServer] of [
             new Response(child.stderr).text(),
           ]);
           const answer = JSON.parse(
-            /^ANSWER (.*)$/m.exec(stdout)?.[1] ??
+            /^ANSWER (.*)$/mu.exec(stdout)?.[1] ??
               JSON.stringify({ stdout, stderr })
           );
           expect(answer).toMatchObject({
@@ -1162,7 +1167,7 @@ for (const [runtime, startServer] of [
             return git("log", "-p", "-M", "--author=me@", "-2");
           }
         );
-        expect(patch.match(/^commit /gm)).toHaveLength(2);
+        expect(patch.match(/^commit /gmu)).toHaveLength(2);
         // The versions of the commits left out are only in the history of these.
         git("reset", "-q", "--hard", "tip");
         await review(root, patch, async (find, read) => {
@@ -1240,7 +1245,7 @@ for (const [runtime, startServer] of [
               ],
             ]
           );
-          expect(patch.match(/^(?:new|deleted) file mode/gm)?.sort()).toEqual([
+          expect(patch.match(/^(?:new|deleted) file mode/gmu)?.sort()).toEqual([
             "deleted file mode",
             "new file mode",
           ]);
@@ -1294,7 +1299,7 @@ for (const [runtime, startServer] of [
             ]
           );
           expect(
-            patch.match(/^(?:deleted file mode|new mode) .*$/gm)?.sort()
+            patch.match(/^(?:deleted file mode|new mode) .*$/gmu)?.sort()
           ).toEqual(["deleted file mode 100644", "new mode 100755"]);
           expect(
             patchFileOwners(parseDiffToFiles(patch)).get("script.sh")?.status
@@ -1335,7 +1340,7 @@ for (const [runtime, startServer] of [
             ]
           );
           expect(
-            patch.match(/^(?:rename to|new file mode) .*$/gm)?.sort()
+            patch.match(/^(?:rename to|new file mode) .*$/gmu)?.sort()
           ).toEqual([
             "new file mode 100644",
             "new file mode 100644",
@@ -1439,7 +1444,7 @@ for (const [runtime, startServer] of [
               ],
             ]
           );
-          expect(patch.match(/^commit /gm)).toHaveLength(2);
+          expect(patch.match(/^commit /gmu)).toHaveLength(2);
           expect(
             patchFileOwners(parseDiffToFiles(patch)).get("a.ts")?.patch
           ).toContain("+function brandNew() {}");
@@ -1478,7 +1483,7 @@ for (const [runtime, startServer] of [
             return git("log", "-p", "-C", "-C", "-3");
           }
         );
-        expect(patch.match(/^ {4}\w+$|^copy from .*$/gm)).toEqual([
+        expect(patch.match(/^ {4}\w+$|^copy from .*$/gmu)).toEqual([
           "    merge",
           "    feature",
           "copy from a.ts",

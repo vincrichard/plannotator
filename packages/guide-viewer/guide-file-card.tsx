@@ -12,10 +12,10 @@ import { useGuideHost } from "./host";
 import { renderInlineMarkdown } from "./render-inline-markdown";
 import type { DiffFile } from "./types";
 
-function estimateDiffHeight(patch: string): number {
+const estimateDiffHeight = (patch: string): number => {
   const lineCount = patch.split("\n").length;
   return Math.max(150, Math.min(lineCount * 21 + 52, 620));
-}
+};
 
 interface GuideFileCardProps {
   guideContext?: string;
@@ -246,8 +246,8 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
             {...getDiffRendererProps({
               file: shownFile,
               focused,
-              ...(blockId !== undefined ? { blockId } : {}),
-              ...(contextOnly !== undefined ? { contextOnly } : {}),
+              ...(blockId === undefined ? {} : { blockId }),
+              ...(contextOnly === undefined ? {} : { contextOnly }),
               guideContext: `${guideContext ?? ""}${summary ? `\nBlock: ${limitDiscussionContext(summary, 800)}` : ""}`,
             })}
             files={fileList}
@@ -255,9 +255,9 @@ export const GuideFileCard: React.FC<GuideFileCardProps> = ({
             {...(blockId && !contextOnly && shownFile.patch !== fullFile?.patch
               ? {
                   contextExpansionAvailable: false,
-                  ...(fullFile?.patch !== undefined
-                    ? { contextExpansionPatch: fullFile.patch }
-                    : {}),
+                  ...(fullFile?.patch === undefined
+                    ? {}
+                    : { contextExpansionPatch: fullFile.patch }),
                   onExpandContext: (
                     expansion: Pick<
                       DiffFile,

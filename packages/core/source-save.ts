@@ -82,40 +82,33 @@ export type SourceSaveResponse =
  * approve, Close, or the agent's close), answered with status 409: a tab left
  * open after the decision can no longer write the reviewer's files.
  */
-export function sourceSaveDecidedResponse(): SourceSaveResponse & {
+export const sourceSaveDecidedResponse = (): SourceSaveResponse & {
   decided: true;
-} {
-  return {
-    ok: false,
-    code: "not-writable",
-    decided: true,
-    message: "This review is already decided, so the file was not saved.",
-  };
-}
+} => ({
+  ok: false,
+  code: "not-writable",
+  decided: true,
+  message: "This review is already decided, so the file was not saved.",
+});
 
 /** The refusal a cross-origin source save gets (status 403). */
-export function sourceSaveCrossOriginResponse(): SourceSaveResponse {
-  return {
-    ok: false,
-    code: "not-writable",
-    message: "Cross-origin source saves are not allowed.",
-  };
-}
+export const sourceSaveCrossOriginResponse = (): SourceSaveResponse => ({
+  ok: false,
+  code: "not-writable",
+  message: "Cross-origin source saves are not allowed.",
+});
 
 export type SourceSaveConflictResponse = Extract<
   SourceSaveResponse,
   { ok: false; code: "conflict" }
 >;
 
-export function isSourceFileEol(value: unknown): value is SourceFileEol {
-  return (
-    value === "lf" || value === "crlf" || value === "mixed" || value === "none"
-  );
-}
+export const isSourceFileEol = (value: unknown): value is SourceFileEol =>
+  value === "lf" || value === "crlf" || value === "mixed" || value === "none";
 
-export function hasSourceSaveConflictSnapshot(
+export const hasSourceSaveConflictSnapshot = (
   response: SourceSaveResponse
-): response is SourceSaveConflictResponse {
+): response is SourceSaveConflictResponse => {
   if (!("code" in response) || response.code !== "conflict") {
     return false;
   }
@@ -127,17 +120,16 @@ export function hasSourceSaveConflictSnapshot(
     typeof conflict.currentSize === "number" &&
     isSourceFileEol(conflict.currentEol)
   );
-}
+};
 
-export const SOURCE_SAVE_FILE_REGEX = /\.(md|mdx|txt)$/i;
+export const SOURCE_SAVE_FILE_REGEX = /\.(md|mdx|txt)$/iu;
 
-export function isSourceSaveFilePath(filePath: string): boolean {
-  return SOURCE_SAVE_FILE_REGEX.test(filePath);
-}
+export const isSourceSaveFilePath = (filePath: string): boolean =>
+  SOURCE_SAVE_FILE_REGEX.test(filePath);
 
-export function getSourceSaveLanguage(
+export const getSourceSaveLanguage = (
   filePath: string
-): SourceSaveLanguage | null {
+): SourceSaveLanguage | null => {
   const lower = filePath.toLowerCase();
   if (lower.endsWith(".mdx")) {
     return "mdx";
@@ -149,24 +141,22 @@ export function getSourceSaveLanguage(
     return "text";
   }
   return null;
-}
+};
 
-export function basenameFromPath(filePath: string): string {
+export const basenameFromPath = (filePath: string): string => {
   const normalized = filePath.replaceAll("\\", "/");
   return normalized.split("/").pop() || filePath;
-}
+};
 
-export function disabledSourceSave(
+export const disabledSourceSave = (
   reason: SourceSaveDisabledReason
-): SourceSaveCapability {
-  return { enabled: false, reason };
-}
+): SourceSaveCapability => ({ enabled: false, reason });
 
-export function enabledSourceSave(
+export const enabledSourceSave = (
   scope: SourceSaveScope,
   filePath: string,
   snapshot: SourceFileSnapshot
-): SourceSaveCapability {
+): SourceSaveCapability => {
   const language = getSourceSaveLanguage(filePath);
   if (!language) {
     return disabledSourceSave("unsupported-extension");
@@ -183,4 +173,4 @@ export function enabledSourceSave(
     size: snapshot.size,
     eol: snapshot.eol,
   };
-}
+};

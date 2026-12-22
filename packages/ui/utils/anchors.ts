@@ -1,5 +1,5 @@
-export function decodeAnchorHash(hash: string): string | null {
-  const raw = hash.replace(/^#/, "").split("?")[0]?.trim();
+export const decodeAnchorHash = (hash: string): string | null => {
+  const raw = hash.replace(/^#/u, "").split("?")[0]?.trim();
   if (!raw) {
     return null;
   }
@@ -10,4 +10,4 @@ export function decodeAnchorHash(hash: string): string | null {
   } catch {
     return raw;
   }
-}
+};

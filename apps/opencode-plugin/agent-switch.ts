@@ -30,16 +30,18 @@ interface OpenCodeClientLike {
 /** What the omitted agent switch would have applied to, used in the warning copy. */
 export type AgentSwitchDelivery = "feedback" | "plan-approval";
 
-export function resolveTargetAgent(agentSwitch?: string): string | undefined {
+export const resolveTargetAgent = (
+  agentSwitch?: string
+): string | undefined => {
   const trimmed = agentSwitch?.trim();
   return trimmed && trimmed !== "disabled" ? trimmed : undefined;
-}
+};
 
-function warnAgentUnavailable(
+const warnAgentUnavailable = (
   client: OpenCodeClientLike,
   targetAgent: string,
   delivery: AgentSwitchDelivery
-): void {
+): void => {
   const action =
     delivery === "plan-approval" ? "approving the plan" : "sending feedback";
   const message =
@@ -65,14 +67,14 @@ function warnAgentUnavailable(
   } catch {
     // Toast delivery is best-effort.
   }
-}
+};
 
-export async function resolveValidatedTargetAgent(input: {
+export const resolveValidatedTargetAgent = async (input: {
   client: OpenCodeClientLike;
   targetAgent?: string;
   directory?: string;
   delivery?: AgentSwitchDelivery;
-}): Promise<string | undefined> {
+}): Promise<string | undefined> => {
   const targetAgent = resolveTargetAgent(input.targetAgent);
   if (!targetAgent) {
     return undefined;
@@ -80,9 +82,9 @@ export async function resolveValidatedTargetAgent(input: {
 
   try {
     const response = await input.client.app?.agents?.(
-      input.directory !== undefined
-        ? { query: { directory: input.directory } }
-        : undefined
+      input.directory === undefined
+        ? undefined
+        : { query: { directory: input.directory } }
     );
     const agents = response?.data ?? [];
     if (agents.some((agent) => agent.name === targetAgent)) {
@@ -95,7 +97,7 @@ export async function resolveValidatedTargetAgent(input: {
 
   warnAgentUnavailable(input.client, targetAgent, input.delivery ?? "feedback");
   return undefined;
-}
+};
 
 /**
  * OpenCode 2 agent switch.
@@ -109,13 +111,13 @@ export async function resolveValidatedTargetAgent(input: {
  * Returns the agent actually switched to, or undefined when the session's agent
  * was left alone.
  */
-export async function switchV2SessionAgent(input: {
+export const switchV2SessionAgent = async (input: {
   ctx: V2ContextLike;
   sessionID: string;
   requestedAgent?: string;
   getAgents: () => Promise<OpenCodeAgentLike[]>;
   warn?: (message: string) => void;
-}): Promise<string | undefined> {
+}): Promise<string | undefined> => {
   const warn =
     input.warn ??
     ((message: string) => {
@@ -183,4 +185,4 @@ export async function switchV2SessionAgent(input: {
   }
 
   return targetAgent;
-}
+};

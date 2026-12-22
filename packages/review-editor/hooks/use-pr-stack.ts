@@ -21,7 +21,9 @@ export interface PRStackCallbacks {
   beforeSwitch?: () => Promise<void>;
 }
 
-export function usePRStack(callbacksRef: RefObject<PRStackCallbacks | null>) {
+export const usePRStack = (
+  callbacksRef: RefObject<PRStackCallbacks | null>
+) => {
   const [isSwitchingPRScope, setIsSwitchingPRScope] = useState(false);
   const [isLoadingFullDiff, setIsLoadingFullDiff] = useState(false);
 
@@ -125,4 +127,4 @@ export function usePRStack(callbacksRef: RefObject<PRStackCallbacks | null>) {
     handleLoadFullDiff,
     handlePRSwitch,
   };
-}
+};

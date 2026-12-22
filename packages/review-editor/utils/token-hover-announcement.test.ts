@@ -20,7 +20,7 @@ const TRIGGER_KEY = "plannotator-token-hover-trigger";
 const LEGACY_KEY = "plannotator-token-hover-cards";
 let stored: Map<string, string>;
 
-function installBackend(seed: Record<string, string> = {}): void {
+const installBackend = (seed: Record<string, string> = {}): void => {
   // configStore is a process-global singleton whose loadFromBackend keeps its
   // in-memory value when the new backend is silent, so an unseeded map would
   // inherit another test file's last write. Seed the trigger to make that
@@ -48,7 +48,7 @@ function installBackend(seed: Record<string, string> = {}): void {
   // another suite's backend; re-hydrate so the trigger it reports is this
   // test's, not a leftover.
   configStore.loadFromBackend();
-}
+};
 
 describe("token hover announcement persistence", () => {
   beforeEach(() => {

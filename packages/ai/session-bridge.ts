@@ -154,20 +154,20 @@ const HOST_LABELS: Record<SessionBridgeHost, string> = {
   t3: "T3 Code",
 };
 
-export function sessionBridgeLabel(
+export const sessionBridgeLabel = (
   host: SessionBridgeHost,
   modes: { turn: boolean; transient: boolean } = {
     turn: true,
     transient: false,
   }
-): string {
+): string => {
   const name = HOST_LABELS[host] ?? host;
   // A transient-only bridge (e.g. OpenCode plan review) answers from context,
   // with no tools and nothing written to the transcript: say so.
   return !modes.turn && modes.transient
     ? `Quick answer from this session · ${name}`
     : `Ask this session · ${name}`;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Message shape
@@ -184,7 +184,7 @@ export const SESSION_ASK_HEADER =
 export const SESSION_ASK_TRANSIENT_NOTE =
   "Answer in plain text only. Tools are not available for this reply, so do not call any. If a tool call of yours looks unfinished, it is still waiting on this review.";
 
-function describeSurface(context: AIContext): string | null {
+const describeSurface = (context: AIContext): string | null => {
   switch (context.mode) {
     case "code-review": {
       return "Surface: code review";
@@ -198,7 +198,7 @@ function describeSurface(context: AIContext): string | null {
         return "Surface: annotating your last message";
       }
       const where =
-        sourceInfo && /^https?:\/\//i.test(sourceInfo) ? sourceInfo : filePath;
+        sourceInfo && /^https?:\/\//iu.test(sourceInfo) ? sourceInfo : filePath;
       // A review of several files names the open file's place in it.
       const position = bundlePosition
         ? `, file ${bundlePosition.index} of ${bundlePosition.total}`
@@ -211,7 +211,7 @@ function describeSurface(context: AIContext): string | null {
       return null;
     }
   }
-}
+};
 
 /**
  * Opens the reviewer's unsubmitted annotations (#1748). The session that
@@ -234,9 +234,11 @@ export const MAX_SESSION_ASK_DRAFTS_CHARS = 16_000;
 
 /** Text inside a draft list that reads like the end marker. */
 const DRAFTS_END_LOOKALIKE =
-  /\[\s*end\s+of\s+(?:the\s+)?draft\s+annotations?\b[^\]\n]*\]/gi;
+  /\[\s*end\s+of\s+(?:the\s+)?draft\s+annotations?\b[^\]\n]*\]/giu;
 
-function formatDraftBlock(draftAnnotations: string | undefined): string | null {
+const formatDraftBlock = (
+  draftAnnotations: string | undefined
+): string | null => {
   if (draftAnnotations === undefined) {
     return null;
   }
@@ -252,7 +254,7 @@ function formatDraftBlock(draftAnnotations: string | undefined): string | null {
     list = `${list.slice(0, MAX_SESSION_ASK_DRAFTS_CHARS)}\n… (the rest of the draft list was cut)`;
   }
   return [SESSION_ASK_DRAFTS_LABEL, list, SESSION_ASK_DRAFTS_END].join("\n");
-}
+};
 
 /**
  * The message the session receives. There is no system prompt: the host's own
@@ -261,12 +263,12 @@ function formatDraftBlock(draftAnnotations: string | undefined): string | null {
  * last saw them) rides in its read-only frame between the surface and the
  * question, so the question stays the last thing the session reads.
  */
-export function formatSessionAskText(
+export const formatSessionAskText = (
   context: AIContext,
   prompt: string,
   mode: SessionBridgeAskMode = "turn",
   draftAnnotations?: string
-): string {
+): string => {
   const surface = describeSurface(context);
   const note = mode === "transient" ? SESSION_ASK_TRANSIENT_NOTE : null;
   const drafts = formatDraftBlock(draftAnnotations);
@@ -281,7 +283,7 @@ export function formatSessionAskText(
   ]
     .filter((line) => line !== null)
     .join("\n");
-}
+};
 
 // ---------------------------------------------------------------------------
 // Provider
@@ -406,20 +408,20 @@ export class SessionBridgeProvider implements AIProvider {
 
 type WaitOutcome = "ready" | "gone" | "blocked" | "aborted";
 
-function readStatus(bridge: SessionBridge): SessionBridgeStatus {
+const readStatus = (bridge: SessionBridge): SessionBridgeStatus => {
   try {
     return bridge.status();
   } catch {
     return "gone";
   }
-}
+};
 
-function waitUntilReady(
+const waitUntilReady = (
   bridge: SessionBridge,
   signal: AbortSignal,
   pollMs: number
-): Promise<WaitOutcome> {
-  return new Promise((resolve) => {
+): Promise<WaitOutcome> =>
+  new Promise((resolve) => {
     let timer: ReturnType<typeof setInterval> | null = null;
     const finish = (outcome: WaitOutcome) => {
       if (timer) {
@@ -449,7 +451,6 @@ function waitUntilReady(
     signal.addEventListener("abort", onAbort, { once: true });
     timer = setInterval(check, pollMs);
   });
-}
 
 /** A tiny single-consumer async queue that also closes on abort. */
 class MessageQueue {
@@ -492,9 +493,11 @@ class MessageQueue {
   }
 }
 
-function errorMessage(code: string, error: string): AIMessage {
-  return { type: "error", code, error };
-}
+const errorMessage = (code: string, error: string): AIMessage => ({
+  type: "error",
+  code,
+  error,
+});
 
 const GONE_TEXT =
   "This session is no longer available (it was closed, replaced, or resumed elsewhere).";

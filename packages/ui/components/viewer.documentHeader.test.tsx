@@ -131,7 +131,7 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 let viewport: HTMLElement | null = null;
 
-function ControlledViewer({ sticky = true }: { readonly sticky?: boolean }) {
+const ControlledViewer = ({ sticky = true }: { readonly sticky?: boolean }) => {
   const { Viewer } = must(viewerModule, "viewerModule");
   const [inputMethod, setInputMethod] = useState<InputMethod>("drag");
   const [mode, setMode] = useState<EditorMode>("selection");
@@ -157,15 +157,15 @@ function ControlledViewer({ sticky = true }: { readonly sticky?: boolean }) {
       }}
     />
   );
-}
+};
 
-async function mount(ui: React.ReactElement): Promise<void> {
+const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   viewport = document.createElement("div");
   document.body.append(viewport, host);
   root = createRoot(host);
   await render(ui);
-}
+};
 
 async function render(ui: React.ReactElement): Promise<void> {
   await act(async () => {
@@ -175,7 +175,7 @@ async function render(ui: React.ReactElement): Promise<void> {
   });
 }
 
-function header(): HTMLElement {
+const header = (): HTMLElement => {
   const element = host?.querySelector<HTMLElement>(
     "[data-viewer-document-header]"
   );
@@ -183,25 +183,22 @@ function header(): HTMLElement {
     throw new Error("Expected Viewer document header");
   }
   return element;
-}
+};
 
-function actions(): HTMLElement {
+const actions = (): HTMLElement => {
   const element = header().querySelector<HTMLElement>("[data-sticky-actions]");
   if (!element) {
     throw new Error("Expected Viewer document actions");
   }
   return element;
-}
+};
 
-function buttonFor(label: string): HTMLButtonElement | null {
-  return (
-    [...header().querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) =>
-        button.querySelector<HTMLSpanElement>("span:not([aria-hidden])")
-          ?.textContent === label
-    ) ?? null
-  );
-}
+const buttonFor = (label: string): HTMLButtonElement | null =>
+  [...header().querySelectorAll<HTMLButtonElement>("button")].find(
+    (button) =>
+      button.querySelector<HTMLSpanElement>("span:not([aria-hidden])")
+        ?.textContent === label
+  ) ?? null;
 
 beforeEach(() => {
   FakeResizeObserver.instances.length = 0;

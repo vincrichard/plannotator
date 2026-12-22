@@ -15,7 +15,7 @@ import {
 import type { RepoInfo } from "../generated/repo.ts";
 
 /** Run a git command and return stdout (empty string on error). */
-function git(cmd: string, cwd: string): string {
+const git = (cmd: string, cwd: string): string => {
   try {
     return execSync(`git ${cmd}`, {
       cwd,
@@ -25,9 +25,9 @@ function git(cmd: string, cwd: string): string {
   } catch {
     return "";
   }
-}
+};
 
-export function detectProjectName(cwd = process.cwd()): string {
+export const detectProjectName = (cwd = process.cwd()): string => {
   try {
     const toplevel = execSync("git rev-parse --show-toplevel", {
       cwd,
@@ -45,9 +45,9 @@ export function detectProjectName(cwd = process.cwd()): string {
   } catch {
     return "_unknown";
   }
-}
+};
 
-export function getRepoInfo(cwd = process.cwd()): RepoInfo | null {
+export const getRepoInfo = (cwd = process.cwd()): RepoInfo | null => {
   const branch = git("rev-parse --abbrev-ref HEAD", cwd);
   const safeBranch = branch && branch !== "HEAD" ? branch : undefined;
 
@@ -57,8 +57,8 @@ export function getRepoInfo(cwd = process.cwd()): RepoInfo | null {
     const host = parseRemoteHost(originUrl) ?? undefined;
     return {
       display: orgRepo,
-      ...(safeBranch !== undefined ? { branch: safeBranch } : {}),
-      ...(host !== undefined ? { host } : {}),
+      ...(safeBranch === undefined ? {} : { branch: safeBranch }),
+      ...(host === undefined ? {} : { host }),
     };
   }
 
@@ -67,7 +67,7 @@ export function getRepoInfo(cwd = process.cwd()): RepoInfo | null {
   if (repoName) {
     return {
       display: repoName,
-      ...(safeBranch !== undefined ? { branch: safeBranch } : {}),
+      ...(safeBranch === undefined ? {} : { branch: safeBranch }),
     };
   }
 
@@ -77,4 +77,4 @@ export function getRepoInfo(cwd = process.cwd()): RepoInfo | null {
   }
 
   return null;
-}
+};

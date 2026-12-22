@@ -13,12 +13,12 @@ import type { CallFlowInstallController } from "./use-call-flow-install";
  * first attempt for a newly required language. Explicit retries continue to
  * use the controller directly.
  */
-export function useCallFlowAutoInstall(
+export const useCallFlowAutoInstall = (
   enabled: boolean,
   consentAcknowledged: boolean,
   advert: CallFlowAdvert,
   install: CallFlowInstallController
-): void {
+): void => {
   const attempted = useRef<Set<CallFlowLanguageId>>(new Set());
 
   useEffect(() => {
@@ -79,4 +79,4 @@ export function useCallFlowAutoInstall(
     install.start,
     install.status.state,
   ]);
-}
+};

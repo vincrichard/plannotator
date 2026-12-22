@@ -45,11 +45,10 @@ export interface ContentSize {
 
 const IDENTITY: Viewport = { x: 0, y: 0, scale: 1 };
 
-function clampScale(scale: number): number {
-  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale));
-}
+const clampScale = (scale: number): number =>
+  Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale));
 
-export function useDiagramViewport(
+export const useDiagramViewport = (
   hostRef: RefObject<HTMLElement | null>,
   content: ContentSize | null
 ): {
@@ -58,7 +57,7 @@ export function useDiagramViewport(
   readonly zoomBy: (factor: number, clientX?: number, clientY?: number) => void;
   readonly panBy: (dx: number, dy: number) => void;
   readonly panIntoView: (rect: ScreenRect) => void;
-} {
+} => {
   const [viewport, setViewport] = useState<Viewport>(IDENTITY);
   const contentRef = useRef(content);
   contentRef.current = content;
@@ -187,4 +186,4 @@ export function useDiagramViewport(
   );
 
   return { viewport, fit, zoomBy, panBy, panIntoView };
-}
+};

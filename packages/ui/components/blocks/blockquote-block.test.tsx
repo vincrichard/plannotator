@@ -74,10 +74,10 @@ afterEach(async () => {
   }
 });
 
-async function mountViewer(
+const mountViewer = async (
   markdown: string,
   reports: AnnotationRestoreReport[] = []
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
   const ref = React.createRef<ViewerHandle>();
@@ -99,8 +99,8 @@ async function mountViewer(
       />
     );
   });
-  return { host: host!, ref };
-}
+  return { host: host, ref };
+};
 
 const quoteBlockId = (markdown: string): string => {
   const block = parseMarkdownToBlocks(markdown).find(
@@ -218,7 +218,7 @@ describe.skipIf(!hasDom)("BlockquoteBlock in the Viewer", () => {
 });
 
 describe.skipIf(!hasDom)("issue refs, nesting depth and display math", () => {
-  async function mountWithRepo(markdown: string) {
+  const mountWithRepo = async (markdown: string) => {
     host = document.createElement("div");
     document.body.append(host);
     await act(async () => {
@@ -238,8 +238,8 @@ describe.skipIf(!hasDom)("issue refs, nesting depth and display math", () => {
         />
       );
     });
-    return host!;
-  }
+    return host;
+  };
 
   test("`#123 fixed` starting a line keeps its issue link, at top level and in a quote", async () => {
     const el = await mountWithRepo(

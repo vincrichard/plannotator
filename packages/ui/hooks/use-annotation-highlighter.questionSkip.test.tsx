@@ -50,13 +50,13 @@ const TEXT: Annotation = {
   originalText: "the plan",
 };
 
-function Harness({
+const Harness = ({
   onReport,
   applyRef,
 }: {
   onReport: (report: Report) => void;
   applyRef: { current: (() => void) | null };
-}) {
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const annotations = [ANSWER, TEXT];
   const { useAnnotationHighlighter } = must(mod, "mod");
@@ -79,7 +79,7 @@ function Harness({
       </fieldset>
     </div>
   );
-}
+};
 
 describe("useAnnotationHighlighter: question answers", () => {
   test.skipIf(!hasDom)(
@@ -97,7 +97,9 @@ describe("useAnnotationHighlighter: question answers", () => {
       });
       await act(async () => {
         applyRef.current?.();
-        await new Promise((r) => setTimeout(r, 30));
+        await new Promise((r) => {
+          setTimeout(r, 30);
+        });
       });
       const last = must(reports[reports.length - 1], "last report");
       expect(last.attempted).toContain("t1");
@@ -150,11 +152,11 @@ describe("useAnnotationHighlighter: question answers", () => {
         originalText: "Note words",
       };
       const reports: Report[] = [];
-      function CardHarness({
+      const CardHarness = ({
         applyRef,
       }: {
         applyRef: { current: (() => void) | null };
-      }) {
+      }) => {
         const containerRef = useRef<HTMLDivElement | null>(null);
         const annotations = [answer, quoteTyped, quoteNote];
         const { useAnnotationHighlighter } = must(mod, "mod");
@@ -180,7 +182,7 @@ describe("useAnnotationHighlighter: question answers", () => {
             />
           </div>
         );
-      }
+      };
       const host = document.createElement("div");
       document.body.append(host);
       const root = createRoot(host);
@@ -190,7 +192,9 @@ describe("useAnnotationHighlighter: question answers", () => {
       });
       await act(async () => {
         applyRef.current?.();
-        await new Promise((r) => setTimeout(r, 30));
+        await new Promise((r) => {
+          setTimeout(r, 30);
+        });
       });
       expect(
         host.querySelector("textarea mark, textarea [data-highlight-id]")

@@ -90,10 +90,10 @@ export interface PiInboxOptions {
  * Called once at extension load. Returns the discovery to await when the
  * Inbox connection applies to this Pi; undefined (and nothing done) otherwise.
  */
-export function setupPiInbox(
+export const setupPiInbox = (
   pi: InboxPi,
   options: PiInboxOptions
-): Promise<void> | undefined {
+): Promise<void> | undefined => {
   const config = loadConfig();
   if (!resolveInboxTool(config, process.env, "pi")) {
     return undefined;
@@ -119,7 +119,7 @@ export function setupPiInbox(
       { ...options, reminder }
     );
   });
-}
+};
 
 interface BranchEntry {
   id?: string;
@@ -134,9 +134,11 @@ interface BranchEntry {
  * entry the latest compaction kept (from its first kept entry on), or any one
  * when nothing was compacted. Exported for the tests.
  */
-export function entriesCarryReminder(entries: readonly BranchEntry[]): boolean {
+export const entriesCarryReminder = (
+  entries: readonly BranchEntry[]
+): boolean => {
   let from = 0;
-  for (let i = entries.length - 1; i >= 0; i--) {
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
     if (entry?.type !== "compaction") {
       continue;
@@ -155,18 +157,18 @@ export function entriesCarryReminder(entries: readonly BranchEntry[]): boolean {
         entry?.type === "custom_message" &&
         entry.customType === PI_INBOX_REMINDER_CUSTOM_TYPE
     );
-}
+};
 
-function branchHasReminder(ctx: ExtensionContext): boolean {
+const branchHasReminder = (ctx: ExtensionContext): boolean => {
   try {
     return entriesCarryReminder(ctx.sessionManager.getBranch());
   } catch {
     // Unknown: say nothing rather than twice.
     return true;
   }
-}
+};
 
-function userText(message: { content?: unknown } | undefined): string {
+const userText = (message: { content?: unknown } | undefined): string => {
   const content = message?.content;
   if (typeof content === "string") {
     return content;
@@ -179,7 +181,7 @@ function userText(message: { content?: unknown } | undefined): string {
       part?.type === "text" && typeof part.text === "string" ? part.text : ""
     )
     .join("");
-}
+};
 
 function registerPiInbox(
   pi: InboxPi,

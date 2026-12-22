@@ -27,43 +27,40 @@ export interface BearSettings {
 /**
  * Get current Bear settings from storage
  */
-export function getBearSettings(): BearSettings {
-  return {
-    enabled: storage.getItem(STORAGE_KEY_ENABLED) === "true",
-    customTags: storage.getItem(STORAGE_KEY_CUSTOM_TAGS) ?? "",
-    tagPosition:
-      (storage.getItem(STORAGE_KEY_TAG_POSITION) as TagPosition) || "append",
-    autoSave: storage.getItem(STORAGE_KEY_AUTOSAVE) === "true",
-  };
-}
+export const getBearSettings = (): BearSettings => ({
+  enabled: storage.getItem(STORAGE_KEY_ENABLED) === "true",
+  customTags: storage.getItem(STORAGE_KEY_CUSTOM_TAGS) ?? "",
+  tagPosition:
+    (storage.getItem(STORAGE_KEY_TAG_POSITION) as TagPosition) || "append",
+  autoSave: storage.getItem(STORAGE_KEY_AUTOSAVE) === "true",
+});
 
 /**
  * Save Bear settings to storage
  */
-export function saveBearSettings(settings: BearSettings): void {
+export const saveBearSettings = (settings: BearSettings): void => {
   storage.setItem(STORAGE_KEY_ENABLED, String(settings.enabled));
   storage.setItem(STORAGE_KEY_CUSTOM_TAGS, settings.customTags);
   storage.setItem(STORAGE_KEY_TAG_POSITION, settings.tagPosition);
   storage.setItem(STORAGE_KEY_AUTOSAVE, String(settings.autoSave));
-}
+};
 
 /**
  * Normalize raw tag input to clean kebab-case, comma-separated string.
  * Strips # prefixes, lowercases, replaces spaces with hyphens, removes invalid chars.
  */
-export function normalizeTags(raw: string): string {
-  return raw
+export const normalizeTags = (raw: string): string =>
+  raw
     .split(",")
     .map((t) =>
       t
         .trim()
-        .replace(/^#+/, "")
+        .replace(/^#+/u, "")
         .toLowerCase()
-        .replaceAll(/\s+/g, "-")
-        .replaceAll(/[^a-z0-9\-\/]/g, "")
-        .replaceAll(/\/+/g, "/")
-        .replaceAll(/^\/|\/$/g, "")
+        .replaceAll(/\s+/gu, "-")
+        .replaceAll(/[^a-z0-9\-\/]/gu, "")
+        .replaceAll(/\/+/gu, "/")
+        .replaceAll(/^\/|\/$/gu, "")
     )
     .filter(Boolean)
     .join(", ");
-}

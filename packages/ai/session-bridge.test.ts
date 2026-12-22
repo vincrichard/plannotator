@@ -36,10 +36,10 @@ interface PendingAsk {
 }
 
 /** A host bridge whose status and answers the test drives by hand. */
-function fakeBridge(
+const fakeBridge = (
   initial: SessionBridgeStatus = "ready",
   options: { interrupt?: boolean; transient?: boolean } = {}
-) {
+) => {
   let status = initial;
   const asks: PendingAsk[] = [];
   const interrupts: number[] = [];
@@ -64,23 +64,25 @@ function fakeBridge(
       status = next;
     },
   };
-}
+};
 
-async function waitFor(
+const waitFor = async (
   predicate: () => boolean,
   timeoutMs = 2000
-): Promise<void> {
+): Promise<void> => {
   const start = Date.now();
   while (!predicate()) {
     if (Date.now() - start > timeoutMs) {
       throw new Error("timed out waiting");
     }
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 2);
+    });
   }
-}
+};
 
 /** Drain a query into an array while the test drives the bridge. */
-function collect(iterable: AsyncIterable<AIMessage>) {
+const collect = (iterable: AsyncIterable<AIMessage>) => {
   const messages: AIMessage[] = [];
   const done = (async () => {
     for await (const message of iterable) {
@@ -88,11 +90,10 @@ function collect(iterable: AsyncIterable<AIMessage>) {
     }
   })();
   return { messages, done };
-}
+};
 
-async function newSession(provider: SessionBridgeProvider) {
-  return await provider.createSession({ context: CONTEXT });
-}
+const newSession = async (provider: SessionBridgeProvider) =>
+  await provider.createSession({ context: CONTEXT });
 
 describe("SessionBridgeProvider", () => {
   test("streams the session's answer and sends the question with the Plannotator header", async () => {
@@ -157,7 +158,9 @@ describe("SessionBridgeProvider", () => {
     const run = collect(session.query("q", { busyPolicy: "wait" }));
     await waitFor(() => run.messages.length === 1);
     expect(run.messages[0]).toEqual({ type: "status", status: "waiting" });
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
     expect(host.asks).toHaveLength(0);
 
     host.setStatus("ready");
@@ -215,7 +218,9 @@ describe("SessionBridgeProvider", () => {
     session.abort();
     await run.done;
     host.setStatus("ready");
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
     expect(host.asks).toHaveLength(0);
     expect(host.interrupts).toHaveLength(0);
   });
@@ -358,12 +363,12 @@ describe("SessionBridgeProvider", () => {
 });
 
 describe("Ask this session over the shared /api/ai endpoints", () => {
-  function setup(
+  const setup = (
     host: ReturnType<typeof fakeBridge>,
     other = true,
     authorizeSessionBridgeRequest: AIEndpointDeps["authorizeSessionBridgeRequest"] = () =>
       true
-  ) {
+  ) => {
     const registry = new ProviderRegistry();
     if (other) {
       registry.register({
@@ -404,7 +409,7 @@ describe("Ask this session over the shared /api/ai endpoints", () => {
       sessionManager: new SessionManager(),
       authorizeSessionBridgeRequest,
     });
-  }
+  };
 
   test("capabilities report the bridge's label and live status without changing the server default", async () => {
     const host = fakeBridge("busy");

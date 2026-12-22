@@ -34,7 +34,7 @@ interface Invocation {
   review?: PlannotatorToolInput;
 }
 
-export function parseT3Args(args: readonly string[]): Invocation {
+export const parseT3Args = (args: readonly string[]): Invocation => {
   const [name, ...rest] = args;
   if (!COMMANDS.includes(name as Command)) {
     throw new Error(
@@ -47,7 +47,7 @@ export function parseT3Args(args: readonly string[]): Invocation {
   let gate = false;
   let markdown = false;
   let positionalOnly = false;
-  for (let i = 0; i < rest.length; i++) {
+  for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     if (arg === undefined) {
       continue;
@@ -151,17 +151,17 @@ export function parseT3Args(args: readonly string[]): Invocation {
   return {
     command,
     endpoint: t3Endpoint(url),
-    ...(thread !== undefined ? { thread } : {}),
-    ...(dataDir !== undefined ? { dataDir } : {}),
-    ...(executable !== undefined ? { executable } : {}),
-    ...(review !== undefined ? { review } : {}),
+    ...(thread === undefined ? {} : { thread }),
+    ...(dataDir === undefined ? {} : { dataDir }),
+    ...(executable === undefined ? {} : { executable }),
+    ...(review === undefined ? {} : { review }),
   };
-}
+};
 
-export async function runT3Command(
+export const runT3Command = async (
   args: readonly string[],
   selfCommand: readonly string[]
-): Promise<void> {
+): Promise<void> => {
   if (
     !args.length ||
     args.includes("--help") ||
@@ -233,4 +233,4 @@ export async function runT3Command(
     }
     console.log(answer.text);
   }
-}
+};

@@ -13,10 +13,10 @@
  * and emit only a short reminder; a short command-based context is cheap enough
  * to restate every turn, which keeps the agent oriented.
  */
-export function buildReviewContextPreamble(
+export const buildReviewContextPreamble = (
   reviewContext: string | null | undefined,
   opts: { changed: boolean }
-): string {
+): string => {
   const ctx = reviewContext?.trim();
   if (!ctx) {
     return "";
@@ -30,7 +30,7 @@ export function buildReviewContextPreamble(
   return isPasted
     ? "[Still reviewing the same changes shown earlier in this conversation.]"
     : ctx;
-}
+};
 
 const MAX_IDENTITY_FILES = 30;
 
@@ -40,14 +40,14 @@ const MAX_IDENTITY_FILES = 30;
  * which comparison, against which base, which files — and never the patch
  * itself, which would land permanently in its context window.
  */
-export function buildSessionReviewIdentity(review: {
+export const buildSessionReviewIdentity = (review: {
   diffType?: string | null;
   base?: string | null;
   patch?: string | null;
-}): string {
+}): string => {
   const files: string[] = [];
   for (const match of (review.patch ?? "").matchAll(
-    /^diff --git a\/.+? b\/(.+)$/gm
+    /^diff --git a\/.+? b\/(.+)$/gmu
   )) {
     if (match[1] !== undefined) {
       files.push(match[1]);
@@ -70,4 +70,4 @@ export function buildSessionReviewIdentity(review: {
     lines.push(`Changed files (${files.length}): ${shown}${more}`);
   }
   return lines.join("\n");
-}
+};

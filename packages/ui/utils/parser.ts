@@ -55,29 +55,28 @@ export type FrontmatterValue =
 export type Frontmatter = Record<string, FrontmatterValue>;
 
 /** Number of leading whitespace characters on a line. */
-function indentWidth(line: string): number {
-  return line.length - line.trimStart().length;
-}
+const indentWidth = (line: string): number =>
+  line.length - line.trimStart().length;
 
 /** Strip the common leading indentation shared by all non-empty lines. */
-function dedentLines(lines: string[]): string[] {
+const dedentLines = (lines: string[]): string[] => {
   const indents = lines.filter((l) => l !== "").map(indentWidth);
   const minIndent = indents.length ? Math.min(...indents) : 0;
   return lines.map((l) => (l === "" ? "" : l.slice(minIndent)));
-}
+};
 
 /**
  * Fold YAML `>`-style scalar lines: adjacent non-empty lines join with a
  * single space, and a run of N blank lines between paragraphs folds to N
  * newlines.
  */
-function foldScalarLines(lines: string[]): string {
+const foldScalarLines = (lines: string[]): string => {
   let text = "";
   let started = false;
   let blanks = 0;
   for (const l of lines) {
     if (l === "") {
-      blanks++;
+      blanks += 1;
       continue;
     }
     if (started) {
@@ -90,7 +89,7 @@ function foldScalarLines(lines: string[]): string {
     blanks = 0;
   }
   return text;
-}
+};
 
 /**
  * Parse a YAML block scalar (`|` literal keeps newlines / `>` folded joins
@@ -99,29 +98,30 @@ function foldScalarLines(lines: string[]): string {
  * indicators are treated as strip. Returns the value and the index of the
  * last line the scalar consumed.
  */
-function parseBlockScalar(
+const parseBlockScalar = (
   lines: string[],
   bodyStart: number,
   keyIndent: number,
   folded: boolean
-): { value: string; endIndex: number } {
+): { value: string; endIndex: number } => {
   const body: string[] = [];
   let j = bodyStart;
-  for (; j < lines.length; j++) {
+  for (; j < lines.length; j += 1) {
     // CRLF sources split on '\n' leave a trailing '\r' that would otherwise
     // survive into the folded value (every other parser path trims lines).
     const rawBodyLine = lines[j];
     if (rawBodyLine === undefined) {
       break;
     }
-    const bodyLine = rawBodyLine.replace(/\r$/, "");
+    const bodyLine = rawBodyLine.replace(/\r$/u, "");
     if (bodyLine.trim() === "") {
       body.push("");
       continue;
     }
     if (indentWidth(bodyLine) <= keyIndent) {
       break;
-    } // dedent ends the block
+      // dedent ends the block
+    }
     body.push(bodyLine);
   }
   const dedented = dedentLines(body);
@@ -132,13 +132,13 @@ function parseBlockScalar(
     folded ? foldScalarLines(dedented) : dedented.join("\n")
   ).trim();
   return { value, endIndex: j - 1 };
-}
+};
 
 /**
  * Parse a simple `key: value` pair from a line. Returns null if the line
  * is not a valid YAML mapping entry (e.g. scalar URLs or quoted strings).
  */
-function parseKeyValue(str: string): { key: string; value: string } | null {
+const parseKeyValue = (str: string): { key: string; value: string } | null => {
   // A QUOTED KEY is still a mapping entry: `"title": "Doc"` must yield
   // { title: "Doc" }, not nothing. Only a line that is nothing but a quoted
   // scalar (`"just a string"`) is not an entry — which is the case the char
@@ -174,7 +174,7 @@ function parseKeyValue(str: string): { key: string; value: string } | null {
   const key = str.slice(0, colonIndex).trim();
   const value = str.slice(colonIndex + 1).trim();
   return { key, value };
-}
+};
 
 /**
  * Extract YAML frontmatter from markdown if present.
@@ -182,11 +182,13 @@ function parseKeyValue(str: string): { key: string; value: string } | null {
  * line number where content begins in the original file (so downstream
  * line references stay accurate).
  */
-export function extractFrontmatter(markdown: string): {
+export const extractFrontmatter = (
+  markdown: string
+): {
   frontmatter: Frontmatter | null;
   content: string;
   contentStartLine: number;
-} {
+} => {
   const {
     raw: frontmatterRaw,
     content: afterFrontmatter,
@@ -210,12 +212,12 @@ export function extractFrontmatter(markdown: string): {
   } | null = null;
 
   const lines = frontmatterRaw.split("\n");
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i += 1) {
     const lineEntry = lines[i];
     if (lineEntry === undefined) {
       continue;
     }
-    const rawLine = lineEntry.replace(/\r$/, "");
+    const rawLine = lineEntry.replace(/\r$/u, "");
     const trimmedLine = rawLine.trim();
 
     if (!trimmedLine) {
@@ -254,7 +256,7 @@ export function extractFrontmatter(markdown: string): {
       const targetArray = arrayStack[arrayStack.length - 1]?.array ?? null;
 
       if (kv) {
-        const blockScalar = kv.value.match(/^([|>])[+-]?$/);
+        const blockScalar = kv.value.match(/^([|>])[+-]?$/u);
         let scalarVal = kv.value;
         if (blockScalar) {
           const { value: parsedScalar, endIndex } = parseBlockScalar(
@@ -323,7 +325,7 @@ export function extractFrontmatter(markdown: string): {
       const parentMap = mapStack[mapStack.length - 1]?.map ?? frontmatter;
 
       // Block scalar: `|` or `>`
-      const blockScalar = kv.value.match(/^([|>])[+-]?$/);
+      const blockScalar = kv.value.match(/^([|>])[+-]?$/u);
       if (blockScalar) {
         const { value: scalarValue, endIndex } = parseBlockScalar(
           lines,
@@ -345,7 +347,7 @@ export function extractFrontmatter(markdown: string): {
   }
 
   return { frontmatter, content: afterFrontmatter, contentStartLine };
-}
+};
 
 export interface ParseMarkdownOptions {
   /**
@@ -389,7 +391,7 @@ export const diagramDocumentBlocks = (
     startLine: 1,
     // A trailing newline ends the last line, it does not start another.
     sourceLineCount:
-      text === "" ? 0 : text.replace(/\n$/, "").split("\n").length,
+      text === "" ? 0 : text.replace(/\n$/u, "").split("\n").length,
     diagramSourceLineOffset: 0,
   },
 ];
@@ -441,7 +443,7 @@ export const parseMarkdownToBlocks = (
     }
   };
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (line === undefined) {
       continue;
@@ -454,14 +456,14 @@ export const parseMarkdownToBlocks = (
     // Headings: one to six `#` followed by a space or the end of the line
     // (CommonMark ATX). `#123 fixed`, `#hashtag` and `#!/bin/sh` are text,
     // so an issue ref that starts a line keeps its link.
-    const headingMatch = trimmed.match(/^(#{1,6})(?:\s|$)/);
+    const headingMatch = trimmed.match(/^(#{1,6})(?:\s|$)/u);
     if (headingMatch && headingMatch[1] !== undefined) {
       flush();
       const level = headingMatch[1].length;
       blocks.push({
         id: `block-${currentId++}`,
         type: "heading",
-        content: trimmed.replace(/^#+\s*/, ""),
+        content: trimmed.replace(/^#+\s*/u, ""),
         level,
         order: currentId,
         startLine: currentLineNum,
@@ -483,11 +485,12 @@ export const parseMarkdownToBlocks = (
     }
 
     // List Items (Simple detection)
-    const listMatch = trimmed.match(/^(\*|-|(\d+)\.)\s/);
+    const listMatch = trimmed.match(/^(\*|-|(\d+)\.)\s/u);
     if (listMatch) {
-      flush(); // Treat each list item as a separate block for easier annotation
+      // Treat each list item as a separate block for easier annotation
+      flush();
       // Calculate indentation level from leading whitespace
-      const leadingWhitespace = line.match(/^(\s*)/)?.[1] || "";
+      const leadingWhitespace = line.match(/^(\s*)/u)?.[1] || "";
       // Count spaces (2 spaces = 1 level) or tabs (1 tab = 1 level)
       const spaceCount = leadingWhitespace.replaceAll("	", "  ").length;
       const listLevel = Math.floor(spaceCount / 2);
@@ -504,10 +507,10 @@ export const parseMarkdownToBlocks = (
 
       // Check for checkbox syntax: [ ] or [x] or [X]
       let checked: boolean | undefined;
-      const checkboxMatch = content.match(/^\[([ xX])\]\s*/);
+      const checkboxMatch = content.match(/^\[([ xX])\]\s*/u);
       if (checkboxMatch && checkboxMatch[1] !== undefined) {
         checked = checkboxMatch[1].toLowerCase() === "x";
-        content = content.replace(/^\[([ xX])\]\s*/, "");
+        content = content.replace(/^\[([ xX])\]\s*/u, "");
       }
 
       blocks.push({
@@ -515,9 +518,9 @@ export const parseMarkdownToBlocks = (
         type: "list-item",
         content,
         level: listLevel,
-        ...(checked !== undefined ? { checked } : {}),
+        ...(checked === undefined ? {} : { checked }),
         ...(ordered ? { ordered: true } : {}),
-        ...(orderedStart !== undefined ? { orderedStart } : {}),
+        ...(orderedStart === undefined ? {} : { orderedStart }),
         order: currentId,
         startLine: currentLineNum,
       });
@@ -551,14 +554,14 @@ export const parseMarkdownToBlocks = (
         runEnd + 1 < lines.length &&
         (lines[runEnd + 1] ?? "").trim().startsWith(">")
       ) {
-        runEnd++;
+        runEnd += 1;
       }
       const run = lines.slice(i, runEnd + 1);
       const quoteStartLine = currentLineNum;
       i = runEnd;
       const alertMatch = trimmed
-        .replace(/^>\s*/, "")
-        .match(/^\[!(NOTE|TIP|WARNING|CAUTION|IMPORTANT)\]\s*$/i);
+        .replace(/^>\s*/u, "")
+        .match(/^\[!(NOTE|TIP|WARNING|CAUTION|IMPORTANT)\]\s*$/iu);
       const alertKindMap: Record<
         string,
         "note" | "tip" | "warning" | "caution" | "important"
@@ -575,7 +578,7 @@ export const parseMarkdownToBlocks = (
           : undefined;
       if (matchedAlertKind !== undefined) {
         const body = run.slice(1).reduce((acc, raw) => {
-          const stripped = raw.trim().replace(/^>\s*/, "");
+          const stripped = raw.trim().replace(/^>\s*/u, "");
           return acc ? `${acc}\n${stripped}` : stripped;
         }, "");
         blocks.push({
@@ -588,14 +591,14 @@ export const parseMarkdownToBlocks = (
         });
         continue;
       }
-      const inner = run.map((raw) => raw.replace(/^\s*>[ \t]?/, "").trimEnd());
+      const inner = run.map((raw) => raw.replace(/^\s*>[ \t]?/u, "").trimEnd());
       let first = 0;
       while (first < inner.length - 1 && inner[first] === "") {
-        first++;
+        first += 1;
       }
       let last = inner.length - 1;
       while (last > first && inner[last] === "") {
-        last--;
+        last -= 1;
       }
       blocks.push({
         id: `block-${currentId++}`,
@@ -612,7 +615,7 @@ export const parseMarkdownToBlocks = (
     if (trimmed.startsWith("```")) {
       flush();
       const codeStartLine = currentLineNum;
-      const fenceLen = trimmed.match(/^`+/)?.[0].length ?? 3;
+      const fenceLen = trimmed.match(/^`+/u)?.[0].length ?? 3;
       // Extract language from fence (e.g., ```rust → "rust")
       const language = trimmed.slice(fenceLen).trim() || undefined;
       const close = codeFenceCloseIndex(lines, i);
@@ -622,7 +625,7 @@ export const parseMarkdownToBlocks = (
         id: `block-${currentId++}`,
         type: "code",
         content: codeContent.join("\n"),
-        ...(language !== undefined ? { language } : {}),
+        ...(language === undefined ? {} : { language }),
         order: currentId,
         startLine: codeStartLine,
       });
@@ -658,7 +661,7 @@ export const parseMarkdownToBlocks = (
       // line so it renders normally instead of being swallowed into the block.
       if (math.remainder) {
         lines[i] = math.remainder;
-        i--;
+        i -= 1;
       }
       continue;
     }
@@ -678,7 +681,7 @@ export const parseMarkdownToBlocks = (
         const nextLine = nextRaw.trim();
         // Continue if line starts with | (table row or separator)
         if (nextLine.startsWith("|")) {
-          i++;
+          i += 1;
           tableLines.push(nextRaw);
         } else {
           break;
@@ -754,7 +757,7 @@ export const parseMarkdownToBlocks = (
     if (
       buffer.length === 0 &&
       prevBlock?.type === "list-item" &&
-      (prevLineWasBlank ? /^\s{2,}/ : /^\s+/).test(line)
+      (prevLineWasBlank ? /^\s{2,}/u : /^\s+/u).test(line)
     ) {
       const sep = prevLineWasBlank ? "\n\n" : "\n";
       prevBlock.content += sep + trimmed;
@@ -768,7 +771,8 @@ export const parseMarkdownToBlocks = (
     buffer.push(line);
   }
 
-  flush(); // Final flush
+  // Final flush
+  flush();
 
   return blocks;
 };
@@ -823,13 +827,13 @@ export type RenderGroup =
   | { type: "list-group"; blocks: Block[]; key: string };
 
 /** Groups consecutive list-item blocks so a list renders as one unit. */
-export function groupBlocks(blocks: Block[]): RenderGroup[] {
+export const groupBlocks = (blocks: Block[]): RenderGroup[] => {
   const groups: RenderGroup[] = [];
   let i = 0;
   while (i < blocks.length) {
     const current = blocks[i];
     if (!current) {
-      i++;
+      i += 1;
       continue;
     }
     if (current.type === "list-item") {
@@ -840,7 +844,7 @@ export function groupBlocks(blocks: Block[]): RenderGroup[] {
           break;
         }
         listBlocks.push(next);
-        i++;
+        i += 1;
       }
       groups.push({
         type: "list-group",
@@ -849,11 +853,11 @@ export function groupBlocks(blocks: Block[]): RenderGroup[] {
       });
     } else {
       groups.push({ type: "single", block: current });
-      i++;
+      i += 1;
     }
   }
   return groups;
-}
+};
 
 /** Wrap feedback output with the deny preamble for pasting into agent sessions */
 export const wrapFeedbackForAgent = (feedback: string): string =>
@@ -891,15 +895,15 @@ const blockEndLine = (block: Block): number => {
  *  backtick run that could close an inline code span or a fence. */
 const safeInline = (value: unknown, max = 200): string => {
   const collapsed =
-    typeof value === "string" ? value.replaceAll(/\s+/g, " ").trim() : "";
-  const defused = collapsed.replaceAll(/`+/g, "'");
+    typeof value === "string" ? value.replaceAll(/\s+/gu, " ").trim() : "";
+  const defused = collapsed.replaceAll(/`+/gu, "'");
   return defused.length > max ? `${defused.slice(0, max)}…` : defused;
 };
 
 /** The synthesized quote the bridge posts for a text-less element
  *  (`[element: Navigation]`): a placeholder, not something the agent can use. */
 const isElementPlaceholderQuote = (text: unknown): boolean =>
-  typeof text === "string" && /^\[element: [^\]]*\]$/.test(text.trim());
+  typeof text === "string" && /^\[element: [^\]]*\]$/u.test(text.trim());
 
 /** The heading line for a COMMENT entry. When the quote is the bridge's
  *  text-less placeholder and the annotation carries element context, name the
@@ -950,13 +954,13 @@ const elementSourceFileName = (context: any): string => {
     return "";
   }
   const value: string = pair[1].trim();
-  if (/^data:/i.test(value)) {
+  if (/^data:/iu.test(value)) {
     return safeInline(
-      `data:${value.slice(5).split(/[;,]/)[0] || "unknown"}`,
+      `data:${value.slice(5).split(/[;,]/u)[0] || "unknown"}`,
       60
     );
   }
-  const path = value.replace(/\?…$/, "").replace(/\/+$/, "");
+  const path = value.replace(/\?…$/u, "").replace(/\/+$/u, "");
   const name = path.slice(path.lastIndexOf("/") + 1);
   return safeInline(name || path, 60);
 };
@@ -996,7 +1000,7 @@ export const elementContextExportBlock = (
   ) {
     // Fence at 4 backticks; the boundary already defuses 3+ runs inside the
     // outline, and a 4-run here cannot be closed by anything the page wrote.
-    const outline = context.outline.replaceAll(/`{3,}/g, "'''").trim();
+    const outline = context.outline.replaceAll(/`{3,}/gu, "'''").trim();
     block += `\n\`\`\`\`html\n${outline}\n\`\`\`\`\n`;
   } else {
     block += "\n";
@@ -1084,11 +1088,11 @@ const additionalTargetsExportBlock = (ann: any): string => {
     // with them fake markdown structure — into agent-read feedback.
     const rawLabel =
       typeof target?.label === "string"
-        ? target.label.replaceAll(/\s+/g, " ").trim()
+        ? target.label.replaceAll(/\s+/gu, " ").trim()
         : "";
     const label = rawLabel ? `[${rawLabel}] ` : "";
     const raw = typeof target?.text === "string" ? target.text : "";
-    const excerpt = raw.replaceAll(/\s+/g, " ").trim();
+    const excerpt = raw.replaceAll(/\s+/gu, " ").trim();
     const clipped =
       excerpt.length > 120 ? `${excerpt.slice(0, 120)}…` : excerpt;
     // Element identity for the agent, one line per extra target: the
@@ -1118,7 +1122,7 @@ const additionalTargetsExportBlock = (ann: any): string => {
 /** A URL with its query and fragment replaced by `?…`, the way the bridge
  *  scrubs captured `href`/`src` values (tokens live in both). */
 const scrubUrlQuery = (url: string): string => {
-  const mark = url.search(/[?#]/);
+  const mark = url.search(/[?#]/u);
   return mark < 0 ? url : `${url.slice(0, mark)}?…`;
 };
 
@@ -1145,7 +1149,7 @@ const withoutSelectorQuery = (
     return anchor;
   }
   const selector = anchor.selector.replaceAll(
-    /(\[(?:href|src)=")((?:[^"\\]|\\.)*)(")/g,
+    /(\[(?:href|src)=")((?:[^"\\]|\\.)*)(")/gu,
     (_m, open: string, value: string, close: string) =>
       `${open}${scrubUrlQuery(value)}${close}`
   );
@@ -1364,7 +1368,7 @@ const questionItemsFromAnswers = (
 const diffBlockIndex = (ann: any): number | null => {
   const match =
     typeof ann?.blockId === "string"
-      ? /^diff-block-(\d+)$/.exec(ann.blockId)
+      ? /^diff-block-(\d+)$/u.exec(ann.blockId)
       : null;
   return match ? Number(match[1]) : null;
 };
@@ -1497,7 +1501,7 @@ const renderAnnotationEntries = (
   // as ordinary entries in original order, so no annotation is ever dropped
   // and the header count always equals what is emitted. With no `inReplyTo`
   // anywhere the output is byte-identical to the ungrouped export.
-  const replyParents = resolveReplyParents(sortedAnns as any[]);
+  const replyParents = resolveReplyParents(sortedAnns);
   const isReply = (a: any) => replyParents.get(a.id) != null;
   const hasReplies = sortedAnns.some(isReply);
   // Children are grouped once (creation order within a parent); the old
@@ -1505,7 +1509,7 @@ const renderAnnotationEntries = (
   // quadratic in both time and output size.
   const repliesByParent = new Map<string, any[]>();
   if (hasReplies) {
-    for (const a of sortedAnns as any[]) {
+    for (const a of sortedAnns) {
       const parent = replyParents.get(a.id);
       if (!parent) {
         continue;
@@ -1535,7 +1539,7 @@ const renderAnnotationEntries = (
       if (!replies) {
         return;
       }
-      for (let i = replies.length - 1; i >= 0; i--) {
+      for (let i = replies.length - 1; i >= 0; i -= 1) {
         stack.push({ reply: replies[i], depth });
       }
     };
@@ -1545,7 +1549,7 @@ const renderAnnotationEntries = (
       const who = reply.author ? `${reply.author}` : "reply";
       const indent = "  ".repeat(Math.min(depth, MAX_REPLY_INDENT_DEPTH));
       parts.push(
-        `${indent}- **Reply (${who}):** ${String(reply.text ?? "").replaceAll(/\r?\n/g, `\n${indent}  `)}\n`
+        `${indent}- **Reply (${who}):** ${String(reply.text ?? "").replaceAll(/\r?\n/gu, `\n${indent}  `)}\n`
       );
       if (reply.images && reply.images.length > 0) {
         reply.images.forEach((img: ImageAttachment) => {

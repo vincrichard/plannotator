@@ -78,40 +78,36 @@ async function world() {
   return { server, send };
 }
 
-function seen(
+const seen = (
   server: InboxServer,
   threadId: string,
   body: Record<string, unknown>
-): Promise<Response> {
-  return fetch(
-    `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}/seen`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }
-  );
-}
+): Promise<Response> =>
+  fetch(`http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}/seen`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 
-async function row(
+const row = async (
   server: InboxServer,
   threadId: string
-): Promise<InboxListRow> {
+): Promise<InboxListRow> => {
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
   return ((await response.json()) as { row: InboxListRow }).row;
-}
+};
 
-async function windowThread(
+const windowThread = async (
   server: InboxServer,
   threadId: string
-): Promise<{ thread: InboxThread; cursor: number }> {
+): Promise<{ thread: InboxThread; cursor: number }> => {
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
   return (await response.json()) as { thread: InboxThread; cursor: number };
-}
+};
 
 test("through_seq stops the look at that message: a later agent message stays new", async () => {
   const { server, send } = await world();

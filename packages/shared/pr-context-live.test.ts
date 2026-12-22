@@ -26,7 +26,7 @@ interface ScheduledTimer {
   cleared: boolean;
 }
 
-function deferred<T>(): Deferred<T> {
+const deferred = <T>(): Deferred<T> => {
   let resolve: (value: T) => void = () => {};
   let reject: (cause: unknown) => void = () => {};
   const promise = new Promise<T>((res, rej) => {
@@ -34,26 +34,24 @@ function deferred<T>(): Deferred<T> {
     reject = rej;
   });
   return { promise, resolve, reject };
-}
+};
 
-function makeContext(body: string): PRContext {
-  return {
-    body,
-    state: "OPEN",
-    isDraft: false,
-    labels: [],
-    reviewDecision: "",
-    mergeable: "MERGEABLE",
-    mergeStateStatus: "CLEAN",
-    comments: [],
-    reviews: [],
-    reviewThreads: [],
-    checks: [],
-    linkedIssues: [],
-  };
-}
+const makeContext = (body: string): PRContext => ({
+  body,
+  state: "OPEN",
+  isDraft: false,
+  labels: [],
+  reviewDecision: "",
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  comments: [],
+  reviews: [],
+  reviewThreads: [],
+  checks: [],
+  linkedIssues: [],
+});
 
-function makeTimerHarness() {
+const makeTimerHarness = () => {
   const timers: ScheduledTimer[] = [];
   return {
     timers,
@@ -68,7 +66,7 @@ function makeTimerHarness() {
       }
     },
   };
-}
+};
 
 function isScheduledTimer(value: unknown): value is ScheduledTimer {
   return (
@@ -83,11 +81,11 @@ function isScheduledTimer(value: unknown): value is ScheduledTimer {
   );
 }
 
-async function flushAsync(): Promise<void> {
+const flushAsync = async (): Promise<void> => {
   for (let i = 0; i < 5; i += 1) {
     await Promise.resolve();
   }
-}
+};
 
 describe("PRContextLiveCache", () => {
   test("shares one in-flight refresh across warmup, GET, and watchers", async () => {

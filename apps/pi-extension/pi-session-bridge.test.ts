@@ -36,7 +36,7 @@ interface SentMessage {
 }
 
 /** A Pi host: one listener table, one session that is idle or streaming. */
-function fakePi() {
+const fakePi = () => {
   const handlers = new Map<string, Handler[]>();
   const sent: SentMessage[] = [];
   let idle = true;
@@ -139,7 +139,7 @@ function fakePi() {
       this.settle();
     },
   };
-}
+};
 
 function sink() {
   const calls: [string, ...unknown[]][] = [];
@@ -305,11 +305,15 @@ describe("Pi session bridge", () => {
     );
     host.startTurn("a");
     host.endRun("error", "bad request");
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300);
+    });
     expect(out.calls).toEqual([]);
     host.setIdle(true);
-    for (let i = 0; i < 40 && out.calls.length === 0; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 25));
+    for (let i = 0; i < 40 && out.calls.length === 0; i += 1) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
     }
     expect(out.calls).toEqual([["error", "failed", "bad request"]]);
     expect(hub.hasActiveAsk).toBe(false);
@@ -327,12 +331,16 @@ describe("Pi session bridge", () => {
       out.sink,
       new AbortController().signal
     );
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 60);
+    });
     expect(out.calls).toEqual([]);
     // The turn ends without ever reading it (e.g. the user aborted it in Pi).
     host.setIdle(true);
-    for (let i = 0; i < 40 && out.calls.length === 0; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
+    for (let i = 0; i < 40 && out.calls.length === 0; i += 1) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
     }
     expect(out.calls.map((call) => call.slice(0, 2))).toEqual([
       ["error", "failed"],
@@ -623,7 +631,9 @@ describe("Pi session bridge", () => {
       }
     })();
     while (host.sent.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 2));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 2);
+      });
     }
     host.startTurn(host.sent[0].message.details!.askId!);
     host.assistantText("I meant ");
@@ -676,11 +686,15 @@ describe("Pi session bridge", () => {
         messages.push(message);
       }
     })();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     expect(host.sent).toHaveLength(0);
     host.setIdle(true);
     while (host.sent.length === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 2));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 2);
+      });
     }
     const text = host.sent[0].message.content as string;
     expect(text.startsWith(SESSION_ASK_HEADER)).toBe(true);
@@ -817,7 +831,9 @@ describe("Pi annotate server with Ask this session", () => {
         body: JSON.stringify({ sessionId, prompt: "Is the title right?" }),
       });
       while (host.sent.length === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 2));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 2);
+        });
       }
       expect(host.sent[0].message.content).toContain(file);
       host.startTurn(host.sent[0].message.details!.askId!);
@@ -836,11 +852,15 @@ describe("Pi annotate server with Ask this session", () => {
         .then((r) => r.text())
         .catch(() => "");
       while (host.sent.length === 1) {
-        await new Promise((resolve) => setTimeout(resolve, 2));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 2);
+        });
       }
       host.startTurn(host.sent[1].message.details!.askId!);
       server.stop();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
       expect(host.aborts).toHaveLength(0);
       host.endTurn();
       await pending;

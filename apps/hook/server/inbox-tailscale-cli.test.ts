@@ -111,7 +111,7 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
     return fetch(`${target}${path}`, {
       method: init.method ?? "GET",
       headers,
-      ...(init.body !== undefined ? { body: init.body } : {}),
+      ...(init.body === undefined ? {} : { body: init.body }),
     });
   };
   const codeOf = async (response: Response) => [
@@ -166,7 +166,7 @@ describe("plannotator inbox --tailscale (processes, a fake tailscale on PATH)", 
     );
 
     const target = mappings()[String(entry.port)];
-    expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
     expect(target).not.toBe(`http://127.0.0.1:${entry.port}`);
     expect(readFileSync(log, "utf-8")).not.toContain("funnel");
 

@@ -3,15 +3,15 @@ import { describe, expect, test } from "bun:test";
 import { htmlDiff } from "./html-diff";
 
 /** Count non-overlapping occurrences of a substring. */
-function count(haystack: string, needle: string): number {
+const count = (haystack: string, needle: string): number => {
   let n = 0;
   let i = 0;
   while ((i = haystack.indexOf(needle, i)) !== -1) {
-    n++;
+    n += 1;
     i += needle.length;
   }
   return n;
-}
+};
 
 // Diff-generated wrappers carry this class so viewers can style them without
 // touching author-written <ins>/<del> markup.

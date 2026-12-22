@@ -42,9 +42,7 @@ let modulePromise: Promise<EditModule> | null = null;
 let loadedModule: EditModule | null = null;
 
 /** Whether the editor module has finished loading (factory calls before this resolves decline the attach). */
-export function isPierreEditLoaded(): boolean {
-  return loadedModule != null;
-}
+export const isPierreEditLoaded = (): boolean => loadedModule != null;
 
 /**
  * Load the editor chunk. Idempotent; the session controller awaits this
@@ -54,7 +52,7 @@ export function isPierreEditLoaded(): boolean {
  * THROWS on an undefined return ("EditProvider.createEditor must return an
  * editor instance"), so an unloaded factory is not a graceful retry path.
  */
-export async function loadPierreEdit(): Promise<void> {
+export const loadPierreEdit = async (): Promise<void> => {
   if (!modulePromise) {
     modulePromise = import("@pierre/diffs/edit").then((mod) => {
       loadedModule = mod;
@@ -62,7 +60,7 @@ export async function loadPierreEdit(): Promise<void> {
     });
   }
   await modulePromise;
-}
+};
 
 /**
  * Synchronous editor factory for Pierre's `EditProvider`. Returns undefined
@@ -72,20 +70,20 @@ export async function loadPierreEdit(): Promise<void> {
  * awaits `loadPierreEdit()` before any item enters edit mode, so the guard
  * is unreachable in the wired flow.
  */
-export function createPierreEditor(
+export const createPierreEditor = (
   options: PierreEditorOptions
-): PierreEditorInstance | undefined {
+): PierreEditorInstance | undefined => {
   if (!loadedModule) {
     return undefined;
   }
   return new loadedModule.Editor(options);
-}
+};
 
 /** Test-only: reset module state so load-order tests are deterministic. */
-export function __resetPierreEditForTests(): void {
+export const __resetPierreEditForTests = (): void => {
   modulePromise = null;
   loadedModule = null;
-}
+};
 
 /**
  * Project a file's existing line annotations (agent findings, review
@@ -101,10 +99,10 @@ export function __resetPierreEditForTests(): void {
  * (the exclusive-end LSP convention); the editor's TextDocument clamps an
  * end past the last line back to end-of-document.
  */
-export function buildEditorMarkers(
+export const buildEditorMarkers = (
   annotations: CodeAnnotation[],
   filePath: string
-): PierreEditorMarker[] {
+): PierreEditorMarker[] => {
   const markers: PierreEditorMarker[] = [];
   for (const ann of annotations) {
     if (
@@ -129,4 +127,4 @@ export function buildEditorMarkers(
     });
   }
   return markers;
-}
+};

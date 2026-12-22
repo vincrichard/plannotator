@@ -9,7 +9,7 @@
 
 import { renderUnicodeCompact } from "uqr";
 
-export function writeUrlQr(url: string): void {
+export const writeUrlQr = (url: string): void => {
   if (!process.stderr.isTTY) {
     return;
   }
@@ -22,4 +22,4 @@ export function writeUrlQr(url: string): void {
   } catch {
     // A QR is a convenience; never let it break session ready.
   }
-}
+};

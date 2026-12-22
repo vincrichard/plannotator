@@ -20,22 +20,22 @@
 
 import { displayPatch } from "@plannotator/shared/patch-hunks";
 
-const HUNK_HEADER_RE = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/gm;
+const HUNK_HEADER_RE = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/gmu;
 
-function countLines(content: string): number {
+const countLines = (content: string): number => {
   if (content.length === 0) {
     return 0;
   }
   const segments = content.split("\n").length;
   // A trailing newline does not start an extra line (git semantics).
   return content.endsWith("\n") ? segments - 1 : segments;
-}
+};
 
-export function isContentConsistentWithPatch(
+export const isContentConsistentWithPatch = (
   patch: string,
   oldContent: string | null,
   newContent: string | null
-): boolean {
+): boolean => {
   // Only the both-sides case is verifiable from totals alone. One-sided
   // fetches (added / deleted files) pass through — processFile receives a
   // single file there and cannot produce a two-sided context mismatch.
@@ -57,4 +57,4 @@ export function isContentConsistentWithPatch(
   }
 
   return countLines(newContent) - countLines(oldContent) === net;
-}
+};

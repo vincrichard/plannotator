@@ -26,7 +26,7 @@ import {
 } from "./generate-identity";
 import { generateTaterIdentity } from "./identity-tater";
 
-const TATER = /^[a-z]+(?:-[a-z]+)*-[a-z]+(?:-[a-z]+)*-tater$/;
+const TATER = /^[a-z]+(?:-[a-z]+)*-[a-z]+(?:-[a-z]+)*-tater$/u;
 const saved = getIdentityGenerator();
 
 afterEach(() => {
@@ -38,7 +38,7 @@ describe("fallback generator", () => {
     resetIdentityGenerator();
     for (let i = 0; i < 32; i += 1) {
       const name = generateIdentity();
-      expect(name).toMatch(/^[a-z]+-[a-z]+-tater$/);
+      expect(name).toMatch(/^[a-z]+-[a-z]+-tater$/u);
       const [adjective, noun] = name.split("-");
       if (adjective === undefined || noun === undefined) {
         throw new Error(`unexpected identity shape: ${name}`);

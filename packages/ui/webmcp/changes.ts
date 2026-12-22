@@ -42,18 +42,16 @@ export interface ObserveDelta {
   removed: Tombstone[];
 }
 
-export function isAgentAnnotation(annotation: { source?: string }): boolean {
-  return annotation.source === BROWSER_AGENT_SOURCE;
-}
+export const isAgentAnnotation = (annotation: { source?: string }): boolean =>
+  annotation.source === BROWSER_AGENT_SOURCE;
 
-export function hashAnnotation(annotation: TrackedAnnotation): string {
-  return JSON.stringify([
+export const hashAnnotation = (annotation: TrackedAnnotation): string =>
+  JSON.stringify([
     annotation.text ?? "",
     annotation.originalText ?? "",
     annotation.inReplyTo ?? "",
     annotation.images?.map((image) => image.path) ?? [],
   ]);
-}
 
 const CURSOR_PREFIX = "w:";
 
@@ -104,7 +102,7 @@ export class AnnotationChangeTracker {
       const digits = value.startsWith(CURSOR_PREFIX)
         ? value.slice(CURSOR_PREFIX.length)
         : value;
-      if (/^\d+$/.test(digits)) {
+      if (/^\d+$/u.test(digits)) {
         return Number(digits);
       }
     }

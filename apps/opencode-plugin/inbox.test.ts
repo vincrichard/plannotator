@@ -62,16 +62,16 @@ afterEach(async () => {
   }
 });
 
-async function loadPlugin(
+const loadPlugin = async (
   w: InboxWorld,
   client: Record<string, unknown> = {}
-): Promise<Record<string, any>> {
+): Promise<Record<string, any>> => {
   process.env.PLANNOTATOR_DATA_DIR = w.dataDir;
   process.env.PLANNOTATOR_BIN = path.join(w.bin, "plannotator");
   return (await PlannotatorPlugin({ client, directory: w.project } as never, {
     workflow: "manual",
   })) as Record<string, any>;
-}
+};
 
 // The world's `plannotator` wrapper is a /bin/sh script.
 describe.skipIf(process.platform === "win32")(

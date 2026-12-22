@@ -32,7 +32,7 @@ const POLL_MS = 200;
  * ancestor itself or a single `diffs-container` beneath it — which is how the
  * single-file view, where the bar is a sibling of the diff, resolves.
  */
-function findDiffsHost(start: Node | null): HTMLElement | null {
+const findDiffsHost = (start: Node | null): HTMLElement | null => {
   const isHost = (node: Node | null): node is HTMLElement =>
     node instanceof HTMLElement &&
     node.tagName.toLowerCase() === "diffs-container";
@@ -54,7 +54,7 @@ function findDiffsHost(start: Node | null): HTMLElement | null {
     node = parent instanceof ShadowRoot ? parent.host : parent;
   }
   return null;
-}
+};
 
 /**
  * The horizontal scroller for a Pierre file host: the first `[data-code]` in
@@ -62,7 +62,7 @@ function findDiffsHost(start: Node | null): HTMLElement | null {
  * two (deletions / additions) and Pierre's own scrollSyncManager keeps them
  * in step, so driving the first is enough.
  */
-function findOverflowingCodeEl(host: HTMLElement): HTMLElement | null {
+const findOverflowingCodeEl = (host: HTMLElement): HTMLElement | null => {
   const candidates =
     host.shadowRoot?.querySelectorAll<HTMLElement>("[data-code]");
   if (!candidates) {
@@ -74,7 +74,7 @@ function findOverflowingCodeEl(host: HTMLElement): HTMLElement | null {
     }
   }
   return null;
-}
+};
 
 export const DiffHScrollbar: React.FC<{ className?: string }> = ({
   className = "",

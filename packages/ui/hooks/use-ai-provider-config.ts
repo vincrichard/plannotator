@@ -38,12 +38,12 @@ interface UseAIProviderConfigOptions {
   origin: Origin | null | undefined;
 }
 
-export function useAIProviderConfig({
+export const useAIProviderConfig = ({
   providers,
   defaultProvider,
   available,
   origin,
-}: UseAIProviderConfigOptions) {
+}: UseAIProviderConfigOptions) => {
   const [aiConfig, setAiConfig] = useState<{
     providerId: string | null;
     model: string | null;
@@ -83,7 +83,7 @@ export function useAIProviderConfig({
         }
       : resolveAIProviderSelection({
           providers,
-          ...(origin !== undefined ? { origin } : {}),
+          ...(origin === undefined ? {} : { origin }),
           settings: saved,
           serverDefaultProvider: defaultProvider,
         });
@@ -167,7 +167,7 @@ export function useAIProviderConfig({
           saveAIProviderSelection({
             providerId: next.providerId,
             model: config.model === undefined ? null : next.model,
-            ...(origin !== undefined ? { origin } : {}),
+            ...(origin === undefined ? {} : { origin }),
             settings: saved,
           });
         }
@@ -178,4 +178,4 @@ export function useAIProviderConfig({
   );
 
   return { aiConfig, applyConfigChange };
-}
+};

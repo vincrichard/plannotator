@@ -105,10 +105,10 @@ interface World {
 
 let world: World;
 
-async function shot(
+const shot = async (
   name: string,
   schemes: readonly ("light" | "dark")[] = ["dark"]
-): Promise<void> {
+): Promise<void> => {
   const { page } = world;
   for (const scheme of schemes) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -119,27 +119,26 @@ async function shot(
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 /** The sections on screen, top to bottom, each with its thread ids. */
-async function sections(page: Page): Promise<{ id: string; rows: string[] }[]> {
-  return await page
-    .locator(".ib-lbody [data-section-id]")
-    .evaluateAll((groups) =>
-      groups.map((g) => ({
-        id: g.getAttribute("data-section-id") ?? "",
-        rows: [...g.querySelectorAll("[data-row]")].map(
-          (r) => r.getAttribute("data-row") ?? ""
-        ),
-      }))
-    );
-}
-
-async function sectionOf(page: Page, threadId: string): Promise<string | null> {
-  return (
-    (await sections(page)).find((s) => s.rows.includes(threadId))?.id ?? null
+const sections = async (
+  page: Page
+): Promise<{ id: string; rows: string[] }[]> =>
+  await page.locator(".ib-lbody [data-section-id]").evaluateAll((groups) =>
+    groups.map((g) => ({
+      id: g.getAttribute("data-section-id") ?? "",
+      rows: [...g.querySelectorAll("[data-row]")].map(
+        (r) => r.getAttribute("data-row") ?? ""
+      ),
+    }))
   );
-}
+
+const sectionOf = async (
+  page: Page,
+  threadId: string
+): Promise<string | null> =>
+  (await sections(page)).find((s) => s.rows.includes(threadId))?.id ?? null;
 
 const openQuiet = async (page: Page) => {
   const band = page.locator('[data-section-id="quiet"] .ib-band');
@@ -201,19 +200,25 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     thread: "worker",
     body: WORKER,
   });
-  await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => {
+    setTimeout(r, 20);
+  });
   const news = await pi.send({
     project_path: project,
     subject: "Nightly build is green",
     body: "The nightly build is green again.",
   });
-  await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => {
+    setTimeout(r, 20);
+  });
   const search = await codex.send({
     project_path: project,
     subject: "Search for the docs site",
     body: SEARCH,
   });
-  await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => {
+    setTimeout(r, 20);
+  });
   const invoices = await claude.send({
     project_path: project,
     subject: "Invoice list: cards or a table?",
@@ -297,7 +302,7 @@ test("a words-only reply keeps the questions open by default; switched to skip, 
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   await expect(page.locator(".ib-rtext")).toHaveCount(0);
   await expect(
-    pane.getByText(/^Skipped with your reply · /).first()
+    pane.getByText(/^Skipped with your reply · /u).first()
   ).toBeVisible();
   // Not on top any more, but the visible list does not move while the person is in the thread.
   await expect(
@@ -371,14 +376,14 @@ test("one session asked, then posted an update: a words-only Send writes exactly
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   await expect(page.locator(".ib-rtext")).toHaveCount(0);
   await expect(
-    pane.getByText(/^Skipped with your reply · /).first()
+    pane.getByText(/^Skipped with your reply · /u).first()
   ).toBeVisible();
   // Give a second reply every chance to land before counting.
   await page.waitForTimeout(500);
   const mine = await persons();
   expect(mine).toHaveLength(1);
   expect(mine[0]?.reply_to).toBe(asked.message_id);
-  expect(mine[0]?.body).toMatch(/^Skipped 1 question\./);
+  expect(mine[0]?.body).toMatch(/^Skipped 1 question\./u);
   expect(mine[0]?.body).toContain("Ship it as it is.");
   await shot("04b-one-session-one-reply");
   await page.keyboard.press("Escape");
@@ -413,7 +418,7 @@ test("a words-only reply left as it is: the questions stay open, and the agent g
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   await expect(page.locator(".ib-rtext")).toHaveCount(0);
   // The cards still take answers: nothing was skipped.
-  await expect(pane.getByText(/^Skipped with your reply/)).toHaveCount(0);
+  await expect(pane.getByText(/^Skipped with your reply/u)).toHaveCount(0);
   await shot("04c-words-only-keeps-open");
   const waited = await agents.codex.waitForReply(threadId, 5);
   expect((waited.reply as { body: string }).body).toBe(
@@ -515,7 +520,7 @@ test("the row hover action marks read without opening the thread; its Undo puts 
   await expect.poll(() => sectionOf(page, threads.news)).toBe("quiet");
   await page
     .locator("[data-inbox-toast]")
-    .getByRole("button", { name: /Undo/ })
+    .getByRole("button", { name: /Undo/u })
     .click();
   await expect.poll(() => sectionOf(page, threads.news)).toBe("new");
   expect(world.errors).toEqual([]);

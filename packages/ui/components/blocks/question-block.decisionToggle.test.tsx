@@ -56,13 +56,13 @@ Plain one?
 
 type Props = Partial<React.ComponentProps<typeof BlockRenderer>>;
 
-function Cards({
+const Cards = ({
   extra = {},
   readOnly = false,
 }: {
   extra?: Props;
   readOnly?: boolean;
-}) {
+}) => {
   const blocks = parseMarkdownToBlocks(DOC);
   const index = indexQuestionBlocks(blocks);
   return (
@@ -82,16 +82,16 @@ function Cards({
       })}
     </div>
   );
-}
+};
 
 /** A host that keeps the recording state itself, keyed by question key. */
-function ToggleHost({
+const ToggleHost = ({
   toggles,
   readOnly = false,
 }: {
   toggles: [string, boolean][];
   readOnly?: boolean;
-}) {
+}) => {
   const [off, setOff] = useState<Record<string, boolean>>({});
   const blocks = parseMarkdownToBlocks(DOC);
   const index = indexQuestionBlocks(blocks);
@@ -118,12 +118,12 @@ function ToggleHost({
       })}
     </div>
   );
-}
+};
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-async function mount(node: React.ReactElement) {
+const mount = async (node: React.ReactElement) => {
   host = document.createElement("div");
   document.body.append(host);
   const nextRoot = createRoot(host);
@@ -132,7 +132,7 @@ async function mount(node: React.ReactElement) {
     nextRoot.render(node);
   });
   return host;
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -296,7 +296,7 @@ describe("QuestionBlock decision recording toggle", () => {
       // useId differs between roots; everything else must match.
       const html = (el: HTMLElement) =>
         el.innerHTML.replaceAll(
-          /(q-(?:prompt|context|suggest|note)-|question-)[A-Za-z0-9_«»]+/g,
+          /(q-(?:prompt|context|suggest|note)-|question-)[A-Za-z0-9_«»]+/gu,
           "$1#"
         );
       const plainEl = await mount(<Cards />);

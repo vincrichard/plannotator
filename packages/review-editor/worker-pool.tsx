@@ -43,20 +43,18 @@ const highlighterOptions: WorkerInitializationRenderOptions = {
   langs: [],
 };
 
-export function ReviewWorkerPoolProvider({
+export const ReviewWorkerPoolProvider = ({
   children,
 }: {
   children: ReactNode;
-}) {
-  return (
-    <WorkerPoolContextProvider
-      poolOptions={poolOptions}
-      highlighterOptions={highlighterOptions}
-    >
-      {children}
-    </WorkerPoolContextProvider>
-  );
-}
+}) => (
+  <WorkerPoolContextProvider
+    poolOptions={poolOptions}
+    highlighterOptions={highlighterOptions}
+  >
+    {children}
+  </WorkerPoolContextProvider>
+);
 
 // If the pool never reaches 'initialized' (e.g. worker spawn blocked), stop
 // waiting and render anyway: Pierre paints code as plaintext immediately and
@@ -69,7 +67,7 @@ const POOL_READY_TIMEOUT_MS = 5000;
  * fall back to main-thread rendering). diffshub gates its viewer mount on
  * this so the first tokenization wave never races pool startup.
  */
-export function useIsWorkerPoolReadyOrDisabled(): boolean {
+export const useIsWorkerPoolReadyOrDisabled = (): boolean => {
   const workerPool = useWorkerPool();
   const [isReady, setIsReady] = useState(
     () => workerPool?.isInitialized() ?? true
@@ -102,7 +100,7 @@ export function useIsWorkerPoolReadyOrDisabled(): boolean {
     };
   }, [workerPool]);
   return workerPool == null ? true : isReady;
-}
+};
 
 // The pool is long-lived and shared; multiple surfaces (all-files view,
 // single-file panels) sync the same theme pair. Dedup so each render pass
@@ -113,9 +111,9 @@ let lastSyncedTheme = "";
  * Keeps the worker pool's theme pair in step with the UI theme (diffshub's
  * useWorkerDiffTheme). Component options alone don't reach the workers.
  */
-export function useWorkerPoolThemeSync(
+export const useWorkerPoolThemeSync = (
   theme: { dark: string; light: string } | undefined
-): void {
+): void => {
   const workerPool = useWorkerPool();
   const dark = theme?.dark;
   const light = theme?.light;
@@ -140,4 +138,4 @@ export function useWorkerPoolThemeSync(
       );
     });
   }, [workerPool, dark, light]);
-}
+};

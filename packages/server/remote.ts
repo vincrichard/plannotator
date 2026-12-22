@@ -21,13 +21,10 @@ const MAX_FIXED_PORT_RETRIES = 5;
 const PORT_RETRY_DELAY_MS = 500;
 
 /** Return whether a runtime listen failure represents an occupied address. */
-export function isAddressInUseError(err: unknown): boolean {
-  return (
-    err instanceof Error &&
-    ((err as NodeJS.ErrnoException).code === "EADDRINUSE" ||
-      err.message.includes("EADDRINUSE"))
-  );
-}
+export const isAddressInUseError = (err: unknown): boolean =>
+  err instanceof Error &&
+  ((err as NodeJS.ErrnoException).code === "EADDRINUSE" ||
+    err.message.includes("EADDRINUSE"));
 
 /**
  * Every configured port is taken. `message` keeps the historical text (Pi's
@@ -61,7 +58,7 @@ export class PortInUseError extends Error {
   }
 }
 
-function getRemoteOverride(): boolean | null {
+const getRemoteOverride = (): boolean | null => {
   const remote = process.env.PLANNOTATOR_REMOTE;
   if (remote === undefined) {
     return null;
@@ -76,12 +73,12 @@ function getRemoteOverride(): boolean | null {
   }
 
   return null;
-}
+};
 
 /**
  * Check if running in a remote session (SSH, devcontainer, etc.)
  */
-export function isRemoteSession(): boolean {
+export const isRemoteSession = (): boolean => {
   const remoteOverride = getRemoteOverride();
   if (remoteOverride !== null) {
     return remoteOverride;
@@ -93,14 +90,13 @@ export function isRemoteSession(): boolean {
   }
 
   return false;
-}
+};
 
 /**
  * Get the server ports to try, in order.
  */
-export function getServerPorts(): number[] {
-  return getServerPortConfiguration().ports;
-}
+export const getServerPorts = (): number[] =>
+  getServerPortConfiguration().ports;
 
 function getServerPortConfiguration(): {
   ports: number[];
@@ -127,9 +123,7 @@ function getServerPortConfiguration(): {
 /**
  * Get the first configured server port.
  */
-export function getServerPort(): number {
-  return getServerPorts()[0] ?? 0;
-}
+export const getServerPort = (): number => getServerPorts()[0] ?? 0;
 
 /**
  * Start a Bun server on the first available configured port.
@@ -137,9 +131,9 @@ export function getServerPort(): number {
  * Bounded ranges advance immediately after EADDRINUSE. A fixed port retains
  * the existing five-attempt retry behavior for transient conflicts.
  */
-export async function startBunServerOnAvailablePort<TServer>(
+export const startBunServerOnAvailablePort = async <TServer>(
   startServer: (port: number) => TServer
-): Promise<TServer> {
+): Promise<TServer> => {
   const { ports: configuredPorts, isRange } = getServerPortConfiguration();
   const fromEnv = Boolean(
     process.env.PLANNOTATOR_PORT &&
@@ -191,18 +185,17 @@ export async function startBunServerOnAvailablePort<TServer>(
   }
 
   throw new Error("Failed to start server");
-}
+};
 
 /**
  * Bind local sessions to loopback, but keep remote sessions reachable via the
  * container or host network interface for SSH/devcontainer/Docker forwarding.
  */
-export function getServerHostname(): string {
-  return isRemoteSession() ? "0.0.0.0" : LOOPBACK_HOST;
-}
+export const getServerHostname = (): string =>
+  isRemoteSession() ? "0.0.0.0" : LOOPBACK_HOST;
 
 /** True when the advertised-URL host is overridden away from localhost. */
-export function isUrlHostOverridden(): boolean {
+export const isUrlHostOverridden = (): boolean => {
   const host = resolveUrlHost(loadConfig());
   if (host === undefined) {
     return false;
@@ -211,7 +204,7 @@ export function isUrlHostOverridden(): boolean {
     return isRemoteSession() && resolveAutoHostCached() !== undefined;
   }
   return true;
-}
+};
 
 let warnedLocalUrlHost = false;
 
@@ -226,7 +219,7 @@ let warnedLocalUrlHost = false;
  * Same-machine subprocesses must not use this — they get a loopback URL so a
  * tailnet-only hostname can't break local agent jobs.
  */
-export function buildAdvertisedUrl(port: number): string {
+export const buildAdvertisedUrl = (port: number): string => {
   const host = resolveUrlHost(loadConfig());
   if (host === undefined) {
     return `http://localhost:${port}`;
@@ -245,4 +238,4 @@ export function buildAdvertisedUrl(port: number): string {
     return `http://localhost:${port}`;
   }
   return `http://${resolved}:${port}`;
-}
+};

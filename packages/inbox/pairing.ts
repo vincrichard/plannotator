@@ -27,28 +27,29 @@ export interface CheckLine {
 }
 
 /** Which ways are switched on, as the person set them (on even while not working: the card says why). */
-export function waysOn(
+export const waysOn = (
   lan: LanState | null,
   tailnet: TailnetState | null
-): { wifi: boolean; tailscale: boolean } {
-  return { wifi: lan?.on === true, tailscale: tailnet?.on === true };
-}
+): { wifi: boolean; tailscale: boolean } => ({
+  wifi: lan?.on === true,
+  tailscale: tailnet?.on === true,
+});
 
 /**
  * The one gate on step 2: at least one way is switched on. Never a check:
  * a check can be wrong (a firewall that macOS asks about, a Wi-Fi name it
  * hides), and a person who knows better must never be held in step 1.
  */
-export function canShowCode(
+export const canShowCode = (
   lan: LanState | null,
   tailnet: TailnetState | null
-): boolean {
+): boolean => {
   const on = waysOn(lan, tailnet);
   return on.wifi || on.tailscale;
-}
+};
 
 /** What this computer can tell about the Wi-Fi way. */
-export function wifiCheckLines(checks: PairingChecks["wifi"]): CheckLine[] {
+export const wifiCheckLines = (checks: PairingChecks["wifi"]): CheckLine[] => {
   const lines: CheckLine[] = [];
   if (checks.address) {
     lines.push({
@@ -105,12 +106,12 @@ export function wifiCheckLines(checks: PairingChecks["wifi"]): CheckLine[] {
     });
   }
   return lines;
-}
+};
 
 /** What this computer can tell about the Tailscale way. */
-export function tailscaleCheckLines(
+export const tailscaleCheckLines = (
   checks: PairingChecks["tailscale"]
-): CheckLine[] {
+): CheckLine[] => {
   const installed: CheckLine = { status: "ok", text: "Tailscale is installed" };
   const later: CheckLine = {
     status: "later",
@@ -223,32 +224,27 @@ export function tailscaleCheckLines(
       return lines;
     }
   }
-}
+};
 
-export function hasFailure(lines: readonly CheckLine[]): boolean {
-  return lines.some((line) => line.status === "fail");
-}
+export const hasFailure = (lines: readonly CheckLine[]): boolean =>
+  lines.some((line) => line.status === "fail");
 
 /** What the phone needs for the Wi-Fi way: what this computer cannot check. */
-export function wifiPhoneNeeds(network: string | null): string[] {
-  return [
-    `Joined to the same Wi-Fi${network ? `, “${network}”` : " as this computer"}. A guest network often keeps devices apart.`,
-    "Allow “Local Network” when Plannotator asks (later: iPhone Settings → Privacy & Security → Local Network).",
-  ];
-}
+export const wifiPhoneNeeds = (network: string | null): string[] => [
+  `Joined to the same Wi-Fi${network ? `, “${network}”` : " as this computer"}. A guest network often keeps devices apart.`,
+  "Allow “Local Network” when Plannotator asks (later: iPhone Settings → Privacy & Security → Local Network).",
+];
 
 /** What the phone needs for the Tailscale way. */
-export function tailscalePhoneNeeds(login: string | null): string[] {
-  return [
-    `The Tailscale app, signed in to the same tailnet${login ? ` (${login})` : ""} and switched on.`,
-  ];
-}
+export const tailscalePhoneNeeds = (login: string | null): string[] => [
+  `The Tailscale app, signed in to the same tailnet${login ? ` (${login})` : ""} and switched on.`,
+];
 
 /** The line beside Continue: what happens next, or what is missing. */
-export function continueHint(
+export const continueHint = (
   on: { wifi: boolean; tailscale: boolean },
   network: string | null
-): string {
+): string => {
   if (!on.wifi && !on.tailscale) {
     return "Turn on a way to continue.";
   }
@@ -260,7 +256,7 @@ export function continueHint(
     return `Your phone will reach this computer ${wifi}.`;
   }
   return "Your phone will reach this computer over Tailscale, at home or away.";
-}
+};
 
 const VIA: Record<PairingAttempt["via"], string> = {
   wifi: "over Wi-Fi",
@@ -283,9 +279,9 @@ export interface AttemptNote {
   text: string;
 }
 
-export function attemptNotes(
+export const attemptNotes = (
   attempts: readonly PairingAttempt[]
-): AttemptNote[] {
+): AttemptNote[] => {
   const notes: AttemptNote[] = [];
   const seen = new Set<string>();
   for (const attempt of [...attempts].reverse()) {
@@ -334,23 +330,20 @@ export function attemptNotes(
     }
   }
   return notes;
-}
+};
 
 /** How the phone reached the computer, for step 3, from the pairing's own attempt. */
-export function pairedVia(
+export const pairedVia = (
   attempts: readonly PairingAttempt[]
-): PairingAttempt["via"] | null {
-  return (
-    [...attempts].reverse().find((a) => a.result === "redeemed")?.via ?? null
-  );
-}
+): PairingAttempt["via"] | null =>
+  [...attempts].reverse().find((a) => a.result === "redeemed")?.via ?? null;
 
 /** The numbered list when the code expired and no phone reached this computer, for the ways that were on. */
-export function troubleshooting(
+export const troubleshooting = (
   on: { wifi: boolean; tailscale: boolean },
   network: string | null,
   login: string | null
-): { key: string; title: string; text: string }[] {
+): { key: string; title: string; text: string }[] => {
   const items: { key: string; title: string; text: string }[] = [];
   if (on.wifi) {
     items.push({
@@ -382,4 +375,4 @@ export function troubleshooting(
     text: "Scan with the Plannotator app, not the Camera app.",
   });
   return items;
-}
+};

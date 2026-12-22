@@ -33,34 +33,33 @@ export interface SessionInfo {
   target?: string;
 }
 
-function getSessionsDir(): string {
+const getSessionsDir = (): string => {
   const dir = join(getPlannotatorDataDir(), "sessions");
   mkdirSync(dir, { recursive: true });
   return dir;
-}
+};
 
-function sessionPath(pid: number): string {
-  return join(getSessionsDir(), `${pid}.json`);
-}
+const sessionPath = (pid: number): string =>
+  join(getSessionsDir(), `${pid}.json`);
 
 /**
  * Check if a process is still alive.
  */
-function isAlive(pid: number): boolean {
+const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
   } catch {
     return false;
   }
-}
+};
 
 /**
  * Register the current server session. Best-effort: the registry only powers
  * `plannotator sessions` discovery, so an unwritable data dir (read-only
  * mount, disk full) must never take the server down with it.
  */
-export function registerSession(info: SessionInfo): void {
+export const registerSession = (info: SessionInfo): void => {
   try {
     writeFileSync(
       sessionPath(info.pid),
@@ -70,12 +69,12 @@ export function registerSession(info: SessionInfo): void {
   } catch {
     // Session discovery is unavailable; the session itself is unaffected.
   }
-}
+};
 
 /**
  * Unregister the current process's session. No-op if not found.
  */
-export function unregisterSession(pid: number = process.pid): void {
+export const unregisterSession = (pid: number = process.pid): void => {
   try {
     const filePath = sessionPath(pid);
     if (existsSync(filePath)) {
@@ -84,12 +83,12 @@ export function unregisterSession(pid: number = process.pid): void {
   } catch {
     // Ignore delete failures (including an unwritable sessions dir).
   }
-}
+};
 
 /**
  * List all active sessions. Automatically removes stale entries.
  */
-export function listSessions(): SessionInfo[] {
+export const listSessions = (): SessionInfo[] => {
   const active: SessionInfo[] = [];
 
   let entries: string[];
@@ -130,4 +129,4 @@ export function listSessions(): SessionInfo[] {
   return active.sort(
     (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
   );
-}
+};

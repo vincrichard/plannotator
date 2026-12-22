@@ -197,14 +197,14 @@ describe("srcdoc bridge script tag", () => {
         page,
         buildSrcdocInjection({
           ...base,
-          ...(bridgeScriptUrl !== undefined ? { bridgeScriptUrl } : {}),
+          ...(bridgeScriptUrl === undefined ? {} : { bridgeScriptUrl }),
         })
       );
-      expect(doc).not.toMatch(/<meta[^>]*http-equiv/i);
+      expect(doc).not.toMatch(/<meta[^>]*http-equiv/iu);
     }
     // Nor does the bridge itself write one at runtime.
-    expect(BRIDGE_SCRIPT).not.toMatch(/http-equiv/i);
-    expect(BRIDGE_SCRIPT).not.toMatch(/content-security-policy/i);
+    expect(BRIDGE_SCRIPT).not.toMatch(/http-equiv/iu);
+    expect(BRIDGE_SCRIPT).not.toMatch(/content-security-policy/iu);
   });
 });
 
@@ -213,7 +213,7 @@ describe("bridge protocol version", () => {
    * spy, so the test sees exactly what a srcdoc frame would post. happy-dom
    * is reached through the registrator's own dependency so no new package
    * dependency is needed; the global document (if any) is untouched. */
-  async function runBridgeIsolated(): Promise<unknown[]> {
+  const runBridgeIsolated = async (): Promise<unknown[]> => {
     const registrator = Bun.resolveSync(
       "@happy-dom/global-registrator",
       uiRoot
@@ -264,7 +264,7 @@ describe("bridge protocol version", () => {
       await happy?.close?.();
     }
     return posted;
-  }
+  };
 
   test("the executed bridge posts a ready stamped with BRIDGE_PROTOCOL_VERSION", async () => {
     const posted = await runBridgeIsolated();

@@ -36,11 +36,11 @@ interface UndoHistoryOptions<TAction> {
  * actions through the latest adapter callbacks. A context change starts a
  * fresh baseline synchronously, before any shortcut can reach the new view.
  */
-export function useUndoHistory<TAction>({
+export const useUndoHistory = <TAction>({
   context,
   apply,
   capacity = 50,
-}: UndoHistoryOptions<TAction>): UndoHistoryApi<TAction> {
+}: UndoHistoryOptions<TAction>): UndoHistoryApi<TAction> => {
   const optionsRef = useRef({ apply, capacity });
   optionsRef.current = { apply, capacity };
   const historyRef = useRef<{
@@ -112,4 +112,4 @@ export function useUndoHistory<TAction>({
   }
 
   return apiRef.current;
-}
+};

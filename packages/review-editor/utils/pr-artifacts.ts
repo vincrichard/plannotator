@@ -60,43 +60,39 @@ interface HarvestSource {
   readonly provenance: PRArtifactProvenance;
 }
 
-const IMG_TAG_RE = /<img\b[^>]*>/gi;
-const SRC_ATTR_RE = /\bsrc\s*=\s*["']([^"']+)["']/i;
-const ALT_ATTR_RE = /\balt\s*=\s*["']([^"']*)["']/i;
-const VIDEO_SRC_RE = /<(?:video|source)\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/gi;
-const A_HREF_RE = /<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["']/gi;
+const IMG_TAG_RE = /<img\b[^>]*>/giu;
+const SRC_ATTR_RE = /\bsrc\s*=\s*["']([^"']+)["']/iu;
+const ALT_ATTR_RE = /\balt\s*=\s*["']([^"']*)["']/iu;
+const VIDEO_SRC_RE = /<(?:video|source)\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']/giu;
+const A_HREF_RE = /<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["']/giu;
 
-function decodeHtmlAttributeValue(value: string): string {
-  return value.replaceAll(
-    /&(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);/gi,
-    (entity) => {
-      const normalized = entity.toLowerCase();
-      if (normalized === "&amp;") {
-        return "&";
-      }
-      if (normalized === "&quot;") {
-        return '"';
-      }
-      if (normalized === "&apos;") {
-        return "'";
-      }
-      if (normalized === "&lt;") {
-        return "<";
-      }
-      if (normalized === "&gt;") {
-        return ">";
-      }
-      const numeric = normalized.startsWith("&#x")
-        ? Number.parseInt(normalized.slice(3, -1), 16)
-        : Number.parseInt(normalized.slice(2, -1), 10);
-      return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10_ff_ff
-        ? String.fromCodePoint(numeric)
-        : entity;
+const decodeHtmlAttributeValue = (value: string): string =>
+  value.replaceAll(/&(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);/giu, (entity) => {
+    const normalized = entity.toLowerCase();
+    if (normalized === "&amp;") {
+      return "&";
     }
-  );
-}
+    if (normalized === "&quot;") {
+      return '"';
+    }
+    if (normalized === "&apos;") {
+      return "'";
+    }
+    if (normalized === "&lt;") {
+      return "<";
+    }
+    if (normalized === "&gt;") {
+      return ">";
+    }
+    const numeric = normalized.startsWith("&#x")
+      ? Number.parseInt(normalized.slice(3, -1), 16)
+      : Number.parseInt(normalized.slice(2, -1), 10);
+    return Number.isInteger(numeric) && numeric >= 0 && numeric <= 0x10_ff_ff
+      ? String.fromCodePoint(numeric)
+      : entity;
+  });
 
-function refsFromHtml(html: string): RawArtifactRef[] {
+const refsFromHtml = (html: string): RawArtifactRef[] => {
   const refs: RawArtifactRef[] = [];
   for (const tag of html.matchAll(IMG_TAG_RE)) {
     const src = SRC_ATTR_RE.exec(tag[0])?.[1];
@@ -124,9 +120,9 @@ function refsFromHtml(html: string): RawArtifactRef[] {
     });
   }
   return refs;
-}
+};
 
-function collectRefs(markdown: string): RawArtifactRef[] {
+const collectRefs = (markdown: string): RawArtifactRef[] => {
   if (markdown.trim() === "") {
     return [];
   }
@@ -157,9 +153,9 @@ function collectRefs(markdown: string): RawArtifactRef[] {
     }
   });
   return refs;
-}
+};
 
-function isKnownGitHubAssetUrl(url: URL, githubHost: string): boolean {
+const isKnownGitHubAssetUrl = (url: URL, githubHost: string): boolean => {
   const host = url.host.toLowerCase();
   if (
     host === "user-images.githubusercontent.com" ||
@@ -170,41 +166,43 @@ function isKnownGitHubAssetUrl(url: URL, githubHost: string): boolean {
   const normalizedGithubHost = githubHost.toLowerCase();
   return (
     (host === "github.com" || host === normalizedGithubHost) &&
-    /^\/user-attachments\/(?:assets|files)\//.test(url.pathname)
+    /^\/user-attachments\/(?:assets|files)\//u.test(url.pathname)
   );
-}
+};
 
-function isKnownGitLabAssetUrl(
+const isKnownGitLabAssetUrl = (
   url: URL,
   metadata: Extract<PRMetadata, { platform: "gitlab" }>
-): boolean {
+): boolean => {
   if (url.host.toLowerCase() !== metadata.host.toLowerCase()) {
     return false;
   }
-  const projectPath = `/${metadata.projectPath.replaceAll(/^\/+|\/+$/g, "")}`;
+  const projectPath = `/${metadata.projectPath.replaceAll(/^\/+|\/+$/gu, "")}`;
   return (
     url.pathname.startsWith("/uploads/") ||
     url.pathname.startsWith(`${projectPath}/uploads/`)
   );
-}
+};
 
-function resolveArtifactUrl(raw: string, baseUrl: string): URL | null {
+const resolveArtifactUrl = (raw: string, baseUrl: string): URL | null => {
   try {
     const url = new URL(raw, baseUrl);
     return url.protocol === "http:" || url.protocol === "https:" ? url : null;
   } catch {
     return null;
   }
-}
+};
 
-function classifyArtifactUrl(
+const classifyArtifactUrl = (
   url: URL,
   label: string,
   authoredAs: AuthoredAs,
   metadata: PRMetadata
-): PRArtifactKind | null {
-  const urlExtension = /\.([a-z0-9]+)$/.exec(url.pathname.toLowerCase())?.[1];
-  const labelExtension = /\.([a-z0-9]+)$/.exec(label.trim().toLowerCase())?.[1];
+): PRArtifactKind | null => {
+  const urlExtension = /\.([a-z0-9]+)$/u.exec(url.pathname.toLowerCase())?.[1];
+  const labelExtension = /\.([a-z0-9]+)$/u.exec(
+    label.trim().toLowerCase()
+  )?.[1];
   const extension =
     urlExtension ??
     (metadata.platform === "github" && isKnownGitHubAssetUrl(url, metadata.host)
@@ -243,9 +241,9 @@ function classifyArtifactUrl(
     return "video";
   }
   return null;
-}
+};
 
-function stripControlCharacters(value: string): string {
+const stripControlCharacters = (value: string): string => {
   let result = "";
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);
@@ -254,18 +252,18 @@ function stripControlCharacters(value: string): string {
     }
   }
   return result;
-}
+};
 
-function sanitizeArtifactName(raw: string): string {
+const sanitizeArtifactName = (raw: string): string => {
   const cleaned = stripControlCharacters(raw)
-    .replaceAll(/[/\\]/g, " ")
-    .replaceAll(/\s+/g, " ")
-    .replace(/^[\s.]+/, "")
+    .replaceAll(/[/\\]/gu, " ")
+    .replaceAll(/\s+/gu, " ")
+    .replace(/^[\s.]+/u, "")
     .trim();
   return cleaned.slice(0, MAX_ARTIFACT_NAME_CHARS).trim() || "artifact";
-}
+};
 
-function artifactName(ref: RawArtifactRef, url: URL): string {
+const artifactName = (ref: RawArtifactRef, url: URL): string => {
   const label = ref.label.trim();
   if (label !== "" && label !== ref.url) {
     return sanitizeArtifactName(label);
@@ -279,12 +277,12 @@ function artifactName(ref: RawArtifactRef, url: URL): string {
     }
   }
   return sanitizeArtifactName(url.hostname);
-}
+};
 
 const SIGNING_QUERY_PARAM_RE =
-  /^(?:x-amz-|x-goog-|awsaccesskeyid$|signature$|expires$)/i;
+  /^(?:x-amz-|x-goog-|awsaccesskeyid$|signature$|expires$)/iu;
 
-function artifactDedupeKey(url: URL, metadata: PRMetadata): string {
+const artifactDedupeKey = (url: URL, metadata: PRMetadata): string => {
   const pathKey = `${url.origin.toLowerCase()}${url.pathname}`;
   const isPlatformUpload =
     metadata.platform === "github"
@@ -303,30 +301,26 @@ function artifactDedupeKey(url: URL, metadata: PRMetadata): string {
   semanticQuery.sort();
   const query = semanticQuery.toString();
   return query === "" ? pathKey : `${pathKey}?${query}`;
-}
+};
 
-function fnv1aHex(input: string): string {
+const fnv1aHex = (input: string): string => {
   let hash = 0x81_1c_9d_c5;
   for (let index = 0; index < input.length; index += 1) {
     hash ^= input.charCodeAt(index);
     hash = Math.imul(hash, 0x01_00_01_93);
   }
   return (hash >>> 0).toString(16).padStart(8, "0");
-}
+};
 
-function conversationTimestamp(source: HarvestSource): string {
-  return source.provenance.surface === "description"
+const conversationTimestamp = (source: HarvestSource): string =>
+  source.provenance.surface === "description"
     ? ""
     : source.provenance.createdAt;
-}
 
-function conversationRefId(source: HarvestSource): string {
-  return source.provenance.surface === "description"
-    ? ""
-    : source.provenance.refId;
-}
+const conversationRefId = (source: HarvestSource): string =>
+  source.provenance.surface === "description" ? "" : source.provenance.refId;
 
-function buildSources(metadata: PRMetadata, context: PRContext) {
+const buildSources = (metadata: PRMetadata, context: PRContext) => {
   const conversation: HarvestSource[] = [
     ...context.comments.map((comment): HarvestSource => ({
       markdown: comment.body,
@@ -378,7 +372,7 @@ function buildSources(metadata: PRMetadata, context: PRContext) {
     } satisfies HarvestSource,
     ...conversation,
   ];
-}
+};
 
 /**
  * Harvest viewable attachments from a hosted PR/MR's normalized live context.
@@ -387,10 +381,10 @@ function buildSources(metadata: PRMetadata, context: PRContext) {
  * The description is canonical: if a URL appears more than once, its first
  * description/comment occurrence supplies the retained provenance.
  */
-export function buildPRArtifacts(
+export const buildPRArtifacts = (
   metadata: PRMetadata | null,
   context: PRContext | null
-): readonly PRArtifact[] {
+): readonly PRArtifact[] => {
   if (metadata === null || context === null) {
     return [];
   }
@@ -436,4 +430,4 @@ export function buildPRArtifacts(
     }
   }
   return artifacts;
-}
+};

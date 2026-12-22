@@ -190,7 +190,8 @@ export class SessionManager {
     for (const [id, entry] of this.sessions) {
       if (entry.session.isActive) {
         continue;
-      } // don't evict active sessions
+        // don't evict active sessions
+      }
       if (!oldest || entry.lastActiveAt < oldest.at) {
         oldest = { id, at: entry.lastActiveAt };
       }

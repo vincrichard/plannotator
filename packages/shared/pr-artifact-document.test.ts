@@ -542,7 +542,7 @@ describe("fetchPRArtifactDocument", () => {
         // The actionable outcome: the reader is told to log in, not that HTTP 401 happened.
         await expect(promise).rejects.toMatchObject({ status: 401 });
         await expect(promise).rejects.toThrow(
-          /glab auth login --hostname gitlab\.example\.com/
+          /glab auth login --hostname gitlab\.example\.com/u
         );
       }
     } finally {
@@ -639,7 +639,7 @@ describe("fetchPRArtifactDocument", () => {
         { ...context, body: `[review](/uploads/${uploadSecret}/review.md)` },
         `https://gitlab.example.com/uploads/${uploadSecret}/review.md`
       );
-      await expect(promise).rejects.toThrow(/requires authentication/);
+      await expect(promise).rejects.toThrow(/requires authentication/u);
     } finally {
       globalThis.fetch = originalFetch;
     }

@@ -91,7 +91,7 @@ describe("findQuestionBlocks agrees with the rendered question index", () => {
     // Pins that the fixtures still contain blocks the scan must SKIP, so a
     // scanner that found every `:::question` line could not pass by accident.
     const allOpeners = (md: string) =>
-      md.split("\n").filter((l) => /^\s*(?:>\s*)?:::question/.test(l)).length;
+      md.split("\n").filter((l) => /^\s*(?:>\s*)?:::question/u.test(l)).length;
     const exclusionKeys: (keyof typeof FIXTURES)[] = [
       "backtick fence",
       "nested in another directive",

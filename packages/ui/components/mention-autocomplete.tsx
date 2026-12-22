@@ -51,12 +51,12 @@ export const MentionAutocompleteMenu: React.FC<{
  * arrow-focused row, or `undefined` while nothing is active (the menu opens
  * with nothing preselected) and while no menu is open at all.
  */
-export function mentionActiveOptionId(
+export const mentionActiveOptionId = (
   listboxId: string,
   menu: MentionMenuState | null
-): string | undefined {
+): string | undefined => {
   if (menu === null || menu.activeIndex === null) {
     return undefined;
   }
   return `${listboxId}-option-${menu.activeIndex}`;
-}
+};

@@ -11,7 +11,7 @@ export const FIRST_RUN_ANNOUNCEMENT_BLUR_GRACE_MS = 1000;
 
 type Phase = "waiting" | "shown" | "missed";
 
-function isEditable(element: Element | null): boolean {
+const isEditable = (element: Element | null): boolean => {
   if (!(element instanceof HTMLElement)) {
     return false;
   }
@@ -37,16 +37,15 @@ function isEditable(element: Element | null): boolean {
     "file",
     "image",
   ].includes(type);
-}
+};
 
 /**
  * The reader is in something the parent cannot see into: a text field, or an
  * iframe (the raw-HTML and live-app annotate surfaces), where their typing
  * never reaches this document's listeners.
  */
-function isWorkingIn(element: Element | null): boolean {
-  return isEditable(element) || element instanceof HTMLIFrameElement;
-}
+const isWorkingIn = (element: Element | null): boolean =>
+  isEditable(element) || element instanceof HTMLIFrameElement;
 
 interface Options {
   /** The announcement has not been seen (latched at mount). */
@@ -68,13 +67,13 @@ interface Options {
  * unread and spend its cookie. Instead it misses this load and waits for the
  * next one; nothing is written. Once open, it stays until dismissed.
  */
-export function useFirstRunAnnouncementWindow({
+export const useFirstRunAnnouncementWindow = ({
   pending,
   eligible,
   armed,
   windowMs = FIRST_RUN_ANNOUNCEMENT_WINDOW_MS,
   blurGraceMs = FIRST_RUN_ANNOUNCEMENT_BLUR_GRACE_MS,
-}: Options): boolean {
+}: Options): boolean => {
   const [phase, setPhase] = useState<Phase>("waiting");
 
   // The reader's first move closes the window.
@@ -147,4 +146,4 @@ export function useFirstRunAnnouncementWindow({
   }, [phase, pending, eligible]);
 
   return pending && phase === "shown";
-}
+};

@@ -14,14 +14,13 @@ export interface CommitViewRestoreTarget {
 // path may itself contain colons, so only the anchored tail is trusted) — plus
 // a jj session's `jj-commit:<commit id>` (parseJjCommitDiffType; jj sessions
 // have no worktree composition).
-const COMMIT_FAMILY_RE = /(?:(?:^|:)commit:|^jj-commit:)[0-9a-f]{4,64}$/i;
+const COMMIT_FAMILY_RE = /(?:(?:^|:)commit:|^jj-commit:)[0-9a-f]{4,64}$/iu;
 
 /** True for the commit-family diff types (`commit:<sha>`, plain or
  * worktree-composed, and `jj-commit:<commit id>`). Takes the FULL diff type,
  * unlike commitShaFromMode which reads the already-parsed base mode. */
-export function isCommitDiffType(fullDiffType: string): boolean {
-  return COMMIT_FAMILY_RE.test(fullDiffType);
-}
+export const isCommitDiffType = (fullDiffType: string): boolean =>
+  COMMIT_FAMILY_RE.test(fullDiffType);
 
 /**
  * Resolve the diff to switch to when the panel view leaves Commits while a
@@ -34,14 +33,14 @@ export function isCommitDiffType(fullDiffType: string): boolean {
  * else the first offered option, else uncommitted — composed against the
  * active worktree so a worktree session stays in its worktree.
  */
-export function resolveCommitExitDiff(
+export const resolveCommitExitDiff = (
   memo: CommitViewRestoreTarget | null,
   fallback: {
     preferredDefault: string | null | undefined;
     diffOptions: readonly Pick<DiffOption, "id">[];
     activeWorktreePath: string | null;
   }
-): CommitViewRestoreTarget {
+): CommitViewRestoreTarget => {
   if (memo) {
     return memo;
   }
@@ -55,4 +54,4 @@ export function resolveCommitExitDiff(
       : resolved,
     base: null,
   };
-}
+};

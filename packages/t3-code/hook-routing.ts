@@ -33,22 +33,22 @@ export interface HookThread {
 }
 
 /** T3 preserves Claude's native tool-use ID in the public activity item ID. */
-export function claudeToolItemId(toolId: string): string {
-  if (!/^toolu_[A-Za-z0-9_-]+$/.test(toolId) || toolId.length > 256) {
+export const claudeToolItemId = (toolId: string): string => {
+  if (!/^toolu_[A-Za-z0-9_-]+$/u.test(toolId) || toolId.length > 256) {
     throw new Error("Invalid Claude tool-call identity.");
   }
   return `turn-item:provider:claudeAgent:native-item:${encodeURIComponent(toolId)}`;
-}
+};
 
-export async function findHookThread(
+export const findHookThread = async (
   rpc: T3Rpc,
   toolId: string,
   signal?: AbortSignal
-): Promise<HookThread | undefined> {
+): Promise<HookThread | undefined> => {
   const itemId = claudeToolItemId(toolId);
   const matches: HookThread[] = [];
   let projectCursor: number | undefined;
-  for (let projectPages = 0; projectPages < 100; projectPages++) {
+  for (let projectPages = 0; projectPages < 100; projectPages += 1) {
     const projects = projectsPage.parse(
       await rpc.call(
         "t3_project_list",
@@ -61,7 +61,7 @@ export async function findHookThread(
     );
     for (const project of projects.projects) {
       let threadCursor: number | undefined;
-      for (let threadPages = 0; threadPages < 100; threadPages++) {
+      for (let threadPages = 0; threadPages < 100; threadPages += 1) {
         const threads = threadsPage.parse(
           await rpc.call(
             "t3_thread_list",
@@ -145,4 +145,4 @@ export async function findHookThread(
     );
   }
   return matches[0];
-}
+};

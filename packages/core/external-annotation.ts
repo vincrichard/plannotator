@@ -66,11 +66,9 @@ export const HEARTBEAT_COMMENT = ":\n\n";
 export const HEARTBEAT_INTERVAL_MS = 30_000;
 
 /** Encode an event as an SSE `data:` line. */
-export function serializeSSEEvent<T>(
+export const serializeSSEEvent = <T>(
   event: ExternalAnnotationEvent<T>
-): string {
-  return `data: ${JSON.stringify(event)}\n\n`;
-}
+): string => `data: ${JSON.stringify(event)}\n\n`;
 
 // ---------------------------------------------------------------------------
 // Input validation — shared helpers
@@ -87,7 +85,7 @@ export interface ParseError {
  *   - A single annotation object: `{ source: "...", ... }`
  *   - A batch wrapper: `{ annotations: [{ source: "...", ... }, ...] }`
  */
-function unwrapBody(body: unknown): Record<string, unknown>[] | ParseError {
+const unwrapBody = (body: unknown): Record<string, unknown>[] | ParseError => {
   if (!body || typeof body !== "object") {
     return { error: "Request body must be a JSON object" };
   }
@@ -100,7 +98,7 @@ function unwrapBody(body: unknown): Record<string, unknown>[] | ParseError {
       return { error: "annotations array must not be empty" };
     }
     const items: Record<string, unknown>[] = [];
-    for (let i = 0; i < obj.annotations.length; i++) {
+    for (let i = 0; i < obj.annotations.length; i += 1) {
       const item = obj.annotations[i];
       if (!item || typeof item !== "object") {
         return { error: `annotations[${i}] must be an object` };
@@ -116,19 +114,19 @@ function unwrapBody(body: unknown): Record<string, unknown>[] | ParseError {
   }
 
   return { error: 'Missing required "source" field or "annotations" array' };
-}
+};
 
-function requireString(
+const requireString = (
   obj: Record<string, unknown>,
   field: string,
   index: number
-): string | ParseError {
+): string | ParseError => {
   const val = obj[field];
   if (typeof val !== "string" || val.length === 0) {
     return { error: `annotations[${index}] missing required "${field}" field` };
   }
   return val;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Plan mode transformer — produces Annotation objects
@@ -140,7 +138,8 @@ interface PlanAnnotation {
   blockId: string;
   startOffset: number;
   endOffset: number;
-  type: string; // AnnotationType value
+  // AnnotationType value
+  type: string;
   text?: string;
   originalText: string;
   createdA: number;
@@ -154,16 +153,16 @@ interface PlanAnnotation {
 
 const VALID_PLAN_TYPES = ["DELETION", "COMMENT", "GLOBAL_COMMENT"];
 
-export function transformPlanInput(
+export const transformPlanInput = (
   body: unknown
-): { annotations: PlanAnnotation[] } | ParseError {
+): { annotations: PlanAnnotation[] } | ParseError => {
   const items = unwrapBody(body);
   if ("error" in items) {
     return items;
   }
 
   const annotations: PlanAnnotation[] = [];
-  for (let i = 0; i < items.length; i++) {
+  for (let i = 0; i < items.length; i += 1) {
     const obj = items[i];
     if (!obj) {
       continue;
@@ -241,7 +240,7 @@ export function transformPlanInput(
   }
 
   return { annotations };
-}
+};
 
 // ---------------------------------------------------------------------------
 // Review mode transformer — produces CodeAnnotation objects
@@ -250,7 +249,8 @@ export function transformPlanInput(
 /** The CodeAnnotation type shape for review mode (mirrors packages/ui/types.ts). */
 interface ReviewAnnotation {
   id: string;
-  type: string; // CodeAnnotationType value
+  // CodeAnnotationType value
+  type: string;
   scope?: string;
   filePath: string;
   lineStart: number;
@@ -263,9 +263,12 @@ interface ReviewAnnotation {
   author?: string;
   source?: string;
   // Agent review metadata (optional — only set by agent review findings)
-  severity?: string; // "important" | "nit" | "pre_existing"
-  reasoning?: string; // Validation chain explaining how the issue was confirmed
-  reviewProfileLabel?: string; // Custom review profile that produced this finding
+  // "important" | "nit" | "pre_existing"
+  severity?: string;
+  // Validation chain explaining how the issue was confirmed
+  reasoning?: string;
+  // Custom review profile that produced this finding
+  reviewProfileLabel?: string;
   prUrl?: string;
   prNumber?: number;
   prTitle?: string;
@@ -300,11 +303,11 @@ export interface FindingPlacement {
  * For file and general placements the line is 0; for general the path is "".
  * Consumers branch on `scope`, never on the sentinel values.
  */
-export function classifyFindingPlacement(
+export const classifyFindingPlacement = (
   filePath: string,
   lineStart: number | null | undefined,
   lineEnd: number | null | undefined
-): FindingPlacement {
+): FindingPlacement => {
   const hasFile = filePath.length > 0;
   const hasLine = typeof lineStart === "number";
   if (hasFile && hasLine) {
@@ -319,18 +322,18 @@ export function classifyFindingPlacement(
     return { scope: "file", filePath, lineStart: 0, lineEnd: 0 };
   }
   return { scope: "general", filePath: "", lineStart: 0, lineEnd: 0 };
-}
+};
 
-export function transformReviewInput(
+export const transformReviewInput = (
   body: unknown
-): { annotations: ReviewAnnotation[] } | ParseError {
+): { annotations: ReviewAnnotation[] } | ParseError => {
   const items = unwrapBody(body);
   if ("error" in items) {
     return items;
   }
 
   const annotations: ReviewAnnotation[] = [];
-  for (let i = 0; i < items.length; i++) {
+  for (let i = 0; i < items.length; i += 1) {
     const obj = items[i];
     if (!obj) {
       continue;
@@ -477,7 +480,7 @@ export function transformReviewInput(
   }
 
   return { annotations };
-}
+};
 
 // ---------------------------------------------------------------------------
 // Annotation Store (generic)
@@ -516,14 +519,14 @@ export interface AnnotationStore<T extends StorableAnnotation> {
  * HTTP transport (SSE broadcasting, request parsing) is handled by
  * the server-specific adapter (Bun or Pi).
  */
-export function createAnnotationStore<
+export const createAnnotationStore = <
   T extends StorableAnnotation,
->(): AnnotationStore<T> {
+>(): AnnotationStore<T> => {
   const annotations: T[] = [];
   const listeners = new Set<MutationListener<T>>();
   let version = 0;
 
-  function emit(event: ExternalAnnotationEvent<T>): void {
+  const emit = (event: ExternalAnnotationEvent<T>): void => {
     for (const listener of listeners) {
       try {
         listener(event);
@@ -531,7 +534,7 @@ export function createAnnotationStore<
         // Don't let a failing listener break the store
       }
     }
-  }
+  };
 
   return {
     add(items) {
@@ -539,7 +542,7 @@ export function createAnnotationStore<
         for (const item of items) {
           annotations.push(item);
         }
-        version++;
+        version += 1;
         emit({ type: "add", annotations: items });
       }
       return items;
@@ -551,7 +554,7 @@ export function createAnnotationStore<
         return false;
       }
       annotations.splice(idx, 1);
-      version++;
+      version += 1;
       emit({ type: "remove", ids: [id] });
       return true;
     },
@@ -572,21 +575,21 @@ export function createAnnotationStore<
       const { id: _id, source: _source, ...rest } = fields;
       const merged: T = { ...existing, ...rest };
       annotations[idx] = merged;
-      version++;
+      version += 1;
       emit({ type: "update", id, annotation: merged });
       return merged;
     },
 
     clearBySource(source) {
       const before = annotations.length;
-      for (let i = annotations.length - 1; i >= 0; i--) {
+      for (let i = annotations.length - 1; i >= 0; i -= 1) {
         if (annotations[i]?.source === source) {
           annotations.splice(i, 1);
         }
       }
       const removed = before - annotations.length;
       if (removed > 0) {
-        version++;
+        version += 1;
         emit({ type: "clear", source });
       }
       return removed;
@@ -596,7 +599,7 @@ export function createAnnotationStore<
       const count = annotations.length;
       if (count > 0) {
         annotations.length = 0;
-        version++;
+        version += 1;
         emit({ type: "clear" });
       }
       return count;
@@ -617,7 +620,7 @@ export function createAnnotationStore<
       };
     },
   };
-}
+};
 
 // ---------------------------------------------------------------------------
 // PATCH validation (shared by both runtimes)
@@ -846,10 +849,10 @@ const NON_CLEARABLE_FIELDS = new Set([
  * merged into the stored annotation, or a `ParseError` naming the field whose
  * value failed its validator.
  */
-export function validateAnnotationPatch(
+export const validateAnnotationPatch = (
   mode: AnnotationPatchMode,
   body: unknown
-): { fields: Record<string, unknown> } | ParseError {
+): { fields: Record<string, unknown> } | ParseError => {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { error: "Request body must be a JSON object" };
   }
@@ -885,4 +888,4 @@ export function validateAnnotationPatch(
     fields[key] = result.value;
   }
   return { fields };
-}
+};

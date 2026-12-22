@@ -80,7 +80,7 @@ interface Recorded {
   renders: number;
 }
 
-function fakeRuntime(): { runtime: any; recorded: Recorded } {
+const fakeRuntime = (): { runtime: any; recorded: Recorded } => {
   const recorded: Recorded = { initialize: [], renders: 0 };
   const runtime = {
     initialize(config: unknown) {
@@ -92,7 +92,7 @@ function fakeRuntime(): { runtime: any; recorded: Recorded } {
     },
   };
   return { runtime, recorded };
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -100,16 +100,16 @@ let styleEl: HTMLStyleElement | null = null;
 const stored = new Map<string, string>();
 let setModeFromTest: ((mode: "dark" | "light") => void) | null = null;
 
-function ModeHandle(): null {
+const ModeHandle = (): null => {
   const { setMode } = useTheme();
   setModeFromTest = setMode;
   return null;
-}
+};
 
-async function mount(
+const mount = async (
   children: React.ReactNode,
   withProvider = true
-): Promise<void> {
+): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   const r = createRoot(host);
@@ -126,20 +126,21 @@ async function mount(
       )
     );
   });
-}
+};
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   // The render effect awaits the (already resolved) runtime, then the render.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 4; i += 1) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 5));
+      await new Promise((r) => {
+        setTimeout(r, 5);
+      });
     });
   }
-}
+};
 
-function svgCount(): number {
-  return host?.querySelectorAll('svg[data-sentinel="diagram"]').length ?? 0;
-}
+const svgCount = (): number =>
+  host?.querySelectorAll('svg[data-sentinel="diagram"]').length ?? 0;
 
 describe("MermaidBlock theming", () => {
   beforeEach(() => {

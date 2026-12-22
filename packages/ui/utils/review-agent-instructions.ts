@@ -10,8 +10,8 @@
  * The caller supplies the review's base URL, including its reverse-proxy path.
  * Access tokens and cookies are not copied into these instructions.
  */
-export function buildReviewAgentInstructions(origin: string): string {
-  return `# Plannotator — External Review Comments
+export const buildReviewAgentInstructions = (origin: string): string =>
+  `# Plannotator — External Review Comments
 
 You can submit review feedback on the user's current code-review session by POSTing annotations to a small HTTP API. The user will see them immediately — pinned inline to the relevant diff lines, plus entries in a sidebar — and can accept, edit, or delete them.
 
@@ -232,4 +232,3 @@ This is why \`source\` matters. Pick a stable identifier and stick with it.
 - No idempotency. Posting the same annotation twice creates two entries.
 - This API is local to the user's machine. Treat it as a UI surface, not a public service.
 `;
-}

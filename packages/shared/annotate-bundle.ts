@@ -36,22 +36,20 @@ const RENDER_AS: readonly AnnotateBundleRenderAs[] = [
   "graphviz",
 ];
 
-function separatorFree(path: string): string {
-  return path.replaceAll("\\", "/");
-}
+const separatorFree = (path: string): string => path.replaceAll("\\", "/");
 
 /** The file name of a path (either separator). */
-export function annotateBundleBaseName(path: string): string {
-  const normalized = separatorFree(path).replace(/\/+$/, "");
+export const annotateBundleBaseName = (path: string): string => {
+  const normalized = separatorFree(path).replace(/\/+$/u, "");
   return normalized.slice(normalized.lastIndexOf("/") + 1) || normalized;
-}
+};
 
 /**
  * The deepest directory that contains every file of the bundle: the root the
  * file list labels paths against. `/` (or a drive root) when the files share
  * nothing else. Paths are compared segment by segment, never by string prefix.
  */
-export function annotateBundleRoot(paths: readonly string[]): string {
+export const annotateBundleRoot = (paths: readonly string[]): string => {
   if (paths.length === 0) {
     return "/";
   }
@@ -83,40 +81,41 @@ export function annotateBundleRoot(paths: readonly string[]): string {
   if (joined === "") {
     return "/";
   }
-  if (/^[A-Za-z]:$/.test(joined)) {
+  if (/^[A-Za-z]:$/u.test(joined)) {
     return `${joined}/`;
   }
   return joined;
-}
+};
 
 /** A path relative to the bundle root, for labels ("docs/spec.md"). */
-export function annotateBundleRelativePath(path: string, root: string): string {
+export const annotateBundleRelativePath = (
+  path: string,
+  root: string
+): string => {
   const normalized = separatorFree(path);
-  const base = separatorFree(root).replace(/\/+$/, "");
+  const base = separatorFree(root).replace(/\/+$/u, "");
   if (base === "") {
-    return normalized.replace(/^\/+/, "");
+    return normalized.replace(/^\/+/u, "");
   }
   return normalized.startsWith(`${base}/`)
     ? normalized.slice(base.length + 1)
     : normalized;
-}
+};
 
 /** "file 2 of 3": where the open file sits in its bundle (1-based). */
-export function annotateBundlePositionText(
+export const annotateBundlePositionText = (
   index: number,
   total: number
-): string {
-  return `file ${index} of ${total}`;
-}
+): string => `file ${index} of ${total}`;
 
 /**
  * The `bundle` field of an /api/plan answer, validated: a list of two or
  * more `{ path, renderAs }` with distinct absolute-looking paths. Anything
  * else is null, so a malformed payload opens no bundle UI.
  */
-export function parseAnnotateBundle(
+export const parseAnnotateBundle = (
   value: unknown
-): AnnotateBundleFile[] | null {
+): AnnotateBundleFile[] | null => {
   if (!Array.isArray(value) || value.length < 2) {
     return null;
   }
@@ -144,15 +143,14 @@ export function parseAnnotateBundle(
     });
   }
   return files;
-}
+};
 
 /**
  * The files of a bundle on one line, for the `File: <path>` slot of the
  * annotate feedback prompts (the header there reads "Files").
  */
-export function annotateBundleTargetText(paths: readonly string[]): string {
-  return paths.join(", ");
-}
+export const annotateBundleTargetText = (paths: readonly string[]): string =>
+  paths.join(", ");
 
 /** One bundle file and how many submitted comments were made on it. */
 export interface AnnotateBundleDocumentCount {
@@ -168,10 +166,10 @@ export interface AnnotateBundleDocumentCount {
  * and a bundle has no document of its own); comments without one (the
  * bundle-level notes) count toward no file.
  */
-export function annotateBundleDocumentCounts(
+export const annotateBundleDocumentCounts = (
   paths: readonly string[],
   annotations: readonly unknown[]
-): AnnotateBundleDocumentCount[] {
+): AnnotateBundleDocumentCount[] => {
   const counts = new Map<string, number>();
   for (const annotation of annotations) {
     const documentPath = (annotation as { documentPath?: unknown } | null)
@@ -186,20 +184,20 @@ export function annotateBundleDocumentCounts(
     path,
     annotationCount: counts.get(separatorFree(path)) ?? 0,
   }));
-}
+};
 
 /**
  * The index of `path` in the bundle, or -1. Paths compare with either
  * separator so a Windows path the server sends matches the one the editor
  * built.
  */
-export function annotateBundleIndexOf(
+export const annotateBundleIndexOf = (
   files: readonly AnnotateBundleFile[],
   path: string | null | undefined
-): number {
+): number => {
   if (!path) {
     return -1;
   }
   const wanted = separatorFree(path);
   return files.findIndex((file) => separatorFree(file.path) === wanted);
-}
+};

@@ -11,7 +11,7 @@ import {
   methodExpansions,
 } from "./method-context";
 
-function fixture(old: string, next: string, name = "methods.py") {
+const fixture = (old: string, next: string, name = "methods.py") => {
   const patch = createTwoFilesPatch(name, name, old, next);
   const diff = processFile(patch, {
     oldFile: { name, contents: old },
@@ -21,7 +21,7 @@ function fixture(old: string, next: string, name = "methods.py") {
     throw new Error("Expected a diff");
   }
   return { patch, diff };
-}
+};
 const body = `class C:\n    def run(self):\n${Array.from(
   { length: 140 },
   (_, i) => `        v${i} = ${i}\n`

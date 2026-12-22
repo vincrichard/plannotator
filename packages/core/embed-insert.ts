@@ -31,12 +31,12 @@ export interface EmbedInsertPlan {
  * @param embedLine - Exact host-built embed line.
  * @returns The replacement range, inserted text, and caret destination.
  */
-export function planEmbedInsert(
+export const planEmbedInsert = (
   body: string,
   from: number,
   to: number,
   embedLine: string
-): EmbedInsertPlan {
+): EmbedInsertPlan => {
   // Extend the replacement to the start of the line. The picker only fires
   // when everything before the typed query is whitespace.
   let lineStart = body.lastIndexOf("\n", from - 1) + 1;
@@ -50,7 +50,7 @@ export function planEmbedInsert(
   if (lineStart > 0) {
     const previousLineStart = body.lastIndexOf("\n", lineStart - 2) + 1;
     const previousLine = body.slice(previousLineStart, lineStart - 1);
-    if (!/^\s*$/.test(previousLine)) {
+    if (!/^\s*$/u.test(previousLine)) {
       prefix = "\n";
     }
   }
@@ -63,7 +63,7 @@ export function planEmbedInsert(
   }
   const restOfLine = body.slice(to, lineEnd);
   let suffix: string;
-  if (!/^\s*$/.test(restOfLine)) {
+  if (!/^\s*$/u.test(restOfLine)) {
     suffix = "\n\n";
   } else if (lineEnd >= body.length) {
     suffix = "\n";
@@ -73,7 +73,7 @@ export function planEmbedInsert(
       nextLineEnd = body.length;
     }
     const nextLine = body.slice(lineEnd + 1, nextLineEnd);
-    suffix = /^\s*$/.test(nextLine) ? "" : "\n";
+    suffix = /^\s*$/u.test(nextLine) ? "" : "\n";
   }
 
   const embedEnd = lineStart + prefix.length + embedLine.length;
@@ -81,8 +81,8 @@ export function planEmbedInsert(
     from: lineStart,
     // Swallow a whitespace-only rest of line. Leaving it behind would add
     // trailing spaces to the embed line and break exact-line host grammars.
-    to: /^\s*$/.test(restOfLine) ? lineEnd : to,
+    to: /^\s*$/u.test(restOfLine) ? lineEnd : to,
     insert: prefix + embedLine + suffix,
     cursor: embedEnd + 1,
   };
-}
+};

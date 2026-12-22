@@ -178,13 +178,13 @@ const CODE_REVIEW_PROGRESS_STATUS = "plannotator-review";
 // fresh bind, not a stale leftover).
 const activeBrowserSessionStops = new Map<() => void, number>();
 
-function registerSessionStop(stop: () => void): () => void {
+const registerSessionStop = (stop: () => void): (() => void) => {
   activeBrowserSessionStops.set(stop, Date.now());
   return () => activeBrowserSessionStops.delete(stop);
-}
+};
 
 // Exception-safe: one broken stop must not shield the remaining sessions.
-function runSessionStops(stops: Iterable<() => void>): void {
+const runSessionStops = (stops: Iterable<() => void>): void => {
   for (const stop of [...stops]) {
     try {
       stop();
@@ -194,16 +194,15 @@ function runSessionStops(stops: Iterable<() => void>): void {
       );
     }
   }
-}
+};
 
-export function stopAllBrowserDecisionSessions(): void {
+export const stopAllBrowserDecisionSessions = (): void => {
   runSessionStops(activeBrowserSessionStops.keys());
-}
+};
 
 /** Test seam: number of live tracked browser sessions. */
-export function getActiveBrowserSessionCount(): number {
-  return activeBrowserSessionStops.size;
-}
+export const getActiveBrowserSessionCount = (): number =>
+  activeBrowserSessionStops.size;
 
 const createStoppedError = () => {
   const e = new Error("Plannotator browser session was stopped.");
@@ -211,12 +210,15 @@ const createStoppedError = () => {
   return e;
 };
 
-function setCodeReviewProgress(ctx: ExtensionContext, message?: string): void {
+const setCodeReviewProgress = (
+  ctx: ExtensionContext,
+  message?: string
+): void => {
   ctx.ui.setStatus(
     CODE_REVIEW_PROGRESS_STATUS,
     message ? ctx.ui.theme.fg("accent", message) : undefined
   );
-}
+};
 
 export interface PlanReviewBrowserSession extends BrowserDecisionSession<PlanReviewDecision> {
   reviewId: string;
@@ -233,14 +235,15 @@ export interface PlanReviewBrowserSession extends BrowserDecisionSession<PlanRev
   closeKeepingDraft?: PlanServerResult["closeKeepingDraft"];
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
-}
+const delay = (ms: number): Promise<void> =>
+  new Promise((resolvePromise) => {
+    setTimeout(resolvePromise, ms);
+  });
 
 // Both fixed-port bind failures from listenOnPort: a single busy port and an
 // exhausted explicit range.
 const PORT_IN_USE_PATTERN =
-  /\bPort \d+ in use\b|\bPort selection .+ exhausted\b/;
+  /\bPort \d+ in use\b|\bPort selection .+ exhausted\b/u;
 
 // A fixed-port session (remote mode) abandoned without a decision keeps its
 // server listening forever in this long-lived pi process, so the next
@@ -248,7 +251,7 @@ const PORT_IN_USE_PATTERN =
 // self-preemption may stop, and only those registered before the failing
 // start began: a session registered after that is a concurrent sibling's
 // fresh bind, not a stale leftover. Returns whether anything was stopped.
-function stopBrowserSessionsRegisteredBefore(startedAt: number): boolean {
+const stopBrowserSessionsRegisteredBefore = (startedAt: number): boolean => {
   const stale = [...activeBrowserSessionStops]
     .filter(([, registeredAt]) => registeredAt < startedAt)
     .map(([stop]) => stop);
@@ -257,14 +260,14 @@ function stopBrowserSessionsRegisteredBefore(startedAt: number): boolean {
   }
   runSessionStops(stale);
   return true;
-}
+};
 
-export async function startServerWithSelfPreemption<T>(
+export const startServerWithSelfPreemption = async <T>(
   start: () => Promise<T>,
   stopPrevious: (
     startedAt: number
   ) => boolean = stopBrowserSessionsRegisteredBefore
-): Promise<T> {
+): Promise<T> => {
   const startedAt = Date.now();
   try {
     return await start();
@@ -280,29 +283,29 @@ export async function startServerWithSelfPreemption<T>(
     await delay(150);
     return await start();
   }
-}
+};
 
-async function openBrowserForServer(
+const openBrowserForServer = async (
   serverUrl: string,
   ctx: ExtensionContext
-): Promise<void> {
+): Promise<void> => {
   const browserResult = await openBrowser(serverUrl);
   if (ctx.mode === "rpc" || isRemoteSession()) {
     ctx.ui.notify(`[Plannotator] ${serverUrl}`, "info");
   } else if (!browserResult.opened) {
     ctx.ui.notify(`Open this URL to review: ${serverUrl}`, "info");
   }
-}
+};
 
-async function buildLocalWorkspaceReview(
+const buildLocalWorkspaceReview = async (
   root: string,
   options: {
     requestedDiffType?: DiffType | WorkspaceDiffType;
     configuredDiffType?: DiffType;
     hideWhitespace?: boolean;
   } = {}
-): Promise<WorkspaceReviewSession> {
-  return await WorkspaceReviewSession.create(
+): Promise<WorkspaceReviewSession> =>
+  await WorkspaceReviewSession.create(
     {
       async detectVcsType(cwd?: string) {
         return (await detectManagedVcs(cwd))?.id;
@@ -319,13 +322,12 @@ async function buildLocalWorkspaceReview(
     root,
     options
   );
-}
 
-async function openBrowserAndWait<T>(
+const openBrowserAndWait = async <T>(
   server: { url: string; stop: () => void },
   ctx: ExtensionContext,
   waitForResult: () => Promise<T>
-): Promise<T> {
+): Promise<T> => {
   // The archive path never goes through startBrowserDecisionSession, so track
   // its stop here for the session's lifetime: an abandoned archive tab would
   // otherwise hold its fixed port beyond self-preemption's reach (#1159).
@@ -336,7 +338,7 @@ async function openBrowserAndWait<T>(
   } finally {
     unregister();
   }
-}
+};
 
 async function waitForDecisionWithCleanup<T>(
   server: { url: string; stop: () => void },
@@ -351,12 +353,12 @@ async function waitForDecisionWithCleanup<T>(
   }
 }
 
-export function startBrowserDecisionSession<T>(
+export const startBrowserDecisionSession = <T>(
   server: { url: string; stop: () => void; hostControl?: HostControl },
   ctx: ExtensionContext,
   waitForResult: () => Promise<T>,
   signal?: AbortSignal
-): BrowserDecisionSession<T> {
+): BrowserDecisionSession<T> => {
   let stopped = false;
   let stopReject: ((err: Error) => void) | undefined;
   let decisionPromise: Promise<T> | undefined;
@@ -415,14 +417,14 @@ export function startBrowserDecisionSession<T>(
     stop,
     ...(server.hostControl ? { hostControl: server.hostControl } : {}),
   };
-}
+};
 
-export async function startPlanReviewBrowserSession(
+export const startPlanReviewBrowserSession = async (
   ctx: ExtensionContext,
   planContent: string,
   signal?: AbortSignal,
   options: { sessionBridge?: SessionBridge; planRevisions?: boolean } = {}
-): Promise<PlanReviewBrowserSession> {
+): Promise<PlanReviewBrowserSession> => {
   if (!ctx.hasUI) {
     throw new Error(
       "Plannotator browser review is unavailable in this session."
@@ -443,14 +445,14 @@ export async function startPlanReviewBrowserSession(
       htmlContent: planHtmlContent,
       origin: "pi",
       sharingEnabled: resolveSharingEnabled(loadConfig()),
-      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
-      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
-      ...(options.sessionBridge !== undefined
-        ? { sessionBridge: options.sessionBridge }
-        : {}),
-      ...(options.planRevisions !== undefined
-        ? { planRevisions: options.planRevisions }
-        : {}),
+      ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
+      ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
+      ...(options.sessionBridge === undefined
+        ? {}
+        : { sessionBridge: options.sessionBridge }),
+      ...(options.planRevisions === undefined
+        ? {}
+        : { planRevisions: options.planRevisions }),
     })
   );
 
@@ -473,30 +475,28 @@ export async function startPlanReviewBrowserSession(
     updatePlan: server.updatePlan,
     closeKeepingDraft: server.closeKeepingDraft,
   };
-}
+};
 
-export async function openPlanReviewBrowser(
+export const openPlanReviewBrowser = async (
   ctx: ExtensionContext,
   planContent: string,
   signal?: AbortSignal
-): Promise<PlanReviewDecision> {
+): Promise<PlanReviewDecision> => {
   const session = await startPlanReviewBrowserSession(ctx, planContent, signal);
   return await session.waitForDecision();
-}
+};
 
-export function shouldUseLocalPrCheckout(options: {
+export const shouldUseLocalPrCheckout = (options: {
   useLocal?: boolean | undefined;
-}): boolean {
-  return options.useLocal !== false;
-}
+}): boolean => options.useLocal !== false;
 
-export async function openCodeReview(
+export const openCodeReview = async (
   ctx: ExtensionContext,
   options: CodeReviewOptions = {}
-): Promise<CodeReviewDecision> {
+): Promise<CodeReviewDecision> => {
   const session = await startCodeReviewBrowserSession(ctx, options);
   return await session.waitForDecision();
-}
+};
 
 export async function startCodeReviewBrowserSession(
   ctx: ExtensionContext,
@@ -561,12 +561,12 @@ async function createCodeReviewBrowserSession(
         await import("./generated/review-open-state.ts");
       const openState = resolveReviewOpenState({
         parsed: {
-          ...(options.defaultBranch !== undefined
-            ? { base: options.defaultBranch }
-            : {}),
-          ...(options.diffType !== undefined
-            ? { diffType: options.diffType }
-            : {}),
+          ...(options.defaultBranch === undefined
+            ? {}
+            : { base: options.defaultBranch }),
+          ...(options.diffType === undefined
+            ? {}
+            : { diffType: options.diffType }),
         },
         isPRMode: true,
         isWorkspace: false,
@@ -658,7 +658,7 @@ async function createCodeReviewBrowserSession(
         ) {
           throw new Error(`Invalid base branch: ${prMetadata.baseBranch}`);
         }
-        if (!/^[0-9a-f]{40,64}$/i.test(prMetadata.baseSha)) {
+        if (!/^[0-9a-f]{40,64}$/iu.test(prMetadata.baseSha)) {
           throw new Error(`Invalid base SHA: ${prMetadata.baseSha}`);
         }
 
@@ -676,7 +676,7 @@ async function createCodeReviewBrowserSession(
             const repoMatches =
               !!currentRepo &&
               currentRepo.toLowerCase() === prRepo.toLowerCase();
-            const sshHost = /^[^@]+@([^:]+):/.exec(remoteUrl)?.[1];
+            const sshHost = /^[^@]+@([^:]+):/u.exec(remoteUrl)?.[1];
             const httpsHost = (() => {
               try {
                 return new URL(remoteUrl).hostname;
@@ -777,7 +777,7 @@ async function createCodeReviewBrowserSession(
           setCodeReviewProgress(ctx, `Cloning ${prRepo}...`);
           const cloneResult = spawnSync(cloneCmd, cloneArgs, {
             encoding: "utf-8",
-            ...(cloneEnv !== undefined ? { env: cloneEnv } : {}),
+            ...(cloneEnv === undefined ? {} : { env: cloneEnv }),
           });
           if ((cloneResult.status ?? 1) !== 0) {
             throw new Error(
@@ -926,16 +926,16 @@ async function createCodeReviewBrowserSession(
         }
         const openState = resolveReviewOpenState({
           parsed: {
-            ...(requestedBase !== undefined ? { base: requestedBase } : {}),
-            ...(requestedDiffType !== undefined
-              ? { diffType: requestedDiffType }
-              : {}),
+            ...(requestedBase === undefined ? {} : { base: requestedBase }),
+            ...(requestedDiffType === undefined
+              ? {}
+              : { diffType: requestedDiffType }),
           },
           isPRMode: false,
           isWorkspace: false,
-          ...(providerId !== undefined ? { providerId } : {}),
+          ...(providerId === undefined ? {} : { providerId }),
           resolvedDefaultDiffType: resolveDefaultDiffType(config),
-          ...(baseResolves !== undefined ? { baseResolves } : {}),
+          ...(baseResolves === undefined ? {} : { baseResolves }),
         });
         if (openState.error) {
           throw new Error(openState.error);
@@ -948,10 +948,10 @@ async function createCodeReviewBrowserSession(
       } else {
         const openState = resolveReviewOpenState({
           parsed: {
-            ...(requestedBase !== undefined ? { base: requestedBase } : {}),
-            ...(requestedDiffType !== undefined
-              ? { diffType: requestedDiffType }
-              : {}),
+            ...(requestedBase === undefined ? {} : { base: requestedBase }),
+            ...(requestedDiffType === undefined
+              ? {}
+              : { diffType: requestedDiffType }),
           },
           isPRMode: false,
           isWorkspace: true,
@@ -987,9 +987,9 @@ async function createCodeReviewBrowserSession(
       initialBaseExplicit = openStateFromFlags && requestedBase !== undefined;
     } else {
       workspace = await buildLocalWorkspaceReview(cwd, {
-        ...(options.diffType !== undefined
-          ? { requestedDiffType: options.diffType }
-          : {}),
+        ...(options.diffType === undefined
+          ? {}
+          : { requestedDiffType: options.diffType }),
         configuredDiffType: resolveDefaultDiffType(config),
         hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
       });
@@ -1041,53 +1041,53 @@ async function createCodeReviewBrowserSession(
   const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
   const server = await startServerWithSelfPreemption(() =>
     startReviewServer({
-      ...(options.sessionBridge !== undefined
-        ? { sessionBridge: options.sessionBridge }
-        : {}),
+      ...(options.sessionBridge === undefined
+        ? {}
+        : { sessionBridge: options.sessionBridge }),
       rawPatch,
       gitRef,
-      ...(diffError !== undefined ? { error: diffError } : {}),
+      ...(diffError === undefined ? {} : { error: diffError }),
       origin: "pi",
       project: detectProjectName(
         options.includeReviewDirectory
           ? (gitCtx?.cwd ?? workspace?.root ?? options.cwd)
           : options.cwd
       ),
-      ...(options.includeReviewDirectory !== undefined
-        ? { includeReviewDirectory: options.includeReviewDirectory }
-        : {}),
-      ...(diffType !== undefined ? { diffType } : {}),
-      ...(gitCtx !== undefined ? { gitContext: gitCtx } : {}),
-      ...(initialBase !== undefined ? { initialBase } : {}),
+      ...(options.includeReviewDirectory === undefined
+        ? {}
+        : { includeReviewDirectory: options.includeReviewDirectory }),
+      ...(diffType === undefined ? {} : { diffType }),
+      ...(gitCtx === undefined ? {} : { gitContext: gitCtx }),
+      ...(initialBase === undefined ? {} : { initialBase }),
       initialBaseExplicit,
       openStatePinned: openStateFromFlags,
-      ...(options.gitRemoteCheck !== undefined
-        ? { gitRemoteCheck: options.gitRemoteCheck }
-        : {}),
-      ...(initialFingerprint !== undefined ? { initialFingerprint } : {}),
-      ...(initialFileIdentities !== undefined ? { initialFileIdentities } : {}),
-      ...(prMetadata !== undefined ? { prMetadata } : {}),
+      ...(options.gitRemoteCheck === undefined
+        ? {}
+        : { gitRemoteCheck: options.gitRemoteCheck }),
+      ...(initialFingerprint === undefined ? {} : { initialFingerprint }),
+      ...(initialFileIdentities === undefined ? {} : { initialFileIdentities }),
+      ...(prMetadata === undefined ? {} : { prMetadata }),
       prPatchIncomplete,
-      ...(workspace !== undefined ? { workspace } : {}),
-      ...(agentCwd !== undefined ? { agentCwd } : {}),
-      ...(patchBacking !== undefined ? { patchBacking } : {}),
-      ...(worktreePool !== undefined ? { worktreePool } : {}),
+      ...(workspace === undefined ? {} : { workspace }),
+      ...(agentCwd === undefined ? {} : { agentCwd }),
+      ...(patchBacking === undefined ? {} : { patchBacking }),
+      ...(worktreePool === undefined ? {} : { worktreePool }),
       htmlContent: reviewHtmlContent,
       sharingEnabled: resolveSharingEnabled(loadConfig()),
       // Pi's review consumer (index.ts) sends approve-time feedback after the
       // approved prompt, so the advert is unconditional — same shape as the
       // annotate session's advert below (spec §6.4).
       approvalNotesSupported: true,
-      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
-      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
-      ...(worktreeCleanup !== undefined ? { onCleanup: worktreeCleanup } : {}),
+      ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
+      ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
+      ...(worktreeCleanup === undefined ? {} : { onCleanup: worktreeCleanup }),
     })
   );
 
   return startBrowserDecisionSession(server, ctx, server.waitForDecision);
 }
 
-export async function openMarkdownAnnotation(
+export const openMarkdownAnnotation = async (
   ctx: ExtensionContext,
   filePath: string,
   markdown: string,
@@ -1096,7 +1096,7 @@ export async function openMarkdownAnnotation(
   sourceInfo?: string,
   sourceConverted?: boolean,
   gate?: boolean
-): Promise<AnnotateDecision> {
+): Promise<AnnotateDecision> => {
   const session = await startMarkdownAnnotationSession(
     ctx,
     filePath,
@@ -1108,7 +1108,7 @@ export async function openMarkdownAnnotation(
     gate
   );
   return await session.waitForDecision();
-}
+};
 
 export async function startMarkdownAnnotationSession(
   ctx: ExtensionContext,
@@ -1181,27 +1181,27 @@ export async function startMarkdownAnnotationSession(
   const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
   const server = await startServerWithSelfPreemption(() =>
     startAnnotateServer({
-      ...(sessionBridge !== undefined ? { sessionBridge } : {}),
+      ...(sessionBridge === undefined ? {} : { sessionBridge }),
       markdown: resolvedMarkdown,
       filePath,
       origin: "pi",
       mode,
-      ...(liveApp !== undefined ? { liveApp } : {}),
-      ...(folderPath !== undefined ? { folderPath } : {}),
-      ...(bundleFiles !== undefined ? { bundleFiles } : {}),
-      ...(recentMessages !== undefined ? { recentMessages } : {}),
-      ...(sourceInfo !== undefined ? { sourceInfo } : {}),
-      ...(sourceConverted !== undefined ? { sourceConverted } : {}),
-      ...(gate !== undefined ? { gate } : {}),
+      ...(liveApp === undefined ? {} : { liveApp }),
+      ...(folderPath === undefined ? {} : { folderPath }),
+      ...(bundleFiles === undefined ? {} : { bundleFiles }),
+      ...(recentMessages === undefined ? {} : { recentMessages }),
+      ...(sourceInfo === undefined ? {} : { sourceInfo }),
+      ...(sourceConverted === undefined ? {} : { sourceConverted }),
+      ...(gate === undefined ? {} : { gate }),
       approvalNotesSupported: true,
       clientLeaseSupported: gate === true && !isRemoteSession(),
-      ...(rawHtml !== undefined ? { rawHtml } : {}),
-      ...(renderHtml !== undefined ? { renderHtml } : {}),
-      ...(convertHtml !== undefined ? { convertHtml } : {}),
+      ...(rawHtml === undefined ? {} : { rawHtml }),
+      ...(renderHtml === undefined ? {} : { renderHtml }),
+      ...(convertHtml === undefined ? {} : { convertHtml }),
       htmlContent: planHtmlContent,
       sharingEnabled: resolveSharingEnabled(loadConfig()),
-      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
-      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
+      ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
+      ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
       agentCwd: ctx.cwd,
       project: detectProjectName(),
     })
@@ -1210,12 +1210,12 @@ export async function startMarkdownAnnotationSession(
   return startBrowserDecisionSession(server, ctx, server.waitForDecision);
 }
 
-export async function openLastMessageAnnotation(
+export const openLastMessageAnnotation = async (
   ctx: ExtensionContext,
   lastText: string,
   gate?: boolean,
   recentMessages?: { messageId: string; text: string; timestamp?: string }[]
-): Promise<AnnotateDecision> {
+): Promise<AnnotateDecision> => {
   const session = await startLastMessageAnnotationSession(
     ctx,
     lastText,
@@ -1223,7 +1223,7 @@ export async function openLastMessageAnnotation(
     recentMessages
   );
   return await session.waitForDecision();
-}
+};
 
 export async function startLastMessageAnnotationSession(
   ctx: ExtensionContext,
@@ -1250,10 +1250,10 @@ export async function startLastMessageAnnotationSession(
   );
 }
 
-export async function openArchiveBrowserAction(
+export const openArchiveBrowserAction = async (
   ctx: ExtensionContext,
   customPlanPath?: string
-): Promise<{ opened: boolean }> {
+): Promise<{ opened: boolean }> => {
   if (!ctx.hasUI) {
     throw new Error(
       "Plannotator archive browser is unavailable in this session."
@@ -1274,10 +1274,10 @@ export async function openArchiveBrowserAction(
       htmlContent: planHtmlContent,
       origin: "pi",
       mode: "archive",
-      ...(customPlanPath !== undefined ? { customPlanPath } : {}),
+      ...(customPlanPath === undefined ? {} : { customPlanPath }),
       sharingEnabled: resolveSharingEnabled(loadConfig()),
-      ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
-      ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
+      ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
+      ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
     })
   );
 
@@ -1287,4 +1287,4 @@ export async function openArchiveBrowserAction(
     }
     return { opened: true };
   });
-}
+};

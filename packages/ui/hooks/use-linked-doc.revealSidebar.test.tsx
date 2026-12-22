@@ -29,10 +29,10 @@ const noopViewerHandle: ViewerHandle = {
 
 type SidebarOpenCall = string | undefined;
 
-function Harness(props: {
+const Harness = (props: {
   onLatest: (v: UseLinkedDocReturn) => void;
   opens: SidebarOpenCall[];
-}) {
+}) => {
   const [markdown, setMarkdown] = useState("root markdown");
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<
@@ -71,14 +71,14 @@ function Harness(props: {
 
   props.onLatest(hook);
   return null;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mountHarness(
+const mountHarness = async (
   opens: SidebarOpenCall[]
-): Promise<() => UseLinkedDocReturn> {
+): Promise<() => UseLinkedDocReturn> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -99,7 +99,7 @@ async function mountHarness(
     }
     return latest;
   };
-}
+};
 
 afterEach(async () => {
   if (root) {

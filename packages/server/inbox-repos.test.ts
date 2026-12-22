@@ -71,15 +71,19 @@ afterEach(async () => {
   }
 });
 
-function tempRoot(): string {
+const tempRoot = (): string => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-repos-"))
   );
   roots.push(root);
   return root;
-}
+};
 
-function gitProject(root: string, name: string, origin: string | null): string {
+const gitProject = (
+  root: string,
+  name: string,
+  origin: string | null
+): string => {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
   Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
@@ -87,7 +91,7 @@ function gitProject(root: string, name: string, origin: string | null): string {
     Bun.spawnSync(["git", "remote", "add", "origin", origin], { cwd: dir });
   }
   return dir;
-}
+};
 
 async function send(
   server: InboxServer,
@@ -110,10 +114,10 @@ async function send(
   return result.structuredContent.thread_id;
 }
 
-async function threadRepo(
+const threadRepo = async (
   server: InboxServer,
   threadId: string
-): Promise<InboxProjectRepo | null | undefined> {
+): Promise<InboxProjectRepo | null | undefined> => {
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
@@ -122,14 +126,14 @@ async function threadRepo(
       thread: { project: { repo?: InboxProjectRepo | null } };
     }
   ).thread.project.repo;
-}
+};
 
 /** The thread's repo once the background resolve has landed (a read never waits for git). */
-async function settledRepo(
+const settledRepo = async (
   server: InboxServer,
   threadId: string
-): Promise<InboxProjectRepo | null | undefined> {
-  for (let i = 0; i < 100; i++) {
+): Promise<InboxProjectRepo | null | undefined> => {
+  for (let i = 0; i < 100; i += 1) {
     const repo = await threadRepo(server, threadId);
     if (repo) {
       return repo;
@@ -137,7 +141,7 @@ async function settledRepo(
     await Bun.sleep(30);
   }
   return await threadRepo(server, threadId);
-}
+};
 
 test("a git project's origin rides on the thread payload; a folder without git, or without origin, reads null", async () => {
   const root = tempRoot();
@@ -195,7 +199,7 @@ test("an Inbox that starts on an existing store resolves its projects' remotes; 
   });
   returned = true;
   servers.push(second);
-  for (let i = 0; i < 100 && reads.length === 0; i++) {
+  for (let i = 0; i < 100 && reads.length === 0; i += 1) {
     await Bun.sleep(10);
   }
   expect(reads).toEqual([{ root: platform, afterStart: true }]);
@@ -210,10 +214,10 @@ test("the cache runs at most four reads at once and queues the rest", async () =
   let peak = 0;
   const cache = createInboxRepoCache({
     read: async (root) => {
-      active++;
+      active += 1;
       peak = Math.max(peak, active);
       await Bun.sleep(5);
-      active--;
+      active -= 1;
       return { display: `acme/${root.slice(1)}`, host: "github.com" };
     },
   });

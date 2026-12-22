@@ -94,7 +94,7 @@ const severityRowClass: Record<TourKeyTakeaway["severity"], string> = {
   warning: "bg-warning/[0.03] dark:bg-warning/[0.10]",
 };
 
-function TakeawaysTable({ takeaways }: { takeaways: TourKeyTakeaway[] }) {
+const TakeawaysTable = ({ takeaways }: { takeaways: TourKeyTakeaway[] }) => {
   if (takeaways.length === 0) {
     return null;
   }
@@ -126,7 +126,7 @@ function TakeawaysTable({ takeaways }: { takeaways: TourKeyTakeaway[] }) {
       ))}
     </motion.div>
   );
-}
+};
 
 // ---------------------------------------------------------------------------
 // Page types + animation helpers
@@ -140,12 +140,12 @@ const PAGE_LABELS: Record<TourPage, string> = {
   checklist: "Checklist",
 };
 
-function getPageAnimClass(
+const getPageAnimClass = (
   thisPage: TourPage,
   currentPage: TourPage,
   exitingPage: TourPage | null,
   slideDir: "fwd" | "bwd"
-): string {
+): string => {
   if (exitingPage === thisPage) {
     if (thisPage === "intro") {
       return "tour-intro-exit";
@@ -159,7 +159,7 @@ function getPageAnimClass(
     return slideDir === "fwd" ? "tour-page-enter-fwd" : "tour-page-enter-bwd";
   }
   return "";
-}
+};
 
 // ---------------------------------------------------------------------------
 // Dialog wrapper
@@ -354,8 +354,10 @@ function TourDialogContent({
     }
     walkthroughAutoOpenTriggered.current = true;
 
-    const stopRevealMs = 280; // .tour-stop-reveal duration
-    const stopStaggerMs = 60; // delay between stops
+    // .tour-stop-reveal duration
+    const stopRevealMs = 280;
+    // delay between stops
+    const stopStaggerMs = 60;
     const lastStopFinishesAt =
       stopRevealMs + (tour.stops.length - 1) * stopStaggerMs;
     const breath = 500;

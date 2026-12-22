@@ -39,7 +39,7 @@ const answer = (
   ...extra,
 });
 
-function body(questions: InboxQuestionRecord[], sent: QuestionAnswer[]) {
+const body = (questions: InboxQuestionRecord[], sent: QuestionAnswer[]) => {
   const text = composeInboxReplyBody({
     questions,
     sent,
@@ -48,11 +48,11 @@ function body(questions: InboxQuestionRecord[], sent: QuestionAnswer[]) {
   });
   const first = text.split("\n")[0];
   const sectionAnswered = Number(
-    /(\d+) of \d+ questions? answered/.exec(text)?.[1]
+    /(\d+) of \d+ questions? answered/u.exec(text)?.[1]
   );
-  const sentenceAnswered = Number(/^Answered (\d+)/.exec(first)?.[1] ?? 0);
+  const sentenceAnswered = Number(/^Answered (\d+)/u.exec(first)?.[1] ?? 0);
   return { first, sectionAnswered, sentenceAnswered };
-}
+};
 
 describe("the reply sentence", () => {
   const qs = [question("q1"), question("q2"), question("q3")];

@@ -3,15 +3,14 @@
  * Strips common inline markdown so `**Install** \`bun\`` → `install-bun`.
  * Preserves unicode letters (e.g. "Café" → "café").
  */
-export function slugifyHeading(text: string): string {
-  return text
+export const slugifyHeading = (text: string): string =>
+  text
     .toLowerCase()
-    .replaceAll(/\[\[([^\]]+)\]\]/g, "$1")
-    .replaceAll(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replaceAll(/[*_`~]/g, "")
+    .replaceAll(/\[\[([^\]]+)\]\]/gu, "$1")
+    .replaceAll(/\[([^\]]+)\]\([^)]+\)/gu, "$1")
+    .replaceAll(/[*_`~]/gu, "")
     .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
-    .replaceAll(/^-+|-+$/g, "");
-}
+    .replaceAll(/^-+|-+$/gu, "");
 
 /**
  * Build a blockId → anchor-id map for all headings in the doc, applying
@@ -19,9 +18,9 @@ export function slugifyHeading(text: string): string {
  * First occurrence keeps the bare slug so stable links don't shift when a
  * later duplicate is added.
  */
-export function buildHeadingSlugMap(
+export const buildHeadingSlugMap = (
   blocks: { id: string; type: string; content: string }[]
-): Map<string, string> {
+): Map<string, string> => {
   const map = new Map<string, string>();
   const counts = new Map<string, number>();
   for (const block of blocks) {
@@ -38,4 +37,4 @@ export function buildHeadingSlugMap(
     map.set(block.id, slug);
   }
   return map;
-}
+};

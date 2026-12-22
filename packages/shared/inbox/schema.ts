@@ -33,9 +33,8 @@ export const DECISIONS_FILE = "decisions.jsonl";
 export const ANNOTATIONS_FILE = "annotations.jsonl";
 export const SEQ_FLOOR_FILE = "seq.json";
 
-export function inboxDir(dataDir: string): string {
-  return join(dataDir, INBOX_DIR_NAME);
-}
+export const inboxDir = (dataDir: string): string =>
+  join(dataDir, INBOX_DIR_NAME);
 
 const KINDS: ReadonlySet<InboxRecordKind> = new Set([
   "project",
@@ -50,7 +49,7 @@ const KINDS: ReadonlySet<InboxRecordKind> = new Set([
  * use: not JSON, no numeric `v`, no positive integer `seq`, an unknown kind, or
  * a record whose id is not the line's id.
  */
-export function parseInboxLine(text: string): InboxLine | null {
+export const parseInboxLine = (text: string): InboxLine | null => {
   const trimmed = text.trim();
   if (!trimmed) {
     return null;
@@ -95,7 +94,7 @@ export function parseInboxLine(text: string): InboxLine | null {
     return null;
   }
   return value as InboxLine;
-}
+};
 
 /** An expected refusal from a store operation, with a stable snake_case code. */
 export class InboxError extends Error {

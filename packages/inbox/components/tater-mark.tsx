@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 
 import spriteSheet from "../assets/tater-sidebar.webp";
 
-export function TaterMark() {
+export const TaterMark = () => {
   const ref = useRef<HTMLSpanElement>(null);
   const [offscreen, setOffscreen] = useState(false);
   useEffect(() => {
@@ -36,4 +36,4 @@ export function TaterMark() {
       }}
     />
   );
-}
+};

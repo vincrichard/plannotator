@@ -67,57 +67,57 @@ export interface PlanDiffStats {
 /**
  * Count lines in a string (handles trailing newline correctly).
  */
-function countLines(text: string): number {
+const countLines = (text: string): number => {
   const lines = text.split("\n");
   // diffLines often includes a trailing empty string from the final newline
   if (lines.length > 0 && lines[lines.length - 1] === "") {
     return lines.length - 1;
   }
   return lines.length;
-}
+};
 
 /**
  * The trimmed line range a chunk occupies when its first line is `start`
  * (1-based): leading and trailing blank lines are not counted. Empty when the
  * chunk has no non-blank line.
  */
-function trimmedLineRange(
+const trimmedLineRange = (
   value: string,
   start: number
-): { start: number; end: number } | undefined {
+): { start: number; end: number } | undefined => {
   const lines = value.split("\n");
   if (lines.length > 0 && lines[lines.length - 1] === "") {
     lines.pop();
   }
   let first = 0;
   while (first < lines.length && (lines[first] ?? "").trim() === "") {
-    first++;
+    first += 1;
   }
   if (first >= lines.length) {
     return undefined;
   }
   let last = lines.length - 1;
   while (last > first && (lines[last] ?? "").trim() === "") {
-    last--;
+    last -= 1;
   }
   return { start: start + first, end: start + last };
-}
+};
 
-function oldRange(
+const oldRange = (
   value: string,
   start: number
-): Pick<PlanDiffBlock, "oldStart" | "oldEnd"> {
+): Pick<PlanDiffBlock, "oldStart" | "oldEnd"> => {
   const r = trimmedLineRange(value, start);
   return r === undefined ? {} : { oldStart: r.start, oldEnd: r.end };
-}
+};
 
-function newRange(
+const newRange = (
   value: string,
   start: number
-): Pick<PlanDiffBlock, "newStart" | "newEnd"> {
+): Pick<PlanDiffBlock, "newStart" | "newEnd"> => {
   const r = trimmedLineRange(value, start);
   return r === undefined ? {} : { newStart: r.start, newEnd: r.end };
-}
+};
 
 const INLINE_DIFFABLE_TYPES = new Set<Block["type"]>([
   "paragraph",
@@ -125,7 +125,7 @@ const INLINE_DIFFABLE_TYPES = new Set<Block["type"]>([
   "list-item",
 ]);
 
-function structuralFieldsMatch(a: Block, b: Block): boolean {
+const structuralFieldsMatch = (a: Block, b: Block): boolean => {
   if (a.type !== b.type) {
     return false;
   }
@@ -137,8 +137,9 @@ function structuralFieldsMatch(a: Block, b: Block): boolean {
       a.ordered === b.ordered && a.level === b.level && a.checked === b.checked
     );
   }
-  return true; // paragraph
-}
+  // paragraph
+  return true;
+};
 
 // Sentinel used to replace inline-code spans before word-diffing. Must be
 // made entirely of word characters ([A-Za-z0-9_]) so diffWordsWithSpace
@@ -148,8 +149,8 @@ function structuralFieldsMatch(a: Block, b: Block): boolean {
 // and defeat the round-trip. Collision with real plan text is implausible.
 const SENTINEL_PREFIX = "__PLDIFFCODE";
 const SENTINEL_SUFFIX = "PLDIFFCODE__";
-const SENTINEL_PATTERN = /__PLDIFFCODE\d+PLDIFFCODE__/g;
-const CODE_SPAN_PATTERN = /`[^`]+`/g;
+const SENTINEL_PATTERN = /__PLDIFFCODE\d+PLDIFFCODE__/gu;
+const CODE_SPAN_PATTERN = /`[^`]+`/gu;
 
 /**
  * Replace every inline-code span in `text` with a numeric sentinel so that
@@ -161,16 +162,15 @@ const CODE_SPAN_PATTERN = /`[^`]+`/g;
  * later by the unified-string builder never land *between* backticks — which
  * is the hazard the old backtick gate was protecting against.
  */
-function sentinelFor(id: number): string {
-  return `${SENTINEL_PREFIX}${id}${SENTINEL_SUFFIX}`;
-}
+const sentinelFor = (id: number): string =>
+  `${SENTINEL_PREFIX}${id}${SENTINEL_SUFFIX}`;
 
-function substituteCodeSpans(
+const substituteCodeSpans = (
   text: string,
   codeMap: Map<string, string>,
   codeToId: Map<string, number>
-): string {
-  return text.replaceAll(CODE_SPAN_PATTERN, (match) => {
+): string =>
+  text.replaceAll(CODE_SPAN_PATTERN, (match) => {
     let id = codeToId.get(match);
     if (id === undefined) {
       id = codeToId.size;
@@ -179,14 +179,16 @@ function substituteCodeSpans(
     }
     return sentinelFor(id);
   });
-}
 
-function restoreCodeSpans(value: string, codeMap: Map<string, string>): string {
+const restoreCodeSpans = (
+  value: string,
+  codeMap: Map<string, string>
+): string => {
   if (codeMap.size === 0) {
     return value;
   }
   return value.replaceAll(SENTINEL_PATTERN, (m) => codeMap.get(m) ?? m);
-}
+};
 
 // Link sentinel. Same trick as inline-code spans but applied to markdown
 // links [text](url) so diffWordsWithSpace treats each whole link atomically.
@@ -200,19 +202,18 @@ function restoreCodeSpans(value: string, codeMap: Map<string, string>): string {
 // inside link anchor text goes away — the whole link is the diff unit.
 const LINK_SENTINEL_PREFIX = "__PLDIFFLINK";
 const LINK_SENTINEL_SUFFIX = "PLDIFFLINK__";
-const LINK_SENTINEL_PATTERN = /__PLDIFFLINK\d+PLDIFFLINK__/g;
-const LINK_PATTERN = /\[[^\]]+\]\([^)]+\)/g;
+const LINK_SENTINEL_PATTERN = /__PLDIFFLINK\d+PLDIFFLINK__/gu;
+const LINK_PATTERN = /\[[^\]]+\]\([^)]+\)/gu;
 
-function linkSentinelFor(id: number): string {
-  return `${LINK_SENTINEL_PREFIX}${id}${LINK_SENTINEL_SUFFIX}`;
-}
+const linkSentinelFor = (id: number): string =>
+  `${LINK_SENTINEL_PREFIX}${id}${LINK_SENTINEL_SUFFIX}`;
 
-function substituteLinks(
+const substituteLinks = (
   text: string,
   linkMap: Map<string, string>,
   linkToId: Map<string, number>
-): string {
-  return text.replaceAll(LINK_PATTERN, (match) => {
+): string =>
+  text.replaceAll(LINK_PATTERN, (match) => {
     let id = linkToId.get(match);
     if (id === undefined) {
       id = linkToId.size;
@@ -221,14 +222,13 @@ function substituteLinks(
     }
     return linkSentinelFor(id);
   });
-}
 
-function restoreLinks(value: string, linkMap: Map<string, string>): string {
+const restoreLinks = (value: string, linkMap: Map<string, string>): string => {
   if (linkMap.size === 0) {
     return value;
   }
   return value.replaceAll(LINK_SENTINEL_PATTERN, (m) => linkMap.get(m) ?? m);
-}
+};
 
 // Fenced-block sentinel. Same idea as the inline-code sentinel above, but
 // applied at block granularity BEFORE diffLines runs. Without this pass,
@@ -246,19 +246,18 @@ function restoreLinks(value: string, linkMap: Map<string, string>): string {
 // than \1 and is correctly skipped by the lazy content scanner.
 const FENCE_SENTINEL_PREFIX = "__PLDIFFFENCE";
 const FENCE_SENTINEL_SUFFIX = "PLDIFFFENCE__";
-const FENCE_SENTINEL_PATTERN = /__PLDIFFFENCE\d+PLDIFFFENCE__/g;
-const FENCE_BLOCK_PATTERN = /^(`{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gm;
+const FENCE_SENTINEL_PATTERN = /__PLDIFFFENCE\d+PLDIFFFENCE__/gu;
+const FENCE_BLOCK_PATTERN = /^(`{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$/gmu;
 
-function fenceSentinelFor(id: number): string {
-  return `${FENCE_SENTINEL_PREFIX}${id}${FENCE_SENTINEL_SUFFIX}`;
-}
+const fenceSentinelFor = (id: number): string =>
+  `${FENCE_SENTINEL_PREFIX}${id}${FENCE_SENTINEL_SUFFIX}`;
 
-function substituteFencedBlocks(
+const substituteFencedBlocks = (
   text: string,
   fenceMap: Map<string, string>,
   fenceToId: Map<string, number>
-): string {
-  return text.replaceAll(FENCE_BLOCK_PATTERN, (match) => {
+): string =>
+  text.replaceAll(FENCE_BLOCK_PATTERN, (match) => {
     let id = fenceToId.get(match);
     if (id === undefined) {
       id = fenceToId.size;
@@ -267,7 +266,6 @@ function substituteFencedBlocks(
     }
     return fenceSentinelFor(id);
   });
-}
 
 // A quote (a run of `>` lines) that holds a code fence is one block in the
 // rendered plan, and each diff chunk renders as its own quote. Diffed line
@@ -277,15 +275,15 @@ function substituteFencedBlocks(
 // an unquoted fence. Quotes without a fence keep line-level diffing. Runs
 // after substituteFencedBlocks, so a `>` line inside an unquoted fence is
 // already behind its sentinel and never starts a run.
-const QUOTE_RUN_PATTERN = /^[ \t]*>[^\n]*(?:\n[ \t]*>[^\n]*)*/gm;
-const QUOTED_FENCE_LINE = /^[ \t]*(?:>[ \t]?)+[ \t]*`{3,}/m;
+const QUOTE_RUN_PATTERN = /^[ \t]*>[^\n]*(?:\n[ \t]*>[^\n]*)*/gmu;
+const QUOTED_FENCE_LINE = /^[ \t]*(?:>[ \t]?)+[ \t]*`{3,}/mu;
 
-function substituteQuotedFenceRuns(
+const substituteQuotedFenceRuns = (
   text: string,
   fenceMap: Map<string, string>,
   fenceToId: Map<string, number>
-): string {
-  return text.replaceAll(QUOTE_RUN_PATTERN, (match) => {
+): string =>
+  text.replaceAll(QUOTE_RUN_PATTERN, (match) => {
     if (!QUOTED_FENCE_LINE.test(match)) {
       return match;
     }
@@ -297,17 +295,16 @@ function substituteQuotedFenceRuns(
     }
     return fenceSentinelFor(id);
   });
-}
 
-function restoreFencedBlocks(
+const restoreFencedBlocks = (
   value: string,
   fenceMap: Map<string, string>
-): string {
+): string => {
   if (fenceMap.size === 0) {
     return value;
   }
   return value.replaceAll(FENCE_SENTINEL_PATTERN, (m) => fenceMap.get(m) ?? m);
-}
+};
 
 // Inline-emphasis sentinels. Each balanced markdown emphasis pair
 // (`**...**`, `__...__`, `~~...~~`, `*...*`, `_..._`) gets a unique
@@ -334,40 +331,39 @@ function restoreFencedBlocks(
 // Longest-first ordering (`**`/`__`/`~~` before `*`/`_`) prevents single
 // delimiters from eating the inside of a double-delim pair.
 const PAIR_SENTINEL_PREFIX = "PLDIFFEMPH";
-const PAIR_SENTINEL_PATTERN = /PLDIFFEMPH\d+ZZ/g;
+const PAIR_SENTINEL_PATTERN = /PLDIFFEMPH\d+ZZ/gu;
 
 const PAIR_PATTERNS: { delim: string; regex: RegExp }[] = [
   // Triples first so `***foo***` (bold+italic) atomizes as one token
   // instead of being split into `**` pair plus a leftover `*`.
-  { delim: "***", regex: /(?<!\w)\*\*\*(\S(?:[\s\S]*?\S)?)\*\*\*(?!\w)/g },
+  { delim: "***", regex: /(?<!\w)\*\*\*(\S(?:[\s\S]*?\S)?)\*\*\*(?!\w)/gu },
   {
     delim: "___",
-    regex: /(?<![A-Za-z0-9])___(\S(?:[\s\S]*?\S)?)___(?![A-Za-z0-9])/g,
+    regex: /(?<![A-Za-z0-9])___(\S(?:[\s\S]*?\S)?)___(?![A-Za-z0-9])/gu,
   },
-  { delim: "**", regex: /(?<!\w)\*\*(\S(?:[\s\S]*?\S)?)\*\*(?!\w)/g },
+  { delim: "**", regex: /(?<!\w)\*\*(\S(?:[\s\S]*?\S)?)\*\*(?!\w)/gu },
   // `__` with word-boundary guard to protect intraword underscores
   // (e.g., `my__var__name`). Same for `_` below.
   {
     delim: "__",
-    regex: /(?<![A-Za-z0-9])__(\S(?:[\s\S]*?\S)?)__(?![A-Za-z0-9])/g,
+    regex: /(?<![A-Za-z0-9])__(\S(?:[\s\S]*?\S)?)__(?![A-Za-z0-9])/gu,
   },
-  { delim: "~~", regex: /(?<!\w)~~(\S(?:[\s\S]*?\S)?)~~(?!\w)/g },
-  { delim: "*", regex: /(?<!\w)\*(\S(?:[^*]*?\S)?)\*(?!\w)/g },
+  { delim: "~~", regex: /(?<!\w)~~(\S(?:[\s\S]*?\S)?)~~(?!\w)/gu },
+  { delim: "*", regex: /(?<!\w)\*(\S(?:[^*]*?\S)?)\*(?!\w)/gu },
   {
     delim: "_",
-    regex: /(?<![A-Za-z0-9])_(\S(?:[^_]*?\S)?)_(?![A-Za-z0-9])/g,
+    regex: /(?<![A-Za-z0-9])_(\S(?:[^_]*?\S)?)_(?![A-Za-z0-9])/gu,
   },
 ];
 
-function pairSentinelFor(id: number): string {
-  return `${PAIR_SENTINEL_PREFIX}${id}ZZ`;
-}
+const pairSentinelFor = (id: number): string =>
+  `${PAIR_SENTINEL_PREFIX}${id}ZZ`;
 
-function substituteEmphasisPairs(
+const substituteEmphasisPairs = (
   text: string,
   pairMap: Map<string, string>,
   pairToId: Map<string, number>
-): string {
+): string => {
   for (const { regex } of PAIR_PATTERNS) {
     text = text.replace(regex, (match) => {
       let id = pairToId.get(match);
@@ -380,17 +376,17 @@ function substituteEmphasisPairs(
     });
   }
   return text;
-}
+};
 
-function restoreEmphasisPairs(
+const restoreEmphasisPairs = (
   value: string,
   pairMap: Map<string, string>
-): string {
+): string => {
   if (pairMap.size === 0) {
     return value;
   }
   return value.replaceAll(PAIR_SENTINEL_PATTERN, (m) => pairMap.get(m) ?? m);
-}
+};
 
 // Hyphen sentinel. Hyphens between word chars (e.g. `ninety-five`,
 // `64-byte`, `state-of-the-art`) are semantic compound words, not two
@@ -408,16 +404,14 @@ function restoreEmphasisPairs(
 // those constructs (e.g. `**state-of-the-art**`, `[link-text](url)`)
 // are already hidden and not re-processed here.
 const HYPHEN_SENTINEL = "PLDIFFHYZZ";
-const HYPHEN_SENTINEL_PATTERN = /PLDIFFHYZZ/g;
-const HYPHEN_INFIX_PATTERN = /(?<=\w)-(?=\w)/g;
+const HYPHEN_SENTINEL_PATTERN = /PLDIFFHYZZ/gu;
+const HYPHEN_INFIX_PATTERN = /(?<=\w)-(?=\w)/gu;
 
-function substituteHyphens(text: string): string {
-  return text.replaceAll(HYPHEN_INFIX_PATTERN, HYPHEN_SENTINEL);
-}
+const substituteHyphens = (text: string): string =>
+  text.replaceAll(HYPHEN_INFIX_PATTERN, HYPHEN_SENTINEL);
 
-function restoreHyphens(value: string): string {
-  return value.replaceAll(HYPHEN_SENTINEL_PATTERN, "-");
-}
+const restoreHyphens = (value: string): string =>
+  value.replaceAll(HYPHEN_SENTINEL_PATTERN, "-");
 
 // Coalescing pass (Commit 2). After `diffWordsWithSpace` and sentinel
 // restoration, adjacent word-level changes separated by only "thin"
@@ -435,30 +429,26 @@ function restoreHyphens(value: string): string {
 // Coalesce when a dirty run has ≥2 change sites (asymmetric counts allowed).
 // Single-site dirty runs pass through so isolated swaps keep word-level
 // highlighting.
-const THIN_UNCHANGED_RE = /^[\s,.;:—–"'‘’“”]+$/;
+const THIN_UNCHANGED_RE = /^[\s,.;:—–"'‘’“”]+$/u;
 
-function isChangeToken(t: InlineDiffToken | undefined): boolean {
-  return t !== undefined && t.type !== "unchanged";
-}
+const isChangeToken = (t: InlineDiffToken | undefined): boolean =>
+  t !== undefined && t.type !== "unchanged";
 
-function isThinUnchangedToken(t: InlineDiffToken | undefined): boolean {
-  return (
-    t !== undefined && t.type === "unchanged" && THIN_UNCHANGED_RE.test(t.value)
-  );
-}
+const isThinUnchangedToken = (t: InlineDiffToken | undefined): boolean =>
+  t !== undefined && t.type === "unchanged" && THIN_UNCHANGED_RE.test(t.value);
 
-function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
+const coalesceChangeTokens = (tokens: InlineDiffToken[]): InlineDiffToken[] => {
   const out: InlineDiffToken[] = [];
   let i = 0;
   while (i < tokens.length) {
     const current = tokens[i];
     if (!current) {
-      i++;
+      i += 1;
       continue;
     }
     if (!isChangeToken(current)) {
       out.push(current);
-      i++;
+      i += 1;
       continue;
     }
     // Scan first change site.
@@ -467,13 +457,13 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
       lastChangeEnd + 1 < tokens.length &&
       isChangeToken(tokens[lastChangeEnd + 1])
     ) {
-      lastChangeEnd++;
+      lastChangeEnd += 1;
     }
     let siteCount = 1;
     while (true) {
       let scan = lastChangeEnd + 1;
       while (scan < tokens.length && isThinUnchangedToken(tokens[scan])) {
-        scan++;
+        scan += 1;
       }
       if (scan < tokens.length && isChangeToken(tokens[scan])) {
         let newEnd = scan;
@@ -481,10 +471,10 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
           newEnd + 1 < tokens.length &&
           isChangeToken(tokens[newEnd + 1])
         ) {
-          newEnd++;
+          newEnd += 1;
         }
         lastChangeEnd = newEnd;
-        siteCount++;
+        siteCount += 1;
       } else {
         break;
       }
@@ -492,7 +482,7 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
     if (siteCount >= 2) {
       let removedText = "";
       let addedText = "";
-      for (let j = i; j <= lastChangeEnd; j++) {
+      for (let j = i; j <= lastChangeEnd; j += 1) {
         const t = tokens[j];
         if (!t) {
           continue;
@@ -513,7 +503,7 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
         out.push({ type: "added", value: addedText });
       }
     } else {
-      for (let j = i; j <= lastChangeEnd; j++) {
+      for (let j = i; j <= lastChangeEnd; j += 1) {
         const t = tokens[j];
         if (t) {
           out.push(t);
@@ -523,28 +513,28 @@ function coalesceChangeTokens(tokens: InlineDiffToken[]): InlineDiffToken[] {
     i = lastChangeEnd + 1;
   }
   return out;
-}
+};
 
-function wrapFromBlock(block: Block): InlineDiffWrap {
+const wrapFromBlock = (block: Block): InlineDiffWrap => {
   if (block.type === "heading") {
     return {
       type: "heading",
-      ...(block.level !== undefined ? { level: block.level } : {}),
+      ...(block.level === undefined ? {} : { level: block.level }),
     };
   }
   if (block.type === "list-item") {
     return {
       type: "list-item",
-      ...(block.ordered !== undefined ? { ordered: block.ordered } : {}),
-      ...(block.level !== undefined ? { listLevel: block.level } : {}),
-      ...(block.checked !== undefined ? { checked: block.checked } : {}),
-      ...(block.orderedStart !== undefined
-        ? { orderedStart: block.orderedStart }
-        : {}),
+      ...(block.ordered === undefined ? {} : { ordered: block.ordered }),
+      ...(block.level === undefined ? {} : { listLevel: block.level }),
+      ...(block.checked === undefined ? {} : { checked: block.checked }),
+      ...(block.orderedStart === undefined
+        ? {}
+        : { orderedStart: block.orderedStart }),
     };
   }
   return { type: "paragraph" };
-}
+};
 
 /**
  * Second-pass word diff on the inline content of a modified block.
@@ -552,10 +542,10 @@ function wrapFromBlock(block: Block): InlineDiffWrap {
  * pass the qualification gate. Gate is whitelist-based on block type:
  * only single-block prose-like modifications get the inline treatment.
  */
-export function computeInlineDiff(
+export const computeInlineDiff = (
   oldContent: string,
   newContent: string
-): { tokens: InlineDiffToken[]; wrap: InlineDiffWrap } | null {
+): { tokens: InlineDiffToken[]; wrap: InlineDiffWrap } | null => {
   const oldBlocks = parseMarkdownToBlocks(oldContent);
   const newBlocks = parseMarkdownToBlocks(newContent);
 
@@ -635,7 +625,7 @@ export function computeInlineDiff(
   // renumbered (e.g., 3. → 4. because a step was inserted above) display the
   // current plan's numeral rather than the previous version's.
   return { tokens, wrap: wrapFromBlock(b) };
-}
+};
 
 /**
  * Compute the diff between two plan versions.
@@ -646,10 +636,10 @@ export function computeInlineDiff(
  * sub-diff; blocks that pass the qualification gate get `inlineTokens`
  * populated for inline rendering.
  */
-export function computePlanDiff(
+export const computePlanDiff = (
   oldText: string,
   newText: string
-): { blocks: PlanDiffBlock[]; stats: PlanDiffStats } {
+): { blocks: PlanDiffBlock[]; stats: PlanDiffStats } => {
   // Pre-pass: collapse every fenced code block to a single-line sentinel
   // so diffLines treats each whole fence atomically. See the comment on
   // FENCE_BLOCK_PATTERN for the failure this prevents.
@@ -682,7 +672,7 @@ export function computePlanDiff(
   let oldLine = 1;
   let newLine = 1;
 
-  for (let i = 0; i < changes.length; i++) {
+  for (let i = 0; i < changes.length; i += 1) {
     const change = changes[i];
     if (!change) {
       continue;
@@ -705,10 +695,11 @@ export function computePlanDiff(
       });
       oldLine += countLines(change.value);
       newLine += countLines(next.value);
-      stats.modifications++;
+      stats.modifications += 1;
       stats.additions += countLines(next.value);
       stats.deletions += countLines(change.value);
-      i++; // skip the next (add) since we consumed it
+      // skip the next (add) since we consumed it
+      i += 1;
     } else if (change.added) {
       blocks.push({
         type: "added",
@@ -741,7 +732,7 @@ export function computePlanDiff(
   }
 
   return { blocks, stats };
-}
+};
 
 // --- Folding unchanged runs (code review's rendered Markdown diff) ---------
 
@@ -769,13 +760,12 @@ export type PlanDiffSegment =
 const MAX_FOLD_HEADINGS = 3;
 
 /** Heading text without inline markdown markers. */
-function plainHeadingText(text: string): string {
-  return text
-    .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replaceAll(/[*_`~]/g, "")
-    .replaceAll(/\s+/g, " ")
+const plainHeadingText = (text: string): string =>
+  text
+    .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
+    .replaceAll(/[*_`~]/gu, "")
+    .replaceAll(/\s+/gu, " ")
     .trim();
-}
 
 interface UnchangedPiece {
   piece: PlanDiffBlock;
@@ -789,7 +779,7 @@ interface UnchangedPiece {
  * block, such as frontmatter, stays with the first piece). Concatenating the
  * pieces gives the chunk back byte for byte.
  */
-function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
+const splitUnchangedChunk = (block: PlanDiffBlock): UnchangedPiece[] => {
   const { content } = block;
   const parsed = parseMarkdownToBlocks(content);
   if (parsed.length <= 1) {
@@ -803,7 +793,7 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
 
   // Character offset of the start of each 1-based line.
   const lineOffsets: number[] = [0];
-  for (let i = 0; i < content.length; i++) {
+  for (let i = 0; i < content.length; i += 1) {
     if (content[i] === "\n") {
       lineOffsets.push(i + 1);
     }
@@ -828,7 +818,7 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
     leadingBlank < contentLines.length &&
     (contentLines[leadingBlank] ?? "").trim() === ""
   ) {
-    leadingBlank++;
+    leadingBlank += 1;
   }
   const oldBase =
     block.oldStart === undefined ? undefined : block.oldStart - leadingBlank;
@@ -869,12 +859,12 @@ function splitUnchangedChunk(block: PlanDiffBlock): UnchangedPiece[] {
     );
     return heading === undefined ? { piece } : { piece, heading };
   });
-}
+};
 
 /** The span of several pieces' ranges on each side. */
-function spanOf(
+const spanOf = (
   pieces: PlanDiffBlock[]
-): Pick<PlanDiffBlock, "oldStart" | "oldEnd" | "newStart" | "newEnd"> {
+): Pick<PlanDiffBlock, "oldStart" | "oldEnd" | "newStart" | "newEnd"> => {
   const withOld = pieces.filter((p) => p.oldStart !== undefined);
   const withNew = pieces.filter((p) => p.newStart !== undefined);
   const firstOld = withOld[0];
@@ -882,19 +872,19 @@ function spanOf(
   const firstNew = withNew[0];
   const lastNew = withNew[withNew.length - 1];
   return {
-    ...(firstOld?.oldStart !== undefined
-      ? { oldStart: firstOld.oldStart }
-      : {}),
-    ...(lastOld?.oldEnd !== undefined ? { oldEnd: lastOld.oldEnd } : {}),
-    ...(firstNew?.newStart !== undefined
-      ? { newStart: firstNew.newStart }
-      : {}),
-    ...(lastNew?.newEnd !== undefined ? { newEnd: lastNew.newEnd } : {}),
+    ...(firstOld?.oldStart === undefined
+      ? {}
+      : { oldStart: firstOld.oldStart }),
+    ...(lastOld?.oldEnd === undefined ? {} : { oldEnd: lastOld.oldEnd }),
+    ...(firstNew?.newStart === undefined
+      ? {}
+      : { newStart: firstNew.newStart }),
+    ...(lastNew?.newEnd === undefined ? {} : { newEnd: lastNew.newEnd }),
   };
-}
+};
 
 /** Consecutive pieces as one unchanged block (kept together so list numbering stays continuous). */
-function joinPieces(pieces: PlanDiffBlock[]): PlanDiffBlock {
+const joinPieces = (pieces: PlanDiffBlock[]): PlanDiffBlock => {
   const first = pieces[0];
   if (pieces.length === 1 && first !== undefined) {
     return first;
@@ -906,7 +896,7 @@ function joinPieces(pieces: PlanDiffBlock[]): PlanDiffBlock {
     lines: countLines(content),
     ...spanOf(pieces),
   };
-}
+};
 
 /**
  * Fold long runs of unchanged sections behind one row, the way a code diff
@@ -917,10 +907,10 @@ function joinPieces(pieces: PlanDiffBlock[]): PlanDiffBlock {
  *
  * Pure: the same blocks always give the same segments and fold keys.
  */
-export function foldUnchangedPlanDiff(
+export const foldUnchangedPlanDiff = (
   blocks: PlanDiffBlock[],
   options: { context?: number; minHidden?: number } = {}
-): PlanDiffSegment[] {
+): PlanDiffSegment[] => {
   const context = Math.max(0, options.context ?? 1);
   const minHidden = Math.max(1, options.minHidden ?? 2);
   const segments: PlanDiffSegment[] = [];
@@ -969,4 +959,4 @@ export function foldUnchangedPlanDiff(
   });
 
   return segments;
-}
+};

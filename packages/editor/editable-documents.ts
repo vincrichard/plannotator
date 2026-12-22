@@ -94,28 +94,26 @@ interface UpdateActiveTextOptions {
   forceNotify?: boolean;
 }
 
-function normalizeDocumentText(text: string): string {
-  return text.replaceAll(/\r\n?/g, "\n");
-}
+const normalizeDocumentText = (text: string): string =>
+  text.replaceAll(/\r\n?/gu, "\n");
 
-function basenameForCapability(
+const basenameForCapability = (
   sourceSave: SourceSaveCapability | null,
   fallbackKey: string
-): string {
+): string => {
   if (sourceSave?.enabled) {
     return sourceSave.basename;
   }
   const normalized = fallbackKey.replaceAll("\\", "/");
   return normalized.split("/").pop() || fallbackKey;
-}
+};
 
-function recordIsDirty(record: EditableDocumentRecord): boolean {
-  return record.currentText !== record.diskBaseline;
-}
+const recordIsDirty = (record: EditableDocumentRecord): boolean =>
+  record.currentText !== record.diskBaseline;
 
-function cleanOrDirty(
+const cleanOrDirty = (
   record: EditableDocumentRecord
-): EditableDocumentSaveStatus {
+): EditableDocumentSaveStatus => {
   if (record.missingOnDisk) {
     return "missing";
   }
@@ -123,57 +121,49 @@ function cleanOrDirty(
     return "conflict";
   }
   return recordIsDirty(record) ? "dirty" : "clean";
-}
+};
 
-function cloneRecord(record: EditableDocumentRecord): EditableDocumentRecord {
-  return {
-    ...record,
-    savedChange: record.savedChange ? { ...record.savedChange } : undefined,
-    diskConflict: record.diskConflict
-      ? {
-          text: record.diskConflict.text,
-          sourceSave: { ...record.diskConflict.sourceSave },
-        }
-      : undefined,
-  };
-}
+const cloneRecord = (
+  record: EditableDocumentRecord
+): EditableDocumentRecord => ({
+  ...record,
+  savedChange: record.savedChange ? { ...record.savedChange } : undefined,
+  diskConflict: record.diskConflict
+    ? {
+        text: record.diskConflict.text,
+        sourceSave: { ...record.diskConflict.sourceSave },
+      }
+    : undefined,
+});
 
-export function editableDocumentKey(
+export const editableDocumentKey = (
   sourceSave: SourceSaveCapability | null | undefined,
   fallback: string
-): string {
-  return sourceSave?.enabled ? `file:${sourceSave.path}` : fallback;
-}
+): string => (sourceSave?.enabled ? `file:${sourceSave.path}` : fallback);
 
-export function getEditableDocumentKnownDiskHash(
+export const getEditableDocumentKnownDiskHash = (
   record: EditableDocumentRecord | null | undefined
-): string | undefined {
-  return (
-    record?.diskConflict?.sourceSave.hash ??
-    (record?.sourceSave?.enabled
-      ? record.sourceSave.hash
-      : record?.lastKnownHash)
-  );
-}
+): string | undefined =>
+  record?.diskConflict?.sourceSave.hash ??
+  (record?.sourceSave?.enabled
+    ? record.sourceSave.hash
+    : record?.lastKnownHash);
 
-export function canApplyEditableDocumentDiskSnapshot(
+export const canApplyEditableDocumentDiskSnapshot = (
   record: EditableDocumentRecord | null | undefined,
   expectedDiskHash: string | undefined
 ): record is EditableDocumentRecord & {
   sourceSave: EnabledSourceSaveCapability;
-} {
-  return (
-    record?.sourceSave?.enabled === true &&
-    record.saveStatus !== "saving" &&
-    getEditableDocumentKnownDiskHash(record) === expectedDiskHash
-  );
-}
+} =>
+  record?.sourceSave?.enabled === true &&
+  record.saveStatus !== "saving" &&
+  getEditableDocumentKnownDiskHash(record) === expectedDiskHash;
 
-export function canRestoreEditableDocumentDraft(
+export const canRestoreEditableDocumentDraft = (
   record: EditableDocumentRecord | null | undefined,
   sourceSave: EnabledSourceSaveCapability,
   diskBaseline: string
-): boolean {
+): boolean => {
   if (!record) {
     return true;
   }
@@ -188,12 +178,12 @@ export function canRestoreEditableDocumentDraft(
     !record.diskConflict &&
     !record.missingOnDisk
   );
-}
+};
 
-export function markEditableDocumentSaved(
+export const markEditableDocumentSaved = (
   record: EditableDocumentRecord,
   input: MarkSavedInput
-): void {
+): void => {
   const normalized = normalizeDocumentText(input.text);
   const beforeText = normalizeDocumentText(
     input.savedChangeBaseText ?? record.sessionOpenText
@@ -233,7 +223,7 @@ export function markEditableDocumentSaved(
           beforeHash,
           afterHash: input.sourceSave.hash,
         };
-}
+};
 
 export type DiskSnapshotReconcileResult =
   | { type: "missing" }
@@ -255,10 +245,10 @@ export type FileMissingReconcileResult =
       alreadyMissing: boolean;
     };
 
-export function reconcileEditableDocumentDiskSnapshot(
+export const reconcileEditableDocumentDiskSnapshot = (
   record: EditableDocumentRecord | undefined,
   input: DiskSnapshotInput
-): DiskSnapshotReconcileResult {
+): DiskSnapshotReconcileResult => {
   if (!record) {
     return { type: "missing" };
   }
@@ -318,11 +308,11 @@ export function reconcileEditableDocumentDiskSnapshot(
   record.saveStatus = "conflict";
   record.error = "The file changed on disk while you were editing.";
   return { type: "conflict", record };
-}
+};
 
-export function markEditableDocumentFileMissing(
+export const markEditableDocumentFileMissing = (
   record: EditableDocumentRecord | undefined
-): FileMissingReconcileResult {
+): FileMissingReconcileResult => {
   if (!record) {
     return { type: "missing" };
   }
@@ -336,14 +326,16 @@ export function markEditableDocumentFileMissing(
   record.saveStatus = "missing";
   record.error = "The file no longer exists on disk.";
   return { type: "file-missing", record, clearedSavedChange, alreadyMissing };
-}
+};
 
-export function useEditableDocuments() {
+export const useEditableDocuments = () => {
   const docsRef = useRef<Map<string, EditableDocumentRecord>>(new Map());
   const activeKeyRef = useRef<string | null>(null);
   const [version, setVersion] = useState(0);
 
-  const bump = useCallback(() => setVersion((v) => v + 1), []);
+  const bump = useCallback(() => {
+    setVersion((v) => v + 1);
+  }, []);
 
   const openDocument = useCallback(
     ({ key, text, sourceSave }: OpenEditableDocumentInput) => {
@@ -983,4 +975,4 @@ export function useEditableDocuments() {
       getSourceDocuments,
     ]
   );
-}
+};

@@ -7,16 +7,13 @@ import type { CodeAnnotation, SelectedLineRange } from "@plannotator/ui/types";
  * switch — previously duplicated inline across ReviewDiffPanel,
  * projectFileAnnotations, and the file-comment projections.
  */
-export function annotationMatchesPrScope(
+export const annotationMatchesPrScope = (
   a: CodeAnnotation,
   prUrl: string | undefined,
   prDiffScope: string | undefined
-): boolean {
-  return (
-    proseAnnotationMatchesPr(a, prUrl) &&
-    (!a.diffScope || !prDiffScope || a.diffScope === prDiffScope)
-  );
-}
+): boolean =>
+  proseAnnotationMatchesPr(a, prUrl) &&
+  (!a.diffScope || !prDiffScope || a.diffScope === prDiffScope);
 
 /**
  * True when a prose annotation (PR description / PR comment note) belongs to the
@@ -34,9 +31,8 @@ export function proseAnnotationMatchesPr(
 }
 
 /** True when an annotation is file-scoped (whole-file comment, not a line/general one). */
-export function isFileScopedAnnotation(a: CodeAnnotation): boolean {
-  return (a.scope ?? "line") === "file";
-}
+export const isFileScopedAnnotation = (a: CodeAnnotation): boolean =>
+  (a.scope ?? "line") === "file";
 
 /**
  * The diff line range an annotation anchors to, as a Pierre `SelectedLineRange`
@@ -45,10 +41,10 @@ export function isFileScopedAnnotation(a: CodeAnnotation): boolean {
  * `'additions'|'deletions'`. Not meaningful for file-scoped comments (callers
  * skip those via {@link isFileScopedAnnotation}).
  */
-export function lineRangeForAnnotation(a: CodeAnnotation): SelectedLineRange {
-  return {
-    start: Math.min(a.lineStart, a.lineEnd),
-    end: Math.max(a.lineStart, a.lineEnd),
-    side: a.side === "new" ? "additions" : "deletions",
-  };
-}
+export const lineRangeForAnnotation = (
+  a: CodeAnnotation
+): SelectedLineRange => ({
+  start: Math.min(a.lineStart, a.lineEnd),
+  end: Math.max(a.lineStart, a.lineEnd),
+  side: a.side === "new" ? "additions" : "deletions",
+});

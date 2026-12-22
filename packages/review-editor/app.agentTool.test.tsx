@@ -55,26 +55,24 @@ const PATCH = [
   "",
 ].join("\n");
 
-function diffPayload(
+const diffPayload = (
   origin: string,
   agentTool: Record<string, unknown> | undefined
-) {
-  return {
-    rawPatch: PATCH,
-    gitRef: "HEAD",
-    snapshotId: "snap-1",
-    origin,
-    diffType: "uncommitted",
-    hideWhitespace: false,
-    gitContext: {
-      vcsType: "git",
-      defaultBranch: "main",
-      currentBranch: "feature/parser",
-      diffOptions: [{ id: "uncommitted", label: "Uncommitted" }],
-    },
-    serverConfig: { ...agentTool },
-  };
-}
+) => ({
+  rawPatch: PATCH,
+  gitRef: "HEAD",
+  snapshotId: "snap-1",
+  origin,
+  diffType: "uncommitted",
+  hideWhitespace: false,
+  gitContext: {
+    vcsType: "git",
+    defaultBranch: "main",
+    currentBranch: "feature/parser",
+    diffOptions: [{ id: "uncommitted", label: "Uncommitted" }],
+  },
+  serverConfig: { ...agentTool },
+});
 
 class StubEventSource {
   static readonly CONNECTING = 0;
@@ -94,10 +92,10 @@ class StubEventSource {
 
 let configPosts: unknown[] = [];
 
-function makeFetch(
+const makeFetch = (
   origin: string,
   agentTool: Record<string, unknown> | undefined
-): typeof fetch {
+): typeof fetch => {
   // SAFETY: the app only ever calls fetch(input, init).
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
     const rawUrl = input instanceof Request ? input.url : String(input);
@@ -133,19 +131,21 @@ function makeFetch(
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
 /** Retire every earlier one-time announcement, Ask this session included. */
-function seedEarlierChainSeen(): void {
+const seedEarlierChainSeen = (): void => {
   memory.set("plannotator-plan-look-choice-resolved", "true");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-announce-ask-session-seen", "1");
@@ -154,12 +154,12 @@ function seedEarlierChainSeen(): void {
   memory.set("plannotator-edit-mode-announcement-seen", "3");
   memory.set("plannotator-token-hover-announcement-seen", "1");
   memory.set("plannotator-review-dest-spotlight-seen", "1");
-}
+};
 
-async function mount(
+const mount = async (
   origin: string,
   agentTool: Record<string, unknown> | undefined
-): Promise<void> {
+): Promise<void> => {
   setStorageBackend(memoryBackend);
   configStore.loadFromBackend();
   globalThis.fetch = makeFetch(origin, agentTool);
@@ -181,9 +181,9 @@ async function mount(
   for (let attempt = 0; attempt < 10; attempt += 1) {
     await settle();
   }
-}
+};
 
-async function unmount(): Promise<void> {
+const unmount = async (): Promise<void> => {
   if (root) {
     await act(async () => root?.unmount());
   }
@@ -193,9 +193,9 @@ async function unmount(): Promise<void> {
   if (hasDom) {
     document.body.replaceChildren();
   }
-}
+};
 
-function buttonIn(selector: string, label: string): HTMLButtonElement {
+const buttonIn = (selector: string, label: string): HTMLButtonElement => {
   const button = [
     ...document.querySelectorAll<HTMLButtonElement>(`${selector} button`),
   ].find((candidate) => candidate.textContent?.trim() === label);
@@ -203,9 +203,9 @@ function buttonIn(selector: string, label: string): HTMLButtonElement {
     throw new Error(`"${label}" did not render`);
   }
   return button;
-}
+};
 
-async function openSettings(): Promise<void> {
+const openSettings = async (): Promise<void> => {
   const options = document.querySelector<HTMLButtonElement>(
     'button[aria-label="Options"]'
   );
@@ -225,7 +225,7 @@ async function openSettings(): Promise<void> {
     item.click();
   });
   await settle();
-}
+};
 
 const PI_OFF = {
   agentTool: false,

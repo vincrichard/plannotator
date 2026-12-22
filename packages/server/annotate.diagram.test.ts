@@ -49,7 +49,7 @@ afterEach(() => {
   }
 });
 
-async function planPayload(filePath: string, markdown: string) {
+const planPayload = async (filePath: string, markdown: string) => {
   const server = await startAnnotateServer({
     markdown,
     filePath,
@@ -65,7 +65,7 @@ async function planPayload(filePath: string, markdown: string) {
   } finally {
     server.stop();
   }
-}
+};
 
 describe("/api/plan", () => {
   test("a .mmd file is served as mermaid with its raw text as the body", async () => {

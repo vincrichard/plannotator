@@ -23,7 +23,9 @@ export const CompactAnnotationControls: React.FC<
         type="button"
         data-pn-touch-target
         data-pn-compact-annotate-entry="true"
-        onClick={() => setExpanded(true)}
+        onClick={() => {
+          setExpanded(true);
+        }}
         aria-expanded="false"
         className="border-border/50 bg-muted/45 text-foreground hover:bg-muted focus-visible:ring-ring/60 inline-flex min-w-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2"
       >

@@ -17,13 +17,13 @@ const STATUS_LABEL: Record<AgentJobInfo["status"], string> = {
 
 /** Keep only the last ~N lines of a live log tail — the guide's generating
  *  page is a glance, not the full job-detail log view. */
-function tailLines(content: string, maxLines = 200): string {
+const tailLines = (content: string, maxLines = 200): string => {
   const lines = content.split("\n");
   if (lines.length <= maxLines) {
     return content;
   }
   return lines.slice(lines.length - maxLines).join("\n");
-}
+};
 
 interface GuideGeneratingProps {
   job: AgentJobInfo;

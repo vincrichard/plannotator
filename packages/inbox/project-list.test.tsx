@@ -34,41 +34,39 @@ const AGENT = {
   name: null,
 };
 
-function row(
+const row = (
   id: string,
   section: InboxListRow["section"],
   extra: Partial<InboxListRow> = {}
-): InboxListRow {
-  return {
-    thread_id: id,
-    project_id: "prj_1",
-    subject: `Subject ${id}`,
-    author: AGENT,
-    created_at: "2026-10-10T10:00:00.000Z",
-    last_at: "2026-10-10T10:00:00.000Z",
-    last_author: "agent",
-    message_count: 1,
-    resolved_at: null,
-    questions: {
-      open: 1,
-      picked: 0,
-      stopped: section === "stopped",
-      holds_up: section === "holding" ? ["a", "b"] : [],
-      prompt: null,
-    },
-    waiting_on_person: true,
-    project: { id: "prj_1", name: "billing-svc" },
-    thread_name: null,
-    section,
-    unread: true,
-    answered_not_sent: false,
-    waiting_since: null,
-    unseen: 0,
-    sent: null,
-    guide: false,
-    ...extra,
-  };
-}
+): InboxListRow => ({
+  thread_id: id,
+  project_id: "prj_1",
+  subject: `Subject ${id}`,
+  author: AGENT,
+  created_at: "2026-10-10T10:00:00.000Z",
+  last_at: "2026-10-10T10:00:00.000Z",
+  last_author: "agent",
+  message_count: 1,
+  resolved_at: null,
+  questions: {
+    open: 1,
+    picked: 0,
+    stopped: section === "stopped",
+    holds_up: section === "holding" ? ["a", "b"] : [],
+    prompt: null,
+  },
+  waiting_on_person: true,
+  project: { id: "prj_1", name: "billing-svc" },
+  thread_name: null,
+  section,
+  unread: true,
+  answered_not_sent: false,
+  waiting_since: null,
+  unseen: 0,
+  sent: null,
+  guide: false,
+  ...extra,
+});
 
 const SECTIONS: InboxListSection[] = [
   {
@@ -117,7 +115,7 @@ afterEach(() => {
   host = null;
 });
 
-function render(filtered: boolean, narrow = false): HTMLElement {
+const render = (filtered: boolean, narrow = false): HTMLElement => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -139,15 +137,15 @@ function render(filtered: boolean, narrow = false): HTMLElement {
     );
   });
   return host;
-}
+};
 
-function rowEl(el: HTMLElement, id: string): HTMLElement {
+const rowEl = (el: HTMLElement, id: string): HTMLElement => {
   const found = el.querySelector<HTMLElement>(
     `.ib-row[data-thread-id="${id}"]`
   );
   expect(found).not.toBeNull();
   return found!;
-}
+};
 
 describe.if(hasDom)("the wide list", () => {
   test("every project: each row has the project cell and the badge cell before the subject", () => {

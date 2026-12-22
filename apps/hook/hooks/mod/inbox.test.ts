@@ -81,7 +81,7 @@ afterEach(async () => {
 });
 
 /** SIGKILL the world's Inbox, once proven to be the one it started, and wait for it to die. */
-async function killInbox(w: World): Promise<number> {
+const killInbox = async (w: World): Promise<number> => {
   const { pid } = await mustSignalInbox(
     inboxEntryOf(w.dataDir),
     w.root,
@@ -89,7 +89,7 @@ async function killInbox(w: World): Promise<number> {
   );
   await waitFor("the Inbox to die", () => !isAlive(pid));
   return pid;
-}
+};
 
 interface World {
   root: string;
@@ -101,7 +101,7 @@ interface World {
   proof: (line: string) => void;
 }
 
-function world(name: string): World {
+const world = (name: string): World => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-mod-"))
   );
@@ -152,10 +152,10 @@ function world(name: string): World {
       }
     },
   };
-}
+};
 
 /** The person runs the Inbox once: `plannotator inbox --background` (no tab). */
-function startInbox(w: World): { pid: number; port: number; url: string } {
+const startInbox = (w: World): { pid: number; port: number; url: string } => {
   const run = Bun.spawnSync(
     [join(w.root, "bin", "plannotator"), "inbox", "--background"],
     { env: w.env, cwd: w.root }
@@ -164,7 +164,7 @@ function startInbox(w: World): { pid: number; port: number; url: string } {
     throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
   }
   return registry(w);
-}
+};
 
 function registry(w: World): {
   pid: number;
@@ -177,7 +177,7 @@ function registry(w: World): {
   );
 }
 
-async function open(w: World, sessionId: string): Promise<ClaudeSession> {
+const open = async (w: World, sessionId: string): Promise<ClaudeSession> => {
   const session = await ClaudeSession.start({
     env: w.env,
     cwd: w.project,
@@ -187,7 +187,7 @@ async function open(w: World, sessionId: string): Promise<ClaudeSession> {
   });
   sessions.push(session);
   return session;
-}
+};
 
 async function waitFor<T>(
   what: string,
@@ -229,25 +229,25 @@ interface ThreadMessage {
   } | null;
 }
 
-async function thread(
+const thread = async (
   w: World,
   threadId: string
 ): Promise<{
   subject: string;
   project: { root: string };
   messages: ThreadMessage[];
-}> {
+}> => {
   const response = await fetch(
     `http://127.0.0.1:${registry(w).port}/api/inbox/threads/${threadId}`
   );
   return ((await response.json()) as { thread: never }).thread;
-}
+};
 
-async function send(
+const send = async (
   session: ClaudeSession,
   w: World,
   body: string
-): Promise<{ message_id: string; thread_id: string }> {
+): Promise<{ message_id: string; thread_id: string }> => {
   const answer = await session.callInbox(
     { action: "send_message", body },
     w.project
@@ -262,14 +262,14 @@ async function send(
     answer.text.slice(answer.text.indexOf("{"))
   ) as { message_id: string; thread_id: string };
   return structured;
-}
+};
 
 /** The person's Send, through the route the window posts to. */
-async function personSends(
+const personSends = async (
   w: World,
   messageId: string,
   words: string
-): Promise<string> {
+): Promise<string> => {
   const { port } = registry(w);
   const health = (await (
     await fetch(`http://127.0.0.1:${port}/api/inbox/health`)
@@ -297,7 +297,7 @@ async function personSends(
     `> the person presses Send in the Inbox window on ${messageId}\n${reply.body}\n`
   );
   return reply.id;
-}
+};
 
 const QUESTION = [
   "The refund webhook retries forever on a 409.",
@@ -678,7 +678,7 @@ describe("Claude Code ↔ Plannotator Inbox (real Inbox, real processes)", () =>
     await waitFor("the wake turn", () => session.host.submits.length === 1);
     const wake = session.host.submits[0];
     // What the fixed line tells the agent to do, read from the turn as the agent reads it.
-    const header = /^Plannotator Inbox: .* \((msg_[0-9A-Z]+)\)$/.exec(
+    const header = /^Plannotator Inbox: .* \((msg_[0-9A-Z]+)\)$/u.exec(
       wake.split("\n")[0]
     );
     expect(header?.[1]).toBe(replyId);

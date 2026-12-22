@@ -19,7 +19,7 @@ interface UseEditorAnnotationsReturn {
  * window.__PLANNOTATOR_VSCODE set by the theme bridge). In browser/shared URL
  * contexts, returns an empty array with zero network cost.
  */
-export function useEditorAnnotations(): UseEditorAnnotationsReturn {
+export const useEditorAnnotations = (): UseEditorAnnotationsReturn => {
   const [annotations, setAnnotations] = useState<EditorAnnotation[]>([]);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -77,4 +77,4 @@ export function useEditorAnnotations(): UseEditorAnnotationsReturn {
   }, []);
 
   return { editorAnnotations: annotations, deleteEditorAnnotation };
-}
+};

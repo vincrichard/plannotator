@@ -6,7 +6,7 @@ import { evaluatePolicy, OPENVEX_CONTEXT } from "./grype-policy.mjs";
 const NOW = new Date("2026-08-13T00:00:00Z");
 const CHECKSUM = "a".repeat(64);
 
-function databaseEvidence(overrides = {}) {
+const databaseEvidence = (overrides = {}) => {
   const status = {
     schemaVersion: "v6.1.9",
     from: `https://grype.anchore.io/databases/v6/example.tar.zst?checksum=sha256%3A${CHECKSUM}`,
@@ -32,9 +32,9 @@ function databaseEvidence(overrides = {}) {
       updateAvailable: false,
     },
   };
-}
+};
 
-function vulnerabilityMatch({
+const vulnerabilityMatch = ({
   id = "GHSA-critical",
   severity = "Critical",
   name = "runtime-package",
@@ -42,33 +42,31 @@ function vulnerabilityMatch({
   fixState = "fixed",
   fixVersions = ["1.0.1"],
   knownExploited = [],
-} = {}) {
-  return {
-    vulnerability: {
-      id,
-      dataSource: `https://example.test/${id}`,
-      severity,
-      urls: [],
-      cvss: [],
-      knownExploited,
-      fix: { state: fixState, versions: fixVersions },
-    },
-    relatedVulnerabilities: [],
-    matchDetails: [],
-    artifact: {
-      id: `${name}-${version}`,
-      name,
-      version,
-      type: "npm",
-      locations: [{ path: "/bun.lock" }],
-      language: "javascript",
-      licenses: [],
-      purl: `pkg:npm/${name}@${version}`,
-    },
-  };
-}
+} = {}) => ({
+  vulnerability: {
+    id,
+    dataSource: `https://example.test/${id}`,
+    severity,
+    urls: [],
+    cvss: [],
+    knownExploited,
+    fix: { state: fixState, versions: fixVersions },
+  },
+  relatedVulnerabilities: [],
+  matchDetails: [],
+  artifact: {
+    id: `${name}-${version}`,
+    name,
+    version,
+    type: "npm",
+    locations: [{ path: "/bun.lock" }],
+    language: "javascript",
+    licenses: [],
+    purl: `pkg:npm/${name}@${version}`,
+  },
+});
 
-function scan(matches = []) {
+const scan = (matches = []) => {
   const { status } = databaseEvidence();
   return {
     matches,
@@ -80,17 +78,15 @@ function scan(matches = []) {
       db: { status },
     },
   };
-}
+};
 
-function applicability() {
-  return {
-    schemaVersion: 1,
-    runtimePackageNames: ["runtime-package"],
-    developmentOnlyPackageNames: ["dev-package"],
-  };
-}
+const applicability = () => ({
+  schemaVersion: 1,
+  runtimePackageNames: ["runtime-package"],
+  developmentOnlyPackageNames: ["dev-package"],
+});
 
-function evaluate(overrides = {}) {
+const evaluate = (overrides = {}) => {
   const database = databaseEvidence();
   return evaluatePolicy({
     scan: scan(),
@@ -101,28 +97,26 @@ function evaluate(overrides = {}) {
     grypeVersion: "0.117.0",
     ...overrides,
   });
-}
+};
 
-function vexStatement(overrides = {}) {
-  return {
-    vulnerability: {
-      "@id": "https://github.com/advisories/GHSA-critical",
-      name: "GHSA-critical",
-    },
-    products: [{ "@id": "pkg:npm/runtime-package@1.0.0" }],
-    status: "not_affected",
-    justification: "vulnerable_code_not_in_execute_path",
-    impact_statement:
-      "The vulnerable entry point is not included in the shipped bundle.",
-    timestamp: "2026-08-01T00:00:00Z",
-    status_notes: [
-      "plannotator-owner: security-maintainers",
-      "plannotator-evidence: https://github.com/backnotprop/plannotator/issues/1234",
-      "plannotator-expires: 2026-09-01",
-    ].join("\n"),
-    ...overrides,
-  };
-}
+const vexStatement = (overrides = {}) => ({
+  vulnerability: {
+    "@id": "https://github.com/advisories/GHSA-critical",
+    name: "GHSA-critical",
+  },
+  products: [{ "@id": "pkg:npm/runtime-package@1.0.0" }],
+  status: "not_affected",
+  justification: "vulnerable_code_not_in_execute_path",
+  impact_statement:
+    "The vulnerable entry point is not included in the shipped bundle.",
+  timestamp: "2026-08-01T00:00:00Z",
+  status_notes: [
+    "plannotator-owner: security-maintainers",
+    "plannotator-evidence: https://github.com/backnotprop/plannotator/issues/1234",
+    "plannotator-expires: 2026-09-01",
+  ].join("\n"),
+  ...overrides,
+});
 
 function vex(statements = [vexStatement()]) {
   return {
@@ -218,24 +212,24 @@ test("treats unknown applicability as runtime for KEV and fixable Critical findi
 
 test("rejects stale, missing, incompatible, and unavailable database evidence", () => {
   const stale = databaseEvidence({ built: "2026-08-01T00:00:00Z" });
-  assert.throws(() => evaluate({ ...stale }), /stale/);
-  assert.throws(() => evaluate({ status: null }), /must be an object/);
+  assert.throws(() => evaluate({ ...stale }), /stale/u);
+  assert.throws(() => evaluate({ status: null }), /must be an object/u);
 
   const incompatible = databaseEvidence({ schemaVersion: "v5.0.0" });
-  assert.throws(() => evaluate({ ...incompatible }), /incompatible/);
+  assert.throws(() => evaluate({ ...incompatible }), /incompatible/u);
 
   const invalid = databaseEvidence({ valid: false });
-  assert.throws(() => evaluate({ ...invalid }), /not valid/);
+  assert.throws(() => evaluate({ ...invalid }), /not valid/u);
 });
 
 test("rejects malformed scan evidence", () => {
   assert.throws(
     () => evaluate({ scan: { descriptor: {} } }),
-    /must contain matches/
+    /must contain matches/u
   );
   assert.throws(
     () => evaluate({ scan: { ...scan(), ignoredMatches: null } }),
-    /ignoredMatches array/
+    /ignoredMatches array/u
   );
   assert.throws(
     () =>
@@ -245,7 +239,7 @@ test("rejects malformed scan evidence", () => {
           descriptor: { name: "grype", version: "unexpected" },
         },
       }),
-    /must identify grype/
+    /must identify grype/u
   );
 });
 
@@ -263,7 +257,7 @@ test("rejects every scanner-side ignored match", () => {
           ],
         },
       }),
-    /scanner-side ignores are forbidden/
+    /scanner-side ignores are forbidden/u
   );
 });
 
@@ -292,7 +286,7 @@ test("rejects expired, malformed, broad, and nonmatching OpenVEX exceptions", ()
           }),
         ]),
       }),
-    /expired/
+    /expired/u
   );
   assert.throws(
     () =>
@@ -300,7 +294,7 @@ test("rejects expired, malformed, broad, and nonmatching OpenVEX exceptions", ()
         scan: criticalScan,
         vex: vex([vexStatement({ status_notes: "missing metadata" })]),
       }),
-    /status_notes must contain exactly one/
+    /status_notes must contain exactly one/u
   );
   assert.throws(
     () =>
@@ -315,7 +309,7 @@ test("rejects expired, malformed, broad, and nonmatching OpenVEX exceptions", ()
           }),
         ]),
       }),
-    /exactly one product/
+    /exactly one product/u
   );
   assert.throws(
     () =>
@@ -325,6 +319,6 @@ test("rejects expired, malformed, broad, and nonmatching OpenVEX exceptions", ()
           vexStatement({ products: [{ "@id": "pkg:npm/other@1.0.0" }] }),
         ]),
       }),
-    /does not match any finding/
+    /does not match any finding/u
   );
 });

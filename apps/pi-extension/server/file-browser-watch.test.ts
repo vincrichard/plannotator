@@ -25,13 +25,13 @@ const tempDirs: string[] = [];
 const servers: Server[] = [];
 const WATCH_READY_MS = 250;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-async function startWatchServer(): Promise<string> {
+const startWatchServer = async (): Promise<string> => {
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (!handleFileBrowserStreamRequest(req, res, url)) {
@@ -48,7 +48,7 @@ async function startWatchServer(): Promise<string> {
     throw new Error("Missing test server address");
   }
   return `http://127.0.0.1:${address.port}`;
-}
+};
 
 interface SSEEvent {
   type?: string;
@@ -61,7 +61,7 @@ interface SSECollector {
   close(): Promise<void>;
 }
 
-function collectSSE(response: Response): SSECollector {
+const collectSSE = (response: Response): SSECollector => {
   const reader = response.body?.getReader();
   if (!reader) {
     throw new Error("Missing response body");
@@ -129,12 +129,12 @@ function collectSSE(response: Response): SSECollector {
       return reader.cancel();
     },
   };
-}
+};
 
-async function expectNoEvent(
+const expectNoEvent = async (
   collector: SSECollector,
   timeoutMs = 500
-): Promise<void> {
+): Promise<void> => {
   try {
     const event = await collector.next(timeoutMs);
     throw new Error(`Unexpected SSE event: ${JSON.stringify(event)}`);
@@ -147,20 +147,18 @@ async function expectNoEvent(
     }
     throw error;
   }
-}
+};
 
-function waitForWatcher(): Promise<void> {
-  return Bun.sleep(WATCH_READY_MS);
-}
+const waitForWatcher = (): Promise<void> => Bun.sleep(WATCH_READY_MS);
 
 afterEach(async () => {
   for (const server of servers.splice(0)) {
     server.closeAllConnections();
-    await new Promise<void>((resolve) =>
+    await new Promise<void>((resolve) => {
       server.close(() => {
         resolve();
-      })
-    );
+      });
+    });
   }
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });

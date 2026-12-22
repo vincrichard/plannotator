@@ -42,7 +42,7 @@ export interface HostedPageInfo {
 }
 
 /** Read the host metas. A downloaded file has neither. */
-export function readHostedPage(doc: Document): HostedPageInfo {
+export const readHostedPage = (doc: Document): HostedPageInfo => {
   const meta = (name: string): string | null => {
     const el = doc.querySelector(`meta[name="${name}"]`);
     const content = el?.getAttribute("content")?.trim();
@@ -52,17 +52,17 @@ export function readHostedPage(doc: Document): HostedPageInfo {
     hostedUrl: meta(GUIDE_HOSTED_META_NAME),
     payloadUrl: meta(GUIDE_PAYLOAD_META_NAME),
   };
-}
+};
 
 /** The key an encrypted link carries in its fragment (`#key=...`), or null. */
-export function readShareKey(hash: string): string | null {
+export const readShareKey = (hash: string): string | null => {
   const fragment = hash.startsWith("#") ? hash.slice(1) : hash;
   if (!fragment) {
     return null;
   }
   const key = new URLSearchParams(fragment).get(GUIDE_SHARE_KEY_PARAM)?.trim();
   return key ? key : null;
-}
+};
 
 export type HostedLoadResult =
   | { readonly kind: "ok"; readonly snapshot: GuideSnapshot }
@@ -83,14 +83,14 @@ export type HostedLoadResult =
  * Encrypted boot. Never throws: every step folds into a `HostedLoadResult` so
  * the caller only has to pick a card. `fetchImpl` is injectable for tests.
  */
-export async function loadHostedEncryptedSnapshot(
+export const loadHostedEncryptedSnapshot = async (
   payloadUrl: string,
   hash: string,
   fetchImpl: typeof fetch = fetch,
   baseUrl: string | undefined = typeof document === "undefined"
     ? undefined
     : document.baseURI
-): Promise<HostedLoadResult> {
+): Promise<HostedLoadResult> => {
   const key = readShareKey(hash);
   if (!key) {
     return { kind: "missing-key" };
@@ -154,7 +154,7 @@ export async function loadHostedEncryptedSnapshot(
     };
   }
   return { kind: "ok", snapshot: parsed.value };
-}
+};
 
 /** The slice of `Document` the pin rebuild reads; structural so tests need no DOM. */
 export interface ViewerDocumentLike {
@@ -174,10 +174,10 @@ export interface ViewerDocumentLike {
  * script's directory can be found; `buildPortableGuideFile` then separately
  * refuses a base `createGuideHtml` rejects (plain http off localhost).
  */
-export function readViewerAssetsFromDocument(
+export const readViewerAssetsFromDocument = (
   doc: ViewerDocumentLike,
   scriptUrl: string
-): GuideViewerAssets | null {
+): GuideViewerAssets | null => {
   let script: URL;
   try {
     script = new URL(scriptUrl);
@@ -223,10 +223,10 @@ export function readViewerAssetsFromDocument(
     baseUrl: baseHref,
     js,
     css,
-    ...(jsIntegrity !== undefined ? { jsIntegrity } : {}),
-    ...(cssIntegrity !== undefined ? { cssIntegrity } : {}),
+    ...(jsIntegrity === undefined ? {} : { jsIntegrity }),
+    ...(cssIntegrity === undefined ? {} : { cssIntegrity }),
   };
-}
+};
 
 function safeHref(value: string | null, base: string): string | null {
   if (value === null) {
@@ -240,10 +240,10 @@ function safeHref(value: string | null, base: string): string | null {
 }
 
 /** Build the portable file for `snapshot` against `viewer`; null when the head cannot be built (non-https base). */
-export function buildPortableGuideFile(
+export const buildPortableGuideFile = (
   snapshot: GuideSnapshot,
   viewer: GuideViewerAssets
-): { html: string; filename: string } | null {
+): { html: string; filename: string } | null => {
   try {
     return {
       html: createGuideHtml(snapshot, { viewer }),
@@ -252,10 +252,10 @@ export function buildPortableGuideFile(
   } catch {
     return null;
   }
-}
+};
 
 /** Hand the reader a file through a blob URL and a synthetic `<a download>` click. */
-function saveBlob(html: string, filename: string): void {
+const saveBlob = (html: string, filename: string): void => {
   const url = URL.createObjectURL(
     new Blob([html], { type: "text/html;charset=utf-8" })
   );
@@ -271,33 +271,31 @@ function saveBlob(html: string, filename: string): void {
   setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 1000);
-}
+};
 
 /**
  * The lucide `Download` glyph, drawn inline: the CDN viewer does not carry
  * lucide-react (isolated workspace install), and one icon is not worth the
  * dependency. Same viewBox, stroke and caps as `<Download size={13} />`.
  */
-function DownloadIcon({ size = 13 }: { size?: number }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 15V3" />
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <path d="m7 10 5 5 5-5" />
-    </svg>
-  );
-}
+const DownloadIcon = ({ size = 13 }: { size?: number }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 15V3" />
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <path d="m7 10 5 5 5-5" />
+  </svg>
+);
 
 /**
  * "Download portable guide" for hosted pages, styled like the in-app
@@ -305,13 +303,13 @@ function DownloadIcon({ size = 13 }: { size?: number }) {
  * reconstructed from this page, so a page that cannot produce a valid export
  * never shows a dead control.
  */
-export function HostedDownloadButton({
+export const HostedDownloadButton = ({
   snapshot,
   scriptUrl,
 }: {
   snapshot: GuideSnapshot;
   scriptUrl: string;
-}) {
+}) => {
   const viewer = useMemo(
     () => readViewerAssetsFromDocument(document, scriptUrl),
     [scriptUrl]
@@ -349,4 +347,4 @@ export function HostedDownloadButton({
       <span>{failed ? "Download failed" : "Download portable guide"}</span>
     </button>
   );
-}
+};

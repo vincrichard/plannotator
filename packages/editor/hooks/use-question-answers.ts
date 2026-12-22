@@ -106,14 +106,14 @@ interface Options<TAction> {
  * returns the question to where its burst began (the double-click revert in
  * the card) drops the entry instead of adding one.
  */
-export function useQuestionAnswers<TAction>({
+export const useQuestionAnswers = <TAction>({
   setAnnotations,
   annotationsRef,
   history,
   toAction,
   readOnly = false,
   now = Date.now,
-}: Options<TAction>) {
+}: Options<TAction>) => {
   const burstRef = useRef<Burst<TAction> | null>(null);
   const optionsRef = useRef({ history, toAction, readOnly, now });
   optionsRef.current = { history, toAction, readOnly, now };
@@ -185,4 +185,4 @@ export function useQuestionAnswers<TAction>({
     },
     [annotationsRef, setAnnotations]
   );
-}
+};

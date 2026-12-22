@@ -83,13 +83,13 @@ export const getDocPreviewFetcher = (): DocPreviewFetcher => docPreviewFetcher;
  *
  * No provider or `ready: false` falls back to optimistic 'link' behavior.
  */
-function gateCodePath(
+const gateCodePath = (
   candidate: string,
   validation: CodePathValidationContextValue | null
 ):
   | { render: "link"; resolved?: string }
   | { render: "ambiguous-link"; matches: string[] }
-  | { render: "plain" } {
+  | { render: "plain" } => {
   if (!validation || !validation.ready) {
     return { render: "link" };
   }
@@ -100,7 +100,7 @@ function gateCodePath(
   if (!entry) {
     return { render: "plain" };
   }
-  switch ((entry as ValidationEntry).status) {
+  switch (entry.status) {
     case "found": {
       return {
         render: "link",
@@ -123,11 +123,12 @@ function gateCodePath(
     }
     default: {
       return { render: "link" };
-    } // unknown status — degrade to optimistic
+      // unknown status — degrade to optimistic
+    }
   }
-}
+};
 
-function extToLanguage(filepath: string): string | undefined {
+const extToLanguage = (filepath: string): string | undefined => {
   const ext = filepath.split(".").pop()?.toLowerCase();
   const map: Record<string, string> = {
     ts: "typescript",
@@ -156,7 +157,7 @@ function extToLanguage(filepath: string): string | undefined {
     kt: "kotlin",
   };
   return ext ? map[ext] : undefined;
-}
+};
 
 const CodeSnippetPreview: React.FC<{
   anchorEl: HTMLElement | null;
@@ -458,13 +459,13 @@ const CodeFileLink: React.FC<{
   );
 };
 
-const DANGEROUS_PROTOCOL = /^\s*(javascript|data|vbscript|file)\s*:/i;
-function sanitizeLinkUrl(url: string): string | null {
+const DANGEROUS_PROTOCOL = /^\s*(javascript|data|vbscript|file)\s*:/iu;
+const sanitizeLinkUrl = (url: string): string | null => {
   if (DANGEROUS_PROTOCOL.test(url)) {
     return null;
   }
   return url;
-}
+};
 
 const CodeFileIcon = () => (
   <svg
@@ -517,40 +518,40 @@ const InlineMath: React.FC<{ tex: string }> = ({ tex }) => {
   );
 };
 
-function canRenderSpacedDollarMath(tex: string): boolean {
+const canRenderSpacedDollarMath = (tex: string): boolean => {
   const trimmed = normalizeMathTex(tex);
   if (!trimmed) {
     return false;
   }
-  if (!/^\s|\s$/.test(tex)) {
+  if (!/^\s|\s$/u.test(tex)) {
     return true;
   }
   return (
-    /\\[a-zA-Z]+/.test(trimmed) ||
-    /[=^_{}+\-*/<>|]/.test(trimmed) ||
-    /^[a-zA-Z]$/.test(trimmed)
+    /\\[a-zA-Z]+/u.test(trimmed) ||
+    /[=^_{}+\-*/<>|]/u.test(trimmed) ||
+    /^[a-zA-Z]$/u.test(trimmed)
   );
-}
+};
 
 // Trim trailing sentence punctuation from a bare URL, but keep closing
 // brackets when they balance an opener inside the URL (Wikipedia-style
 // https://…/Function_(mathematics) should keep its closing paren).
-export function trimUrlTail(url: string): string {
+export const trimUrlTail = (url: string): string => {
   const balanced = (u: string, close: string, open: string): boolean => {
     let closes = 0;
     let opens = 0;
     for (const c of u) {
       if (c === open) {
-        opens++;
+        opens += 1;
       } else if (c === close) {
-        closes++;
+        closes += 1;
       }
     }
     return opens >= closes;
   };
   while (url.length > 0) {
     const last = url[url.length - 1];
-    if (!last || !/[.,;:!?)\]}>"']/.test(last)) {
+    if (!last || !/[.,;:!?)\]}>"']/u.test(last)) {
       break;
     }
     if (last === ")" && balanced(url, ")", "(")) {
@@ -565,12 +566,12 @@ export function trimUrlTail(url: string): string {
     url = url.slice(0, -1);
   }
   return url;
-}
+};
 
 // Scan a plain-text chunk for bare https?:// URLs and bare code file paths
 // at word boundaries, emitting them as interactive nodes. Surrounding text
 // passes through transformPlainText for emoji shortcodes + smart punctuation.
-function emitPlainTextWithBareUrls(
+const emitPlainTextWithBareUrls = (
   text: string,
   previousChar: string,
   parts: React.ReactNode[],
@@ -578,7 +579,7 @@ function emitPlainTextWithBareUrls(
   onOpenCodeFile?: (path: string) => void,
   validation?: CodePathValidationContextValue | null,
   baseDir?: string
-): void {
+): void => {
   if (text.length === 0) {
     return;
   }
@@ -589,11 +590,11 @@ function emitPlainTextWithBareUrls(
   const spans: Span[] = [];
 
   // Collect bare URLs
-  const urlRe = /https?:\/\/[^\s<>"']+/g;
+  const urlRe = /https?:\/\/[^\s<>"']+/gu;
   let m: RegExpExecArray | null;
   while ((m = urlRe.exec(text)) !== null) {
     const before = m.index === 0 ? previousChar : (text[m.index - 1] ?? "");
-    if (/\w/.test(before)) {
+    if (/\w/u.test(before)) {
       continue;
     }
     const url = trimUrlTail(m[0]);
@@ -615,7 +616,7 @@ function emitPlainTextWithBareUrls(
     const pathRe = new RegExp(CODE_PATH_BARE_REGEX.source, "g");
     while ((m = pathRe.exec(text)) !== null) {
       const before = m.index === 0 ? previousChar : (text[m.index - 1] ?? "");
-      if (/\w/.test(before)) {
+      if (/\w/u.test(before)) {
         continue;
       }
       const candidate = m[0];
@@ -662,7 +663,7 @@ function emitPlainTextWithBareUrls(
         </a>
       );
     } else {
-      const cleanPath = span.value.replace(/#.*$/, "");
+      const cleanPath = span.value.replace(/#.*$/u, "");
       const gate = gateCodePath(cleanPath, validation ?? null);
       if (gate.render === "plain") {
         // Bare prose, file doesn't exist — emit as plain text, no link styling.
@@ -684,7 +685,7 @@ function emitPlainTextWithBareUrls(
   if (last < text.length) {
     parts.push(transformPlainText(text.slice(last)));
   }
-}
+};
 
 /** An image a host resolver chose; a load failure shows the placeholder. */
 const HostResolvedImage: React.FC<{
@@ -775,8 +776,8 @@ export const InlineMarkdown: React.FC<{
   const resolveLocalLink = useLocalLinkResolver();
   const resolveImage = useImageResolver();
   const refLinks = forgeRefLinks({
-    ...(githubRepo !== undefined ? { display: githubRepo } : {}),
-    ...(repoHost !== undefined ? { host: repoHost } : {}),
+    ...(githubRepo === undefined ? {} : { display: githubRepo }),
+    ...(repoHost === undefined ? {} : { host: repoHost }),
   });
   const parts: React.ReactNode[] = [];
   let remaining = text;
@@ -788,7 +789,7 @@ export const InlineMarkdown: React.FC<{
     // The parser doesn't recognize <!-- --> as a block-level construct, so
     // comments inside paragraphs land here. Without this, path detection
     // would linkify paths inside comments.
-    let match = /^<!--[\s\S]*?-->/.exec(remaining);
+    let match = /^<!--[\s\S]*?-->/u.exec(remaining);
     if (match) {
       remaining = remaining.slice(match[0].length);
       previousChar = ">";
@@ -799,7 +800,7 @@ export const InlineMarkdown: React.FC<{
     // display fences.
     if (remaining.startsWith("\\(")) {
       let end = -1;
-      for (let i = 2; i < remaining.length - 1; i++) {
+      for (let i = 2; i < remaining.length - 1; i += 1) {
         if (remaining[i] === "\\" && remaining[i + 1] === ")") {
           if (i > 0 && remaining[i - 1] === "\\") {
             continue;
@@ -820,7 +821,7 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Backslash escaping: \. \* \_ \` \[ \~ \$ etc. — emit literal char, hide backslash
-    match = /^\\([\\*_`\[\]~!.()\-#>+|{}&$])/.exec(remaining);
+    match = /^\\([\\*_`\[\]~!.()\-#>+|{}&$])/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(match[1]);
       remaining = remaining.slice(2);
@@ -835,9 +836,9 @@ export const InlineMarkdown: React.FC<{
       !remaining.startsWith("$$")
     ) {
       let end = -1;
-      for (let i = 1; i < remaining.length; i++) {
+      for (let i = 1; i < remaining.length; i += 1) {
         if (remaining[i] === "\\") {
-          i++;
+          i += 1;
           continue;
         }
         if (remaining[i] === "$") {
@@ -853,9 +854,9 @@ export const InlineMarkdown: React.FC<{
         // abuts a digit across the closing delimiter. Leave such text literal.
         const afterClose = remaining[end + 1];
         const looksLikeMoney =
-          /^\s*\d/.test(tex) &&
+          /^\s*\d/u.test(tex) &&
           afterClose !== undefined &&
-          /\d/.test(afterClose);
+          /\d/u.test(afterClose);
         if (!looksLikeMoney && canRenderSpacedDollarMath(tex)) {
           parts.push(<InlineMath key={key++} tex={tex} />);
           remaining = remaining.slice(end + 1);
@@ -870,8 +871,8 @@ export const InlineMarkdown: React.FC<{
     // renders the period outside the link. Closing brackets are kept when
     // they balance an earlier opener inside the URL (e.g. Wikipedia's
     // https://…/Function_(mathematics) keeps its trailing paren).
-    if (!/\w/.test(previousChar)) {
-      const bareMatch = /^https?:\/\/[^\s<>"']+/.exec(remaining);
+    if (!/\w/u.test(previousChar)) {
+      const bareMatch = /^https?:\/\/[^\s<>"']+/u.exec(remaining);
       if (bareMatch) {
         const url = trimUrlTail(bareMatch[0]);
         const safe = url.length > 0 ? sanitizeLinkUrl(url) : null;
@@ -895,7 +896,7 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Autolinks: <https://url> or <email@domain.com>
-    match = /^<(https?:\/\/[^>]+)>/.exec(remaining);
+    match = /^<(https?:\/\/[^>]+)>/u.exec(remaining);
     if (match) {
       const url = match[1];
       parts.push(
@@ -913,7 +914,7 @@ export const InlineMarkdown: React.FC<{
       previousChar = ">";
       continue;
     }
-    match = /^<([^@>\s]+@[^>\s]+)>/.exec(remaining);
+    match = /^<([^@>\s]+@[^>\s]+)>/u.exec(remaining);
     if (match) {
       const email = match[1];
       parts.push(
@@ -932,7 +933,7 @@ export const InlineMarkdown: React.FC<{
 
     // Keep custom autolinks literal; their contents should not
     // recurse into markdown parsing.
-    match = /^<([A-Za-z][A-Za-z0-9.+-]{0,31}:[^\s<>]*)>/.exec(remaining);
+    match = /^<([A-Za-z][A-Za-z0-9.+-]{0,31}:[^\s<>]*)>/u.exec(remaining);
     if (match) {
       const content = match[1];
       parts.push(<span key={key++}>{`<${content}>`}</span>);
@@ -942,7 +943,7 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Strikethrough: ~~text~~
-    match = /^~~([\s\S]+?)~~/.exec(remaining);
+    match = /^~~([\s\S]+?)~~/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <del key={key++}>
@@ -965,7 +966,7 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Bold + italic: ***text***
-    match = /^\*\*\*([\s\S]+?)\*\*\*/.exec(remaining);
+    match = /^\*\*\*([\s\S]+?)\*\*\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <strong key={key++} className="font-semibold">
@@ -990,7 +991,7 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Bold: **text** ([\s\S]+? allows matching across hard line breaks)
-    match = /^\*\*([\s\S]+?)\*\*/.exec(remaining);
+    match = /^\*\*([\s\S]+?)\*\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <strong key={key++} className="font-semibold">
@@ -1013,7 +1014,7 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Italic: *text* or _text_ (avoid intraword underscores)
-    match = /^\*([\s\S]+?)\*/.exec(remaining);
+    match = /^\*([\s\S]+?)\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <em key={key++}>
@@ -1035,9 +1036,9 @@ export const InlineMarkdown: React.FC<{
       continue;
     }
 
-    match = /\w/.test(previousChar)
+    match = /\w/u.test(previousChar)
       ? null
-      : /^_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/.exec(remaining);
+      : /^_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <em key={key++}>
@@ -1060,11 +1061,11 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Inline code: `code` — when the content is a code file path, render as clickable
-    match = /^`([^`]+)`/.exec(remaining);
+    match = /^`([^`]+)`/u.exec(remaining);
     if (match && match[1] !== undefined) {
       const codeContent = match[1];
       if (isCodeFilePath(codeContent) && onOpenCodeFile) {
-        const cleanPath = codeContent.replace(/#.*$/, "");
+        const cleanPath = codeContent.replace(/#.*$/u, "");
         parts.push(
           <CodeFileLink
             key={key++}
@@ -1091,7 +1092,7 @@ export const InlineMarkdown: React.FC<{
 
     // Hex color swatch — 3/4-digit forms need an a-f letter to avoid matching issue refs like #123.
     match =
-      /^(#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{4}|(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{3}))(?![0-9a-fA-F\w])/.exec(
+      /^(#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{4}|(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{3}))(?![0-9a-fA-F\w])/u.exec(
         remaining
       );
     if (match) {
@@ -1119,8 +1120,8 @@ export const InlineMarkdown: React.FC<{
     // Issue / PR reference: #123 — only at word boundary, digits only.
     // Hex-swatch branch above already consumed #fff / #123abc etc., so a bare
     // #\d+ here is safe to treat as an issue ref.
-    if (!/\w/.test(previousChar)) {
-      match = /^#(\d+)(?!\w)/.exec(remaining);
+    if (!/\w/u.test(previousChar)) {
+      match = /^#(\d+)(?!\w)/u.exec(remaining);
       if (match && match[1] !== undefined) {
         const num = match[1];
         const href = refLinks?.issue(num) ?? null;
@@ -1149,8 +1150,8 @@ export const InlineMarkdown: React.FC<{
     }
 
     // @mention — only at word boundary. GitHub-style handle pattern.
-    if (!/\w/.test(previousChar)) {
-      match = /^@([a-zA-Z][a-zA-Z0-9_-]{0,38})(?!\w)/.exec(remaining);
+    if (!/\w/u.test(previousChar)) {
+      match = /^@([a-zA-Z][a-zA-Z0-9_-]{0,38})(?!\w)/u.exec(remaining);
       if (match && match[1] !== undefined) {
         const handle = match[1];
         const href = refLinks?.user(handle) ?? null;
@@ -1179,7 +1180,7 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Wikilinks: [[filename]] or [[filename|display text]]
-    match = /^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/.exec(remaining);
+    match = /^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/u.exec(remaining);
     if (match && match[1] !== undefined) {
       const target = match[1].trim();
       const storedLabel = match[2]?.trim();
@@ -1245,7 +1246,7 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Images: ![alt](path)
-    match = /^!\[([^\]]*)\]\(([^)]+)\)/.exec(remaining);
+    match = /^!\[([^\]]*)\]\(([^)]+)\)/u.exec(remaining);
     if (match && match[1] !== undefined && match[2] !== undefined) {
       const alt = match[1];
       const src = match[2];
@@ -1270,7 +1271,7 @@ export const InlineMarkdown: React.FC<{
       const imgSrc =
         resolvedImage?.kind === "src"
           ? resolvedImage.src
-          : /^(https?:\/\/|data:|blob:)/i.test(src)
+          : /^(https?:\/\/|data:|blob:)/iu.test(src)
             ? src
             : getImageSrc(src, imageBaseDir);
       parts.push(
@@ -1318,14 +1319,14 @@ export const InlineMarkdown: React.FC<{
           continue;
         }
         if (ch === "[") {
-          depth++;
+          depth += 1;
         } else if (ch === "]") {
-          depth--;
+          depth -= 1;
         }
         if (depth === 0) {
           break;
         }
-        i++;
+        i += 1;
       }
       if (depth !== 0 || remaining[i + 1] !== "(") {
         return null;
@@ -1340,16 +1341,16 @@ export const InlineMarkdown: React.FC<{
           continue;
         }
         if (ch === "(") {
-          parenDepth++;
+          parenDepth += 1;
         } else if (ch === ")") {
-          parenDepth--;
+          parenDepth -= 1;
           if (parenDepth === 0) {
             break;
           }
         } else if (ch === "\n") {
           return null;
         }
-        j++;
+        j += 1;
       }
       if (parenDepth !== 0) {
         return null;
@@ -1381,8 +1382,8 @@ export const InlineMarkdown: React.FC<{
         !linkUrl.startsWith("http://") &&
         !linkUrl.startsWith("https://");
       const isCodeFile = !isLocalDoc && isCodeFilePath(linkUrl);
-      const linkedDocPath = isLocalDoc ? linkUrl.replace(/#.*$/, "") : linkUrl;
-      const codeFilePath = isCodeFile ? linkUrl.replace(/#.*$/, "") : linkUrl;
+      const linkedDocPath = isLocalDoc ? linkUrl.replace(/#.*$/u, "") : linkUrl;
+      const codeFilePath = isCodeFile ? linkUrl.replace(/#.*$/u, "") : linkUrl;
       const isInPageAnchor = safeLinkUrl.startsWith("#");
       // A host's resolver (Viewer `resolveLocalLink`) decides local paths
       // first; null from it, or no resolver, keeps the branches below.
@@ -1540,7 +1541,7 @@ export const InlineMarkdown: React.FC<{
     }
 
     // Hard line break: two+ trailing spaces + newline, or backslash + newline
-    match = / {2,}\n|\\\n/.exec(remaining);
+    match = / {2,}\n|\\\n/u.exec(remaining);
     if (match && match.index !== undefined) {
       const before = remaining.slice(0, match.index);
       if (before) {
@@ -1570,7 +1571,7 @@ export const InlineMarkdown: React.FC<{
     // `h` mid-word (e.g. ":heart:", "hello"), and splitting on it breaks
     // multi-char patterns like emoji shortcodes. Bare URLs are instead
     // detected inline via emitPlainTextWithBareUrls() below.
-    const nextSpecial = remaining.slice(1).search(/[\*_`\[!~\\<#@$]/);
+    const nextSpecial = remaining.slice(1).search(/[\*_`\[!~\\<#@$]/u);
     const plainText =
       nextSpecial === -1 ? remaining : remaining.slice(0, nextSpecial + 1);
     emitPlainTextWithBareUrls(

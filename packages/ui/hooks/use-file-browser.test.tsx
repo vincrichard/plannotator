@@ -31,14 +31,13 @@ class MockEventSource {
   }
 }
 
-function response(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
+const response = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json" },
   });
-}
 
-function installFetchResponses(responses: Response[]): string[] {
+const installFetchResponses = (responses: Response[]): string[] => {
   const calls: string[] = [];
   const nextFetch = async () =>
     responses.shift() ?? response({ error: "unexpected fetch" }, 500);
@@ -47,12 +46,12 @@ function installFetchResponses(responses: Response[]): string[] {
     return await nextFetch();
   }) as unknown as typeof fetch;
   return calls;
-}
+};
 
-function installDeferredFetch(): {
+const installDeferredFetch = (): {
   calls: string[];
   resolve: (response: Response) => void;
-} {
+} => {
   const calls: string[] = [];
   let resolve: (response: Response) => void = () => {};
   const pending = new Promise<Response>((next) => {
@@ -63,18 +62,18 @@ function installDeferredFetch(): {
     return await pending;
   }) as unknown as typeof fetch;
   return { calls, resolve };
-}
+};
 
-function installMockEventSource(): void {
+const installMockEventSource = (): void => {
   MockEventSource.instances = [];
   globalThis.EventSource = MockEventSource as unknown as typeof EventSource;
-}
+};
 
-function deferred<T>(): {
+const deferred = <T,>(): {
   promise: Promise<T>;
   resolve: (value: T) => void;
   reject: (reason?: unknown) => void;
-} {
+} => {
   let resolve: (value: T) => void = () => {};
   let reject: (reason?: unknown) => void = () => {};
   const promise = new Promise<T>((res, rej) => {
@@ -82,21 +81,21 @@ function deferred<T>(): {
     reject = rej;
   });
   return { promise, resolve, reject };
-}
+};
 
-function Harness({
+const Harness = ({
   resultRef,
 }: {
   resultRef: { current: UseFileBrowserReturn | null };
-}) {
+}) => {
   resultRef.current = useFileBrowser();
   return null;
-}
+};
 
-async function mountHook(): Promise<{
+const mountHook = async (): Promise<{
   result: { readonly current: UseFileBrowserReturn };
   unmount: () => Promise<void>;
-}> {
+}> => {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: UseFileBrowserReturn | null } = { current: null };
@@ -117,21 +116,23 @@ async function mountHook(): Promise<{
       host.remove();
     },
   };
-}
+};
 
-async function fetchTree(
+const fetchTree = async (
   browser: UseFileBrowserReturn,
   dirPath: string,
   options?: { quiet?: boolean }
-): Promise<void> {
+): Promise<void> => {
   await act(async () => {
     await (browser.fetchTree(dirPath, options) as unknown as Promise<void>);
   });
-}
+};
 
 const tick = (ms: number) =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
 
 afterEach(() => {

@@ -168,19 +168,17 @@ afterEach(async () => {
   host = null;
 });
 
-function fence(): Block {
+const fence = (): Block => {
   const block = parseMarkdownToBlocks(MARKDOWN).find((b) => b.type === "code");
   if (block === undefined) {
     throw new Error("no fence");
   }
   return block;
-}
+};
 
-function getHost(): HTMLElement {
-  return must(host, "host");
-}
+const getHost = (): HTMLElement => must(host, "host");
 
-async function mount(element: React.ReactElement): Promise<void> {
+const mount = async (element: React.ReactElement): Promise<void> => {
   const nextHost = document.createElement("div");
   host = nextHost;
   document.body.append(nextHost);
@@ -189,15 +187,17 @@ async function mount(element: React.ReactElement): Promise<void> {
   await act(async () => {
     nextRoot.render(element);
   });
-}
+};
 
-async function settle(ms = 25): Promise<void> {
+const settle = async (ms = 25): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
-async function waitFor(check: () => void, tries = 40): Promise<void> {
+const waitFor = async (check: () => void, tries = 40): Promise<void> => {
   let lastError: unknown;
   for (let i = 0; i < tries; i += 1) {
     try {
@@ -209,9 +209,9 @@ async function waitFor(check: () => void, tries = 40): Promise<void> {
     }
   }
   throw lastError;
-}
+};
 
-function pointer(type: string, target: Element): void {
+const pointer = (type: string, target: Element): void => {
   const Ctor =
     (globalThis as { PointerEvent?: typeof MouseEvent }).PointerEvent ??
     MouseEvent;
@@ -225,9 +225,9 @@ function pointer(type: string, target: Element): void {
       ...(Ctor === MouseEvent ? {} : { pointerId: 1 }),
     })
   );
-}
+};
 
-async function clickNodeD(scope: ParentNode | null): Promise<void> {
+const clickNodeD = async (scope: ParentNode | null): Promise<void> => {
   const node = must(scope, "scope").querySelector('[id$="-flowchart-D-1"]');
   if (node === null) {
     throw new Error("no node D");
@@ -236,9 +236,9 @@ async function clickNodeD(scope: ParentNode | null): Promise<void> {
     pointer("pointerdown", node);
     pointer("pointerup", node);
   });
-}
+};
 
-function typeText(scope: ParentNode | null, text: string): Promise<void> {
+const typeText = (scope: ParentNode | null, text: string): Promise<void> => {
   const textarea = must(scope, "scope").querySelector<HTMLTextAreaElement>(
     "[data-diagram-composer] textarea"
   );
@@ -254,13 +254,12 @@ function typeText(scope: ParentNode | null, text: string): Promise<void> {
     setter.call(textarea, text);
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
-function askButton(scope: ParentNode | null): HTMLButtonElement | null {
-  return must(scope, "scope").querySelector<HTMLButtonElement>(
+const askButton = (scope: ParentNode | null): HTMLButtonElement | null =>
+  must(scope, "scope").querySelector<HTMLButtonElement>(
     "[data-diagram-composer] [data-diagram-ask-ai]"
   );
-}
 
 interface Asked {
   question: string;

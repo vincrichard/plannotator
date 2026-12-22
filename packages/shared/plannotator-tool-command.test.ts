@@ -12,12 +12,12 @@ import {
 // command passed through that could have been taken over blocks the session
 // and gives Ask AI a separate AI instead of the session.
 
-function expectPassThrough(commands: string[]): void {
+const expectPassThrough = (commands: string[]): void => {
   for (const command of commands) {
     // The command rides along so a failure names it.
     expect([command, take(command)]).toEqual([command, null]);
   }
-}
+};
 
 describe("plannotatorCommandToToolInput: taken over", () => {
   test("annotate, with the flags the tool carries", () => {

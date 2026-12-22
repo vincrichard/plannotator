@@ -5,9 +5,8 @@ import { simpleShellCommandWords } from "./plannotator-tool";
 /** `<settings.json><suffix>`: the copy `t3-hook install` keeps of settings before its first change; uninstall removes it. */
 export const T3_SETTINGS_BACKUP_SUFFIX = ".plannotator-t3.bak";
 
-export function quoteHookWord(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
+export const quoteHookWord = (value: string): string =>
+  `'${value.replaceAll("'", "'\\''")}'`;
 
 /**
  * The shell gate in front of the hook. T3 Code runs Claude through the Agent
@@ -20,14 +19,12 @@ export function quoteHookWord(value: string): string {
 const T3_HOOK_GATE_OPEN = 'case "$CLAUDE_CODE_ENTRYPOINT" in sdk*) ';
 const T3_HOOK_GATE_CLOSE = ";; esac";
 
-export function t3HookCommand(executable: string, dataDir: string): string {
-  return `${T3_HOOK_GATE_OPEN}PLANNOTATOR_DATA_DIR=${quoteHookWord(dataDir)} ${quoteHookWord(executable)} t3-hook${T3_HOOK_GATE_CLOSE}`;
-}
+export const t3HookCommand = (executable: string, dataDir: string): string =>
+  `${T3_HOOK_GATE_OPEN}PLANNOTATOR_DATA_DIR=${quoteHookWord(dataDir)} ${quoteHookWord(executable)} t3-hook${T3_HOOK_GATE_CLOSE}`;
 
 /** Whether a Claude session can be T3's: only Agent SDK sessions are. */
-export function isAgentSdkEntrypoint(value: string | undefined): boolean {
-  return typeof value === "string" && value.startsWith("sdk");
-}
+export const isAgentSdkEntrypoint = (value: string | undefined): boolean =>
+  typeof value === "string" && value.startsWith("sdk");
 
 /**
  * The executable a T3 hook command runs, or undefined when the command is not
@@ -35,9 +32,9 @@ export function isAgentSdkEntrypoint(value: string | undefined): boolean {
  * earlier builds of this integration wrote, so reinstall and uninstall clean
  * up either.
  */
-export function parseT3HookCommand(
+export const parseT3HookCommand = (
   command: string
-): { executable: string } | undefined {
+): { executable: string } | undefined => {
   let inner = command.trim();
   if (
     inner.startsWith(T3_HOOK_GATE_OPEN) &&
@@ -67,4 +64,4 @@ export function parseT3HookCommand(
   ) {
     return { executable };
   }
-}
+};

@@ -48,7 +48,7 @@ describe.if(hasDom)("useActiveSection", () => {
       }
     } as unknown as typeof IntersectionObserver;
 
-    function Doc() {
+    const Doc = () => {
       const ref = useRef<HTMLDivElement>(null);
       useActiveSection(ref, 2);
       return (
@@ -63,7 +63,7 @@ describe.if(hasDom)("useActiveSection", () => {
           </fieldset>
         </div>
       );
-    }
+    };
     host = document.createElement("div");
     document.body.append(host);
     const r = createRoot(host);

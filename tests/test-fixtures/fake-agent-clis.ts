@@ -17,7 +17,7 @@ import { join } from "node:path";
 
 export const FAKE_CODEX_MODEL = "gpt-fake-discovered";
 
-export function fakeAgentClis(dir: string): { codexMarker: string } {
+export const fakeAgentClis = (dir: string): { codexMarker: string } => {
   const codexMarker = join(dir, "codex-ran");
   const server = join(dir, "fake-codex-app-server.mjs");
   writeFileSync(
@@ -58,4 +58,4 @@ process.stdin.on("data", (d) => {
   chmodSync(claude, 0o755);
 
   return { codexMarker };
-}
+};

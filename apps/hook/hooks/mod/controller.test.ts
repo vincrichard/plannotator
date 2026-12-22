@@ -13,16 +13,13 @@ import {
 const SESSION = { sessionId: "session-1", dataDir: "/data", interactive: true };
 
 /** The launch directory the detached launcher was handed ($1 after the script). */
-function launchDirOf(call: RunCall): string {
-  return call.argv[4];
-}
+const launchDirOf = (call: RunCall): string => call.argv[4];
 
-function isLaunch(call: RunCall): boolean {
-  return call.argv[0] === "/bin/sh" && call.argv[3] === "plannotator-launch";
-}
+const isLaunch = (call: RunCall): boolean =>
+  call.argv[0] === "/bin/sh" && call.argv[3] === "plannotator-launch";
 
 /** Simulate the CLI coming up on `port` for every detached launch. */
-function serveOnLaunch(host: FakeHost, port = 4321) {
+const serveOnLaunch = (host: FakeHost, port = 4321) => {
   host.onRun = (call) => {
     if (isLaunch(call)) {
       host.files.set(
@@ -31,22 +28,20 @@ function serveOnLaunch(host: FakeHost, port = 4321) {
       );
     }
   };
-}
+};
 
-function launches(host: FakeHost): RunCall[] {
-  return host.runs.filter(isLaunch);
-}
+const launches = (host: FakeHost): RunCall[] => host.runs.filter(isLaunch);
 
-function decide(
+const decide = (
   host: FakeHost,
   call: RunCall,
   record: Record<string, unknown>
-) {
+) => {
   host.files.set(
     `${launchDirOf(call)}/result.json`,
     JSON.stringify({ v: 1, ...record })
   );
-}
+};
 
 const PLAN = "# Ship it\n\n1. Do the thing.\n";
 
@@ -461,10 +456,13 @@ describe("commands", () => {
       { role: "user", text: "first question" },
       { role: "assistant", text: "First answer." },
       { role: "user", text: "second question" },
-      { role: "assistant", text: "" }, // a tool-use row: no text
-      { role: "user", text: "" }, // its tool result
+      // a tool-use row: no text
+      { role: "assistant", text: "" },
+      // its tool result
+      { role: "user", text: "" },
       { role: "assistant", text: "Second answer, part one." },
-      { role: "assistant", text: "Part two." }, // same response, next block
+      // same response, next block
+      { role: "assistant", text: "Part two." },
       { role: "user", text: "third question" },
       { role: "assistant", text: "" },
     ];
@@ -933,7 +931,7 @@ describe("session boundaries and launch hygiene", () => {
 
 describe("the plannotator tool: list and close (contract v2)", () => {
   /** Answers the host-control endpoints of every launched server; records what was asked. */
-  function serveHostControl(host: FakeHost, unsent: number) {
+  const serveHostControl = (host: FakeHost, unsent: number) => {
     const calls: string[] = [];
     host.onFetch = (url) => {
       calls.push(url);
@@ -959,19 +957,15 @@ describe("the plannotator tool: list and close (contract v2)", () => {
       return { status: 404, ok: false, text: "" };
     };
     return calls;
-  }
+  };
 
-  function sessionIdIn(answer: { text: string } | { deny: string }): string {
-    return (
-      /Session: (pn-[0-9a-f]{6})/.exec(
-        "text" in answer ? answer.text : ""
-      )?.[1] ?? ""
-    );
-  }
+  const sessionIdIn = (answer: { text: string } | { deny: string }): string =>
+    /Session: (pn-[0-9a-f]{6})/u.exec(
+      "text" in answer ? answer.text : ""
+    )?.[1] ?? "";
 
-  function textOf(answer: { text: string } | { deny: string }): string {
-    return "text" in answer ? answer.text : `DENY ${answer.deny}`;
-  }
+  const textOf = (answer: { text: string } | { deny: string }): string =>
+    "text" in answer ? answer.text : `DENY ${answer.deny}`;
 
   test("each open gets its own session id, and list reports them with the unsent counts", async () => {
     const host = fakeHost();
@@ -985,8 +979,8 @@ describe("the plannotator tool: list and close (contract v2)", () => {
     const idB = sessionIdIn(
       await mod.runTool({ action: "annotate", target: "b.md" })
     );
-    expect(idA).toMatch(/^pn-[0-9a-f]{6}$/);
-    expect(idB).toMatch(/^pn-[0-9a-f]{6}$/);
+    expect(idA).toMatch(/^pn-[0-9a-f]{6}$/u);
+    expect(idB).toMatch(/^pn-[0-9a-f]{6}$/u);
     expect(idB).not.toBe(idA);
 
     const lines = textOf(await mod.runTool({ action: "list" })).split("\n");
@@ -1091,8 +1085,8 @@ describe("the plannotator tool: list and close (contract v2)", () => {
     await mod.runTool({ action: "annotate", target: "a.md" });
 
     const text = textOf(await mod.runTool({ action: "close", session: "all" }));
-    expect(text).toMatch(/Not closed: Plan v1/);
-    expect(text).toMatch(/Closed a\.md/);
+    expect(text).toMatch(/Not closed: Plan v1/u);
+    expect(text).toMatch(/Closed a\.md/u);
     expect(calls.filter((url) => url.endsWith("/api/host/close"))).toHaveLength(
       1
     );
@@ -1382,7 +1376,7 @@ describe("Ask this session survives a server that stops answering", () => {
   const POLL = "/api/ai/bridge/poll";
 
   /** Counts polls; while `silent`, every request fails like `$.http.fetch` timing out; otherwise a poll stays open. */
-  function pausableServer(host: FakeHost) {
+  const pausableServer = (host: FakeHost) => {
     const state = { silent: false, polls: 0 };
     host.onFetch = (url) => {
       if (!url.endsWith(POLL)) {
@@ -1396,7 +1390,7 @@ describe("Ask this session survives a server that stops answering", () => {
       return new Promise<never>(() => {});
     };
     return state;
-  }
+  };
 
   // The failure: the loop gave up after ~3 minutes of a paused server (a
   // sleeping laptop) and nothing ever started another, so the page said the
@@ -1461,19 +1455,19 @@ describe("Ask this session survives a server that stops answering", () => {
 
 describe("two Claude Code processes on one session (claude --continue while the first runs)", () => {
   /** A second process: same disk and store, its own timers, clock and instance id; started `later` ms after the first. */
-  function secondProcess(host: FakeHost, later = 1000): FakeHost {
+  const secondProcess = (host: FakeHost, later = 1000): FakeHost => {
     const other = fakeHost();
     other.files = host.files;
     other.store = host.store;
     other.clock = host.clock + later;
     other.randomHex = (bytes) => "cd".repeat(bytes);
     return other;
-  }
+  };
 
-  async function bothTick(a: FakeHost, b: FakeHost) {
+  const bothTick = async (a: FakeHost, b: FakeHost) => {
     await a.tick();
     await b.tick();
-  }
+  };
 
   function feedback(text: string) {
     return {
@@ -1842,7 +1836,7 @@ describe("a decision claimed but never delivered", () => {
   }
 
   /** A process whose $.prompt.submit waits (Claude mid-turn) until `finish()`. */
-  async function claimantWaitingForIdle() {
+  const claimantWaitingForIdle = async () => {
     const host = fakeHost();
     serveOnLaunch(host);
     let finish: () => void = () => {};
@@ -1871,7 +1865,7 @@ describe("a decision claimed but never delivered", () => {
         finish();
       },
     };
-  }
+  };
 
   test("a claimant that quit while Claude was busy: the next restore reports where the decision is, once, and delivers nothing", async () => {
     const { host, mod, dir } = await claimantWaitingForIdle();

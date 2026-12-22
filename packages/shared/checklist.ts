@@ -25,9 +25,9 @@ export interface ChecklistItem {
  * marker with another line's step and let renderCompletedChecklist flip the
  * blank placeholder instead of the real step's box.
  */
-const checklistPattern = /^[-*][^\S\n]*\[([ xX])\][^\S\n]+(.+)$/gm;
+const checklistPattern = /^[-*][^\S\n]*\[([ xX])\][^\S\n]+(.+)$/gmu;
 
-export function parseChecklist(content: string): ChecklistItem[] {
+export const parseChecklist = (content: string): ChecklistItem[] => {
   const items: ChecklistItem[] = [];
 
   for (const match of content.matchAll(checklistPattern)) {
@@ -38,7 +38,7 @@ export function parseChecklist(content: string): ChecklistItem[] {
     }
   }
   return items;
-}
+};
 
 /**
  * Render completed checklist items into Markdown without changing other text.
@@ -57,10 +57,10 @@ export function parseChecklist(content: string): ChecklistItem[] {
  * writes are upgrade-only (a real checked box is never uncheckable) and the
  * checklist is re-parsed from disk on the next turn, which realigns ordinals.
  */
-export function renderCompletedChecklist(
+export const renderCompletedChecklist = (
   content: string,
   items: ChecklistItem[]
-): string {
+): string => {
   const pattern = new RegExp(
     checklistPattern.source,
     `${checklistPattern.flags}d`
@@ -71,7 +71,8 @@ export function renderCompletedChecklist(
   for (const match of content.matchAll(pattern)) {
     if ((match[2] ?? "").trim().length === 0) {
       continue;
-    } // mirror parseChecklist's empty-text skip
+      // mirror parseChecklist's empty-text skip
+    }
     const item = items[step++];
     if (match[1] === " " && item?.completed) {
       const [markerStart, markerEnd] = match.indices![1]!;
@@ -80,23 +81,23 @@ export function renderCompletedChecklist(
     }
   }
   return result + content.slice(last);
-}
+};
 
-export function extractDoneSteps(message: string): number[] {
+export const extractDoneSteps = (message: string): number[] => {
   const steps: number[] = [];
-  for (const match of message.matchAll(/\[DONE:(\d+)\]/gi)) {
+  for (const match of message.matchAll(/\[DONE:(\d+)\]/giu)) {
     const step = Number(match[1]);
     if (Number.isFinite(step)) {
       steps.push(step);
     }
   }
   return steps;
-}
+};
 
-export function markCompletedSteps(
+export const markCompletedSteps = (
   text: string,
   items: ChecklistItem[]
-): number {
+): number => {
   const doneSteps = extractDoneSteps(text);
   for (const step of doneSteps) {
     const item = items.find((t) => t.step === step);
@@ -105,4 +106,4 @@ export function markCompletedSteps(
     }
   }
   return doneSteps.length;
-}
+};

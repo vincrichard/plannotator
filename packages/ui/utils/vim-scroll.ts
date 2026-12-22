@@ -48,11 +48,11 @@ export const VIM_SCROLL_MARGIN_MAX = 160;
  * band is aligned to its top edge — reading order wins, so the start of the
  * block is never pushed above the top margin to chase its bottom.
  */
-export function computeVimScrollDelta(
+export const computeVimScrollDelta = (
   viewport: VimScrollViewportRect,
   target: VimScrollTargetRect,
   band: VimScrollBand
-): number {
+): number => {
   const relativeTop = target.top - viewport.top;
   const relativeBottom = target.bottom - viewport.top;
   const safeTop = band.topMargin;
@@ -72,15 +72,14 @@ export function computeVimScrollDelta(
   }
 
   return 0;
-}
+};
 
 /** Resolve the ratio-based HUD margin, clamped for very short or tall viewports. */
-export function resolveVimScrollMargin(viewportHeight: number): number {
-  return Math.min(
+export const resolveVimScrollMargin = (viewportHeight: number): number =>
+  Math.min(
     Math.max(viewportHeight * VIM_SCROLL_MARGIN_RATIO, VIM_SCROLL_MARGIN_MIN),
     VIM_SCROLL_MARGIN_MAX
   );
-}
 
 /**
  * Top edge of the lowest floating Vim HUD, or `undefined` when none is shown.
@@ -96,7 +95,7 @@ export function resolveVimScrollMargin(viewportHeight: number): number {
  * stand taller than the viewport, so no band could clear it — scrolling keeps
  * the ratio margin until the user collapses it.
  */
-function vimHudBandTop(element: HTMLElement): number | undefined {
+const vimHudBandTop = (element: HTMLElement): number | undefined => {
   const doc = element.ownerDocument;
   const keyHud = doc.querySelector<HTMLElement>("[data-vim-key-hud]");
   const badge = doc.querySelector<HTMLElement>("[data-vim-mode-badge]");
@@ -114,7 +113,7 @@ function vimHudBandTop(element: HTMLElement): number | undefined {
     }
   }
   return tops.length > 0 ? Math.min(...tops) : undefined;
-}
+};
 
 /**
  * Scroll `element` into view while keeping it clear of the Vim HUD bands.
@@ -132,10 +131,10 @@ function vimHudBandTop(element: HTMLElement): number | undefined {
  * either overlay — and the default pill configuration no longer reserves the
  * full ratio band for a 25px widget.
  */
-export function scrollVimTargetIntoView(
+export const scrollVimTargetIntoView = (
   element: HTMLElement,
   scrollViewport?: HTMLElement | null
-): void {
+): void => {
   const viewport = scrollViewport ?? null;
   if (!viewport) {
     element.scrollIntoView({ block: "nearest" });
@@ -178,4 +177,4 @@ export function scrollVimTargetIntoView(
     return;
   }
   offsetScrollViewport(viewport, delta);
-}
+};

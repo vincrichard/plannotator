@@ -91,7 +91,7 @@ export const CONVENTIONAL_LABELS: LabelDef[] = [
 // ---------------------------------------------------------------------------
 
 /** Resolve which labels to show based on user config (null = all defaults; empty array = user cleared all) */
-export function getEnabledLabels(configJson: string | null): LabelDef[] {
+export const getEnabledLabels = (configJson: string | null): LabelDef[] => {
   if (!configJson) {
     return CONVENTIONAL_LABELS;
   }
@@ -113,7 +113,7 @@ export function getEnabledLabels(configJson: string | null): LabelDef[] {
   } catch {
     return CONVENTIONAL_LABELS;
   }
-}
+};
 
 interface ConventionalLabelPickerProps {
   selected: ConventionalLabel | null;

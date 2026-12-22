@@ -1,6 +1,6 @@
 /** Planning instructions shared by the OpenCode 1 and OpenCode 2 adapters. */
-export function getPlanningPrompt(): string {
-  return `## Plannotator — Plan Review
+export const getPlanningPrompt = (): string =>
+  `## Plannotator — Plan Review
 
 You have a plan submission tool called \`submit_plan\`. It opens an interactive review UI where the user can annotate, approve, or request changes.
 
@@ -41,4 +41,3 @@ Only write and submit a plan once you have sufficient context.
 - Don't proceed with implementation until the plan is approved.
 - Don't use \`plan_exit\` — use \`submit_plan\` instead.
 - Don't end your turn without either submitting a plan or asking the user a question.`;
-}

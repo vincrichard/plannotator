@@ -53,10 +53,10 @@ const AUTHORED_ENGINE_LABEL: Record<string, string> = {
  * producer knew it (self-reported by the agent from its harness, or the model
  * a Plannotator job was launched with).
  */
-export function engineLabel(
+export const engineLabel = (
   engine: string | undefined,
   model: string | undefined
-): string | undefined {
+): string | undefined => {
   if (!engine) {
     return model || undefined;
   }
@@ -65,9 +65,9 @@ export function engineLabel(
     AUTHORED_ENGINE_LABEL[engine] ??
     engine;
   return model ? `${label} · ${model}` : label;
-}
+};
 
-export function GuideViewer<P extends object>({
+export const GuideViewer = <P extends object>({
   snapshot,
   DiffRenderer,
   getDiffRendererProps,
@@ -75,22 +75,22 @@ export function GuideViewer<P extends object>({
   sourceLine,
   headerActions,
   className,
-}: GuideViewerProps<P>) {
+}: GuideViewerProps<P>) => {
   const files = useMemo<DiffFile[]>(
     () => parseDiffToFiles(snapshot.review.rawPatch),
     [snapshot.review.rawPatch]
   );
   const guide = useMemo<CodeGuideData>(
     () => ({
-      ...(snapshot.guide.focused !== undefined
-        ? { focused: snapshot.guide.focused }
-        : {}),
+      ...(snapshot.guide.focused === undefined
+        ? {}
+        : { focused: snapshot.guide.focused }),
       title: snapshot.guide.title,
       intent: snapshot.guide.intent,
       sections: snapshot.guide.sections,
-      ...(snapshot.guide.unplacedFiles !== undefined
-        ? { unplacedFiles: snapshot.guide.unplacedFiles }
-        : {}),
+      ...(snapshot.guide.unplacedFiles === undefined
+        ? {}
+        : { unplacedFiles: snapshot.guide.unplacedFiles }),
       reviewed: [...snapshot.guide.reviewed],
     }),
     [snapshot.guide]
@@ -110,7 +110,7 @@ export function GuideViewer<P extends object>({
       files,
       DiffRenderer,
       getDiffRendererProps,
-      ...(renderExplanation !== undefined ? { renderExplanation } : {}),
+      ...(renderExplanation === undefined ? {} : { renderExplanation }),
     }),
     [files, DiffRenderer, getDiffRendererProps, renderExplanation]
   );
@@ -127,9 +127,9 @@ export function GuideViewer<P extends object>({
           guide={guide}
           reviewed={reviewed}
           onToggleReviewed={toggleReviewed}
-          {...(resolvedEngineLabel !== undefined
-            ? { engineLabel: resolvedEngineLabel }
-            : {})}
+          {...(resolvedEngineLabel === undefined
+            ? {}
+            : { engineLabel: resolvedEngineLabel })}
           focusedFile={focusedFile}
           onFocusFile={setFocusedFile}
           sourceLine={sourceLine}
@@ -138,4 +138,4 @@ export function GuideViewer<P extends object>({
       </div>
     </GuideHostProvider>
   );
-}
+};

@@ -56,18 +56,18 @@ const ask = (prompt: string, choices: string[], extra: string[] = []) =>
   ].join("\n");
 
 /** Write a file into a project and return its path (an agent attaches it). */
-function file(project: string, path: string, text: string): string {
+const file = (project: string, path: string, text: string): string => {
   const full = join(project, path);
   mkdirSync(join(full, ".."), { recursive: true });
   writeFileSync(full, text);
   return full;
-}
+};
 
-async function personReply(
+const personReply = async (
   url: string,
   messageId: string,
   words: string
-): Promise<string> {
+): Promise<string> => {
   const health = (await (
     await fetch(new URL("/api/inbox/health", url))
   ).json()) as { serverSession: string };
@@ -87,13 +87,13 @@ async function personReply(
     throw new Error(`reply: ${response.status} ${await response.text()}`);
   }
   return ((await response.json()) as { reply: { id: string } }).reply.id;
-}
+};
 
-async function windowPost(
+const windowPost = async (
   url: string,
   path: string,
   body: Record<string, unknown> = {}
-): Promise<void> {
+): Promise<void> => {
   const health = (await (
     await fetch(new URL("/api/inbox/health", url))
   ).json()) as { serverSession: string };
@@ -105,14 +105,14 @@ async function windowPost(
   if (!response.ok) {
     throw new Error(`${path}: ${response.status}`);
   }
-}
+};
 
-export async function seedSearchWorld(input: {
+export const seedSearchWorld = async (input: {
   binary: string;
   env: Record<string, string>;
   root: string;
   url: string;
-}): Promise<SearchWorld> {
+}): Promise<SearchWorld> => {
   const src = join(input.root, "src");
   const projects = {
     plannotator: scratchProject(src, "plannotator"),
@@ -144,7 +144,10 @@ export async function seedSearchWorld(input: {
     name: "OpenCode",
     host: "opencode",
   });
-  const pause = () => new Promise((r) => setTimeout(r, 15));
+  const pause = () =>
+    new Promise((r) => {
+      setTimeout(r, 15);
+    });
   const id = (sent: Record<string, unknown>) => sent.thread_id as string;
   const msg = (sent: Record<string, unknown>) => sent.message_id as string;
 
@@ -335,4 +338,4 @@ export async function seedSearchWorld(input: {
     },
     retryBudget: msg(budget),
   };
-}
+};

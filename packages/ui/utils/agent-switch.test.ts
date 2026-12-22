@@ -8,7 +8,9 @@ import {
 import { resetStorageBackend, setStorageBackend } from "./storage";
 import type { StorageBackend } from "./storage";
 
-function memoryStorage(initial: Record<string, string> = {}): StorageBackend {
+const memoryStorage = (
+  initial: Record<string, string> = {}
+): StorageBackend => {
   const values = new Map(Object.entries(initial));
   return {
     getItem: (key) => values.get(key) ?? null,
@@ -19,7 +21,7 @@ function memoryStorage(initial: Record<string, string> = {}): StorageBackend {
       values.delete(key);
     },
   };
-}
+};
 
 afterEach(() => {
   resetStorageBackend();

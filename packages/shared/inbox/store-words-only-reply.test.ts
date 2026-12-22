@@ -51,7 +51,7 @@ const THREE = [
 const STILL_OPEN_3 =
   "No questions answered yet; all 3 are still open. Don't re-ask them; the person will answer in the Inbox.";
 
-function setup(body = THREE) {
+const setup = (body = THREE) => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-words-only-"));
   roots.push(dir);
   const store = InboxStore.open(dir, {
@@ -68,7 +68,7 @@ function setup(body = THREE) {
   }).message;
   const questions = store.questionsOf(asked.id);
   return { store, project, asked, questions };
-}
+};
 
 const pickFor = (q: InboxQuestion, label: string): QuestionAnswer => ({
   v: 1,

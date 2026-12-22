@@ -42,7 +42,7 @@ export interface InboxListProps {
   onSearch?: (opener: HTMLElement) => void;
 }
 
-function badgeOf(row: InboxListRow): string | null {
+const badgeOf = (row: InboxListRow): string | null => {
   if (row.section === "stopped") {
     return "Stopped";
   }
@@ -50,17 +50,17 @@ function badgeOf(row: InboxListRow): string | null {
     return `Holds up ${row.questions.holds_up.length}`;
   }
   return null;
-}
+};
 
 /** The subject cell's words: a Sent row says where its reply is (the agent reads it when it checks). */
-function subjectOf(row: InboxListRow): string {
+const subjectOf = (row: InboxListRow): string => {
   if (row.section === "sent") {
     return `Saved for ${agentName(row.author)}. It sees it when it checks.`;
   }
   return row.subject ?? "(no subject)";
-}
+};
 
-function countOf(row: InboxListRow): string {
+const countOf = (row: InboxListRow): string => {
   // A Quiet row says why it is there: archived (resolved), or marked read.
   if (
     row.section === "quiet" &&
@@ -76,44 +76,42 @@ function countOf(row: InboxListRow): string {
     return "Answered, not sent";
   }
   return questionCount(row.questions.open);
-}
+};
 
 /**
  * The thread chip, the subject and the guided review mark, shared by both row
  * shapes. When the line is short of room the subject gives way first, down to
  * a floor (inbox.css), then the chip; the mark drops its label to its icon.
  */
-function SubjectLine({ row }: { row: InboxListRow }) {
-  return (
-    <>
-      {row.thread_name && (
-        <span className="ib-key">
-          <span className="ib-keyt" dir="auto" data-clip="">
-            {row.thread_name}
-          </span>
-        </span>
-      )}
-      <span className="ib-s">
-        <span className="ib-st" dir="auto" data-clip="">
-          {subjectOf(row)}
+const SubjectLine = ({ row }: { row: InboxListRow }) => (
+  <>
+    {row.thread_name && (
+      <span className="ib-key">
+        <span className="ib-keyt" dir="auto" data-clip="">
+          {row.thread_name}
         </span>
       </span>
-      {/* The record's 1.1: a thread that carries a guided review says so after its subject. */}
-      {row.guide && row.section !== "sent" && (
-        <span
-          className="ib-att"
-          data-guide-mark=""
-          role="img"
-          aria-label="Guided review"
-          title="Guided review"
-        >
-          <Icon name="book" size={13} />
-          <span className="ib-att-l">Guided review</span>
-        </span>
-      )}
-    </>
-  );
-}
+    )}
+    <span className="ib-s">
+      <span className="ib-st" dir="auto" data-clip="">
+        {subjectOf(row)}
+      </span>
+    </span>
+    {/* The record's 1.1: a thread that carries a guided review says so after its subject. */}
+    {row.guide && row.section !== "sent" && (
+      <span
+        className="ib-att"
+        data-guide-mark=""
+        role="img"
+        aria-label="Guided review"
+        title="Guided review"
+      >
+        <Icon name="book" size={13} />
+        <span className="ib-att-l">Guided review</span>
+      </span>
+    )}
+  </>
+);
 
 /**
  * Below this list width the wide row of every project leaves its subject cell
@@ -129,7 +127,7 @@ export const WIDE_ROWS_MIN_LIST_WIDTH = 900;
  * row has one, leads the subject cell, so a row starts at the list's left edge
  * instead of after an empty block.
  */
-function WideRow({
+const WideRow = ({
   row,
   selected,
   filtered,
@@ -139,7 +137,7 @@ function WideRow({
   selected: boolean;
   filtered: boolean;
   onOpen: () => void;
-}) {
+}) => {
   const badge = badgeOf(row);
   const sent = row.section === "sent";
   const badgeEl = badge && <span className="ib-badge">{badge}</span>;
@@ -169,7 +167,7 @@ function WideRow({
       <span className="ib-t">{shortTime(row.last_at)}</span>
     </button>
   );
-}
+};
 
 /**
  * A row and its quiet hover action: Mark read on a row that waits on the
@@ -177,7 +175,7 @@ function WideRow({
  * never opens the thread. The action is the row's sibling (a button cannot
  * hold a button).
  */
-function RowWithAction({
+const RowWithAction = ({
   row,
   onMarkRead,
   children,
@@ -185,7 +183,7 @@ function RowWithAction({
   row: InboxListRow;
   onMarkRead?: (row: InboxListRow) => void;
   children: ReactNode;
-}) {
+}) => {
   const offer = onMarkRead && offersRowMarkRead(row);
   return (
     <div className="ib-rw" data-row={row.thread_id}>
@@ -208,9 +206,9 @@ function RowWithAction({
       )}
     </div>
   );
-}
+};
 
-function NarrowRow({
+const NarrowRow = ({
   row,
   selected,
   filtered,
@@ -220,7 +218,7 @@ function NarrowRow({
   selected: boolean;
   filtered: boolean;
   onOpen: () => void;
-}) {
+}) => {
   const badge = badgeOf(row);
   const count = countOf(row);
   return (
@@ -254,7 +252,7 @@ function NarrowRow({
       </div>
     </button>
   );
-}
+};
 
 /**
  * A row on a phone, read like a mail app's: who and when on the first line
@@ -263,7 +261,7 @@ function NarrowRow({
  * badge, the thread's name, the question count, the guided review mark),
  * which wraps rather than pushing anything off the row.
  */
-function PhoneRow({
+const PhoneRow = ({
   row,
   filtered,
   onOpen,
@@ -271,7 +269,7 @@ function PhoneRow({
   row: InboxListRow;
   filtered: boolean;
   onOpen: () => void;
-}) {
+}) => {
   const badge = badgeOf(row);
   const count = countOf(row);
   const guide = row.guide && row.section !== "sent";
@@ -326,9 +324,9 @@ function PhoneRow({
       )}
     </button>
   );
-}
+};
 
-export function InboxList(props: InboxListProps) {
+export const InboxList = (props: InboxListProps) => {
   const [quietOpen, setQuietOpen] = useState(false);
   // Another project on a phone: the list starts at its top. The list itself stays mounted (its Quiet fold and,
   // across a resize past the phone width, its scroll are kept).
@@ -453,9 +451,9 @@ export function InboxList(props: InboxListProps) {
                     <RowWithAction
                       key={row.thread_id}
                       row={row}
-                      {...(props.onMarkRead !== undefined
-                        ? { onMarkRead: props.onMarkRead }
-                        : {})}
+                      {...(props.onMarkRead === undefined
+                        ? {}
+                        : { onMarkRead: props.onMarkRead })}
                     >
                       {twoLine ? (
                         <NarrowRow
@@ -486,4 +484,4 @@ export function InboxList(props: InboxListProps) {
       {resizable && <ListColumnEdge controls={columnId} />}
     </section>
   );
-}
+};

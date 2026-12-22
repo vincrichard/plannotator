@@ -14,7 +14,8 @@ export const TaterSpritePullup: React.FC = () => (
   <div
     className="pointer-events-none absolute -z-10 hidden md:block"
     style={{
-      bottom: -49, // Hangs off bottom of dialog
+      // Hangs off bottom of dialog
+      bottom: -49,
       left: 12,
       width: DISPLAY_SIZE,
       height: DISPLAY_SIZE,

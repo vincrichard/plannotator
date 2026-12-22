@@ -30,22 +30,23 @@ export const parseTableContent = (
 
   const parseRow = (line: string): string[] =>
     line
-      .replace(/^\|/, "")
-      .replace(/\|$/, "")
-      .split(/(?<!\\)\|/)
+      .replace(/^\|/u, "")
+      .replace(/\|$/u, "")
+      .split(/(?<!\\)\|/u)
       .map((cell) => cell.trim().replaceAll("\\|", "|"));
 
   const headers = parseRow(firstLine);
   const rows: string[][] = [];
-  for (let i = 1; i < lines.length; i++) {
+  for (let i = 1; i < lines.length; i += 1) {
     const rawLine = lines[i];
     if (rawLine === undefined) {
       continue;
     }
     const line = rawLine.trim();
-    if (/^[\|\-:\s]+$/.test(line)) {
+    if (/^[\|\-:\s]+$/u.test(line)) {
       continue;
-    } // separator row
+      // separator row
+    }
     rows.push(parseRow(line));
   }
   return { headers, rows };
@@ -54,7 +55,7 @@ export const parseTableContent = (
 // RFC 4180 CSV escaping: quote values that contain a comma, double-quote,
 // CR, or LF; escape inner double-quotes by doubling them.
 const csvEscape = (value: string): string => {
-  if (/[",\r\n]/.test(value)) {
+  if (/[",\r\n]/u.test(value)) {
     return `"${value.replaceAll('"', '""')}"`;
   }
   return value;

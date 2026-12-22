@@ -75,34 +75,56 @@ export interface ArtifactAnnotationMeta {
 
 export interface Annotation {
   id: string;
-  blockId: string; // Legacy - not used with web-highlighter
-  startOffset: number; // Legacy
-  endOffset: number; // Legacy
+  // Legacy - not used with web-highlighter
+  blockId: string;
+  // Legacy
+  startOffset: number;
+  // Legacy
+  endOffset: number;
   type: AnnotationType;
-  text?: string; // For comments
-  originalText: string; // The text that was selected
+  // For comments
+  text?: string;
+  // The text that was selected
+  originalText: string;
   createdA: number;
-  author?: string; // Tater identity for collaborative sharing
-  source?: string; // External tool identifier (e.g., "eslint") — set when annotation comes from external API
-  images?: ImageAttachment[]; // Attached images with human-readable names
-  mentions?: readonly string[]; // opaque host ids named with `@` in the comment body, set ONLY when a host supplied a `mentionSource` to the composer and at least one token survived; the key is absent otherwise. Host data: the package never renders, exports, shares or archives it.
-  isQuickLabel?: boolean; // true if created via quick label chip
-  quickLabelTip?: string; // optional instruction tip from the label definition
-  diffContext?: "added" | "removed" | "modified"; // set when annotation created in plan diff view
-  artifact?: ArtifactAnnotationMeta; // code-review artifact viewer anchor + source context
+  // Tater identity for collaborative sharing
+  author?: string;
+  // External tool identifier (e.g., "eslint") — set when annotation comes from external API
+  source?: string;
+  // Attached images with human-readable names
+  images?: ImageAttachment[];
+  // opaque host ids named with `@` in the comment body, set ONLY when a host supplied a `mentionSource` to the composer and at least one token survived; the key is absent otherwise. Host data: the package never renders, exports, shares or archives it.
+  mentions?: readonly string[];
+  // true if created via quick label chip
+  isQuickLabel?: boolean;
+  // optional instruction tip from the label definition
+  quickLabelTip?: string;
+  // set when annotation created in plan diff view
+  diffContext?: "added" | "removed" | "modified";
+  // code-review artifact viewer anchor + source context
+  artifact?: ArtifactAnnotationMeta;
   mathTargets?: {
     blockId: string;
     tex: string;
     displayMode: boolean;
-  }[]; // math elements covered by a mixed text+formula selection
-  prUrl?: string; // code-review PR mode: the PR this note belongs to, so it isn't shown/exported against another PR after an in-place switch
-  pageUrl?: string; // set only by live app annotate sessions: the page (pathname + search) the annotation was made on; restore filters to the current page and export groups by page
-  inReplyTo?: string; // id of the annotation this one replies to; a reply inherits its parent's anchor, renders indented under it in the panel, and exports grouped under it. Additive: annotations without it render and export exactly as before.
-  htmlAnchor?: HtmlElementAnchor; // raw-HTML pinpoint: serialized element anchor for reliable restoration
-  elementContext?: HtmlElementContext; // raw-HTML / live-app pinpoint: bounded agent-facing description of the primary element (never used by restore)
-  htmlAdditionalTargets?: HtmlAnnotationTarget[]; // raw-HTML shift-click multi-select: extra elements this one comment covers (primary stays htmlAnchor/originalText)
-  diagramAnchor?: DiagramAnchor; // a comment on a rendered diagram part (Mermaid / Graphviz fence): the part's own id, label and document source line; the highlighter skips it and the diagram overlay restores it (see @plannotator/core/diagram-anchor)
-  questionAnswer?: QuestionAnswer; // the reviewer's answer to a `:::question` block (id `ann-question-<key>`): the Viewer draws the answer from it, the highlighter skips it, and the export prints it in the "Answers to your questions" section instead of as a numbered comment (see @plannotator/core/question-block)
+    // math elements covered by a mixed text+formula selection
+  }[];
+  // code-review PR mode: the PR this note belongs to, so it isn't shown/exported against another PR after an in-place switch
+  prUrl?: string;
+  // set only by live app annotate sessions: the page (pathname + search) the annotation was made on; restore filters to the current page and export groups by page
+  pageUrl?: string;
+  // id of the annotation this one replies to; a reply inherits its parent's anchor, renders indented under it in the panel, and exports grouped under it. Additive: annotations without it render and export exactly as before.
+  inReplyTo?: string;
+  // raw-HTML pinpoint: serialized element anchor for reliable restoration
+  htmlAnchor?: HtmlElementAnchor;
+  // raw-HTML / live-app pinpoint: bounded agent-facing description of the primary element (never used by restore)
+  elementContext?: HtmlElementContext;
+  // raw-HTML shift-click multi-select: extra elements this one comment covers (primary stays htmlAnchor/originalText)
+  htmlAdditionalTargets?: HtmlAnnotationTarget[];
+  // a comment on a rendered diagram part (Mermaid / Graphviz fence): the part's own id, label and document source line; the highlighter skips it and the diagram overlay restores it (see @plannotator/core/diagram-anchor)
+  diagramAnchor?: DiagramAnchor;
+  // the reviewer's answer to a `:::question` block (id `ann-question-<key>`): the Viewer draws the answer from it, the highlighter skips it, and the export prints it in the "Answers to your questions" section instead of as a numbered comment (see @plannotator/core/question-block)
+  questionAnswer?: QuestionAnswer;
   // web-highlighter metadata for cross-element selections
   startMeta?: AnnotationTextMeta;
   endMeta?: AnnotationTextMeta;
@@ -209,17 +231,28 @@ export interface Block {
     | "html"
     | "directive"
     | "math";
-  content: string; // Plain text, or raw (unsanitized) HTML for type === 'html'
-  level?: number; // For headings (1-6) or list indentation
-  language?: string; // For code blocks (e.g., 'rust', 'typescript')
-  checked?: boolean; // For checkbox list items (true = checked, false = unchecked, undefined = not a checkbox)
-  ordered?: boolean; // For list items: true when source marker was \d+.
-  orderedStart?: number; // For ordered list items: integer parsed from the marker (e.g. 5 for "5.")
-  alertKind?: AlertKind; // For blockquotes starting with [!NOTE] / [!TIP] / etc.
-  directiveKind?: string; // For directive containers (e.g. ':::note' → 'note')
-  order: number; // Sorting order
-  startLine: number; // 1-based line number in source
-  sourceLineCount?: number; // Number of source lines consumed when it differs from content lines
+  // Plain text, or raw (unsanitized) HTML for type === 'html'
+  content: string;
+  // For headings (1-6) or list indentation
+  level?: number;
+  // For code blocks (e.g., 'rust', 'typescript')
+  language?: string;
+  // For checkbox list items (true = checked, false = unchecked, undefined = not a checkbox)
+  checked?: boolean;
+  // For list items: true when source marker was \d+.
+  ordered?: boolean;
+  // For ordered list items: integer parsed from the marker (e.g. 5 for "5.")
+  orderedStart?: number;
+  // For blockquotes starting with [!NOTE] / [!TIP] / etc.
+  alertKind?: AlertKind;
+  // For directive containers (e.g. ':::note' → 'note')
+  directiveKind?: string;
+  // Sorting order
+  order: number;
+  // 1-based line number in source
+  startLine: number;
+  // Number of source lines consumed when it differs from content lines
+  sourceLineCount?: number;
   /**
    * Line offset a diagram comment's `sourceLine` is measured from, when it
    * differs from `startLine`. A ```mermaid fence in a document has its opening
@@ -305,7 +338,8 @@ export type ConventionalLabel =
   | "note"
   | "typo"
   | "polish"
-  | (string & {}); // Allow custom labels while preserving autocomplete for built-ins
+  // Allow custom labels while preserving autocomplete for built-ins
+  | (string & {});
 
 /** Conventional Comments decoration (parenthesized modifier) */
 export type ConventionalDecoration = "blocking" | "non-blocking" | "if-minor";
@@ -318,33 +352,43 @@ export type ConventionalDecoration = "blocking" | "non-blocking" | "if-minor";
  */
 export interface CommentAnnotation {
   id: string;
-  commentId: string; // the timeline entry id (matches data-comment-id on the card)
+  // the timeline entry id (matches data-comment-id on the card)
+  commentId: string;
   commentAuthor: string;
   commentBody: string;
-  text: string; // the reviewer's note
+  // the reviewer's note
+  text: string;
   createdAt: number;
-  prUrl?: string; // the PR this note belongs to (see Annotation.prUrl)
-  artifact?: ArtifactAnnotationMeta; // optional artifact anchor within this source comment
+  // the PR this note belongs to (see Annotation.prUrl)
+  prUrl?: string;
+  // optional artifact anchor within this source comment
+  artifact?: ArtifactAnnotationMeta;
 }
 
 export interface CodeAnnotation {
   id: string;
   type: CodeAnnotationType;
-  scope?: CodeAnnotationScope; // Defaults to 'line' for backward compatibility
+  // Defaults to 'line' for backward compatibility
+  scope?: CodeAnnotationScope;
   filePath: string;
   /** Which of the patch's diffs of `filePath` it is on, in patch order, when
    *  several commits change that file; absent means any of them. */
   fileOccurrence?: number;
   lineStart: number;
   lineEnd: number;
-  side: "old" | "new"; // Maps to 'deletions' | 'additions' in @pierre/diffs
+  // Maps to 'deletions' | 'additions' in @pierre/diffs
+  side: "old" | "new";
   text?: string;
   images?: ImageAttachment[];
   suggestedCode?: string;
-  originalCode?: string; // Original selected lines for suggestion diff
-  charStart?: number; // Character offset within lineStart (token-level selection)
-  charEnd?: number; // Character offset within lineEnd (token-level selection)
-  tokenText?: string; // Selected token/span text (token-level selection)
+  // Original selected lines for suggestion diff
+  originalCode?: string;
+  // Character offset within lineStart (token-level selection)
+  charStart?: number;
+  // Character offset within lineEnd (token-level selection)
+  charEnd?: number;
+  // Selected token/span text (token-level selection)
+  tokenText?: string;
   /** Exact text highlighted when the comment was created inside an edit
    *  session (captured from the editor selection). Exported alongside the
    *  comment so the agent sees what was highlighted even when it differs
@@ -363,10 +407,14 @@ export interface CodeAnnotation {
   callFlowTargets?: CallFlowAnnotationTarget[];
   createdAt: number;
   author?: string;
-  source?: string; // External tool identifier (e.g., "eslint") — set when annotation comes from external API
-  severity?: "important" | "nit" | "pre_existing"; // Agent review severity (Claude)
-  reasoning?: string; // Validation chain — how the issue was confirmed (Claude)
-  reviewProfileLabel?: string; // Custom review that produced this finding — shown as a tag
+  // External tool identifier (e.g., "eslint") — set when annotation comes from external API
+  source?: string;
+  // Agent review severity (Claude)
+  severity?: "important" | "nit" | "pre_existing";
+  // Validation chain — how the issue was confirmed (Claude)
+  reasoning?: string;
+  // Custom review that produced this finding — shown as a tag
+  reviewProfileLabel?: string;
   conventionalLabel?: ConventionalLabel;
   decorations?: ConventionalDecoration[];
   prUrl?: string;
@@ -550,7 +598,8 @@ export interface AIResponse {
 
 export interface VaultNode {
   name: string;
-  path: string; // relative path within vault
+  // relative path within vault
+  path: string;
   type: "file" | "folder";
   children?: VaultNode[];
 }

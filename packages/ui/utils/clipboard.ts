@@ -1,4 +1,7 @@
-function copyTextWithFallback(text: string, focusOwner?: HTMLElement): boolean {
+const copyTextWithFallback = (
+  text: string,
+  focusOwner?: HTMLElement
+): boolean => {
   const activeElement =
     document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -66,16 +69,16 @@ function copyTextWithFallback(text: string, focusOwner?: HTMLElement): boolean {
   }
 
   return copied;
-}
+};
 
 /**
  * Copy text without stealing focus or discarding the host document's native
  * selection. Falls back to the copy event for restricted browser contexts.
  */
-export function copyTextPreservingFocus(
+export const copyTextPreservingFocus = (
   text: string,
   focusOwner: HTMLElement
-): void {
+): void => {
   try {
     const clipboardWrite = navigator.clipboard?.writeText(text);
     if (clipboardWrite) {
@@ -89,7 +92,7 @@ export function copyTextPreservingFocus(
     // synchronously (for example, in a restricted embedded document).
   }
   copyTextWithFallback(text, focusOwner);
-}
+};
 
 /**
  * Copy text to the clipboard, falling back to the legacy copy-event /
@@ -97,7 +100,7 @@ export function copyTextPreservingFocus(
  * contexts such as remote-mode plain HTTP) or rejects. Resolves `true` when
  * a copy strategy succeeded and `false` otherwise. Never throws.
  */
-export async function copyTextToClipboard(text: string): Promise<boolean> {
+export const copyTextToClipboard = async (text: string): Promise<boolean> => {
   try {
     const clipboardWrite = navigator.clipboard?.writeText(text);
     if (clipboardWrite) {
@@ -113,4 +116,4 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
+};

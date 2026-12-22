@@ -50,7 +50,7 @@ interface World {
 
 let world: World;
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -61,16 +61,15 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 /** A section's thread ids, top to bottom. */
-async function sectionOrder(page: Page, section: string): Promise<string[]> {
-  return await page
+const sectionOrder = async (page: Page, section: string): Promise<string[]> =>
+  await page
     .locator(`[data-section-id="${section}"] [data-thread-id]`)
     .evaluateAll((rows) =>
       rows.map((row) => row.getAttribute("data-thread-id") ?? "")
     );
-}
 
 test.describe.configure({ mode: "serial" });
 
@@ -125,13 +124,17 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     subject: "Keep the CSV header row?",
     body: question("Keep the CSV header row?"),
   });
-  await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => {
+    setTimeout(r, 20);
+  });
   const b = await opencode.send({
     project_path: ledger,
     subject: "Ship the export behind a flag?",
     body: question("Ship the export behind a flag?"),
   });
-  await new Promise((r) => setTimeout(r, 20));
+  await new Promise((r) => {
+    setTimeout(r, 20);
+  });
   const c = await claude.send({
     project_path: ledger,
     subject: "Rerun the March ledger?",
@@ -175,7 +178,7 @@ test('three agents ask in order A, B, C: "Waiting on you" reads C, B, A', async 
     threads.opencode,
     threads.pi,
   ]);
-  await expect(page.locator(".ib-band")).toHaveText([/^Waiting on you\s*3$/]);
+  await expect(page.locator(".ib-band")).toHaveText([/^Waiting on you\s*3$/u]);
   await shot("1-waiting-newest-first");
 });
 
@@ -188,7 +191,7 @@ test("a reply to A moves A to Sent; Waiting keeps C, B", async () => {
   ).toBeVisible();
   await pane.getByText("Yes", { exact: true }).click();
   await expect(
-    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/)
+    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/u)
   ).toBeVisible();
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   const row = page.locator(`.ib-lbody [data-thread-id="${threads.pi}"]`);

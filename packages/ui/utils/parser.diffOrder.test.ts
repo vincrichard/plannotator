@@ -31,24 +31,22 @@ const MARKDOWN = Array.from(
 ).join("\n\n");
 const BLOCKS = parseMarkdownToBlocks(MARKDOWN);
 
-function ann(
+const ann = (
   id: string,
   blockId: string,
   text: string,
   extra: Partial<Annotation> = {}
-): Annotation {
-  return {
-    id,
-    blockId,
-    startOffset: 0,
-    endOffset: 9,
-    type: AnnotationType.COMMENT,
-    text,
-    originalText: "Paragraph",
-    createdA: 1,
-    ...extra,
-  };
-}
+): Annotation => ({
+  id,
+  blockId,
+  startOffset: 0,
+  endOffset: 9,
+  type: AnnotationType.COMMENT,
+  text,
+  originalText: "Paragraph",
+  createdA: 1,
+  ...extra,
+});
 
 const MIXED: Annotation[] = [
   ann("d10", "diff-block-10", "DIFF-TEN", {
@@ -63,13 +61,12 @@ const MIXED: Annotation[] = [
   ann("early", "block-1", "BEFORE-THE-CHANGE"),
 ];
 
-function positions(out: string, markers: string[]): number[] {
-  return markers.map((m) => {
+const positions = (out: string, markers: string[]): number[] =>
+  markers.map((m) => {
     const at = out.indexOf(m);
     expect(at).toBeGreaterThanOrEqual(0);
     return at;
   });
-}
 
 describe("version-diff comments in exported feedback", () => {
   test("root export: document comments first, then diff comments in diff order", () => {

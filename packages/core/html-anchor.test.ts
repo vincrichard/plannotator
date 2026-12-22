@@ -330,7 +330,8 @@ describe("buildPersistedHtmlAnchor", () => {
   });
 
   test("quote truncation never splits a surrogate pair", () => {
-    const quote = "\u{1F600}".repeat(9000); // 18,000 UTF-16 units, 4 bytes each
+    // 18,000 UTF-16 units, 4 bytes each
+    const quote = "\u{1F600}".repeat(9000);
     const result = buildPersistedHtmlAnchor({ originalText: quote });
     expect(bytes(result.anchor)).toBeLessThanOrEqual(
       DEFAULT_HTML_ANCHOR_MAX_BYTES

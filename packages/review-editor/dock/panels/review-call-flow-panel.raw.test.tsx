@@ -14,11 +14,11 @@ const hasDom = typeof document !== "undefined";
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-function readyState(
+const readyState = (
   onAddCallFlowAnnotation: ReviewState["onAddCallFlowAnnotation"] = () => true,
   isCallFlowActive = true
-): ReviewState {
-  return {
+): ReviewState =>
+  ({
     callFlowAdvert: {
       enabled: true,
       available: true,
@@ -87,8 +87,7 @@ function readyState(
     onLineSelection: () => {},
     onRequestLineAnnotation: () => {},
     onAddCallFlowAnnotation,
-  } as unknown as ReviewState;
-}
+  }) as unknown as ReviewState;
 
 afterEach(async () => {
   if (root) {

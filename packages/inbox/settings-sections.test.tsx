@@ -81,13 +81,13 @@ let phone = false;
 /** Every request the window made in this test, as `METHOD path`. */
 const requests: string[] = [];
 
-function call(
+const call = (
   port: number,
   path: string,
   method = "GET",
   body?: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((done, fail) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((done, fail) => {
     const req = request(
       {
         host: "127.0.0.1",
@@ -116,9 +116,8 @@ function call(
     }
     req.end();
   });
-}
 
-async function spawnServer(name: string, extra: string[]): Promise<Server> {
+const spawnServer = async (name: string, extra: string[]): Promise<Server> => {
   const dataDir = join(dir!, name, "data");
   mkdirSync(join(dir!, name, "projects"), { recursive: true });
   const child = Bun.spawn(
@@ -166,15 +165,15 @@ async function spawnServer(name: string, extra: string[]): Promise<Server> {
     dataDir,
     thread: firstWorld.waiting,
   };
-}
+};
 
 /** What this computer looks like to step 1, as the phones server reads it on every call. */
-function machine(state: Record<string, unknown>) {
+const machine = (state: Record<string, unknown>) => {
   writeFileSync(
     join(phonesServer!.dataDir, "machine.json"),
     JSON.stringify(state)
   );
-}
+};
 
 beforeAll(async () => {
   if (!hasDom) {
@@ -281,19 +280,21 @@ afterEach(async () => {
   }
 });
 
-async function until(check: () => boolean | Promise<boolean>, what: string) {
-  for (let i = 0; i < 120; i++) {
+const until = async (check: () => boolean | Promise<boolean>, what: string) => {
+  for (let i = 0; i < 120; i += 1) {
     if (await check()) {
       return;
     }
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => {
+        setTimeout(r, 50);
+      });
     });
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
-async function renderApp(hash: string) {
+const renderApp = async (hash: string) => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
@@ -306,7 +307,7 @@ async function renderApp(hash: string) {
     "the window"
   );
   return host;
-}
+};
 
 const heading = (el: ParentNode) =>
   el.querySelector(".ib-spg > h1")?.textContent ?? null;
@@ -596,7 +597,9 @@ test.skipIf(!hasDom)(
       "the code"
     );
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => {
+        setTimeout(r, 300);
+      });
     });
     expect(
       requests.filter((r) => r === "POST /api/inbox/pairing")
@@ -604,7 +607,7 @@ test.skipIf(!hasDom)(
     const code = el
       .querySelector("[data-pair-code]")!
       .getAttribute("data-pair-code")!;
-    expect(code).toMatch(/^\d{6}$/);
+    expect(code).toMatch(/^\d{6}$/u);
     expect(
       el.querySelector('[data-pair-address="tailscale"]')?.textContent
     ).toContain("macbook.tail0000.ts.net:8443");
@@ -799,7 +802,9 @@ test.skipIf(!hasDom)(
       (none.querySelector("[data-show-code]") as HTMLButtonElement).click();
     });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => {
+        setTimeout(r, 200);
+      });
     });
     expect(none.querySelector("[data-pair-offer]")).toBeNull();
   }

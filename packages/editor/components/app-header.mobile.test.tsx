@@ -136,7 +136,9 @@ describe("compact Plan navigator trigger", () => {
       expect(host.textContent).not.toContain("Send Feedback");
       expect(host.textContent).not.toContain("Approve");
       expect(host.textContent).not.toContain("Plannotator");
-      await act!(async () => root.unmount());
+      await act!(async () => {
+        root.unmount();
+      });
       host.remove();
     }
   );

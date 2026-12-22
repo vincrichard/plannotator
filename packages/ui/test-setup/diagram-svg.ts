@@ -7,7 +7,7 @@
  */
 import { __setDiagramSvgParserForTests } from "../utils/diagram-render";
 
-export function parseInertSvg(markup: string): SVGSVGElement | null {
+export const parseInertSvg = (markup: string): SVGSVGElement | null => {
   // happy-dom's HTML parser stops at a `<style>` inside foreign content (a
   // real mermaid svg parses to one element); its XML parser reads the whole
   // document with the right namespaces. The template parse stays as the
@@ -34,12 +34,12 @@ export function parseInertSvg(markup: string): SVGSVGElement | null {
     return null;
   }
   return root.ownerDocument === document ? root : document.adoptNode(root);
-}
+};
 
 /** Install the inert parser; returns the restore. */
-export function installInertDiagramSvgParser(): () => void {
+export const installInertDiagramSvgParser = (): (() => void) => {
   __setDiagramSvgParserForTests(parseInertSvg);
   return () => {
     __setDiagramSvgParserForTests(undefined);
   };
-}
+};

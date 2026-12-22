@@ -33,15 +33,15 @@ interface ClaudePlanToolInput {
   planFilePath?: unknown;
 }
 
-export function resolveClaudePlan(
+export const resolveClaudePlan = (
   toolInput: ClaudePlanToolInput | undefined
-): string {
+): string => {
   const inlinePlan = typeof toolInput?.plan === "string" ? toolInput.plan : "";
   const planFilePath = toolInput?.planFilePath;
   if (typeof planFilePath !== "string" || !planFilePath) {
     return inlinePlan;
   }
-  if (!isAbsoluteUserPath(planFilePath) || !/\.md$/i.test(planFilePath)) {
+  if (!isAbsoluteUserPath(planFilePath) || !/\.md$/iu.test(planFilePath)) {
     return inlinePlan;
   }
 
@@ -55,4 +55,4 @@ export function resolveClaudePlan(
   } catch {
     return inlinePlan;
   }
-}
+};

@@ -53,14 +53,11 @@ export interface GuideShareContext {
 }
 
 /** Path prefixes this handler owns; hosts route these here and keep everything else (viewer assets, landing) to themselves. */
-export function isGuideShareRoute(pathname: string): boolean {
-  return (
-    pathname === "/g" ||
-    pathname.startsWith("/g/") ||
-    pathname === "/api/g" ||
-    pathname.startsWith("/api/g/")
-  );
-}
+export const isGuideShareRoute = (pathname: string): boolean =>
+  pathname === "/g" ||
+  pathname.startsWith("/g/") ||
+  pathname === "/api/g" ||
+  pathname.startsWith("/api/g/");
 
 const CORS_HEADERS: Readonly<Record<string, string>> = {
   "Access-Control-Allow-Origin": "*",
@@ -77,24 +74,24 @@ const CORS_HEADERS: Readonly<Record<string, string>> = {
 export const GUIDE_SHARE_CORS_HEADERS = CORS_HEADERS;
 
 /** Guide ids are 16 random bytes as unpadded base64url: exactly 22 URL-safe characters. Anything else is unknown, not malformed. */
-const ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
-const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
+const ID_PATTERN = /^[A-Za-z0-9_-]{22}$/u;
+const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/u;
 /** Viewer pin paths are relative to the host's `/v1/`: plain nested filenames only, never absolute, never traversing. */
-const VIEWER_PATH_PATTERN = /^[A-Za-z0-9._\-\/]+$/;
-const INTEGRITY_PATTERN = /^sha(256|384|512)-[A-Za-z0-9+\/]+={0,2}$/;
+const VIEWER_PATH_PATTERN = /^[A-Za-z0-9._\-\/]+$/u;
+const INTEGRITY_PATTERN = /^sha(256|384|512)-[A-Za-z0-9+\/]+={0,2}$/u;
 const PAGE_CACHE_CONTROL = "public, max-age=300";
 
-export async function handleGuideShareRequest(
+export const handleGuideShareRequest = async (
   req: Request,
   ctx: GuideShareContext
-): Promise<Response> {
+): Promise<Response> => {
   const url = new URL(req.url);
   const path = url.pathname;
   try {
     if (path === "/api/g" || path.startsWith("/api/g/")) {
       return await handleApi(req, url, ctx);
     }
-    const page = /^\/g\/([^/]+)$/.exec(path);
+    const page = /^\/g\/([^/]+)$/u.exec(path);
     if (page?.[1]) {
       return await handlePage(req, url, page[1], ctx);
     }
@@ -123,7 +120,7 @@ export async function handleGuideShareRequest(
       { "Cache-Control": "no-store" }
     );
   }
-}
+};
 
 function defaultLogError(message: string, error: unknown): void {
   console.error(
@@ -154,7 +151,7 @@ async function handleApi(
       Allow: "POST, OPTIONS",
     });
   }
-  const match = /^\/api\/g\/([^/]+)$/.exec(path);
+  const match = /^\/api\/g\/([^/]+)$/u.exec(path);
   if (!match?.[1]) {
     return json({ error: "not found" }, 404, CORS_HEADERS);
   }
@@ -445,16 +442,13 @@ function parseTtl(input: unknown): Validated<number | undefined> {
   return { ok: true, value: seconds };
 }
 
-function isViewerPath(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= 512 &&
-    VIEWER_PATH_PATTERN.test(value) &&
-    !value.includes("..") &&
-    !value.startsWith("/")
-  );
-}
+const isViewerPath = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 512 &&
+  VIEWER_PATH_PATTERN.test(value) &&
+  !value.includes("..") &&
+  !value.startsWith("/");
 
 function parseViewerPin(
   input: unknown
@@ -493,7 +487,7 @@ function parseViewerPin(
     for (const [lang, path] of Object.entries(
       v.langs as Record<string, unknown>
     )) {
-      if (!/^[A-Za-z0-9._+-]{1,64}$/.test(lang) || !isViewerPath(path)) {
+      if (!/^[A-Za-z0-9._+-]{1,64}$/u.test(lang) || !isViewerPath(path)) {
         return invalid;
       }
       langs[lang] = path;
@@ -508,7 +502,7 @@ function bearerToken(req: Request): string | null {
   if (!header) {
     return null;
   }
-  const match = /^Bearer\s+(\S+)\s*$/i.exec(header);
+  const match = /^Bearer\s+(\S+)\s*$/iu.exec(header);
   return match?.[1] ?? null;
 }
 
@@ -541,7 +535,7 @@ function bytesToBase64url(bytes: Uint8Array): string {
   return btoa(binary)
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/, "");
+    .replace(/=+$/u, "");
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -549,7 +543,7 @@ function constantTimeEqual(a: string, b: string): boolean {
     return false;
   }
   let diff = 0;
-  for (let i = 0; i < a.length; i++) {
+  for (let i = 0; i < a.length; i += 1) {
     diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
   return diff === 0;

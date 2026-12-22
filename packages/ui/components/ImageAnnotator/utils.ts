@@ -12,7 +12,7 @@ const STROKE_OPTIONS = {
 /**
  * Convert perfect-freehand output to SVG path data
  */
-function getSvgPathFromStroke(stroke: number[][]): string {
+const getSvgPathFromStroke = (stroke: number[][]): string => {
   const first = stroke[0];
   if (!first) {
     return "";
@@ -38,18 +38,18 @@ function getSvgPathFromStroke(stroke: number[][]): string {
 
   d.push("Z");
   return d.join(" ");
-}
+};
 
 /**
  * Render a freehand pen stroke using perfect-freehand
  */
-export function renderPenStroke(
+export const renderPenStroke = (
   ctx: CanvasRenderingContext2D,
   points: Point[],
   color: string,
   size: number,
   scale = 1
-) {
+) => {
   if (points.length < 2) {
     return;
   }
@@ -67,19 +67,19 @@ export function renderPenStroke(
   const path = new Path2D(getSvgPathFromStroke(stroke));
   ctx.fillStyle = color;
   ctx.fill(path);
-}
+};
 
 /**
  * Render an arrow from start to end point
  */
-export function renderArrow(
+export const renderArrow = (
   ctx: CanvasRenderingContext2D,
   start: Point,
   end: Point,
   color: string,
   size: number,
   scale = 1
-) {
+) => {
   const x1 = start.x * scale;
   const y1 = start.y * scale;
   const x2 = end.x * scale;
@@ -112,19 +112,19 @@ export function renderArrow(
   );
   ctx.closePath();
   ctx.fill();
-}
+};
 
 /**
  * Render a circle from edge to edge (first click is one edge, drag to opposite edge)
  */
-export function renderCircle(
+export const renderCircle = (
   ctx: CanvasRenderingContext2D,
   start: Point,
   end: Point,
   color: string,
   size: number,
   scale = 1
-) {
+) => {
   const x1 = start.x * scale;
   const y1 = start.y * scale;
   const x2 = end.x * scale;
@@ -143,16 +143,16 @@ export function renderCircle(
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.stroke();
-}
+};
 
 /**
  * Render a stroke based on its tool type
  */
-export function renderStroke(
+export const renderStroke = (
   ctx: CanvasRenderingContext2D,
   stroke: Stroke,
   scale = 1
-) {
+) => {
   const first = stroke.points[0];
   const last = stroke.points[stroke.points.length - 1];
   if (stroke.points.length < 2 || !first || !last) {
@@ -173,4 +173,4 @@ export function renderStroke(
       break;
     }
   }
-}
+};

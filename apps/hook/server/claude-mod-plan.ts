@@ -19,7 +19,7 @@ export interface ModPlanInput {
   revisionFile?: string;
 }
 
-export function parseModPlanInput(raw: string): ModPlanInput | null {
+export const parseModPlanInput = (raw: string): ModPlanInput | null => {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -40,11 +40,11 @@ export function parseModPlanInput(raw: string): ModPlanInput | null {
   const revisionFile = text("revisionFile");
   return {
     plan: record.plan,
-    ...(planFilePath !== undefined ? { planFilePath } : {}),
-    ...(permissionMode !== undefined ? { permissionMode } : {}),
-    ...(revisionFile !== undefined ? { revisionFile } : {}),
+    ...(planFilePath === undefined ? {} : { planFilePath }),
+    ...(permissionMode === undefined ? {} : { permissionMode }),
+    ...(revisionFile === undefined ? {} : { revisionFile }),
   };
-}
+};
 
 export interface ModPlanRevision {
   seq: number;
@@ -55,10 +55,10 @@ export interface ModPlanRevision {
  * The newest revision in the file when it is newer than `afterSeq`. A file the
  * mod is still writing does not parse and reads as "nothing yet".
  */
-export function readModPlanRevision(
+export const readModPlanRevision = (
   path: string,
   afterSeq: number
-): ModPlanRevision | null {
+): ModPlanRevision | null => {
   if (!existsSync(path)) {
     return null;
   }
@@ -79,7 +79,7 @@ export function readModPlanRevision(
   } catch {
     return null;
   }
-}
+};
 
 export interface ModPlanRevisionAck {
   seq: number;
@@ -90,10 +90,10 @@ export interface ModPlanRevisionAck {
   unchanged?: boolean;
 }
 
-export function writeModPlanRevisionAck(
+export const writeModPlanRevisionAck = (
   revisionFile: string,
   ack: ModPlanRevisionAck
-): void {
+): void => {
   const path = `${revisionFile}.ack`;
   const temp = `${path}.tmp`;
   try {
@@ -102,4 +102,4 @@ export function writeModPlanRevisionAck(
   } catch {
     // The mod times out waiting and tells Claude the review is still open.
   }
-}
+};

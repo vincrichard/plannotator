@@ -7,7 +7,7 @@ afterEach(() => {
   resetStorageBackend();
 });
 
-function installBackend() {
+const installBackend = () => {
   const values = new Map<string, string>();
   setStorageBackend({
     getItem: (key) => values.get(key) ?? null,
@@ -19,7 +19,7 @@ function installBackend() {
     },
   });
   return values;
-}
+};
 
 const SIDE_COOKIE = "plannotator-annotate-agent-terminal-side";
 const AGENT_COOKIE = "plannotator-annotate-agent-terminal-default";

@@ -27,7 +27,7 @@ const SIDEBAR_DEFAULT = 232;
 const SIDEBAR_MIN = 200;
 const SIDEBAR_MAX = 520;
 
-export function SidebarShell({
+export const SidebarShell = ({
   open,
   onOpenChange,
   navigation,
@@ -40,7 +40,7 @@ export function SidebarShell({
   navigation: ReactNode;
   className?: string;
   children: ReactNode;
-}) {
+}) => {
   // Latest-ref via effect, read only by the hook's pointer handlers.
   const widthApplyRef = useRef<(width: number) => void>(() => {});
   const sidebarResize = useResizablePanel({
@@ -100,7 +100,7 @@ export function SidebarShell({
       {children}
     </SidebarProvider>
   );
-}
+};
 
 function SidebarEdge({
   sidebarResize,

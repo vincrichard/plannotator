@@ -21,7 +21,7 @@ describe("review entry assets", () => {
     "apps/inbox/surface.html",
   ])("%s has no externally hosted startup scripts or styles", (path) => {
     expect(read(path)).not.toMatch(
-      /<(?:script|link)\b[^>]*(?:src|href)=["']https?:\/\//i
+      /<(?:script|link)\b[^>]*(?:src|href)=["']https?:\/\//iu
     );
   });
 
@@ -92,7 +92,7 @@ describe("review entry assets", () => {
     const highlighter = "packages/ui/utils/code-highlight.ts";
     expectCode(highlighter, "import('@pierre/diffs')");
     expectCode(highlighter, "preferredHighlighter: 'shiki-js'");
-    expect(read(highlighter)).not.toMatch(/https?:\/\//);
+    expect(read(highlighter)).not.toMatch(/https?:\/\//u);
   });
 
   // @plannotator/ui loads KaTeX and the username dictionary through slots
@@ -131,7 +131,7 @@ describe("review entry assets", () => {
   // The built-bundle markers below are the proof; this names the culprit.
   test("the review app imports no diagram engine, not even lazily", () => {
     const diagramModule =
-      /(?:from\s+|import\s*\(?\s*)['"](?:[^'"]*(?:components\/(?:mermaid-block|graphviz-block|diagram-block|viewer)|components\/diagram\/[^'"]*|utils\/(?:mermaid|graphviz|diagram-render)[^'"\/]*)|mermaid|@viz-js\/viz)['"]/;
+      /(?:from\s+|import\s*\(?\s*)['"](?:[^'"]*(?:components\/(?:mermaid-block|graphviz-block|diagram-block|viewer)|components\/diagram\/[^'"]*|utils\/(?:mermaid|graphviz|diagram-render)[^'"\/]*)|mermaid|@viz-js\/viz)['"]/u;
     const walk = (dir: string): string[] =>
       readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(
         (entry) =>
@@ -139,7 +139,7 @@ describe("review entry assets", () => {
             ? entry.name === "node_modules" || entry.name === "dist"
               ? []
               : walk(`${dir}/${entry.name}`)
-            : /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)
+            : /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name)
               ? [`${dir}/${entry.name}`]
               : []
       );
@@ -174,7 +174,7 @@ describe("review entry assets", () => {
     // (Comments name the call in prose, so this is matched as code: a call
     // that starts a line or an expression, never a backtick-quoted mention.)
     expect(read("packages/ui/utils/math.ts")).not.toMatch(
-      /[^`'"]import\(['"]katex['"]\)/
+      /[^`'"]import\(['"]katex['"]\)/u
     );
     expectCode("packages/ui/utils/math.ts", "from './math-default-loader'");
     expect(read("packages/ui/utils/math-default-loader.ts")).not.toMatch(
@@ -188,7 +188,7 @@ describe("review entry assets", () => {
       staticImport("katex")
     );
     expect(read("packages/ui/utils/mermaid-math-slot.ts")).not.toMatch(
-      /[^`'"]import\(['"]katex['"]\)/
+      /[^`'"]import\(['"]katex['"]\)/u
     );
     expect(read("packages/ui/components/mermaid-block.tsx")).not.toMatch(
       staticImport("mermaid")
@@ -229,7 +229,7 @@ describe("review entry assets", () => {
   test("the surface forbids every connection and loads nothing from outside", () => {
     const html = read("apps/inbox/surface.html");
     const csp =
-      /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(
+      /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/u.exec(
         html
       )?.[1] ?? "";
     expect(csp).toContain("default-src 'none'");
@@ -238,7 +238,7 @@ describe("review entry assets", () => {
       csp
         .replaceAll(" https://appassets.androidplatform.net;", ";")
         .replaceAll(" https://appassets.androidplatform.net ", " ")
-    ).not.toMatch(/https?:|wss?:|\*/);
+    ).not.toMatch(/https?:|wss?:|\*/u);
     // Wherever iOS's asset scheme is allowed, Android's asset origin is too, and nowhere else.
     for (const directive of csp.split(";").map((d) => d.trim())) {
       expect(directive.includes("https://appassets.androidplatform.net")).toBe(
@@ -249,7 +249,7 @@ describe("review entry assets", () => {
 
   test("the Inbox window mounts the guide viewer only through its dynamic import", () => {
     const heavy =
-      /^import\s+(?!type\b)[^;]*from\s+['"](?:@plannotator\/guide-viewer|@plannotator\/review-editor|#guide-reader)[^'"]*['"]/m;
+      /^import\s+(?!type\b)[^;]*from\s+['"](?:@plannotator\/guide-viewer|@plannotator\/review-editor|#guide-reader)[^'"]*['"]/mu;
     const walk = (dir: string): string[] =>
       readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(
         (entry) =>
@@ -257,7 +257,7 @@ describe("review entry assets", () => {
             ? entry.name === "node_modules"
               ? []
               : walk(`${dir}/${entry.name}`)
-            : /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)
+            : /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name)
               ? [`${dir}/${entry.name}`]
               : []
       );
@@ -291,7 +291,7 @@ describe("review entry assets", () => {
   // import of the palette module would put it back on the first paint.
   test("the Inbox window mounts the search palette only through its dynamic import", () => {
     const palette =
-      /^import\s+(?!type\b)[^;]*from\s+['"](?:#search-palette|[^'"]*search\/search-palette(?:\.tsx)?)['"]/m;
+      /^import\s+(?!type\b)[^;]*from\s+['"](?:#search-palette|[^'"]*search\/search-palette(?:\.tsx)?)['"]/mu;
     const walk = (dir: string): string[] =>
       readdirSync(resolve(root, dir), { withFileTypes: true }).flatMap(
         (entry) =>
@@ -299,7 +299,7 @@ describe("review entry assets", () => {
             ? entry.name === "node_modules"
               ? []
               : walk(`${dir}/${entry.name}`)
-            : /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)
+            : /\.tsx?$/u.test(entry.name) && !/\.test\.tsx?$/u.test(entry.name)
               ? [`${dir}/${entry.name}`]
               : []
       );

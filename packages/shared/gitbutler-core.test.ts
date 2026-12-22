@@ -29,16 +29,14 @@ const TOP_TIP = "cccccccccccccccccccccccccccccccccccccccc";
 const PATCH_OLD_OBJECT = "d".repeat(40);
 const PATCH_NEW_OBJECT = "e".repeat(40);
 
-function commandResult(
+const commandResult = (
   stdout = "",
   stderr = "",
   exitCode = 0
-): GitCommandResult {
-  return { stdout, stderr, exitCode };
-}
+): GitCommandResult => ({ stdout, stderr, exitCode });
 
-function statusJson(extraTopBranch = false): string {
-  return JSON.stringify({
+const statusJson = (extraTopBranch = false): string =>
+  JSON.stringify({
     uncommittedChanges: [],
     stacks: [
       {
@@ -74,7 +72,6 @@ function statusJson(extraTopBranch = false): string {
     // Additive current/nightly fields must not break the parser.
     conflictedFiles: [],
   });
-}
 
 interface RuntimeFixture {
   runtime: ReviewGitButlerRuntime;
@@ -83,7 +80,7 @@ interface RuntimeFixture {
   setPatch(value: string): void;
 }
 
-function createRuntime(
+const createRuntime = (
   options: {
     activeRef?: string;
     version?: GitCommandResult;
@@ -92,7 +89,7 @@ function createRuntime(
     ancestor?: GitCommandResult;
     configured?: boolean;
   } = {}
-): RuntimeFixture {
+): RuntimeFixture => {
   const gitCalls: string[][] = [];
   const butCalls: string[][] = [];
   let patch = "diff --git a/file.txt b/file.txt\n-old\n+new\n";
@@ -207,7 +204,7 @@ function createRuntime(
       patch = value;
     },
   };
-}
+};
 
 describe("GitButler status contract", () => {
   test("accepts the supported schema and ignores additive fields", () => {
@@ -921,7 +918,7 @@ describe("GitButler diffs and expansion", () => {
         return commandResult(`${MAX_REVIEW_FILE_CONTENT_BYTES + 1}\n`);
       }
       if (args[0] === "show") {
-        showCalls++;
+        showCalls += 1;
       }
       return await originalRunGit(args, options);
     };

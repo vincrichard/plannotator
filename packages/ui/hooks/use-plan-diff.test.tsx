@@ -35,9 +35,9 @@ let host: HTMLElement | null = null;
 // re-declaring the component function per call (as react-dom would treat as
 // a type change) would remount the hook and lose its state instead of
 // re-rendering it, defeating the point of these tests.
-function HarnessHolder(
+const HarnessHolder = (
   props: HarnessProps & { onLatest?: (v: UsePlanDiffReturn) => void }
-) {
+) => {
   const v = usePlanDiff(
     props.currentPlan,
     props.initialPreviousPlan,
@@ -47,12 +47,14 @@ function HarnessHolder(
   );
   props.onLatest?.(v);
   return null;
-}
+};
 
-async function mountHolder(props: HarnessProps): Promise<{
+const mountHolder = async (
+  props: HarnessProps
+): Promise<{
   current: () => UsePlanDiffReturn;
   update: (p: HarnessProps) => Promise<void>;
-}> {
+}> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -84,7 +86,7 @@ async function mountHolder(props: HarnessProps): Promise<{
     },
     update: render,
   };
-}
+};
 
 afterEach(async () => {
   if (root) {

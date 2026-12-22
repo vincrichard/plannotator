@@ -20,9 +20,9 @@ export type ClassifiedReviewOutcome =
  * server marks `platform: true`: it only says where the review went, so it is
  * delivered verbatim. Never inferred from an empty annotation list.
  */
-export function classifyReviewOutcome(
+export const classifyReviewOutcome = (
   result: PiReviewDecision
-): ClassifiedReviewOutcome {
+): ClassifiedReviewOutcome => {
   if (result.exit) {
     return { kind: "closed" };
   }
@@ -33,4 +33,4 @@ export function classifyReviewOutcome(
     return { kind: "no-feedback" };
   }
   return { kind: "feedback", appendDeniedSuffix: result.platform !== true };
-}
+};

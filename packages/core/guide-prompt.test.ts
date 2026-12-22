@@ -9,18 +9,17 @@ import { GUIDE_NO_SECTIONS_ERROR, validateGuideOutput } from "./guide-prompt";
 
 const FILES = ["src/a.ts", "src/b.ts", "src/c.ts"];
 
-function guideJson(
+const guideJson = (
   sections: unknown,
   extra: Record<string, unknown> = {}
-): string {
-  return JSON.stringify({
+): string =>
+  JSON.stringify({
     title: "T",
     intent: "I",
     sections,
     unplacedFiles: [],
     ...extra,
   });
-}
 
 describe("validateGuideOutput", () => {
   it("gives a diffs-only section a fallback title instead of a blank chapter (round 12)", () => {

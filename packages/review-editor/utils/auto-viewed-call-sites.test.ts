@@ -21,9 +21,8 @@ import { callArguments } from "../../../tests/helpers/source-text";
 const APP = readFileSync(join(import.meta.dir, "..", "app.tsx"), "utf-8");
 
 /** Every `fetchDiffSwitch(...)` call in app.tsx, with its argument text. */
-function fetchDiffSwitchCalls(): string[] {
-  return callArguments(APP, "fetchDiffSwitch");
-}
+const fetchDiffSwitchCalls = (): string[] =>
+  callArguments(APP, "fetchDiffSwitch");
 
 describe("Rule 5 call-site scope", () => {
   test("exactly the two same-diff refreshes opt in to un-viewing", () => {

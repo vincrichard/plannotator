@@ -37,12 +37,12 @@ let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 let savedEventSource: unknown;
 
-function loopback(
+const loopback = (
   path: string,
   method = "GET",
   body?: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((done, fail) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((done, fail) => {
     const req = request(
       {
         host: "127.0.0.1",
@@ -71,10 +71,9 @@ function loopback(
     }
     req.end();
   });
-}
 
 /** One Inbox per test: the env decides whether update checks are on. */
-async function startInbox(env: Record<string, string> = {}) {
+const startInbox = async (env: Record<string, string> = {}) => {
   dir = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-whatsnew-dom-"))
   );
@@ -111,7 +110,7 @@ async function startInbox(env: Record<string, string> = {}) {
   }
   reader.releaseLock();
   port = (JSON.parse(line.trim()) as { port: number }).port;
-}
+};
 
 beforeEach(() => {
   if (!hasDom) {
@@ -156,27 +155,31 @@ afterEach(async () => {
   dir = null;
 });
 
-async function until(check: () => boolean, what: string) {
-  for (let i = 0; i < 100; i++) {
+const until = async (check: () => boolean, what: string) => {
+  for (let i = 0; i < 100; i += 1) {
     if (check()) {
       return;
     }
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => {
+        setTimeout(r, 50);
+      });
     });
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
-async function settle(ms = 40) {
-  for (let i = 0; i < 6; i++) {
+const settle = async (ms = 40) => {
+  for (let i = 0; i < 6; i += 1) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, ms));
+      await new Promise((r) => {
+        setTimeout(r, ms);
+      });
     });
   }
-}
+};
 
-function renderApp() {
+const renderApp = () => {
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
@@ -184,7 +187,7 @@ function renderApp() {
     root.render(<InboxApp />);
   });
   return host;
-}
+};
 
 test.skipIf(!hasDom)(
   "the link shows after an update installed by hand, and opens the notes fetched for that version",

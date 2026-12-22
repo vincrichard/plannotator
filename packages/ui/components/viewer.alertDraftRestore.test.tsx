@@ -71,7 +71,7 @@ interface ViewerHandle {
   applySharedAnnotations: (annotations: Annotation[]) => void;
 }
 
-async function mount(): Promise<{ readonly current: ViewerHandle }> {
+const mount = async (): Promise<{ readonly current: ViewerHandle }> => {
   const { Viewer } = must(viewerMod, "viewerMod");
   const el = document.createElement("div");
   host = el;
@@ -100,7 +100,7 @@ async function mount(): Promise<{ readonly current: ViewerHandle }> {
       return must(ref.current, "viewer handle");
     },
   };
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -168,7 +168,7 @@ const textNodeWith = (
  * text length preceding the node INSIDE that parent — excluded chrome counted,
  * which is the whole point of this file.
  */
-function metaFor(node: Text, offset: number) {
+const metaFor = (node: Text, offset: number) => {
   const parent = node.parentElement;
   if (!parent) {
     throw new Error("Fixture text node has no parent element");
@@ -189,7 +189,7 @@ function metaFor(node: Text, offset: number) {
     ].indexOf(parent),
     textOffset: preceding + offset,
   };
-}
+};
 
 const paintedText = (id: string): string =>
   [

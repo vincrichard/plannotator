@@ -58,10 +58,10 @@ interface Edits {
   updates: Partial<Annotation>[];
 }
 
-async function mountEditing(
+const mountEditing = async (
   mentionSource: MentionSource | undefined,
   edits: Edits
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
@@ -92,7 +92,7 @@ async function mountEditing(
     pencil.click();
   });
   await act(async () => {});
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -108,7 +108,7 @@ afterEach(async () => {
   }
 });
 
-function editBox(): HTMLTextAreaElement {
+const editBox = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-annotation-id] textarea"
   );
@@ -116,7 +116,7 @@ function editBox(): HTMLTextAreaElement {
     throw new Error("the card is not in edit mode");
   }
   return el;
-}
+};
 
 async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
   const setter = Object.getOwnPropertyDescriptor(
@@ -134,11 +134,11 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
   });
 }
 
-async function press(
+const press = async (
   el: HTMLTextAreaElement,
   key: string,
   init: KeyboardEventInit = {}
-) {
+) => {
   const event = new KeyboardEvent("keydown", {
     key,
     bubbles: true,
@@ -149,7 +149,7 @@ async function press(
     el.dispatchEvent(event);
   });
   return event;
-}
+};
 
 const picker = () => document.querySelector("[data-mention-picker]");
 const options = () =>
@@ -187,14 +187,16 @@ describe.if(hasDom)("AnnotationPanel card edit box mentionSource", () => {
     await mountEditing({ people: PEOPLE }, edits);
     const el = editBox();
     expect(el.getAttribute("aria-autocomplete")).toBe("list");
-    expect(el.hasAttribute("aria-controls")).toBe(false); // nothing open yet
+    // nothing open yet
+    expect(el.hasAttribute("aria-controls")).toBe(false);
     await type(el, "ping @ma");
     expect(picker()).not.toBeNull();
     expect(options()).toEqual(["user_1"]);
     const listboxId = el.getAttribute("aria-controls");
     expect(listboxId).not.toBeNull();
     expect(document.getElementById(listboxId!)).toBe(picker() as HTMLElement);
-    expect(el.hasAttribute("aria-activedescendant")).toBe(false); // nothing preselected
+    // nothing preselected
+    expect(el.hasAttribute("aria-activedescendant")).toBe(false);
   });
 
   test("Enter alone with nothing preselected still does what it did before", async () => {

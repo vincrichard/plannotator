@@ -76,10 +76,10 @@ export const INBOX_REMINDER_BLOCK = "plannotatorInbox";
  * registered it, so tool search finds the deferred tool). Never twice: a
  * block of that name already there (a hook above added it) is left as it is.
  */
-export function withInboxReminder<T extends { name: string; text: string }>(
+export const withInboxReminder = <T extends { name: string; text: string }>(
   blocks: readonly T[],
   toolName: string
-): (T | { name: string; text: string })[] {
+): (T | { name: string; text: string })[] => {
   if (blocks.some((block) => block?.name === INBOX_REMINDER_BLOCK)) {
     return [...blocks];
   }
@@ -87,7 +87,7 @@ export function withInboxReminder<T extends { name: string; text: string }>(
     ...blocks,
     { name: INBOX_REMINDER_BLOCK, text: inboxReminderText(toolName) },
   ];
-}
+};
 
 /** `$.store` key: the Inbox tool list last read live, used when the Inbox is stopped at session start. */
 export const STORE_INBOX_TOOLS = "inboxTools";
@@ -121,14 +121,12 @@ export const INBOX_DISCOVER_TIMEOUT_MS = 2000;
 /** `plannotator inbox --background` waits up to 20 s for the Inbox to answer. */
 const START_TIMEOUT_MS = 30_000;
 
-export function inboxRegistryPathOf(dataDir: string): string {
-  return `${dataDir}/inbox/inbox.json`;
-}
+export const inboxRegistryPathOf = (dataDir: string): string =>
+  `${dataDir}/inbox/inbox.json`;
 
 /** This session's inbox folder in the mod's data: the lease and the delivery claims. */
-export function inboxSessionDirOf(dataDir: string, sessionId: string): string {
-  return `${dataDir}/claude-code-mod/${sessionId}/inbox`;
-}
+export const inboxSessionDirOf = (dataDir: string, sessionId: string): string =>
+  `${dataDir}/claude-code-mod/${sessionId}/inbox`;
 
 /** Exit codes of `INBOX_CLAIM_SCRIPT`. */
 export const INBOX_CLAIM_EXIT = { won: 0, lost: 3, failed: 4 } as const;
@@ -148,16 +146,14 @@ export const INBOX_CLAIM_SCRIPT = [
   "exit 4",
 ].join("\n");
 
-export function inboxClaimArgv(dir: string, claimant: string): string[] {
-  return [
-    "/bin/sh",
-    "-c",
-    INBOX_CLAIM_SCRIPT,
-    "plannotator-inbox-claim",
-    dir,
-    claimant,
-  ];
-}
+export const inboxClaimArgv = (dir: string, claimant: string): string[] => [
+  "/bin/sh",
+  "-c",
+  INBOX_CLAIM_SCRIPT,
+  "plannotator-inbox-claim",
+  dir,
+  claimant,
+];
 
 /**
  * An agent's `project_path` as an existing folder: `$2` as given when
@@ -171,23 +167,21 @@ export const INBOX_PROJECT_DIR_SCRIPT = [
   "pwd -P",
 ].join("\n");
 
-export function inboxProjectDirArgv(cwd: string, given: string): string[] {
-  return [
-    "/bin/sh",
-    "-c",
-    INBOX_PROJECT_DIR_SCRIPT,
-    "plannotator-inbox-project",
-    cwd,
-    given,
-  ];
-}
+export const inboxProjectDirArgv = (cwd: string, given: string): string[] => [
+  "/bin/sh",
+  "-c",
+  INBOX_PROJECT_DIR_SCRIPT,
+  "plannotator-inbox-project",
+  cwd,
+  given,
+];
 
-async function mcpCall(
+const mcpCall = async (
   host: Host,
   port: number,
   method: string,
   params: Record<string, unknown>
-): Promise<{ result?: unknown; error?: { message?: string } } | null> {
+): Promise<{ result?: unknown; error?: { message?: string } } | null> => {
   const response = await host.fetch(`http://127.0.0.1:${port}/mcp`, {
     method: "POST",
     headers: {
@@ -197,14 +191,14 @@ async function mcpCall(
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
   return mcpAnswerOfResponse(response.status, response.text);
-}
+};
 
 /** `work`'s answer, or null once `ms` passed first; the bounding sleep is aborted as soon as `work` settles. */
-async function within<T>(
+const within = async <T>(
   host: Host,
   ms: number,
   work: Promise<T>
-): Promise<T | null> {
+): Promise<T | null> => {
   const stop = new AbortController();
   const late = host.sleep(ms, stop.signal).then(
     () => null,
@@ -215,7 +209,7 @@ async function within<T>(
   } finally {
     stop.abort();
   }
-}
+};
 
 /**
  * The Inbox tools this session's `plannotator_inbox` tool carries, decided
@@ -225,10 +219,10 @@ async function within<T>(
  * remembered), the list bundled with the mod. The first call starts a stopped
  * Inbox (`plannotator inbox --background`).
  */
-export async function discoverInboxTools(
+export const discoverInboxTools = async (
   host: Host,
   dataDir: string
-): Promise<InboxToolInfo[]> {
+): Promise<InboxToolInfo[]> => {
   const path = inboxRegistryPathOf(dataDir);
   const registry = (await host.exists(path))
     ? parseInboxRegistry(await host.readFile(path).catch(() => null))
@@ -252,7 +246,7 @@ export async function discoverInboxTools(
   return remembered.length > 0
     ? remembered
     : INBOX_DEFAULT_TOOLS.map((tool) => ({ ...tool }));
-}
+};
 
 interface InboxLease {
   owner: string | null;
@@ -260,7 +254,7 @@ interface InboxLease {
   touchedAt: number;
 }
 
-function parseLease(text: string): InboxLease | null {
+const parseLease = (text: string): InboxLease | null => {
   try {
     const value = JSON.parse(text) as Record<string, unknown>;
     if (typeof value.at !== "number") {
@@ -275,7 +269,7 @@ function parseLease(text: string): InboxLease | null {
   } catch {
     return null;
   }
-}
+};
 
 export interface InboxLinkOptions {
   host: Host;
@@ -447,7 +441,8 @@ export class InboxLink {
       const dir = await this.host
         .run(inboxProjectDirArgv(cwd, call.projectPath), { timeoutMs: 5000 })
         .catch(() => null);
-      const resolved = dir?.exitCode === 0 ? dir.stdout.replace(/\n$/, "") : "";
+      const resolved =
+        dir?.exitCode === 0 ? dir.stdout.replace(/\n$/u, "") : "";
       if (!resolved.startsWith("/")) {
         return {
           deny: `Invalid plannotator_inbox call: project_path ${call.projectPath} is not an existing folder.`,
@@ -491,7 +486,7 @@ export class InboxLink {
     if (answer.error) {
       const message = answer.error.message ?? "unknown error";
       // An action this Inbox lost (a downgrade since session start).
-      if (/not found|unknown tool/i.test(message)) {
+      if (/not found|unknown tool/iu.test(message)) {
         return {
           deny: `This Plannotator Inbox has no ${call.name}; update Plannotator. (${message})`,
         };
@@ -556,7 +551,7 @@ export class InboxLink {
         started.stderr.trim() ||
         started.stdout.trim() ||
         `exit ${started.exitCode}`;
-      if (/unknown command/i.test(why)) {
+      if (/unknown command/iu.test(why)) {
         return {
           error:
             "The plannotator on PATH has no Inbox (an older version); update Plannotator.",

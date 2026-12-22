@@ -11,19 +11,16 @@ import {
 import { FIXTURE_V1_FOCUSED } from "./guide-format-fixtures";
 import { validateGuideOutput, GUIDE_SCHEMA_JSON } from "./guide-prompt";
 
-function guide(...refs: GuideDiffRef[]): CodeGuideOutput {
-  return {
-    focused: true,
-    title: "Flow",
-    intent: "Explain the flow.",
-    sections: [{ title: "Run", overview: "Do the work.", diffs: refs }],
-  };
-}
-function addedFile(count: number) {
-  return parseDiffToFiles(
+const guide = (...refs: GuideDiffRef[]): CodeGuideOutput => ({
+  focused: true,
+  title: "Flow",
+  intent: "Explain the flow.",
+  sections: [{ title: "Run", overview: "Do the work.", diffs: refs }],
+});
+const addedFile = (count: number) =>
+  parseDiffToFiles(
     `diff --git a/new.ts b/new.ts\nnew file mode 100644\n--- /dev/null\n+++ b/new.ts\n@@ -0,0 +1,${count} @@\n${Array.from({ length: count }, (_, i) => `+line ${i + 1}`).join("\n")}\n`
   );
-}
 const modified = parseDiffToFiles(`diff --git a/run.ts b/run.ts
 index abc..def 100644
 --- a/run.ts
@@ -335,7 +332,7 @@ describe("focused input and portable format", () => {
     expect(html).not.toContain('<script type="module"');
     expect(html).not.toContain('rel="stylesheet"');
     expect(html).not.toContain('rel="modulepreload"');
-    expect(html.match(/<details open class="pgr-block">/g)).toHaveLength(4);
+    expect(html.match(/<details open class="pgr-block">/gu)).toHaveLength(4);
     expect(html).toContain("src/caller.ts · new 10–11 · Repository context");
     expect(html).toContain('<span class="pgr-number">10</span>');
     expect(html).toContain("<code> const refreshed = refresh(token);</code>");

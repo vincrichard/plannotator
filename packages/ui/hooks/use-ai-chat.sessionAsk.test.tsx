@@ -27,7 +27,7 @@ const CONTEXT: AIContext = {
   annotate: { content: "# Doc", filePath: "/repo/doc.md" },
 };
 
-function sse(...messages: unknown[]): Response {
+const sse = (...messages: unknown[]): Response => {
   const body = `${messages
     .map((m) => `data: ${JSON.stringify(m)}\n\n`)
     .join("")}data: [DONE]\n\n`;
@@ -35,15 +35,19 @@ function sse(...messages: unknown[]): Response {
     status: 200,
     headers: { "Content-Type": "text/event-stream" },
   });
-}
+};
 
-function Harness({ resultRef }: { resultRef: { current: HookResult | null } }) {
+const Harness = ({
+  resultRef,
+}: {
+  resultRef: { current: HookResult | null };
+}) => {
   resultRef.current = useAIChat({
     context: CONTEXT,
     providerId: "session-bridge",
   });
   return null;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -61,7 +65,7 @@ afterEach(async () => {
   host = null;
 });
 
-async function mount(): Promise<{ readonly current: HookResult }> {
+const mount = async (): Promise<{ readonly current: HookResult }> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -76,7 +80,7 @@ async function mount(): Promise<{ readonly current: HookResult }> {
       return must(resultRef.current, "useAIChat result");
     },
   };
-}
+};
 
 describe.if(hasDom)("useAIChat — Ask this session", () => {
   test("a plain question sends exactly the old query body (no busy policy)", async () => {

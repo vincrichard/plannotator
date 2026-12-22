@@ -75,15 +75,16 @@ process.stdin.on("data", (chunk) => {
 });
 `;
 
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
+const shellQuote = (value: string): string =>
+  `'${value.replaceAll("'", "'\\''")}'`;
 
-function createFakePi(version: string): {
+const createFakePi = (
+  version: string
+): {
   dir: string;
   executable: string;
   logPath: string;
-} {
+} => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-models-"));
   const logPath = join(dir, "commands.jsonl");
   writeFileSync(logPath, "");
@@ -112,14 +113,13 @@ function createFakePi(version: string): {
   );
   chmodSync(executable, 0o755);
   return { dir, executable, logPath };
-}
+};
 
-function sentCommands(logPath: string): Record<string, unknown>[] {
-  return readFileSync(logPath, "utf-8")
+const sentCommands = (logPath: string): Record<string, unknown>[] =>
+  readFileSync(logPath, "utf-8")
     .split("\n")
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line));
-}
 
 const SESSION_SCOPED = "0.85.1";
 const PERSISTS_GLOBALLY = "0.84.2";
@@ -128,13 +128,13 @@ for (const [runtime, Provider] of [
   ["Bun", PiSDKProvider],
   ["Node", PiSDKNodeProvider],
 ] as const) {
-  async function withProvider(
+  const withProvider = async (
     version: string,
     run: (
       provider: InstanceType<typeof Provider>,
       logPath: string
     ) => Promise<void>
-  ): Promise<void> {
+  ): Promise<void> => {
     const { dir, executable, logPath } = createFakePi(version);
     const provider = new Provider({
       type: "pi-sdk",
@@ -147,12 +147,12 @@ for (const [runtime, Provider] of [
       provider.dispose();
       rmSync(dir, { recursive: true, force: true });
     }
-  }
+  };
 
-  async function ask(
+  const ask = async (
     provider: InstanceType<typeof Provider>,
     reasoningEffort?: string
-  ): Promise<void> {
+  ): Promise<void> => {
     const session = await provider.createSession({
       context: { mode: "code-review", review: { patch: "" } },
       model: "provider-a/shared-model",
@@ -161,7 +161,7 @@ for (const [runtime, Provider] of [
     for await (const _message of session.query("hello")) {
       // Drain the turn; the fake ends it with `agent_end`.
     }
-  }
+  };
 
   test(`${runtime}: discovery lists each model's own levels and "Name (provider)" labels`, async () => {
     await withProvider(SESSION_SCOPED, async (provider) => {

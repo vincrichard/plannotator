@@ -21,13 +21,12 @@ const STORAGE_KEY = "plannotator-announce-ask-session-seen";
 // Bump to re-announce after a meaningful revision.
 const CURRENT_VERSION = "1";
 
-export function needsAskSessionAnnouncement(): boolean {
-  return storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
-}
+export const needsAskSessionAnnouncement = (): boolean =>
+  storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
 
-export function markAskSessionAnnouncementSeen(): void {
+export const markAskSessionAnnouncementSeen = (): void => {
   storage.setItem(STORAGE_KEY, CURRENT_VERSION);
-}
+};
 
 /**
  * Whether this page load may show the announcement, latched at mount by the
@@ -36,20 +35,16 @@ export function markAskSessionAnnouncementSeen(): void {
  * announcements back to back. A reader who dismissed the terminal-tools
  * announcement on an earlier load gets this one on the next load.
  */
-export function askSessionAnnouncementPendingThisLoad(): boolean {
-  return needsAskSessionAnnouncement() && !needsTerminalToolsAnnouncement();
-}
+export const askSessionAnnouncementPendingThisLoad = (): boolean =>
+  needsAskSessionAnnouncement() && !needsTerminalToolsAnnouncement();
 
 /** The hosts whose sessions answer Ask AI through the session bridge. */
 export type AskSessionAgent = "claude-code" | "pi" | "opencode";
 
-function askSessionAgentForHost(
+const askSessionAgentForHost = (
   host: string | undefined
-): AskSessionAgent | null {
-  return host === "claude-code" || host === "pi" || host === "opencode"
-    ? host
-    : null;
-}
+): AskSessionAgent | null =>
+  host === "claude-code" || host === "pi" || host === "opencode" ? host : null;
 
 /**
  * The agent whose session is connected to THIS Plannotator session right now:
@@ -58,15 +53,15 @@ function askSessionAgentForHost(
  * the Claude Code mod turned off, `-p`, Pi's event-API path, OpenCode 1, an
  * older CLI): the announcement only describes what the reader can use here.
  */
-export function connectedAskSessionAgent(
+export const connectedAskSessionAgent = (
   providers: readonly Pick<AIProviderOption, "name" | "sessionBridge">[]
-): AskSessionAgent | null {
+): AskSessionAgent | null => {
   const bridge = providers.find(isSessionBridgeProvider)?.sessionBridge;
   if (!bridge || bridge.status === "gone") {
     return null;
   }
   return askSessionAgentForHost(bridge.host);
-}
+};
 
 export interface AskSessionAnnouncementGateState {
   /** Latched at mount from askSessionAnnouncementPendingThisLoad(). */
@@ -101,16 +96,13 @@ export interface AskSessionAnnouncementGateState {
  * useFirstRunAnnouncementWindow, which only lets it open before the reader has
  * started working.
  */
-export function askSessionAnnouncementEligible(
+export const askSessionAnnouncementEligible = (
   state: AskSessionAnnouncementGateState
-): boolean {
-  return (
-    state.announcementPending &&
-    !state.isLoading &&
-    state.connectedAgent !== null &&
-    state.askAIUsable &&
-    !state.readOnlySession &&
-    !state.compact &&
-    !state.otherFirstRunDialogVisible
-  );
-}
+): boolean =>
+  state.announcementPending &&
+  !state.isLoading &&
+  state.connectedAgent !== null &&
+  state.askAIUsable &&
+  !state.readOnlySession &&
+  !state.compact &&
+  !state.otherFirstRunDialogVisible;

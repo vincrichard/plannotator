@@ -23,7 +23,7 @@ import type { UpdateAdvert } from "../generated/update-check.ts";
 let packageVersion: string | null | undefined;
 
 /** This extension's version (its package.json), or null when unreadable. */
-export function piExtensionVersion(): string | null {
+export const piExtensionVersion = (): string | null => {
   if (packageVersion !== undefined) {
     return packageVersion;
   }
@@ -39,7 +39,7 @@ export function piExtensionVersion(): string | null {
     packageVersion = null;
   }
   return packageVersion;
-}
+};
 
 let scheduled = false;
 
@@ -50,9 +50,11 @@ let scheduled = false;
  * its window). Nothing for another origin (oh-my-pi updates differently) or
  * while update checks are off.
  */
-export function piUpdateAdvert(origin?: string | null): {
+export const piUpdateAdvert = (
+  origin?: string | null
+): {
   updateAvailable?: UpdateAdvert;
-} {
+} => {
   try {
     if ((origin ?? "pi") !== "pi") {
       return {};
@@ -78,4 +80,4 @@ export function piUpdateAdvert(origin?: string | null): {
   } catch {
     return {};
   }
-}
+};

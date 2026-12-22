@@ -49,13 +49,10 @@ export interface SessionBridgeInfo {
 }
 
 /** Whether any listed "Ask this session" provider says it cannot interrupt its session. */
-export function hasNonInterruptibleSession(
+export const hasNonInterruptibleSession = (
   providers: readonly { sessionBridge?: SessionBridgeInfo }[]
-): boolean {
-  return providers.some(
-    (provider) => provider.sessionBridge?.interruptible === false
-  );
-}
+): boolean =>
+  providers.some((provider) => provider.sessionBridge?.interruptible === false);
 
 /** Error codes "Ask this session" answers with that the panel turns into actions. */
 export const SESSION_ASK_ERROR_CODES = {
@@ -66,25 +63,20 @@ export const SESSION_ASK_ERROR_CODES = {
   takenOver: "session_taken_over",
 } as const;
 
-export function isSessionBridgeProvider(
+export const isSessionBridgeProvider = (
   provider: Pick<AIProviderOption, "name" | "sessionBridge"> | null | undefined
-): boolean {
-  return (
-    !!provider &&
-    (provider.name === SESSION_BRIDGE_PROVIDER_NAME || !!provider.sessionBridge)
-  );
-}
+): boolean =>
+  !!provider &&
+  (provider.name === SESSION_BRIDGE_PROVIDER_NAME || !!provider.sessionBridge);
 
 /**
  * The "Ask this session" provider, whatever its status. A server that has one
  * offers nothing else (the session that opened Plannotator is the only thing
  * Ask AI talks to), so when it is present it is the selection.
  */
-export function findSessionBridge(
+export const findSessionBridge = (
   providers: AIProviderOption[]
-): AIProviderOption | null {
-  return providers.find(isSessionBridgeProvider) ?? null;
-}
+): AIProviderOption | null => providers.find(isSessionBridgeProvider) ?? null;
 
 export interface AIProviderSettings {
   /** The provider instance ID to use, or null for server default. */
@@ -100,16 +92,14 @@ export interface AIProviderSelection {
   model: string | null;
 }
 
-export function originHasDedicatedAIProvider(
+export const originHasDedicatedAIProvider = (
   origin: Origin | null | undefined
-): boolean {
-  return getAgentAIProviderTypes(origin).length > 0;
-}
+): boolean => getAgentAIProviderTypes(origin).length > 0;
 
 /**
  * Get current AI provider settings from storage
  */
-export function getAIProviderSettings(): AIProviderSettings {
+export const getAIProviderSettings = (): AIProviderSettings => {
   const providerId = storage.getItem(PROVIDER_KEY) || null;
   let preferredModels: Record<string, string> = {};
   const providerByOrigin: Partial<Record<Origin, string>> = {};
@@ -137,12 +127,12 @@ export function getAIProviderSettings(): AIProviderSettings {
     // Invalid JSON — start fresh
   }
   return { providerId, preferredModels, providerByOrigin };
-}
+};
 
 /**
  * Save AI provider settings to storage
  */
-export function saveAIProviderSettings(settings: AIProviderSettings): void {
+export const saveAIProviderSettings = (settings: AIProviderSettings): void => {
   if (settings.providerId) {
     storage.setItem(PROVIDER_KEY, settings.providerId);
   } else {
@@ -155,33 +145,36 @@ export function saveAIProviderSettings(settings: AIProviderSettings): void {
   } else {
     storage.removeItem(PROVIDER_BY_ORIGIN_KEY);
   }
-}
+};
 
 /**
  * Get the preferred model for a specific provider
  */
-export function getPreferredModel(providerId: string): string | null {
+export const getPreferredModel = (providerId: string): string | null => {
   const { preferredModels } = getAIProviderSettings();
   return preferredModels[providerId] ?? null;
-}
+};
 
 /**
  * Save the preferred model for a specific provider (without changing other preferences)
  */
-export function savePreferredModel(providerId: string, modelId: string): void {
+export const savePreferredModel = (
+  providerId: string,
+  modelId: string
+): void => {
   const settings = getAIProviderSettings();
   settings.preferredModels[providerId] = modelId;
   saveAIProviderSettings(settings);
-}
+};
 
 /**
  * Find the first available provider that naturally matches the current origin.
  * Instance IDs can be custom, so we match both the registry ID and provider type.
  */
-export function findOriginAIProvider(
+export const findOriginAIProvider = (
   providers: AIProviderOption[],
   origin: Origin | null | undefined
-): AIProviderOption | null {
+): AIProviderOption | null => {
   const providerTypes = getAgentAIProviderTypes(origin);
   for (const providerType of providerTypes) {
     const provider = providers.find(
@@ -192,12 +185,12 @@ export function findOriginAIProvider(
     }
   }
   return null;
-}
+};
 
-export function resolveAIModelForProvider(
+export const resolveAIModelForProvider = (
   provider: AIProviderOption | null | undefined,
   preferredModels: Record<string, string>
-): string | null {
+): string | null => {
   if (!provider) {
     return null;
   }
@@ -209,14 +202,14 @@ export function resolveAIModelForProvider(
     return preferredModel || null;
   }
   return resolveModelChoice(preferredModel, models) || null;
-}
+};
 
-export function resolveAIProviderSelection(options: {
+export const resolveAIProviderSelection = (options: {
   providers: AIProviderOption[];
   origin?: Origin | null | undefined;
   settings?: AIProviderSettings | undefined;
   serverDefaultProvider?: string | null | undefined;
-}): AIProviderSelection {
+}): AIProviderSelection => {
   const { providers, origin, serverDefaultProvider } = options;
   const settings = options.settings ?? getAIProviderSettings();
   if (providers.length === 0) {
@@ -244,17 +237,17 @@ export function resolveAIProviderSelection(options: {
     providerId: provider?.id ?? null,
     model: resolveAIModelForProvider(provider, settings.preferredModels),
   };
-}
+};
 
-export function saveAIProviderSelection(options: {
+export const saveAIProviderSelection = (options: {
   providerId: string | null;
   model?: string | null | undefined;
   origin?: Origin | null | undefined;
   settings?: AIProviderSettings | undefined;
-}): void {
+}): void => {
   const settings = options.settings ?? getAIProviderSettings();
   saveAIProviderSettings(applyAIProviderSelection(settings, options));
-}
+};
 
 export function applyAIProviderSelection(
   settings: AIProviderSettings,

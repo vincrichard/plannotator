@@ -77,7 +77,7 @@ export interface CodexStopPlanLookup {
 
 const TURN_START_TYPES = new Set(["task_started", "turn_started"]);
 const TURN_COMPLETE_TYPES = new Set(["task_complete", "turn_completed"]);
-const PROPOSED_PLAN_RE = /<proposed_plan>([\s\S]*?)<\/proposed_plan>/gi;
+const PROPOSED_PLAN_RE = /<proposed_plan>([\s\S]*?)<\/proposed_plan>/giu;
 
 // --- Rollout File Discovery ---
 
@@ -88,17 +88,16 @@ const PROPOSED_PLAN_RE = /<proposed_plan>([\s\S]*?)<\/proposed_plan>/gi;
  * Same pattern as COPILOT_HOME in copilot-session.ts and CLAUDE_CONFIG_DIR
  * in session-log.ts. (#852)
  */
-function codexHome(): string {
-  return process.env.CODEX_HOME || join(homedir(), ".codex");
-}
+const codexHome = (): string =>
+  process.env.CODEX_HOME || join(homedir(), ".codex");
 
-function mtimeMs(path: string): number {
+const mtimeMs = (path: string): number => {
   try {
     return statSync(path).mtimeMs;
   } catch {
     return 0;
   }
-}
+};
 
 /**
  * Find every Codex rollout file for a given thread ID, newest first.
@@ -115,7 +114,7 @@ function mtimeMs(path: string): number {
  *
  * Scans $CODEX_HOME/sessions/ (default ~/.codex/sessions/).
  */
-export function findCodexRolloutsByThreadId(threadId: string): string[] {
+export const findCodexRolloutsByThreadId = (threadId: string): string[] => {
   const sessionsDir = join(codexHome(), "sessions");
 
   try {
@@ -161,16 +160,15 @@ export function findCodexRolloutsByThreadId(threadId: string): string[] {
   } catch {
     return [];
   }
-}
+};
 
 /**
  * Find the newest Codex rollout file for a given thread ID.
  * Callers that need to survive an empty newest segment (a thread split
  * across rollout files) should use findCodexRolloutsByThreadId instead (#1367).
  */
-export function findCodexRolloutByThreadId(threadId: string): string | null {
-  return findCodexRolloutsByThreadId(threadId)[0] ?? null;
-}
+export const findCodexRolloutByThreadId = (threadId: string): string | null =>
+  findCodexRolloutsByThreadId(threadId)[0] ?? null;
 
 function isDir(path: string): boolean {
   try {
@@ -182,14 +180,14 @@ function isDir(path: string): boolean {
 
 // --- Message Extraction ---
 
-function parseRolloutEntries(rolloutPath: string): RolloutEntry[] {
+const parseRolloutEntries = (rolloutPath: string): RolloutEntry[] => {
   const content = readFileSync(rolloutPath, "utf-8");
   if (!content.trim()) {
     return [];
   }
 
   return content
-    .split(/\r?\n/)
+    .split(/\r?\n/u)
     .filter(Boolean)
     .flatMap((line) => {
       try {
@@ -198,12 +196,12 @@ function parseRolloutEntries(rolloutPath: string): RolloutEntry[] {
         return [];
       }
     });
-}
+};
 
-function getMessageText(
+const getMessageText = (
   entry: RolloutEntry,
   allowedContentTypes: readonly string[]
-): string | null {
+): string | null => {
   if (entry.type !== "response_item") {
     return null;
   }
@@ -226,43 +224,40 @@ function getMessageText(
   }
 
   return textParts.join("\n");
-}
+};
 
-function extractLastProposedPlan(text: string): string | null {
+const extractLastProposedPlan = (text: string): string | null => {
   const matches = [...text.matchAll(PROPOSED_PLAN_RE)];
   const latest = matches.at(-1)?.[1]?.trim();
   return latest || null;
-}
+};
 
-function findLastIndex(
+const findLastIndex = (
   entries: RolloutEntry[],
   predicate: (entry: RolloutEntry) => boolean
-): number {
-  for (let i = entries.length - 1; i >= 0; i--) {
+): number => {
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
     if (entry !== undefined && predicate(entry)) {
       return i;
     }
   }
   return -1;
-}
+};
 
 /**
  * A rollout line that opens — or reopens — a turn: the turn's `task_started`
  * event and every `turn_context` snapshot Codex writes for it.
  */
-function isTurnMarker(entry: RolloutEntry): boolean {
-  return (
-    (entry.type === "event_msg" &&
-      TURN_START_TYPES.has(entry.payload?.type || "")) ||
-    entry.type === "turn_context"
-  );
-}
+const isTurnMarker = (entry: RolloutEntry): boolean =>
+  (entry.type === "event_msg" &&
+    TURN_START_TYPES.has(entry.payload?.type || "")) ||
+  entry.type === "turn_context";
 
-function getTurnId(entry: RolloutEntry): string | null {
+const getTurnId = (entry: RolloutEntry): string | null => {
   const turnId = entry.payload?.turn_id;
   return typeof turnId === "string" && turnId ? turnId : null;
-}
+};
 
 /**
  * Index of the FIRST marker naming `turnId` — where that turn begins in this
@@ -273,11 +268,10 @@ function getTurnId(entry: RolloutEntry): string | null {
  * `Session::replace_compacted_history`), so the last marker sits after the
  * compaction point and a plan the turn produced before it would be invisible.
  */
-function findTurnStartIndex(entries: RolloutEntry[], turnId: string): number {
-  return entries.findIndex(
+const findTurnStartIndex = (entries: RolloutEntry[], turnId: string): number =>
+  entries.findIndex(
     (entry) => isTurnMarker(entry) && getTurnId(entry) === turnId
   );
-}
 
 /**
  * The turn the rollout says is current: the id of the LAST id-carrying turn
@@ -289,8 +283,8 @@ function findTurnStartIndex(entries: RolloutEntry[], turnId: string): number {
  * marker is that turn's own. Compaction is safe because this only names the
  * turn; where it BEGINS is still `findTurnStartIndex`'s first-marker anchor.
  */
-function findLatestRolloutTurnId(entries: RolloutEntry[]): string | null {
-  for (let i = entries.length - 1; i >= 0; i--) {
+const findLatestRolloutTurnId = (entries: RolloutEntry[]): string | null => {
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
     if (!entry || !isTurnMarker(entry)) {
       continue;
@@ -301,9 +295,9 @@ function findLatestRolloutTurnId(entries: RolloutEntry[]): string | null {
     }
   }
   return null;
-}
+};
 
-function findActiveTurnStartIndex(entries: RolloutEntry[]): number {
+const findActiveTurnStartIndex = (entries: RolloutEntry[]): number => {
   const latestTurnStart = findLastIndex(
     entries,
     (entry) =>
@@ -321,9 +315,9 @@ function findActiveTurnStartIndex(entries: RolloutEntry[]): number {
       TURN_COMPLETE_TYPES.has(entry.payload?.type || "")
   );
   return latestTurnStart > latestTurnComplete ? latestTurnStart : -1;
-}
+};
 
-function isHookPromptMessage(entry: RolloutEntry): boolean {
+const isHookPromptMessage = (entry: RolloutEntry): boolean => {
   if (entry.type !== "response_item") {
     return false;
   }
@@ -336,20 +330,20 @@ function isHookPromptMessage(entry: RolloutEntry): boolean {
 
   const messageText = getMessageText(entry, ["input_text"]);
   return !!messageText?.includes("<hook_prompt");
-}
+};
 
-function findLastHookPromptIndex(
+const findLastHookPromptIndex = (
   entries: RolloutEntry[],
   startIndex: number
-): number {
-  for (let i = entries.length - 1; i >= Math.max(startIndex, 0); i--) {
+): number => {
+  for (let i = entries.length - 1; i >= Math.max(startIndex, 0); i -= 1) {
     const entry = entries[i];
     if (entry !== undefined && isHookPromptMessage(entry)) {
       return i;
     }
   }
   return -1;
-}
+};
 
 /**
  * The pre-`<hook_prompt>` shape of the same boundary.
@@ -370,7 +364,7 @@ function findLastHookPromptIndex(
  * a later developer message can only come from a turn that kept going after
  * the block.
  */
-function isDeveloperMessage(entry: RolloutEntry): boolean {
+const isDeveloperMessage = (entry: RolloutEntry): boolean => {
   if (entry.type !== "response_item") {
     return false;
   }
@@ -378,22 +372,25 @@ function isDeveloperMessage(entry: RolloutEntry): boolean {
     return false;
   }
   return entry.payload?.role === "developer";
-}
+};
 
-function findLastDeveloperMessageIndex(
+const findLastDeveloperMessageIndex = (
   entries: RolloutEntry[],
   startIndex: number
-): number {
-  for (let i = entries.length - 1; i >= Math.max(startIndex, 0); i--) {
+): number => {
+  for (let i = entries.length - 1; i >= Math.max(startIndex, 0); i -= 1) {
     const entry = entries[i];
     if (entry !== undefined && isDeveloperMessage(entry)) {
       return i;
     }
   }
   return -1;
-}
+};
 
-function getPlanItemText(entry: RolloutEntry, turnId: string): string | null {
+const getPlanItemText = (
+  entry: RolloutEntry,
+  turnId: string
+): string | null => {
   if (entry.type !== "event_msg") {
     return null;
   }
@@ -411,9 +408,9 @@ function getPlanItemText(entry: RolloutEntry, turnId: string): string | null {
 
   const text = entry.payload?.item?.text;
   return typeof text === "string" && text.trim() ? text.trim() : null;
-}
+};
 
-function getAssistantProposedPlanText(entry: RolloutEntry): string | null {
+const getAssistantProposedPlanText = (entry: RolloutEntry): string | null => {
   if (entry.type !== "response_item") {
     return null;
   }
@@ -430,15 +427,15 @@ function getAssistantProposedPlanText(entry: RolloutEntry): string | null {
   }
 
   return extractLastProposedPlan(messageText);
-}
+};
 
-export function logCodexStopSkip(
+export const logCodexStopSkip = (
   reason: CodexStopSkipReason,
   opts: {
     debug?: string;
     write?: (message: string) => void;
   } = {}
-): void {
+): void => {
   if (!opts.debug) {
     return;
   }
@@ -449,7 +446,7 @@ export function logCodexStopSkip(
   (opts.write ?? console.error)(
     `[DEBUG] Codex Stop plan review skipped: ${detail}`
   );
-}
+};
 
 /**
  * One unconditional stderr line whenever the rollout fallback named the turn,
@@ -460,24 +457,24 @@ export function logCodexStopSkip(
  * only reads a Stop hook's stderr when it exits with code 2, and this hook
  * always exits 0, so the line is a captured breadcrumb, never agent input.
  */
-export function logCodexStopTurnIdFallback(
+export const logCodexStopTurnIdFallback = (
   turnId: string,
   opts: { write?: (message: string) => void } = {}
-): void {
+): void => {
   (opts.write ?? console.error)(
     `[plannotator] Codex Stop payload carried no turn_id (Codex < 0.117); resolved the current turn from the rollout instead (turn ${turnId}).`
   );
-}
+};
 
-function collectPlanCandidates(
+const collectPlanCandidates = (
   entries: RolloutEntry[],
   startIndex: number,
   turnId: string
-): CodexPlanCandidate[] {
+): CodexPlanCandidate[] => {
   const candidates: CodexPlanCandidate[] = [];
   let activeTurnId: string | null = null;
 
-  for (let i = Math.max(startIndex, 0); i < entries.length; i++) {
+  for (let i = Math.max(startIndex, 0); i < entries.length; i += 1) {
     const entry = entries[i];
     if (!entry) {
       continue;
@@ -509,11 +506,11 @@ function collectPlanCandidates(
   }
 
   return candidates;
-}
+};
 
-function pickLatestPreferredPlan(
+const pickLatestPreferredPlan = (
   candidates: CodexPlanCandidate[]
-): CodexPlanCandidate | null {
+): CodexPlanCandidate | null => {
   const latestPlanItem = [...candidates]
     .reverse()
     .find((candidate) => candidate.source === "plan-item");
@@ -522,7 +519,7 @@ function pickLatestPreferredPlan(
   }
 
   return candidates.at(-1) || null;
-}
+};
 
 /**
  * Extract the last assistant message from a Codex rollout file.
@@ -534,10 +531,10 @@ function pickLatestPreferredPlan(
  *
  * Extracts output_text blocks from payload.content.
  */
-export function getLastCodexMessage(
+export const getLastCodexMessage = (
   rolloutPath: string,
   options: GetLastCodexMessageOptions = {}
-): { text: string } | null {
+): { text: string } | null => {
   const entries = parseRolloutEntries(rolloutPath);
   const activeTurnStart = options.beforeActiveTurn
     ? findActiveTurnStartIndex(entries)
@@ -546,7 +543,7 @@ export function getLastCodexMessage(
     activeTurnStart === -1 ? entries.length - 1 : activeTurnStart - 1;
 
   // Walk backward
-  for (let i = endIndex; i >= 0; i--) {
+  for (let i = endIndex; i >= 0; i -= 1) {
     const entry = entries[i];
     if (!entry || entry.type !== "response_item") {
       continue;
@@ -565,7 +562,7 @@ export function getLastCodexMessage(
   }
 
   return null;
-}
+};
 
 /**
  * Extract up to `limit` of the most recent assistant messages from a Codex
@@ -581,11 +578,11 @@ export interface CodexRecentMessage {
   timestamp?: string;
 }
 
-export function getRecentCodexMessages(
+export const getRecentCodexMessages = (
   rolloutPath: string,
   limit: number,
   options: GetLastCodexMessageOptions = {}
-): CodexRecentMessage[] {
+): CodexRecentMessage[] => {
   if (limit <= 0) {
     return [];
   }
@@ -597,7 +594,7 @@ export function getRecentCodexMessages(
     activeTurnStart === -1 ? entries.length - 1 : activeTurnStart - 1;
 
   const messages: CodexRecentMessage[] = [];
-  for (let i = endIndex; i >= 0; i--) {
+  for (let i = endIndex; i >= 0; i -= 1) {
     if (messages.length >= limit) {
       break;
     }
@@ -621,11 +618,11 @@ export function getRecentCodexMessages(
     messages.push({
       messageId: `codex-msg-${i}`,
       text,
-      ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
+      ...(entry.timestamp === undefined ? {} : { timestamp: entry.timestamp }),
     });
   }
   return messages;
-}
+};
 
 /**
  * Extract the latest Codex plan from a rollout file.
@@ -645,12 +642,10 @@ export function getRecentCodexMessages(
  * when the Stop payload carried no `turn_id` field, and must be anchored in the
  * file: see resolveCodexStopPlan, which this thin wrapper drops the reason from.
  */
-export function getLatestCodexPlan(
+export const getLatestCodexPlan = (
   rolloutPath: string,
   options: GetLatestCodexPlanOptions = {}
-): CodexPlanResult | null {
-  return resolveCodexStopPlan(rolloutPath, options).plan;
-}
+): CodexPlanResult | null => resolveCodexStopPlan(rolloutPath, options).plan;
 
 /**
  * The Stop hook's single entry point: the plan to review, plus the reason no
@@ -714,15 +709,13 @@ export function resolveCodexStopPlan(
   };
 }
 
-function normalizePlan(text: string): string {
-  return text.replaceAll("\r\n", "\n").trim();
-}
+const normalizePlan = (text: string): string =>
+  text.replaceAll("\r\n", "\n").trim();
 
-function toPlanResult(
+const toPlanResult = (
   candidate: CodexPlanCandidate | null
-): CodexPlanResult | null {
-  return candidate ? { text: candidate.text, source: candidate.source } : null;
-}
+): CodexPlanResult | null =>
+  candidate ? { text: candidate.text, source: candidate.source } : null;
 
 /**
  * The deny→resubmit guard: across the boundary the previous blocking Stop left
@@ -731,10 +724,10 @@ function toPlanResult(
  * - no plan after the boundary  => the plan on screen is the one already denied
  * - identical plan after it     => the model resubmitted it unchanged
  */
-function planChangedAcrossBoundary(
+const planChangedAcrossBoundary = (
   candidates: CodexPlanCandidate[],
   boundaryIndex: number
-): CodexPlanResult | null {
+): CodexPlanResult | null => {
   const plansAfter = candidates.filter(
     (candidate) => candidate.index > boundaryIndex
   );
@@ -759,7 +752,7 @@ function planChangedAcrossBoundary(
   }
 
   return toPlanResult(latestAfter);
-}
+};
 
 function findPlanInTurn(
   entries: RolloutEntry[],

@@ -51,12 +51,12 @@ const SECONDARY_BUTTON_CLASS =
 const PRIMARY_BUTTON_CLASS =
   "min-h-9 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground outline-none transition-opacity motion-reduce:transition-none hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50";
 
-export function AgentToolAnnouncementDialog({
+export const AgentToolAnnouncementDialog = ({
   isOpen,
   host,
   onTurnOn,
   onDismiss,
-}: AgentToolAnnouncementDialogProps) {
+}: AgentToolAnnouncementDialogProps) => {
   const notNowRef = useRef<HTMLButtonElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -313,7 +313,7 @@ export function AgentToolAnnouncementDialog({
     </div>,
     document.body
   );
-}
+};
 
 /*
  * Layout rules, the graphic band tint and the graphic colors are plain CSS (theme

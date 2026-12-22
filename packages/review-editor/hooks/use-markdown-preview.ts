@@ -30,7 +30,7 @@ export const LEGACY_MARKDOWN_PREVIEW_ALL_COOKIE =
  * The remembered starting view. An old "Preview .md" cookie that was on is
  * carried over as Changes (and rewritten under the new name) the first time.
  */
-export function readStartingMarkdownView(): MarkdownFileView {
+export const readStartingMarkdownView = (): MarkdownFileView => {
   const remembered = parseMarkdownFileView(
     storage.getItem(MARKDOWN_VIEW_COOKIE)
   );
@@ -44,7 +44,7 @@ export function readStartingMarkdownView(): MarkdownFileView {
   const migrated: MarkdownFileView = legacy === "true" ? "changes" : "source";
   writeStartingMarkdownView(migrated);
   return migrated;
-}
+};
 
 function writeStartingMarkdownView(view: MarkdownFileView): void {
   storage.setItem(MARKDOWN_VIEW_COOKIE, view);
@@ -60,28 +60,24 @@ export const MARKDOWN_VIEW_EDITING_REASON = "Finish editing first";
  * host, so a keystroke in the Pierre editor's contenteditable (edit sessions)
  * would otherwise look like a key pressed on the page.
  */
-export function isTypingKeyEvent(event: KeyboardEvent): boolean {
-  const origin = (event.composedPath?.()[0] ??
-    event.target) as EventTarget | null;
+export const isTypingKeyEvent = (event: KeyboardEvent): boolean => {
+  const origin = event.composedPath?.()[0] ?? event.target;
   return (
     isTypingTarget(origin) ||
     (origin as HTMLElement | null)?.tagName === "SELECT"
   );
-}
+};
 
 /** Which rendered view a previewed file shows: the rendered diff or the whole document. */
 export type MarkdownPreviewView = "diff" | "whole";
 
-export function renderedViewOf(view: MarkdownFileView): MarkdownPreviewView {
-  return view === "read" ? "whole" : "diff";
-}
+export const renderedViewOf = (view: MarkdownFileView): MarkdownPreviewView =>
+  view === "read" ? "whole" : "diff";
 
 /** The file view a comment made in a rendered view lives in. */
-export function fileViewOfRendered(
+export const fileViewOfRendered = (
   view: MarkdownPreviewView
-): MarkdownFileView {
-  return view === "whole" ? "read" : "changes";
-}
+): MarkdownFileView => (view === "whole" ? "read" : "changes");
 
 /**
  * Everything the review surfaces need to know about Markdown views. Absent
@@ -138,11 +134,11 @@ export interface MarkdownPreviewController {
  * Per-file views set by hand live for the session; the starting view for
  * everything else is the last view the person picked, remembered (cookie).
  */
-export function useMarkdownPreview(options: {
+export const useMarkdownPreview = (options: {
   files: readonly DiffFile[];
   /** Server advert AND full file contents behind the diff. */
   supported: boolean;
-}): MarkdownPreviewController | undefined {
+}): MarkdownPreviewController | undefined => {
   const { files, supported } = options;
   const [startingView, setStartingView] = useState<MarkdownFileView>(() =>
     readStartingMarkdownView()
@@ -315,14 +311,14 @@ export function useMarkdownPreview(options: {
       previewedPaths,
     ]
   );
-}
+};
 
 /**
  * `P` shows the current Markdown file in its next view (Source -> Changes ->
  * Read). Never while typing, while the surface is not a diff, or for a file
  * that is not Markdown.
  */
-export function useMarkdownPreviewKeys(options: {
+export const useMarkdownPreviewKeys = (options: {
   controller: MarkdownPreviewController | undefined;
   /** The file `P` acts on: the open file, or (a resolver, read at key time) the
    *  Markdown file the person is looking at in All files. */
@@ -332,7 +328,7 @@ export function useMarkdownPreviewKeys(options: {
   enabled: boolean;
   /** `P` on a file whose view is locked (it holds the edit session): say why. */
   onLocked?: (reason: string) => void;
-}): void {
+}): void => {
   const { controller, targetPath, files, enabled, onLocked } = options;
   useReviewMarkdownPreviewShortcuts({
     handlers: {
@@ -371,4 +367,4 @@ export function useMarkdownPreviewKeys(options: {
       },
     },
   });
-}
+};

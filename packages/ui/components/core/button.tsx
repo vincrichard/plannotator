@@ -9,9 +9,8 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   active?: boolean;
 }
 
-function cx(...classes: (string | false | null | undefined)[]): string {
-  return classes.filter(Boolean).join(" ");
-}
+const cx = (...classes: (string | false | null | undefined)[]): string =>
+  classes.filter(Boolean).join(" ");
 
 /**
  * Legacy shared button primitive.

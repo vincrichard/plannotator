@@ -4,12 +4,12 @@ import {
   isCodeFilePathStrict,
 } from "./code-file";
 
-const FENCED_CODE_BLOCK = /(^|\n)([ \t]*)(```|~~~)[\s\S]*?\n\2\3/g;
-const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+const FENCED_CODE_BLOCK = /(^|\n)([ \t]*)(```|~~~)[\s\S]*?\n\2\3/gu;
+const HTML_COMMENT = /<!--[\s\S]*?-->/gu;
 // Match inline-markdown.tsx's bare-URL regex exactly so URL ranges excised
 // here mirror the ranges the renderer would consume.
 const URL_REGEX = new RegExp("https?://[^\\s<>\"']+", "g");
-const BACKTICK_SPAN = /`([^`\n]+)`/g;
+const BACKTICK_SPAN = /`([^`\n]+)`/gu;
 
 /**
  * Extract candidate code-file paths from markdown text. Mirrors the renderer's
@@ -24,7 +24,7 @@ const BACKTICK_SPAN = /`([^`\n]+)`/g;
  * Hash anchors (`#L42`) are stripped from results to match the renderer's
  * `cleanPath` transform. Returns deduped candidate strings.
  */
-export function extractCandidateCodePaths(markdown: string): string[] {
+export const extractCandidateCodePaths = (markdown: string): string[] => {
   const stripped = markdown
     .replaceAll(FENCED_CODE_BLOCK, "")
     .replaceAll(HTML_COMMENT, "");
@@ -40,7 +40,7 @@ export function extractCandidateCodePaths(markdown: string): string[] {
     }
     const inner = rawInner.trim();
     if (isCodeFilePath(inner)) {
-      candidates.add(inner.replace(/#.*$/, ""));
+      candidates.add(inner.replace(/#.*$/u, ""));
     }
   }
 
@@ -56,7 +56,7 @@ export function extractCandidateCodePaths(markdown: string): string[] {
       const start = m.index;
       const end = start + m[0].length;
       const prev = start === 0 ? "" : (line[start - 1] ?? "");
-      if (/\w/.test(prev)) {
+      if (/\w/u.test(prev)) {
         continue;
       }
       const overlapsUrl = urlRanges.some(([s, e]) => start < e && end > s);
@@ -66,9 +66,9 @@ export function extractCandidateCodePaths(markdown: string): string[] {
       if (!isCodeFilePathStrict(m[0])) {
         continue;
       }
-      candidates.add(m[0].replace(/#.*$/, ""));
+      candidates.add(m[0].replace(/#.*$/u, ""));
     }
   }
 
   return [...candidates];
-}
+};

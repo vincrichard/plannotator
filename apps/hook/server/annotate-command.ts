@@ -31,7 +31,7 @@ export function writeStdout(output: string): Promise<void> {
   });
 }
 
-export async function completeAnnotateCommand({
+export const completeAnnotateCommand = async ({
   waitForDecision,
   settleAfterDecision,
   stopServer,
@@ -44,7 +44,7 @@ export async function completeAnnotateCommand({
   logError = (message) => {
     console.error(message);
   },
-}: CompleteAnnotateCommandOptions): Promise<void> {
+}: CompleteAnnotateCommandOptions): Promise<void> => {
   const result = await waitForDecision();
   await settleAfterDecision();
   stopServer();
@@ -76,4 +76,4 @@ export async function completeAnnotateCommand({
 
   emitLegacyOutcome(result);
   exit(0);
-}
+};

@@ -21,10 +21,10 @@ const MAX_RECONCILE_ATTEMPTS = 10;
  * number of attempts, so one transient advert failure cannot strand the panel
  * and a corrupt store cannot leave the UI polling forever.
  */
-export function useCallFlowInstall(
+export const useCallFlowInstall = (
   onInstalled: () => Promise<void>,
   pollIntervalMs: number = DEFAULT_POLL_INTERVAL_MS
-): CallFlowInstallController {
+): CallFlowInstallController => {
   const [status, setStatus] = useState<CallFlowInstallStatus>({
     state: "idle",
   });
@@ -89,7 +89,7 @@ export function useCallFlowInstall(
     let attempts = 0;
     const { languageIds } = status;
     const reconcile = () => {
-      attempts++;
+      attempts += 1;
       onInstalledRef.current().catch(() => {
         if (cancelled) {
           return;
@@ -148,4 +148,4 @@ export function useCallFlowInstall(
   }, [applyStatus, pollIntervalMs, status.state]);
 
   return useMemo(() => ({ status, start }), [start, status]);
-}
+};

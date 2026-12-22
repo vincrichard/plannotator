@@ -100,7 +100,7 @@ export const BlockquoteBlock: React.FC<BlockquoteBlockProps> = ({
       .split("\n")
       .map((line) => line.trim())
       .join("\n")
-      .split(/\n\n+/);
+      .split(/\n\n+/u);
     return (
       <blockquote className={BLOCKQUOTE_CLASS_NAME} data-block-id={block.id}>
         {paragraphs.map((para, i) => (

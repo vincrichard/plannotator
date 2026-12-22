@@ -186,8 +186,8 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
         failedJob={newerFailedJob}
         capabilities={capabilities}
         launchJob={launchJob}
-        {...(onOpenFixedGuide !== undefined ? { onOpenFixedGuide } : {})}
-        {...(onOpenSavedGuide !== undefined ? { onOpenSavedGuide } : {})}
+        {...(onOpenFixedGuide === undefined ? {} : { onOpenFixedGuide })}
+        {...(onOpenSavedGuide === undefined ? {} : { onOpenSavedGuide })}
       />
     );
   }
@@ -215,13 +215,13 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
         onBack={onClose}
         failure={{
           jobId: failedGuideJob.id,
-          ...(failedGuideJob.engine !== undefined
-            ? { engine: failedGuideJob.engine }
-            : {}),
+          ...(failedGuideJob.engine === undefined
+            ? {}
+            : { engine: failedGuideJob.engine }),
           error: failedGuideJob.error ?? "Guide generation failed.",
         }}
-        {...(onOpenFixedGuide !== undefined ? { onOpenFixedGuide } : {})}
-        {...(onOpenSavedGuide !== undefined ? { onOpenSavedGuide } : {})}
+        {...(onOpenFixedGuide === undefined ? {} : { onOpenFixedGuide })}
+        {...(onOpenSavedGuide === undefined ? {} : { onOpenSavedGuide })}
       />
     );
   }
@@ -231,7 +231,7 @@ export const GuideScreen: React.FC<GuideScreenProps> = ({
       capabilities={capabilities}
       launchJob={launchJob}
       onBack={onClose}
-      {...(onOpenSavedGuide !== undefined ? { onOpenSavedGuide } : {})}
+      {...(onOpenSavedGuide === undefined ? {} : { onOpenSavedGuide })}
     />
   );
 };
@@ -362,13 +362,13 @@ function ActiveGuide({
         }}
         failure={{
           jobId: failedJob.id,
-          ...(failedJob.engine !== undefined
-            ? { engine: failedJob.engine }
-            : {}),
+          ...(failedJob.engine === undefined
+            ? {}
+            : { engine: failedJob.engine }),
           error: failedJob.error ?? "Guide generation failed.",
         }}
-        {...(onOpenFixedGuide !== undefined ? { onOpenFixedGuide } : {})}
-        {...(onOpenSavedGuide !== undefined ? { onOpenSavedGuide } : {})}
+        {...(onOpenFixedGuide === undefined ? {} : { onOpenFixedGuide })}
+        {...(onOpenSavedGuide === undefined ? {} : { onOpenSavedGuide })}
       />
     );
   }

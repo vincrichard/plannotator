@@ -51,7 +51,7 @@ const STRATEGIES: readonly WorkerStrategy[] = [
 
 const PROBE_TIMEOUT_MS = 1500;
 
-function toWorkerUrl(source: string, kind: WorkerStrategy["kind"]): string {
+const toWorkerUrl = (source: string, kind: WorkerStrategy["kind"]): string => {
   if (kind === "blob") {
     return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   }
@@ -61,17 +61,18 @@ function toWorkerUrl(source: string, kind: WorkerStrategy["kind"]): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x80_00));
   }
   return `data:text/javascript;base64,${btoa(binary)}`;
-}
+};
 
-function workerOptions(strategy: WorkerStrategy): WorkerOptions | undefined {
-  return strategy.type === "module" ? { type: "module" } : undefined;
-}
+const workerOptions = (strategy: WorkerStrategy): WorkerOptions | undefined =>
+  strategy.type === "module" ? { type: "module" } : undefined;
 
 /** A trivial worker built this way; `done` is true when it starts and answers. `cancel` settles it as false and terminates it. */
-function probeStrategy(strategy: WorkerStrategy): {
+const probeStrategy = (
+  strategy: WorkerStrategy
+): {
   done: Promise<boolean>;
   cancel(): void;
-} {
+} => {
   let cancel = () => {};
   const done = new Promise<boolean>((resolve) => {
     let worker: Worker | undefined;
@@ -107,11 +108,11 @@ function probeStrategy(strategy: WorkerStrategy): {
     }
   });
   return { done, cancel };
-}
+};
 
-export async function preparePortableWorkerFactory(): Promise<
+export const preparePortableWorkerFactory = async (): Promise<
   (() => Worker) | null
-> {
+> => {
   try {
     if (typeof Worker === "undefined" || typeof fetch === "undefined") {
       return null;
@@ -146,7 +147,7 @@ export async function preparePortableWorkerFactory(): Promise<
   } catch {
     return null;
   }
-}
+};
 
 const highlighterOptions: WorkerInitializationRenderOptions = {
   preferredHighlighter: "shiki-js",
@@ -173,7 +174,7 @@ const highlighterOptions: WorkerInitializationRenderOptions = {
 // dropped and the same tree re-renders on the main thread.
 const POOL_READY_TIMEOUT_MS = 4000;
 
-function PoolWatchdog({ onDead }: { onDead: () => void }) {
+const PoolWatchdog = ({ onDead }: { onDead: () => void }) => {
   const pool = useWorkerPool();
   useEffect(() => {
     if (pool == null) {
@@ -202,15 +203,15 @@ function PoolWatchdog({ onDead }: { onDead: () => void }) {
     };
   }, [pool, onDead]);
   return null;
-}
+};
 
-export function PortableWorkerPool({
+export const PortableWorkerPool = ({
   workerFactory,
   children,
 }: {
   workerFactory: () => Worker;
   children: ReactNode;
-}) {
+}) => {
   const [dead, setDead] = useState(false);
   const onDead = useCallback(() => {
     console.warn(
@@ -239,4 +240,4 @@ export function PortableWorkerPool({
       {children}
     </WorkerPoolContextProvider>
   );
-}
+};

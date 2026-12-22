@@ -68,9 +68,8 @@ export const FALLBACK_IDENTITY_POOL: {
   nouns: FALLBACK_NOUNS,
 };
 
-function pick<T>(list: readonly [T, ...T[]]): T {
-  return list[Math.floor(Math.random() * list.length)] ?? list[0];
-}
+const pick = <T>(list: readonly [T, ...T[]]): T =>
+  list[Math.floor(Math.random() * list.length)] ?? list[0];
 
 /** Built-in generator: same shape as the dictionary one, from a 16 x 16 pool. */
 export const fallbackIdentityGenerator: IdentityGenerator = () =>
@@ -83,25 +82,21 @@ let generator: IdentityGenerator = fallbackIdentityGenerator;
  * string synchronously. `./identity-tater` registers the full dictionary;
  * a host may register its own via `configurePlannotatorUI({ identityGenerator })`.
  */
-export function setIdentityGenerator(next: IdentityGenerator): void {
+export const setIdentityGenerator = (next: IdentityGenerator): void => {
   generator = next;
-}
+};
 
 /** The active generator. Exported so a test can assert which one is registered. */
-export function getIdentityGenerator(): IdentityGenerator {
-  return generator;
-}
+export const getIdentityGenerator = (): IdentityGenerator => generator;
 
 /** Reset to the built-in fallback pool. Mainly for tests. */
-export function resetIdentityGenerator(): void {
+export const resetIdentityGenerator = (): void => {
   generator = fallbackIdentityGenerator;
-}
+};
 
 /**
  * Generate a new random tater identity.
  * Format: {adjective}-{noun}-tater
  * Examples: "swift-falcon-tater", "gentle-crystal-tater"
  */
-export function generateIdentity(): string {
-  return generator();
-}
+export const generateIdentity = (): string => generator();

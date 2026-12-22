@@ -36,13 +36,13 @@ const postinstall = require("./scripts/postinstall.cjs") as {
 const SCRIPT = path.join(import.meta.dir, "scripts", "postinstall.cjs");
 const tempDirs: string[] = [];
 
-function tempDir(): string {
+const tempDir = (): string => {
   const dir = mkdtempSync(
     path.join(tmpdir(), "plannotator-opencode-postinstall-")
   );
   tempDirs.push(dir);
   return dir;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 /** A package directory shaped like the published tarball, with the script in it. */
-function fakePackage(packageDir: string, { withSkill = true } = {}): void {
+const fakePackage = (packageDir: string, { withSkill = true } = {}): void => {
   mkdirSync(path.join(packageDir, "commands"), { recursive: true });
   mkdirSync(path.join(packageDir, "scripts"), { recursive: true });
   writeFileSync(
@@ -76,9 +76,9 @@ function fakePackage(packageDir: string, { withSkill = true } = {}): void {
       "skill\n"
     );
   }
-}
+};
 
-function listFiles(dir: string): string[] {
+const listFiles = (dir: string): string[] => {
   if (!existsSync(dir)) {
     return [];
   }
@@ -92,12 +92,11 @@ function listFiles(dir: string): string[] {
     }
   }
   return out.sort();
-}
+};
 
-function runtime(): string {
+const runtime = (): string =>
   // npm and pnpm run the postinstall under node; fall back to bun if absent.
-  return Bun.which("node") ?? process.execPath;
-}
+  Bun.which("node") ?? process.execPath;
 
 describe("postinstall decision", () => {
   test("copies for a package under node_modules, with either separator", () => {

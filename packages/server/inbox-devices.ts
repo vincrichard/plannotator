@@ -96,25 +96,22 @@ const JSON_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-function json(
+const json = (
   body: unknown,
   status = 200,
   extra: Record<string, string> = {}
-): Response {
-  return new Response(JSON.stringify(body), {
+): Response =>
+  new Response(JSON.stringify(body), {
     status,
     headers: { ...JSON_HEADERS, ...extra },
   });
-}
 
-function refuse(
+const refuse = (
   status: number,
   code: string,
   error: string,
   details: Record<string, unknown> = {}
-): Response {
-  return json({ error, code, ...details }, status);
-}
+): Response => json({ error, code, ...details }, status);
 
 /**
  * The allowlist (contract section 2): door route to the window's route. A
@@ -131,103 +128,107 @@ const ALLOWLIST: readonly {
   route: RegExp;
   window: (m: RegExpExecArray) => string;
 }[] = [
-  { method: "GET", route: /^health$/, window: () => "/api/inbox/health" },
-  { method: "GET", route: /^threads$/, window: () => "/api/inbox/threads" },
-  { method: "GET", route: /^projects$/, window: () => "/api/inbox/projects" },
+  { method: "GET", route: /^health$/u, window: () => "/api/inbox/health" },
+  { method: "GET", route: /^threads$/u, window: () => "/api/inbox/threads" },
+  { method: "GET", route: /^projects$/u, window: () => "/api/inbox/projects" },
   // The archived threads (Settings' Archived block), read only; before threads/:id, which would also match it.
   {
     method: "GET",
-    route: /^threads\/archived$/,
+    route: /^threads\/archived$/u,
     window: () => "/api/inbox/threads/archived",
   },
   {
     method: "GET",
-    route: /^threads\/([^/]+)$/,
+    route: /^threads\/([^/]+)$/u,
     window: (m) => `/api/inbox/threads/${m[1]}`,
   },
   {
     method: "POST",
-    route: /^threads\/([^/]+)\/seen$/,
+    route: /^threads\/([^/]+)\/seen$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/seen`,
   },
   // Mark read and its Undo.
   {
     method: "POST",
-    route: /^threads\/([^/]+)\/(read|unread)$/,
+    route: /^threads\/([^/]+)\/(read|unread)$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/${m[2]}`,
   },
-  { method: "GET", route: /^events$/, window: () => "/api/inbox/events" },
+  { method: "GET", route: /^events$/u, window: () => "/api/inbox/events" },
   {
     method: "POST",
-    route: /^messages\/([^/]+)\/(picks|reply|resolve)$/,
+    route: /^messages\/([^/]+)\/(picks|reply|resolve)$/u,
     window: (m) => `/api/inbox/messages/${m[1]}/${m[2]}`,
   },
   {
     method: "POST",
-    route: /^threads\/([^/]+)\/delete$/,
+    route: /^threads\/([^/]+)\/delete$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/delete`,
   },
   {
     method: "GET",
-    route: /^threads\/([^/]+)\/attachments$/,
+    route: /^threads\/([^/]+)\/attachments$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/attachments`,
   },
   {
     method: "GET",
-    route: /^attachments\/([^/]+)\/view$/,
+    route: /^attachments\/([^/]+)\/view$/u,
     window: (m) => `/api/inbox/attachments/${m[1]}/view`,
   },
   // An image's bytes and any kind's download: the window's own routes, so the
   // phone gets the same dotenv refusal, sniffed type and headers.
   {
     method: "GET",
-    route: /^attachments\/([^/]+)\/(image|download)$/,
+    route: /^attachments\/([^/]+)\/(image|download)$/u,
     window: (m) => `/api/inbox/attachments/${m[1]}/${m[2]}`,
   },
   {
     method: "GET",
-    route: /^markups\/([^/]+)$/,
+    route: /^markups\/([^/]+)$/u,
     window: (m) => `/api/inbox/markups/${m[1]}`,
   },
   {
     method: "GET",
-    route: /^html-assets\/([^/]+)\/(.+)$/,
+    route: /^html-assets\/([^/]+)\/(.+)$/u,
     window: (m) => `/api/html-assets/${m[1]}/${m[2]}`,
   },
   {
     method: "POST",
-    route: /^annotations$/,
+    route: /^annotations$/u,
     window: () => "/api/inbox/annotations",
   },
   {
     method: "POST",
-    route: /^annotations\/([^/]+)\/remove$/,
+    route: /^annotations\/([^/]+)\/remove$/u,
     window: (m) => `/api/inbox/annotations/${m[1]}/remove`,
   },
   {
     method: "GET",
-    route: /^messages\/([^/]+)\/guide$/,
+    route: /^messages\/([^/]+)\/guide$/u,
     window: (m) => `/api/inbox/messages/${m[1]}/guide`,
   },
   {
     method: "POST",
-    route: /^messages\/([^/]+)\/guide\/reviewed$/,
+    route: /^messages\/([^/]+)\/guide\/reviewed$/u,
     window: (m) => `/api/inbox/messages/${m[1]}/guide/reviewed`,
   },
   {
     method: "POST",
-    route: /^messages\/([^/]+)\/decision$/,
+    route: /^messages\/([^/]+)\/decision$/u,
     window: (m) => `/api/inbox/messages/${m[1]}/decision`,
   },
-  { method: "GET", route: /^decisions$/, window: () => "/api/inbox/decisions" },
   {
     method: "GET",
-    route: /^threads\/([^/]+)\/sessions$/,
+    route: /^decisions$/u,
+    window: () => "/api/inbox/decisions",
+  },
+  {
+    method: "GET",
+    route: /^threads\/([^/]+)\/sessions$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/sessions`,
   },
   {
     method: "POST",
-    route: /^threads\/([^/]+)\/message$/,
+    route: /^threads\/([^/]+)\/message$/u,
     window: (m) => `/api/inbox/threads/${m[1]}/message`,
   },
 ];
@@ -319,7 +320,7 @@ export interface InboxDevicesContext {
 }
 
 /** The computer's name as the phone shows it: macOS's ComputerName, else the host name's first label. */
-function computerName(): string {
+const computerName = (): string => {
   if (process.platform === "darwin") {
     try {
       const out = spawnSync("scutil", ["--get", "ComputerName"], {
@@ -335,30 +336,30 @@ function computerName(): string {
     }
   }
   return hostname().split(".")[0] || "Computer";
-}
+};
 
-function sameSecret(a: string, b: string): boolean {
+const sameSecret = (a: string, b: string): boolean => {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
-}
+};
 
-function bearer(req: Request): string | null {
-  const match = /^Bearer\s+(\S+)$/i.exec(
+const bearer = (req: Request): string | null => {
+  const match = /^Bearer\s+(\S+)$/iu.exec(
     (req.headers.get("authorization") ?? "").trim()
   );
   return match?.[1] ?? null;
-}
+};
 
 /**
  * Take down the mapping on 8443 when it points at one of `targets` (this
  * Inbox's door listeners). "none" when there is no such mapping, "failed"
  * when Tailscale could not say or could not remove it.
  */
-function takeDownOwnMapping(
+const takeDownOwnMapping = (
   run: TailscaleRunner,
   targets: readonly string[]
-): "removed" | "none" | "failed" {
+): "removed" | "none" | "failed" => {
   const status = run(["serve", "status", "--json"], TAILSCALE_SERVE_TIMEOUT_MS);
   if (status.error || status.status !== 0) {
     return "failed";
@@ -373,22 +374,22 @@ function takeDownOwnMapping(
   return removeTailscaleServe(INBOX_TAILNET_HTTPS_PORT, run)
     ? "removed"
     : "failed";
-}
+};
 
 /**
  * `uninstall --purge` with the Inbox stopped: take down the tailnet mapping
  * the last run left, by the door_port inbox.json kept. Nothing is spawned when
  * the switch was never on.
  */
-export function takeDownInboxTailnet(
+export const takeDownInboxTailnet = (
   dataDir: string,
   run: TailscaleRunner = runTailscale
-): "removed" | "none" | "failed" {
+): "removed" | "none" | "failed" => {
   const door = readInboxRegistry(dataDir)?.tailnet?.door_port;
   return door ? takeDownOwnMapping(run, [`http://127.0.0.1:${door}`]) : "none";
-}
+};
 
-export function createInboxDevices(context: InboxDevicesContext) {
+export const createInboxDevices = (context: InboxDevicesContext) => {
   const now = () => (context.now ? context.now() : new Date());
   const tailscale = context.tailscale ?? runTailscale;
   const devices = InboxDevices.open(context.dataDir);
@@ -1001,7 +1002,7 @@ export function createInboxDevices(context: InboxDevicesContext) {
     }
     const detail =
       error instanceof Error
-        ? error.message.replace(/^--tailscale:\s*/, "")
+        ? error.message.replace(/^--tailscale:\s*/u, "")
         : String(error);
     return {
       code: "tailnet_unavailable",
@@ -1184,7 +1185,7 @@ export function createInboxDevices(context: InboxDevicesContext) {
         context.checksTailscale ?? context.tailscale ?? runTailscaleQuietly,
       httpsPort: INBOX_TAILNET_HTTPS_PORT,
       ownTargets,
-      ...(context.probes !== undefined ? { probes: context.probes } : {}),
+      ...(context.probes === undefined ? {} : { probes: context.probes }),
       deadlineMs: deadline,
     });
     const entry = { at: Date.now(), done: false, value };
@@ -1238,9 +1239,8 @@ export function createInboxDevices(context: InboxDevicesContext) {
       }
       return json({ devices: devices.list().map(publicDevice) });
     }
-    const revokeMatch = /^\/api\/inbox\/devices\/([A-Za-z0-9_]+)\/revoke$/.exec(
-      path
-    );
+    const revokeMatch =
+      /^\/api\/inbox\/devices\/([A-Za-z0-9_]+)\/revoke$/u.exec(path);
     if (revokeMatch?.[1]) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
@@ -1315,4 +1315,4 @@ export function createInboxDevices(context: InboxDevicesContext) {
     stopLan: lan.stop,
     devices,
   };
-}
+};

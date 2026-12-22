@@ -42,12 +42,12 @@ const EMPTY = serialize({ annotations: [], globalAttachments: [] });
  *  - `rootPath` (a single-file session's own file) is skipped: the session
  *    draft carries it.
  */
-export function planDocumentDraftWrites(input: {
+export const planDocumentDraftWrites = (input: {
   documents: ReadonlyMap<string, DocumentDraftState>;
   lastSent: ReadonlyMap<string, string>;
   loaded: ReadonlySet<string>;
   rootPath?: string | null;
-}): { writes: DocumentDraftWrite[]; sent: Map<string, string> } {
+}): { writes: DocumentDraftWrite[]; sent: Map<string, string> } => {
   const writes: DocumentDraftWrite[] = [];
   const sent = new Map(input.lastSent);
   const seen = new Set<string>();
@@ -82,17 +82,17 @@ export function planDocumentDraftWrites(input: {
     sent.set(path, EMPTY);
   }
   return { writes, sent };
-}
+};
 
 /**
  * What a document's saved copy adds to the comments the session already holds
  * for it: entries whose id the session does not hold (comments), and
  * attachments whose path it does not hold.
  */
-export function documentDraftAdditions(
+export const documentDraftAdditions = (
   held: DocumentDraftState,
   saved: { annotations: unknown; globalAttachments: unknown }
-): DocumentDraftState {
+): DocumentDraftState => {
   const heldIds = new Set(held.annotations.map((a) => a.id));
   const heldPaths = new Set(held.globalAttachments.map((g) => g.path));
   const annotations = (
@@ -114,7 +114,7 @@ export function documentDraftAdditions(
       !heldPaths.has((g as ImageAttachment).path)
   );
   return { annotations, globalAttachments };
-}
+};
 
 /**
  * What the session draft (/api/draft) carries.
@@ -130,14 +130,14 @@ export function documentDraftAdditions(
  *    crash-recoverable as before. A restore puts them on the root, where the
  *    ones whose text is not there show as Unanchored and still export.
  */
-export function composeSessionDraft(input: {
+export const composeSessionDraft = (input: {
   enabled: boolean;
   live: DocumentDraftState;
   feedbackDocuments: FeedbackDocuments;
   externalAnnotations: Annotation[];
   rootPath: string | null;
   unbackedPaths: ReadonlySet<string>;
-}): DocumentDraftState {
+}): DocumentDraftState => {
   if (!input.enabled) {
     return input.live;
   }
@@ -167,4 +167,4 @@ export function composeSessionDraft(input: {
     annotations: [...base.annotations, ...extraAnnotations],
     globalAttachments: [...base.globalAttachments, ...extraAttachments],
   };
-}
+};

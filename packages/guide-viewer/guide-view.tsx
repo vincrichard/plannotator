@@ -58,10 +58,10 @@ export interface ResolvedGuideSections {
 /** Resolve guide refs against the current patch while preserving generated
  * order. Focused refs keep distinct block identities; legacy refs retain
  * first-file placement. Invalid refs remain visible through coverage feedback. */
-export function resolveGuideSectionFiles(
+export const resolveGuideSectionFiles = (
   guide: CodeGuideData,
   files: DiffFile[]
-): ResolvedGuideSections {
+): ResolvedGuideSections => {
   const filesByPath = new Map(files.map((file) => [file.path, file]));
   if (guide.focused) {
     const sectionBlocks = guide.sections.map((section, sectionIndex) =>
@@ -77,7 +77,7 @@ export function resolveGuideSectionFiles(
             id: ref.id ?? `block:${sectionIndex}:${index}`,
             ref,
             file: result.file,
-            ...(fullFile !== undefined ? { fullFile } : {}),
+            ...(fullFile === undefined ? {} : { fullFile }),
           },
         ];
       })
@@ -119,7 +119,7 @@ export function resolveGuideSectionFiles(
   }
 
   return { sectionFiles, unplacedFiles };
-}
+};
 
 /**
  * Generated guide with the original vertical chapter/file-card layout. Every
@@ -186,12 +186,12 @@ export const GuideView: React.FC<GuideViewProps> = ({
     ? {
         filePath: host.revealFile.path,
         token: host.revealFile.token,
-        ...(host.revealFile.lineNumber !== undefined
-          ? { lineNumber: host.revealFile.lineNumber }
-          : {}),
-        ...(host.revealFile.side !== undefined
-          ? { side: host.revealFile.side }
-          : {}),
+        ...(host.revealFile.lineNumber === undefined
+          ? {}
+          : { lineNumber: host.revealFile.lineNumber }),
+        ...(host.revealFile.side === undefined
+          ? {}
+          : { side: host.revealFile.side }),
       }
     : null;
   const [lastExternalReveal, setLastExternalReveal] = useState<
@@ -231,9 +231,9 @@ export const GuideView: React.FC<GuideViewProps> = ({
     rawRevealTarget && guide.focused
       ? {
           ...rawRevealTarget,
-          ...(resolvedBlockId !== undefined
-            ? { blockId: resolvedBlockId }
-            : {}),
+          ...(resolvedBlockId === undefined
+            ? {}
+            : { blockId: resolvedBlockId }),
         }
       : rawRevealTarget;
 
@@ -273,7 +273,7 @@ export const GuideView: React.FC<GuideViewProps> = ({
         localRevealTokenRef.current += 1;
         setLocalRevealTarget({
           filePath,
-          ...(blockId !== undefined ? { blockId } : {}),
+          ...(blockId === undefined ? {} : { blockId }),
           token: localRevealTokenRef.current,
         });
       }
@@ -426,12 +426,12 @@ export const GuideView: React.FC<GuideViewProps> = ({
               key={`${section.title}:${index}`}
               section={section}
               files={resolved.sectionFiles[index] ?? []}
-              {...(sectionBlocks !== undefined
-                ? { blocks: sectionBlocks }
-                : {})}
-              {...(focusedBlockId !== undefined
-                ? { focusedBlock: focusedBlockId }
-                : {})}
+              {...(sectionBlocks === undefined
+                ? {}
+                : { blocks: sectionBlocks })}
+              {...(focusedBlockId === undefined
+                ? {}
+                : { focusedBlock: focusedBlockId })}
               index={index}
               total={cardTotal}
               reviewed={!!reviewed[index]}

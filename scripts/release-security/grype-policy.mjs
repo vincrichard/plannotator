@@ -12,35 +12,35 @@ const VALID_JUSTIFICATIONS = new Set([
   "inline_mitigations_already_exist",
 ]);
 
-function fail(message) {
+const fail = (message) => {
   throw new Error(message);
-}
+};
 
-function requireObject(value, label) {
+const requireObject = (value, label) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     fail(`${label} must be an object`);
   }
   return value;
-}
+};
 
-function requireString(value, label) {
+const requireString = (value, label) => {
   if (typeof value !== "string" || value.trim() === "") {
     fail(`${label} must be a non-empty string`);
   }
   return value;
-}
+};
 
-function parseTimestamp(value, label) {
+const parseTimestamp = (value, label) => {
   requireString(value, label);
   const milliseconds = Date.parse(value);
   if (!Number.isFinite(milliseconds)) {
     fail(`${label} must be an ISO-8601 timestamp`);
   }
   return milliseconds;
-}
+};
 
-function parseDate(value, label) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+const parseDate = (value, label) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
     fail(`${label} must be an ISO date (YYYY-MM-DD)`);
   }
   const milliseconds = Date.parse(`${value}T00:00:00Z`);
@@ -48,9 +48,9 @@ function parseDate(value, label) {
     fail(`${label} is not a valid date`);
   }
   return milliseconds;
-}
+};
 
-function databaseChecksumFromUrl(value) {
+const databaseChecksumFromUrl = (value) => {
   const url = new URL(requireString(value, "database status.from"));
   if (
     url.protocol !== "https:" ||
@@ -60,18 +60,18 @@ function databaseChecksumFromUrl(value) {
     fail("database status.from must use the official Grype v6 HTTPS endpoint");
   }
   const checksum = url.searchParams.get("checksum");
-  if (!/^sha256:[0-9a-f]{64}$/.test(checksum ?? "")) {
+  if (!/^sha256:[0-9a-f]{64}$/u.test(checksum ?? "")) {
     fail("database status.from must contain a SHA256 checksum");
   }
   return checksum;
-}
+};
 
-export function validateDatabaseEvidence({
+export const validateDatabaseEvidence = ({
   status,
   listing,
   check,
   now = new Date(),
-}) {
+}) => {
   requireObject(status, "database status");
   if (status.valid !== true) {
     fail("Grype database status is not valid");
@@ -144,9 +144,9 @@ export function validateDatabaseEvidence({
     valid: true,
     updateAvailable: false,
   };
-}
+};
 
-function validateApplicability(value) {
+const validateApplicability = (value) => {
   const applicability = requireObject(value, "applicability evidence");
   if (applicability.schemaVersion !== 1) {
     fail("Unsupported applicability evidence schemaVersion");
@@ -167,9 +167,9 @@ function validateApplicability(value) {
     }
   }
   return { applicability, runtime, development };
-}
+};
 
-function findingIdentity(match) {
+const findingIdentity = (match) => {
   const artifact = requireObject(match.artifact, "Grype match artifact");
   const vulnerability = requireObject(
     match.vulnerability,
@@ -190,9 +190,9 @@ function findingIdentity(match) {
     fail(`relatedVulnerabilities for ${id} must be an array`);
   }
   return { artifact, vulnerability, id, name, version, purl, severity };
-}
+};
 
-function validateOpenVex(document, now) {
+const validateOpenVex = (document, now) => {
   if (document === null || document === undefined) {
     return [];
   }
@@ -250,7 +250,7 @@ function validateOpenVex(document, now) {
     );
     const metadata = new Map();
     for (const line of statusNotes.split("\n")) {
-      const match = line.match(/^plannotator-(owner|evidence|expires): (.+)$/);
+      const match = line.match(/^plannotator-(owner|evidence|expires): (.+)$/u);
       if (!match || metadata.has(match[1])) {
         fail(
           `${label} status_notes must contain exactly one owner, evidence, and expires line`
@@ -293,9 +293,9 @@ function validateOpenVex(document, now) {
       expires: expiresText,
     };
   });
-}
+};
 
-function aliasesFor(match) {
+const aliasesFor = (match) => {
   const aliases = new Set([match.vulnerability.id]);
   for (const related of match.relatedVulnerabilities ?? []) {
     if (typeof related?.id === "string") {
@@ -308,27 +308,27 @@ function aliasesFor(match) {
     }
   }
   return aliases;
-}
+};
 
-function isKev(match) {
+const isKev = (match) => {
   if ((match.vulnerability.knownExploited ?? []).length > 0) {
     return true;
   }
   return (match.relatedVulnerabilities ?? []).some(
     (related) => (related?.knownExploited ?? []).length > 0
   );
-}
+};
 
-function exceptionFor(match, exceptions) {
+const exceptionFor = (match, exceptions) => {
   const aliases = aliasesFor(match);
   return exceptions.find(
     (exception) =>
       aliases.has(exception.vulnerabilityId) &&
       exception.productId === match.artifact.purl
   );
-}
+};
 
-export function evaluatePolicy({
+export const evaluatePolicy = ({
   scan,
   status,
   listing,
@@ -337,7 +337,7 @@ export function evaluatePolicy({
   vex = null,
   now = new Date(),
   grypeVersion,
-}) {
+}) => {
   const database = validateDatabaseEvidence({ status, listing, check, now });
   const { runtime, development } = validateApplicability(applicability);
   const document = requireObject(scan, "Grype scan evidence");
@@ -487,9 +487,9 @@ export function evaluatePolicy({
     findings,
     ignoredMatches: document.ignoredMatches ?? [],
   };
-}
+};
 
-export function formatSummary(result) {
+export const formatSummary = (result) => {
   const lines = [
     "## Release vulnerability policy",
     "",
@@ -514,9 +514,9 @@ export function formatSummary(result) {
     }
   }
   return `${lines.join("\n")}\n`;
-}
+};
 
-function parseArgs(argv) {
+const parseArgs = (argv) => {
   const values = new Map();
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index];
@@ -527,9 +527,9 @@ function parseArgs(argv) {
     values.set(key.slice(2), value);
   }
   return values;
-}
+};
 
-async function readJson(filePath, label) {
+const readJson = async (filePath, label) => {
   if (!filePath) {
     fail(`Missing ${label} path`);
   }
@@ -538,9 +538,9 @@ async function readJson(filePath, label) {
   } catch (error) {
     fail(`${label} is missing or malformed: ${error.message}`);
   }
-}
+};
 
-async function main() {
+const main = async () => {
   const args = parseArgs(process.argv.slice(2));
   const vexPath = args.get("vex");
   const result = evaluatePolicy({
@@ -565,7 +565,7 @@ async function main() {
   if (result.decision !== "accept") {
     process.exitCode = 1;
   }
-}
+};
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   main().catch((error) => {

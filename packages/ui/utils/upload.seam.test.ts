@@ -21,9 +21,8 @@ afterEach(() => {
   resetUploadTransport();
 });
 
-function makeFile(name = "pic.png"): File {
-  return new File([new Uint8Array([1, 2, 3])], name, { type: "image/png" });
-}
+const makeFile = (name = "pic.png"): File =>
+  new File([new Uint8Array([1, 2, 3])], name, { type: "image/png" });
 
 describe("UploadTransport seam", () => {
   it("routes upload through the installed fake transport (not /api/upload)", async () => {

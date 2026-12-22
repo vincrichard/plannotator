@@ -80,22 +80,22 @@ const NOMINAL_WIDTH_PX = 800;
 const MIN_HEIGHT_PX = 16 * 16;
 const MAX_HEIGHT_PX = 36 * 16;
 
-function inlineHeight(state: DiagramRenderState | null): string {
+const inlineHeight = (state: DiagramRenderState | null): string => {
   const size = state?.svgNode ? svgContentSize(state.svgNode) : null;
   if (size === null) {
     return "min(65vh, 24rem)";
   }
   const px = Math.round(size.height * (NOMINAL_WIDTH_PX / size.width)) + 48;
   return `min(65vh, ${Math.min(MAX_HEIGHT_PX, Math.max(MIN_HEIGHT_PX, px))}px)`;
-}
+};
 
-function newAnnotationId(): string {
+const newAnnotationId = (): string => {
   const c = globalThis.crypto;
   if (c && typeof c.randomUUID === "function") {
     return c.randomUUID();
   }
   return `ann-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
+};
 
 export interface DiagramBlockProps {
   block: Block;
@@ -240,7 +240,7 @@ export const DiagramBlock: React.FC<
               id: ann.id,
               anchor: ann.diagramAnchor,
               text: ann.text ?? "",
-              ...(ann.author !== undefined ? { author: ann.author } : {}),
+              ...(ann.author === undefined ? {} : { author: ann.author }),
             },
           ]
         : []
@@ -299,9 +299,9 @@ export const DiagramBlock: React.FC<
           additionalTargets,
           source: block.content,
           sourceLineOffset,
-          ...(askAISourcePath !== undefined
-            ? { sourcePath: askAISourcePath }
-            : {}),
+          ...(askAISourcePath === undefined
+            ? {}
+            : { sourcePath: askAISourcePath }),
         })
       );
   }, [

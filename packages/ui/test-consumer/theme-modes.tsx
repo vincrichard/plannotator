@@ -11,14 +11,16 @@ const legacyMode: LegacyMode = "system";
 const publicMode: Mode = legacyMode;
 
 /** Compile-only consumer proving both published Mode paths remain compatible. */
-export function PublishedThemeConsumer({ children }: { children: ReactNode }) {
-  return <ThemeProvider defaultTheme={publicMode}>{children}</ThemeProvider>;
-}
+export const PublishedThemeConsumer = ({
+  children,
+}: {
+  children: ReactNode;
+}) => <ThemeProvider defaultTheme={publicMode}>{children}</ThemeProvider>;
 
 /** Compile-only consumer proving the public catalog and provider agree. */
-export function PublishedThemeModeLabels(): string {
+export const PublishedThemeModeLabels = (): string => {
   const { mode } = useTheme();
   return THEME_MODES.map(
     ({ id, label }) => `${id === mode ? "*" : ""}${label}`
   ).join(",");
-}
+};

@@ -21,64 +21,60 @@ import {
   tidyReason,
 } from "./agents";
 
-function row(
+const row = (
   id: InboxAgentRow["id"],
   over: Partial<InboxAgentRow> = {}
-): InboxAgentRow {
-  return {
-    id,
-    label: id,
-    detected: true,
-    reach: {
-      kind: "mcp",
-      on: true,
-      state: "connected",
-      path: null,
-      locked: false,
-      reason: null,
-    },
-    reminder: null,
-    note: {
-      agent: id as never,
-      path: `~/${id}.md`,
-      target: null,
-      state: "absent",
-      create: false,
-      created: false,
-      reason: null,
-    },
-    ...over,
-  };
-}
+): InboxAgentRow => ({
+  id,
+  label: id,
+  detected: true,
+  reach: {
+    kind: "mcp",
+    on: true,
+    state: "connected",
+    path: null,
+    locked: false,
+    reason: null,
+  },
+  reminder: null,
+  note: {
+    agent: id as never,
+    path: `~/${id}.md`,
+    target: null,
+    state: "absent",
+    create: false,
+    created: false,
+    reason: null,
+  },
+  ...over,
+});
 
-function model(over: Partial<InboxAgentsModel> = {}): InboxAgentsModel {
-  return {
-    agents: [
-      row("claude-code"),
-      row("codex"),
-      row("gemini"),
-      row("pi", {
-        reach: {
-          kind: "tool",
-          on: false,
-          state: "off",
-          path: null,
-          locked: false,
-          reason: null,
-        },
-      }),
-      row("cursor", { note: null }),
-    ],
-    last_report: null,
-    connecting: false,
-    connect_env_off: false,
-    tool_env: null,
-    notes_offered: false,
-    notes_asked: [],
-    note_text: "",
-    ...over,
-  };
-}
+const model = (over: Partial<InboxAgentsModel> = {}): InboxAgentsModel => ({
+  agents: [
+    row("claude-code"),
+    row("codex"),
+    row("gemini"),
+    row("pi", {
+      reach: {
+        kind: "tool",
+        on: false,
+        state: "off",
+        path: null,
+        locked: false,
+        reason: null,
+      },
+    }),
+    row("cursor", { note: null }),
+  ],
+  last_report: null,
+  connecting: false,
+  connect_env_off: false,
+  tool_env: null,
+  notes_offered: false,
+  notes_asked: [],
+  note_text: "",
+  ...over,
+});
 
 const ids = (m: InboxAgentsModel) => noteQuestionRows(m).map((r) => r.id);
 

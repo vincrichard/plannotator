@@ -32,11 +32,11 @@ const VIEW_JSON = JSON.stringify({
  * Mock gh runtime. Routes by subcommand; records every invocation so tests can
  * assert on exactly which commands ran (and which didn't).
  */
-function githubRuntime(opts: {
+const githubRuntime = (opts: {
   prDiff: { stdout?: string; stderr?: string; exitCode: number };
   files?: { stdout?: string; stderr?: string; exitCode: number };
   view?: { stdout?: string; stderr?: string; exitCode: number };
-}): { runtime: PRRuntime; calls: string[] } {
+}): { runtime: PRRuntime; calls: string[] } => {
   const calls: string[] = [];
   const runtime: PRRuntime = {
     async runCommand(command, args) {
@@ -76,7 +76,7 @@ function githubRuntime(opts: {
     },
   };
   return { runtime, calls };
-}
+};
 
 describe("fetchGhPR", () => {
   test("uses gh pr diff verbatim when it succeeds and never touches the files API", async () => {
@@ -228,7 +228,7 @@ describe("fetchGhPR", () => {
     });
 
     await expect(fetchGhPR(runtime, REF)).rejects.toThrow(
-      /diff too large.*files boom|files boom.*diff too large/s
+      /diff too large.*files boom|files boom.*diff too large/su
     );
   });
 
@@ -238,7 +238,7 @@ describe("fetchGhPR", () => {
       files: { exitCode: 0, stdout: "[]" },
     });
 
-    await expect(fetchGhPR(runtime, REF)).rejects.toThrow(/PR diff is empty/);
+    await expect(fetchGhPR(runtime, REF)).rejects.toThrow(/PR diff is empty/u);
   });
 
   test("warns when the files API returns fewer files than the PR reports (3000-file cap)", async () => {
@@ -262,8 +262,10 @@ describe("fetchGhPR", () => {
     const errSpy = spyOn(console, "error").mockImplementation(() => {});
     try {
       const result = await fetchGhPR(runtime, REF);
-      expect(result.rawPatch).toContain("diff --git a/a.ts b/a.ts"); // partial diff still served
-      expect(result.patchIncomplete).toBe(true); // 3000-file cap → upgrade offered
+      // partial diff still served
+      expect(result.rawPatch).toContain("diff --git a/a.ts b/a.ts");
+      // 3000-file cap → upgrade offered
+      expect(result.patchIncomplete).toBe(true);
       const warned = errSpy.mock.calls.some((args) =>
         String(args[0]).includes("3500 changed files")
       );
@@ -281,7 +283,7 @@ describe("fetchGhPR", () => {
     });
 
     await expect(fetchGhPR(runtime, REF)).rejects.toThrow(
-      /Failed to fetch PR metadata/
+      /Failed to fetch PR metadata/u
     );
     expect(calls.some((c) => c.includes("/pulls/123/files"))).toBe(false);
   });

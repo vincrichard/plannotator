@@ -21,7 +21,9 @@ interface Captured {
 }
 
 /** A fake guide host: records the request, answers with `respond`. */
-function fakeService(respond: (req: Captured) => Response | Promise<Response>) {
+const fakeService = (
+  respond: (req: Captured) => Response | Promise<Response>
+) => {
   const calls: Captured[] = [];
   const doFetch: typeof fetch = (async (
     input: string | URL | Request,
@@ -42,7 +44,7 @@ function fakeService(respond: (req: Captured) => Response | Promise<Response>) {
     return await respond(call);
   }) as typeof fetch;
   return { calls, fetch: doFetch };
-}
+};
 
 const created = (extra: Record<string, unknown> = {}) =>
   Response.json(
@@ -99,7 +101,7 @@ describe("shareGuide", () => {
     expect("baseUrl" in body.viewer).toBe(false);
     // The host sees ciphertext only: nothing about the guide is in the clear.
     expect(body.data).not.toContain(FIXTURE_V1_PR.guide.title);
-    expect(body.data).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(body.data).toMatch(/^[A-Za-z0-9_-]+$/u);
 
     expect(res.id).toBe("AbCdEfGhIjKlMnOpQrStUv");
     expect(res.deleteToken).toBe("tok-1");

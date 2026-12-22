@@ -33,15 +33,15 @@ const originalPath = process.env.PATH;
 const originalCallDiffPath = process.env.PLANNOTATOR_CALLDIFF_PATH;
 const tempDirs: string[] = [];
 
-function makeDataDir(): string {
+const makeDataDir = (): string => {
   const dataDir = mkdtempSync(
     join(tmpdir(), "plannotator-call-flow-endpoint-")
   );
   tempDirs.push(dataDir);
   return dataDir;
-}
+};
 
-async function reservePort(): Promise<number> {
+const reservePort = async (): Promise<number> => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -51,23 +51,23 @@ async function reservePort(): Promise<number> {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   return port;
-}
+};
 
-async function waitForFile(path: string): Promise<void> {
-  for (let attempt = 0; attempt < 200; attempt++) {
+const waitForFile = async (path: string): Promise<void> => {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
     if (existsSync(path)) {
       return;
     }
     await Bun.sleep(10);
   }
   throw new Error(`Timed out waiting for ${path}`);
-}
+};
 
 afterEach(() => {
   if (originalDataDir === undefined) {

@@ -21,11 +21,11 @@ afterEach(() => {
   }
 });
 
-function createContext(
+const createContext = (
   sessionId: string,
   notifications: string[]
-): ExtensionContext {
-  return {
+): ExtensionContext =>
+  ({
     cwd: "/tmp",
     mode: "tui",
     sessionManager: {
@@ -34,14 +34,13 @@ function createContext(
       getSessionName: () => sessionId,
     },
     ui: { notify: (message: string) => notifications.push(message) },
-  } as unknown as ExtensionContext;
-}
+  }) as unknown as ExtensionContext;
 
-function registerSessionRuntime(
+const registerSessionRuntime = (
   sessionId: string,
   messages: string[],
   notifications: string[]
-): { registration: CurrentPiSessionRegistration; ctx: ExtensionContext } {
+): { registration: CurrentPiSessionRegistration; ctx: ExtensionContext } => {
   const pi = {
     sendUserMessage: (content: string) => messages.push(content),
   } as unknown as ExtensionAPI;
@@ -50,7 +49,7 @@ function registerSessionRuntime(
   const ctx = createContext(sessionId, notifications);
   registration.update(ctx);
   return { registration, ctx };
-}
+};
 
 describe("current Pi session feedback routing", () => {
   test("reload routes feedback to the replacement runtime with the same session ID", () => {

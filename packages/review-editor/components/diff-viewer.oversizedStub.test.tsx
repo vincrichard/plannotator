@@ -78,25 +78,23 @@ const TEXT_PATCH = [
 const NOTICE_SELECTOR = "[data-oversized-file-notice]";
 const NOTICE_COPY = "review limit";
 
-function view(patch: string, filePath: string) {
-  return (
-    <DiffViewer
-      patch={patch}
-      filePath={filePath}
-      diffStyle="unified"
-      annotations={[]}
-      selectedAnnotationId={null}
-      scrollTargetAnnotation={null}
-      pendingSelection={null}
-      onLineSelection={() => {}}
-      onAddAnnotation={() => {}}
-      onAddFileComment={() => {}}
-      onEditAnnotation={() => {}}
-      onSelectAnnotation={() => {}}
-      onDeleteAnnotation={() => {}}
-    />
-  );
-}
+const view = (patch: string, filePath: string) => (
+  <DiffViewer
+    patch={patch}
+    filePath={filePath}
+    diffStyle="unified"
+    annotations={[]}
+    selectedAnnotationId={null}
+    scrollTargetAnnotation={null}
+    pendingSelection={null}
+    onLineSelection={() => {}}
+    onAddAnnotation={() => {}}
+    onAddFileComment={() => {}}
+    onEditAnnotation={() => {}}
+    onSelectAnnotation={() => {}}
+    onDeleteAnnotation={() => {}}
+  />
+);
 
 describe.if(hasDom)("oversized-file stub presentation (DOM)", () => {
   let root: Root | null = null;
@@ -117,7 +115,9 @@ describe.if(hasDom)("oversized-file stub presentation (DOM)", () => {
     root = createRoot(host);
     await act(async () => {
       root!.render(view(patch, filePath));
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
     });
     return host;
   }

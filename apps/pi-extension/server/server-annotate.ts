@@ -198,10 +198,10 @@ export interface AnnotateServerResult {
   hostControl: HostControl;
 }
 
-function parseOptionalApprovalBody(
+const parseOptionalApprovalBody = (
   req: IncomingMessage
-): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
+): Promise<Record<string, unknown>> =>
+  new Promise((resolve, reject) => {
     let data = "";
     req.on("data", (chunk) => {
       data += chunk;
@@ -223,23 +223,22 @@ function parseOptionalApprovalBody(
       }
     });
   });
-}
 
 /** node:http repeats some headers; the asset route only ever wants the first. */
-function firstHeader(value: string | string[] | undefined): string | null {
+const firstHeader = (value: string | string[] | undefined): string | null => {
   if (Array.isArray(value)) {
     return value[0] ?? null;
   }
   return value ?? null;
-}
+};
 
-function createHtmlAssetRegistry(folderPath?: string) {
+const createHtmlAssetRegistry = (folderPath?: string) => {
   const rootsByToken = new Map<string, string>();
   const tokensByScope = new Map<string, string>();
   /** Folder-session tokens: one per (selected folder, document directory), as in the Bun registry. */
   const docDirByToken = new Map<string, string>();
 
-  function register(baseDir: string, docDir: string | null = null): string {
+  const register = (baseDir: string, docDir: string | null = null): string => {
     const root = resolvePath(baseDir);
     const scope = docDir ? `${root}\0${docDir}` : root;
     const existing = tokensByScope.get(scope);
@@ -253,10 +252,10 @@ function createHtmlAssetRegistry(folderPath?: string) {
       docDirByToken.set(token, docDir);
     }
     return token;
-  }
+  };
 
-  function rewriteHtml(htmlContent: string, htmlFilePath: string): string {
-    if (/^https?:\/\//i.test(htmlFilePath)) {
+  const rewriteHtml = (htmlContent: string, htmlFilePath: string): string => {
+    if (/^https?:\/\//iu.test(htmlFilePath)) {
       return htmlContent;
     }
     try {
@@ -281,32 +280,31 @@ function createHtmlAssetRegistry(folderPath?: string) {
     } catch {
       return htmlContent;
     }
-  }
+  };
 
-  function inlineHtml(htmlContent: string, htmlFilePath: string): string {
-    return inlineHtmlLocalAssets(htmlContent, htmlFilePath, folderPath);
-  }
+  const inlineHtml = (htmlContent: string, htmlFilePath: string): string =>
+    inlineHtmlLocalAssets(htmlContent, htmlFilePath, folderPath);
 
-  function assetError(
+  const assetError = (
     res: import("node:http").ServerResponse,
     status: number,
     message: string,
     asDocument: boolean,
     name?: string
-  ): void {
+  ): void => {
     if (!asDocument) {
       json(res, { error: message }, status);
       return;
     }
     res.writeHead(status, htmlAssetDocumentHeaders(HTML_ASSET_ERROR_CSP));
     res.end(buildHtmlAssetErrorDocument(status, message, name));
-  }
+  };
 
-  function handle(
+  const handle = (
     req: import("node:http").IncomingMessage,
     res: import("node:http").ServerResponse,
     url: URL
-  ): boolean {
+  ): boolean => {
     const decision = resolveHtmlAssetRoute(
       {
         pathname: url.pathname,
@@ -379,12 +377,12 @@ function createHtmlAssetRegistry(folderPath?: string) {
       assetError(res, 500, "Failed to read asset", asDocument, assetPath);
     }
     return true;
-  }
+  };
 
   return { rewriteHtml, inlineHtml, handle };
-}
+};
 
-export async function startAnnotateServer(options: {
+export const startAnnotateServer = async (options: {
   /** "Ask this session": the in-process bridge to the Pi session that opened this annotation. */
   sessionBridge?: SessionBridge;
   /** Turns on `/api/host/status` and `/api/host/close` for a caller in another process (never in remote mode). */
@@ -427,7 +425,7 @@ export async function startAnnotateServer(options: {
     bridgeBootstrap: string;
     annotationCss: string;
   };
-}): Promise<AnnotateServerResult> {
+}): Promise<AnnotateServerResult> => {
   // Remote hard-off, defense in depth behind the command-side check: a live
   // proxy relays the user's authenticated dev app, so it must never coexist
   // with a beyond-loopback annotate bind. No override env var exists on
@@ -521,12 +519,12 @@ export async function startAnnotateServer(options: {
   const diagramRenderKind = annotateDiagramRenderKind({
     filePath: options.filePath,
     mode: options.mode || "annotate",
-    ...(options.renderHtml !== undefined
-      ? { renderHtml: options.renderHtml }
-      : {}),
-    ...(options.sourceConverted !== undefined
-      ? { sourceConverted: options.sourceConverted }
-      : {}),
+    ...(options.renderHtml === undefined
+      ? {}
+      : { renderHtml: options.renderHtml }),
+    ...(options.sourceConverted === undefined
+      ? {}
+      : { sourceConverted: options.sourceConverted }),
   });
   const clientLease = createAnnotateClientLeaseTracker(
     () => decision.settle({ feedback: "", annotations: [], exit: true }),
@@ -635,7 +633,7 @@ export async function startAnnotateServer(options: {
   // by accident.
   const singleFileLocalAnnotate =
     (options.mode || "annotate") === "annotate" &&
-    !/^https?:\/\//i.test(options.filePath);
+    !/^https?:\/\//iu.test(options.filePath);
   let annotateHistory: AnnotateHistoryResult | null = null;
   {
     const historyContent =
@@ -670,10 +668,10 @@ export async function startAnnotateServer(options: {
     string,
     FolderAnnotateHistory | null
   >();
-  function computeFolderAnnotateHistory(
+  const computeFolderAnnotateHistory = (
     resolvedFilePath: string,
     content: string
-  ): FolderAnnotateHistory | null {
+  ): FolderAnnotateHistory | null => {
     const cached = folderAnnotateHistoryCache.get(resolvedFilePath);
     if (cached !== undefined) {
       return cached;
@@ -692,7 +690,7 @@ export async function startAnnotateServer(options: {
       : null;
     folderAnnotateHistoryCache.set(resolvedFilePath, result);
     return result;
-  }
+  };
   // A bundle saves each text file's version history when it opens (mirrors
   // packages/server/annotate.ts).
   if (bundleFiles && annotateHistoryEnabled) {
@@ -768,11 +766,11 @@ export async function startAnnotateServer(options: {
     if (!annotateHistoryEnabled) {
       return true;
     }
-    const isUrlTarget = /^https?:\/\//i.test(options.filePath);
+    const isUrlTarget = /^https?:\/\//iu.test(options.filePath);
     return (
       appendFeedbackRecord({
         project: annotateProjectName,
-        ...(options.origin !== undefined ? { origin: options.origin } : {}),
+        ...(options.origin === undefined ? {} : { origin: options.origin }),
         surface: annotateFeedbackSurface,
         decision,
         target:
@@ -837,9 +835,9 @@ export async function startAnnotateServer(options: {
   let boundPort: number | undefined;
   const aiRuntime = resolveAIEnabled()
     ? await createPiAIRuntime({
-        ...(options.sessionBridge !== undefined
-          ? { sessionBridge: options.sessionBridge }
-          : {}),
+        ...(options.sessionBridge === undefined
+          ? {}
+          : { sessionBridge: options.sessionBridge }),
         getServerPort: () => boundPort,
       })
     : null;
@@ -851,7 +849,7 @@ export async function startAnnotateServer(options: {
     reason: "unsupported-runtime",
   };
 
-  function isAllowedHtmlSharePath(targetPath: string): boolean {
+  const isAllowedHtmlSharePath = (targetPath: string): boolean => {
     const roots = new Set<string>([process.cwd()]);
     if (options.folderPath) {
       roots.add(options.folderPath);
@@ -859,7 +857,7 @@ export async function startAnnotateServer(options: {
     for (const path of bundlePaths) {
       roots.add(dirname(path));
     }
-    if (!bundleFiles && !/^https?:\/\//i.test(options.filePath)) {
+    if (!bundleFiles && !/^https?:\/\//iu.test(options.filePath)) {
       roots.add(dirname(options.filePath));
     }
     for (const root of roots) {
@@ -868,7 +866,7 @@ export async function startAnnotateServer(options: {
       }
     }
     return false;
-  }
+  };
 
   // The fallback is silent to the reviewer, so the reason is logged once per
   // process: a genuine bug in the read must not hide behind the snapshot.
@@ -892,13 +890,13 @@ export async function startAnnotateServer(options: {
   const rootHtmlSourcePath =
     options.renderHtml &&
     options.rawHtml &&
-    !/^https?:\/\//i.test(options.filePath)
+    !/^https?:\/\//iu.test(options.filePath)
       ? resolvePath(options.filePath)
       : null;
   type RootHtmlRead =
     | { kind: "current"; html: string }
     | { kind: "snapshot"; reason: "missing" | "too-large" | "unreadable" };
-  function readRootHtml(): RootHtmlRead | null {
+  const readRootHtml = (): RootHtmlRead | null => {
     if (!rootHtmlSourcePath) {
       return null;
     }
@@ -922,7 +920,7 @@ export async function startAnnotateServer(options: {
       warnRootHtmlUnreadable(rootHtmlSourcePath, error);
       return { kind: "snapshot", reason: "unreadable" };
     }
-  }
+  };
 
   // The in-app Refresh re-reads the root through /api/doc. For the ROOT
   // document only (linked docs are unchanged), the response also carries the
@@ -948,11 +946,11 @@ export async function startAnnotateServer(options: {
         }
       : undefined;
 
-  function handleShareHtml(
+  const handleShareHtml = (
     res: import("node:http").ServerResponse,
     url: URL
-  ): void {
-    if (/^https?:\/\//i.test(options.filePath)) {
+  ): void => {
+    if (/^https?:\/\//iu.test(options.filePath)) {
       json(
         res,
         { error: "Raw HTML sharing is unavailable for URL annotations" },
@@ -965,7 +963,7 @@ export async function startAnnotateServer(options: {
     const requestedPath = url.searchParams.get("path")
       ? resolvePath(url.searchParams.get("path")!)
       : sourcePath;
-    if (!/\.html?$/i.test(requestedPath)) {
+    if (!/\.html?$/iu.test(requestedPath)) {
       json(
         res,
         { error: "Share HTML is only available for HTML documents" },
@@ -996,14 +994,14 @@ export async function startAnnotateServer(options: {
     } catch {
       json(res, { error: "Failed to prepare share HTML" }, 500);
     }
-  }
+  };
 
   const sourceMode = options.mode || "annotate";
   const singleFileSourceSaveEligible =
     sourceMode === "annotate" &&
     !options.sourceConverted &&
     !(options.renderHtml && options.rawHtml) &&
-    !/^https?:\/\//i.test(options.filePath);
+    !/^https?:\/\//iu.test(options.filePath);
   const initialSingleFileSourceSave = singleFileSourceSaveEligible
     ? createSourceSaveCapability("single-file", options.filePath)
     : null;
@@ -1048,7 +1046,7 @@ export async function startAnnotateServer(options: {
         sourceSave: disabledSourceSave("converted-source"),
       };
     }
-    if (/^https?:\/\//i.test(options.filePath)) {
+    if (/^https?:\/\//iu.test(options.filePath)) {
       return {
         plan: options.markdown,
         sourceSave: disabledSourceSave("not-local-file"),
@@ -1097,9 +1095,9 @@ export async function startAnnotateServer(options: {
     getAnnotateReferenceRootPaths({
       mode: options.mode || "annotate",
       filePath: options.filePath,
-      ...(options.folderPath !== undefined
-        ? { folderPath: options.folderPath }
-        : {}),
+      ...(options.folderPath === undefined
+        ? {}
+        : { folderPath: options.folderPath }),
       initialSingleFileSourcePath,
       bundlePaths,
     });
@@ -1486,14 +1484,14 @@ export async function startAnnotateServer(options: {
       // Remote/headless sessions can't open apps on the user's machine, and
       // URL annotations have no local file to reveal — report unavailable so
       // the UI hides the control entirely.
-      const urlSource = /^https?:\/\//i.test(options.filePath);
+      const urlSource = /^https?:\/\//iu.test(options.filePath);
       if (isRemoteSession() || urlSource) {
         json(res, { available: false, apps: [] });
         return;
       }
       json(res, { available: true, apps: getAvailableOpenInApps() });
     } else if (url.pathname === "/api/open-in" && req.method === "POST") {
-      if (isRemoteSession() || /^https?:\/\//i.test(options.filePath)) {
+      if (isRemoteSession() || /^https?:\/\//iu.test(options.filePath)) {
         json(
           res,
           { ok: false, error: "Open in app is unavailable for this source" },
@@ -1589,7 +1587,7 @@ export async function startAnnotateServer(options: {
       if (
         !url.searchParams.has("base") &&
         options.filePath &&
-        !/^https?:\/\//i.test(options.filePath)
+        !/^https?:\/\//iu.test(options.filePath)
       ) {
         url.searchParams.set(
           "base",
@@ -1608,8 +1606,8 @@ export async function startAnnotateServer(options: {
         options.mode === "annotate-folder" ? options.folderPath : undefined;
       await handleDocRequest(res, url, {
         rewriteHtml: htmlAssets.rewriteHtml,
-        ...(sourceSaveFilePath !== undefined ? { sourceSaveFilePath } : {}),
-        ...(sourceSaveFolderPath !== undefined ? { sourceSaveFolderPath } : {}),
+        ...(sourceSaveFilePath === undefined ? {} : { sourceSaveFilePath }),
+        ...(sourceSaveFolderPath === undefined ? {} : { sourceSaveFolderPath }),
         ...(bundleSourceSavePaths
           ? { sourceSaveBundlePaths: bundleSourceSavePaths }
           : {}),
@@ -1619,7 +1617,7 @@ export async function startAnnotateServer(options: {
         annotateHistoryEnabled
           ? { annotateHistory: { compute: computeFolderAnnotateHistory } }
           : {}),
-        ...(rootHtmlVersionDiff !== undefined ? { rootHtmlVersionDiff } : {}),
+        ...(rootHtmlVersionDiff === undefined ? {} : { rootHtmlVersionDiff }),
       });
     } else if (url.pathname === "/api/source/save" && req.method === "POST") {
       // Edit Mode writes the reviewer's files, so a page on another site
@@ -1725,10 +1723,10 @@ export async function startAnnotateServer(options: {
         body.baseHash,
         {
           allowMissingBase: body.allowMissingBase === true,
-          ...(body.baseEol !== undefined
-            ? { missingBaseEol: body.baseEol }
-            : {}),
-          ...(allowedRoot !== undefined ? { allowedRoot } : {}),
+          ...(body.baseEol === undefined
+            ? {}
+            : { missingBaseEol: body.baseEol }),
+          ...(allowedRoot === undefined ? {} : { allowedRoot }),
           ...(bundleSourceSavePaths
             ? { allowedFiles: bundleSourceSavePaths }
             : {}),
@@ -1835,9 +1833,9 @@ export async function startAnnotateServer(options: {
           ...(typeof body.selectedMessageId === "string"
             ? { selectedMessageId: body.selectedMessageId }
             : {}),
-          ...(approvalScope !== undefined
-            ? { feedbackScope: approvalScope }
-            : {}),
+          ...(approvalScope === undefined
+            ? {}
+            : { feedbackScope: approvalScope }),
         });
         if (!approvalWon) {
           sendAlreadyDecided(res);
@@ -1884,7 +1882,7 @@ export async function startAnnotateServer(options: {
           ...(typeof body.selectedMessageId === "string"
             ? { selectedMessageId: body.selectedMessageId }
             : {}),
-          ...(feedbackScope !== undefined ? { feedbackScope } : {}),
+          ...(feedbackScope === undefined ? {} : { feedbackScope }),
           ...(isNothingToSendFeedbackBody(body) && { nothingToSend: true }),
         });
         if (!feedbackWon) {
@@ -2099,4 +2097,4 @@ export async function startAnnotateServer(options: {
       }
     },
   };
-}
+};

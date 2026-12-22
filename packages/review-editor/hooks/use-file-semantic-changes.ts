@@ -27,22 +27,22 @@ const RETRY_DELAYS_MS = [5000, 15_000, 30_000];
 // stampede whenever sem was erroring.
 const FAILURE_RETRY_COOLDOWN_MS = 60_000;
 
-async function fetchSemanticDiff(): Promise<SemanticDiffResponse> {
+const fetchSemanticDiff = async (): Promise<SemanticDiffResponse> => {
   const res = await fetch("/api/semantic-diff");
   if (!res.ok) {
     throw new Error("Semantic diff failed");
   }
   return await (res.json() as Promise<SemanticDiffResponse>);
-}
+};
 
-function loadSemanticDiff(rawPatch: string): Promise<SemanticDiffResponse> {
+const loadSemanticDiff = (rawPatch: string): Promise<SemanticDiffResponse> => {
   if (cacheKey === rawPatch && cachePromise) {
     return cachePromise;
   }
   cacheKey = rawPatch;
 
   const attempt = async (): Promise<SemanticDiffResponse> => {
-    for (let i = 0; ; i++) {
+    for (let i = 0; ; i += 1) {
       let result: SemanticDiffResponse;
       try {
         result = await fetchSemanticDiff();
@@ -57,10 +57,13 @@ function loadSemanticDiff(rawPatch: string): Promise<SemanticDiffResponse> {
       if (result.status !== "error" || i >= RETRY_DELAYS_MS.length) {
         return result;
       }
-      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[i]));
+      await new Promise((resolve) => {
+        setTimeout(resolve, RETRY_DELAYS_MS[i]);
+      });
       if (cacheKey !== rawPatch) {
         return result;
-      } // patch changed mid-retry; let the new fetch win
+        // patch changed mid-retry; let the new fetch win
+      }
     }
   };
 
@@ -89,7 +92,7 @@ function loadSemanticDiff(rawPatch: string): Promise<SemanticDiffResponse> {
   });
   cachePromise = promise;
   return promise;
-}
+};
 
 export interface FileSemanticChanges {
   loading: boolean;
@@ -104,11 +107,11 @@ const EMPTY: FileSemanticChanges = {
 };
 
 /** Named (non-orphan) semantic changes for a single file, or empty when disabled/unavailable. */
-export function useFileSemanticChanges(
+export const useFileSemanticChanges = (
   filePath: string,
   rawPatch: string,
   enabled: boolean
-): FileSemanticChanges {
+): FileSemanticChanges => {
   const [state, setState] = useState<FileSemanticChanges>(
     enabled ? { ...EMPTY, loading: true } : EMPTY
   );
@@ -147,4 +150,4 @@ export function useFileSemanticChanges(
   }, [filePath, rawPatch, enabled]);
 
   return state;
-}
+};

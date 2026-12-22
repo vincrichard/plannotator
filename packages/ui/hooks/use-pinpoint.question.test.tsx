@@ -45,7 +45,7 @@ What each changes:
 let latest: Annotation[] = [];
 let pinned: string[] = [];
 
-function Harness() {
+const Harness = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const blocks = parseMarkdownToBlocks(DOC);
   const index = indexQuestionBlocks(blocks);
@@ -89,7 +89,7 @@ function Harness() {
       })}
     </div>
   );
-}
+};
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
@@ -108,7 +108,7 @@ afterEach(async () => {
   pinned = [];
 });
 
-async function mount() {
+const mount = async () => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -118,7 +118,7 @@ async function mount() {
     r.render(<Harness />);
   });
   return el;
-}
+};
 
 const row = (el: HTMLElement, label: string) =>
   must(

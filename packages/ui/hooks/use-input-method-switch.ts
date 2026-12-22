@@ -2,18 +2,20 @@ import { useEffect, useRef, useCallback } from "react";
 
 import type { InputMethod } from "../types";
 
-const DOUBLE_TAP_WINDOW = 300; // ms — max gap between taps for double-tap
-const HOLD_THRESHOLD = 300; // ms — hold longer than this = temporary switch
+// ms — max gap between taps for double-tap
+const DOUBLE_TAP_WINDOW = 300;
+// ms — hold longer than this = temporary switch
+const HOLD_THRESHOLD = 300;
 
 /**
  * Alt/Option key to switch between input methods:
  * - Hold Alt: temporarily switch, reverts on release
  * - Double-tap Alt: permanently toggle
  */
-export function useInputMethodSwitch(
+export const useInputMethodSwitch = (
   inputMethod: InputMethod,
   onChange: (method: InputMethod) => void
-) {
+) => {
   const stateRef = useRef<"idle" | "held" | "tapped">("idle");
   const downTimestampRef = useRef(0);
   const revertTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -99,4 +101,4 @@ export function useInputMethodSwitch(
       window.removeEventListener("keyup", handleKeyUp);
     };
   }, [inputMethod, onChange, otherMethod]);
-}
+};

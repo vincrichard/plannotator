@@ -55,10 +55,10 @@ export type PoolCwdResolution =
  * the launch repo for a checkout that simply hasn't finished warming up. Shared
  * by both servers' resolvePRLocalCwd so the readiness rule can't drift.
  */
-export function resolvePoolCwd(
+export const resolvePoolCwd = (
   pool: WorktreePool,
   prUrl: string
-): PoolCwdResolution {
+): PoolCwdResolution => {
   const entry = pool.get(prUrl);
   if (entry?.ready) {
     return { kind: "ready", path: entry.path };
@@ -67,13 +67,13 @@ export function resolvePoolCwd(
     return { kind: "pending" };
   }
   return { kind: "absent" };
-}
+};
 
-export function createWorktreePool(
+export const createWorktreePool = (
   config: WorktreePoolConfig,
   initial?: PoolEntry,
   initialPending?: Promise<PoolEntry>
-): WorktreePool {
+): WorktreePool => {
   const pool = new Map<string, PoolEntry>();
   const pending = new Map<string, Promise<PoolEntry>>();
   // FETCH_HEAD is shared per-repo state: a creation's PR-head fetch must not
@@ -104,7 +104,8 @@ export function createWorktreePool(
     );
     pending.set(initial.prUrl, tracked);
     creationChain = tracked.catch(() => {});
-    tracked.then(() => pending.delete(initial.prUrl)).catch(() => {}); // warmup may complete with nobody awaiting it
+    // warmup may complete with nobody awaiting it
+    tracked.then(() => pending.delete(initial.prUrl)).catch(() => {});
   }
 
   return {
@@ -198,4 +199,4 @@ export function createWorktreePool(
       pool.clear();
     },
   };
-}
+};

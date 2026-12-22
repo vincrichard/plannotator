@@ -65,20 +65,19 @@ const REVIEW_DEFAULT_SETTINGS: AgentSwitchSettings = {
  * Plan approval hands off to the build agent (historical behavior); review
  * feedback stays on the current agent.
  */
-export function getAgentSwitchDefaults(
+export const getAgentSwitchDefaults = (
   surface: AgentSwitchSurface = "plan"
-): AgentSwitchSettings {
-  return surface === "review" ? REVIEW_DEFAULT_SETTINGS : PLAN_DEFAULT_SETTINGS;
-}
+): AgentSwitchSettings =>
+  surface === "review" ? REVIEW_DEFAULT_SETTINGS : PLAN_DEFAULT_SETTINGS;
 
 /**
  * Get current agent switch settings from storage.
  * An explicit user choice applies to every surface; only the unset default
  * varies by surface.
  */
-export function getAgentSwitchSettings(
+export const getAgentSwitchSettings = (
   surface: AgentSwitchSurface = "plan"
-): AgentSwitchSettings {
+): AgentSwitchSettings => {
   const stored = storage.getItem(STORAGE_KEY);
   const customName = storage.getItem(CUSTOM_NAME_KEY) || undefined;
 
@@ -87,25 +86,27 @@ export function getAgentSwitchSettings(
     return { switchTo: stored, customName };
   }
   return getAgentSwitchDefaults(surface);
-}
+};
 
 /**
  * Save agent switch settings to storage
  */
-export function saveAgentSwitchSettings(settings: AgentSwitchSettings): void {
+export const saveAgentSwitchSettings = (
+  settings: AgentSwitchSettings
+): void => {
   storage.setItem(STORAGE_KEY, settings.switchTo);
   if (settings.customName) {
     storage.setItem(CUSTOM_NAME_KEY, settings.customName);
   }
-}
+};
 
 /**
  * Get the effective agent name for switching
  * Returns undefined if disabled, otherwise returns the agent name
  */
-export function getEffectiveAgentName(
+export const getEffectiveAgentName = (
   settings: AgentSwitchSettings
-): string | undefined {
+): string | undefined => {
   if (settings.switchTo === "disabled") {
     return undefined;
   }
@@ -116,4 +117,4 @@ export function getEffectiveAgentName(
     return undefined;
   }
   return settings.switchTo;
-}
+};

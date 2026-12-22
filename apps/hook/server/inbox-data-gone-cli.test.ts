@@ -42,7 +42,7 @@ afterEach(async () => {
 });
 
 /** `tailscale` as a script in the world: the owner, an empty serve config, serve on and off. Removed with the world. */
-function fakeTailscale(w: InboxWorld): void {
+const fakeTailscale = (w: InboxWorld): void => {
   const script = [
     "#!/bin/sh",
     'case "$1 $2" in',
@@ -55,9 +55,9 @@ function fakeTailscale(w: InboxWorld): void {
   ].join("\n");
   writeFileSync(join(w.bin, "tailscale"), `${script}\n`);
   chmodSync(join(w.bin, "tailscale"), 0o755);
-}
+};
 
-function startBackground(w: InboxWorld, args: string[]): number {
+const startBackground = (w: InboxWorld, args: string[]): number => {
   const run = Bun.spawnSync(
     [join(w.bin, "plannotator"), "inbox", "--background", ...args],
     {
@@ -72,9 +72,9 @@ function startBackground(w: InboxWorld, args: string[]): number {
     started.push({ entry, root: w.root });
   }
   return pid;
-}
+};
 
-async function exitsWithin(pid: number, ms: number): Promise<boolean> {
+const exitsWithin = async (pid: number, ms: number): Promise<boolean> => {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
     if (!isPidAlive(pid)) {
@@ -83,7 +83,7 @@ async function exitsWithin(pid: number, ms: number): Promise<boolean> {
     await Bun.sleep(100);
   }
   return !isPidAlive(pid);
-}
+};
 
 describe("plannotator inbox: the data folder removed while it runs", () => {
   for (const args of [[], ["--tailscale"]]) {

@@ -23,11 +23,11 @@ const tempDirs: string[] = [];
 const WATCH_READY_MS = 250;
 const EVENT_TIMEOUT_MS = 2000;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 interface SSEEvent {
   type?: string;
@@ -40,7 +40,7 @@ interface SSECollector {
   close(): Promise<void>;
 }
 
-function collectSSE(response: Response): SSECollector {
+const collectSSE = (response: Response): SSECollector => {
   const reader = response.body?.getReader();
   if (!reader) {
     throw new Error("Missing response body");
@@ -108,12 +108,12 @@ function collectSSE(response: Response): SSECollector {
       return reader.cancel();
     },
   };
-}
+};
 
-async function readSSEEvents(
+const readSSEEvents = async (
   response: Response,
   count: number
-): Promise<SSEEvent[]> {
+): Promise<SSEEvent[]> => {
   const collector = collectSSE(response);
   const events: SSEEvent[] = [];
   try {
@@ -124,12 +124,12 @@ async function readSSEEvents(
   } finally {
     await collector.close();
   }
-}
+};
 
-async function expectNoEvent(
+const expectNoEvent = async (
   collector: SSECollector,
   timeoutMs = 500
-): Promise<void> {
+): Promise<void> => {
   try {
     const event = await collector.next(timeoutMs);
     throw new Error(`Unexpected SSE event: ${JSON.stringify(event)}`);
@@ -142,11 +142,9 @@ async function expectNoEvent(
     }
     throw error;
   }
-}
+};
 
-function waitForWatcher(): Promise<void> {
-  return Bun.sleep(WATCH_READY_MS);
-}
+const waitForWatcher = (): Promise<void> => Bun.sleep(WATCH_READY_MS);
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {

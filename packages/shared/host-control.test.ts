@@ -8,24 +8,24 @@ import type { HostControlRoute } from "./host-control";
 
 const TOKEN = "k".repeat(40);
 
-function route(overrides: Partial<HostControlRoute> = {}): HostControlRoute {
-  return {
-    token: TOKEN,
-    getServerPort: () => 4321,
-    control: {
-      status: () => ({
-        kind: "annotate",
-        documents: [],
-        unsentAnnotations: 0,
-        decided: false,
-      }),
-      close: () => ({ closed: true, unsentAnnotations: 0 }),
-    },
-    ...overrides,
-  };
-}
+const route = (
+  overrides: Partial<HostControlRoute> = {}
+): HostControlRoute => ({
+  token: TOKEN,
+  getServerPort: () => 4321,
+  control: {
+    status: () => ({
+      kind: "annotate",
+      documents: [],
+      unsentAnnotations: 0,
+      decided: false,
+    }),
+    close: () => ({ closed: true, unsentAnnotations: 0 }),
+  },
+  ...overrides,
+});
 
-function ask(
+const ask = (
   overrides: Partial<{
     method: string;
     pathname: string;
@@ -34,8 +34,8 @@ function ask(
     authorization: string | null;
   }> = {},
   r = route()
-) {
-  return handleHostControlRequest(
+) =>
+  handleHostControlRequest(
     {
       method: "GET",
       pathname: "/api/host/status",
@@ -46,7 +46,6 @@ function ask(
     },
     r
   );
-}
 
 // The failure each guards: a page on another name (DNS rebinding) or another
 // local server, a browser page, or a process without the launch token reads

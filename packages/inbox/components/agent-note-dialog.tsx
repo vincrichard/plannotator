@@ -48,14 +48,14 @@ type RowStatus = { kind: "busy" } | { kind: "done"; result: InboxNoteResult };
  * nothing is written without the person's yes. On the sound dialog's shell,
  * no entrance motion.
  */
-export function AgentNoteDialog({
+export const AgentNoteDialog = ({
   rows,
   report,
   noteText,
   onModel,
   onSettings,
   onClosed,
-}: AgentNoteDialogProps) {
+}: AgentNoteDialogProps) => {
   const id = useId();
   const doneRef = useRef<HTMLButtonElement>(null);
   const [picks, setPicks] = useState<Record<string, boolean>>(() =>
@@ -455,7 +455,7 @@ export function AgentNoteDialog({
     }
     onSettings();
   }
-}
+};
 
 function Pill({ row }: { row: InboxAgentRow }) {
   return (

@@ -35,42 +35,42 @@ const REQUEST: CodeNavRequest = {
   language: "javascript",
 };
 
-function response(
+const response = (
   overrides: Partial<CodeNavHoverResponse> = {}
-): CodeNavHoverResponse {
-  return {
-    backend: "search",
-    source: "search",
-    symbol: "charge",
-    definition: {
-      filePath: "src/pay.js",
-      line: 4,
-      column: 16,
-      confidence: "likely",
-      symbolKind: "function",
-      signature: "export function charge(amount, key) {",
-      signatureApproximate: true,
-      doc: "Charges the card.",
-      preview: null,
-      otherCandidateCount: 0,
-    },
-    alternateDefinition: null,
-    references: [],
-    referenceCount: 0,
-    capped: false,
-    stats: { elapsedMs: 38 },
-    ...overrides,
-  };
-}
+): CodeNavHoverResponse => ({
+  backend: "search",
+  source: "search",
+  symbol: "charge",
+  definition: {
+    filePath: "src/pay.js",
+    line: 4,
+    column: 16,
+    confidence: "likely",
+    symbolKind: "function",
+    signature: "export function charge(amount, key) {",
+    signatureApproximate: true,
+    doc: "Charges the card.",
+    preview: null,
+    otherCandidateCount: 0,
+  },
+  alternateDefinition: null,
+  references: [],
+  referenceCount: 0,
+  capped: false,
+  stats: { elapsedMs: 38 },
+  ...overrides,
+});
 
-function state(data: CodeNavHoverResponse): TokenHoverState {
-  return { request: REQUEST, data, rect: new DOMRect(20, 40, 50, 16) };
-}
+const state = (data: CodeNavHoverResponse): TokenHoverState => ({
+  request: REQUEST,
+  data,
+  rect: new DOMRect(20, 40, 50, 16),
+});
 
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-async function render(node: React.ReactElement): Promise<HTMLElement> {
+const render = async (node: React.ReactElement): Promise<HTMLElement> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -82,7 +82,7 @@ async function render(node: React.ReactElement): Promise<HTMLElement> {
     throw new TypeError("card did not render");
   }
   return card;
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -191,7 +191,8 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
     const text = card.textContent ?? "";
     expect(text).toContain("9 references");
     expect(text).toContain("… 4 more in the References panel");
-    expect(card.querySelectorAll("button").length).toBe(6); // definition + 5 refs
+    // definition + 5 refs
+    expect(card.querySelectorAll("button").length).toBe(6);
   });
 
   test("renders no rank vocabulary, no source chip and no latency readout", async () => {
@@ -275,7 +276,7 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
     jest.useFakeTimers();
 
     let hover: ReturnType<typeof useTokenHover> | null = null;
-    function Harness() {
+    const Harness = () => {
       hover = useTokenHover("snapshot-1");
       return hover.hover ? (
         <TokenHoverCard
@@ -285,7 +286,7 @@ describe.skipIf(!hasDom)("TokenHoverCard", () => {
           onSelectLocation={() => {}}
         />
       ) : null;
-    }
+    };
 
     try {
       host = document.createElement("div");

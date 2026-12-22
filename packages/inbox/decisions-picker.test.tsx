@@ -61,12 +61,12 @@ let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 let savedEventSource: unknown;
 
-function loopback(
+const loopback = (
   path: string,
   method = "GET",
   body?: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((done, fail) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((done, fail) => {
     const req = request(
       {
         host: "127.0.0.1",
@@ -95,22 +95,21 @@ function loopback(
     }
     req.end();
   });
-}
 
-async function post(path: string, body: Record<string, unknown>) {
+const post = async (path: string, body: Record<string, unknown>) => {
   const answer = await loopback(path, "POST", JSON.stringify(body));
   if (answer.status !== 200) {
     throw new Error(`${path}: ${answer.status} ${answer.text}`);
   }
   return JSON.parse(answer.text);
-}
+};
 
-async function questions(messageId: string): Promise<InboxQuestion[]> {
+const questions = async (messageId: string): Promise<InboxQuestion[]> => {
   const model = JSON.parse(
     (await loopback(`/api/inbox/threads/${messageId}`)).text
   ) as { thread: { messages: { id: string; questions?: InboxQuestion[] }[] } };
   return model.thread.messages.find((m) => m.id === messageId)?.questions ?? [];
-}
+};
 
 beforeAll(async () => {
   if (!hasDom) {
@@ -255,19 +254,21 @@ afterEach(() => {
   (globalThis as Record<string, unknown>).EventSource = savedEventSource;
 });
 
-async function until(check: () => boolean, what: string) {
-  for (let i = 0; i < 100; i++) {
+const until = async (check: () => boolean, what: string) => {
+  for (let i = 0; i < 100; i += 1) {
     if (check()) {
       return;
     }
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => {
+        setTimeout(r, 50);
+      });
     });
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
-async function renderDecisions(projectId: string) {
+const renderDecisions = async (projectId: string) => {
   window.location.hash = `#decisions=${projectId}`;
   host = document.createElement("div");
   document.body.append(host);
@@ -286,7 +287,7 @@ async function renderDecisions(projectId: string) {
     "the switch with its counts"
   );
   return el;
-}
+};
 
 const trigger = (el: HTMLElement) =>
   el.querySelector("[data-project-picker-trigger]") as HTMLButtonElement;
@@ -582,7 +583,9 @@ test.skipIf(!hasDom)(
     });
     expect(list(el)).toBeNull();
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
+      await new Promise((r) => {
+        setTimeout(r, 10);
+      });
     });
     // Even a pointer's click after that is not swallowed.
     act(() => {
@@ -652,7 +655,9 @@ test.skipIf(!hasDom)(
     expect(window.location.hash).toBe(`#decisions=${w0.project}`);
     // Once the typing has lapsed, Space picks again.
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 700));
+      await new Promise((r) => {
+        setTimeout(r, 700);
+      });
     });
     press(document.activeElement as HTMLElement, "ArrowDown");
     press(document.activeElement as HTMLElement, " ");

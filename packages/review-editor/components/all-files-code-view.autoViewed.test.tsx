@@ -74,7 +74,7 @@ mock.module("../hooks/use-pierre-theme", () => ({
 
 mock.module("@pierre/diffs", () => ({
   getSingularPatch: (patch: string) => ({
-    name: /diff --git a\/(\S+)/.exec(patch)?.[1] ?? "file.ts",
+    name: /diff --git a\/(\S+)/u.exec(patch)?.[1] ?? "file.ts",
     type: "change",
     hunks: [],
     splitLineCount: 1,
@@ -173,15 +173,13 @@ const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function makeFile(path: string): DiffFile {
-  return {
-    path,
-    patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new`,
-    additions: 1,
-    deletions: 1,
-    status: "modified",
-  };
-}
+const makeFile = (path: string): DiffFile => ({
+  path,
+  patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new`,
+  additions: 1,
+  deletions: 1,
+  status: "modified",
+});
 
 const FILES = [makeFile("a.ts"), makeFile("b.ts"), makeFile("c.ts")];
 
@@ -211,7 +209,9 @@ async function render(overrides: Props = {}) {
         {...overrides}
       />
     );
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+    });
   });
 }
 
@@ -220,7 +220,9 @@ async function scrollTo(position: number) {
   viewerState.scrollTop = position;
   await act(async () => {
     emitScroll?.(position);
-    await new Promise((resolve) => setTimeout(resolve, 40));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 40);
+    });
   });
 }
 
@@ -279,9 +281,11 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     const passed: string[] = [];
     await render({ onFileScrolledPast: (path) => passed.push(path) });
     await scrollTo(400);
-    await scrollTo(960); // b.ts is active; a.ts's bottom is still 40px below
+    // b.ts is active; a.ts's bottom is still 40px below
+    await scrollTo(960);
     expect(passed).toEqual([]);
-    await scrollTo(1100); // the same move, one frame later
+    // the same move, one frame later
+    await scrollTo(1100);
     expect(passed).toEqual(["a.ts"]);
   });
 
@@ -289,8 +293,10 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     const passed: string[] = [];
     await render({ onFileScrolledPast: (path) => passed.push(path) });
     await scrollTo(400);
-    await scrollTo(960); // a.ts pending
-    await scrollTo(0); // back to a.ts — going back is not moving on
+    // a.ts pending
+    await scrollTo(960);
+    // back to a.ts — going back is not moving on
+    await scrollTo(0);
     await scrollTo(400);
     expect(passed).toEqual([]);
   });
@@ -358,7 +364,9 @@ describe.if(hasDom)("AllFilesCodeView auto-view emission", () => {
     await render({ onFileScrolledPast: (path) => passed.push(path) });
     // Mount seed has run (and re-runs on the fileSetKey effect); no scroll yet.
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 60);
+      });
     });
     expect(passed).toEqual([]);
 

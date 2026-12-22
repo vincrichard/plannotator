@@ -39,11 +39,10 @@ export interface PristineAnchor {
   exact: boolean;
 }
 
-function normalize(content: string): string {
-  return content.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
-}
+const normalize = (content: string): string =>
+  content.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
 
-function countLines(content: string): number {
+const countLines = (content: string): number => {
   if (content === "") {
     return 0;
   }
@@ -52,7 +51,7 @@ function countLines(content: string): number {
     lines.pop();
   }
   return lines.length;
-}
+};
 
 interface SameSegment {
   kind: "same";
@@ -77,7 +76,7 @@ type Segment = SameSegment | ChangedSegment;
 /** Group the diffLines parts into alternating same/changed segments with both
  * coordinate spaces attached. Consecutive removed+added parts fold into one
  * changed segment regardless of emission order. */
-function buildSegments(original: string, edited: string): Segment[] {
+const buildSegments = (original: string, edited: string): Segment[] => {
   const parts = diffLines(original, edited);
   const segments: Segment[] = [];
   let origLine = 1;
@@ -130,18 +129,18 @@ function buildSegments(original: string, edited: string): Segment[] {
   }
   flush();
   return segments;
-}
+};
 
 /**
  * Map a 1-based inclusive line range of the EDITED buffer to the pristine
  * (pre-edit) new-side coordinates the annotation system anchors to.
  */
-export function mapEditedRangeToPristine(
+export const mapEditedRangeToPristine = (
   preEditContent: string,
   editedContent: string,
   editedLineStart: number,
   editedLineEnd: number
-): PristineAnchor {
+): PristineAnchor => {
   const original = normalize(preEditContent);
   const edited = normalize(editedContent);
   const origCount = countLines(original);
@@ -220,7 +219,7 @@ export function mapEditedRangeToPristine(
     return { lineStart: clamp(s), lineEnd: clamp(e), exact: false };
   }
   return { lineStart: clamp(minLine), lineEnd: clamp(maxLine), exact };
-}
+};
 
 /**
  * Convert an editor selection (zero-based Positions, exclusive-feeling end:
@@ -228,10 +227,10 @@ export function mapEditedRangeToPristine(
  * into a 1-based inclusive line range. Mirrors the line-range treatment in
  * Pierre's own selection-action demo.
  */
-export function selectionToLineRange(selection: {
+export const selectionToLineRange = (selection: {
   start: { line: number; character: number };
   end: { line: number; character: number };
-}): { lineStart: number; lineEnd: number } {
+}): { lineStart: number; lineEnd: number } => {
   const endLine =
     selection.end.character === 0 && selection.end.line > selection.start.line
       ? selection.end.line - 1
@@ -240,4 +239,4 @@ export function selectionToLineRange(selection: {
     lineStart: Math.min(selection.start.line, endLine) + 1,
     lineEnd: Math.max(selection.start.line, endLine) + 1,
   };
-}
+};

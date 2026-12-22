@@ -23,16 +23,14 @@ import { splitShellWords } from "./shell-words";
 
 const CONTEXT = { subject: "notes.md", overflowPath: "/data/x/feedback.md" };
 
-function record(overrides: Partial<HostResultRecord>): HostResultRecord {
-  return {
-    v: 1,
-    surface: "annotate",
-    decision: "annotated",
-    message: "fix it",
-    noop: false,
-    ...overrides,
-  };
-}
+const record = (overrides: Partial<HostResultRecord>): HostResultRecord => ({
+  v: 1,
+  surface: "annotate",
+  decision: "annotated",
+  message: "fix it",
+  noop: false,
+  ...overrides,
+});
 
 describe("deliveryFor", () => {
   test("feedback is submitted with one line naming subject and outcome, the message unchanged", () => {

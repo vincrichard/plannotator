@@ -56,14 +56,14 @@ const cookieBackend: StorageBackend = {
 let backend: StorageBackend = cookieBackend;
 
 /** Override the storage backend. Call once at app startup. */
-export function setStorageBackend(b: StorageBackend): void {
+export const setStorageBackend = (b: StorageBackend): void => {
   backend = b;
-}
+};
 
 /** Reset to the default (cookie) backend. Mainly for tests. */
-export function resetStorageBackend(): void {
+export const resetStorageBackend = (): void => {
   backend = cookieBackend;
-}
+};
 
 /**
  * Get a value from storage (default = cookies)
@@ -90,7 +90,7 @@ export function removeItem(key: string): void {
  * Escape special regex characters in a string
  */
 function escapeRegex(str: string): string {
-  return str.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return str.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 /**
@@ -129,20 +129,21 @@ export const AUTO_CLOSE_OPTIONS: {
   },
 ];
 
-export function getAutoCloseDelay(): AutoCloseDelay {
+export const getAutoCloseDelay = (): AutoCloseDelay => {
   const val = getItem(AUTO_CLOSE_KEY);
   if (val === "0" || val === "3" || val === "5") {
     return val;
   }
   if (val === "true") {
     return "0";
-  } // backward compat
+    // backward compat
+  }
   return "off";
-}
+};
 
-export function setAutoCloseDelay(delay: AutoCloseDelay): void {
+export const setAutoCloseDelay = (delay: AutoCloseDelay): void => {
   setItem(AUTO_CLOSE_KEY, delay);
-}
+};
 
 /**
  * Last-used "Open in app" target.
@@ -151,13 +152,12 @@ export function setAutoCloseDelay(delay: AutoCloseDelay): void {
  */
 const OPEN_IN_APP_KEY = "plannotator-open-in-app";
 
-export function getLastOpenInApp(): string {
-  return getItem(OPEN_IN_APP_KEY) ?? "reveal";
-}
+export const getLastOpenInApp = (): string =>
+  getItem(OPEN_IN_APP_KEY) ?? "reveal";
 
-export function setLastOpenInApp(id: string): void {
+export const setLastOpenInApp = (id: string): void => {
   setItem(OPEN_IN_APP_KEY, id);
-}
+};
 
 /**
  * Storage object with localStorage-like API

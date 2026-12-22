@@ -28,12 +28,12 @@ export { inlineHtmlLocalAssets };
  * HTML document naming the file; everything else keeps the JSON shape the
  * route has always answered with.
  */
-function assetError(
+const assetError = (
   status: number,
   message: string,
   asDocument: boolean,
   name?: string
-): Response {
+): Response => {
   if (!asDocument) {
     return Response.json({ error: message }, { status });
   }
@@ -41,7 +41,7 @@ function assetError(
     status,
     headers: htmlAssetDocumentHeaders(HTML_ASSET_ERROR_CSP),
   });
-}
+};
 
 /**
  * The catch-all's guard: a request the browser will render as a nested
@@ -53,10 +53,10 @@ function assetError(
  * (`/`) out of it: see `pathNamesEmbeddedDocument` for why the shape of the
  * path, and not `Sec-Fetch-Site`, is the signal.
  */
-export function framedDocumentNotFound(
+export const framedDocumentNotFound = (
   req: Request,
   url: URL
-): Response | null {
+): Response | null => {
   if (
     !isFramedEmbeddedDocumentRequest(
       req.headers.get("sec-fetch-dest"),
@@ -70,7 +70,7 @@ export function framedDocumentNotFound(
     status: 404,
     headers: htmlAssetDocumentHeaders(HTML_ASSET_ERROR_CSP),
   });
-}
+};
 
 /**
  * Options a host opts into; annotate passes none and keeps its behaviour.
@@ -96,9 +96,9 @@ export interface HtmlAssetRegistryOptions {
   folderPath?: string;
 }
 
-export function createHtmlAssetRegistry(
+export const createHtmlAssetRegistry = (
   options: HtmlAssetRegistryOptions = {}
-) {
+) => {
   const { folderPath } = options;
   const rootsByToken = new Map<string, string>();
   const tokensByScope = new Map<string, string>();
@@ -108,7 +108,7 @@ export function createHtmlAssetRegistry(
    */
   const docDirByToken = new Map<string, string>();
 
-  function register(baseDir: string, docDir: string | null = null): string {
+  const register = (baseDir: string, docDir: string | null = null): string => {
     const root = resolvePath(baseDir);
     const scope = docDir ? `${root}\0${docDir}` : root;
     const existing = tokensByScope.get(scope);
@@ -122,10 +122,10 @@ export function createHtmlAssetRegistry(
       docDirByToken.set(token, docDir);
     }
     return token;
-  }
+  };
 
-  function rewriteHtml(html: string, htmlFilePath: string): string {
-    if (/^https?:\/\//i.test(htmlFilePath)) {
+  const rewriteHtml = (html: string, htmlFilePath: string): string => {
+    if (/^https?:\/\//iu.test(htmlFilePath)) {
       return html;
     }
     try {
@@ -152,13 +152,12 @@ export function createHtmlAssetRegistry(
     } catch {
       return html;
     }
-  }
+  };
 
-  function inlineHtml(html: string, htmlFilePath: string): string {
-    return inlineHtmlLocalAssets(html, htmlFilePath, folderPath);
-  }
+  const inlineHtml = (html: string, htmlFilePath: string): string =>
+    inlineHtmlLocalAssets(html, htmlFilePath, folderPath);
 
-  async function handle(req: Request, url: URL): Promise<Response | null> {
+  const handle = async (req: Request, url: URL): Promise<Response | null> => {
     const decision = resolveHtmlAssetRoute(
       {
         pathname: url.pathname,
@@ -237,7 +236,7 @@ export function createHtmlAssetRegistry(
     } catch {
       return assetError(500, "Failed to read asset", asDocument, assetPath);
     }
-  }
+  };
 
   return { rewriteHtml, inlineHtml, handle };
-}
+};

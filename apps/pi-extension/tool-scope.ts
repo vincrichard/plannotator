@@ -5,24 +5,22 @@ export type Phase = "idle" | "planning" | "executing";
 export const PLAN_SUBMIT_TOOL = "plannotator_submit_plan";
 export const PLAN_SUBMIT_DEVICE_URI = `xd://${PLAN_SUBMIT_TOOL}` as const;
 
-export function isPlannotatorSubmitDevicePath(input: unknown): boolean {
-  return typeof input === "string" && input === PLAN_SUBMIT_DEVICE_URI;
-}
+export const isPlannotatorSubmitDevicePath = (input: unknown): boolean =>
+  typeof input === "string" && input === PLAN_SUBMIT_DEVICE_URI;
 export const PLAN_MARK_DONE_TOOL = "plannotator_mark_done";
 
 const ALLOWED_PLAN_EXTENSIONS = new Set<string>([".md", ".mdx"]);
 
-export function stripPlanningOnlyTools(tools: readonly string[]): string[] {
-  return tools.filter(
+export const stripPlanningOnlyTools = (tools: readonly string[]): string[] =>
+  tools.filter(
     (tool) => tool !== PLAN_SUBMIT_TOOL && tool !== PLAN_MARK_DONE_TOOL
   );
-}
 
-export function applyPhaseTools(
+export const applyPhaseTools = (
   activeTools: readonly string[],
   previouslyAddedTools: readonly string[],
   configuredTools: readonly string[]
-): { activeTools: string[]; addedTools: string[] } {
+): { activeTools: string[]; addedTools: string[] } => {
   const previousAdditions = new Set(previouslyAddedTools);
   const baseTools = activeTools.filter((tool) => !previousAdditions.has(tool));
   const baseToolSet = new Set(baseTools);
@@ -34,23 +32,23 @@ export function applyPhaseTools(
     activeTools: [...baseTools, ...addedTools],
     addedTools,
   };
-}
+};
 
-export function releasePhaseTools(
+export const releasePhaseTools = (
   activeTools: readonly string[],
   addedTools: readonly string[]
-): string[] {
+): string[] => {
   const additions = new Set(addedTools);
   return activeTools.filter((tool) => !additions.has(tool));
-}
+};
 
 // Used by both the planning-phase write gate and plannotator_submit_plan.
 // Path must resolve inside cwd (no traversal, no absolute escape) and end
 // in a permitted markdown extension.
-export function isPlanWritePathAllowed(
+export const isPlanWritePathAllowed = (
   inputPath: string,
   cwd: string
-): boolean {
+): boolean => {
   if (!inputPath) {
     return false;
   }
@@ -61,4 +59,4 @@ export function isPlanWritePathAllowed(
   }
   const ext = extname(targetAbs).toLowerCase();
   return ALLOWED_PLAN_EXTENSIONS.has(ext);
-}
+};

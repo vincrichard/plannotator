@@ -8,7 +8,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
  * title is its whole name (`data-name`). Put this on a container's
  * `onPointerOver`: one listener for every row in it.
  */
-export function titleIfClipped(event: ReactPointerEvent<HTMLElement>): void {
+export const titleIfClipped = (event: ReactPointerEvent<HTMLElement>): void => {
   const { target } = event;
   if (!(target instanceof Element)) {
     return;
@@ -28,7 +28,7 @@ export function titleIfClipped(event: ReactPointerEvent<HTMLElement>): void {
   } else {
     el.removeAttribute("title");
   }
-}
+};
 
 function isClipped(el: HTMLElement): boolean {
   return (

@@ -77,15 +77,12 @@ export const BUILTIN_DEFAULT_PROFILE: ResolvedReviewProfile = {
  * isn't the reserved built-in default. The default (or any instruction-less
  * profile) falls back to the provider prompt, keeping it byte-for-byte today's.
  */
-export function profileHasCustomSection(
+export const profileHasCustomSection = (
   profile: ResolvedReviewProfile | undefined
-): boolean {
-  return (
-    !!profile &&
-    profile.id !== BUILTIN_DEFAULT_ID &&
-    profile.instructions.trim().length > 0
-  );
-}
+): boolean =>
+  !!profile &&
+  profile.id !== BUILTIN_DEFAULT_ID &&
+  profile.instructions.trim().length > 0;
 
 /**
  * Output-contract reminder appended to a custom review skill's prompt. A skill
@@ -129,15 +126,15 @@ If the instructions above told you to produce a particular report layout or docu
  * The default already states its own output contract, so it gets no reminder and
  * stays byte-identical to today's `systemPrompt + "\n\n---\n\n" + userMessage`.
  */
-export function composeReviewPrompt(
+export const composeReviewPrompt = (
   systemPrompt: string,
   profile: ResolvedReviewProfile | undefined,
   userMessage: string
-): string {
+): string => {
   if (profileHasCustomSection(profile)) {
     return `${(profile as ResolvedReviewProfile).instructions.trim()}\n\n${
       REPORTING_INSTRUCTIONS
     }\n\n---\n\n${userMessage}`;
   }
   return `${systemPrompt}\n\n---\n\n${userMessage}`;
-}
+};

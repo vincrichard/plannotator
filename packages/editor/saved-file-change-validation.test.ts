@@ -7,36 +7,32 @@ import type {
 import { validateSavedFileChanges } from "./saved-file-change-validation";
 import type { SourceSaveProbeResult } from "./source-document-client";
 
-function sourceSave(hash: string): EnabledSourceSaveCapability {
-  return {
-    enabled: true,
-    kind: "local-text-file",
-    scope: "folder-file",
-    path: "/repo/docs/a.md",
-    basename: "a.md",
-    language: "markdown",
-    hash,
-    mtimeMs: hash === "sha256:after" ? 1000 : 2000,
-    size: 12,
-    eol: "lf",
-  };
-}
+const sourceSave = (hash: string): EnabledSourceSaveCapability => ({
+  enabled: true,
+  kind: "local-text-file",
+  scope: "folder-file",
+  path: "/repo/docs/a.md",
+  basename: "a.md",
+  language: "markdown",
+  hash,
+  mtimeMs: hash === "sha256:after" ? 1000 : 2000,
+  size: 12,
+  eol: "lf",
+});
 
-function change(
+const change = (
   overrides: Partial<SavedFileChangeDraftData> = {}
-): SavedFileChangeDraftData {
-  return {
-    key: "file:/repo/docs/a.md",
-    path: "/repo/docs/a.md",
-    basename: "a.md",
-    beforeText: "before\n",
-    afterText: "after\n",
-    beforeHash: "sha256:before",
-    afterHash: "sha256:after",
-    sourceSave: sourceSave("sha256:after"),
-    ...overrides,
-  };
-}
+): SavedFileChangeDraftData => ({
+  key: "file:/repo/docs/a.md",
+  path: "/repo/docs/a.md",
+  basename: "a.md",
+  beforeText: "before\n",
+  afterText: "after\n",
+  beforeHash: "sha256:before",
+  afterHash: "sha256:after",
+  sourceSave: sourceSave("sha256:after"),
+  ...overrides,
+});
 
 describe("validateSavedFileChanges", () => {
   test("keeps a saved edit only when disk still matches the saved hash", async () => {

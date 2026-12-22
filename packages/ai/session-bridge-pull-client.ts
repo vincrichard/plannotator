@@ -61,17 +61,17 @@ const TAKEN_OVER_FALLBACK_NOTE =
  * UI then replaces the partial answer with the error. Settle as an answer
  * instead: what streamed, plus the note as its last paragraph.
  */
-export function takenOverFallback(
+export const takenOverFallback = (
   streamed: string,
   message: string | undefined
-): { delta: string; answer: string } {
+): { delta: string; answer: string } => {
   const note = `_${(message || TAKEN_OVER_FALLBACK_NOTE).trim()}_`;
   const delta = streamed ? `\n\n${note}` : note;
   return { delta, answer: `${streamed}${delta}` };
-}
+};
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
+const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
     if (signal.aborted) {
       resolve();
       return;
@@ -84,21 +84,20 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     }
     signal.addEventListener("abort", done, { once: true });
   });
-}
 
-function readStatus(bridge: SessionBridge): SessionBridgeStatus {
+const readStatus = (bridge: SessionBridge): SessionBridgeStatus => {
   try {
     return bridge.status();
   } catch {
     return "gone";
   }
-}
+};
 
-export async function runPullSessionBridgeClient(
+export const runPullSessionBridgeClient = async (
   options: PullSessionBridgeClientOptions
-): Promise<void> {
+): Promise<void> => {
   const doFetch = options.fetch ?? fetch;
-  const base = options.baseUrl.replace(/\/+$/, "");
+  const base = options.baseUrl.replace(/\/+$/u, "");
   const pollWaitMs = options.pollWaitMs ?? 25_000;
   const maxFailures = options.maxFailures ?? 6;
   const deltaFlushMs = options.deltaFlushMs ?? 40;
@@ -406,4 +405,4 @@ export async function runPullSessionBridgeClient(
     clearInterval(statusTimer);
     await flushOutbox().catch(() => {});
   }
-}
+};

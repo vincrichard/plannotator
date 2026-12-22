@@ -131,10 +131,10 @@ export interface LaunchRecord {
 }
 
 /** The `pn-` session id of a launch: the six hex digits that end its launch id. */
-export function sessionIdOf(launch: { id: string }): string {
-  const hex = /([0-9a-f]{6})$/i.exec(launch.id)?.[1] ?? "000000";
+export const sessionIdOf = (launch: { id: string }): string => {
+  const hex = /([0-9a-f]{6})$/iu.exec(launch.id)?.[1] ?? "000000";
   return plannotatorSessionId(hex);
-}
+};
 
 /** The host-only endpoints of the CLI's server (packages/shared/host-control.ts). */
 export const HOST_STATUS_PATH = "/api/host/status";
@@ -142,7 +142,7 @@ export const HOST_CLOSE_PATH = "/api/host/close";
 /** The code a current CLI's 404 carries while host control is off (packages/shared/host-control.ts). */
 export const HOST_CONTROL_DISABLED_CODE = "host_control_disabled";
 
-function jsonObjectOf(text: string): Record<string, unknown> | null {
+const jsonObjectOf = (text: string): Record<string, unknown> | null => {
   try {
     const value = JSON.parse(text) as unknown;
     return value && typeof value === "object" && !Array.isArray(value)
@@ -151,7 +151,7 @@ function jsonObjectOf(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
-}
+};
 
 /** What `POST /api/host/close` told the mod. */
 export type HostCloseAnswer =
@@ -171,9 +171,9 @@ export type HostCloseAnswer =
  * with 200 for any path, which must not read as closed (the reviewer's later
  * decision would be swallowed as the agent's close).
  */
-export function classifyHostCloseAnswer(
+export const classifyHostCloseAnswer = (
   response: HttpResult | null
-): HostCloseAnswer {
+): HostCloseAnswer => {
   if (!response) {
     return { kind: "unreachable" };
   }
@@ -193,11 +193,11 @@ export function classifyHostCloseAnswer(
     }
     return { kind: "refused", status: response.status };
   }
-  if (response.status === 200 && /<html|<!doctype html/i.test(response.text)) {
+  if (response.status === 200 && /<html|<!doctype html/iu.test(response.text)) {
     return { kind: "older" };
   }
   return { kind: "refused", status: response.status };
-}
+};
 
 export const STORE_LAUNCHES = "launches";
 export const STORE_APPROVALS = "approvals";
@@ -245,7 +245,7 @@ export const SETTLED_DELIVERED = `${SETTLED_DIR}/delivered`;
 export const SETTLED_REPORTED = `${SETTLED_DIR}/reported`;
 
 /** A stored record minus the in-memory watch state. */
-function recordOf(launch: LiveLaunch): LaunchRecord {
+const recordOf = (launch: LiveLaunch): LaunchRecord => {
   const {
     pidMisses: _misses,
     ticks: _ticks,
@@ -262,7 +262,7 @@ function recordOf(launch: LiveLaunch): LaunchRecord {
     ...record
   } = launch;
   return record;
-}
+};
 
 interface LiveLaunch extends LaunchRecord {
   pidMisses: number;
@@ -302,7 +302,7 @@ interface WatcherLease {
   touchedAt: number;
 }
 
-function parseWatcherLease(text: string): WatcherLease | null {
+const parseWatcherLease = (text: string): WatcherLease | null => {
   const body = jsonObjectOf(text);
   if (!body || typeof body.at !== "number") {
     return null;
@@ -312,7 +312,7 @@ function parseWatcherLease(text: string): WatcherLease | null {
     at: body.at,
     touchedAt: typeof body.touchedAt === "number" ? body.touchedAt : 0,
   };
-}
+};
 
 export interface SessionInfo {
   sessionId: string;
@@ -1300,7 +1300,7 @@ export class PlannotatorMod {
     const pid = (
       await this.host.readFile(fileIn(launch.dir, "pid")).catch(() => "")
     ).trim();
-    if (!/^\d+$/.test(pid)) {
+    if (!/^\d+$/u.test(pid)) {
       return {
         id,
         subject,
@@ -1438,7 +1438,7 @@ export class PlannotatorMod {
         subject = RECENT_MESSAGES_SUBJECT;
         extra = `${picker.messages.length} messages, newest first`;
       } else {
-        const words = text.trim().split(/\s+/).length;
+        const words = text.trim().split(/\s+/u).length;
         extra = `${words} ${words === 1 ? "word" : "words"}`;
       }
     }
@@ -1541,7 +1541,7 @@ export class PlannotatorMod {
           dir: open.dir,
           version: open.version,
           revisionSeq: open.revisionSeq ?? 0,
-          ...(open.url !== undefined ? { url: open.url } : {}),
+          ...(open.url === undefined ? {} : { url: open.url }),
         }
       : null;
     const action = planCallAction(hash, {
@@ -1859,7 +1859,7 @@ export class PlannotatorMod {
     const pid = (
       await this.host.readFile(fileIn(launch.dir, "pid")).catch(() => "")
     ).trim();
-    if (!/^\d+$/.test(pid)) {
+    if (!/^\d+$/u.test(pid)) {
       return;
     }
     const probe = await this.host
@@ -2026,9 +2026,9 @@ export class PlannotatorMod {
       this.approval = {
         hash: await this.host.sha256(normalizePlanForHash(record.approvedPlan)),
         plan: record.approvedPlan,
-        ...(record.permissionMode !== undefined
-          ? { permissionMode: record.permissionMode }
-          : {}),
+        ...(record.permissionMode === undefined
+          ? {}
+          : { permissionMode: record.permissionMode }),
         version: launch.version ?? this.planVersion,
       };
       await this.persistApproval();

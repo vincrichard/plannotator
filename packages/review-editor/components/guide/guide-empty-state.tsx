@@ -31,7 +31,7 @@ interface Option {
 
 /** "2d ago" style age for the previous-guides rows (local convention — same
  *  shape as PRCommentsTab's formatRelativeTime, taking epoch ms instead). */
-function formatSavedAge(savedAt: number): string {
+const formatSavedAge = (savedAt: number): string => {
   if (!savedAt) {
     return "";
   }
@@ -55,12 +55,12 @@ function formatSavedAge(savedAt: number): string {
     month: "short",
     day: "numeric",
   });
-}
+};
 
 /** Inline "Label: Value ▾" picker — the wireframe's compact select pill.
  *  Long catalogs (marker-engine model lists can run to hundreds) automatically
  *  gain a type-to-filter input, a wider popover, and provider group headers. */
-function InlinePicker({
+const InlinePicker = ({
   label,
   value,
   options,
@@ -70,7 +70,7 @@ function InlinePicker({
   value: string;
   options: Option[];
   onChange: (v: string) => void;
-}) {
+}) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const current = options.find((o) => o.value === value);
@@ -183,7 +183,7 @@ function InlinePicker({
       )}
     </div>
   );
-}
+};
 
 interface GuideFailure {
   jobId: string;

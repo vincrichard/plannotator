@@ -9,8 +9,8 @@ import { Readable } from "node:stream";
 import { prepareAppHtml } from "../generated/app-html.ts";
 
 /** The raw request body as text (for endpoints where an empty body is meaningful, e.g. all-optional JSON). */
-export function readBody(req: IncomingMessage): Promise<string> {
-  return new Promise((resolve, reject) => {
+export const readBody = (req: IncomingMessage): Promise<string> =>
+  new Promise((resolve, reject) => {
     let data = "";
     req.on("data", (chunk: string) => (data += chunk));
     req.on("end", () => {
@@ -18,17 +18,16 @@ export function readBody(req: IncomingMessage): Promise<string> {
     });
     req.on("error", reject);
   });
-}
 
-export async function parseBody(
+export const parseBody = async (
   req: IncomingMessage
-): Promise<Record<string, unknown>> {
+): Promise<Record<string, unknown>> => {
   try {
     return JSON.parse(await readBody(req));
   } catch {
     return {};
   }
-}
+};
 
 /**
  * Decode a request body as JSON and reject malformed input.
@@ -37,38 +36,37 @@ export async function parseBody(
  * failure must remain distinguishable from that command. Legacy endpoints
  * continue to use {@link parseBody}, which deliberately falls back to `{}`.
  */
-export async function parseJsonBody(req: IncomingMessage): Promise<unknown> {
-  return JSON.parse(await readBody(req));
-}
+export const parseJsonBody = async (req: IncomingMessage): Promise<unknown> =>
+  JSON.parse(await readBody(req));
 
-export function json(
+export const json = (
   res: import("node:http").ServerResponse,
   data: unknown,
   status = 200
-): void {
+): void => {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(data));
-}
+};
 
 /** Return the shared JSON response for an unmatched API route. */
-export function handleApiNotFound(
+export const handleApiNotFound = (
   res: import("node:http").ServerResponse,
   path: string
-): void {
+): void => {
   json(res, { error: "Not found", path }, 404);
-}
+};
 
 /**
  * Serve the single-file app HTML, compressed when the session is remote and the
  * client accepts br/gzip (#1617); local sessions get the page unchanged. Negotiation and the per-process compression cache are shared with
  * the Bun servers via generated/app-html.ts; identity sends the string as-is.
  */
-export async function html(
+export const html = async (
   req: IncomingMessage,
   res: import("node:http").ServerResponse,
   content: string,
   compress: boolean
-): Promise<void> {
+): Promise<void> => {
   const prepared = await prepareAppHtml(
     content,
     req.headers["accept-encoding"],
@@ -76,23 +74,22 @@ export async function html(
   );
   res.writeHead(200, prepared.headers);
   res.end(prepared.body);
-}
+};
 
-export function send(
+export const send = (
   res: import("node:http").ServerResponse,
   body: string | Buffer,
   status = 200,
   headers: Record<string, string> = {}
-): void {
+): void => {
   res.writeHead(status, headers);
   res.end(body);
-}
+};
 
-export function requestUrl(req: IncomingMessage): URL {
-  return new URL(req.url ?? "/", "http://localhost");
-}
+export const requestUrl = (req: IncomingMessage): URL =>
+  new URL(req.url ?? "/", "http://localhost");
 
-export function toWebRequest(req: IncomingMessage): Request {
+export const toWebRequest = (req: IncomingMessage): Request => {
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
     if (value === undefined) {
@@ -108,7 +105,7 @@ export function toWebRequest(req: IncomingMessage): Request {
   }
 
   const init: RequestInit & { duplex?: "half" } = {
-    ...(req.method !== undefined ? { method: req.method } : {}),
+    ...(req.method === undefined ? {} : { method: req.method }),
     headers,
   };
 
@@ -118,4 +115,4 @@ export function toWebRequest(req: IncomingMessage): Request {
   }
 
   return new Request(`http://localhost${req.url ?? "/"}`, init);
-}
+};

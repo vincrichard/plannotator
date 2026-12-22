@@ -18,58 +18,54 @@ const tool = "toolu_CurrentCall";
 const sdk = { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" };
 const itemId = claudeToolItemId(tool);
 
-function scripted(
+const scripted = (
   owners: Record<
     string,
     { visibility?: string; source?: string; status?: string }
   >
-): T3Rpc {
-  return {
-    async call(name, args) {
-      if (name === "t3_project_list") {
-        return args.cursor === undefined
-          ? {
-              projects: [
-                { id: "other-project", workspaceRoot: "/same-folder" },
-              ],
-              nextCursor: 1,
-            }
-          : {
-              projects: [{ id: "project", workspaceRoot: "/same-folder" }],
-              nextCursor: null,
-            };
+): T3Rpc => ({
+  async call(name, args) {
+    if (name === "t3_project_list") {
+      return args.cursor === undefined
+        ? {
+            projects: [{ id: "other-project", workspaceRoot: "/same-folder" }],
+            nextCursor: 1,
+          }
+        : {
+            projects: [{ id: "project", workspaceRoot: "/same-folder" }],
+            nextCursor: null,
+          };
+    }
+    if (name === "t3_thread_list") {
+      if (args.projectId === "other-project") {
+        return { threads: [], nextCursor: null };
       }
-      if (name === "t3_thread_list") {
-        if (args.projectId === "other-project") {
-          return { threads: [], nextCursor: null };
-        }
-        return args.cursor === undefined
-          ? { threads: [{ threadId: "thread-a" }], nextCursor: 1 }
-          : { threads: [{ threadId: "thread-b" }], nextCursor: null };
-      }
-      const thread = String(args.threadId);
-      const owner = owners[thread];
-      return {
-        thread: {
-          threadId: thread,
-          projectId: "project",
-          worktreePath: null,
-          archived: false,
-        },
-        items: owner
-          ? [
-              {
-                itemId,
-                sourceThreadId: owner.source ?? thread,
-                visibility: owner.visibility ?? "local",
-                status: owner.status ?? "running",
-              },
-            ]
-          : [],
-      };
-    },
-  };
-}
+      return args.cursor === undefined
+        ? { threads: [{ threadId: "thread-a" }], nextCursor: 1 }
+        : { threads: [{ threadId: "thread-b" }], nextCursor: null };
+    }
+    const thread = String(args.threadId);
+    const owner = owners[thread];
+    return {
+      thread: {
+        threadId: thread,
+        projectId: "project",
+        worktreePath: null,
+        archived: false,
+      },
+      items: owner
+        ? [
+            {
+              itemId,
+              sourceThreadId: owner.source ?? thread,
+              visibility: owner.visibility ?? "local",
+              status: owner.status ?? "running",
+            },
+          ]
+        : [],
+    };
+  },
+});
 
 describe("T3 routing from Claude's actual tool-call identity", () => {
   test("finds the exact owner across project and thread pages, despite identical folders", async () => {
@@ -220,7 +216,7 @@ describe("T3 routing from Claude's actual tool-call identity", () => {
       hostname: "127.0.0.1",
       port: 0,
       fetch() {
-        requests++;
+        requests += 1;
         return new Response("Unauthorized", { status: 401 });
       },
     });

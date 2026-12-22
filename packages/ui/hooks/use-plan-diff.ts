@@ -85,7 +85,7 @@ const defaultFetchVersions = async (): Promise<{
   };
 };
 
-export function usePlanDiff(
+export const usePlanDiff = (
   currentPlan: string,
   initialPreviousPlan: string | null,
   versionInfo: VersionInfo | null,
@@ -105,7 +105,7 @@ export function usePlanDiff(
    * below.
    */
   docKey?: string | null
-): UsePlanDiffReturn {
+): UsePlanDiffReturn => {
   const fetchVersionImpl = fetchers?.fetchVersion ?? defaultFetchVersion;
   const fetchVersionsImpl = fetchers?.fetchVersions ?? defaultFetchVersions;
   const [diffBasePlan, setDiffBasePlan] = useState<string | null>(
@@ -272,4 +272,4 @@ export function usePlanDiff(
     fetchingVersion,
     fetchVersions,
   };
-}
+};

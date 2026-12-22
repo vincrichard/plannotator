@@ -57,12 +57,11 @@ export const MAX_OTHER_DOCUMENT_NUDGES = 10;
 /** Ids listed on one nudge; a burst past this names the first ones and says how many more. */
 export const MAX_NUDGE_IDS = 100;
 
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
+const plural = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /** The first MAX_NUDGE_IDS ids plus a suffix for the message when some are left out. */
-function capIds(ids: string[]): { ids: string[]; suffix: string } {
+const capIds = (ids: string[]): { ids: string[]; suffix: string } => {
   if (ids.length <= MAX_NUDGE_IDS) {
     return { ids, suffix: "" };
   }
@@ -71,13 +70,13 @@ function capIds(ids: string[]): { ids: string[]; suffix: string } {
     ids: ids.slice(0, MAX_NUDGE_IDS),
     suffix: ` The first ${MAX_NUDGE_IDS} ids are listed; ${more} more ${more === 1 ? "is" : "are"} not (read the document for the rest).`,
   };
-}
+};
 
-export function buildNudges(
+export const buildNudges = (
   snapshot: NudgeSnapshot,
   tracker: AnnotationChangeTracker,
   toolName: (bare: string) => string
-): Nudge[] {
+): Nudge[] => {
   const nudges: Nudge[] = [];
   const { since } = snapshot;
   const agentIds = new Set(
@@ -222,4 +221,4 @@ export function buildNudges(
   }
 
   return nudges;
-}
+};

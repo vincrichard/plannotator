@@ -11,18 +11,16 @@ import { formatDraftAnnotationsForAsk, parseMarkdownToBlocks } from "./parser";
 
 const BLOCKS = parseMarkdownToBlocks("# Plan\n\nStep one.\n\nStep two.\n");
 
-function ann(id: string, fields: Partial<Annotation>): Annotation {
-  return {
-    id,
-    blockId: "block-1",
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.COMMENT,
-    originalText: "",
-    createdA: 1,
-    ...fields,
-  };
-}
+const ann = (id: string, fields: Partial<Annotation>): Annotation => ({
+  id,
+  blockId: "block-1",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.COMMENT,
+  originalText: "",
+  createdA: 1,
+  ...fields,
+});
 
 describe("formatDraftAnnotationsForAsk", () => {
   test("one line per draft across the document, other documents and code files", () => {

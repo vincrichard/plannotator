@@ -51,88 +51,86 @@ export interface ExternalAnnotationTransport<
  * EventSource on /api/external-annotations/stream; GET snapshot honoring 304→null;
  * CRUD via DELETE/PATCH fetches (optimistic local mutation stays in the hook).
  */
-function createDefaultTransport<
+const createDefaultTransport = <
   T extends { id: string; source?: string },
->(): ExternalAnnotationTransport<T> {
-  return {
-    subscribe(onEvent, onError) {
-      const es = new EventSource(STREAM_URL);
-      es.onmessage = (event) => {
-        try {
-          const parsed: ExternalAnnotationEvent<T> = JSON.parse(event.data);
-          onEvent(parsed);
-        } catch {
-          // Ignore malformed events (e.g., heartbeat comments)
-        }
-      };
-      es.onerror = () => {
-        onError();
-      };
-      return () => {
-        es.close();
-      };
-    },
-    async getSnapshot(since) {
-      const url = since >= 0 ? `${SNAPSHOT_URL}?since=${since}` : SNAPSHOT_URL;
-      const res = await fetch(url);
-      if (res.status === 304) {
-        return null;
-      } // No changes
-      if (!res.ok) {
-        return null;
+>(): ExternalAnnotationTransport<T> => ({
+  subscribe(onEvent, onError) {
+    const es = new EventSource(STREAM_URL);
+    es.onmessage = (event) => {
+      try {
+        const parsed: ExternalAnnotationEvent<T> = JSON.parse(event.data);
+        onEvent(parsed);
+      } catch {
+        // Ignore malformed events (e.g., heartbeat comments)
       }
-      const data = await res.json();
-      // Skip (don't apply) on a malformed 200 — preserves existing annotations
-      // and the version cursor instead of clearing them, matching the
-      // pre-seam fetchSnapshot which only updated on well-formed payloads.
-      if (
-        !Array.isArray(data.annotations) ||
-        typeof data.version !== "number"
-      ) {
-        return null;
-      }
-      return { annotations: data.annotations, version: data.version };
-    },
-    async add(items) {
-      await fetch(SNAPSHOT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ annotations: items }),
-      });
-    },
-    async remove(id) {
-      await fetch(`${SNAPSHOT_URL}?id=${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
-    },
-    async update(id, fields) {
-      await fetch(`${SNAPSHOT_URL}?id=${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(fields),
-      });
-    },
-    async clear(source) {
-      const qs = source ? `?source=${encodeURIComponent(source)}` : "";
-      await fetch(`${SNAPSHOT_URL}${qs}`, { method: "DELETE" });
-    },
-  };
-}
+    };
+    es.onerror = () => {
+      onError();
+    };
+    return () => {
+      es.close();
+    };
+  },
+  async getSnapshot(since) {
+    const url = since >= 0 ? `${SNAPSHOT_URL}?since=${since}` : SNAPSHOT_URL;
+    const res = await fetch(url);
+    if (res.status === 304) {
+      return null;
+      // No changes
+    }
+    if (!res.ok) {
+      return null;
+    }
+    const data = await res.json();
+    // Skip (don't apply) on a malformed 200 — preserves existing annotations
+    // and the version cursor instead of clearing them, matching the
+    // pre-seam fetchSnapshot which only updated on well-formed payloads.
+    if (!Array.isArray(data.annotations) || typeof data.version !== "number") {
+      return null;
+    }
+    return { annotations: data.annotations, version: data.version };
+  },
+  async add(items) {
+    await fetch(SNAPSHOT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ annotations: items }),
+    });
+  },
+  async remove(id) {
+    await fetch(`${SNAPSHOT_URL}?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  },
+  async update(id, fields) {
+    await fetch(`${SNAPSHOT_URL}?id=${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(fields),
+    });
+  },
+  async clear(source) {
+    const qs = source ? `?source=${encodeURIComponent(source)}` : "";
+    await fetch(`${SNAPSHOT_URL}${qs}`, { method: "DELETE" });
+  },
+});
 
 let externalAnnotationTransport: ExternalAnnotationTransport<any> =
   createDefaultTransport();
 
 /** Override the external-annotation wire transport. Call once at app startup. */
-export function setExternalAnnotationTransport<
+export const setExternalAnnotationTransport = <
   T extends { id: string; source?: string },
->(transport: ExternalAnnotationTransport<T>): void {
+>(
+  transport: ExternalAnnotationTransport<T>
+): void => {
   externalAnnotationTransport = transport;
-}
+};
 
 /** Reset to the default (Plannotator SSE→polling) transport. Mainly for tests. */
-export function resetExternalAnnotationTransport(): void {
+export const resetExternalAnnotationTransport = (): void => {
   externalAnnotationTransport = createDefaultTransport();
-}
+};
 
 interface UseExternalAnnotationsReturn<T> {
   externalAnnotations: T[];
@@ -151,7 +149,7 @@ export interface ExternalSessionClosed {
   by?: "agent" | "session";
 }
 
-export function useExternalAnnotations<
+export const useExternalAnnotations = <
   T extends { id: string; source?: string },
 >(options?: {
   enabled?: boolean;
@@ -161,7 +159,7 @@ export function useExternalAnnotations<
    * fallback does not.
    */
   onSessionClosed?: (event: ExternalSessionClosed) => void;
-}): UseExternalAnnotationsReturn<T> {
+}): UseExternalAnnotationsReturn<T> => {
   const enabled = options?.enabled ?? true;
   const onSessionClosedRef = useRef(options?.onSessionClosed);
   onSessionClosedRef.current = options?.onSessionClosed;
@@ -197,7 +195,7 @@ export function useExternalAnnotations<
     const transport = transportRef.current;
 
     // --- Reducer (applies snapshot|add|remove|clear|update), verbatim ---
-    function applyEvent(parsed: ExternalAnnotationEvent<T>) {
+    const applyEvent = (parsed: ExternalAnnotationEvent<T>) => {
       switch (parsed.type) {
         case "snapshot": {
           receivedSnapshotRef.current = true;
@@ -237,7 +235,7 @@ export function useExternalAnnotations<
           break;
         }
       }
-    }
+    };
 
     // --- SSE primary transport ---
     // `let` (not `const`) so onError firing synchronously during subscribe — a host
@@ -284,7 +282,8 @@ export function useExternalAnnotations<
         const snap = await transport.getSnapshot(versionRef.current);
         if (cancelled || snap === null) {
           return;
-        } // No changes (304) or unavailable
+          // No changes (304) or unavailable
+        }
         setAnnotations(snap.annotations);
         versionRef.current = snap.version;
       } catch {
@@ -344,4 +343,4 @@ export function useExternalAnnotations<
     deleteExternalAnnotation,
     clearExternalAnnotations,
   };
-}
+};

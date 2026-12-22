@@ -105,7 +105,7 @@ interface World {
 
 let world: World;
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -116,7 +116,7 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 const card = (page: Page, messageId: string, key: string) =>
   page.locator(`[data-message-id="${messageId}"] [data-question-key="${key}"]`);
@@ -203,7 +203,7 @@ test("the person picks on question 1 and starts a reply", async () => {
   ).toBeVisible();
   await pane.getByText(PICK, { exact: true }).click();
   await expect(
-    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/)
+    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/u)
   ).toBeVisible();
   await page
     .locator(".ib-pfoot")
@@ -229,7 +229,7 @@ test("the agent replaces question 1 while the person types: the notice, the stru
   expect(sent.superseded).toEqual([`${first.message_id}/${q1.key}`]);
   const notice = page.locator("[data-replaced-notice]");
   await expect(notice).toContainText(
-    /^Claude Code replaced question 1 at \d{1,2}:\d{2} [AP]M\. Your pick on it won't be sent\. See the new question$/
+    /^Claude Code replaced question 1 at \d{1,2}:\d{2} [AP]M\. Your pick on it won't be sent\. See the new question$/u
   );
   await expect(page.locator("[data-dropped-picks-chip]")).toHaveText(
     "1 pick on a replaced question"
@@ -271,9 +271,9 @@ test("the links between the old and new cards land on the card, focused and ring
   const old = card(page, first.message_id, q1.key);
   await old.locator(".ib-q-link").click();
   const focused = page.locator(":focus");
-  await expect(focused).toHaveAttribute("data-question-key", /^q-/);
+  await expect(focused).toHaveAttribute("data-question-key", /^q-/u);
   await expect(focused).not.toHaveAttribute("data-question-key", q1.key);
-  await expect(focused).toHaveClass(/ib-q-target/);
+  await expect(focused).toHaveClass(/ib-q-target/u);
   await focused.locator(".ib-q-link").click();
   await expect(page.locator(":focus")).toHaveAttribute(
     "data-question-key",
@@ -396,7 +396,7 @@ test('a whole message withdrawn: the held list says "1 new"; shown, the row leav
   const tags = pane.locator("[data-replaced-tag]");
   await expect(tags).toHaveText(["No longer applies", "No longer applies"]);
   await expect(pane.locator("[data-replaced-row]").first()).toContainText(
-    /Claude Code said at \d{1,2}:\d{2} [AP]M that this no longer applies\. Read why/
+    /Claude Code said at \d{1,2}:\d{2} [AP]M that this no longer applies\. Read why/u
   );
   // The subject never followed a withdrawal.
   await expect(pane.locator("h2.ib-subject")).toHaveText(

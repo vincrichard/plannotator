@@ -10,7 +10,7 @@ const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function Harness() {
+const Harness = () => {
   const targetRef = useRef<HTMLButtonElement>(null);
   return (
     <>
@@ -43,7 +43,7 @@ function Harness() {
       />
     </>
   );
-}
+};
 
 afterEach(async () => {
   if (root) {

@@ -6,21 +6,21 @@ const hasDom = typeof document !== "undefined";
 const navigationModule = hasDom ? await import("./vim-navigation") : null;
 const targetingModule = hasDom ? await import("./block-targeting") : null;
 
-function navigation() {
+const navigation = () => {
   if (!navigationModule) {
     throw new Error("DOM test environment is not registered");
   }
   return navigationModule;
-}
+};
 
-function targeting() {
+const targeting = () => {
   if (!targetingModule) {
     throw new Error("DOM test environment is not registered");
   }
   return targetingModule;
-}
+};
 
-function createDocumentFixture(): HTMLElement {
+const createDocumentFixture = (): HTMLElement => {
   const container = document.createElement("article");
   container.innerHTML = [
     '<li data-block-id="intro"><span class="select-none">1.</span>',
@@ -34,15 +34,15 @@ function createDocumentFixture(): HTMLElement {
   ].join("");
   document.body.append(container);
   return container;
-}
+};
 
-function targetByKey(targets: readonly SemanticTarget[], key: string) {
+const targetByKey = (targets: readonly SemanticTarget[], key: string) => {
   const target = targets.find((candidate) => candidate.key === key);
   if (!target) {
     throw new Error(`Missing Pinpoint target ${key}`);
   }
   return target;
-}
+};
 
 afterEach(() => {
   if (hasDom) {

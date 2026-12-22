@@ -47,9 +47,11 @@ export const OPEN_IN_APPS: OpenInApp[] = [
   // ── File manager (always available) ────────────────────────────────────
   {
     id: "reveal",
-    label: "Finder", // resolved per-platform, see resolveRevealLabel
+    // resolved per-platform, see resolveRevealLabel
+    label: "Finder",
     kind: "file-manager",
-    icon: "finder", // resolved per-platform, see resolveRevealIcon
+    // resolved per-platform, see resolveRevealIcon
+    icon: "finder",
   },
 
   // ── Editors ────────────────────────────────────────────────────────────
@@ -141,7 +143,8 @@ export const OPEN_IN_APPS: OpenInApp[] = [
     label: "iTerm2",
     kind: "terminal",
     icon: "iterm2",
-    mac: { appName: "iTerm" }, // bundle name is "iTerm", not "iTerm2"
+    // bundle name is "iTerm", not "iTerm2"
+    mac: { appName: "iTerm" },
   },
   {
     id: "ghostty",
@@ -171,7 +174,7 @@ export type OpenInPlatform = "mac" | "win" | "linux";
 /**
  * Per-platform label for the 'reveal' (file-manager) entry.
  */
-export function resolveRevealLabel(platform: OpenInPlatform): string {
+export const resolveRevealLabel = (platform: OpenInPlatform): string => {
   switch (platform) {
     case "win": {
       return "Explorer";
@@ -184,19 +187,17 @@ export function resolveRevealLabel(platform: OpenInPlatform): string {
       return "Finder";
     }
   }
-}
+};
 
 /**
  * Per-platform icon for the 'reveal' (file-manager) entry:
  * finder on mac/linux, file-explorer on win.
  */
-export function resolveRevealIcon(platform: OpenInPlatform): string {
-  return platform === "win" ? "file-explorer" : "finder";
-}
+export const resolveRevealIcon = (platform: OpenInPlatform): string =>
+  platform === "win" ? "file-explorer" : "finder";
 
 /**
  * Look up a catalog entry by id.
  */
-export function getOpenInApp(id: string): OpenInApp | undefined {
-  return OPEN_IN_APPS.find((app) => app.id === id);
-}
+export const getOpenInApp = (id: string): OpenInApp | undefined =>
+  OPEN_IN_APPS.find((app) => app.id === id);

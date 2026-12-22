@@ -43,8 +43,8 @@ const latest =
   (tag: string): (() => Promise<FetchReleaseResult>) =>
   async () => ({ ok: true, release: { tag } });
 
-function run(args: string[], overrides: Partial<UpdateCommandDeps> = {}) {
-  return runUpdateCommand(args, {
+const run = (args: string[], overrides: Partial<UpdateCommandDeps> = {}) =>
+  runUpdateCommand(args, {
     currentVersion: "0.28.10",
     dataDir,
     execPath: "/home/u/.local/bin/plannotator",
@@ -60,7 +60,6 @@ function run(args: string[], overrides: Partial<UpdateCommandDeps> = {}) {
     },
     ...overrides,
   });
-}
 
 describe("plannotator update (seams)", () => {
   test("installs the newer release once and says what happened", async () => {
@@ -200,7 +199,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
         fetch(req) {
           const path = new URL(req.url).pathname;
           if (path === "/releases/latest") {
-            apiHits++;
+            apiHits += 1;
             return Response.json({
               tag_name: "v9.9.9",
               published_at: "2026-10-10T00:00:00Z",
@@ -226,7 +225,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
 
     // Async: the fake API and installer are served from this process, so a
     // spawnSync would block the server it is waiting on.
-    async function cli(...args: string[]) {
+    const cli = async (...args: string[]) => {
       const proc = Bun.spawn(
         ["bun", "--define", '__CLI_VERSION__="0.1.0"', entry, ...args],
         {
@@ -248,7 +247,7 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
         proc.exited,
       ]);
       return { stdout, stderr, exitCode };
-    }
+    };
 
     test("runs the install script for the newest release with the remembered flags, then releases the lock", async () => {
       writeFileSync(
@@ -307,11 +306,11 @@ describe.skipIf(process.platform === "win32" || !Bun.which("curl"))(
       let err = "";
       child.stdout.on("data", (c) => (out += c));
       child.stderr.on("data", (c) => (err += c));
-      const exited = new Promise<number | null>((r) =>
+      const exited = new Promise<number | null>((r) => {
         child.on("close", (code) => {
           r(code);
-        })
-      );
+        });
+      });
       const deadline = Date.now() + 30_000;
       while (!out.includes("fake installer started") && Date.now() < deadline) {
         await Bun.sleep(25);

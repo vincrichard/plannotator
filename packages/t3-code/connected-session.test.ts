@@ -19,10 +19,10 @@ import { claudeToolItemId } from "./hook-routing";
 import { pause } from "./t3-client";
 import type { T3TimelineItem } from "./t3-client";
 
-async function eventually(
+const eventually = async (
   check: () => boolean | Promise<boolean>,
   timeout = 15_000
-): Promise<void> {
+): Promise<void> => {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     if (await check()) {
@@ -31,7 +31,7 @@ async function eventually(
     await pause(100);
   }
   throw new Error("The connected-session check did not settle.");
-}
+};
 
 test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
   "unchanged agent command through the hook, no provider MCP or Inbox, detached Ask and recoverable decisions",
@@ -319,8 +319,8 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
       const opened = await new Response(launch.stdout).text();
       expect(await new Response(launch.stderr).text()).toBe("");
       expect(await launch.exited).toBe(0);
-      const id = /Session: (pn-[0-9a-f]{6})/.exec(opened)![1];
-      const url = /in Plannotator: (http:\/\/\S+)/.exec(opened)![1];
+      const id = /Session: (pn-[0-9a-f]{6})/u.exec(opened)![1];
+      const url = /in Plannotator: (http:\/\/\S+)/u.exec(opened)![1];
       expect(opened).toContain(join(project, "notes.md"));
       expect(
         await cli({ t3_thread_id: "thread-b", action: "list" })
@@ -415,8 +415,8 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
         action: "annotate",
         target: "notes.md",
       });
-      const closeId = /Session: (pn-[0-9a-f]{6})/.exec(closeOpened)![1];
-      const closeUrl = /in Plannotator: (http:\/\/\S+)/.exec(closeOpened)![1];
+      const closeId = /Session: (pn-[0-9a-f]{6})/u.exec(closeOpened)![1];
+      const closeUrl = /in Plannotator: (http:\/\/\S+)/u.exec(closeOpened)![1];
       expect(
         (
           await fetch(`${closeUrl}/api/draft`, {
@@ -456,8 +456,10 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
         t3_thread_id: "thread-a",
         action: "review",
       });
-      const reviewId = /Session: (pn-[0-9a-f]{6})/.exec(reviewOpened)![1];
-      const reviewUrl = /in Plannotator: (http:\/\/\S+)/.exec(reviewOpened)![1];
+      const reviewId = /Session: (pn-[0-9a-f]{6})/u.exec(reviewOpened)![1];
+      const reviewUrl = /in Plannotator: (http:\/\/\S+)/u.exec(
+        reviewOpened
+      )![1];
       // Feedback far over T3's 120,000-character message cap: written to the
       // review's feedback.md and named in a short message (it used to retry forever).
       const longFeedback = `T3 code feedback\n${"Consider this line. ".repeat(8000)}`;
@@ -485,7 +487,7 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
       )!.text!;
       expect(reviewDecision.length).toBeLessThan(120_000);
       const feedbackFile =
-        /Read all of it with the Read tool before you continue: (\S+feedback\.md)/.exec(
+        /Read all of it with the Read tool before you continue: (\S+feedback\.md)/u.exec(
           reviewDecision
         )![1];
       expect(readFileSync(feedbackFile, "utf-8")).toContain("T3 code feedback");
@@ -496,8 +498,8 @@ test.skipIf(!process.env.T3_TEST_EXECUTABLE)(
         t3_thread_id: "thread-a",
         action: "last",
       });
-      const lastId = /Session: (pn-[0-9a-f]{6})/.exec(lastOpened)![1];
-      const lastUrl = /in Plannotator: (http:\/\/\S+)/.exec(lastOpened)![1];
+      const lastId = /Session: (pn-[0-9a-f]{6})/u.exec(lastOpened)![1];
+      const lastUrl = /in Plannotator: (http:\/\/\S+)/u.exec(lastOpened)![1];
       expect((await (await fetch(`${lastUrl}/api/plan`)).json()).plan).toBe(
         "Scripted T3 answer"
       );

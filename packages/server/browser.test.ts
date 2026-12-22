@@ -22,12 +22,12 @@ import {
 const savedEnv: Record<string, string | undefined> = {};
 const envKeys = ["PLANNOTATOR_BROWSER", "BROWSER"];
 
-function clearEnv() {
+const clearEnv = () => {
   for (const key of envKeys) {
     savedEnv[key] = process.env[key];
     delete process.env[key];
   }
-}
+};
 
 afterEach(() => {
   for (const key of envKeys) {
@@ -113,7 +113,7 @@ describe("isPosixBrowserTarget", () => {
     expect(resolvePosixBrowserTarget("./browser")).toBe("./browser");
     expect(resolvePosixBrowserTarget("../browser")).toBe("../browser");
     // A bare name is resolved against the Linux PATH at call time.
-    expect(resolvePosixBrowserTarget("sh")).toMatch(/\/sh$/);
+    expect(resolvePosixBrowserTarget("sh")).toMatch(/\/sh$/u);
   });
 
   test("rejects Windows targets that belong to cmd.exe", () => {
@@ -137,32 +137,31 @@ const realPlatform = process.platform;
 const realRelease = os.release;
 
 /** Pretend to run under WSL: isWSL() reads process.platform and os.release(). */
-function mockWsl() {
+const mockWsl = () => {
   Object.defineProperty(process, "platform", {
     value: "linux",
     configurable: true,
   });
   os.release = () => "5.15.90.1-microsoft-standard-WSL2";
-}
+};
 
-function restoreHostPlatform() {
+const restoreHostPlatform = () => {
   Object.defineProperty(process, "platform", {
     value: realPlatform,
     configurable: true,
   });
   os.release = realRelease;
-}
+};
 
-function writeExecutable(dir: string, name: string, body: string): string {
+const writeExecutable = (dir: string, name: string, body: string): string => {
   const file = join(dir, name);
   writeFileSync(file, `#!/bin/sh\n${body}\n`);
   chmodSync(file, 0o755);
   return file;
-}
+};
 
-function makeTempDir(): string {
-  return mkdtempSync(join(tmpdir(), "plannotator-browser-"));
-}
+const makeTempDir = (): string =>
+  mkdtempSync(join(tmpdir(), "plannotator-browser-"));
 
 const URL = "http://127.0.0.1:19432/plan";
 
@@ -261,9 +260,9 @@ describe("tryVscodeIpc, module imported before PLANNOTATOR_DATA_DIR is set (#150
   }
 
   /** Runs `run` against a stand-in for the VS Code extension's IPC listener. */
-  async function withIpcServer<T>(
+  const withIpcServer = async <T>(
     run: (ipc: IpcServer) => Promise<T>
-  ): Promise<T> {
+  ): Promise<T> => {
     const openedUrls: string[] = [];
     const server = Bun.serve({
       hostname: "127.0.0.1",
@@ -282,17 +281,17 @@ describe("tryVscodeIpc, module imported before PLANNOTATOR_DATA_DIR is set (#150
     } finally {
       await server.stop(true);
     }
-  }
+  };
 
   /** A data dir whose registry routes the current workspace to `port`. */
-  function makeDataDirWithRegistry(port: number): string {
+  const makeDataDirWithRegistry = (port: number): string => {
     const dir = dataDirEnv.makeTempDir();
     writeFileSync(
       join(dir, "vscode-ipc.json"),
       JSON.stringify({ [process.cwd()]: port })
     );
     return dir;
-  }
+  };
 
   beforeEach(() => {
     dataDirEnv.reset();

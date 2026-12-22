@@ -12,18 +12,17 @@ export interface PRActionSuccess {
   submission: PRReviewSubmissionResult;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
-function optionalString(value: unknown): string | undefined | null {
+const optionalString = (value: unknown): string | undefined | null => {
   if (value === undefined) {
     return undefined;
   }
   return typeof value === "string" ? value : null;
-}
+};
 
-function parseFileComment(value: unknown): PRReviewFileComment | null {
+const parseFileComment = (value: unknown): PRReviewFileComment | null => {
   if (!isRecord(value)) {
     return null;
   }
@@ -55,9 +54,9 @@ function parseFileComment(value: unknown): PRReviewFileComment | null {
     ...(startLine === undefined ? {} : { start_line: startLine }),
     ...(startSide === undefined ? {} : { start_side: startSide }),
   };
-}
+};
 
-function parseRetry(value: unknown): PRReviewRetry | null {
+const parseRetry = (value: unknown): PRReviewRetry | null => {
   if (
     !isRecord(value) ||
     (value.action !== "approve" &&
@@ -84,34 +83,31 @@ function parseRetry(value: unknown): PRReviewRetry | null {
     ),
     ...(typeof value.body === "string" ? { body: value.body } : {}),
   };
-}
+};
 
-function parseCommentFailure(value: unknown): PRReviewCommentFailure | null {
+const parseCommentFailure = (value: unknown): PRReviewCommentFailure | null => {
   if (!isRecord(value) || typeof value.error !== "string") {
     return null;
   }
   const comment = parseFileComment(value.comment);
   return comment ? { comment, error: value.error } : null;
-}
+};
 
-function sameFileComment(
+const sameFileComment = (
   left: PRReviewFileComment,
   right: PRReviewFileComment
-): boolean {
-  return (
-    left.path === right.path &&
-    left.line === right.line &&
-    left.side === right.side &&
-    left.body === right.body &&
-    left.start_line === right.start_line &&
-    left.start_side === right.start_side
-  );
-}
+): boolean =>
+  left.path === right.path &&
+  left.line === right.line &&
+  left.side === right.side &&
+  left.body === right.body &&
+  left.start_line === right.start_line &&
+  left.start_side === right.start_side;
 
 /** Parse one server-issued partial submission and its exact retry contract. */
-export function parsePRReviewSubmissionPartial(
+export const parsePRReviewSubmissionPartial = (
   value: Record<string, unknown>
-): PRReviewSubmissionPartial | null {
+): PRReviewSubmissionPartial | null => {
   if (
     typeof value.postedFileCommentCount !== "number" ||
     !Number.isInteger(value.postedFileCommentCount) ||
@@ -181,14 +177,16 @@ export function parsePRReviewSubmissionPartial(
     ...(recoveryFile === undefined ? {} : { recoveryFile }),
     retry,
   };
-}
+};
 
 /**
  * Parse the success response from `/api/pr-action`.
  *
  * Returns `null` when the payload does not satisfy the current API contract.
  */
-export function parsePRActionSuccess(value: unknown): PRActionSuccess | null {
+export const parsePRActionSuccess = (
+  value: unknown
+): PRActionSuccess | null => {
   if (!isRecord(value) || value.ok !== true || !isRecord(value.submission)) {
     return null;
   }
@@ -214,11 +212,8 @@ export function parsePRActionSuccess(value: unknown): PRActionSuccess | null {
     ...(prUrl === undefined ? {} : { prUrl }),
     submission,
   };
-}
+};
 
 /** Read a safe server error message from an unsuccessful platform response. */
-export function readPRActionError(value: unknown): string | undefined {
-  return isRecord(value) && typeof value.error === "string"
-    ? value.error
-    : undefined;
-}
+export const readPRActionError = (value: unknown): string | undefined =>
+  isRecord(value) && typeof value.error === "string" ? value.error : undefined;

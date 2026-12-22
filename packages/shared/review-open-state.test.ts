@@ -9,18 +9,16 @@ import {
 } from "./review-open-state";
 import type { ReviewOpenStateInput } from "./review-open-state";
 
-function input(
+const input = (
   overrides: Partial<ReviewOpenStateInput> = {}
-): ReviewOpenStateInput {
-  return {
-    parsed: {},
-    isPRMode: false,
-    isWorkspace: false,
-    providerId: "git",
-    resolvedDefaultDiffType: "since-base",
-    ...overrides,
-  };
-}
+): ReviewOpenStateInput => ({
+  parsed: {},
+  isPRMode: false,
+  isWorkspace: false,
+  providerId: "git",
+  resolvedDefaultDiffType: "since-base",
+  ...overrides,
+});
 
 describe("resolveReviewOpenState", () => {
   test("no flags means no seed, no notices, no error", () => {

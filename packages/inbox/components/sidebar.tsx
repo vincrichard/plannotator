@@ -55,7 +55,7 @@ export interface SidebarProps {
  * Whether a scroll area has more below what it shows: the project list fades
  * at its foot while it does, so a list cut mid-name says it scrolls.
  */
-function useMoreBelow<T extends HTMLElement>(deps: unknown) {
+const useMoreBelow = <T extends HTMLElement>(deps: unknown) => {
   const ref = useRef<T>(null);
   const [more, setMore] = useState(false);
   useLayoutEffect(() => {
@@ -77,14 +77,14 @@ function useMoreBelow<T extends HTMLElement>(deps: unknown) {
     };
   }, [deps]);
   return [ref, more] as const;
-}
+};
 
 /**
  * The Inbox's navigation: the Tater mark, the sections, the projects and
  * Settings. Drawn inside Workspaces' sidebar primitive (`../shell`): docked,
  * in the hover peek, and as the sheet on a phone width, which a pick closes.
  */
-export function Sidebar(props: SidebarProps) {
+export const Sidebar = (props: SidebarProps) => {
   const firstRun = props.projects.length === 0;
   const { setOpenMobile } = useSidebar();
   const [projsRef, moreProjects] = useMoreBelow<HTMLDivElement>(
@@ -226,7 +226,7 @@ export function Sidebar(props: SidebarProps) {
       </div>
     </aside>
   );
-}
+};
 
 /** How long the row reads "Copied" before it goes back to its name. */
 export const CONNECT_COPIED_MS = 2000;

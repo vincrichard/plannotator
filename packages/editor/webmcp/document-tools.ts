@@ -309,20 +309,20 @@ export class DocumentToolState {
   }
 }
 
-export function createDocumentToolState(now?: () => number): DocumentToolState {
-  return new DocumentToolState(now);
-}
+export const createDocumentToolState = (
+  now?: () => number
+): DocumentToolState => new DocumentToolState(now);
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function isoTime(ms: number | undefined, fallback: number): string {
+const isoTime = (ms: number | undefined, fallback: number): string => {
   const value = typeof ms === "number" && Number.isFinite(ms) ? ms : fallback;
   return new Date(value).toISOString();
-}
+};
 
-function kindOf(annotation: Annotation): AnnotationView["kind"] {
+const kindOf = (annotation: Annotation): AnnotationView["kind"] => {
   if (annotation.type === AnnotationType.DELETION) {
     return "deletion";
   }
@@ -330,12 +330,12 @@ function kindOf(annotation: Annotation): AnnotationView["kind"] {
     return "note";
   }
   return "comment";
-}
+};
 
-function sortByDocumentOrder(
+const sortByDocumentOrder = (
   blocks: readonly Block[],
   annotations: readonly Annotation[]
-): Annotation[] {
+): Annotation[] => {
   const order = new Map(blocks.map((b, i) => [b.id, i] as const));
   return [...annotations].sort((a, b) => {
     const ia = a.blockId
@@ -352,9 +352,9 @@ function sortByDocumentOrder(
     }
     return a.createdA - b.createdA;
   });
-}
+};
 
-function viewOf(
+const viewOf = (
   annotation: Annotation,
   all: readonly Annotation[],
   blocks: readonly Block[],
@@ -362,7 +362,7 @@ function viewOf(
   tracker: AnnotationChangeTracker,
   since: number,
   now: number
-): AnnotationView {
+): AnnotationView => {
   const section = sectionForBlock(
     blocks,
     outline,
@@ -404,14 +404,14 @@ function viewOf(
     }
   }
   return view;
-}
+};
 
 /** The document's questions and answers, in document order, then orphaned answers. */
-export function questionViews(
+export const questionViews = (
   blocks: readonly Block[],
   annotations: readonly Annotation[],
   outline: readonly OutlineEntry[]
-): QuestionView[] {
+): QuestionView[] => {
   const indexed = indexQuestionBlocks(blocks);
   const answers = collectQuestionAnswers(annotations);
   const seen = new Set<string>();
@@ -474,43 +474,42 @@ export function questionViews(
       options: [],
       recommended: [],
       status: questionStatus({ choices: [] }, a),
-      ...(orphanedAnswer !== undefined ? { answer: orphanedAnswer } : {}),
+      ...(orphanedAnswer === undefined ? {} : { answer: orphanedAnswer }),
       orphaned: true,
     });
   }
   return out;
-}
+};
 
-function surfaceOf(session: DocumentSessionView): DocumentSurface {
-  return session.surface;
-}
+const surfaceOf = (session: DocumentSessionView): DocumentSurface =>
+  session.surface;
 
-function trackerFor(
+const trackerFor = (
   state: DocumentToolState,
   path: string | null,
   openPath: string | null
-): AnnotationChangeTracker {
+): AnnotationChangeTracker => {
   if (path === null || path === openPath) {
     return state.main;
   }
   return state.siblings.forPath(path);
-}
+};
 
 /** Observe every document the adapter can see (idempotent, O(n)). */
-export function syncTrackers(
+export const syncTrackers = (
   adapter: DocumentToolAdapter,
   state: DocumentToolState
-): void {
+): void => {
   state.main.observe(adapter.getDocument().annotations);
   for (const sibling of adapter.getSiblingDocuments()) {
     state.siblings.forPath(sibling.path).observe(sibling.annotations);
   }
-}
+};
 
-function otherDocumentActivity(
+const otherDocumentActivity = (
   adapter: DocumentToolAdapter,
   state: DocumentToolState
-): OtherDocumentActivity[] {
+): OtherDocumentActivity[] => {
   const open = adapter.getDocument().path;
   return adapter
     .getSiblingDocuments()
@@ -530,7 +529,7 @@ function otherDocumentActivity(
       };
     })
     .sort((a, b) => (b.lastActivity ?? 0) - (a.lastActivity ?? 0));
-}
+};
 
 export interface DocumentToolsetOptions {
   /** Write tools are offered only while the human can still act (not read-only, not decided). */
@@ -545,46 +544,44 @@ export interface DocumentToolsetOptions {
 // Hooks (nudges + watermark) shared by every tool
 // ---------------------------------------------------------------------------
 
-export function buildDocumentHooks(
+export const buildDocumentHooks = (
   adapter: DocumentToolAdapter,
   state: DocumentToolState,
   toolName: (bare: string) => string
-): ToolsetHooks {
-  return {
-    buildNudges: () => {
-      syncTrackers(adapter, state);
-      const session = adapter.getSession();
-      const document = adapter.getDocument();
-      const snapshot: NudgeSnapshot = {
-        surface: surfaceOf(session),
-        composer: adapter.getComposer(),
-        sourceStale: session.sourceStale,
-        documentEdited: session.editing,
-        pageUrl: session.pageUrl,
-        lastPageUrl: state.lastPageUrl,
-        annotationCount: document.annotations.length,
-        decided: session.decision !== "pending",
-        firstResponse: state.responses === 0,
-        annotations: document.annotations,
-        otherDocuments: otherDocumentActivity(adapter, state),
-        since: state.current.since ?? state.main.watermark,
-        ...(state.current.truncated
-          ? { truncated: state.current.truncated }
-          : {}),
-      };
-      return buildNudges(snapshot, state.main, toolName);
-    },
-    afterResponse: () => {
-      state.main.advance();
-      const session = adapter.getSession();
-      state.lastPageUrl = session.pageUrl;
-      const openSibling = adapter.getSiblingDocuments().find((s) => s.open);
-      state.lastOpenPath = openSibling?.path ?? adapter.getDocument().path;
-      state.responses += 1;
-      state.current = {};
-    },
-  };
-}
+): ToolsetHooks => ({
+  buildNudges: () => {
+    syncTrackers(adapter, state);
+    const session = adapter.getSession();
+    const document = adapter.getDocument();
+    const snapshot: NudgeSnapshot = {
+      surface: surfaceOf(session),
+      composer: adapter.getComposer(),
+      sourceStale: session.sourceStale,
+      documentEdited: session.editing,
+      pageUrl: session.pageUrl,
+      lastPageUrl: state.lastPageUrl,
+      annotationCount: document.annotations.length,
+      decided: session.decision !== "pending",
+      firstResponse: state.responses === 0,
+      annotations: document.annotations,
+      otherDocuments: otherDocumentActivity(adapter, state),
+      since: state.current.since ?? state.main.watermark,
+      ...(state.current.truncated
+        ? { truncated: state.current.truncated }
+        : {}),
+    };
+    return buildNudges(snapshot, state.main, toolName);
+  },
+  afterResponse: () => {
+    state.main.advance();
+    const session = adapter.getSession();
+    state.lastPageUrl = session.pageUrl;
+    const openSibling = adapter.getSiblingDocuments().find((s) => s.open);
+    state.lastOpenPath = openSibling?.path ?? adapter.getDocument().path;
+    state.responses += 1;
+    state.current = {};
+  },
+});
 
 // ---------------------------------------------------------------------------
 // Tools
@@ -606,11 +603,11 @@ const PATH_PARAM = {
     "Folder or linked-doc sessions only: a sibling document path from otherDocuments or list_documents. Default: the open document.",
 };
 
-export function buildDocumentTools(
+export const buildDocumentTools = (
   adapter: DocumentToolAdapter,
   state: DocumentToolState,
   options: DocumentToolsetOptions
-): ToolSpec<never>[] {
+): ToolSpec<never>[] => {
   const { toolName } = options;
   const { now } = state;
 
@@ -920,7 +917,7 @@ export function buildDocumentTools(
       }
       const results: AddCommentResult[] = [];
       let created = 0;
-      for (let index = 0; index < input.comments.length; index++) {
+      for (let index = 0; index < input.comments.length; index += 1) {
         const item = input.comments[index];
         if (!item) {
           continue;
@@ -1062,7 +1059,7 @@ export function buildDocumentTools(
             verified = false;
           } else if (session.surface === "html" && snapshot.html) {
             const plain = htmlToPlainText(snapshot.html);
-            const needle = item.quote.trim().replaceAll(/\s+/g, " ");
+            const needle = item.quote.trim().replaceAll(/\s+/gu, " ");
             if (!plain.includes(needle)) {
               results.push({
                 ok: false,
@@ -1459,7 +1456,7 @@ export function buildDocumentTools(
         if (!known.has(path)) {
           known.set(path, {
             path,
-            ...(sibling.title !== undefined ? { title: sibling.title } : {}),
+            ...(sibling.title === undefined ? {} : { title: sibling.title }),
           });
         }
       }
@@ -1512,6 +1509,6 @@ export function buildDocumentTools(
     tools.push(listDocuments);
   }
   return tools;
-}
+};
 
 export type { Nudge };

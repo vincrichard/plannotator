@@ -10,13 +10,16 @@ import {
 } from "./call-flow-install";
 import type { CallFlowLanguageId } from "./call-flow-languages";
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+const deferred = <T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} => {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((resolvePromise) => {
     resolve = resolvePromise;
   });
   return { promise, resolve };
-}
+};
 
 const installed: CallFlowRuntimeInstallResult = {
   ok: true,
@@ -33,7 +36,7 @@ describe("CallFlowInstallCoordinator", () => {
     const coordinator = new CallFlowInstallCoordinator({
       preflight: async () => ({ ok: true }),
       install: () => {
-        installs++;
+        installs += 1;
         return gate.promise;
       },
     });
@@ -131,7 +134,7 @@ describe("CallFlowInstallCoordinator", () => {
         message: "Node.js was not found.",
       }),
       install: async () => {
-        installs++;
+        installs += 1;
         return installed;
       },
     });
@@ -183,7 +186,7 @@ describe("CallFlowInstallCoordinator", () => {
     const coordinator = new CallFlowInstallCoordinator({
       preflight: async () => ({ ok: true }),
       install: async () => {
-        installs++;
+        installs += 1;
         if (installs === 1) {
           return {
             ok: false,

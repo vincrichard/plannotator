@@ -36,29 +36,24 @@ let pending: Promise<Viz> | null = null;
 let retryDelayMs = 750;
 
 /** Current runtime, or `null` while the slot is empty. */
-export function getGraphvizRuntime(): Viz | null {
-  return runtime;
-}
+export const getGraphvizRuntime = (): Viz | null => runtime;
 
 /** How the current runtime was registered, or `null` while the slot is empty. */
-export function getGraphvizRuntimeSource(): GraphvizRuntimeSource | null {
-  return runtimeSource;
-}
+export const getGraphvizRuntimeSource = (): GraphvizRuntimeSource | null =>
+  runtimeSource;
 
 /** Register an already-instantiated engine (a host with its own import). */
-export function setGraphvizRuntime(
+export const setGraphvizRuntime = (
   next: Viz,
   source: GraphvizRuntimeSource = "host"
-): void {
+): void => {
   runtime = next;
   runtimeSource = source;
   pending = null;
-}
+};
 
 /** The renderer's retry delay for the lazy path. */
-export function getGraphvizRetryDelayMs(): number {
-  return retryDelayMs;
-}
+export const getGraphvizRetryDelayMs = (): number => retryDelayMs;
 
 /**
  * Resolve the engine: at once from a filled slot, otherwise through the
@@ -66,7 +61,7 @@ export function getGraphvizRetryDelayMs(): number {
  * automatic re-attempt, a later mount, or the Retry button) issues a fresh
  * `import()` instead of replaying the cached rejection.
  */
-export function loadGraphvizRuntime(): Promise<Viz> {
+export const loadGraphvizRuntime = (): Promise<Viz> => {
   if (runtime) {
     return Promise.resolve(runtime);
   }
@@ -86,16 +81,16 @@ export function loadGraphvizRuntime(): Promise<Viz> {
     pending = attempt;
   }
   return pending;
-}
+};
 
 /** Test hook: empty the slot, stand in for the lazy import, shorten the retry delay. */
-export function __setGraphvizRuntimeLoaderForTests(
+export const __setGraphvizRuntimeLoaderForTests = (
   next: GraphvizRuntimeLoader | undefined,
   options?: { retryDelayMs?: number }
-): void {
+): void => {
   runtime = null;
   runtimeSource = null;
   pending = null;
   loader = next ?? defaultGraphvizLoader;
   retryDelayMs = options?.retryDelayMs ?? 750;
-}
+};

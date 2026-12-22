@@ -56,7 +56,7 @@ export interface AgentTerminalLayout {
  * dismissing the terminal restores whatever the user had open. See the
  * invariant comment in app.tsx's right-slot handlers.
  */
-export function getAgentTerminalLayout({
+export const getAgentTerminalLayout = ({
   showControls,
   isOpen,
   isRunning,
@@ -64,7 +64,7 @@ export function getAgentTerminalLayout({
   isBelowBreakpoint,
   side,
   isRightPanelOpen,
-}: AgentTerminalLayoutOptions): AgentTerminalLayout {
+}: AgentTerminalLayoutOptions): AgentTerminalLayout => {
   const placement = resolveAnnotateAgentTerminalPlacement(side);
   const isHidden = side === "hidden";
   // A running agent stays mounted even while collapsed, so hiding the panel
@@ -91,4 +91,4 @@ export function getAgentTerminalLayout({
     placement,
     isHidden,
   };
-}
+};

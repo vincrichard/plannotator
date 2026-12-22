@@ -84,13 +84,13 @@ const MODEL_DISCOVERY_TIMEOUT_MS = 10_000;
 // ---------------------------------------------------------------------------
 
 /** Env-var truthiness, matching Claude Code's own `1`/`true` convention. */
-function isTruthyEnv(value: string | undefined): boolean {
+const isTruthyEnv = (value: string | undefined): boolean => {
   if (!value) {
     return false;
   }
   const normalized = value.trim().toLowerCase();
   return normalized === "1" || normalized === "true" || normalized === "yes";
-}
+};
 
 /**
  * A model string that already names a Bedrock/Vertex target — a full ARN
@@ -98,9 +98,8 @@ function isTruthyEnv(value: string | undefined): boolean {
  * `anthropic.` (e.g. `us.anthropic.claude-...`). Bare aliases like
  * `claude-sonnet-4-6` deliberately do NOT match.
  */
-function isCloudModelId(model: string): boolean {
-  return model.startsWith("arn:") || model.includes("anthropic.");
-}
+const isCloudModelId = (model: string): boolean =>
+  model.startsWith("arn:") || model.includes("anthropic.");
 
 /**
  * Resolve the model identifier to hand the Claude Agent SDK.
@@ -122,10 +121,10 @@ function isCloudModelId(model: string): boolean {
  * Returning `undefined` is meaningful: the caller omits `--model` entirely,
  * letting the spawned `claude` resolve the model from its own env config.
  */
-export function resolveSDKModel(
+export const resolveSDKModel = (
   requestedModel: string | undefined,
   env: Record<string, string | undefined> = process.env
-): string | undefined {
+): string | undefined => {
   const onCloud =
     isTruthyEnv(env.CLAUDE_CODE_USE_BEDROCK) ||
     isTruthyEnv(env.CLAUDE_CODE_USE_VERTEX);
@@ -154,13 +153,15 @@ export function resolveSDKModel(
 
   // Fall back to the env default model, or let the SDK inherit from the env.
   return env.ANTHROPIC_MODEL || undefined;
-}
+};
 
 // ---------------------------------------------------------------------------
 // SDK query options — typed to catch typos at compile time
 // ---------------------------------------------------------------------------
 
-function parseEffortLevel(value: string | undefined): EffortLevel | undefined {
+const parseEffortLevel = (
+  value: string | undefined
+): EffortLevel | undefined => {
   if (
     value === "low" ||
     value === "medium" ||
@@ -171,18 +172,18 @@ function parseEffortLevel(value: string | undefined): EffortLevel | undefined {
     return value;
   }
   return undefined;
-}
+};
 
-function parseSettingSources(
+const parseSettingSources = (
   values: string[] | undefined
-): SettingSource[] | undefined {
+): SettingSource[] | undefined => {
   if (!values) {
     return undefined;
   }
   return values.filter(
     (v): v is SettingSource => v === "user" || v === "project" || v === "local"
   );
-}
+};
 
 interface ClaudeSDKQueryOptions {
   /** Omitted when undefined so the SDK inherits the env's default model (Bedrock/Vertex). */
@@ -308,7 +309,7 @@ export class ClaudeAgentSDKProvider implements AIProvider {
           { timeout: MODEL_DISCOVERY_TIMEOUT_MS, windowsHide: true },
           (err, stdout) => {
             resolve(
-              err ? undefined : cliVersionFrom(String(stdout), /claude code/i)
+              err ? undefined : cliVersionFrom(String(stdout), /claude code/iu)
             );
           }
         );
@@ -341,7 +342,7 @@ export class ClaudeAgentSDKProvider implements AIProvider {
         },
       });
       const infos = await Promise.race([
-        q!.supportedModels(),
+        q.supportedModels(),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             reject(new Error("model discovery timed out"));

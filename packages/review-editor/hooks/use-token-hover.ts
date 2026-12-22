@@ -118,9 +118,8 @@ export interface UseTokenHoverResult {
  * window-level typing guards in this package (AllFilesCodeView, FileTree,
  * SectionsPanel) all read the origin this way; this one is not an exception.
  */
-function eventOrigin(event: KeyboardEvent): EventTarget | null {
-  return event.composedPath?.()[0] ?? event.target;
-}
+const eventOrigin = (event: KeyboardEvent): EventTarget | null =>
+  event.composedPath?.()[0] ?? event.target;
 
 /**
  * The primary modifier is also the editing modifier (Cmd+C, Cmd+V, Cmd+A), so
@@ -128,7 +127,7 @@ function eventOrigin(event: KeyboardEvent): EventTarget | null {
  * the diff mid-sentence whenever the pointer happens to be parked there.
  * Typing owns the key; only the pointer's own gesture arms.
  */
-function isTypingTarget(target: EventTarget | null): boolean {
+const isTypingTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
@@ -139,22 +138,21 @@ function isTypingTarget(target: EventTarget | null): boolean {
     tag === "SELECT" ||
     target.isContentEditable
   );
-}
+};
 
-function cacheKey(request: CodeNavRequest): string {
-  return `${request.symbol}|${request.filePath}|${request.side}`;
-}
+const cacheKey = (request: CodeNavRequest): string =>
+  `${request.symbol}|${request.filePath}|${request.side}`;
 
 /**
  * A response is worth a card only when it says something. One stray reference
  * is noise, and an empty card flashing on every hover is worse than no card.
  */
-function meetsRenderThreshold(data: CodeNavHoverResponse): boolean {
+const meetsRenderThreshold = (data: CodeNavHoverResponse): boolean => {
   if (data.backend !== "search") {
     return false;
   }
   return data.definition != null || data.references.length >= 2;
-}
+};
 
 /**
  * Token hover cards over POST /api/code-nav/hover.
@@ -169,10 +167,10 @@ function meetsRenderThreshold(data: CodeNavHoverResponse): boolean {
  * @param options the user's trigger mode and dwell. Omitted means the shipped
  *   hover-at-default-delay behavior.
  */
-export function useTokenHover(
+export const useTokenHover = (
   snapshotId?: string,
   options: UseTokenHoverOptions = {}
-): UseTokenHoverResult {
+): UseTokenHoverResult => {
   const {
     mode = "hover",
     delayMs = DEFAULT_TOKEN_HOVER_DELAY_MS,
@@ -601,4 +599,4 @@ export function useTokenHover(
     onCardLeave,
     close,
   };
-}
+};

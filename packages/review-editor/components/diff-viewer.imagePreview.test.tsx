@@ -72,7 +72,7 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
   let intersect: (() => void) | null = null;
 
   /** An IntersectionObserver the test drives; `autoIntersect` fires on observe. */
-  function installObserver(autoIntersect: boolean) {
+  const installObserver = (autoIntersect: boolean) => {
     globalThis.IntersectionObserver = class {
       private readonly cb: IntersectionObserverCallback;
       constructor(cb: IntersectionObserverCallback) {
@@ -95,9 +95,9 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
         return [];
       }
     } as unknown as typeof IntersectionObserver;
-  }
+  };
 
-  function installFetch(respond: Responder) {
+  const installFetch = (respond: Responder) => {
     globalThis.fetch = (async (
       input: RequestInfo | URL,
       init?: RequestInit
@@ -106,7 +106,7 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
       if (url.startsWith("/api/review-image")) {
         imageRequests.push({
           url,
-          ...(init?.signal !== undefined ? { signal: init.signal } : {}),
+          ...(init?.signal === undefined ? {} : { signal: init.signal }),
         });
         return await respond(
           new URL(url, "http://x").searchParams.get("side") ?? ""
@@ -119,7 +119,7 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
         }
       );
     }) as typeof fetch;
-  }
+  };
 
   const image = (bytes: Uint8Array<ArrayBuffer>) =>
     new Response(bytes, {
@@ -155,7 +155,9 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
           onDeleteAnnotation={() => {}}
         />
       );
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 40);
+      });
     });
     return host;
   }
@@ -250,7 +252,9 @@ describe.if(hasDom)("image preview in the single-file view (DOM)", () => {
     expect(imageRequests).toHaveLength(0);
     await act(async () => {
       intersect!();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
     });
     expect(imageRequests).toHaveLength(2);
   });

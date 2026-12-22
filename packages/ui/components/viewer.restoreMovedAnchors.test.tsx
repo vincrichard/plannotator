@@ -43,10 +43,10 @@ interface ViewerHandle {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function restore(
+const restore = async (
   markdown: string,
   annotations: Annotation[]
-): Promise<AnnotationRestoreReport[]> {
+): Promise<AnnotationRestoreReport[]> => {
   const { Viewer } = must(viewerMod, "viewerMod");
   const reports: AnnotationRestoreReport[] = [];
   const el = document.createElement("div");
@@ -76,7 +76,7 @@ async function restore(
     must(ref.current, "viewer ref").applySharedAnnotations(annotations);
   });
   return reports;
-}
+};
 
 afterEach(async () => {
   if (root) {

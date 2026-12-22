@@ -9,14 +9,11 @@ import type {
 // on demand with the normal diff gutters, selection and context expansion.
 export const MAX_HIGHLIGHT_LINES = 4096;
 
-function parked() {
+const parked = () =>
   // Herdr keeps some off-screen Chromium windows "visible". Its existing
   // pause marker is present only while it has parked this review's polls.
-  return (
-    document.hidden ||
-    Boolean(Reflect.get(window, Symbol.for("herdr.webtab.reviewPolls")))
-  );
-}
+  document.hidden ||
+  Boolean(Reflect.get(window, Symbol.for("herdr.webtab.reviewPolls")));
 
 /**
  * Pierre sends one render per worker, but can send a theme change while a
@@ -133,10 +130,10 @@ export class ReviewHighlightWorker extends EventTarget {
       }
       if (request.customExtensionsVersion != null) {
         this.setup.customExtensionsVersion = request.customExtensionsVersion;
-        if (request.customExtensionMap !== undefined) {
-          this.setup.customExtensionMap = request.customExtensionMap;
-        } else {
+        if (request.customExtensionMap === undefined) {
           delete this.setup.customExtensionMap;
+        } else {
+          this.setup.customExtensionMap = request.customExtensionMap;
         }
       }
       if (this.plain) {

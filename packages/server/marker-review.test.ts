@@ -41,49 +41,43 @@ const CLOSE = markerClose(NONCE);
 // NDJSON builders, mirroring each engine's real stream shape.
 // ---------------------------------------------------------------------------
 
-function ndjson(obj: unknown): string {
-  return `${JSON.stringify(obj)}\n`;
-}
+const ndjson = (obj: unknown): string => `${JSON.stringify(obj)}\n`;
 
 /** Cursor: a real partial-output assistant delta (timestamp_ms, no model_call_id). */
-function cursorDelta(text: string, ts = 1): string {
-  return ndjson({
+const cursorDelta = (text: string, ts = 1): string =>
+  ndjson({
     type: "assistant",
     timestamp_ms: ts,
     message: { content: text },
   });
-}
 /** Cursor: a duplicate flush (model_call_id present) — must be skipped. */
-function cursorDuplicate(text: string, ts = 1): string {
-  return ndjson({
+const cursorDuplicate = (text: string, ts = 1): string =>
+  ndjson({
     type: "assistant",
     timestamp_ms: ts,
     model_call_id: "call_1",
     message: { content: text },
   });
-}
 /** OpenCode: a finalized text part (the only events carrying assistant text). */
-function opencodeText(text: string): string {
-  return ndjson({
+const opencodeText = (text: string): string =>
+  ndjson({
     type: "text",
     timestamp: 1,
     sessionID: "s1",
     part: { type: "text", text, time: { start: 1, end: 2 } },
   });
-}
 
-function markerBlock(payload: unknown): string {
-  return `${OPEN}\n${JSON.stringify(payload, null, 2)}\n${CLOSE}`;
-}
+const markerBlock = (payload: unknown): string =>
+  `${OPEN}\n${JSON.stringify(payload, null, 2)}\n${CLOSE}`;
 
-function chunkify(s: string, parts: number): string[] {
+const chunkify = (s: string, parts: number): string[] => {
   const size = Math.ceil(s.length / parts);
   const out: string[] = [];
   for (let i = 0; i < s.length; i += size) {
     out.push(s.slice(i, i + size));
   }
   return out;
-}
+};
 
 const validReview: MarkerReviewOutput = {
   findings: [
@@ -396,7 +390,8 @@ describe("reduceMarkerStream: cursor", () => {
     const { canonicalText, recordCount } = reduceMarkerStream(stdout, cursor);
     expect(canonicalText).toBe("real text");
     expect(canonicalText).not.toContain("DUP");
-    expect(recordCount).toBe(3); // malformed line not counted
+    // malformed line not counted
+    expect(recordCount).toBe(3);
   });
 });
 
@@ -587,7 +582,7 @@ describe("parseMarkerStreamOutput: failure modes → null", () => {
 
   test("nonce: makeMarkerNonce round-trips through a composed prompt; wrong/absent nonce fails closed", () => {
     const nonce = makeMarkerNonce();
-    expect(nonce).toMatch(/^pn[0-9a-f]{12}$/);
+    expect(nonce).toMatch(/^pn[0-9a-f]{12}$/u);
     const prompt = composeMarkerReviewPrompt(
       undefined,
       "review the diff",
@@ -842,7 +837,8 @@ describe("transformMarkerFindings: line/file/general, nothing dropped", () => {
       cursor.author,
       "/repo"
     );
-    expect(out).toHaveLength(3); // nothing dropped
+    // nothing dropped
+    expect(out).toHaveLength(3);
 
     const [line, file, general] = out;
     expect(line.scope).toBe("line");

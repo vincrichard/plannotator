@@ -287,17 +287,15 @@ describe("classifyMatch", () => {
 // ---------------------------------------------------------------------------
 
 describe("rankLocations", () => {
-  function loc(overrides: Partial<CodeNavLocation>): CodeNavLocation {
-    return {
-      kind: "reference",
-      confidence: "possible",
-      filePath: "src/other.ts",
-      line: 1,
-      column: 0,
-      snippet: "some code",
-      ...overrides,
-    };
-  }
+  const loc = (overrides: Partial<CodeNavLocation>): CodeNavLocation => ({
+    kind: "reference",
+    confidence: "possible",
+    filePath: "src/other.ts",
+    line: 1,
+    column: 0,
+    snippet: "some code",
+    ...overrides,
+  });
 
   test("same file ranks first", () => {
     const locations = [
@@ -997,7 +995,8 @@ describe("scanDocComment", () => {
   test("caps at 600 characters", () => {
     const lines = [`// ${"a".repeat(900)}`, "function charge() {}"];
     const result = scanDocComment(lines, 1, "typescript");
-    expect(result!.length).toBe(601); // 600 + the truncation marker
+    // 600 + the truncation marker
+    expect(result!.length).toBe(601);
   });
 
   test("an out-of-range definition line scans nothing", () => {
@@ -1033,7 +1032,8 @@ describe("buildSignature", () => {
 
   test("caps at 300 characters", () => {
     const result = buildSignature([`const x = "${"y".repeat(500)}";`], 0);
-    expect(result!.text.length).toBe(301); // 300 + the truncation marker
+    // 300 + the truncation marker
+    expect(result!.text.length).toBe(301);
   });
 
   test("a blank or missing line has no signature", () => {
@@ -1063,20 +1063,18 @@ function rgMatch(
   });
 }
 
-function stubRuntime(
+const stubRuntime = (
   stdout: string,
   files?: Record<string, string>
-): CodeNavRuntime {
-  return {
-    async runCommand(_command, args) {
-      if (args[0] === "--version") {
-        return { stdout: "rg 14", stderr: "", exitCode: 0 };
-      }
-      return { stdout, stderr: "", exitCode: 0 };
-    },
-    ...(files ? { readFile: async (path: string) => files[path] ?? null } : {}),
-  };
-}
+): CodeNavRuntime => ({
+  async runCommand(_command, args) {
+    if (args[0] === "--version") {
+      return { stdout: "rg 14", stderr: "", exitCode: 0 };
+    }
+    return { stdout, stderr: "", exitCode: 0 };
+  },
+  ...(files ? { readFile: async (path: string) => files[path] ?? null } : {}),
+});
 
 const HOVER_REQUEST = {
   symbol: "charge",

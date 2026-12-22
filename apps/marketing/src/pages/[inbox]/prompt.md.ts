@@ -9,9 +9,8 @@ import { INBOX_LAUNCHED } from "../../lib/inbox-launch";
 import prompt from "../../lib/inbox-prompt.md?raw";
 
 // Generated with the page, behind the same launch switch.
-export function getStaticPaths() {
-  return INBOX_LAUNCHED ? [{ params: { inbox: "inbox" } }] : [];
-}
+export const getStaticPaths = () =>
+  INBOX_LAUNCHED ? [{ params: { inbox: "inbox" } }] : [];
 
 export const GET: APIRoute = () =>
   new Response(prompt, {

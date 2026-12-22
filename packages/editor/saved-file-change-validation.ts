@@ -10,12 +10,12 @@ export interface SavedFileChangeValidationResult {
   unverified: SavedFileChangeDraftData[];
 }
 
-export async function validateSavedFileChanges(
+export const validateSavedFileChanges = async (
   changes: SavedFileChangeDraftData[],
   resolveSourceSave: (
     change: SavedFileChangeDraftData
   ) => Promise<SourceSaveProbeResult>
-): Promise<SavedFileChangeValidationResult> {
+): Promise<SavedFileChangeValidationResult> => {
   const valid: SavedFileChangeDraftData[] = [];
   const dropped: SavedFileChangeValidationResult["dropped"] = [];
   const unverified: SavedFileChangeDraftData[] = [];
@@ -49,4 +49,4 @@ export async function validateSavedFileChanges(
   }
 
   return { valid, dropped, unverified };
-}
+};

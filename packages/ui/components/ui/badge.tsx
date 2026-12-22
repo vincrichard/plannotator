@@ -33,13 +33,13 @@ const badgeVariants = cva(
   }
 );
 
-function Badge({
+const Badge = ({
   className,
   variant,
   render,
   ...props
-}: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
-  return useRender({
+}: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) =>
+  useRender({
     defaultTagName: "span",
     render,
     props: mergeProps<"span">(
@@ -50,6 +50,5 @@ function Badge({
       props
     ),
   });
-}
 
 export { Badge, badgeVariants };

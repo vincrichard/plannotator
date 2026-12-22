@@ -37,12 +37,12 @@ type OpenCodeSDK = typeof import("@opencode-ai/sdk");
 
 let sdk: OpenCodeSDK | null = null;
 
-async function getSDK() {
+const getSDK = async () => {
   if (!sdk) {
     sdk = await import("@opencode-ai/sdk");
   }
   return sdk;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Provider
@@ -236,7 +236,7 @@ export class OpenCodeProvider implements AIProvider {
   dispose(): void {
     // Invalidate any in-flight doStart so a spawn completing after this
     // point reaps itself instead of resurrecting the provider.
-    this.startEpoch++;
+    this.startEpoch += 1;
     if (this.exitHandler) {
       process.removeListener("exit", this.exitHandler);
       this.exitHandler = null;

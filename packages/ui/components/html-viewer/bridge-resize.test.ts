@@ -18,7 +18,7 @@ import { describe, expect, test } from "bun:test";
 
 import { BRIDGE_SCRIPT } from "./bridge-script";
 
-function extractFunction(source: string, name: string): string {
+const extractFunction = (source: string, name: string): string => {
   const start = source.indexOf(`function ${name}(`);
   if (start === -1) {
     throw new Error(`bridge no longer defines ${name}`);
@@ -35,7 +35,7 @@ function extractFunction(source: string, name: string): string {
     }
   }
   throw new Error(`unbalanced braces around ${name}`);
-}
+};
 
 interface FakeBox {
   top: number;
@@ -64,7 +64,7 @@ const DEFAULT_STYLE: Record<string, string> = {
   borderBottomWidth: "0px",
 };
 
-function build(box: FakeBox): FakeEl {
+const build = (box: FakeBox): FakeEl => {
   const el: FakeEl = {
     box,
     scrollHeight: box.scrollHeight ?? box.bottom - box.top,
@@ -81,14 +81,14 @@ function build(box: FakeBox): FakeEl {
   }
   el.lastElementChild = prev;
   return el;
-}
+};
 
 /** Run the shipped measure against a fake body (and a root that, like an
  *  html{height:100%} root, is as tall as the frame: the measure must not care). */
-function measure(
+const measure = (
   bodyBox: FakeBox,
   opts: { scrollY?: number; frameHeight?: number } = {}
-): number {
+): number => {
   const body = build(bodyBox);
   const frameHeight = opts.frameHeight ?? 600;
   const root = {
@@ -113,7 +113,7 @@ function measure(
      return measureContentHeight();`
   );
   return fn(fakeDocument, fakeWindow) as number;
-}
+};
 
 describe("measureContentHeight (bridge frame auto-height)", () => {
   test("a top margin collapsed through a margin-less body is counted", () => {
@@ -184,10 +184,10 @@ describe("nextResizeHeight (feedback guard)", () => {
   )() as (state: object, h: number, viewport: number) => number | null;
 
   /** Drive the bridge/parent loop until the parent stops being asked to resize. */
-  function settle(
+  const settle = (
     measureAt: (viewport: number) => number,
     startViewport = 600
-  ) {
+  ) => {
     const state = { last: 0, excess: 0, awaiting: false };
     let viewport = startViewport;
     const posted: number[] = [];
@@ -197,10 +197,11 @@ describe("nextResizeHeight (feedback guard)", () => {
         break;
       }
       posted.push(h);
-      viewport = h; // the parent applies the height
+      // the parent applies the height
+      viewport = h;
     }
     return { posted, viewport, state };
-  }
+  };
 
   test("frame-coupled content stops growing after one grow", () => {
     const { posted } = settle((viewport) => viewport + 16);

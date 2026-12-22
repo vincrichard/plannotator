@@ -24,14 +24,14 @@ export type AnnotationScope = "current" | "all";
 const ANNOTATION_SCOPE_KEY = "plannotator-annotation-scope";
 
 /** The user's explicit last choice, or null when they have never chosen. */
-export function getAnnotationScopePreference(): AnnotationScope | null {
+export const getAnnotationScopePreference = (): AnnotationScope | null => {
   const raw = getItem(ANNOTATION_SCOPE_KEY);
   return raw === "all" || raw === "current" ? raw : null;
-}
+};
 
-export function setAnnotationScopePreference(scope: AnnotationScope): void {
+export const setAnnotationScopePreference = (scope: AnnotationScope): void => {
   setItem(ANNOTATION_SCOPE_KEY, scope);
-}
+};
 
 /**
  * Group key for the open document when it has no path of its own — plan review,
@@ -66,10 +66,10 @@ export interface AnnotationDocumentGroup {
  * that contains it (the same `${dir}/${node.path}` shape the file browser
  * renders), falling back to the bare file name when no root matches.
  */
-export function documentLabel(
+export const documentLabel = (
   path: string,
   roots: readonly string[] = []
-): string {
+): string => {
   const normalized = normalizeBrowserPath(path);
   let best = "";
   for (const root of roots) {
@@ -89,14 +89,14 @@ export function documentLabel(
   }
   const lastSlash = normalized.lastIndexOf("/");
   return lastSlash === -1 ? normalized : normalized.slice(lastSlash + 1);
-}
+};
 
 /**
  * One group per document that actually carries feedback, the open document
  * first and the rest ordered by path. Documents without annotations are
  * dropped: the view answers "where is my feedback", not "what files exist".
  */
-export function groupAnnotationsByDocument(
+export const groupAnnotationsByDocument = (
   documents: Iterable<AnnotationDocumentInput>,
   currentPath: string | null,
   roots: readonly string[] = [],
@@ -106,7 +106,7 @@ export function groupAnnotationsByDocument(
    * Absent: the open document first, the rest by path.
    */
   order?: readonly string[] | null
-): AnnotationDocumentGroup[] {
+): AnnotationDocumentGroup[] => {
   const normalizedCurrent = currentPath
     ? normalizeBrowserPath(currentPath)
     : null;
@@ -142,7 +142,7 @@ export function groupAnnotationsByDocument(
     return a.path.localeCompare(b.path);
   });
   return groups;
-}
+};
 
 /**
  * The panel's groups for a session: every cached document plus the OPEN one,
@@ -154,14 +154,14 @@ export function groupAnnotationsByDocument(
  * groups by path alone dropped it from the list, so the "All files" view hid
  * the reviewer's own comments on the document in front of them.
  */
-export function buildAnnotationDocumentGroups(input: {
+export const buildAnnotationDocumentGroups = (input: {
   /** Documents held in the linked-doc cache, keyed by path. */
   cached: Iterable<readonly [string, readonly Annotation[]]>;
   current: { key: string; label?: string; annotations: readonly Annotation[] };
   roots?: readonly string[];
   /** A fixed reading order; see groupAnnotationsByDocument. */
   order?: readonly string[] | null;
-}): AnnotationDocumentGroup[] {
+}): AnnotationDocumentGroup[] => {
   const byPath = new Map<string, readonly Annotation[]>();
   for (const [path, annotations] of input.cached) {
     byPath.set(path, annotations);
@@ -179,7 +179,7 @@ export function buildAnnotationDocumentGroups(input: {
     input.roots ?? [],
     input.order
   );
-}
+};
 
 /**
  * Which scope the panel opens on for the document that just became active.
@@ -188,13 +188,13 @@ export function buildAnnotationDocumentGroups(input: {
  * feature: landing on a file with no feedback while feedback exists elsewhere
  * would otherwise show "No annotations yet" next to a session full of comments.
  */
-export function resolveInitialAnnotationScope(input: {
+export const resolveInitialAnnotationScope = (input: {
   saved: AnnotationScope | null;
   /** Annotations on the document that is open now. */
   currentCount: number;
   /** Annotations on every other document in the session. */
   otherCount: number;
-}): AnnotationScope {
+}): AnnotationScope => {
   if (input.saved === "all") {
     return "all";
   }
@@ -202,4 +202,4 @@ export function resolveInitialAnnotationScope(input: {
     return "all";
   }
   return "current";
-}
+};

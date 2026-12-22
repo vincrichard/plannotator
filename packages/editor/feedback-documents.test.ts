@@ -34,12 +34,12 @@ const A_TEXT = "# A\n\nAlpha paragraph to quote.";
 const B_TEXT = "# B\n\nBravo paragraph to quote.";
 const PLAN_TEXT = "# Plan\n\nPlan paragraph to quote.";
 
-function inline(
+const inline = (
   id: string,
   markdown: string,
   quote: string,
   text: string
-): Annotation {
+): Annotation => {
   const block = parseMarkdownToBlocks(markdown).find(
     (b) => b.type === "paragraph"
   )!;
@@ -54,29 +54,29 @@ function inline(
     originalText: quote,
     createdA: 1,
   };
-}
+};
 
-function global(id: string, text: string): Annotation {
-  return {
-    id,
-    blockId: "",
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.GLOBAL_COMMENT,
-    text,
-    originalText: "",
-    createdA: 2,
-  };
-}
+const global = (id: string, text: string): Annotation => ({
+  id,
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.GLOBAL_COMMENT,
+  text,
+  originalText: "",
+  createdA: 2,
+});
 
-function doc(markdown: string, annotations: Annotation[]): CachedDocState {
-  return { annotations, globalAttachments: [], markdown };
-}
+const doc = (markdown: string, annotations: Annotation[]): CachedDocState => ({
+  annotations,
+  globalAttachments: [],
+  markdown,
+});
 
 type Source = "file" | "folder" | null;
 
 /** What App's getCurrentFeedbackPayload hands the builder. */
-function submit(args: {
+const submit = (args: {
   annotateSource: Source;
   feedbackDocuments: FeedbackDocuments;
   live: {
@@ -85,7 +85,7 @@ function submit(args: {
     globalAttachments?: ImageAttachment[];
   };
   externalAnnotations?: Annotation[];
-}): string {
+}): string => {
   const externals = args.externalAnnotations ?? [];
   const sections = resolveFeedbackSections({
     feedbackDocuments: args.feedbackDocuments,
@@ -118,11 +118,10 @@ function submit(args: {
     directEditsSection: "",
     savedFileChangesSection: "",
   });
-}
+};
 
-function count(haystack: string, needle: string): number {
-  return haystack.split(needle).length - 1;
-}
+const count = (haystack: string, needle: string): number =>
+  haystack.split(needle).length - 1;
 
 /** Folder sessions: the root is the empty folder placeholder, stashed while a file is open. */
 const FOLDER_ROOT = {
@@ -502,8 +501,8 @@ describe("mergeExternalsIntoMessageEntries", () => {
     source: "browser-agent",
   });
 
-  function exportMessages(entries: ReturnType<typeof entry>[]): string {
-    return buildCompleteAnnotateFeedback({
+  const exportMessages = (entries: ReturnType<typeof entry>[]): string =>
+    buildCompleteAnnotateFeedback({
       blocks: [],
       annotations: [],
       globalAttachments: [],
@@ -517,7 +516,6 @@ describe("mergeExternalsIntoMessageEntries", () => {
       savedFileChangesSection: "",
       messageEntries: entries,
     });
-  }
 
   test("an external comment rides the current message into the export and the submit body", () => {
     const entries = [entry("latest", A_TEXT, []), entry("older", B_TEXT, [])];

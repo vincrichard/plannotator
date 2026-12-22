@@ -28,11 +28,11 @@ afterEach(() => {
   host = null;
 });
 
-function render(
+const render = (
   phone: boolean,
   onUndo: () => void,
   onReply: () => void
-): HTMLElement {
+): HTMLElement => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -61,7 +61,7 @@ function render(
     );
   });
   return host.querySelector("[data-inbox-toast]") as HTMLElement;
-}
+};
 
 test.skipIf(!hasDom)("a phone: the short line and Undo, which undoes", () => {
   let undone = 0;

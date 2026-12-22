@@ -80,10 +80,10 @@ export interface DiscoveredSkill {
  * Roots that resolve (via realpath) to the same on-disk directory are deduped,
  * keeping the first occurrence.
  */
-export function resolveGlobalSkillRoots(): {
+export const resolveGlobalSkillRoots = (): {
   dir: string;
   root: SkillRoot;
-}[] {
+}[] => {
   // Prefer $HOME (where the user's dotfiles live, and what every other skill
   // tool keys off), falling back to the OS home. homedir() caches at process
   // start and ignores a later HOME, so $HOME is also what makes this testable.
@@ -126,23 +126,23 @@ export function resolveGlobalSkillRoots(): {
     roots.push(candidate);
   }
   return roots;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Discovery
 // ---------------------------------------------------------------------------
 
 /** True iff `dir/SKILL.md` exists and is a regular file. */
-function hasSkillMd(dir: string): boolean {
+const hasSkillMd = (dir: string): boolean => {
   try {
     return statSync(join(dir, "SKILL.md")).isFile();
   } catch {
     return false;
   }
-}
+};
 
 /** List immediate subdirectories of `dir` (skipping known noise dirs), or []. */
-function listSubdirs(dir: string): string[] {
+const listSubdirs = (dir: string): string[] => {
   let entries: import("node:fs").Dirent[];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -179,7 +179,7 @@ function listSubdirs(dir: string): string[] {
       return false;
     })
     .map((e) => e.name);
-}
+};
 
 /**
  * Discover skills across the global roots. A skill is any directory containing a
@@ -193,14 +193,15 @@ function listSubdirs(dir: string): string[] {
  * Dedup by skill `name` across roots — first-seen wins, ordered Claude → Codex
  * → universal (the same first-seen-wins clash story as the old JSON design).
  */
-export function discoverSkills(): DiscoveredSkill[] {
+export const discoverSkills = (): DiscoveredSkill[] => {
   const byName = new Map<string, DiscoveredSkill>();
 
   const add = (dir: string, root: SkillRoot) => {
-    const name = dir.replace(/^.*[\\/]/, "");
+    const name = dir.replace(/^.*[\\/]/u, "");
     if (byName.has(name)) {
       return;
-    } // first-seen wins on a cross-root name clash
+      // first-seen wins on a cross-root name clash
+    }
     byName.set(name, {
       name,
       sourcePath: dir,
@@ -218,7 +219,8 @@ export function discoverSkills(): DiscoveredSkill[] {
       const childDir = join(rootDir, childName);
       if (hasSkillMd(childDir)) {
         add(childDir, root);
-        continue; // don't descend past a discovered skill
+        // don't descend past a discovered skill
+        continue;
       }
       // Walk one extra level for the `skills/<category>/<skill>/` catalog layout.
       for (const grandName of listSubdirs(childDir)) {
@@ -231,7 +233,7 @@ export function discoverSkills(): DiscoveredSkill[] {
   }
 
   return [...byName.values()];
-}
+};
 
 // ---------------------------------------------------------------------------
 // Body extraction (no frontmatter parsing)
@@ -244,22 +246,22 @@ export function discoverSkills(): DiscoveredSkill[] {
  *
  * No leading `---` block → the whole file is the body.
  */
-export function stripFrontmatter(raw: string): string {
+export const stripFrontmatter = (raw: string): string => {
   // Tolerate a UTF-8 BOM and either line ending.
-  const text = raw.replace(/^﻿/, "");
-  const match = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  const text = raw.replace(/^﻿/u, "");
+  const match = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/u.exec(text);
   if (!match) {
     return text;
   }
   return text.slice(match[0].length);
-}
+};
 
 /**
  * True iff the skill directory carries files beyond SKILL.md — `references/`,
  * `scripts/`, or `assets/` the body may point at by relative path. An unreadable
  * dir is treated as no extra files; never throws.
  */
-function skillHasExtraFiles(sourcePath: string): boolean {
+const skillHasExtraFiles = (sourcePath: string): boolean => {
   let entries: string[];
   try {
     entries = readdirSync(sourcePath);
@@ -267,7 +269,7 @@ function skillHasExtraFiles(sourcePath: string): boolean {
     return false;
   }
   return entries.some((name) => name !== "SKILL.md");
-}
+};
 
 /**
  * The one line prepended to a skill's instructions when it carries extra files,
@@ -277,9 +279,8 @@ function skillHasExtraFiles(sourcePath: string): boolean {
  * The agent reads those files on demand (progressive disclosure) straight from
  * where the skill already lives — which it can, since it shares the filesystem.
  */
-function skillFilesPointerLine(skillDir: string): string {
-  return `This review skill's files (references, scripts, assets) are at: ${skillDir}\nResolve any relative paths in the instructions below (e.g. references/, scripts/, assets/) against that absolute directory — the working directory is the repository under review, not the skill directory.`;
-}
+const skillFilesPointerLine = (skillDir: string): string =>
+  `This review skill's files (references, scripts, assets) are at: ${skillDir}\nResolve any relative paths in the instructions below (e.g. references/, scripts/, assets/) against that absolute directory — the working directory is the repository under review, not the skill directory.`;
 
 // ---------------------------------------------------------------------------
 // Reference catalog (skill mentions in plan/annotate comments)
@@ -330,10 +331,10 @@ export interface ReferenceSkill {
  * `truncated` reports whether the file continues past the read (the head may
  * have cut frontmatter short — the parser must not fail open on that).
  */
-function readFileHead(
+const readFileHead = (
   path: string,
   maxBytes: number
-): { text: string; truncated: boolean } | null {
+): { text: string; truncated: boolean } | null => {
   let fd: number;
   try {
     fd = openSync(path, "r");
@@ -353,14 +354,14 @@ function readFileHead(
   } finally {
     closeSync(fd);
   }
-}
+};
 
 /**
  * Strip a trailing YAML comment from an unquoted scalar: a `#` preceded by
  * whitespace starts a comment (`true # note` → `true`). Quoted scalars keep
  * their content verbatim; a comment after the closing quote is dropped.
  */
-function stripYamlScalarComment(value: string): string {
+const stripYamlScalarComment = (value: string): string => {
   const quote = value[0];
   if (quote === '"' || quote === "'") {
     const close = value.indexOf(quote, 1);
@@ -369,16 +370,16 @@ function stripYamlScalarComment(value: string): string {
     }
     return value;
   }
-  return value.replace(/(^|[ \t])#.*$/, "").trim();
-}
+  return value.replace(/(^|[ \t])#.*$/u, "").trim();
+};
 
 /** The truthy spellings accepted for `disable-model-invocation` (YAML 1.1 bools + `1`). */
-function isYamlTruthy(value: string): boolean {
+const isYamlTruthy = (value: string): boolean => {
   const v = stripYamlScalarComment(value)
-    .replaceAll(/^["']|["']$/g, "")
+    .replaceAll(/^["']|["']$/gu, "")
     .toLowerCase();
   return v === "true" || v === "yes" || v === "on" || v === "1";
-}
+};
 
 /**
  * Extract the two frontmatter fields the reference picker needs: `description`
@@ -399,40 +400,40 @@ function isYamlTruthy(value: string): boolean {
  * before. (`options.truncated` is kept for callers but no longer gates the
  * fail-closed path.)
  */
-export function parseSkillFrontmatterMeta(
+export const parseSkillFrontmatterMeta = (
   raw: string,
   _options: { truncated?: boolean } = {}
 ): {
   description?: string;
   humanOnly: boolean;
-} {
-  const text = raw.replace(/^﻿/, "");
-  const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+} => {
+  const text = raw.replace(/^﻿/u, "");
+  const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u.exec(text);
   let block: string;
   let failClosed = false;
   if (match?.[1] !== undefined) {
     block = match[1];
-  } else if (/^---\r?\n/.test(text)) {
+  } else if (/^---\r?\n/u.test(text)) {
     // Frontmatter opened but never closed (truncated head read OR a complete
     // file with an unterminated block): scan what we have, and fail closed on
     // the flag unless a flag line was seen.
-    block = text.replace(/^---\r?\n/, "");
+    block = text.replace(/^---\r?\n/u, "");
     failClosed = true;
   } else {
     return { humanOnly: false };
   }
 
-  const lines = block.split(/\r?\n/);
+  const lines = block.split(/\r?\n/u);
   let description: string | undefined;
   let humanOnly = false;
   let sawFlag = false;
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (line === undefined) {
       continue;
     }
-    const kv = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(line);
+    const kv = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/u.exec(line);
     if (!kv?.[1] || kv[2] === undefined) {
       continue;
     }
@@ -443,10 +444,10 @@ export function parseSkillFrontmatterMeta(
       sawFlag = true;
       humanOnly = isYamlTruthy(value);
     } else if (key === "description") {
-      if (value === "" || /^[>|][+-]?$/.test(value)) {
+      if (value === "" || /^[>|][+-]?$/u.test(value)) {
         // Block scalar: gather the following indented lines into one line.
         const parts: string[] = [];
-        for (let j = i + 1; j < lines.length; j++) {
+        for (let j = i + 1; j < lines.length; j += 1) {
           const nextLine = lines[j];
           if (nextLine === undefined) {
             break;
@@ -454,7 +455,7 @@ export function parseSkillFrontmatterMeta(
           if (nextLine.trim() === "") {
             continue;
           }
-          if (!/^[ \t]/.test(nextLine)) {
+          if (!/^[ \t]/u.test(nextLine)) {
             break;
           }
           parts.push(nextLine.trim());
@@ -462,7 +463,7 @@ export function parseSkillFrontmatterMeta(
         description = parts.join(" ");
       } else {
         description = stripYamlScalarComment(value).replaceAll(
-          /^["']|["']$/g,
+          /^["']|["']$/gu,
           ""
         );
       }
@@ -476,7 +477,7 @@ export function parseSkillFrontmatterMeta(
     description = description.slice(0, MAX_SKILL_DESCRIPTION_LEN);
   }
   return { ...(description ? { description } : {}), humanOnly };
-}
+};
 
 /**
  * The reference catalog: every discovered skill (same roots, dedupe, and
@@ -485,7 +486,7 @@ export function parseSkillFrontmatterMeta(
  * never cached or persisted server-side (the catalog is ephemeral by design).
  * A skill whose SKILL.md cannot be read is skipped; this never throws.
  */
-export function listReferenceSkills(): ReferenceSkill[] {
+export const listReferenceSkills = (): ReferenceSkill[] => {
   const skills: ReferenceSkill[] = [];
   // Sort BEFORE capping: readdir order is filesystem-dependent, so slicing
   // first would make which 500 survive nondeterministic across machines.
@@ -508,7 +509,7 @@ export function listReferenceSkills(): ReferenceSkill[] {
     });
   }
   return skills;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Reference content (human-only skill injection into exported feedback)
@@ -571,9 +572,9 @@ export interface ReferenceSkillContent {
  * file cannot be read, or the body is empty — the client then falls back to
  * naming the skill plus its directory.
  */
-export function readReferenceSkillContent(
+export const readReferenceSkillContent = (
   name: string
-): ReferenceSkillContent | null {
+): ReferenceSkillContent | null => {
   if (!name || name === "." || name === "..") {
     return null;
   }
@@ -595,14 +596,14 @@ export function readReferenceSkillContent(
   const meta = parseSkillFrontmatterMeta(head.text, {
     truncated: head.truncated,
   });
-  const raw = head.text.replace(/^﻿/, "");
+  const raw = head.text.replace(/^﻿/u, "");
   // Frontmatter that OPENED but never closed within the head read: when the
   // file continues past the read, the metadata alone exceeds the bound — fall
   // back rather than injecting a screenful of raw YAML as "instructions". (In
   // a complete file the unterminated block keeps its pre-bound behavior: the
   // whole text is the body, exactly as readFileSync produced before.)
-  const frontmatterOpened = /^---\r?\n/.test(raw);
-  const frontmatterClosed = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.test(
+  const frontmatterOpened = /^---\r?\n/u.test(raw);
+  const frontmatterClosed = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/u.test(
     raw
   );
   if (head.truncated && frontmatterOpened && !frontmatterClosed) {
@@ -630,7 +631,7 @@ export function readReferenceSkillContent(
     truncated,
     humanOnly: meta.humanOnly,
   };
-}
+};
 
 // ---------------------------------------------------------------------------
 // Curation
@@ -646,7 +647,7 @@ export function readReferenceSkillContent(
  *
  * Returns the set of enabled names, or `null` when there is no valid curation.
  */
-export function readCuratedSkillNames(): Set<string> | null {
+export const readCuratedSkillNames = (): Set<string> | null => {
   const path = join(getPlannotatorDataDir(), "review-skills.json");
   if (!existsSync(path)) {
     return null;
@@ -682,7 +683,7 @@ export function readCuratedSkillNames(): Set<string> | null {
     return null;
   }
   return new Set(enabled);
-}
+};
 
 /** A discovered skill plus whether it is currently enabled as a review. */
 export interface CatalogSkill {
@@ -697,7 +698,7 @@ export interface CatalogSkill {
  * Drives the "add a review" picker: the user sees all their skills and turns one
  * on.
  */
-export function listAllSkills(): CatalogSkill[] {
+export const listAllSkills = (): CatalogSkill[] => {
   const enabled = readCuratedSkillNames() ?? new Set<string>();
   return discoverSkills().map((s) => ({
     name: s.name,
@@ -705,7 +706,7 @@ export function listAllSkills(): CatalogSkill[] {
     sourcePath: s.sourcePath,
     enabled: enabled.has(s.name),
   }));
-}
+};
 
 /**
  * Enable a skill as a review by adding its name to
@@ -716,7 +717,7 @@ export function listAllSkills(): CatalogSkill[] {
  * points at something that is not there. A malformed existing file is replaced
  * with a clean one (it was already being ignored).
  */
-export function enableReviewSkill(name: string): { enabled: string[] } {
+export const enableReviewSkill = (name: string): { enabled: string[] } => {
   const known = new Set(discoverSkills().map((s) => s.name));
   if (!known.has(name)) {
     throw new Error(`No skill named "${name}" found in any global skill root.`);
@@ -732,7 +733,7 @@ export function enableReviewSkill(name: string): { enabled: string[] } {
     `${JSON.stringify({ version: 1, enabled }, null, 2)}\n`
   );
   return { enabled };
-}
+};
 
 // ---------------------------------------------------------------------------
 // Load + map to ResolvedReviewProfile
@@ -747,9 +748,9 @@ export function enableReviewSkill(name: string): { enabled: string[] } {
  * Returns `null` when the body is over the size bound (dropped + logged) so the
  * caller falls through to the built-in default.
  */
-export function resolveSkillProfile(
+export const resolveSkillProfile = (
   skill: DiscoveredSkill
-): ResolvedReviewProfile | null {
+): ResolvedReviewProfile | null => {
   let raw: string;
   try {
     raw = readFileSync(skill.skillMdPath, "utf-8");
@@ -790,7 +791,7 @@ export function resolveSkillProfile(
     source: "user",
     sourcePath: skill.sourcePath,
   };
-}
+};
 
 /**
  * Discover global skills and filter to the curated set.
@@ -799,7 +800,7 @@ export function resolveSkillProfile(
  * `review-skills.json.enabled`. Names in `enabled` with no matching discovered
  * skill are dropped with one log line. Absent/malformed curation → empty.
  */
-export function discoverCuratedSkills(): DiscoveredSkill[] {
+export const discoverCuratedSkills = (): DiscoveredSkill[] => {
   const enabled = readCuratedSkillNames();
   if (!enabled || enabled.size === 0) {
     return [];
@@ -820,7 +821,7 @@ export function discoverCuratedSkills(): DiscoveredSkill[] {
     }
   }
   return curated;
-}
+};
 
 /**
  * Resolve the review profile a launch requested, or throw a clear error.
@@ -831,9 +832,9 @@ export function discoverCuratedSkills(): DiscoveredSkill[] {
  * run the default against the wrong instructions. Explicit selection is
  * authoritative here. Absent or the reserved default id → the built-in default.
  */
-export function resolveRequestedReviewProfile(
+export const resolveRequestedReviewProfile = (
   requestedProfileId: string | undefined
-): ResolvedReviewProfile {
+): ResolvedReviewProfile => {
   if (
     !requestedProfileId ||
     requestedProfileId === BUILTIN_DEFAULT_PROFILE.id
@@ -855,7 +856,7 @@ export function resolveRequestedReviewProfile(
     );
   }
   return resolved;
-}
+};
 
 /**
  * Load and resolve review profiles from the curated skills + the built-in
@@ -866,7 +867,7 @@ export function resolveRequestedReviewProfile(
  * this is harmless (it only reads `id`/`label`/`source`/`sourcePath`); a future
  * catalog-only path can swap in `discoverCuratedSkills()` directly.
  */
-export function loadReviewProfiles(): ResolvedReviewProfile[] {
+export const loadReviewProfiles = (): ResolvedReviewProfile[] => {
   const profiles: ResolvedReviewProfile[] = [BUILTIN_DEFAULT_PROFILE];
   for (const skill of discoverCuratedSkills()) {
     const profile = resolveSkillProfile(skill);
@@ -875,4 +876,4 @@ export function loadReviewProfiles(): ResolvedReviewProfile[] {
     }
   }
   return profiles;
-}
+};

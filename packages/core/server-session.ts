@@ -26,7 +26,7 @@ export const SERVER_SESSION_MISMATCH_ERROR =
   "This review was replaced by a newer Plannotator session on the same address. Reload the page to see what is open now; nothing was submitted.";
 
 /** A fresh nonce for one server process: 16 random bytes as hex. */
-export function createServerSessionNonce(): string {
+export const createServerSessionNonce = (): string => {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
   let out = "";
@@ -34,17 +34,17 @@ export function createServerSessionNonce(): string {
     out += byte.toString(16).padStart(2, "0");
   }
   return out;
-}
+};
 
 /**
  * Whether a decision body may be accepted by the server holding `expected`.
  * Missing (or a non-string value, which no client of ours sends) passes for
  * compatibility; a string that differs is a mismatch.
  */
-export function checkServerSession(
+export const checkServerSession = (
   body: unknown,
   expected: string
-): "ok" | "mismatch" {
+): "ok" | "mismatch" => {
   if (!body || typeof body !== "object") {
     return "ok";
   }
@@ -53,7 +53,7 @@ export function checkServerSession(
     return "ok";
   }
   return value === expected ? "ok" : "mismatch";
-}
+};
 
 /**
  * The Plannotator Inbox's words for the same refusal: the Inbox holds no
@@ -66,8 +66,9 @@ export const INBOX_SERVER_SESSION_MISMATCH_ERROR =
  * The JSON body a server answers a mismatch with (status 409). `error`
  * defaults to the review wording; the Inbox passes its own.
  */
-export function serverSessionMismatchBody(
+export const serverSessionMismatchBody = (
   error: string = SERVER_SESSION_MISMATCH_ERROR
-): { error: string; code: string } {
-  return { error, code: SERVER_SESSION_MISMATCH_CODE };
-}
+): { error: string; code: string } => ({
+  error,
+  code: SERVER_SESSION_MISMATCH_CODE,
+});

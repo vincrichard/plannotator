@@ -30,11 +30,11 @@ afterEach(() => {
   host = null;
 });
 
-function message(
+const message = (
   body: string,
   author: InboxMessageWire["author"]
-): InboxMessageWire {
-  return {
+): InboxMessageWire =>
+  ({
     id: "msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
     thread_id: "msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
     project_id: "prj_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
@@ -42,8 +42,7 @@ function message(
     body,
     attachments: [],
     questions: [],
-  } as unknown as InboxMessageWire;
-}
+  }) as unknown as InboxMessageWire;
 
 const AGENT = {
   kind: "agent",
@@ -65,7 +64,7 @@ async function render(
       <MessageBody
         message={message(body, author)}
         projectRoot="/work/widgets"
-        {...(repo !== undefined ? { repo } : {})}
+        {...(repo === undefined ? {} : { repo })}
         onOpenAttachment={() => {}}
         readOnly
         answers={new Map()}

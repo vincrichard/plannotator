@@ -95,16 +95,16 @@ const FOCUSABLE =
   'input:not([disabled]), button:not([disabled]):not([tabindex="-1"])';
 
 /** Project names as the person reads them: a second project with the same name gets its parent folder ("api · work"). */
-function projectNames(
+const projectNames = (
   projects: readonly { id: string; name: string; root: string }[]
-): Map<string, string> {
+): Map<string, string> => {
   const counts = new Map<string, number>();
   for (const p of projects) {
     counts.set(p.name, (counts.get(p.name) ?? 0) + 1);
   }
   const out = new Map<string, string>();
   for (const p of projects) {
-    const parts = p.root.split(/[\\/]+/).filter(Boolean);
+    const parts = p.root.split(/[\\/]+/u).filter(Boolean);
     const parent = parts.length >= 2 ? parts[parts.length - 2] : null;
     out.set(
       p.id,
@@ -112,36 +112,34 @@ function projectNames(
     );
   }
   return out;
-}
+};
 
-function Marked({
+const Marked = ({
   text,
   marks,
 }: {
   text: string;
   marks: readonly [number, number][];
-}) {
-  return (
-    <>
-      {markedRuns(text, marks).map((run, i) =>
-        run.mark ? (
-          <strong key={i} className="ib-sp-m">
-            {run.text}
-          </strong>
-        ) : (
-          <span key={i}>{run.text}</span>
-        )
-      )}
-    </>
-  );
-}
+}) => (
+  <>
+    {markedRuns(text, marks).map((run, i) =>
+      run.mark ? (
+        <strong key={i} className="ib-sp-m">
+          {run.text}
+        </strong>
+      ) : (
+        <span key={i}>{run.text}</span>
+      )
+    )}
+  </>
+);
 
 /** A composed secondary line: each part apart, user-written parts in <bdi> that truncate on their own. */
-function Secondary({
+const Secondary = ({
   parts,
 }: {
   parts: readonly (ReactNode | null | false)[];
-}) {
+}) => {
   const shown = parts.filter(
     (p): p is ReactNode => p !== null && p !== false && p !== ""
   );
@@ -155,9 +153,9 @@ function Secondary({
       ))}
     </span>
   );
-}
+};
 
-function RowBody({
+const RowBody = ({
   row,
   phone,
   projectName,
@@ -165,7 +163,7 @@ function RowBody({
   row: InboxSearchRow;
   phone: boolean;
   projectName: string;
-}) {
+}) => {
   const project = <bdi title={projectName}>{projectName}</bdi>;
   switch (row.type) {
     case "thread": {
@@ -294,12 +292,12 @@ function RowBody({
       );
     }
   }
-}
+};
 
 /** A mouse press in the list keeps focus in the input; the click still runs. */
-function keepInputFocus(event: ReactMouseEvent): void {
+const keepInputFocus = (event: ReactMouseEvent): void => {
   event.preventDefault();
-}
+};
 
 export default function SearchPalette(props: SearchPaletteProps) {
   const { open, phone, currentProject, projects, onClose, onOpenResult } =
@@ -310,7 +308,7 @@ export default function SearchPalette(props: SearchPaletteProps) {
   const composing = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
-  const uid = useId().replaceAll(/[^A-Za-z0-9_-]/g, "");
+  const uid = useId().replaceAll(/[^A-Za-z0-9_-]/gu, "");
   const listId = `ib-sp-list-${uid}`;
   const optionId = useCallback((i: number) => `ib-sp-o-${uid}-${i}`, [uid]);
 

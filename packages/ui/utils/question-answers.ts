@@ -147,7 +147,8 @@ export interface QuestionPanelRow {
   orphaned: boolean;
 }
 
-const oneLine = (value: string): string => value.replaceAll(/\s+/g, " ").trim();
+const oneLine = (value: string): string =>
+  value.replaceAll(/\s+/gu, " ").trim();
 
 const answerSummary = (answer: QuestionAnswer): string => {
   const parts = answer.selected.map(oneLine);
@@ -258,7 +259,7 @@ export const nextOpenQuestionKey = (
 ): string | null => {
   const live = rows.filter((r) => !r.orphaned);
   const start = afterKey ? live.findIndex((r) => r.key === afterKey) : -1;
-  for (let step = 1; step <= live.length; step++) {
+  for (let step = 1; step <= live.length; step += 1) {
     const row = live[(start + step) % live.length];
     if (row && row.status === "open") {
       return row.key;

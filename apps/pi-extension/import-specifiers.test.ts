@@ -18,13 +18,12 @@ import { join } from "node:path";
 const ROOT = import.meta.dir;
 const SKIP_DIRS = new Set(["node_modules", "dist", ".git"]);
 const RELATIVE_SPECIFIER =
-  /(?:from\s+|import\s*\(\s*|import\s+)(["'])(\.\.?\/[^"']+)\1/g;
+  /(?:from\s+|import\s*\(\s*|import\s+)(["'])(\.\.?\/[^"']+)\1/gu;
 
-function isInexactTypeScriptSpecifier(specifier: string): boolean {
-  return /\.(?:c|m)?js$/.test(specifier) || !/\.[^/]+$/.test(specifier);
-}
+const isInexactTypeScriptSpecifier = (specifier: string): boolean =>
+  /\.(?:c|m)?js$/u.test(specifier) || !/\.[^/]+$/u.test(specifier);
 
-function collectTsFiles(dir: string, out: string[] = []): string[] {
+const collectTsFiles = (dir: string, out: string[] = []): string[] => {
   for (const name of readdirSync(dir)) {
     if (SKIP_DIRS.has(name)) {
       continue;
@@ -37,7 +36,7 @@ function collectTsFiles(dir: string, out: string[] = []): string[] {
     }
   }
   return out;
-}
+};
 
 test("relative import specifiers name the .ts files that actually ship", () => {
   const offenders: string[] = [];

@@ -83,40 +83,32 @@ type ShortcutKeyEvent = Pick<
   "key" | "code" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey"
 >;
 
-export function defineShortcutScope<TAction extends string>(
+export const defineShortcutScope = <TAction extends string>(
   scope: ShortcutScopeDefinition<TAction>
-): ShortcutScopeDefinition<TAction> {
-  return scope;
-}
+): ShortcutScopeDefinition<TAction> => scope;
 
-function isSingleLetter(token: string): boolean {
-  return /^[A-Z]$/.test(token);
-}
+const isSingleLetter = (token: string): boolean => /^[A-Z]$/u.test(token);
 
-function isSingleDigit(token: string): boolean {
-  return /^[0-9]$/.test(token);
-}
+const isSingleDigit = (token: string): boolean => /^[0-9]$/u.test(token);
 
-function getBindingTokens(binding: string): string[] {
-  return binding
+const getBindingTokens = (binding: string): string[] =>
+  binding
     .trim()
-    .split(/[+\s]+/)
+    .split(/[+\s]+/u)
     .filter(Boolean);
-}
 
-function getBindingGroups(binding: string): string[][] {
-  return binding
+const getBindingGroups = (binding: string): string[][] =>
+  binding
     .trim()
-    .split(/\s+/)
+    .split(/\s+/u)
     .filter(Boolean)
     .map((group) => group.split("+").filter(Boolean));
-}
 
 /**
  * Parse a double-tap binding like `"Alt Alt"` and return the key name.
  * Returns null for non-double-tap bindings.
  */
-export function parseDoubleTapBinding(binding: string): string | null {
+export const parseDoubleTapBinding = (binding: string): string | null => {
   const groups = getBindingGroups(binding);
   const first = groups[0];
   const second = groups[1];
@@ -135,16 +127,16 @@ export function parseDoubleTapBinding(binding: string): string | null {
     return null;
   }
   return firstKey;
-}
+};
 
 /**
  * Check if a KeyboardEvent matches a named key token (for sequential/stateful matching).
  * Unlike `matchesShortcutBinding`, this matches a single key identity without modifier checks.
  */
-export function matchesKeyName(
+export const matchesKeyName = (
   event: ShortcutKeyEvent,
   keyName: string
-): boolean {
+): boolean => {
   if (keyName === "Alt") {
     return event.key === "Alt";
   }
@@ -155,31 +147,26 @@ export function matchesKeyName(
     return event.key === "Meta" || event.key === "Control";
   }
   return matchesKeyToken(event, keyName);
-}
+};
 
-function isNormalizedToken(token: string): boolean {
-  return (
-    NAMED_TOKENS.has(token) || isSingleLetter(token) || isSingleDigit(token)
-  );
-}
+const isNormalizedToken = (token: string): boolean =>
+  NAMED_TOKENS.has(token) || isSingleLetter(token) || isSingleDigit(token);
 
-function normalizeShortcutEntry(
+const normalizeShortcutEntry = (
   scope: ShortcutScopeDefinition,
   actionId: string,
   shortcut: ShortcutDefinition
-): ShortcutEntry {
-  return {
-    ...shortcut,
-    scopeId: scope.id,
-    scopeTitle: scope.title,
-    actionId,
-  };
-}
+): ShortcutEntry => ({
+  ...shortcut,
+  scopeId: scope.id,
+  scopeTitle: scope.title,
+  actionId,
+});
 
-export function listScopeShortcuts(
+export const listScopeShortcuts = (
   scope: ShortcutScopeDefinition,
   options?: { actionIds?: readonly string[] }
-): ShortcutEntry[] {
+): ShortcutEntry[] => {
   const allowedActionIds = options?.actionIds
     ? new Set(options.actionIds)
     : null;
@@ -194,9 +181,11 @@ export function listScopeShortcuts(
   }
 
   return shortcuts;
-}
+};
 
-export function validateShortcutRegistry(registry: ShortcutRegistry): string[] {
+export const validateShortcutRegistry = (
+  registry: ShortcutRegistry
+): string[] => {
   const errors: string[] = [];
   const scopeIds = new Set<string>();
 
@@ -239,46 +228,43 @@ export function validateShortcutRegistry(registry: ShortcutRegistry): string[] {
   }
 
   return errors;
-}
+};
 
-export function createShortcutRegistry<TRegistry extends ShortcutRegistry>(
+export const createShortcutRegistry = <TRegistry extends ShortcutRegistry>(
   registry: TRegistry
-): TRegistry {
+): TRegistry => {
   const errors = validateShortcutRegistry(registry);
   if (errors.length > 0) {
     throw new Error(`Invalid shortcut registry:\n- ${errors.join("\n- ")}`);
   }
   return registry;
-}
+};
 
-export function mergeShortcutRegistries(
+export const mergeShortcutRegistries = (
   ...registries: ShortcutRegistry[]
-): ShortcutRegistry {
-  return createShortcutRegistry(registries.flat());
-}
+): ShortcutRegistry => createShortcutRegistry(registries.flat());
 
-export function getShortcutScope(
+export const getShortcutScope = (
   registry: ShortcutRegistry,
   scopeId: string
-): ShortcutScopeDefinition | undefined {
-  return registry.find((scope) => scope.id === scopeId);
-}
+): ShortcutScopeDefinition | undefined =>
+  registry.find((scope) => scope.id === scopeId);
 
-export function getShortcut(
+export const getShortcut = (
   registry: ShortcutRegistry,
   scopeId: string,
   actionId: string
-): ShortcutEntry | undefined {
+): ShortcutEntry | undefined => {
   const scope = getShortcutScope(registry, scopeId);
   const shortcut = scope?.shortcuts[actionId];
   return scope && shortcut
     ? normalizeShortcutEntry(scope, actionId, shortcut)
     : undefined;
-}
+};
 
-export function listRegistryShortcuts(
+export const listRegistryShortcuts = (
   registry: ShortcutRegistry
-): ShortcutEntry[] {
+): ShortcutEntry[] => {
   const shortcuts: ShortcutEntry[] = [];
 
   for (const scope of registry) {
@@ -286,11 +272,11 @@ export function listRegistryShortcuts(
   }
 
   return shortcuts;
-}
+};
 
-export function listShortcutSections(
+export const listShortcutSections = (
   shortcuts: readonly ShortcutEntry[]
-): ShortcutSection[] {
+): ShortcutSection[] => {
   const sections = new Map<string, ShortcutEntry[]>();
 
   for (const shortcut of shortcuts) {
@@ -310,25 +296,21 @@ export function listShortcutSections(
         a.description.localeCompare(b.description)
     ),
   }));
-}
+};
 
-export function listRegistryShortcutSections(
+export const listRegistryShortcutSections = (
   registry: ShortcutRegistry
-): ShortcutSection[] {
-  return listShortcutSections(listRegistryShortcuts(registry));
-}
+): ShortcutSection[] => listShortcutSections(listRegistryShortcuts(registry));
 
-export function getShortcutPlatform(): Exclude<
+export const getShortcutPlatform = (): Exclude<
   ShortcutPlatform,
   "cross-platform"
-> {
-  return isMac ? "mac" : "non-mac";
-}
+> => (isMac ? "mac" : "non-mac");
 
-function formatKeycapToken(
+const formatKeycapToken = (
   token: string,
   platform: Exclude<ShortcutPlatform, "cross-platform">
-): string {
+): string => {
   if (platform === "mac") {
     if (token === "Mod") {
       return "⌘";
@@ -360,9 +342,9 @@ function formatKeycapToken(
   }
 
   return token;
-}
+};
 
-function formatTextToken(token: string, platform: ShortcutPlatform): string {
+const formatTextToken = (token: string, platform: ShortcutPlatform): string => {
   if (token === "Mod") {
     if (platform === "mac") {
       return "Cmd";
@@ -384,12 +366,12 @@ function formatTextToken(token: string, platform: ShortcutPlatform): string {
     return "hold";
   }
   return token;
-}
+};
 
-export function formatShortcutBindingTokens(
+export const formatShortcutBindingTokens = (
   binding: string,
   platform: Exclude<ShortcutPlatform, "cross-platform"> = getShortcutPlatform()
-): string[] {
+): string[] => {
   const doubleTapKey = parseDoubleTapBinding(binding);
   if (doubleTapKey) {
     return [formatKeycapToken(doubleTapKey, platform), "×2"];
@@ -398,12 +380,12 @@ export function formatShortcutBindingTokens(
   return getBindingTokens(binding).map((token) =>
     formatKeycapToken(token, platform)
   );
-}
+};
 
-export function formatShortcutBindingText(
+export const formatShortcutBindingText = (
   binding: string,
   platform: ShortcutPlatform = "cross-platform"
-): string {
+): string => {
   const groups = getBindingGroups(binding);
   const first = groups[0];
   const second = groups[1];
@@ -428,24 +410,23 @@ export function formatShortcutBindingText(
       group.map((token) => formatTextToken(token, platform)).join("+")
     )
     .join(" then ");
-}
+};
 
-export function formatShortcutBindingsText(
+export const formatShortcutBindingsText = (
   bindings: string[],
   platform: ShortcutPlatform = "cross-platform"
-): string {
-  return bindings
+): string =>
+  bindings
     .map((binding) => formatShortcutBindingText(binding, platform))
     .join(" or ");
-}
 
-function getDigitCode(event: ShortcutKeyEvent): string | null {
+const getDigitCode = (event: ShortcutKeyEvent): string | null => {
   const code = typeof event.code === "string" ? event.code : "";
-  const match = /^Digit([0-9])$/.exec(code);
+  const match = /^Digit([0-9])$/u.exec(code);
   return match?.[1] ?? null;
-}
+};
 
-export function getShortcutDigit(event: ShortcutKeyEvent): number | null {
+export const getShortcutDigit = (event: ShortcutKeyEvent): number | null => {
   const parsed = Number.parseInt(event.key, 10);
   if (!Number.isNaN(parsed)) {
     return parsed;
@@ -453,7 +434,7 @@ export function getShortcutDigit(event: ShortcutKeyEvent): number | null {
 
   const digitCode = getDigitCode(event);
   return digitCode === null ? null : Number.parseInt(digitCode, 10);
-}
+};
 
 function matchesKeyToken(event: ShortcutKeyEvent, token: string): boolean {
   const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
@@ -471,11 +452,11 @@ function matchesKeyToken(event: ShortcutKeyEvent, token: string): boolean {
   }
 
   if (token === "A-Z") {
-    return /^[A-Z]$/.test(key);
+    return /^[A-Z]$/u.test(key);
   }
 
   if (token === "1-0") {
-    return /^[0-9]$/.test(key) || shortcutDigit !== null;
+    return /^[0-9]$/u.test(key) || shortcutDigit !== null;
   }
 
   if (isSingleLetter(token)) {
@@ -495,10 +476,10 @@ function matchesKeyToken(event: ShortcutKeyEvent, token: string): boolean {
  * Sequential and hold bindings deliberately return false; their timing
  * semantics are handled by the shortcut runtime's dedicated paths.
  */
-export function matchesShortcutBinding(
+export const matchesShortcutBinding = (
   event: ShortcutKeyEvent,
   binding: string
-): boolean {
+): boolean => {
   if (binding.includes(" ") || binding.includes("hold")) {
     return false;
   }
@@ -538,25 +519,20 @@ export function matchesShortcutBinding(
   }
 
   return matchesKeyToken(event, keyToken);
-}
+};
 
 /**
  * Match one key group from a sequential binding such as `G G`.
  *
  * The group uses the same normalized syntax as an ordinary one-press binding.
  */
-export function matchesShortcutBindingGroup(
+export const matchesShortcutBindingGroup = (
   event: ShortcutKeyEvent,
   group: string
-): boolean {
-  return matchesShortcutBinding(event, group);
-}
+): boolean => matchesShortcutBinding(event, group);
 
-export function getMatchingShortcutBindingIndex(
+export const getMatchingShortcutBindingIndex = (
   event: ShortcutKeyEvent,
   bindings: string[]
-): number {
-  return bindings.findIndex((binding) =>
-    matchesShortcutBinding(event, binding)
-  );
-}
+): number =>
+  bindings.findIndex((binding) => matchesShortcutBinding(event, binding));

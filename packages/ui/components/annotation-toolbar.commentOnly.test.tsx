@@ -36,11 +36,11 @@ afterEach(async () => {
   }
 });
 
-async function mount(props: {
+const mount = async (props: {
   commentOnly?: boolean;
   withQuickLabels?: boolean;
   positionMode?: "center-above" | "top-right";
-}) {
+}) => {
   const anchorEl = document.createElement("p");
   anchorEl.textContent = "annotated paragraph";
   document.body.append(anchorEl);
@@ -70,7 +70,7 @@ async function mount(props: {
   return [...toolbar.querySelectorAll<HTMLButtonElement>("button")].map(
     (b) => b.title
   );
-}
+};
 
 describe.if(hasDom)("AnnotationToolbar commentOnly seam", () => {
   test("centered placement exposes its anchor without changing the existing transform or animation", async () => {

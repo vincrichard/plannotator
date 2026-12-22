@@ -184,7 +184,9 @@ export interface GuideChangedFile {
   deletions: number;
 }
 
-function buildChangedFilesBlock(changedFiles?: GuideChangedFile[]): string[] {
+const buildChangedFilesBlock = (
+  changedFiles?: GuideChangedFile[]
+): string[] => {
   if (!changedFiles || changedFiles.length === 0) {
     return [];
   }
@@ -193,9 +195,9 @@ function buildChangedFilesBlock(changedFiles?: GuideChangedFile[]): string[] {
     "Changed files (cover all added/deleted lines in this exact set; diff block paths must match verbatim, context blocks may quote other repository files):",
     ...changedFiles.map((f) => `${f.path} (+${f.additions}/-${f.deletions})`),
   ];
-}
+};
 
-export function buildGuideUserMessage(
+export const buildGuideUserMessage = (
   patch: string,
   diffType: DiffType,
   options?: {
@@ -206,7 +208,7 @@ export function buildGuideUserMessage(
   },
   prMetadata?: GuidePromptPRMetadata,
   changedFiles?: GuideChangedFile[]
-): string {
+): string => {
   const changedFilesBlock = buildChangedFilesBlock(changedFiles);
 
   if (options?.workspace) {
@@ -279,7 +281,7 @@ export function buildGuideUserMessage(
     patch,
     "```",
   ].join("\n");
-}
+};
 
 function buildWorkspaceGuideUserMessage(
   patch: string,
@@ -307,7 +309,7 @@ function buildWorkspaceGuideUserMessage(
  * done-looking job that 404s on `/api/guide/:jobId`. Returns null for a
  * section with nothing of value (no title, no overview, no diffs).
  */
-export function sanitizeGuideSection(raw: unknown): GuideSection | null {
+export const sanitizeGuideSection = (raw: unknown): GuideSection | null => {
   if (!raw || typeof raw !== "object") {
     return null;
   }
@@ -360,13 +362,13 @@ export function sanitizeGuideSection(raw: unknown): GuideSection | null {
   // the model, so they're not in unplacedFiles and dropping would silently
   // orphan them from the guide's coverage story.
   return { title: title.trim() ? title : "Untitled section", overview, diffs };
-}
+};
 
 /** Sanitizes a raw sections array (see `sanitizeGuideSection`). Shared by the
  *  stream (Claude) and file (Codex) output paths and by onJobComplete's
  *  validation, so a malformed section from either engine never reaches an
  *  unchecked `.length` / `.trim()` call. */
-export function sanitizeGuideSections(raw: unknown): GuideSection[] {
+export const sanitizeGuideSections = (raw: unknown): GuideSection[] => {
   if (!Array.isArray(raw)) {
     return [];
   }
@@ -378,14 +380,13 @@ export function sanitizeGuideSections(raw: unknown): GuideSection[] {
     }
   }
   return out;
-}
+};
 
 /** Sanitizes the model-provided `unplacedFiles` array to a plain string[]. */
-export function sanitizeUnplacedFiles(raw: unknown): string[] {
-  return Array.isArray(raw)
+export const sanitizeUnplacedFiles = (raw: unknown): string[] =>
+  Array.isArray(raw)
     ? raw.filter((f): f is string => typeof f === "string")
     : [];
-}
 
 /**
  * Shared validation core for guide output: sanitize the raw sections /
@@ -397,10 +398,10 @@ export function sanitizeUnplacedFiles(raw: unknown): string[] {
  * repair paste), so a malformed model or human-pasted payload is held to
  * exactly the same bar either way.
  */
-export function validateGuideOutput(
+export const validateGuideOutput = (
   raw: unknown,
   changedFiles: string[]
-): { guide: CodeGuideOutput } | { error: string } {
+): { guide: CodeGuideOutput } | { error: string } => {
   if (!raw || typeof raw !== "object") {
     return { error: "Malformed guide output (not an object)" };
   }
@@ -514,7 +515,8 @@ export function validateGuideOutput(
       }
       if (placed.has(ref.file)) {
         continue;
-      } // duplicate — first placement wins
+        // duplicate — first placement wins
+      }
       placed.add(ref.file);
       diffs.push(ref);
     }
@@ -582,4 +584,4 @@ export function validateGuideOutput(
   };
 
   return { guide };
-}
+};

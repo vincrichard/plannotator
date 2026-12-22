@@ -24,7 +24,7 @@ const proofDir = resolve(
 const definition = ":1 export function widget(value: number) {";
 const otherReference = ":2 export const next = widget(2);";
 
-async function review(
+const review = async (
   page: Page,
   staged = false,
   contextLines = 60,
@@ -32,7 +32,7 @@ async function review(
   methods: boolean | "go" = false,
   addedLines = 1000,
   guided: boolean | "running" | "rich" | "layout" | "docstring" = false
-) {
+) => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-references-"));
   const repo = join(root, "repo");
   mkdirSync(repo);
@@ -413,7 +413,8 @@ async function review(
       async close() {
         if (child.exitCode === null) {
           child.kill("SIGTERM");
-        } // This test's own review child.
+          // This test's own review child.
+        }
         await expect
           .poll(() => child.exitCode !== null || child.signalCode !== null)
           .toBe(true);
@@ -421,38 +422,39 @@ async function review(
       },
     };
   } catch (error) {
-    child.kill("SIGTERM"); // This test's own review child.
+    // This test's own review child.
+    child.kill("SIGTERM");
     throw error;
   }
-}
+};
 
-async function openReferences(page: Page) {
+const openReferences = async (page: Page) => {
   const token = page
     .locator("diffs-container")
     .first()
     .locator('[data-additions] [data-line="2"] [data-char]')
-    .filter({ hasText: /^widget$/ });
+    .filter({ hasText: /^widget$/u });
   await token.click({ modifiers: ["ControlOrMeta"] });
   await expect(
     page
       .getByLabel("Symbol locations")
       .getByRole("heading", { name: "Definitions", exact: true })
   ).toBeVisible();
-}
+};
 
-async function choose(page: Page, name: string) {
+const choose = async (page: Page, name: string) => {
   await page
     .getByLabel("Symbol locations")
     .getByRole("button", { name, exact: true })
     .click();
-}
+};
 
-async function selectLine(
+const selectLine = async (
   page: Page,
   viewer: Locator,
   line: number,
   side: "additions" | "deletions" | "unified"
-) {
+) => {
   // Clear Pierre's previous selection before choosing another range, as a reader does by clicking the code.
   const column = viewer.locator(`[data-${side}]`);
   await column.locator(`[data-line="${line}"]`).click();
@@ -464,14 +466,14 @@ async function selectLine(
       .click();
   }
   await expect(page.getByPlaceholder("Leave feedback...")).toBeVisible();
-}
+};
 
-async function selectAddedRange(
+const selectAddedRange = async (
   page: Page,
   viewer: Locator,
   start: number,
   end: number
-) {
+) => {
   const column = viewer.locator("[data-additions]");
   await expect(column.locator(`[data-column-number="${start}"]`)).toBeVisible();
   await expect(column.locator(`[data-column-number="${end}"]`)).toBeVisible();
@@ -490,18 +492,17 @@ async function selectAddedRange(
   });
   await page.mouse.up();
   await expect(page.getByPlaceholder("Leave feedback...")).toBeVisible();
-}
+};
 
-async function comment(page: Page, text: string) {
+const comment = async (page: Page, text: string) => {
   await page.getByPlaceholder("Leave feedback...").fill(text);
   await page.getByRole("button", { name: "Add Comment", exact: true }).click();
-}
+};
 
-async function annotations(page: Page) {
-  return await page.evaluate(
+const annotations = async (page: Page) =>
+  await page.evaluate(
     async () => (await (await fetch("/api/draft")).json()).codeAnnotations ?? []
   );
-}
 
 test.use({
   viewport: { width: 1600, height: 1000 },
@@ -546,7 +547,7 @@ test("references use review diffs, keep per-file drafts, and persist/export old 
     ).toBeInViewport();
     await expect(
       side.locator('[data-additions] [data-line="63"]')
-    ).toHaveAttribute("data-selected-line", /.+/);
+    ).toHaveAttribute("data-selected-line", /.+/u);
     await expect(side.locator('[data-deletions] [data-line="2"]')).toHaveText(
       "export const setting = 1;"
     );
@@ -647,7 +648,7 @@ test("working-tree search locations are checked against staged contents, without
     );
     await expect(side.locator('[data-line="1"]')).toHaveAttribute(
       "data-selected-line",
-      /.+/
+      /.+/u
     );
     await choose(page, ":2 export const workingOnly = widget(99);");
     await expect(side.getByRole("status")).toContainText(
@@ -693,7 +694,7 @@ for (const browserName of ["chromium", "firefox"] as const) {
           "c-distant.ts"
         );
         const line = side.locator('[data-additions] [data-line="603"]');
-        await expect(line).toHaveAttribute("data-selected-line", /.+/);
+        await expect(line).toHaveAttribute("data-selected-line", /.+/u);
         // Full-file rendering can finish after the first successful scroll.
         await page.waitForTimeout(1000);
         await expect(line).toBeInViewport();
@@ -708,7 +709,7 @@ for (const browserName of ["chromium", "firefox"] as const) {
         const top = await line.evaluate((el) => el.getBoundingClientRect().top);
         await line
           .locator("[data-char]")
-          .filter({ hasText: /^widget$/ })
+          .filter({ hasText: /^widget$/u })
           .click();
         await expect(page.getByPlaceholder("Leave feedback...")).toBeVisible();
         await page
@@ -757,7 +758,7 @@ test("recovers native scroll resets in embedded WebKit without affecting Chromiu
             .locator("diffs-container")
             .first()
             .locator('[data-additions] [data-line="2"] [data-char]')
-            .filter({ hasText: /^widget$/ })
+            .filter({ hasText: /^widget$/u })
             .click({ modifiers: ["Meta"] });
           await expect(page.getByLabel("Symbol locations")).toBeVisible();
         } else {
@@ -1002,7 +1003,7 @@ test("reference history restores nested lookups and preserves a manually resized
     await choose(page, otherReference);
     await side
       .locator('[data-additions] [data-line="2"] [data-char]')
-      .filter({ hasText: /^next$/ })
+      .filter({ hasText: /^next$/u })
       .click({ modifiers: ["ControlOrMeta"] });
     await expect(
       page.locator(".dv-tab").filter({ hasText: "References: next" })
@@ -1046,7 +1047,8 @@ test("reference history restores nested lookups and preserves a manually resized
     ).toBeVisible();
     await jump();
     await choose(page, ":63 export const distant = widget(4);");
-    await jump(true); // A new link discards the old forward branch, without browser zoom.
+    // A new link discards the old forward branch, without browser zoom.
+    await jump(true);
     await expect(side).toHaveAttribute("data-reference-file", "c-distant.ts");
     await expect(
       side.locator('[data-additions] [data-line="63"]')
@@ -1253,14 +1255,15 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
     const helper = page.locator('[data-reference-file="helper.ts"]');
     await helper
       .locator('[data-line="1"] [data-char]')
-      .filter({ hasText: /^widget$/ })
+      .filter({ hasText: /^widget$/u })
       .click({ modifiers: ["ControlOrMeta"] });
     await choose(page, ":100 const result = widget(7);");
     const side = page.locator('[data-reference-file="d-added.ts"]');
     await expect(side.locator('[data-line="100"]')).toBeInViewport();
     await side.hover();
     await side.locator("diffs-container").evaluate((element) => {
-      element.dispatchEvent(new WheelEvent("wheel", { bubbles: true })); // End selection following.
+      // End selection following.
+      element.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
       let viewport = element.parentElement;
       while (
         viewport &&
@@ -1279,20 +1282,22 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
     });
     const token = side
       .locator('[data-line="11"] [data-char]')
-      .filter({ hasText: /^row10$/ });
+      .filter({ hasText: /^row10$/u });
     await expect(token).toBeInViewport();
     await page.keyboard.down("ControlOrMeta");
     await token.hover();
-    await expect(token).toHaveClass(/pn-token-nav/);
+    await expect(token).toHaveClass(/pn-token-nav/u);
     const underlineStable = await token.evaluate(async (element) => {
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 40; i += 1) {
         if (
           !element.isConnected ||
           !element.classList.contains("pn-token-nav")
         ) {
           return false;
         }
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 50);
+        });
       }
       return true;
     });
@@ -1306,14 +1311,16 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
     await expect(plus).toBeVisible();
     expect(
       await plus.evaluate(async (element) => {
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 40; i += 1) {
           if (
             !element.isConnected ||
             getComputedStyle(element).visibility === "hidden"
           ) {
             return false;
           }
-          await new Promise((resolve) => setTimeout(resolve, 50));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
         }
         return true;
       })
@@ -1337,9 +1344,11 @@ test("proxy polling keeps nested reference hover and near-top scroll stable", as
         viewport.scrollTop = 120;
         viewport.dispatchEvent(new Event("scroll"));
         const offsets: number[] = [];
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 40; i += 1) {
           offsets.push(viewport.scrollTop);
-          await new Promise((resolve) => setTimeout(resolve, 50));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
         }
         return offsets;
       });
@@ -1394,14 +1403,14 @@ for (const modifier of ["Meta", "Control"] as const) {
         }
         const token = block
           .locator(`[data-${side}] [data-line="${line}"] [data-char]`)
-          .filter({ hasText: /^widget$/ });
+          .filter({ hasText: /^widget$/u });
         // Hover scrolls to the token and re-resolves it if Pierre replaces
         // the initial row with the highlighted row during actionability checks.
         await token.hover();
         await expect(token).toBeInViewport();
         // Let pointer activation and the virtualized header finish measuring.
         await token.evaluate(async () => {
-          for (let frame = 0; frame < 5; frame++) {
+          for (let frame = 0; frame < 5; frame += 1) {
             await new Promise(requestAnimationFrame);
           }
         });
@@ -1418,7 +1427,7 @@ for (const modifier of ["Meta", "Control"] as const) {
           ) {
             if (
               parent.scrollHeight > parent.clientHeight &&
-              /auto|scroll/.test(getComputedStyle(parent).overflowY)
+              /auto|scroll/u.test(getComputedStyle(parent).overflowY)
             ) {
               scroll.push(parent.scrollTop);
             }
@@ -1470,7 +1479,7 @@ for (const modifier of ["Meta", "Control"] as const) {
           ) {
             if (
               parent.scrollHeight > parent.clientHeight &&
-              /auto|scroll/.test(getComputedStyle(parent).overflowY)
+              /auto|scroll/u.test(getComputedStyle(parent).overflowY)
             ) {
               scroll.push(parent.scrollTop);
             }
@@ -1532,7 +1541,7 @@ for (const state of ["done", "running"] as const) {
       const heading = page.getByRole("heading", {
         name:
           state === "running"
-            ? /your guide/
+            ? /your guide/u
             : "Reference navigation walkthrough",
         exact: state !== "running",
       });
@@ -1570,7 +1579,7 @@ for (const state of ["done", "running"] as const) {
         expect(
           jobs.find((job: { provider: string }) => job.provider === "guide")
             .status
-        ).toMatch(/starting|running/);
+        ).toMatch(/starting|running/u);
         session.completeGuide();
         await expect
           .poll(async () => {
@@ -1743,7 +1752,7 @@ test.describe("mobile inline discussion layout", () => {
             codeRight: 0,
             linePadding: "0px",
           };
-          const toggle = thread.getByRole("button", { name: /^Discussion/ });
+          const toggle = thread.getByRole("button", { name: /^Discussion/u });
           if ((await toggle.getAttribute("aria-expanded")) === "true") {
             await toggle.click();
           }
@@ -1825,7 +1834,7 @@ test("opening a long inline thread lets the reader scroll the guided review", as
     );
     const block = page.locator('[data-guide-block="a-main.ts"]');
     const thread = block.locator('[data-discussion-id="long-answer"]');
-    const toggle = thread.getByRole("button", { name: /^Discussion/ });
+    const toggle = thread.getByRole("button", { name: /^Discussion/u });
     const height = () => block.evaluate((el) => el.clientHeight);
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 800 });
@@ -1906,7 +1915,7 @@ test("guided questions retain chapter context and file badges follow comments an
     await block.scrollIntoViewIfNeeded();
     await selectLine(page, block.locator("diffs-container"), 2, "additions");
     await comment(page, "Keep this change clear.");
-    const chip = page.getByRole("button").filter({ hasText: /^a-main\.ts/ });
+    const chip = page.getByRole("button").filter({ hasText: /^a-main\.ts/u });
     await expect(
       chip.getByTitle("1 annotation", { exact: true })
     ).toBeVisible();
@@ -1940,15 +1949,15 @@ test("guided questions retain chapter context and file badges follow comments an
       "- 2 | +export const main = widget(10);"
     );
     expect(JSON.stringify(submitted).length).toBeLessThan(4000);
-    const question = chip.getByLabel(/^1 unresolved question:/);
-    await expect(question).toHaveClass(/text-muted-foreground/);
-    await expect(question).toHaveAttribute("title", /0 answered, 1 answering/);
+    const question = chip.getByLabel(/^1 unresolved question:/u);
+    await expect(question).toHaveClass(/text-muted-foreground/u);
+    await expect(question).toHaveAttribute("title", /0 answered, 1 answering/u);
     const pendingColor = await question.evaluate(
       (el) => getComputedStyle(el).color
     );
     status = "answered";
-    await expect(question).toHaveClass(/text-orange-600/);
-    await expect(question).toHaveAttribute("title", /1 answered, 0 answering/);
+    await expect(question).toHaveClass(/text-orange-600/u);
+    await expect(question).toHaveAttribute("title", /1 answered, 0 answering/u);
     await expect
       .poll(() => question.evaluate((el) => getComputedStyle(el).color))
       .not.toBe(pendingColor);
@@ -1965,10 +1974,10 @@ test("guided questions retain chapter context and file badges follow comments an
     const treeQuestion = page
       .locator(".file-tree-item")
       .filter({ hasText: "a-main.ts" })
-      .getByLabel(/^1 unresolved question:/);
-    await expect(treeQuestion).toHaveClass(/text-orange-600/);
+      .getByLabel(/^1 unresolved question:/u);
+    await expect(treeQuestion).toHaveClass(/text-orange-600/u);
     status = "answering";
-    await expect(treeQuestion).toHaveClass(/text-muted-foreground/);
+    await expect(treeQuestion).toHaveClass(/text-muted-foreground/u);
     status = "resolved";
     await expect(treeQuestion).toHaveCount(0);
   } finally {
@@ -2536,7 +2545,7 @@ test("a large source keeps changed lines navigable without sending all its folde
     await expect(row.locator("[data-diff-span]")).toHaveText("5");
     await row
       .locator("[data-char]")
-      .filter({ hasText: /^widget$/ })
+      .filter({ hasText: /^widget$/u })
       .click({ modifiers: ["ControlOrMeta"] });
     await expect(
       page

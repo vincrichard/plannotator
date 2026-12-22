@@ -71,12 +71,12 @@ let savedFetch: typeof fetch;
 let savedEventSource: unknown;
 
 /** One request to the real Inbox over loopback (happy-dom's own fetch would resolve against its page). */
-function loopback(
+const loopback = (
   path: string,
   method = "GET",
   body?: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((done, fail) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((done, fail) => {
     const req = request(
       {
         host: "127.0.0.1",
@@ -105,7 +105,6 @@ function loopback(
     }
     req.end();
   });
-}
 
 const TESTS = 6;
 
@@ -206,28 +205,32 @@ afterEach(() => {
   (globalThis as Record<string, unknown>).EventSource = savedEventSource;
 });
 
-async function settle(ms = 40) {
-  for (let i = 0; i < 6; i++) {
+const settle = async (ms = 40) => {
+  for (let i = 0; i < 6; i += 1) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, ms));
+      await new Promise((r) => {
+        setTimeout(r, ms);
+      });
     });
   }
-}
+};
 
 /** Act until `check` holds (the window's reads go to another process), or fail after 5 s. */
-async function until(check: () => boolean, what: string) {
-  for (let i = 0; i < 100; i++) {
+const until = async (check: () => boolean, what: string) => {
+  for (let i = 0; i < 100; i += 1) {
     if (check()) {
       return;
     }
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => {
+        setTimeout(r, 50);
+      });
     });
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
-async function renderApp(hash: string) {
+const renderApp = async (hash: string) => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
@@ -237,7 +240,7 @@ async function renderApp(hash: string) {
   });
   await settle();
   return host;
-}
+};
 
 const article = (el: ParentNode, messageId: string) =>
   el.querySelector<HTMLElement>(`[data-message-article="${messageId}"]`)!;
@@ -246,7 +249,7 @@ const countOf = (el: ParentNode, messageId: string) =>
 const bandOf = (el: ParentNode, messageId: string) =>
   el.querySelector<HTMLElement>(`[data-header-band="${messageId}"]`);
 const words = (node: Element | null | undefined) =>
-  node?.textContent?.replaceAll(/\s+/g, " ").trim() ?? "";
+  node?.textContent?.replaceAll(/\s+/gu, " ").trim() ?? "";
 const press = (key: string, target: EventTarget) => {
   act(() => {
     target.dispatchEvent(
@@ -256,7 +259,7 @@ const press = (key: string, target: EventTarget) => {
 };
 
 /** The first message open (a later visit folds what was already looked at), its attachments' states read (the changed count needs them). */
-async function firstOpen(el: HTMLElement) {
+const firstOpen = async (el: HTMLElement) => {
   await until(
     () =>
       el.querySelector(`[data-message-article="${ids.files.first}"]`) !== null,
@@ -272,13 +275,13 @@ async function firstOpen(el: HTMLElement) {
     () => words(countOf(el, ids.files.first)).includes("1 changed"),
     "the changed count"
   );
-}
+};
 
-async function openThread() {
+const openThread = async () => {
   const el = await renderApp(`#thread=${ids.files.thread}`);
   await firstOpen(el);
   return el;
-}
+};
 
 test.skipIf(!hasDom)(
   'an agent message with files says so in its "to you" line, with the changed count; a message without files does not',
@@ -287,7 +290,7 @@ test.skipIf(!hasDom)(
     const first = countOf(el, ids.files.first)!;
     // The quiet count, beside "to you": 3 attachments · 1 changed (plan.html was edited after it was sent).
     expect(first.closest(".ib-to")?.textContent).toContain("to you");
-    expect(words(first).replaceAll(/\s*·\s*/g, " · ")).toBe(
+    expect(words(first).replaceAll(/\s*·\s*/gu, " · ")).toBe(
       "3 attachments · 1 changed"
     );
     expect(first.getAttribute("aria-label")).toBe("3 attachments, 1 changed");

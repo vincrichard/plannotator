@@ -71,11 +71,11 @@ const saveDraft = (url: string, draft: Record<string, unknown>) =>
 const loadDraft = (url: string) => fetch(`${url}/api/draft`);
 
 /** Read SSE `data:` events from the external-annotation stream until `want` matches one. */
-async function waitForEvent(
+const waitForEvent = async (
   url: string,
   want: (event: Record<string, unknown>) => boolean,
   act: () => Promise<void>
-) {
+) => {
   const response = await fetch(`${url}/api/external-annotations/stream`);
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
@@ -111,7 +111,7 @@ async function waitForEvent(
   } finally {
     await reader.cancel().catch(() => {});
   }
-}
+};
 
 describe("host control: annotate", () => {
   const start = (

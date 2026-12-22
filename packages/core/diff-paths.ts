@@ -30,7 +30,7 @@ const C_ESCAPES: Record<string, number> = {
  * headers round-trip through this function too. Unquoted values pass through
  * untouched.
  */
-export function unquoteGitPath(value: string): string {
+export const unquoteGitPath = (value: string): string => {
   if (!value.startsWith('"') || !value.endsWith('"')) {
     return value;
   }
@@ -44,7 +44,7 @@ export function unquoteGitPath(value: string): string {
       pendingBytes = [];
     }
   };
-  for (let i = 0; i < inner.length; i++) {
+  for (let i = 0; i < inner.length; i += 1) {
     if (inner[i] !== "\\") {
       // Appending code units in order preserves any literal unicode,
       // including surrogate pairs.
@@ -63,7 +63,7 @@ export function unquoteGitPath(value: string): string {
           break;
         }
         oct += ch;
-        j++;
+        j += 1;
       }
       pendingBytes.push(Number.parseInt(oct, 8) & 0xff);
       i = j - 1;
@@ -72,11 +72,11 @@ export function unquoteGitPath(value: string): string {
       if (escaped !== undefined) {
         flush();
         out += String.fromCharCode(escaped);
-        i++;
+        i += 1;
       }
     } else if (
       next === "u" &&
-      /^[0-9a-fA-F]{4}$/.test(inner.slice(i + 2, i + 6))
+      /^[0-9a-fA-F]{4}$/u.test(inner.slice(i + 2, i + 6))
     ) {
       // \uXXXX: never emitted by git, but our own quoteGitPath is
       // JSON.stringify, which uses it for control chars lacking a short
@@ -96,27 +96,27 @@ export function unquoteGitPath(value: string): string {
   }
   flush();
   return out;
-}
+};
 
-export function quoteGitPath(value: string): string {
-  if (!/[\s"\\]/.test(value)) {
+export const quoteGitPath = (value: string): string => {
+  if (!/[\s"\\]/u.test(value)) {
     return value;
   }
   return JSON.stringify(value);
-}
+};
 
-function stripUnquotedPathMetadata(token: string): string {
+const stripUnquotedPathMetadata = (token: string): string => {
   if (token.startsWith('"')) {
     return token;
   }
   const tabIndex = token.indexOf("\t");
   return tabIndex === -1 ? token : token.slice(0, tabIndex);
-}
+};
 
-export function parsePatchPathToken(
+export const parsePatchPathToken = (
   token: string,
   side: "a" | "b"
-): string | null {
+): string | null => {
   const pathToken = stripUnquotedPathMetadata(token);
   if (pathToken === "/dev/null") {
     return "/dev/null";
@@ -124,11 +124,11 @@ export function parsePatchPathToken(
   const unquoted = unquoteGitPath(pathToken);
   const prefix = `${side}/`;
   return unquoted.startsWith(prefix) ? unquoted.slice(prefix.length) : null;
-}
+};
 
-function scanHeaderToken(
+const scanHeaderToken = (
   input: string
-): { token: string; rest: string } | null {
+): { token: string; rest: string } | null => {
   const trimmed = input.trimStart();
   if (!trimmed) {
     return null;
@@ -158,9 +158,9 @@ function scanHeaderToken(
     return { token: trimmed, rest: "" };
   }
   return { token: trimmed.slice(0, space), rest: trimmed.slice(space + 1) };
-}
+};
 
-export function parseDiffGitHeader(header: string): DiffPathPair {
+export const parseDiffGitHeader = (header: string): DiffPathPair => {
   const prefix = "diff --git ";
   if (!header.startsWith(prefix)) {
     return {};
@@ -180,41 +180,41 @@ export function parseDiffGitHeader(header: string): DiffPathPair {
     }
   }
 
-  const match = /^diff --git a\/(.+) b\/(.+)$/.exec(header);
+  const match = /^diff --git a\/(.+) b\/(.+)$/u.exec(header);
   if (!match) {
     return {};
   }
   return {
-    ...(match[1] !== undefined ? { oldPath: match[1] } : {}),
-    ...(match[2] !== undefined ? { newPath: match[2] } : {}),
+    ...(match[1] === undefined ? {} : { oldPath: match[1] }),
+    ...(match[2] === undefined ? {} : { newPath: match[2] }),
   };
-}
+};
 
-export function formatPatchPathToken(
+export const formatPatchPathToken = (
   side: "a" | "b",
   filePath: string
-): string {
+): string => {
   if (filePath === "/dev/null") {
     return filePath;
   }
   return quoteGitPath(`${side}/${filePath}`);
-}
+};
 
-export function parseDiffMetadataPathToken(token: string): string {
+export const parseDiffMetadataPathToken = (token: string): string => {
   if (token === "/dev/null") {
     return token;
   }
   return unquoteGitPath(token);
-}
+};
 
-export function formatDiffMetadataPathToken(filePath: string): string {
+export const formatDiffMetadataPathToken = (filePath: string): string => {
   if (filePath === "/dev/null") {
     return filePath;
   }
   return quoteGitPath(filePath);
-}
+};
 
-export function parseDiffFilePathLines(lines: string[]): DiffPathPair {
+export const parseDiffFilePathLines = (lines: string[]): DiffPathPair => {
   let oldPath: string | undefined;
   let newPath: string | undefined;
 
@@ -236,10 +236,10 @@ export function parseDiffFilePathLines(lines: string[]): DiffPathPair {
   }
 
   return {
-    ...(oldPath !== undefined ? { oldPath } : {}),
-    ...(newPath !== undefined ? { newPath } : {}),
+    ...(oldPath === undefined ? {} : { oldPath }),
+    ...(newPath === undefined ? {} : { newPath }),
   };
-}
+};
 
 /**
  * Extended-header line the review core injects into the display-only stub it
@@ -267,11 +267,8 @@ export const OVERSIZED_REVIEW_STUB_MARKER = "#plannotator-oversized-file";
 export const OVERSIZED_REVIEW_STUB_LIMIT_LABEL = "5 MB";
 
 /** True when `patch` is one of our oversized-file stubs (see the marker above). */
-export function isOversizedReviewStubPatch(patch: string): boolean {
-  return patch
-    .split("\n")
-    .some((line) => line === OVERSIZED_REVIEW_STUB_MARKER);
-}
+export const isOversizedReviewStubPatch = (patch: string): boolean =>
+  patch.split("\n").some((line) => line === OVERSIZED_REVIEW_STUB_MARKER);
 
 /**
  * True when a single file's patch chunk carries a binary marker and no hunks,
@@ -291,7 +288,7 @@ export function isOversizedReviewStubPatch(patch: string): boolean {
  * `-`, or space prefix, so a `Binary files ` line at column zero before any
  * `@@ ` can only be the extended header git (or the stub builder) wrote.
  */
-export function isContentlessBinaryPatch(patch: string): boolean {
+export const isContentlessBinaryPatch = (patch: string): boolean => {
   let hasBinaryMarker = false;
   for (const line of patch.split("\n")) {
     if (line.startsWith("@@ ")) {
@@ -302,7 +299,7 @@ export function isContentlessBinaryPatch(patch: string): boolean {
     }
   }
   return hasBinaryMarker;
-}
+};
 
 /**
  * File extensions the code-review image preview (#1598) renders as Before /
@@ -330,7 +327,7 @@ export const MAX_REVIEW_IMAGE_PREVIEW_LABEL = "10 MB";
 export const MAX_REVIEW_IMAGE_PREVIEW_PIXELS = 50_000_000;
 
 /** Whether a path names a previewable image by its extension (case-insensitive). */
-export function isReviewImagePath(path: string | undefined | null): boolean {
+export const isReviewImagePath = (path: string | undefined | null): boolean => {
   if (!path) {
     return false;
   }
@@ -342,7 +339,7 @@ export function isReviewImagePath(path: string | undefined | null): boolean {
   return REVIEW_IMAGE_PREVIEW_EXTENSIONS.includes(
     name.slice(dot + 1).toLowerCase()
   );
-}
+};
 
 /**
  * True when a single file's patch chunk has no hunks to draw and either side's
@@ -350,18 +347,18 @@ export function isReviewImagePath(path: string | undefined | null): boolean {
  * the GitHub files-API and GitLab JSON fallbacks emit header-only chunks for
  * binaries with no marker at all, and those deserve a preview too.
  */
-export function isImagePreviewCandidate(
+export const isImagePreviewCandidate = (
   patch: string,
   path: string,
   oldPath?: string
-): boolean {
+): boolean => {
   if (!isReviewImagePath(path) && !isReviewImagePath(oldPath)) {
     return false;
   }
   return !patch.split("\n").some((line) => line.startsWith("@@ "));
-}
+};
 
-export function parseDiffMetadataPathLines(lines: string[]): DiffPathPair {
+export const parseDiffMetadataPathLines = (lines: string[]): DiffPathPair => {
   let oldPath: string | undefined;
   let newPath: string | undefined;
 
@@ -384,7 +381,7 @@ export function parseDiffMetadataPathLines(lines: string[]): DiffPathPair {
   }
 
   return {
-    ...(oldPath !== undefined ? { oldPath } : {}),
-    ...(newPath !== undefined ? { newPath } : {}),
+    ...(oldPath === undefined ? {} : { oldPath }),
+    ...(newPath === undefined ? {} : { newPath }),
   };
-}
+};

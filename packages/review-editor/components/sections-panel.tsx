@@ -217,7 +217,7 @@ const SectionRow: React.FC<{
           ) : null)}
         <ChangeTypeLetter
           status={file.status}
-          {...(file.oldPath !== undefined ? { oldPath: file.oldPath } : {})}
+          {...(file.oldPath === undefined ? {} : { oldPath: file.oldPath })}
           untracked={item.group === "untracked"}
         />
         <TruncatedPath path={file.path} />
@@ -471,7 +471,8 @@ export const SectionsPanel: React.FC<SectionsPanelProps> = ({
     const handler = (e: KeyboardEvent) => {
       if (searchQuery.trim()) {
         return;
-      } // search results own the panel
+        // search results own the panel
+      }
       // composedPath()[0] pierces shadow DOM (same guard as AllFilesCodeView):
       // window-level e.target retargets to the shadow HOST, so keystrokes in
       // the Pierre editor's contenteditable (edit sessions) would otherwise

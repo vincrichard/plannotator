@@ -12,11 +12,13 @@ import type { SettingValue } from "./config-store";
 import type { SettingName } from "./settings";
 
 /** Read a config value reactively. Re-renders when the store changes. */
-export function useConfigValue<K extends SettingName>(key: K): SettingValue<K> {
+export const useConfigValue = <K extends SettingName>(
+  key: K
+): SettingValue<K> => {
   const subscribe = useCallback(
     (onStoreChange: () => void) => configStore.subscribe(onStoreChange),
     []
   );
   const getSnapshot = useCallback(() => configStore.get(key), [key]);
   return useSyncExternalStore(subscribe, getSnapshot);
-}
+};

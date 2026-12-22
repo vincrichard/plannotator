@@ -59,7 +59,7 @@ describe("SidebarContainer compact presentation", () => {
     const html = renderToStaticMarkup(<SidebarContainer {...baseProps} />);
 
     // Class order means nothing to CSS, and the formatter sorts it.
-    const railClasses = /<aside class="([^"]*)"/.exec(html)?.[1]?.split(" ");
+    const railClasses = /<aside class="([^"]*)"/u.exec(html)?.[1]?.split(" ");
     expect(railClasses).toEqual(
       expect.arrayContaining([
         "hidden",
@@ -132,7 +132,7 @@ describe("SidebarContainer compact presentation", () => {
     ]) {
       expect(html).toContain(`>${label}<`);
     }
-    expect(html.match(/data-pn-touch-target="true"/g)?.length).toBe(6);
+    expect(html.match(/data-pn-touch-target="true"/gu)?.length).toBe(6);
   });
 
   test.skipIf(!hasDom)(

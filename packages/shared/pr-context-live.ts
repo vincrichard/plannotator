@@ -75,18 +75,14 @@ export const PR_CONTEXT_HEARTBEAT_COMMENT = ": heartbeat\n\n";
 export const PR_CONTEXT_HEARTBEAT_INTERVAL_MS = 15_000;
 
 /** Serialize one PR context stream event using the EventSource wire format. */
-export function serializePRContextSSEEvent(
+export const serializePRContextSSEEvent = (
   event: PRContextStreamEvent
-): string {
-  return `data: ${JSON.stringify(event)}\n\n`;
-}
+): string => `data: ${JSON.stringify(event)}\n\n`;
 
 /** Create a session-local live cache for PR context snapshots and subscribers. */
-export function createPRContextLiveCache(
+export const createPRContextLiveCache = (
   options: PRContextLiveCacheOptions
-): PRContextLiveCache {
-  return new PRContextLiveCache(options);
-}
+): PRContextLiveCache => new PRContextLiveCache(options);
 
 /** Owns live PR context freshness for one review-server session. */
 export class PRContextLiveCache {

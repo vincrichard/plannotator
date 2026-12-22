@@ -169,37 +169,33 @@ export type ToolResult = {
  * Claude Code mod, Pi and OpenCode 2 while their wake runs. The stdio shim,
  * raw MCP clients, OpenCode 1 and older connections do not say so.
  */
-export function callerWakes(ctx: unknown): boolean {
+export const callerWakes = (ctx: unknown): boolean => {
   const meta = (
     ctx as { mcpReq?: { _meta?: Record<string, unknown> } } | undefined
   )?.mcpReq?._meta;
   return meta?.[INBOX_WAKES_META_KEY] === true;
-}
+};
 
 /** The send tools' last sentence for a caller whose reply arrives by itself. */
 export const INBOX_REPLY_ARRIVES_TEXT =
   "The person's reply arrives in this session by itself, as a new message once the session is idle: end your turn, or go on with other work; do not call wait_for_reply.";
 
-export function ok(
+export const ok = (
   line: string,
   structured: Record<string, unknown>
-): ToolResult {
-  return {
-    content: [{ type: "text", text: line }],
-    structuredContent: structured,
-  };
-}
+): ToolResult => ({
+  content: [{ type: "text", text: line }],
+  structuredContent: structured,
+});
 
-export function fail(code: string, message: string): ToolResult {
-  return {
-    content: [{ type: "text", text: `${code}: ${message}` }],
-    isError: true,
-  };
-}
+export const fail = (code: string, message: string): ToolResult => ({
+  content: [{ type: "text", text: `${code}: ${message}` }],
+  isError: true,
+});
 
-export async function guarded(
+export const guarded = async (
   run: () => Promise<ToolResult> | ToolResult
-): Promise<ToolResult> {
+): Promise<ToolResult> => {
   try {
     return await run();
   } catch (error) {
@@ -211,16 +207,15 @@ export async function guarded(
       error instanceof Error ? error.message : String(error)
     );
   }
-}
+};
 
-function threadUrl(base: string, threadId: string): string {
-  return `${base}#thread=${threadId}`;
-}
+const threadUrl = (base: string, threadId: string): string =>
+  `${base}#thread=${threadId}`;
 
-function threadOf(
+const threadOf = (
   store: InboxStore,
   input: { thread_id?: string | undefined; message_id?: string | undefined }
-): string | null {
+): string | null => {
   if (input.thread_id) {
     const root = store.message(input.thread_id);
     if (!root || root.thread_id !== root.id) {
@@ -239,7 +234,7 @@ function threadOf(
     return message.thread_id;
   }
   return null;
-}
+};
 
 /**
  * The seq of the waiting agent's last message in a thread: replies after it
@@ -249,11 +244,11 @@ function threadOf(
  * the person replied must not hide that reply. Without a session, or when the
  * session never wrote there, the last agent message of any session.
  */
-function lastAgentCursor(
+const lastAgentCursor = (
   store: InboxStore,
   threadId: string,
   session: string | null
-): number {
+): number => {
   const thread = store.thread(threadId);
   let any = 0;
   let mine = 0;
@@ -268,13 +263,13 @@ function lastAgentCursor(
     }
   }
   return mine || any;
-}
+};
 
-function replyResult(
+const replyResult = (
   store: InboxStore,
   reply: InboxMessage,
   base: string
-): ToolResult {
+): ToolResult => {
   const cursor = store.messageCursor(reply.id) ?? store.cursor();
   // A New message reached the session it was addressed to (only that session's
   // wait returns it): delivered, so its connection does not wake it again.
@@ -309,7 +304,7 @@ function replyResult(
       url: threadUrl(base, reply.thread_id),
     },
   };
-}
+};
 
 export type AgentSendInput = {
   body: string;
@@ -328,10 +323,10 @@ export type AgentSendInput = {
 };
 
 /** The project a send lands in: reply_to's, else the one at project_path. */
-export async function sendProject(
+export const sendProject = async (
   context: InboxMcpContext,
   input: { reply_to?: string | undefined; project_path?: string | undefined }
-): Promise<InboxProject> {
+): Promise<InboxProject> => {
   if (input.reply_to) {
     const parent = context.store.message(input.reply_to);
     if (!parent) {
@@ -349,16 +344,16 @@ export async function sendProject(
     );
   }
   return await context.resolveProject(input.project_path);
-}
+};
 
 /**
  * The folder inside `project` an agent sent from, when it is not the root
  * (`InboxMessage.base_path`): relative image paths in its body start there.
  */
-function sendBasePath(
+const sendBasePath = (
   projectPath: string | undefined,
   project: InboxProject
-): string | null {
+): string | null => {
   if (!projectPath || !isAbsolute(projectPath)) {
     return null;
   }
@@ -372,10 +367,10 @@ function sendBasePath(
     ? project.root
     : `${project.root}${sep}`;
   return real !== project.root && real.startsWith(root) ? real : null;
-}
+};
 
 /** An agent's message into `project`, routed by the store (send_message, submit_guide). */
-export async function sendAgentMessage(
+export const sendAgentMessage = async (
   context: InboxMcpContext,
   project: InboxProject,
   input: AgentSendInput,
@@ -387,7 +382,7 @@ export async function sendAgentMessage(
   questions: number;
   attachments: number;
   superseded: number;
-}> {
+}> => {
   const { store } = context;
   let attachments: InboxAttachment[] | undefined;
   if (input.attachments && input.attachments.length > 0) {
@@ -420,7 +415,7 @@ export async function sendAgentMessage(
     reply_to: input.reply_to ?? null,
     idempotency_key: input.idempotency_key ?? null,
     thread: input.thread ?? null,
-    ...(attachments !== undefined ? { attachments } : {}),
+    ...(attachments === undefined ? {} : { attachments }),
     guide: guide ?? null,
     base_path: sendBasePath(input.project_path, project),
     supersedes: input.supersedes ?? null,
@@ -460,9 +455,9 @@ export async function sendAgentMessage(
       url: threadUrl(context.baseUrl(), message.thread_id),
     },
   };
-}
+};
 
-export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+export const createInboxMcpServer = (context: InboxMcpContext): McpServer => {
   const { store } = context;
   const server = new McpServer(
     { name: "plannotator-inbox", version: "1.0.0" },
@@ -955,4 +950,4 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
   registerInboxGuideTools(server, context);
 
   return server;
-}
+};

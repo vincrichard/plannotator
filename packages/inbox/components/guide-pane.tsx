@@ -64,12 +64,12 @@ export const GUIDE_FOLD_PANEL_BELOW = 1200;
 const NO_BLOCKS: never[] = [];
 const NO_ANNOTATIONS: never[] = [];
 
-export function GuidePane({
+export const GuidePane = ({
   thread,
   message,
   onBack,
   onClose,
-}: GuidePaneProps) {
+}: GuidePaneProps) => {
   const [snapshot, setSnapshot] = useState<GuideSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reviewed, setReviewed] = useState<boolean[]>(
@@ -338,9 +338,9 @@ export function GuidePane({
                 snapshot={snapshot}
                 reviewed={reviewed}
                 onReviewedChange={changeReviewed}
-                {...(readerComments !== undefined
-                  ? { comments: readerComments }
-                  : {})}
+                {...(readerComments === undefined
+                  ? {}
+                  : { comments: readerComments })}
               />
             </Suspense>
           ) : null}
@@ -420,4 +420,4 @@ export function GuidePane({
       </div>
     </section>
   );
-}
+};

@@ -76,7 +76,7 @@ let home: string;
 let dataDir: string;
 const savedEnv: Record<string, string | undefined> = {};
 
-function setEnv(key: string, value: string | undefined) {
+const setEnv = (key: string, value: string | undefined) => {
   if (!(key in savedEnv)) {
     savedEnv[key] = process.env[key];
   }
@@ -85,26 +85,26 @@ function setEnv(key: string, value: string | undefined) {
   } else {
     process.env[key] = value;
   }
-}
+};
 
 /** Create a skill dir `<root>/<name>/SKILL.md` with the given body. */
-function writeSkill(
+const writeSkill = (
   root: string,
   name: string,
   body = `# ${name}\n\ninstructions`
-) {
+) => {
   const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\n---\n${body}`);
   return dir;
-}
+};
 
-function writeCuration(enabled: unknown, version: unknown = 1) {
+const writeCuration = (enabled: unknown, version: unknown = 1) => {
   writeFileSync(
     join(dataDir, "review-skills.json"),
     JSON.stringify({ version, enabled })
   );
-}
+};
 
 beforeEach(() => {
   const base = mkdtempSync(join(tmpdir(), "plannotator-skills-"));
@@ -339,10 +339,10 @@ describe("launch resolution", () => {
     writeCuration([]);
     // Renamed/removed skill or stale cookie — fail loud, never quietly downgrade.
     expect(() => resolveLaunchProfile("skill:not-curated")).toThrow(
-      /not available/
+      /not available/u
     );
     expect(() => resolveLaunchProfile("skill:does-not-exist")).toThrow(
-      /not available/
+      /not available/u
     );
   });
 
@@ -350,7 +350,7 @@ describe("launch resolution", () => {
     writeSkill(join(home, ".claude", "skills"), "blank", "");
     writeCuration(["blank"]);
     expect(() => resolveLaunchProfile("skill:blank")).toThrow(
-      /could not be loaded/
+      /could not be loaded/u
     );
   });
 });
@@ -445,7 +445,8 @@ describe("enableReviewSkill — curation write", () => {
     writeSkill(root, "perf-review");
     writeCuration(["security-review"]);
 
-    enableReviewSkill("security-review"); // already enabled → no duplicate
+    // already enabled → no duplicate
+    enableReviewSkill("security-review");
     const { enabled } = enableReviewSkill("perf-review");
     expect(enabled.sort()).toEqual(["perf-review", "security-review"]);
   });
@@ -610,11 +611,11 @@ describe("parseSkillFrontmatterMeta", () => {
 
 describe("listReferenceSkills — the comment-reference catalog", () => {
   /** Write a skill with explicit frontmatter fields. */
-  function writeMetaSkill(
+  const writeMetaSkill = (
     root: string,
     name: string,
     opts: { description?: string; humanOnly?: boolean } = {}
-  ) {
+  ) => {
     const dir = join(root, name);
     mkdirSync(dir, { recursive: true });
     const fm = [
@@ -623,7 +624,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
       ...(opts.humanOnly ? ["disable-model-invocation: true"] : []),
     ].join("\n");
     writeFileSync(join(dir, "SKILL.md"), `---\n${fm}\n---\n# ${name}\n`);
-  }
+  };
 
   test("lists skills across all roots with metadata, sorted by name", () => {
     writeMetaSkill(join(home, ".claude", "skills"), "zeta", {
@@ -669,7 +670,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
     // Written in REVERSE name order so a slice-before-sort implementation
     // (which survives on filesystems whose readdir order is creation order)
     // would keep the wrong end of the list.
-    for (let i = MAX_REFERENCE_SKILLS + 24; i >= 0; i--) {
+    for (let i = MAX_REFERENCE_SKILLS + 24; i >= 0; i -= 1) {
       writeMetaSkill(root, `skill-${String(i).padStart(4, "0")}`);
     }
     const skills = listReferenceSkills();
@@ -735,7 +736,7 @@ describe("listReferenceSkills — the comment-reference catalog", () => {
 });
 
 describe("readReferenceSkillContent — human-only skill injection source", () => {
-  function writeContentSkill(name: string, body: string, humanOnly = true) {
+  const writeContentSkill = (name: string, body: string, humanOnly = true) => {
     const root = join(home, ".claude", "skills");
     const dir = join(root, name);
     mkdirSync(dir, { recursive: true });
@@ -745,7 +746,7 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     ].join("\n");
     writeFileSync(join(dir, "SKILL.md"), `---\n${fm}\n---\n${body}`);
     return dir;
-  }
+  };
 
   test("returns the frontmatter-stripped body with dir and path", () => {
     const dir = writeContentSkill("human-skill", "# Steps\n\nDo the thing.");
@@ -825,7 +826,8 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
   test("every discovered skill name is servable — catalog and content endpoint agree", () => {
     if (process.platform === "win32") {
       return;
-    } // backslash dirs are separators there
+      // backslash dirs are separators there
+    }
     // A POSIX directory name containing a backslash is legal; discovery
     // normalizes it (basename past either separator) and whatever name the
     // catalog advertises, the content endpoint must serve — the old guard
@@ -844,7 +846,8 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
     // request (the read is head-bounded), and the visible behavior must be
     // identical to the old read-then-slice: first cap chars, truncated: true.
     const line = `${"y".repeat(99)}\n`;
-    const body = line.repeat(80_000); // 8MB
+    // 8MB
+    const body = line.repeat(80_000);
     writeContentSkill("mega", body);
     const result = readReferenceSkillContent("mega")!;
     expect(result.truncated).toBe(true);
@@ -853,7 +856,8 @@ describe("readReferenceSkillContent — human-only skill injection source", () =
   });
 
   test("multibyte bodies keep exact char-cap semantics under the byte-bounded read", () => {
-    const body = "é".repeat(MAX_INJECTED_SKILL_CONTENT_LEN + 500); // 2 bytes/char
+    // 2 bytes/char
+    const body = "é".repeat(MAX_INJECTED_SKILL_CONTENT_LEN + 500);
     writeContentSkill("multibyte", body);
     const result = readReferenceSkillContent("multibyte")!;
     expect(result.truncated).toBe(true);

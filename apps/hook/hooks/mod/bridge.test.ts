@@ -26,11 +26,11 @@ afterEach(() => {
   server = null;
 });
 
-function wire(
+const wire = (
   host: FakeHost,
   bridge: PullSessionBridge,
   options: { olderServer?: boolean } = {}
-) {
+) => {
   host.onFetch = async (url, body) => {
     const response = await bridge.handle(
       new Request(url, {
@@ -53,19 +53,21 @@ function wire(
     }
     return { status: response.status, ok: response.ok, text };
   };
-}
+};
 
-async function until(check: () => boolean, ms = 3000) {
+const until = async (check: () => boolean, ms = 3000) => {
   const deadline = Date.now() + ms;
   while (!check()) {
     if (Date.now() > deadline) {
       throw new Error("timed out");
     }
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
   }
-}
+};
 
-function collector() {
+const collector = () => {
   const seen = {
     deltas: "",
     done: null as string | null,
@@ -87,7 +89,7 @@ function collector() {
       },
     },
   };
-}
+};
 
 describe("Ask this session over the pull bridge", () => {
   test("a question runs as a turn and its answer goes back to Plannotator", async () => {

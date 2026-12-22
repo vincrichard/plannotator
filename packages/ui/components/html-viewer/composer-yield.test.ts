@@ -19,10 +19,14 @@ const RECT = { left: 100, top: 100, right: 300, bottom: 200 };
 describe("distanceToRect", () => {
   test("inside is 0; outside is the shortest edge distance", () => {
     expect(distanceToRect(150, 150, RECT)).toBe(0);
-    expect(distanceToRect(100, 100, RECT)).toBe(0); // on the corner
-    expect(distanceToRect(50, 150, RECT)).toBe(50); // straight left
-    expect(distanceToRect(150, 40, RECT)).toBe(60); // straight above
-    expect(distanceToRect(70, 60, RECT)).toBe(50); // 30-40-50 diagonal corner
+    // on the corner
+    expect(distanceToRect(100, 100, RECT)).toBe(0);
+    // straight left
+    expect(distanceToRect(50, 150, RECT)).toBe(50);
+    // straight above
+    expect(distanceToRect(150, 40, RECT)).toBe(60);
+    // 30-40-50 diagonal corner
+    expect(distanceToRect(70, 60, RECT)).toBe(50);
   });
 });
 
@@ -56,8 +60,10 @@ describe("computeComposerYield", () => {
     expect(betweenEnterAndExit).toBeLessThanOrEqual(
       COMPOSER_YIELD_NEAR_EXIT_PX
     );
-    expect(computeComposerYield("none", betweenEnterAndExit)).toBe("none"); // not yet entered
-    expect(computeComposerYield("near", betweenEnterAndExit)).toBe("near"); // but doesn't drop out
+    // not yet entered
+    expect(computeComposerYield("none", betweenEnterAndExit)).toBe("none");
+    // but doesn't drop out
+    expect(computeComposerYield("near", betweenEnterAndExit)).toBe("near");
     expect(computeComposerYield("near", COMPOSER_YIELD_NEAR_EXIT_PX + 1)).toBe(
       "none"
     );

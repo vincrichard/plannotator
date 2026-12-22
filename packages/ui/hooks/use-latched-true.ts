@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
  * this load, so the next one in the chain waits for a later load even after
  * the first is dismissed.
  */
-export function useLatchedTrue(value: boolean): boolean {
+export const useLatchedTrue = (value: boolean): boolean => {
   const [latched, setLatched] = useState(value);
   useEffect(() => {
     if (value) {
@@ -14,4 +14,4 @@ export function useLatchedTrue(value: boolean): boolean {
     }
   }, [value]);
   return latched || value;
-}
+};

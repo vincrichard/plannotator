@@ -21,9 +21,9 @@ export interface AutoUpdateNotice {
 
 const SEEN_KEY = "plannotator-auto-update-notice-seen";
 
-export function parseAutoUpdateNotice(
+export const parseAutoUpdateNotice = (
   value: unknown
-): AutoUpdateNotice | undefined {
+): AutoUpdateNotice | undefined => {
   if (!value || typeof value !== "object") {
     return undefined;
   }
@@ -47,25 +47,27 @@ export function parseAutoUpdateNotice(
     releaseUrl: v.releaseUrl,
     ...(typeof v.logPath === "string" && { logPath: v.logPath }),
   };
-}
+};
 
 /**
  * True the first time a given notice is claimed in this browser, false after.
  * Claiming marks it seen, so a caller shows the toast only when this is true.
  */
-export function claimAutoUpdateNotice(notice: AutoUpdateNotice): boolean {
+export const claimAutoUpdateNotice = (notice: AutoUpdateNotice): boolean => {
   if (getItem(SEEN_KEY) === notice.id) {
     return false;
   }
   setItem(SEEN_KEY, notice.id);
   return true;
-}
+};
 
 /** Title and description for the toast. */
-export function describeAutoUpdateNotice(notice: AutoUpdateNotice): {
+export const describeAutoUpdateNotice = (
+  notice: AutoUpdateNotice
+): {
   title: string;
   description: string;
-} {
+} => {
   if (notice.kind === "updated") {
     return {
       title: `Updated to v${notice.version}`,
@@ -78,4 +80,4 @@ export function describeAutoUpdateNotice(notice: AutoUpdateNotice): {
       ? `See ${notice.logPath}`
       : `Could not install v${notice.version}.`,
   };
-}
+};

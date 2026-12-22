@@ -13,7 +13,7 @@ const bundledRepoBin = path.resolve(
   "plannotator.js"
 );
 
-function findRepoBin(startDir) {
+const findRepoBin = (startDir) => {
   let dir = path.resolve(startDir);
 
   while (true) {
@@ -39,16 +39,16 @@ function findRepoBin(startDir) {
   }
 
   return fs.existsSync(bundledRepoBin) ? bundledRepoBin : null;
-}
+};
 
-function writeIfPresent(stream, text) {
+const writeIfPresent = (stream, text) => {
   if (!text) {
     return;
   }
   stream.write(text.endsWith("\n") ? text : `${text}\n`);
-}
+};
 
-function runPlannotator(args) {
+const runPlannotator = (args) => {
   const repoBin = findRepoBin(process.cwd());
   const env = {
     ...process.env,
@@ -69,9 +69,9 @@ function runPlannotator(args) {
   }
 
   return result;
-}
+};
 
-function exitWithFailure(result, invocation) {
+const exitWithFailure = (result, invocation) => {
   writeIfPresent(process.stderr, result.stderr);
   writeIfPresent(process.stderr, result.stdout);
 
@@ -91,9 +91,9 @@ function exitWithFailure(result, invocation) {
   }
 
   process.exit(typeof result.status === "number" ? result.status : 1);
-}
+};
 
-function emitAnnotateDecision(rawOutput, heading) {
+const emitAnnotateDecision = (rawOutput, heading) => {
   const output = rawOutput.trim();
   if (!output) {
     process.stdout.write("Annotation session closed.\n");
@@ -145,7 +145,7 @@ function emitAnnotateDecision(rawOutput, heading) {
   }
 
   writeIfPresent(process.stdout, output);
-}
+};
 
 module.exports = {
   emitAnnotateDecision,

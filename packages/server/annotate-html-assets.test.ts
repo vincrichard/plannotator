@@ -35,8 +35,8 @@ describe("annotate raw HTML assets", () => {
 
     expect(rawHtml).toContain("/api/html-assets/");
 
-    const cssUrl = /href="([^"]+style\.css)"/.exec(rawHtml)?.[1];
-    const imageUrl = /src="([^"]+logo\.png)"/.exec(rawHtml)?.[1];
+    const cssUrl = /href="([^"]+style\.css)"/u.exec(rawHtml)?.[1];
+    const imageUrl = /src="([^"]+logo\.png)"/u.exec(rawHtml)?.[1];
     expect(cssUrl).toBeTruthy();
     expect(imageUrl).toBeTruthy();
 
@@ -86,7 +86,7 @@ describe("annotate raw HTML assets", () => {
       expect(await response?.text()).toBe(expected);
     }
     expect(rewritten).toMatch(
-      /<base href="\/api\/html-assets\/[^/]+\/lessons\/"/
+      /<base href="\/api\/html-assets\/[^/]+\/lessons\/"/u
     );
     const shared = assets.inlineHtml(html, htmlPath);
     expect(shared).toContain("data:text/css;charset=utf-8;base64,");
@@ -107,7 +107,7 @@ describe("annotate raw HTML assets", () => {
         writeFileSync(join(directory, "lesson.css"), "body { color: red; }");
         const assets = createHtmlAssetRegistry({ folderPath: root });
         const rewritten = assets.rewriteHtml(html, path);
-        const cssPath = /href="([^"]+lesson.css)"/.exec(rewritten)?.[1];
+        const cssPath = /href="([^"]+lesson.css)"/u.exec(rewritten)?.[1];
         const url = new URL(cssPath!, "http://localhost");
         const response = await assets.handle(new Request(url), url);
         expect(response?.status).toBe(200);
@@ -187,9 +187,10 @@ describe("annotate raw HTML assets", () => {
     expect(shareHtml).toContain('src="data:image/png;base64,AQID"');
     expect(shareHtml).not.toContain("base64,AQID?cache=1");
 
-    const cssBase64 = /href="data:text\/css;charset=utf-8;base64,([^"]+)"/.exec(
-      shareHtml
-    )?.[1];
+    const cssBase64 =
+      /href="data:text\/css;charset=utf-8;base64,([^"]+)"/u.exec(
+        shareHtml
+      )?.[1];
     expect(cssBase64).toBeTruthy();
     const css = Buffer.from(cssBase64!, "base64").toString("utf-8");
     expect(css).toContain('url("data:image/png;base64,AQID")');
@@ -210,7 +211,7 @@ describe("annotate raw HTML assets", () => {
 
     const assets = createHtmlAssetRegistry();
     const rawHtml = assets.rewriteHtml(html, htmlPath);
-    const cssUrl = /href="([^"]+evil\.css)"/.exec(rawHtml)?.[1];
+    const cssUrl = /href="([^"]+evil\.css)"/u.exec(rawHtml)?.[1];
     expect(cssUrl).toBeTruthy();
 
     const requestUrl = new URL(cssUrl!, "http://localhost");
@@ -252,20 +253,19 @@ describe("annotate embedded local documents", () => {
   // realpath: containment realpaths the root but keeps a MISSING target's
   // lexical path, which on macOS's symlinked tmpdir would never match — the
   // "file is absent" cases would read as "escapes the root".
-  function site(label: string): string {
-    return realpathSync(
+  const site = (label: string): string =>
+    realpathSync(
       mkdtempSync(join(tmpdir(), `plannotator-html-embed-${label}-`))
     );
-  }
 
-  function registerPage(dir: string, html: string) {
+  const registerPage = (dir: string, html: string) => {
     const htmlPath = join(dir, "page.html");
     writeFileSync(htmlPath, html, "utf-8");
     const assets = createHtmlAssetRegistry();
     const rewritten = assets.rewriteHtml(html, htmlPath);
-    const base = /<base href="([^"]+)"/.exec(rewritten)?.[1];
+    const base = /<base href="([^"]+)"/u.exec(rewritten)?.[1];
     return { assets, rewritten, base: base! };
-  }
+  };
 
   const get = (
     assets: ReturnType<typeof createHtmlAssetRegistry>,
@@ -290,7 +290,7 @@ describe("annotate embedded local documents", () => {
       dir,
       '<!doctype html><html><head></head><body><iframe data-src="embed.html"></iframe></body></html>'
     );
-    expect(base).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/$/);
+    expect(base).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/$/u);
 
     const response = await get(assets, `${base}embed.html?step=result`, {
       "sec-fetch-dest": "iframe",
@@ -484,9 +484,9 @@ describe("annotate catch-all: framed requests", () => {
     }
   });
 
-  async function withServer(
+  const withServer = async (
     run: (url: string) => Promise<void>
-  ): Promise<void> {
+  ): Promise<void> => {
     const dir = realpathSync(
       mkdtempSync(join(tmpdir(), "plannotator-framed-catchall-"))
     );
@@ -502,7 +502,7 @@ describe("annotate catch-all: framed requests", () => {
     } finally {
       server.stop();
     }
-  }
+  };
 
   const framed = (url: string, path: string) =>
     fetch(`${url}${path}`, { headers: { "sec-fetch-dest": "iframe" } });
@@ -590,12 +590,12 @@ for (const [runtime, startServer] of [
       );
       expect(response.status).toBe(200);
       const doc = (await response.json()) as { rawHtml: string };
-      const cssPath = /href="([^"]+lesson.css)"/.exec(doc.rawHtml)?.[1];
+      const cssPath = /href="([^"]+lesson.css)"/u.exec(doc.rawHtml)?.[1];
       expect(cssPath).toStartWith("/api/html-assets/");
       const cssResponse = await fetch(new URL(cssPath!, server.url));
       expect(cssResponse.status).toBe(200);
       expect(await cssResponse.text()).toBe("body { color: red; }");
-      const jsPath = /src="([^"]+quiz.js)"/.exec(doc.rawHtml)?.[1];
+      const jsPath = /src="([^"]+quiz.js)"/u.exec(doc.rawHtml)?.[1];
       expect(await (await fetch(new URL(jsPath!, server.url))).text()).toBe(
         "window.quiz = true;"
       );
@@ -655,7 +655,7 @@ for (const [runtime, startServer] of [
           `${server.url}/api/doc?path=${encodeURIComponent(filePath)}`
         )
       ).json()) as { rawHtml: string };
-      const cssPath = /href="([^"]+assets\/lesson\.css)"/.exec(
+      const cssPath = /href="([^"]+assets\/lesson\.css)"/u.exec(
         doc.rawHtml
       )?.[1];
       expect(cssPath).toStartWith("/api/html-assets/");
@@ -729,8 +729,10 @@ for (const [runtime, startServer] of [
           `${server.url}/api/doc?path=${encodeURIComponent(draftPath)}`
         )
       ).json()) as { rawHtml: string };
-      const cssPath = /href="([^"]+style\.css)"/.exec(draft.rawHtml)?.[1];
-      expect(cssPath).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/style\.css$/);
+      const cssPath = /href="([^"]+style\.css)"/u.exec(draft.rawHtml)?.[1];
+      expect(cssPath).toMatch(
+        /^\/api\/html-assets\/[0-9a-f]{16}\/style\.css$/u
+      );
       const css = await fetch(new URL(cssPath!, server.url));
       expect(css.status).toBe(200);
       expect(await css.text()).toBe("DRAFT_STYLE");
@@ -748,7 +750,7 @@ for (const [runtime, startServer] of [
           `${server.url}/api/doc?path=${encodeURIComponent(lessonPath)}`
         )
       ).json()) as { rawHtml: string };
-      const hiddenPath = /href="([^"]+\.drafts\/style\.css)"/.exec(
+      const hiddenPath = /href="([^"]+\.drafts\/style\.css)"/u.exec(
         lesson.rawHtml
       )?.[1];
       expect(hiddenPath).toStartWith("/api/html-assets/");
@@ -878,10 +880,10 @@ for (const [runtime, startServer] of [
       const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as {
         rawHtml: string;
       };
-      const base = /<base href="([^"]+)"/.exec(plan.rawHtml)?.[1];
-      expect(base).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/$/);
+      const base = /<base href="([^"]+)"/u.exec(plan.rawHtml)?.[1];
+      expect(base).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/$/u);
       expect(plan.rawHtml).not.toMatch(
-        /\/api\/html-assets\/[^"]*assets\/lesson\.css/
+        /\/api\/html-assets\/[^"]*assets\/lesson\.css/u
       );
       for (const spelling of [
         "../assets/lesson.css",

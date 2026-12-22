@@ -23,7 +23,7 @@ export interface DiffFreshness {
  * skipped while the document is hidden, and the whole hook no-ops in demo
  * mode (`enabled: false`).
  */
-export function useDiffFreshness({
+export const useDiffFreshness = ({
   enabled,
   resetKey,
   snapshotId,
@@ -49,7 +49,7 @@ export function useDiffFreshness({
    * omitted) — the local origin/<default> tracking ref is behind the actual
    * remote, i.e. the baseline needs a fetch. */
   onBaseBehindRemote?: (behind: boolean) => void;
-}): DiffFreshness {
+}): DiffFreshness => {
   const [staleFingerprint, setStaleFingerprint] = useState<string | null>(null);
   const [dismissedFingerprint, setDismissedFingerprint] = useState<
     string | null
@@ -139,4 +139,4 @@ export function useDiffFreshness({
       staleFingerprint != null && staleFingerprint !== dismissedFingerprint,
     dismiss,
   };
-}
+};

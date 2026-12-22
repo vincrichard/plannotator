@@ -195,7 +195,7 @@ const SERVE_HEADERS = [
 
 const LOOPBACK = "127.0.0.1";
 /** A palette id as packages/ui/themes names them (`plannotator`, `tokyo-night`). */
-const THEME_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const THEME_ID = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 /** Remote mode's fixed port: the Inbox never takes it. */
 export const INBOX_FORBIDDEN_PORT = 19_432;
 const SSE_HEARTBEAT_MS = 15_000;
@@ -208,7 +208,7 @@ const DEFAULT_HEALTH_TICK_MS = 60_000;
  */
 export const INBOX_DATA_CHECK_MS = 5000;
 /** `http://localhost:52817`: an origin as the page reports it, nothing more. */
-function isPageOrigin(value: string): boolean {
+const isPageOrigin = (value: string): boolean => {
   try {
     const url = new URL(value);
     return (
@@ -218,7 +218,7 @@ function isPageOrigin(value: string): boolean {
   } catch {
     return false;
   }
-}
+};
 
 export interface InboxServerOptions {
   /** Default: `getPlannotatorDataDir()`. */
@@ -353,9 +353,8 @@ const JSON_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
-}
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 
 const ERROR_STATUS: Record<string, number> = {
   validation_error: 422,
@@ -423,7 +422,7 @@ const WINDOW_CSP = [
 const NOT_BUILT_PAGE =
   '<!doctype html><meta charset="utf-8"><title>Plannotator Inbox</title><p data-inbox-not-built>The Inbox window is not built: run <code>bun run build:hook</code>.</p>';
 
-function errorResponse(error: unknown): Response {
+const errorResponse = (error: unknown): Response => {
   if (error instanceof InboxError) {
     return json(
       { error: error.message, code: error.code, ...error.details },
@@ -431,18 +430,18 @@ function errorResponse(error: unknown): Response {
     );
   }
   return json({ error: "Internal error.", code: "internal_error" }, 500);
-}
+};
 
-function tokensEqual(a: string, b: string): boolean {
+const tokensEqual = (a: string, b: string): boolean => {
   const left = Buffer.from(a);
   const right = Buffer.from(b);
   return left.length === right.length && timingSafeEqual(left, right);
-}
+};
 
 /** The project root for a path an agent named: realpath, then its git toplevel. */
-export async function resolveInboxProjectRoot(
+export const resolveInboxProjectRoot = async (
   path: string
-): Promise<{ root: string; name: string }> {
+): Promise<{ root: string; name: string }> => {
   if (typeof path !== "string" || !isAbsolute(path)) {
     throw new InboxError(
       "validation_error",
@@ -479,12 +478,12 @@ export async function resolveInboxProjectRoot(
   }
   const name = extractRepoName(root) ?? extractDirName(root) ?? "project";
   return { root, name };
-}
+};
 
-function startOnLoopback(
+const startOnLoopback = (
   fetch: Parameters<typeof Bun.serve>[0]["fetch"],
   preferred: number | null
-): { server: ReturnType<typeof Bun.serve>; portChanged: boolean } {
+): { server: ReturnType<typeof Bun.serve>; portChanged: boolean } => {
   const serve = (port: number) =>
     Bun.serve({
       hostname: LOOPBACK,
@@ -515,7 +514,7 @@ function startOnLoopback(
     }
     server.stop(true);
   }
-}
+};
 
 /**
  * Whether an Inbox ran on this machine before this start, from evidence that
@@ -525,7 +524,7 @@ function startOnLoopback(
  * page wrote. Builds 0.28.7 to 0.28.11 recorded no version, so the version
  * alone would call their people fresh.
  */
-export function inboxUsedBefore(dataDir: string): boolean {
+export const inboxUsedBefore = (dataDir: string): boolean => {
   try {
     if (readUpdateState(dataDir).inboxVersion) {
       return true;
@@ -543,7 +542,7 @@ export function inboxUsedBefore(dataDir: string): boolean {
   return (
     config.inboxNotifications !== undefined || config.inboxTool !== undefined
   );
-}
+};
 
 /** Start the Inbox server and write the registry. */
 export async function startInboxServer(
@@ -565,9 +564,9 @@ export async function startInboxServer(
   const search = createInboxSearchRoutes({
     store,
     serverSession,
-    ...(options.searchIndex !== undefined
-      ? { index: options.searchIndex }
-      : {}),
+    ...(options.searchIndex === undefined
+      ? {}
+      : { index: options.searchIndex }),
   });
   // Mark read: the note to the asking agents goes once the Undo window has passed.
   const setAsideDelayMs = options.setAsideDelayMs ?? INBOX_SET_ASIDE_DELAY_MS;
@@ -769,7 +768,7 @@ export async function startInboxServer(
     if (value === null || value === "") {
       return fallback;
     }
-    const n = /^[0-9]+$/.test(value) ? Number(value) : Number.NaN;
+    const n = /^[0-9]+$/u.test(value) ? Number(value) : Number.NaN;
     if (!Number.isSafeInteger(n) || n < min || n > max) {
       throw new InboxError(
         "validation_error",
@@ -865,7 +864,7 @@ export async function startInboxServer(
     const records = Object.fromEntries(
       Object.entries(file.agents).map(([id, record]) => [
         id,
-        { ...record, path: displayPath(record!.path, agentEnvironment) },
+        { ...record, path: displayPath(record.path, agentEnvironment) },
       ])
     );
     const config = loadConfig();
@@ -996,15 +995,12 @@ export async function startInboxServer(
           { field: "reminder" }
         );
       }
-      if (
-        parseInboxToolEnv(agentEnvironment.env as NodeJS.ProcessEnv) ===
-        undefined
-      ) {
+      if (parseInboxToolEnv(agentEnvironment.env) === undefined) {
         const current = loadConfig().inboxReminder;
         const next: Partial<Record<InboxToolHost, boolean>> = {};
         for (const host of INBOX_TOOL_HOSTS) {
           const value = configuredInboxReminder(
-            current !== undefined ? { inboxReminder: current } : {},
+            current === undefined ? {} : { inboxReminder: current },
             host
           );
           if (value !== undefined) {
@@ -1211,7 +1207,7 @@ export async function startInboxServer(
               { field: "notifications.allowed_origin" }
             );
           }
-          next.allowedOrigin = value as string | null;
+          next.allowedOrigin = value;
           break;
         }
         default: {
@@ -1431,7 +1427,7 @@ export async function startInboxServer(
     saveConfig({
       inboxSound: {
         ...rest,
-        ...(dialogDueFor !== undefined ? { dialogShownFor: dialogDueFor } : {}),
+        ...(dialogDueFor === undefined ? {} : { dialogShownFor: dialogDueFor }),
       },
     });
     // Not written (a read-only data dir): showing it anyway would show it on every load.
@@ -1493,7 +1489,7 @@ export async function startInboxServer(
           { field }
         );
       }
-      toSave[key] = body[field] as boolean;
+      toSave[key] = body[field];
     }
     if (validateOnly || Object.keys(toSave).length === 0) {
       return updatesState();
@@ -1991,7 +1987,7 @@ export async function startInboxServer(
           403
         );
       }
-      const match = /^Bearer\s+(\S+)$/i.exec(
+      const match = /^Bearer\s+(\S+)$/iu.exec(
         (req.headers.get("authorization") ?? "").trim()
       );
       if (!match || !tokensEqual(match[1]!, token)) {
@@ -2314,17 +2310,21 @@ export async function startInboxServer(
           | { on: boolean; replaceExposed: boolean }
           | undefined;
         if (body.tailscale !== undefined) {
-          const value = body.tailscale as {
-            on?: unknown;
-            replace_exposed?: unknown;
-          } | null;
+          const value = body.tailscale;
+          if (!value || typeof value !== "object" || Array.isArray(value)) {
+            throw new InboxError(
+              "validation_error",
+              "tailscale: { on: boolean, replace_exposed?: boolean }.",
+              { field: "tailscale" }
+            );
+          }
+          const on = "on" in value ? value.on : undefined;
+          const replaceExposed =
+            "replace_exposed" in value ? value.replace_exposed : undefined;
           if (
-            !value ||
-            typeof value !== "object" ||
-            Array.isArray(value) ||
-            typeof value.on !== "boolean" ||
-            (value.replace_exposed !== undefined &&
-              typeof value.replace_exposed !== "boolean") ||
+            typeof on !== "boolean" ||
+            (replaceExposed !== undefined &&
+              typeof replaceExposed !== "boolean") ||
             Object.keys(value).some(
               (key) => key !== "on" && key !== "replace_exposed"
             )
@@ -2336,12 +2336,12 @@ export async function startInboxServer(
             );
           }
           // Turning tailnet publishing on is a decision made on this computer.
-          if (value.on && via === "tailnet") {
+          if (on && via === "tailnet") {
             return localOnly();
           }
           tailscaleChange = {
-            on: value.on,
-            replaceExposed: value.replace_exposed === true,
+            on,
+            replaceExposed: replaceExposed === true,
           };
         }
         // Every part is checked before anything is written, and the tailnet
@@ -2418,7 +2418,9 @@ export async function startInboxServer(
         return searched;
       }
 
-      const threadMatch = /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)$/.exec(path);
+      const threadMatch = /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)$/u.exec(
+        path
+      );
       if (threadMatch && req.method === "GET") {
         // The window's thread: each message's seq (what is new since the last look) and a reply's sent annotations.
         const thread = store.windowThread(threadMatch[1]!);
@@ -2445,7 +2447,7 @@ export async function startInboxServer(
         });
       }
 
-      const seenMatch = /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/seen$/.exec(
+      const seenMatch = /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/seen$/u.exec(
         path
       );
       if (seenMatch) {
@@ -2486,7 +2488,7 @@ export async function startInboxServer(
 
       // Mark read and its Undo: the thread leaves the top for Quiet, its waiting questions closed (store.markRead).
       const readMatch =
-        /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/(read|unread)$/.exec(path);
+        /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/(read|unread)$/u.exec(path);
       if (readMatch) {
         if (req.method !== "POST") {
           return json({ error: "Use POST." }, 405);
@@ -2513,7 +2515,7 @@ export async function startInboxServer(
       }
 
       const messageMatch =
-        /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/(picks|reply|resolve)$/.exec(
+        /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/(picks|reply|resolve)$/u.exec(
           path
         );
       if (messageMatch) {
@@ -2740,9 +2742,9 @@ export async function startInboxServer(
     port: () => port,
     registry: () => registry,
     dispatch: (req) => handle(req, "tailnet"),
-    ...(options.tailscale !== undefined
-      ? { tailscale: options.tailscale }
-      : {}),
+    ...(options.tailscale === undefined
+      ? {}
+      : { tailscale: options.tailscale }),
     flag: options.publishTailnet === true,
     maxRequestBodySize: INBOX_MAX_REQUEST_BYTES,
     // A terminal closing a foreground Inbox while published: the clean stop (both tailnet mappings), then exit.
@@ -2760,13 +2762,13 @@ export async function startInboxServer(
       registry: () => registry,
       readBody,
       dispatch: fetch,
-      ...(options.now !== undefined ? { now: options.now } : {}),
-      ...(options.tailscale !== undefined
-        ? { tailscale: options.tailscale }
-        : {}),
-      ...(options.pairingProbes !== undefined
-        ? { probes: options.pairingProbes }
-        : {}),
+      ...(options.now === undefined ? {} : { now: options.now }),
+      ...(options.tailscale === undefined
+        ? {}
+        : { tailscale: options.tailscale }),
+      ...(options.pairingProbes === undefined
+        ? {}
+        : { probes: options.pairingProbes }),
       relay: {
         paired: async (device) => (relay ? await relay.paired(device) : null),
         revoked: (device) => relay?.revoked(device),
@@ -2883,10 +2885,10 @@ export async function startInboxServer(
 }
 
 /** Print where the Inbox is, and open it when a person asked for it. */
-export async function handleInboxServerReady(
+export const handleInboxServerReady = async (
   inbox: Pick<InboxServer, "url" | "portChanged">,
   options: { open: boolean }
-): Promise<void> {
+): Promise<void> => {
   process.stderr.write(`Plannotator Inbox: ${inbox.url}\n`);
   if (inbox.portChanged) {
     process.stderr.write(
@@ -2896,4 +2898,4 @@ export async function handleInboxServerReady(
   if (options.open && process.env.PLANNOTATOR_SKIP_BROWSER_OPEN !== "1") {
     await openBrowser(inbox.url);
   }
-}
+};

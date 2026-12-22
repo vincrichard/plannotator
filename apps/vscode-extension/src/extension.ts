@@ -15,39 +15,39 @@ import { PanelManager } from "./panel-manager";
 
 const IPC_REGISTRY = path.join(getPlannotatorDataDir(), "vscode-ipc.json");
 
-function readIpcRegistry(): Record<string, number> {
+const readIpcRegistry = (): Record<string, number> => {
   try {
     return JSON.parse(fs.readFileSync(IPC_REGISTRY, "utf-8"));
   } catch {
     return {};
   }
-}
+};
 
-function writeIpcRegistry(registry: Record<string, number>): void {
+const writeIpcRegistry = (registry: Record<string, number>): void => {
   const dir = path.dirname(IPC_REGISTRY);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(IPC_REGISTRY, JSON.stringify(registry, null, 2));
-}
+};
 
-function registerIpcPort(workspacePath: string, port: number): void {
+const registerIpcPort = (workspacePath: string, port: number): void => {
   const registry = readIpcRegistry();
   registry[workspacePath] = port;
   writeIpcRegistry(registry);
-}
+};
 
-function unregisterIpcPort(workspacePath: string): void {
+const unregisterIpcPort = (workspacePath: string): void => {
   const registry = readIpcRegistry();
   delete registry[workspacePath];
   writeIpcRegistry(registry);
-}
+};
 
 const COOKIE_KEY = "plannotator-cookies";
 
 const log = vscode.window.createOutputChannel("Plannotator", { log: true });
 
-export async function activate(
+export const activate = async (
   context: vscode.ExtensionContext
-): Promise<void> {
+): Promise<void> => {
   const panelManager = new PanelManager();
   panelManager.setExtensionPath(context.extensionPath);
 
@@ -154,6 +154,6 @@ export async function activate(
 
   // Register editor annotation command
   registerEditorAnnotationCommand(context, log);
-}
+};
 
-export function deactivate(): void {}
+export const deactivate = (): void => {};

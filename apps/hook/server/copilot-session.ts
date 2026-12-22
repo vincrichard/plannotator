@@ -56,7 +56,7 @@ interface CopilotEvent {
  * 3. Most recently modified session matching CWD
  * 4. Most recently modified session overall
  */
-export function findCopilotSessionForCwd(cwd: string): string | null {
+export const findCopilotSessionForCwd = (cwd: string): string | null => {
   const copilotHome = process.env.COPILOT_HOME || join(homedir(), ".copilot");
   const sessionsDir = join(copilotHome, "session-state");
   if (!existsSync(sessionsDir)) {
@@ -72,7 +72,7 @@ export function findCopilotSessionForCwd(cwd: string): string | null {
         let sessionCwd: string | undefined;
         if (existsSync(wsPath)) {
           const ws = readFileSync(wsPath, "utf-8");
-          const cwdMatch = /^cwd:\s*(.+)$/m.exec(ws);
+          const cwdMatch = /^cwd:\s*(.+)$/mu.exec(ws);
           sessionCwd = cwdMatch?.[1]?.trim();
         }
 
@@ -115,7 +115,7 @@ export function findCopilotSessionForCwd(cwd: string): string | null {
     entries[0]?.path ??
     null
   );
-}
+};
 
 // --- Session Lock Detection ---
 
@@ -125,10 +125,10 @@ export function findCopilotSessionForCwd(cwd: string): string | null {
  * lock, with its session directory. Malformed lock names and unreadable
  * session dirs are skipped; a missing `sessionStateDir` returns null.
  */
-export function matchCopilotSessionLockToPids(
+export const matchCopilotSessionLockToPids = (
   sessionStateDir: string,
   pids: number[]
-): { sessionDir: string; pid: number } | null {
+): { sessionDir: string; pid: number } | null => {
   if (pids.length === 0) {
     return null;
   }
@@ -153,7 +153,7 @@ export function matchCopilotSessionLockToPids(
       continue;
     }
     for (const f of files) {
-      const lockPid = /^inuse\.(\d+)\.lock$/.exec(f)?.[1];
+      const lockPid = /^inuse\.(\d+)\.lock$/u.exec(f)?.[1];
       if (!lockPid) {
         continue;
       }
@@ -171,7 +171,7 @@ export function matchCopilotSessionLockToPids(
     }
   }
   return null;
-}
+};
 
 /**
  * Resolve the Copilot session that spawned this process by walking up the
@@ -182,7 +182,7 @@ export function matchCopilotSessionLockToPids(
  * no ancestor holds a live lock, or where the process table or `ps` is
  * unavailable.
  */
-export function findCopilotSessionByAncestorPids(
+export const findCopilotSessionByAncestorPids = (
   opts: {
     startPid?: number;
     sessionStateDir?: string;
@@ -190,7 +190,7 @@ export function findCopilotSessionByAncestorPids(
     getProcessName?: (pid: number) => string | null;
     maxHops?: number;
   } = {}
-): string | null {
+): string | null => {
   const startPid = opts.startPid ?? process.pid;
   if (!startPid) {
     return null;
@@ -215,7 +215,7 @@ export function findCopilotSessionByAncestorPids(
     pids = pids.filter((p) => p !== match.pid);
   }
   return null;
-}
+};
 
 function isCopilotProcessName(command: string | null): boolean {
   if (!command) {
@@ -252,12 +252,12 @@ function getProcessCommand(pid: number): string | null {
  * Uses sessionId (from hook input) if available, otherwise falls back
  * to finding the most recently modified plan.md across all sessions.
  */
-export function findCopilotPlanContent(sessionId?: string): string | null {
+export const findCopilotPlanContent = (sessionId?: string): string | null => {
   const copilotHome = process.env.COPILOT_HOME || join(homedir(), ".copilot");
   const sessionsDir = join(copilotHome, "session-state");
 
   // Primary: use sessionId directly (validate UUID to prevent path traversal)
-  if (sessionId && /^[a-f0-9-]{36}$/i.test(sessionId)) {
+  if (sessionId && /^[a-f0-9-]{36}$/iu.test(sessionId)) {
     const planPath = join(sessionsDir, sessionId, "plan.md");
     if (existsSync(planPath)) {
       return readFileSync(planPath, "utf-8");
@@ -288,7 +288,7 @@ export function findCopilotPlanContent(sessionId?: string): string | null {
   }
 
   return readFileSync(latest.path, "utf-8");
-}
+};
 
 // --- Message Extraction ---
 
@@ -296,10 +296,10 @@ export function findCopilotPlanContent(sessionId?: string): string | null {
  * Walk backward through events.jsonl, returning up to `limit` recent
  * `assistant.message` events with non-empty content (newest first).
  */
-export function getRecentCopilotMessages(
+export const getRecentCopilotMessages = (
   sessionDir: string,
   limit: number
-): { messageId: string; text: string; timestamp?: string }[] {
+): { messageId: string; text: string; timestamp?: string }[] => {
   const eventsPath = join(sessionDir, "events.jsonl");
   if (!existsSync(eventsPath)) {
     return [];
@@ -309,7 +309,7 @@ export function getRecentCopilotMessages(
   const lines = content.trim().split("\n");
 
   const out: { messageId: string; text: string; timestamp?: string }[] = [];
-  for (let i = lines.length - 1; i >= 0 && out.length < limit; i--) {
+  for (let i = lines.length - 1; i >= 0 && out.length < limit; i -= 1) {
     const line = lines[i];
     if (line === undefined) {
       continue;
@@ -335,4 +335,4 @@ export function getRecentCopilotMessages(
     });
   }
   return out;
-}
+};

@@ -54,7 +54,10 @@ export type ReviewDraftLoadResult =
  * is part of the identity because a layer diff and a full-stack diff are
  * different patches with different line coordinates for the same PR.
  */
-export function prDraftTargetKey(meta: PRMetadata, scope: PRDiffScope): string {
+export const prDraftTargetKey = (
+  meta: PRMetadata,
+  scope: PRDiffScope
+): string => {
   const identity =
     meta.platform === "github"
       ? `github|${meta.host.toLowerCase()}|${meta.owner.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`
@@ -62,21 +65,22 @@ export function prDraftTargetKey(meta: PRMetadata, scope: PRDiffScope): string {
         ? `bitbucket|${meta.host.toLowerCase()}|${meta.workspace.toLowerCase()}/${meta.repo.toLowerCase()}|${meta.number}`
         : `gitlab|${meta.host.toLowerCase()}|${meta.projectPath.toLowerCase()}|${meta.iid}`;
   return `pr-${contentHash(`v1|${identity}|${scope}`)}`;
-}
+};
 
-function generationOf(value: unknown): number | null {
+const generationOf = (value: unknown): number | null => {
   const g = (value as { draftGeneration?: unknown } | null)?.draftGeneration;
   return typeof g === "number" && Number.isInteger(g) && g >= 0 ? g : null;
-}
+};
 
-function killedByTombstone(
+const killedByTombstone = (
   generation: number | null,
   tombstone: number | null
-): boolean {
-  return generation !== null && tombstone !== null && generation <= tombstone;
-}
+): boolean =>
+  generation !== null && tombstone !== null && generation <= tombstone;
 
-export function loadReviewDraft(keys: ReviewDraftKeys): ReviewDraftLoadResult {
+export const loadReviewDraft = (
+  keys: ReviewDraftKeys
+): ReviewDraftLoadResult => {
   const { patchKey, targetKey } = keys;
   if (!targetKey) {
     const draft = loadDraft(patchKey) as Record<string, unknown> | null;
@@ -127,14 +131,16 @@ export function loadReviewDraft(keys: ReviewDraftKeys): ReviewDraftLoadResult {
     found: false,
     draftGeneration: generations.length > 0 ? Math.max(...generations) : null,
   };
-}
+};
 
 /** Most patch keys a target copy remembers (oldest dropped first). */
 const MAX_REMEMBERED_PATCH_KEYS = 64;
-const PATCH_KEY_RE = /^[0-9a-f]{16}$/;
+const PATCH_KEY_RE = /^[0-9a-f]{16}$/u;
 
 /** Every patch key a stored target copy has been saved under (#1590). */
-function rememberedPatchKeys(stored: Record<string, unknown> | null): string[] {
+const rememberedPatchKeys = (
+  stored: Record<string, unknown> | null
+): string[] => {
   if (!stored) {
     return [];
   }
@@ -143,10 +149,13 @@ function rememberedPatchKeys(stored: Record<string, unknown> | null): string[] {
     (k): k is string => typeof k === "string" && PATCH_KEY_RE.test(k)
   );
   return [...new Set(keys)];
-}
+};
 
 /** Returns false when the save was rejected (stale generation / tombstone). */
-export function saveReviewDraft(keys: ReviewDraftKeys, body: object): boolean {
+export const saveReviewDraft = (
+  keys: ReviewDraftKeys,
+  body: object
+): boolean => {
   const { patchKey, targetKey } = keys;
   if (!targetKey) {
     return saveDraft(patchKey, body);
@@ -180,12 +189,12 @@ export function saveReviewDraft(keys: ReviewDraftKeys, body: object): boolean {
   const savedPatch = saveDraft(patchKey, clean);
   const savedTarget = saveDraft(targetKey, { ...clean, patchKey, patchKeys });
   return savedPatch || savedTarget;
-}
+};
 
-export function deleteReviewDraft(
+export const deleteReviewDraft = (
   keys: ReviewDraftKeys,
   draftGeneration?: number
-): void {
+): void => {
   const { patchKey, targetKey } = keys;
   if (!targetKey) {
     deleteDraft(patchKey, draftGeneration);
@@ -204,7 +213,7 @@ export function deleteReviewDraft(
       deleteDraft(key, draftGeneration);
     }
   }
-}
+};
 
 /** What a client needs after switching onto a draft target in place. */
 export interface ReviewDraftState {
@@ -216,7 +225,7 @@ export interface ReviewDraftState {
   draftGeneration: number | null;
 }
 
-export function reviewDraftState(keys: ReviewDraftKeys): ReviewDraftState {
+export const reviewDraftState = (keys: ReviewDraftKeys): ReviewDraftState => {
   const loaded = loadReviewDraft(keys);
   if (!loaded.found) {
     return { found: false, draftGeneration: loaded.draftGeneration };
@@ -230,7 +239,7 @@ export function reviewDraftState(keys: ReviewDraftKeys): ReviewDraftState {
     found: true,
     draftGeneration: gens.length > 0 ? Math.max(...gens) : null,
   };
-}
+};
 
 /**
  * Per-server-session draft bookkeeping. A PR session can move between draft
@@ -241,7 +250,7 @@ export function reviewDraftState(keys: ReviewDraftKeys): ReviewDraftState {
  * after the next push. Outside PR mode nothing is remembered and every call
  * is the plain draft.ts call.
  */
-export function createReviewDraftSession() {
+export const createReviewDraftSession = () => {
   const touched = new Map<string, ReviewDraftKeys>();
   const remember = (keys: ReviewDraftKeys) => {
     if (keys.targetKey) {
@@ -280,4 +289,4 @@ export function createReviewDraftSession() {
     },
     state: reviewDraftState,
   };
-}
+};

@@ -23,11 +23,11 @@ export interface RemoteShareOptions {
  * Returns the full hash-based URL. For remote sessions, this lets the
  * user open the plan in their local browser without any backend needed.
  */
-export async function generateRemoteShareUrl(
+export const generateRemoteShareUrl = async (
   plan: string,
   shareBaseUrl?: string,
   options: RemoteShareOptions = {}
-): Promise<string> {
+): Promise<string> => {
   const base = shareBaseUrl || DEFAULT_SHARE_BASE;
   if (options.rawHtml) {
     // Callers that start from a local file should pass self-contained HTML
@@ -41,7 +41,7 @@ export async function generateRemoteShareUrl(
   }
   const hash = await compress({ p: plan, a: [] });
   return `${base}/#${hash}`;
-}
+};
 
 async function generateRemotePasteShareUrl(
   payload: unknown,
@@ -104,26 +104,26 @@ async function readPasteError(
 /**
  * Format byte size as human-readable string
  */
-export function formatSize(bytes: number): string {
+export const formatSize = (bytes: number): string => {
   if (bytes < 1024) {
     return `${bytes} B`;
   }
   const kb = bytes / 1024;
   return kb < 100 ? `${kb.toFixed(1)} KB` : `${Math.round(kb)} KB`;
-}
+};
 
 /**
  * Generate a remote share URL and write it to stderr for the user.
  * Keeps the local server running, but warns when the fallback share link
  * cannot be created for remote sessions.
  */
-export async function writeRemoteShareLink(
+export const writeRemoteShareLink = async (
   content: string,
   shareBaseUrl: string | undefined,
   verb: string,
   noun: string,
   options: RemoteShareOptions = {}
-): Promise<void> {
+): Promise<void> => {
   try {
     const shareUrl = await generateRemoteShareUrl(
       content,
@@ -146,4 +146,4 @@ export async function writeRemoteShareLink(
         `  ${reason}.${pasteHint}\n\n`
     );
   }
-}
+};

@@ -63,7 +63,11 @@ const MAX_FRAME_SIZE = 16_384;
 const MAX_KEPT_BYTES = 8192;
 
 /** HPACK integer with an N-bit prefix (RFC 7541 section 5.1); `first` carries the bits above the prefix. */
-function hpackInt(value: number, prefixBits: number, first: number): number[] {
+const hpackInt = (
+  value: number,
+  prefixBits: number,
+  first: number
+): number[] => {
   const max = (1 << prefixBits) - 1;
   if (value < max) {
     return [first | value];
@@ -76,37 +80,41 @@ function hpackInt(value: number, prefixBits: number, first: number): number[] {
   }
   out.push(value);
   return out;
-}
+};
 
 const encoder = new TextEncoder();
 
 /** A string literal, never Huffman-coded. */
-function hpackString(value: string): number[] {
+const hpackString = (value: string): number[] => {
   const bytes = encoder.encode(value);
   return [...hpackInt(bytes.length, 7, 0), ...bytes];
-}
+};
 
-function headerBlock(request: H2Request, authority: string): Uint8Array {
+const headerBlock = (request: H2Request, authority: string): Uint8Array => {
   const block: number[] = [
-    0x83, // :method POST (static index 3)
-    request.tls ? 0x87 : 0x86, // :scheme https (7) or http (6)
+    // :method POST (static index 3)
+    0x83,
+    // :scheme https (7) or http (6)
+    request.tls ? 0x87 : 0x86,
     ...hpackInt(4, 4, 0x00),
-    ...hpackString(request.path), // :path, name from static index 4, without indexing
+    // :path, name from static index 4, without indexing
+    ...hpackString(request.path),
     ...hpackInt(1, 4, 0x00),
-    ...hpackString(authority), // :authority, name from static index 1, without indexing
+    // :authority, name from static index 1, without indexing
+    ...hpackString(authority),
   ];
   for (const [name, value] of request.headers) {
     block.push(0x00, ...hpackString(name), ...hpackString(value));
   }
   return new Uint8Array(block);
-}
+};
 
-function frame(
+const frame = (
   type: number,
   flags: number,
   stream: number,
   payload: Uint8Array
-): Uint8Array {
+): Uint8Array => {
   const out = new Uint8Array(9 + payload.length);
   out[0] = (payload.length >>> 16) & 255;
   out[1] = (payload.length >>> 8) & 255;
@@ -119,9 +127,9 @@ function frame(
   out[8] = stream & 255;
   out.set(payload, 9);
   return out;
-}
+};
 
-function concat(parts: readonly Uint8Array[]): Uint8Array {
+const concat = (parts: readonly Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const part of parts) {
@@ -129,14 +137,14 @@ function concat(parts: readonly Uint8Array[]): Uint8Array {
     at += part.length;
   }
   return out;
-}
+};
 
 /** HPACK integer decode: [value, next offset]. */
-function readInt(
+const readInt = (
   block: Uint8Array,
   at: number,
   prefixBits: number
-): [number, number] {
+): [number, number] => {
   const max = (1 << prefixBits) - 1;
   let value = (block[at] ?? 0) & max;
   at += 1;
@@ -154,7 +162,7 @@ function readInt(
     }
   }
   return [value, at];
-}
+};
 
 /** The Huffman codes of the ten digits (RFC 7541 Appendix B): all a status value can hold. */
 const HUFFMAN_DIGITS: Record<string, string> = {
@@ -170,7 +178,7 @@ const HUFFMAN_DIGITS: Record<string, string> = {
   "011111": "9",
 };
 
-function readStatusValue(block: Uint8Array, at: number): string {
+const readStatusValue = (block: Uint8Array, at: number): string => {
   const huffman = ((block[at] ?? 0) & 0x80) !== 0;
   const [length, start] = readInt(block, at, 7);
   const bytes = block.subarray(start, start + length);
@@ -195,7 +203,7 @@ function readStatusValue(block: Uint8Array, at: number): string {
     }
   }
   return out;
-}
+};
 
 const STATIC_STATUS: Record<number, number> = {
   8: 200,
@@ -208,29 +216,33 @@ const STATIC_STATUS: Record<number, number> = {
 };
 
 /** `:status` from a response header block: its first field, after any table size update. */
-export function decodeStatus(block: Uint8Array): number | null {
+export const decodeStatus = (block: Uint8Array): number | null => {
   let at = 0;
   while (at < block.length && ((block[at] ?? 0) & 0xe0) === 0x20) {
     at = readInt(block, at, 5)[1];
-  } // dynamic table size update
+    // dynamic table size update
+  }
   const first = block[at];
   if (first === undefined) {
     return null;
   }
   if (first & 0x80) {
     return STATIC_STATUS[readInt(block, at, 7)[0]] ?? null;
-  } // indexed field
-  const prefix = (first & 0xc0) === 0x40 ? 6 : 4; // with incremental indexing, or without / never indexed
+    // indexed field
+  }
+  // with incremental indexing, or without / never indexed
+  const prefix = (first & 0xc0) === 0x40 ? 6 : 4;
   const [nameIndex, next] = readInt(block, at, prefix);
   if (nameIndex !== 8) {
     return null;
-  } // 8 is :status in the static table
+    // 8 is :status in the static table
+  }
   const status = Number(readStatusValue(block, next));
   return Number.isInteger(status) && status >= 100 ? status : null;
-}
+};
 
 /** A frame's header block fragment, without padding and priority fields. */
-function fragment(flags: number, payload: Uint8Array): Uint8Array {
+const fragment = (flags: number, payload: Uint8Array): Uint8Array => {
   let start = 0;
   let end = payload.length;
   if (flags & PADDED) {
@@ -241,10 +253,10 @@ function fragment(flags: number, payload: Uint8Array): Uint8Array {
     start += 5;
   }
   return payload.subarray(start, end);
-}
+};
 
 /** Send one request and read its answer. Throws on a transport failure, a reset stream, an error GOAWAY, a frame over 16 KiB, an answer over 8 KiB, or the timeout. */
-export async function h2Request(request: H2Request): Promise<H2Response> {
+export const h2Request = async (request: H2Request): Promise<H2Response> => {
   const authority =
     request.port === 443
       ? request.hostname
@@ -405,4 +417,4 @@ export async function h2Request(request: H2Request): Promise<H2Response> {
       // Already closed.
     }
   }
-}
+};

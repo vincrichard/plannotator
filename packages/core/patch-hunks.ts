@@ -21,7 +21,7 @@ export interface PatchHunk {
 
 /** Outside a hunk: the line a commit starts with in `git format-patch`, `git log -p` and `git log -p --oneline`. Ids may be cut to four digits. */
 export const COMMIT_HEADER =
-  /^(?:(From|commit) [0-9a-f]{4,64}\b|[0-9a-f]{4,64} \S)/m;
+  /^(?:(From|commit) [0-9a-f]{4,64}\b|[0-9a-f]{4,64} \S)/mu;
 /** Outside a hunk: the next commit, or a mail's signature. */
 const NEXT_COMMIT = new RegExp(`${COMMIT_HEADER.source}|^(?:From |-- $)`, "m");
 
@@ -30,11 +30,11 @@ const NEXT_COMMIT = new RegExp(`${COMMIT_HEADER.source}|^(?:From |-- $)`, "m");
  * commit starts: a message or a signature after the last hunk can look like
  * changed lines, or like another hunk.
  */
-export function parsePatchHunks(filePatch: string): PatchHunk[] {
+export const parsePatchHunks = (filePatch: string): PatchHunk[] => {
   const hunks: PatchHunk[] = [];
   const lines = filePatch.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(
+  for (let i = 0; i < lines.length; i += 1) {
+    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(
       lines[i]!
     );
     if (!header) {
@@ -58,7 +58,7 @@ export function parsePatchHunks(filePatch: string): PatchHunk[] {
     const oldCount = Number(header[2] ?? 1);
     const newCount = Number(header[4] ?? 1);
     let last = "";
-    for (; i + 1 < lines.length; i++) {
+    for (; i + 1 < lines.length; i += 1) {
       const line = lines[i + 1]!;
       if (line.startsWith("\\")) {
         if (last !== "+") {
@@ -92,16 +92,16 @@ export function parsePatchHunks(filePatch: string): PatchHunk[] {
     hunks.push(hunk);
   }
   return hunks;
-}
+};
 
 /** One file's diff without what follows it in a patch of several commits: a mail signature, the next commit's message. */
-export function trimFilePatch(filePatch: string): string {
+export const trimFilePatch = (filePatch: string): string => {
   const lines = filePatch.split("\n");
   const end =
     parsePatchHunks(filePatch).at(-1)?.end ??
     lines.findIndex((line) => NEXT_COMMIT.test(line));
   return end === -1 ? filePatch : lines.slice(0, end).join("\n");
-}
+};
 
 /**
  * One file's diff as a viewer or a line-by-line reader takes it: nothing of the
@@ -110,21 +110,21 @@ export function trimFilePatch(filePatch: string): string {
  * Blank lines and spaces at the end of the last hunk belong to the file. Any
  * other diff comes back as it is.
  */
-export function displayPatch(filePatch: string): string {
+export const displayPatch = (filePatch: string): string => {
   let patch = filePatch;
   if (patch.includes("\n\n")) {
     const lines = patch.split("\n");
     for (const { header, end } of parsePatchHunks(patch)) {
-      for (let i = header + 1; i < end; i++) {
+      for (let i = header + 1; i < end; i += 1) {
         lines[i] ||= " ";
       }
     }
     patch = lines.join("\n");
   }
   return NEXT_COMMIT.test(patch)
-    ? `${trimFilePatch(patch).replace(/\n+$/, "")}\n`
+    ? `${trimFilePatch(patch).replace(/\n+$/u, "")}\n`
     : patch;
-}
+};
 
 /** Consecutive lines of one version of a file. */
 export interface LineRun {
@@ -164,7 +164,8 @@ class ShownText {
       if (start > end) {
         pieces.push({ lines: null, at: 0, count: start - end });
       }
-      const at = Math.max(0, end - start); // Numbers that overlap: the first to have one keeps it.
+      // Numbers that overlap: the first to have one keeps it.
+      const at = Math.max(0, end - start);
       if (at >= lines.length) {
         continue;
       }
@@ -180,12 +181,12 @@ class ShownText {
   /** Puts `lines` where `old` was, from the (0-based) line `from`; false when what is shown there is something else. */
   replace(from: number, old: string[], lines: string[]): boolean {
     let b = 0;
-    for (; from > this.blocks[b]!.count; b++) {
+    for (; from > this.blocks[b]!.count; b += 1) {
       from -= this.blocks[b]!.count;
     }
     const block = this.blocks[b]!;
     let i = 0;
-    for (; from > 0 && from >= block.pieces[i]!.count; i++) {
+    for (; from > 0 && from >= block.pieces[i]!.count; i += 1) {
       from -= block.pieces[i]!.count;
     }
     if (from > 0) {
@@ -201,11 +202,11 @@ class ShownText {
     for (let done = 0, next = b, first = i; done < old.length;) {
       const { pieces } = this.blocks[next]!;
       let gone = first;
-      for (; gone < pieces.length && done < old.length; gone++) {
+      for (; gone < pieces.length && done < old.length; gone += 1) {
         const piece = pieces[gone]!;
         const count = Math.min(piece.count, old.length - done);
         // A `git diff -w` context line may come from either version.
-        for (let n = 0; piece.lines && n < count; n++) {
+        for (let n = 0; piece.lines && n < count; n += 1) {
           if (
             !isSameIgnoringSpace(piece.lines[piece.at + n]!, old[done + n]!)
           ) {
@@ -228,7 +229,7 @@ class ShownText {
       if (next !== b && !pieces.length) {
         this.blocks.splice(next, 1);
       } else {
-        next++;
+        next += 1;
       }
       first = 0;
     }
@@ -254,7 +255,7 @@ class ShownText {
           if (!open) {
             runs.push((open = { start, lines: [] }));
           }
-          for (let n = 0; n < count; n++) {
+          for (let n = 0; n < count; n += 1) {
             open.lines.push(lines[at + n]!);
           }
         } else {
@@ -278,7 +279,7 @@ const blockOf = (pieces: Piece[]) => ({
  * What came before a change is dropped whole when it is not what the change
  * starts from.
  */
-export function carryLines(changes: PatchHunk[][]): LineRun[] {
+export const carryLines = (changes: PatchHunk[][]): LineRun[] => {
   let shown: LineRun[] = [];
   let text: ShownText | undefined;
   for (const hunks of changes) {
@@ -301,7 +302,7 @@ export function carryLines(changes: PatchHunk[][]): LineRun[] {
       .map((hunk) => ({ start: hunk.newStart, lines: [...hunk.new] }));
   }
   return text?.runs() ?? shown;
-}
+};
 
 /** Numbers that do not add up hide a change the patch does not show. */
 function areInOrder(hunks: PatchHunk[]): boolean {
@@ -322,7 +323,7 @@ function areInOrder(hunks: PatchHunk[]): boolean {
 const isSameIgnoringSpace = (a: string, b: string) =>
   a === b || withoutSpace(a) === withoutSpace(b);
 
-const withoutSpace = (text: string) => text.replaceAll(/\s+/g, "");
+const withoutSpace = (text: string) => text.replaceAll(/\s+/gu, "");
 
 /**
  * The new version of a whole file (split on "\n"), or null when the hunks do
@@ -333,11 +334,11 @@ const withoutSpace = (text: string) => text.replaceAll(/\s+/g, "");
  * `ignoreContextSpace` is for a `git diff -w` patch, whose context lines may
  * come from either version.
  */
-export function applyPatchHunks(
+export const applyPatchHunks = (
   lines: string[],
   hunks: PatchHunk[],
   { ignoreContextSpace = false } = {}
-): string[] | null {
+): string[] | null => {
   // The empty string after a final newline is not a line of the file.
   const lineCount = lines.at(-1) === "" ? lines.length - 1 : lines.length;
   const starts: number[] = [];
@@ -380,7 +381,7 @@ export function applyPatchHunks(
   const result: string[] = [];
   let at = 0;
   for (const [i, hunk] of hunks.entries()) {
-    for (; at < starts[i]!; at++) {
+    for (; at < starts[i]!; at += 1) {
       result.push(lines[at]!);
     }
     for (const line of hunk.new) {
@@ -388,7 +389,7 @@ export function applyPatchHunks(
     }
     at += hunk.old.length;
   }
-  for (; at < lines.length; at++) {
+  for (; at < lines.length; at += 1) {
     result.push(lines[at]!);
   }
   const last = hunks.at(-1);
@@ -398,7 +399,7 @@ export function applyPatchHunks(
     result.push("");
   }
   return result;
-}
+};
 
 /**
  * Whether `after` is what the hunks make of `before`, for a patch that hides
@@ -406,11 +407,11 @@ export function applyPatchHunks(
  * itself. Every added line must be in `after` exactly, at its own number, and
  * nothing but whitespace may differ anywhere else.
  */
-export function isPatchResultIgnoringSpace(
+export const isPatchResultIgnoringSpace = (
   before: string,
   hunks: PatchHunk[],
   after: string
-): boolean {
+): boolean => {
   const applied = applyPatchHunks(before.split("\n"), hunks, {
     ignoreContextSpace: true,
   });
@@ -427,4 +428,4 @@ export function isPatchResultIgnoringSpace(
         row.startsWith(" ")
     );
   });
-}
+};

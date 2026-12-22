@@ -33,22 +33,22 @@ import { join, dirname, resolve, sep } from "node:path";
  * as stale (the session's write likely failed) and the gate fails open. */
 export const PLAN_FRESHNESS_MS = 10 * 60 * 1000;
 
-function expandTilde(p: string): string {
+const expandTilde = (p: string): string => {
   if (p.startsWith("~")) {
     return join(homedir(), p.slice(1));
   }
   return p;
-}
+};
 
 /** Resolve the Vibe plans directory ($VIBE_HOME/plans, default ~/.vibe/plans). */
-export function resolveVibePlansDir(vibeHomeOverride?: string): string {
+export const resolveVibePlansDir = (vibeHomeOverride?: string): string => {
   const vibeHome = vibeHomeOverride
     ? expandTilde(vibeHomeOverride)
     : process.env.VIBE_HOME
       ? expandTilde(process.env.VIBE_HOME)
       : join(homedir(), ".vibe");
   return join(vibeHome, "plans");
-}
+};
 
 /**
  * Canonical form of a directory for comparison: resolved (which also drops a
@@ -56,21 +56,21 @@ export function resolveVibePlansDir(vibeHomeOverride?: string): string {
  * a symlinked path segment in the transcript still matches. A path that
  * cannot be realpath'd (missing, unreadable) falls back to its resolved form.
  */
-function canonicalDir(dir: string): string {
+const canonicalDir = (dir: string): string => {
   const resolved = resolve(dir);
   try {
     return realpathSync(resolved);
   } catch {
     return resolved;
   }
-}
+};
 
-function isInsidePlansDir(filePath: string, plansDir: string): boolean {
+const isInsidePlansDir = (filePath: string, plansDir: string): boolean => {
   if (!filePath.endsWith(".md")) {
     return false;
   }
   return canonicalDir(dirname(filePath)) === canonicalDir(plansDir);
-}
+};
 
 /**
  * Find the plan file this session wrote, by scanning the Vibe transcript
@@ -85,10 +85,10 @@ function isInsidePlansDir(filePath: string, plansDir: string): boolean {
  * Returns the absolute plan path, or null when the transcript is missing,
  * unreadable, or contains no plans-dir write.
  */
-export function findVibePlanInTranscript(
+export const findVibePlanInTranscript = (
   transcriptPath: string,
   opts?: { vibeHome?: string }
-): string | null {
+): string | null => {
   const plansDir = resolveVibePlansDir(opts?.vibeHome);
   let lines: string[];
   try {
@@ -97,7 +97,7 @@ export function findVibePlanInTranscript(
     return null;
   }
 
-  for (let i = lines.length - 1; i >= 0; i--) {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]?.trim();
     if (!line) {
       continue;
@@ -133,7 +133,7 @@ export function findVibePlanInTranscript(
     return target;
   }
   return null;
-}
+};
 
 /**
  * Read the most-recently-modified `*.md` plan from the Vibe plans dir.
@@ -143,10 +143,10 @@ export function findVibePlanInTranscript(
  * plan mode simultaneously could race. The transcript-pinned resolver above
  * is the primary path; this is its fallback.
  */
-export function findNewestVibePlan(opts?: {
+export const findNewestVibePlan = (opts?: {
   vibeHome?: string;
   now?: number;
-}): { path: string; content: string; mtimeMs: number } | null {
+}): { path: string; content: string; mtimeMs: number } | null => {
   const plansDir = resolveVibePlansDir(opts?.vibeHome);
   if (!existsSync(plansDir)) {
     return null;
@@ -197,7 +197,7 @@ export function findNewestVibePlan(opts?: {
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Resolve the plan content to gate for a Vibe pre_tool/exit_plan_mode hook.
@@ -207,11 +207,11 @@ export function findNewestVibePlan(opts?: {
  * (no transcript, no pinned write, no fresh plan) returns null so the gate
  * fails open.
  */
-export function resolveLatestVibePlan(opts?: {
+export const resolveLatestVibePlan = (opts?: {
   vibeHome?: string;
   transcriptPath?: string;
   now?: number;
-}): string | null {
+}): string | null => {
   if (opts?.transcriptPath) {
     const pinned = findVibePlanInTranscript(opts.transcriptPath, opts);
     if (pinned) {
@@ -223,4 +223,4 @@ export function resolveLatestVibePlan(opts?: {
     }
   }
   return findNewestVibePlan(opts)?.content ?? null;
-}
+};

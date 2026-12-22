@@ -29,7 +29,7 @@ import {
 } from "../generated/tailscale.ts";
 import { isRemoteSession } from "./network.ts";
 
-function remoteExtraHosts(): string[] {
+const remoteExtraHosts = (): string[] => {
   const hosts = machineHostnames(os.hostname());
   try {
     const urlHost = resolveUrlHost(loadConfig());
@@ -42,12 +42,12 @@ function remoteExtraHosts(): string[] {
     // A broken config never widens the allowlist.
   }
   return hosts;
-}
+};
 
-function hostHeader(req: IncomingMessage): string | undefined {
+const hostHeader = (req: IncomingMessage): string | undefined => {
   const value = req.headers.host;
   return typeof value === "string" ? value : undefined;
-}
+};
 
 export interface PiRequestHostGuard {
   /** Answers 403 and returns true when the request's Host is not allowed. */
@@ -57,7 +57,7 @@ export interface PiRequestHostGuard {
 }
 
 /** Build the guard for one server. Env and config are read once, here. */
-export function createRequestHostGuard(): PiRequestHostGuard {
+export const createRequestHostGuard = (): PiRequestHostGuard => {
   const remote = isRemoteSession();
   const allowed = parseAllowedHosts(process.env[ALLOWED_HOSTS_ENV]);
   // A browser IDE's port proxy (code-server, Coder) forwards its own Host.
@@ -118,4 +118,4 @@ export function createRequestHostGuard(): PiRequestHostGuard {
       return true;
     },
   };
-}
+};

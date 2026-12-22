@@ -18,6 +18,4 @@ const JobLogsContext = createContext<JobLogsState>({ jobLogs: new Map() });
 
 export const JobLogsProvider = JobLogsContext.Provider;
 
-export function useJobLogs(): JobLogsState {
-  return useContext(JobLogsContext);
-}
+export const useJobLogs = (): JobLogsState => useContext(JobLogsContext);

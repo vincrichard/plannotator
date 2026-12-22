@@ -29,10 +29,10 @@ export interface PinnedAnswer {
 }
 
 /** Connect, check the pin, then hand back the open socket. Rejects with PinMismatchError on a wrong certificate. */
-export function pinnedSocket(
+export const pinnedSocket = (
   address: string,
   fingerprint: string
-): Promise<tls.TLSSocket> {
+): Promise<tls.TLSSocket> => {
   const at = address.lastIndexOf(":");
   const host = address.slice(0, at);
   const port = Number(address.slice(at + 1));
@@ -55,9 +55,9 @@ export function pinnedSocket(
     );
     socket.once("error", reject);
   });
-}
+};
 
-function decodeChunked(body: Buffer): Buffer {
+const decodeChunked = (body: Buffer): Buffer => {
   const parts: Buffer[] = [];
   let at = 0;
   while (at < body.length) {
@@ -73,13 +73,13 @@ function decodeChunked(body: Buffer): Buffer {
     at = end + 2 + size + 2;
   }
   return Buffer.concat(parts);
-}
+};
 
 /**
  * One request through the pinned socket. `headers` are sent as given; Host
  * defaults to the address and `Connection` to `close`.
  */
-export async function pinnedRequest(
+export const pinnedRequest = async (
   address: string,
   fingerprint: string,
   init: {
@@ -88,7 +88,7 @@ export async function pinnedRequest(
     headers?: Record<string, string>;
     body?: string;
   }
-): Promise<PinnedAnswer> {
+): Promise<PinnedAnswer> => {
   const socket = await pinnedSocket(address, fingerprint);
   const presented = createHash("sha256")
     .update(socket.getPeerCertificate().raw)
@@ -165,4 +165,4 @@ export async function pinnedRequest(
     });
     socket.write(init.body === undefined ? head : head + init.body);
   });
-}
+};

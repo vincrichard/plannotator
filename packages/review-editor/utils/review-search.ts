@@ -39,9 +39,9 @@ export interface SearchableLine {
   normalizedText: string;
 }
 
-function buildSearchableLinesForPatch(
+const buildSearchableLinesForPatch = (
   file: ReviewSearchableDiffFile
-): SearchableLine[] {
+): SearchableLine[] => {
   const searchableLines: SearchableLine[] = [];
   for (const hunk of parsePatchHunks(file.patch)) {
     let { oldStart: oldLine, newStart: newLine } = hunk;
@@ -75,26 +75,25 @@ function buildSearchableLinesForPatch(
     }
   }
   return searchableLines;
-}
+};
 
-export function buildSearchIndex(
+export const buildSearchIndex = (
   files: ReviewSearchableDiffFile[]
-): SearchableLine[] {
-  return files.flatMap((file) => buildSearchableLinesForPatch(file));
-}
+): SearchableLine[] =>
+  files.flatMap((file) => buildSearchableLinesForPatch(file));
 
-function buildSnippet(text: string, start: number, end: number): string {
+const buildSnippet = (text: string, start: number, end: number): string => {
   const snippetStart = Math.max(0, start - SNIPPET_CONTEXT);
   const snippetEnd = Math.min(text.length, end + SNIPPET_CONTEXT);
   const prefix = snippetStart > 0 ? "..." : "";
   const suffix = snippetEnd < text.length ? "..." : "";
   return `${prefix}${text.slice(snippetStart, snippetEnd)}${suffix}`;
-}
+};
 
-export function findMatchesInIndex(
+export const findMatchesInIndex = (
   index: SearchableLine[],
   query: string
-): ReviewSearchMatch[] {
+): ReviewSearchMatch[] => {
   const trimmedQuery = query.trim();
   if (!trimmedQuery) {
     return [];
@@ -122,9 +121,9 @@ export function findMatchesInIndex(
         filePath: line.filePath,
         side: line.side,
         lineNumber: line.lineNumber,
-        ...(line.altLineNumber !== undefined
-          ? { altLineNumber: line.altLineNumber }
-          : {}),
+        ...(line.altLineNumber === undefined
+          ? {}
+          : { altLineNumber: line.altLineNumber }),
         text: line.text,
         matchStart,
         matchEnd,
@@ -137,19 +136,17 @@ export function findMatchesInIndex(
   });
 
   return matches;
-}
+};
 
-export function findReviewSearchMatches(
+export const findReviewSearchMatches = (
   files: ReviewSearchableDiffFile[],
   query: string
-): ReviewSearchMatch[] {
-  return findMatchesInIndex(buildSearchIndex(files), query);
-}
+): ReviewSearchMatch[] => findMatchesInIndex(buildSearchIndex(files), query);
 
-export function groupReviewSearchMatches(
+export const groupReviewSearchMatches = (
   files: ReviewSearchableDiffFile[],
   matches: ReviewSearchMatch[]
-): ReviewSearchFileGroup[] {
+): ReviewSearchFileGroup[] => {
   const fileIndexByPath = new Map(
     files.map((file, index) => [file.path, index])
   );
@@ -179,9 +176,9 @@ export function groupReviewSearchMatches(
           ? group.fileIndex
           : (fileIndexByPath.get(group.filePath) ?? -1),
     }));
-}
+};
 
-export function getReviewSearchSideLabel(side: ReviewSearchSide): string {
+export const getReviewSearchSideLabel = (side: ReviewSearchSide): string => {
   if (side === "addition") {
     return "new";
   }
@@ -189,4 +186,4 @@ export function getReviewSearchSideLabel(side: ReviewSearchSide): string {
     return "old";
   }
   return "ctx";
-}
+};

@@ -12,13 +12,12 @@ const STORAGE_KEY = "plannotator-announce-tui-herdr-seen";
 // Bump to re-announce after a meaningful revision.
 const CURRENT_VERSION = "1";
 
-export function needsTerminalToolsAnnouncement(): boolean {
-  return storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
-}
+export const needsTerminalToolsAnnouncement = (): boolean =>
+  storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
 
-export function markTerminalToolsAnnouncementSeen(): void {
+export const markTerminalToolsAnnouncementSeen = (): void => {
   storage.setItem(STORAGE_KEY, CURRENT_VERSION);
-}
+};
 
 export interface TerminalToolsAnnouncementGateState {
   /**
@@ -63,14 +62,11 @@ export interface TerminalToolsAnnouncementGateState {
  * the people who should hear that it now runs in a terminal are the ones who
  * already answered every setup question, and they see it on their next load.
  */
-export function terminalToolsAnnouncementCanShow(
+export const terminalToolsAnnouncementCanShow = (
   state: TerminalToolsAnnouncementGateState
-): boolean {
-  return (
-    state.announcementPending &&
-    !state.isLoading &&
-    !state.readOnlySession &&
-    !state.compact &&
-    !state.otherFirstRunDialogVisible
-  );
-}
+): boolean =>
+  state.announcementPending &&
+  !state.isLoading &&
+  !state.readOnlySession &&
+  !state.compact &&
+  !state.otherFirstRunDialogVisible;

@@ -21,7 +21,7 @@ interface SearchableSelectProps<T extends { id: string }> {
   onOpenChange?: (open: boolean) => void;
 }
 
-export function SearchableSelect<T extends { id: string }>({
+export const SearchableSelect = <T extends { id: string }>({
   items,
   selectedId,
   onSelect,
@@ -34,7 +34,7 @@ export function SearchableSelect<T extends { id: string }>({
   align = "start",
   width = "w-64",
   onOpenChange,
-}: SearchableSelectProps<T>) {
+}: SearchableSelectProps<T>) => {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [focusedIndex, setFocusedIndex] = useState(-1);
@@ -166,4 +166,4 @@ export function SearchableSelect<T extends { id: string }>({
       </PopoverContent>
     </Popover>
   );
-}
+};

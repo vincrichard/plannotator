@@ -33,7 +33,7 @@ export type SkillTriggerChar = (typeof SKILL_TRIGGER_CHARS)[number];
 export const MAX_SKILL_QUERY_LEN = 48;
 
 /** Characters a skill name (and thus an in-progress query) may contain. */
-const TOKEN_CHARS = /^[A-Za-z0-9._-]*$/;
+const TOKEN_CHARS = /^[A-Za-z0-9._-]*$/u;
 
 export interface SkillTriggerContext {
   /** Index of the trigger character in the text. */
@@ -61,10 +61,10 @@ export interface SkillTriggerContext {
  * were closed — "This costs $" + Enter is a newline, "cd /" + Tab leaves the
  * field. See useSkillReferenceAutocomplete.
  */
-export function findSkillTrigger(
+export const findSkillTrigger = (
   text: string,
   caret: number
-): SkillTriggerContext | null {
+): SkillTriggerContext | null => {
   if (caret < 1 || caret > text.length) {
     return null;
   }
@@ -78,7 +78,7 @@ export function findSkillTrigger(
     if (caret - start > MAX_SKILL_QUERY_LEN) {
       return null;
     }
-    start--;
+    start -= 1;
   }
   if (start < 0) {
     return null;
@@ -86,7 +86,7 @@ export function findSkillTrigger(
 
   const trigger = text[start] as SkillTriggerChar;
   const before = start === 0 ? "" : (text[start - 1] ?? "");
-  if (before !== "" && !/[\s(]/.test(before)) {
+  if (before !== "" && !/[\s(]/u.test(before)) {
     return null;
   }
 
@@ -99,18 +99,18 @@ export function findSkillTrigger(
   }
 
   return { start, trigger, query };
-}
+};
 
 /**
  * Filter the catalog for the picker: case-insensitive, name prefix matches
  * first, then name substring, then description substring. Stable within each
  * tier (catalog order is alphabetical from the server).
  */
-export function filterSkillCatalog(
+export const filterSkillCatalog = (
   catalog: SkillCatalogEntry[],
   query: string,
   limit = 50
-): SkillCatalogEntry[] {
+): SkillCatalogEntry[] => {
   const q = query.toLowerCase();
   if (!q) {
     return catalog.slice(0, limit);
@@ -130,7 +130,7 @@ export function filterSkillCatalog(
     }
   }
   return [...prefix, ...substring, ...description].slice(0, limit);
-}
+};
 
 /**
  * Well-known single-segment absolute paths (Filesystem Hierarchy Standard
@@ -206,13 +206,16 @@ const SLASH_PROSE_PRECEDING_WORDS = new Set([
  * any non-space boundary) between the word and the trigger breaks the pairing
  * — a line-starting `/name` always reads as deliberate.
  */
-function slashTokenReadsAsProse(text: string, triggerIndex: number): boolean {
+const slashTokenReadsAsProse = (
+  text: string,
+  triggerIndex: number
+): boolean => {
   const before = text.slice(0, triggerIndex);
-  const word = /([A-Za-z]+)[ \t]+$/.exec(before)?.[1];
+  const word = /([A-Za-z]+)[ \t]+$/u.exec(before)?.[1];
   return (
     word !== undefined && SLASH_PROSE_PRECEDING_WORDS.has(word.toLowerCase())
   );
-}
+};
 
 /**
  * Replace the in-progress trigger token with the chosen skill (keeping the
@@ -226,12 +229,12 @@ function slashTokenReadsAsProse(text: string, triggerIndex: number): boolean {
  *   ("could /simplify") — extraction reads that `/name` as prose (see
  *   SLASH_PROSE_PRECEDING_WORDS).
  */
-export function insertSkillReference(
+export const insertSkillReference = (
   text: string,
   caret: number,
   trigger: SkillTriggerContext,
   skill: SkillCatalogEntry
-): { text: string; caret: number } {
+): { text: string; caret: number } => {
   const triggerChar =
     trigger.trigger === "/" &&
     (RESERVED_PATH_SEGMENTS.has(skill.name.toLowerCase()) ||
@@ -243,7 +246,7 @@ export function insertSkillReference(
     text: text.slice(0, trigger.start) + inserted + text.slice(caret),
     caret: trigger.start + inserted.length,
   };
-}
+};
 
 /** One skill-reference occurrence in a text, with its exact span. */
 export interface SkillReferenceToken {
@@ -277,10 +280,10 @@ export interface SkillReferenceToken {
  * on a following `<`/`>` produced false negatives on ordinary prose
  * ("use /animate <- this one", "quality: /write-better > everything else").
  */
-export function findSkillReferenceTokens(
+export const findSkillReferenceTokens = (
   text: string,
   catalog: SkillCatalogEntry[]
-): SkillReferenceToken[] {
+): SkillReferenceToken[] => {
   if (!text || catalog.length === 0) {
     return [];
   }
@@ -304,7 +307,7 @@ export function findSkillReferenceTokens(
     byExactName.get(n) ?? byLowerName.get(n.toLowerCase());
 
   const tokens: SkillReferenceToken[] = [];
-  const re = /(^|[\s(])([$/])([A-Za-z0-9][A-Za-z0-9._-]*)/g;
+  const re = /(^|[\s(])([$/])([A-Za-z0-9][A-Za-z0-9._-]*)/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     const after = text[m.index + m[0].length];
@@ -325,7 +328,7 @@ export function findSkillReferenceTokens(
     }
     // Sentence-final dots are punctuation, not part of the name ("use $humanizer.").
     const name = rawName.toLowerCase();
-    const trimmed = rawName.replace(/\.+$/, "");
+    const trimmed = rawName.replace(/\.+$/u, "");
     const trimmedName = trimmed.toLowerCase();
     // `/run`-style well-known absolute paths never count (only for `/`).
     if (
@@ -353,16 +356,16 @@ export function findSkillReferenceTokens(
     tokens.push({ start, end: start + 1 + nameLen, entry });
   }
   return tokens;
-}
+};
 
 /**
  * Every skill the text references, in first-appearance order, deduped by name.
  * Same matching rules as findSkillReferenceTokens above.
  */
-export function extractSkillReferences(
+export const extractSkillReferences = (
   text: string,
   catalog: SkillCatalogEntry[]
-): SkillCatalogEntry[] {
+): SkillCatalogEntry[] => {
   const found: SkillCatalogEntry[] = [];
   const seen = new Set<string>();
   for (const token of findSkillReferenceTokens(text, catalog)) {
@@ -373,7 +376,7 @@ export function extractSkillReferences(
     found.push(token.entry);
   }
   return found;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Export seam
@@ -385,13 +388,15 @@ export function extractSkillReferences(
 // nothing extra — hosts without the endpoint are byte-for-byte unchanged.
 let exportCatalog: SkillCatalogEntry[] = [];
 
-export function setSkillCatalogForExport(catalog: SkillCatalogEntry[]): void {
+export const setSkillCatalogForExport = (
+  catalog: SkillCatalogEntry[]
+): void => {
   exportCatalog = catalog;
-}
+};
 
-export function resetSkillCatalogForExport(): void {
+export const resetSkillCatalogForExport = (): void => {
   exportCatalog = [];
-}
+};
 
 /**
  * A human-only skill's SKILL.md body, fetched from the server for injection
@@ -413,16 +418,16 @@ export interface SkillExportContent {
 // references fall back to naming the skill plus its directory.
 const exportContents = new Map<string, SkillExportContent>();
 
-export function registerSkillContentForExport(
+export const registerSkillContentForExport = (
   name: string,
   content: SkillExportContent
-): void {
+): void => {
   exportContents.set(name, content);
-}
+};
 
-export function resetSkillContentsForExport(): void {
+export const resetSkillContentsForExport = (): void => {
   exportContents.clear();
-}
+};
 
 const HUMAN_ONLY_EXPORT_NOTE =
   "human-invocation-only: you cannot invoke this skill; the reviewer included it as context";
@@ -445,7 +450,7 @@ const HUMAN_ONLY_EXPORT_NOTE =
 const MARKER_LOOKALIKE_RE =
   // Dash run: ASCII hyphen, `=`, the unicode hyphen/dash block U+2010–U+2015
   // (incl. en/em dash), and the minus sign U+2212.
-  /^[\s>*_#`]*(?:[-=‐-―−]{2,}\s*(?:BEGIN|END)\s*SKILL\s*INSTRUCTIONS\b|\[\s*Instructions\s*truncated\b)/i;
+  /^[\s>*_#`]*(?:[-=‐-―−]{2,}\s*(?:BEGIN|END)\s*SKILL\s*INSTRUCTIONS\b|\[\s*Instructions\s*truncated\b)/iu;
 
 /**
  * Invisible format characters (Unicode category Cf: zero-width space/joiners
@@ -469,8 +474,8 @@ const NEUTRALIZED_LINE_PREFIX =
  * what the body contained. Matching runs against the line with invisible
  * format characters stripped, but the original line is what is prefixed.
  */
-export function neutralizeSkillMarkerLines(body: string): string {
-  return body
+export const neutralizeSkillMarkerLines = (body: string): string =>
+  body
     .split("\n")
     .map((line) =>
       MARKER_LOOKALIKE_RE.test(line.replaceAll(INVISIBLE_FORMAT_CHARS_RE, ""))
@@ -478,14 +483,16 @@ export function neutralizeSkillMarkerLines(body: string): string {
         : line
     )
     .join("\n");
-}
 
 /** Instruction block for one injected human-only skill. Unmistakably delimited
  *  (BEGIN/END markers survive any markdown inside the body, unlike a fence)
  *  and labeled so it can never read as the reviewer's own words. Body lines
  *  that imitate the markers are neutralized (see neutralizeSkillMarkerLines)
  *  so the body cannot close the block early or forge a sibling block. */
-function injectedSkillSection(name: string, body: SkillExportContent): string {
+const injectedSkillSection = (
+  name: string,
+  body: SkillExportContent
+): string => {
   let out = `--- BEGIN SKILL INSTRUCTIONS: ${name} ---\n`;
   out += `This skill cannot be invoked by a model, so its instructions are included here at the reviewer's request. Follow them when acting on this feedback.\n`;
   out += `Skill directory: ${body.dir}\n`;
@@ -496,7 +503,7 @@ function injectedSkillSection(name: string, body: SkillExportContent): string {
   }
   out += `--- END SKILL INSTRUCTIONS: ${name} ---\n`;
   return out;
-}
+};
 
 /**
  * The export block for a comment's skill references, or '' when the comment
@@ -524,11 +531,11 @@ function injectedSkillSection(name: string, body: SkillExportContent): string {
  * human-only reference falls back to naming the skill plus its directory
  * (the same shape as the content-unavailable path) instead of injecting.
  */
-export function skillReferenceExportBlock(
+export const skillReferenceExportBlock = (
   text: string | undefined,
   injectedNames?: Set<string>,
   options?: { external?: boolean }
-): string {
+): string => {
   if (!text) {
     return "";
   }
@@ -569,4 +576,4 @@ export function skillReferenceExportBlock(
     out += `\n${injectedSkillSection(name, body)}`;
   }
   return out;
-}
+};

@@ -33,21 +33,21 @@ const RUNTIMES = [
   ["Pi", startPiReviewServer],
 ] as const;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function git(cwd: string, args: string[]): string {
+const git = (cwd: string, args: string[]): string => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
   return result.stdout.trim();
-}
+};
 
-function initRepo(): string {
+const initRepo = (): string => {
   const repoDir = makeTempDir("plannotator-commit-switch-repo-");
   git(repoDir, ["init", "-q"]);
   git(repoDir, ["branch", "-M", "main"]);
@@ -60,9 +60,9 @@ function initRepo(): string {
   git(repoDir, ["add", "a.txt"]);
   git(repoDir, ["commit", "-q", "-m", "second"]);
   return repoDir;
-}
+};
 
-async function reservePort(): Promise<number> {
+const reservePort = async (): Promise<number> => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -72,13 +72,13 @@ async function reservePort(): Promise<number> {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   return port;
-}
+};
 
 interface SwitchResponse {
   diffType?: string;
@@ -93,16 +93,15 @@ interface SwitchResponse {
   };
 }
 
-async function switchDiff(
+const switchDiff = async (
   url: string,
   body: Record<string, unknown>
-): Promise<SwitchResponse> {
-  return (await fetch(`${url}/api/diff/switch`, {
+): Promise<SwitchResponse> =>
+  (await fetch(`${url}/api/diff/switch`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   }).then((r) => r.json())) as SwitchResponse;
-}
 
 afterEach(() => {
   if (originalDataDir === undefined) {
@@ -198,7 +197,7 @@ describe("same-cwd commit switch keeps the client's git context", () => {
       try {
         const second = await turn(2);
         await switchDiff(server.url, { diffType: "uncommitted" });
-        for (let n = 3; n <= 5; n++) {
+        for (let n = 3; n <= 5; n += 1) {
           await turn(n);
         }
         git(repoDir, ["reflog", "expire", "--expire=now", "--all"]);

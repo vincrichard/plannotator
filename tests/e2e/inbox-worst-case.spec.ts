@@ -103,7 +103,7 @@ test.beforeAll(async () => {
   });
   expect(started.status, started.stderr).toBe(0);
   rememberInboxOf(dataDir);
-  const url = started.stdout.trim().replace(/\/+$/, "");
+  const url = started.stdout.trim().replace(/\/+$/u, "");
   const projects = (await (
     await fetch(`${url}/api/inbox/projects`)
   ).json()) as { projects: { id: string; root: string }[] };
@@ -130,12 +130,12 @@ test.afterAll(async () => {
   }
 });
 
-async function open(
+const open = async (
   browser: Browser,
   w: Width,
   hash = "",
   colorScheme: "light" | "dark" = "light"
-): Promise<{ context: BrowserContext; page: Page }> {
+): Promise<{ context: BrowserContext; page: Page }> => {
   const context = await browser.newContext({
     viewport: { width: w.width, height: w.height },
     isMobile: !!w.touch,
@@ -149,11 +149,11 @@ async function open(
   await page.waitForSelector(".pn-inbox");
   await page.waitForTimeout(500);
   return { context, page };
-}
+};
 
 /** The shapes every screen keeps: nothing scrolls the page sideways, and a visible primary button is inside the window. */
-async function shapes(page: Page): Promise<string[]> {
-  return await page.evaluate(() => {
+const shapes = async (page: Page): Promise<string[]> =>
+  await page.evaluate(() => {
     const out: string[] = [];
     const W = window.innerWidth;
     const H = window.innerHeight;
@@ -218,11 +218,10 @@ async function shapes(page: Page): Promise<string[]> {
     }
     return out;
   });
-}
 
-async function shot(page: Page, name: string): Promise<void> {
+const shot = async (page: Page, name: string): Promise<void> => {
   await page.screenshot({ path: join(proofDir, `${name}.png`) });
-}
+};
 
 // Every width in light, and the widest and a phone in dark too.
 for (const [w, scheme] of [
@@ -377,7 +376,7 @@ test('the names: real folder names, a parent folder for two "api", days and year
     for (const subject of await page
       .locator(".ib-lbody .ib-st")
       .allTextContents()) {
-      expect(subject).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+      expect(subject).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/u);
     }
     // Hovered, what the list cuts with "…" has its full text as its title, and what it does not cut has none (row 23).
     const titles = await page.evaluate(() =>
@@ -409,7 +408,7 @@ test('the names: real folder names, a parent folder for two "api", days and year
     // Yesterday's message says its day (row 10).
     await expect(
       page.locator("section.ib-pane :is(.ib-tm, .ib-fl-tm)").first()
-    ).toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M/);
+    ).toContainText(/[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M/u);
   } finally {
     await context.close();
   }
@@ -419,9 +418,9 @@ test("things that grow: the reply chooser with 50 sessions, the New message list
   browser,
 }) => {
   // The session that asked counts as live for a minute after the Inbox starts.
-  await new Promise((r) =>
-    setTimeout(r, Math.max(0, world.startedAt + 70_000 - Date.now()))
-  );
+  await new Promise((r) => {
+    setTimeout(r, Math.max(0, world.startedAt + 70_000 - Date.now()));
+  });
   for (const [w, thread] of [
     [WIDTHS[2], world.seed.threads.ended],
     [WIDTHS[6], world.seed.threads.ended2],
@@ -457,9 +456,12 @@ test("things that grow: the reply chooser with 50 sessions, the New message list
   );
   try {
     await page.waitForSelector("[data-new-message]");
-    await expect(page.locator("[data-new-message]")).not.toHaveClass(/ib-dis/, {
-      timeout: 20_000,
-    });
+    await expect(page.locator("[data-new-message]")).not.toHaveClass(
+      /ib-dis/u,
+      {
+        timeout: 20_000,
+      }
+    );
     await page.locator("[data-new-message]").click();
     const picker = page.locator("[data-session-picker]");
     await expect(picker).toBeVisible();
@@ -487,11 +489,11 @@ test("a long file name never widens the window: the stepping guard, the header (
       .click();
     await page.waitForSelector("section.ib-view", { timeout: 20_000 });
     await page
-      .getByRole("button", { name: /Global comment/ })
+      .getByRole("button", { name: /Global comment/u })
       .first()
       .click();
     // The comment popover is portalled out of the pane.
-    const box = page.getByPlaceholder(/comment/i).last();
+    const box = page.getByPlaceholder(/comment/iu).last();
     await box.waitFor({ timeout: 10_000 });
     await box.fill("Not saved yet.");
     await page.locator("[data-step-next]").click();
@@ -552,7 +554,7 @@ test("message HTML keeps its own alignment; an Arabic paragraph reads right to l
       "Centered by its parent.",
     ]) {
       const at = await placement(match);
-      expect(at.align, match).toMatch(/center/);
+      expect(at.align, match).toMatch(/center/u);
       expect(Math.abs(at.left - at.right), match).toBeLessThan(4);
       expect(at.left, match).toBeGreaterThan(100);
     }
@@ -624,11 +626,11 @@ test("a file name cut in two copies whole, and reads whole to a screen reader (r
 });
 
 /** Open a thread's file named `name` by its link (a PDF's tile downloads; the pane still shows it when stepped to or linked). */
-async function openFile(
+const openFile = async (
   page: Page,
   thread: string,
   name: string
-): Promise<void> {
+): Promise<void> => {
   const model = (await (
     await fetch(`${world.url}/api/inbox/threads/${thread}/attachments`)
   ).json()) as { attachments: { id: string; name: string }[] };
@@ -639,7 +641,7 @@ async function openFile(
     timeout: 20_000,
   });
   await page.waitForTimeout(500);
-}
+};
 
 for (const width of [920, 1024, 1180, 1280]) {
   test(`${width}: a file beside the thread keeps a readable column; the comments fold into a button below 1280 (rows 45 to 47, 50)`, async ({
@@ -658,7 +660,7 @@ for (const width of [920, 1024, 1180, 1280]) {
       const view = page.locator("section.ib-view");
       const folded = width < 1280;
       await expect(view).toHaveClass(
-        folded ? /\bib-fold\b/ : /^(?!.*\bib-fold\b)/
+        folded ? /\bib-fold\b/u : /^(?!.*\bib-fold\b)/u
       );
       const pane = (await view.boundingBox())!;
       const doc = (await view.locator(".ib-docarea").boundingBox())!;
@@ -667,7 +669,7 @@ for (const width of [920, 1024, 1180, 1280]) {
         expect(doc.width).toBeGreaterThan(pane.width - 4);
         await expect(view.locator(".ib-apanel")).toBeHidden();
         const button = view.locator("[data-annotations-sheet]");
-        await expect(button).toHaveAttribute("aria-label", /^Comments, \d+$/);
+        await expect(button).toHaveAttribute("aria-label", /^Comments, \d+$/u);
         await button.click();
         await expect(view.locator(".ib-apanel")).toBeVisible();
         await expect(view.locator(".ib-apanel")).toHaveAttribute(
@@ -769,7 +771,7 @@ test("a guided review at 1024 and 900 keeps its diffs readable, with its comment
       await page.waitForTimeout(500);
       const viewer = page.locator("section.ib-viewer");
       if (width < 1280) {
-        await expect(viewer).toHaveClass(/\bib-fold\b/);
+        await expect(viewer).toHaveClass(/\bib-fold\b/u);
         expect(
           (await viewer.locator(".ib-gbody").boundingBox())!.width
         ).toBeGreaterThan(width - 260);
@@ -796,7 +798,7 @@ test("a guided review at 1024 and 900 keeps its diffs readable, with its comment
         await expect(button).toBeFocused();
         await expect(viewer).toBeVisible();
       } else {
-        await expect(viewer).not.toHaveClass(/\bib-fold\b/);
+        await expect(viewer).not.toHaveClass(/\bib-fold\b/u);
         await expect(viewer.locator("[data-guide-comments-sheet]")).toHaveCount(
           0
         );

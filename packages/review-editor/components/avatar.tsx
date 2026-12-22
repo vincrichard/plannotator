@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 
 /** Round author avatar with an initials fallback (and broken-image fallback).
  * Shared by the PR comments timeline and the Commits panel. */
-export function Avatar({
+export const Avatar = ({
   src,
   name,
   size = 22,
@@ -10,7 +10,7 @@ export function Avatar({
   src?: string | undefined;
   name: string;
   size?: number | undefined;
-}) {
+}) => {
   const [failed, setFailed] = useState(false);
   // A new src deserves a fresh attempt — without this, an instance whose
   // image once errored would render initials forever even after being handed
@@ -45,4 +45,4 @@ export function Avatar({
       style={{ width: size, height: size }}
     />
   );
-}
+};

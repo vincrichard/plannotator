@@ -32,7 +32,7 @@ const bunCodeNavRuntime: CodeNavRuntime = {
     let proc;
     try {
       proc = Bun.spawn([command, ...args], {
-        ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+        ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -76,11 +76,11 @@ const bunCodeNavRuntime: CodeNavRuntime = {
   git: gitRuntime,
 };
 
-export async function handleCodeNavResolve(
+export const handleCodeNavResolve = async (
   req: Request,
   corpus: CodeNavCorpus,
   changedFiles: string[]
-): Promise<Response> {
+): Promise<Response> => {
   try {
     const body = (await req.json()) as CodeNavRequest;
     const error = validateCodeNavRequest(body);
@@ -105,18 +105,18 @@ export async function handleCodeNavResolve(
       { status: 500 }
     );
   }
-}
+};
 
 /**
  * Hover card resolution. A separate handler from {@link handleCodeNavResolve}
  * on purpose: the two answer different shapes, and Cmd+click's handler stays
  * untouched by construction.
  */
-export async function handleCodeNavHover(
+export const handleCodeNavHover = async (
   req: Request,
   corpus: CodeNavCorpus,
   changedFiles: string[]
-): Promise<Response> {
+): Promise<Response> => {
   try {
     const body = (await req.json()) as CodeNavRequest;
     const error = validateCodeNavRequest(body);
@@ -141,6 +141,6 @@ export async function handleCodeNavHover(
       { status: 500 }
     );
   }
-}
+};
 
 export { extractChangedFiles };

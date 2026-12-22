@@ -72,23 +72,22 @@ const KNOWN_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 /** A kind as a reader should treat it: a value it does not know is `file` (a download). */
-export function readInboxAttachmentKind(kind: unknown): InboxAttachmentKind {
-  return typeof kind === "string" && KNOWN_KINDS.has(kind)
+export const readInboxAttachmentKind = (kind: unknown): InboxAttachmentKind =>
+  typeof kind === "string" && KNOWN_KINDS.has(kind)
     ? (kind as InboxAttachmentKind)
     : "file";
-}
 
 /** Kinds whose bytes are text, read through the `view` route. */
-export function isInboxTextKind(kind: unknown): boolean {
+export const isInboxTextKind = (kind: unknown): boolean => {
   const k = readInboxAttachmentKind(kind);
   return k !== "image" && k !== "pdf" && k !== "file";
-}
+};
 
 /** Kinds the person can comment on (every viewer kind; a PDF and a plain file are downloads). */
-export function isInboxAnnotatableKind(kind: unknown): boolean {
+export const isInboxAnnotatableKind = (kind: unknown): boolean => {
   const k = readInboxAttachmentKind(kind);
   return k !== "pdf" && k !== "file";
-}
+};
 
 export interface InboxAttachment {
   /** `att_<ULID>`. */
@@ -188,41 +187,32 @@ export const INBOX_ANNOTATION_CURRENT = "current";
  */
 export const INBOX_VIEW_MAX_BYTES = 16 * 1024 * 1024;
 
-const ATTACHMENT_ID_RE = /^att_[0-9A-HJKMNP-TV-Z]{26}$/;
+const ATTACHMENT_ID_RE = /^att_[0-9A-HJKMNP-TV-Z]{26}$/u;
 /** An annotation id the viewer mints: short, and safe in a URL path segment. */
-const ANNOTATION_ID_RE = /^[A-Za-z0-9_.:-]{1,200}$/;
-const SHA256_RE = /^[0-9a-f]{64}$/;
+const ANNOTATION_ID_RE = /^[A-Za-z0-9_.:-]{1,200}$/u;
+const SHA256_RE = /^[0-9a-f]{64}$/u;
 
-export function inboxAttachmentId(now?: number): string {
-  return `att_${ulid(now)}`;
-}
+export const inboxAttachmentId = (now?: number): string => `att_${ulid(now)}`;
 
-export function isInboxAttachmentId(value: unknown): value is string {
-  return typeof value === "string" && ATTACHMENT_ID_RE.test(value);
-}
+export const isInboxAttachmentId = (value: unknown): value is string =>
+  typeof value === "string" && ATTACHMENT_ID_RE.test(value);
 
-export function isInboxAnnotationId(value: unknown): value is string {
-  return typeof value === "string" && ANNOTATION_ID_RE.test(value);
-}
+export const isInboxAnnotationId = (value: unknown): value is string =>
+  typeof value === "string" && ANNOTATION_ID_RE.test(value);
 
-export function isInboxAnnotationVersion(
+export const isInboxAnnotationVersion = (
   value: unknown
-): value is InboxAnnotationVersion {
-  return (
-    value === INBOX_ANNOTATION_CURRENT ||
-    (typeof value === "string" && SHA256_RE.test(value))
-  );
-}
+): value is InboxAnnotationVersion =>
+  value === INBOX_ANNOTATION_CURRENT ||
+  (typeof value === "string" && SHA256_RE.test(value));
 
-function baseName(path: string): string {
-  const parts = path.split(/[\\/]/);
+const baseName = (path: string): string => {
+  const parts = path.split(/[\\/]/u);
   return parts[parts.length - 1] ?? path;
-}
+};
 
 /** A source file or script by its name: the code-file set annotate links to (`CODE_FILE_REGEX`). */
-function isCodeName(name: string): boolean {
-  return CODE_FILE_REGEX.test(name);
-}
+const isCodeName = (name: string): boolean => CODE_FILE_REGEX.test(name);
 
 /**
  * The one name rule: the dotenv family is never attached (it holds secrets,
@@ -230,13 +220,13 @@ function isCodeName(name: string): boolean {
  * on its realpath, and again whenever the current file is served, by the
  * window's routes and the phone's door alike. Null when the name passes.
  */
-export function inboxAttachmentNameRefusal(path: string): string | null {
+export const inboxAttachmentNameRefusal = (path: string): string | null => {
   const name = baseName(path);
   if (isDotenvFileName(name)) {
     return ".env files are never attached (they hold secrets).";
   }
   return null;
-}
+};
 
 /**
  * The viewer a file's NAME asks for: a document kind by extension, `code` for
@@ -245,16 +235,16 @@ export function inboxAttachmentNameRefusal(path: string): string | null {
  * packages/shared/inbox/attachments.ts). A name both sets know (`.json`,
  * `.yaml`) stays text.
  */
-export function inboxAttachmentKind(path: string): InboxAttachmentKind {
+export const inboxAttachmentKind = (path: string): InboxAttachmentKind => {
   const name = baseName(path);
-  if (/\.html?$/i.test(name)) {
+  if (/\.html?$/iu.test(name)) {
     return "html";
   }
   const diagram = diagramRenderKindForPath(name);
   if (diagram) {
     return diagram;
   }
-  if (/\.mdx?$/i.test(name)) {
+  if (/\.mdx?$/iu.test(name)) {
     return "markdown";
   }
   if (isAnnotatableDocPath(name)) {
@@ -264,13 +254,13 @@ export function inboxAttachmentKind(path: string): InboxAttachmentKind {
     return "code";
   }
   return "file";
-}
+};
 
 /**
  * Whether bytes read as text: valid UTF-8 with no NUL byte. A `code`
  * attachment must (a binary file under a source name is refused at send).
  */
-export function isInboxTextBytes(bytes: Uint8Array): boolean {
+export const isInboxTextBytes = (bytes: Uint8Array): boolean => {
   if (bytes.includes(0)) {
     return false;
   }
@@ -280,7 +270,7 @@ export function isInboxTextBytes(bytes: Uint8Array): boolean {
   } catch {
     return false;
   }
-}
+};
 
 const MEDIA_LABELS: Record<string, string> = {
   "image/png": "PNG",
@@ -294,12 +284,12 @@ const MEDIA_LABELS: Record<string, string> = {
 };
 
 /** The kind as a tile names it: "Markdown", "HTML", "PNG image", "PDF", "ZIP file". An unknown kind reads as a file. */
-export function inboxAttachmentKindLabel(
+export const inboxAttachmentKindLabel = (
   kind: InboxAttachmentKind | string,
   name: string,
   mediaType?: string
-): string {
-  const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1];
+): string => {
+  const ext = /\.([A-Za-z0-9]+)$/u.exec(name)?.[1];
   switch (readInboxAttachmentKind(kind)) {
     case "markdown": {
       return "Markdown";
@@ -331,4 +321,4 @@ export function inboxAttachmentKindLabel(
       return ext ? `${ext.toUpperCase()} file` : "File";
     }
   }
-}
+};

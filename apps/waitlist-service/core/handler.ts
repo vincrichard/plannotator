@@ -27,13 +27,13 @@ interface RequestContext {
   referer: string | null;
 }
 
-export async function handleRequest(
+export const handleRequest = async (
   request: Request,
   store: WaitlistStore,
   cors: Record<string, string>,
   ctx: RequestContext,
   options: Partial<HandlerOptions> = {}
-): Promise<Response> {
+): Promise<Response> => {
   const opts = { ...DEFAULT_OPTIONS, ...options };
   const url = new URL(request.url);
 
@@ -82,7 +82,7 @@ export async function handleRequest(
     { error: "Not found. Valid: POST /signup, GET /health" },
     { status: 404, headers: cors }
   );
-}
+};
 
 function authorizeAdmin(request: Request, adminToken?: string): boolean {
   if (!adminToken) {

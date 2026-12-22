@@ -163,9 +163,8 @@ export interface V2BridgeClient {
   dispose: () => void;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object";
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object";
 
 /**
  * Unwrap a list response that may or may not be enveloped.
@@ -175,7 +174,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * on anything else and the throw lands in a caller's catch, where it degrades
  * silently rather than loudly, so both shapes are accepted here instead.
  */
-function readEntries(response: unknown): unknown[] {
+const readEntries = (response: unknown): unknown[] => {
   if (Array.isArray(response)) {
     return response;
   }
@@ -183,10 +182,10 @@ function readEntries(response: unknown): unknown[] {
     return response.data;
   }
   return [];
-}
+};
 
 /** Read `ctx.command.list()` into name/description pairs, envelope or not. */
-export function readListPayload(response: unknown): V2CommandListEntry[] {
+export const readListPayload = (response: unknown): V2CommandListEntry[] => {
   const entries: V2CommandListEntry[] = [];
   for (const entry of readEntries(response)) {
     if (!isRecord(entry) || typeof entry.name !== "string") {
@@ -200,10 +199,12 @@ export function readListPayload(response: unknown): V2CommandListEntry[] {
     });
   }
   return entries;
-}
+};
 
 /** Read an agent list, envelope or bare array, without ever throwing. */
-export function normalizeAgentList(response: unknown): OpenCodeBridgeAgent[] {
+export const normalizeAgentList = (
+  response: unknown
+): OpenCodeBridgeAgent[] => {
   const entries = readEntries(response);
 
   const agents: OpenCodeBridgeAgent[] = [];
@@ -228,11 +229,11 @@ export function normalizeAgentList(response: unknown): OpenCodeBridgeAgent[] {
         : {}),
       ...(typeof entry.mode === "string" ? { mode: entry.mode } : {}),
       hidden: entry.hidden === true,
-      ...(model !== undefined ? { model } : {}),
+      ...(model === undefined ? {} : { model }),
     });
   }
   return agents;
-}
+};
 
 function normalizeAgentModel(value: unknown): OpenCodeBridgeAgent["model"] {
   if (!isRecord(value)) {
@@ -255,14 +256,12 @@ function normalizeAgentModel(value: unknown): OpenCodeBridgeAgent["model"] {
 }
 
 /** True when this host's session domain can switch the active agent. */
-export function supportsSwitchAgent(ctx: V2ContextLike): boolean {
-  return typeof ctx.session?.switchAgent === "function";
-}
+export const supportsSwitchAgent = (ctx: V2ContextLike): boolean =>
+  typeof ctx.session?.switchAgent === "function";
 
 /** True when this host can persist the model configured for a selected agent. */
-export function supportsSwitchModel(ctx: V2ContextLike): boolean {
-  return typeof ctx.session?.switchModel === "function";
-}
+export const supportsSwitchModel = (ctx: V2ContextLike): boolean =>
+  typeof ctx.session?.switchModel === "function";
 
 // There is deliberately no `supportsNativeCommands(ctx)`. `ctx.command.transform`
 // exists on hosts whose draft predates PR #44765 and has no `add`, so any probe
@@ -274,7 +273,7 @@ export function supportsSwitchModel(ctx: V2ContextLike): boolean {
  * `getRecentAssistantMessages` reads. V2 messages are flat
  * (`{ id, type, time, content }`); V1 nested them under `info` / `parts`.
  */
-export function toBridgeMessages(context: unknown): unknown[] {
+export const toBridgeMessages = (context: unknown): unknown[] => {
   if (!Array.isArray(context)) {
     return [];
   }
@@ -293,23 +292,22 @@ export function toBridgeMessages(context: unknown): unknown[] {
     },
     parts: Array.isArray(message.content) ? message.content : [],
   }));
-}
+};
 
-function joinTextParts(parts: unknown[]): string {
-  return parts
+const joinTextParts = (parts: unknown[]): string =>
+  parts
     .filter(
       (part): part is { type: string; text: string } =>
         isRecord(part) && part.type === "text" && typeof part.text === "string"
     )
     .map((part) => part.text)
     .join("\n");
-}
 
 /** The session's current agent, or undefined when the host cannot say. */
-async function readSessionAgent(
+const readSessionAgent = async (
   ctx: V2ContextLike,
   sessionID: string
-): Promise<string | undefined> {
+): Promise<string | undefined> => {
   try {
     const session: unknown = await ctx.session?.get?.({ sessionID });
     return isRecord(session) && typeof session.agent === "string"
@@ -318,15 +316,15 @@ async function readSessionAgent(
   } catch {
     return undefined;
   }
-}
+};
 
 /** Read the session id out of the V1-shaped `{ path: { id } }` request. */
-function readSessionId(request: unknown): string | undefined {
+const readSessionId = (request: unknown): string | undefined => {
   if (!isRecord(request) || !isRecord(request.path)) {
     return undefined;
   }
   return typeof request.path.id === "string" ? request.path.id : undefined;
-}
+};
 
 /**
  * How Plannotator feedback is admitted to the session when nothing of ours is
@@ -402,9 +400,9 @@ const NOTICE_SETTLED_EVENT_TYPES = new Set([
  * for anything else on the stream. Tolerates both id spellings, because the two
  * host generations disagree on the field name.
  */
-function readSettledInboxRef(
+const readSettledInboxRef = (
   event: unknown
-): { sessionID: string; inboxID: string } | undefined {
+): { sessionID: string; inboxID: string } | undefined => {
   if (!isRecord(event) || typeof event.type !== "string") {
     return undefined;
   }
@@ -425,7 +423,7 @@ function readSettledInboxRef(
     return undefined;
   }
   return { sessionID: data.sessionID, inboxID };
-}
+};
 
 /**
  * Tracks whether a session-URL notice of OURS is still an un-promoted inbox row.
@@ -499,10 +497,10 @@ export interface NoticePendingTracker {
   dispose: () => void;
 }
 
-export function createNoticePendingTracker(
+export const createNoticePendingTracker = (
   ctx: V2ContextLike,
   sessionID: string | undefined
-): NoticePendingTracker {
+): NoticePendingTracker => {
   let pending = false;
   let noticeID: string | undefined;
   /** Rows the host reported settled, including any seen before we knew our id. */
@@ -587,7 +585,7 @@ export function createNoticePendingTracker(
       stop();
     },
   };
-}
+};
 
 const SESSION_URL_NOTICE_PREFIX = "Plannotator session ready: ";
 
@@ -597,21 +595,18 @@ const SESSION_URL_NOTICE_PREFIX = "Plannotator session ready: ";
  * Deliberately plain and self-contained: it is the whole notice, so it has to
  * name the product and carry the URL on its own.
  */
-export function formatSessionUrlNotice(url: string): string {
-  return `${SESSION_URL_NOTICE_PREFIX}${url}`;
-}
+export const formatSessionUrlNotice = (url: string): string =>
+  `${SESSION_URL_NOTICE_PREFIX}${url}`;
 
 /**
  * The notice a slash command posts when it fails (a refused argument, the
  * CLI's startup error): the command and the reason, which is all the person
  * needs to run it again.
  */
-export function formatCommandFailureNotice(
+export const formatCommandFailureNotice = (
   command: string,
   message: string
-): string {
-  return `Plannotator /${command} failed: ${message.trim()}`;
-}
+): string => `Plannotator /${command} failed: ${message.trim()}`;
 
 /**
  * The marker that ends a failure notice's `text` (never its `description`,
@@ -625,18 +620,17 @@ const COMMAND_FAILURE_NOTICE_MARKER =
   "\n\n(Plannotator notice for the person; not a request.)";
 
 /** The `text` of a failure notice: the visible line plus the marker. */
-export function commandFailureNoticeText(
+export const commandFailureNoticeText = (
   command: string,
   message: string
-): string {
-  return `${formatCommandFailureNotice(command, message)}${COMMAND_FAILURE_NOTICE_MARKER}`;
-}
+): string =>
+  `${formatCommandFailureNotice(command, message)}${COMMAND_FAILURE_NOTICE_MARKER}`;
 
 const COMMAND_FAILURE_NOTICE_RE =
-  /^Plannotator \/plannotator-(?:review|annotate|last) failed: \S[\s\S]*\n\n\(Plannotator notice for the person; not a request\.\)$/;
+  /^Plannotator \/plannotator-(?:review|annotate|last) failed: \S[\s\S]*\n\n\(Plannotator notice for the person; not a request\.\)$/u;
 
 /** Is this model-context message one of our transcript notices (session URL or command failure)? */
-function isSessionUrlNoticeMessage(message: unknown): boolean {
+const isSessionUrlNoticeMessage = (message: unknown): boolean => {
   if (!isRecord(message) || message.role !== "user") {
     return false;
   }
@@ -658,9 +652,9 @@ function isSessionUrlNoticeMessage(message: unknown): boolean {
   }
   return (
     text.startsWith(SESSION_URL_NOTICE_PREFIX) &&
-    /^https?:\/\/\S+$/.test(text.slice(SESSION_URL_NOTICE_PREFIX.length))
+    /^https?:\/\/\S+$/u.test(text.slice(SESSION_URL_NOTICE_PREFIX.length))
   );
-}
+};
 
 /**
  * Keep our session-URL notices out of what the MODEL reads. Mutates
@@ -687,7 +681,7 @@ function isSessionUrlNoticeMessage(message: unknown): boolean {
  * because of the notice, so the last notice is kept rather than sending a
  * malformed turn; no decision is involved in that case.
  */
-export function dropSessionUrlNotices(messages: unknown[]): number {
+export const dropSessionUrlNotices = (messages: unknown[]): number => {
   const notices: number[] = [];
   messages.forEach((message, index) => {
     if (isSessionUrlNoticeMessage(message)) {
@@ -703,7 +697,7 @@ export function dropSessionUrlNotices(messages: unknown[]): number {
   if (lastNotice === messages.length - 1) {
     let previous = lastNotice - 1;
     while (previous >= 0 && notices.includes(previous)) {
-      previous--;
+      previous -= 1;
     }
     const before = messages[previous];
     if (previous < 0 || (isRecord(before) && before.role === "assistant")) {
@@ -712,16 +706,16 @@ export function dropSessionUrlNotices(messages: unknown[]): number {
   }
 
   let removed = 0;
-  for (let i = notices.length - 1; i >= 0; i--) {
+  for (let i = notices.length - 1; i >= 0; i -= 1) {
     const noticeIndex = notices[i];
     if (noticeIndex === undefined || noticeIndex === keep) {
       continue;
     }
     messages.splice(noticeIndex, 1);
-    removed++;
+    removed += 1;
   }
   return removed;
-}
+};
 
 /**
  * Deliver the session URL as a VISIBLE transcript notice on OpenCode 2.
@@ -774,7 +768,7 @@ export function dropSessionUrlNotices(messages: unknown[]): number {
  * Returns undefined on an older host with no `synthetic`, or with no session to
  * post into, in which case the caller falls back to today's log-only behavior.
  */
-export function createSessionUrlNotifier(
+export const createSessionUrlNotifier = (
   ctx: V2ContextLike,
   sessionID: string | undefined,
   notice?: {
@@ -800,7 +794,9 @@ export function createSessionUrlNotifier(
      */
     rejected?: () => void;
   }
-): ((input: { url: string; message: string }) => Promise<unknown>) | undefined {
+):
+  | ((input: { url: string; message: string }) => Promise<unknown>)
+  | undefined => {
   const synthetic = ctx.session?.synthetic;
   if (typeof synthetic !== "function" || !sessionID) {
     return undefined;
@@ -825,7 +821,7 @@ export function createSessionUrlNotifier(
     notice?.admitted?.(readAdmittedInboxID(admitted));
     return admitted;
   };
-}
+};
 
 /**
  * The pending row id out of a `session.synthetic` response, when the host
@@ -862,12 +858,12 @@ function readAdmittedInboxID(response: unknown): string | undefined {
  * Undefined on an older host with no `synthetic`, or with no session: the
  * failure then stays in the log, as before.
  */
-export function createCommandFailureNotifier(
+export const createCommandFailureNotifier = (
   ctx: V2ContextLike,
   sessionID: string | undefined
 ):
   | ((input: { command: string; message: string }) => Promise<unknown>)
-  | undefined {
+  | undefined => {
   const synthetic = ctx.session?.synthetic;
   if (typeof synthetic !== "function" || !sessionID) {
     return undefined;
@@ -883,7 +879,7 @@ export function createCommandFailureNotifier(
       delivery: CO_PROMOTED_DELIVERY,
     });
   };
-}
+};
 
 /**
  * Build the V1-shaped client `handleCliCommand` and `resolveValidatedTargetAgent`
@@ -895,7 +891,7 @@ export function createCommandFailureNotifier(
  * none, and every toast call site in `cli-bridge` is best-effort. `notifyUrl`
  * is the replacement seam for the one message that must actually be seen.
  */
-export function createV2BridgeClient(input: {
+export const createV2BridgeClient = (input: {
   ctx: V2ContextLike;
   getAgents: () => Promise<OpenCodeBridgeAgent[]>;
   /**
@@ -926,7 +922,7 @@ export function createV2BridgeClient(input: {
    * the slash commands; a tool launch reports its failure as the tool result.
    */
   failureNotices?: boolean;
-}): V2BridgeClient {
+}): V2BridgeClient => {
   const warn =
     input.warn ??
     ((message: string) => {
@@ -966,7 +962,7 @@ export function createV2BridgeClient(input: {
     app: {
       agents: async () => ({ data: await input.getAgents() }),
       log: ({ message }) => {
-        const url = /https?:\/\/\S+/.exec(message)?.[0];
+        const url = /https?:\/\/\S+/u.exec(message)?.[0];
         if (url && loggedUrls.has(url)) {
           return;
         }
@@ -1036,4 +1032,4 @@ export function createV2BridgeClient(input: {
       },
     },
   };
-}
+};

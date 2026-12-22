@@ -30,14 +30,13 @@ const UNDERLINE = {
  * The shadow-DOM form. `primaryColor` is the resolved theme primary; see the
  * note above on why it is passed rather than referenced.
  */
-export function tokenHoverUnderlineCss(primaryColor: string): string {
-  return `
+export const tokenHoverUnderlineCss = (primaryColor: string): string =>
+  `
             text-decoration: ${UNDERLINE.textDecorationLine};
             text-decoration-color: ${primaryColor};
             text-decoration-thickness: ${UNDERLINE.textDecorationThickness};
             text-underline-offset: ${UNDERLINE.textUnderlineOffset};
             cursor: ${UNDERLINE.cursor} !important;`;
-}
 
 /** The main-document form, for the announcement dialog's example. */
 export const TOKEN_HOVER_UNDERLINE_STYLE: CSSProperties = {

@@ -23,7 +23,7 @@ const hasDom = typeof document !== "undefined";
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-async function mount(node: React.ReactElement): Promise<HTMLDivElement> {
+const mount = async (node: React.ReactElement): Promise<HTMLDivElement> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -31,7 +31,7 @@ async function mount(node: React.ReactElement): Promise<HTMLDivElement> {
     root!.render(node);
   });
   return host;
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -111,7 +111,7 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
     const after = buttons.slice(buttons.indexOf(editBtn!) + 1);
     for (const btn of after) {
       const label = btn.getAttribute("aria-label") ?? btn.title;
-      expect(/open in|file actions|choose app/i.test(label)).toBe(true);
+      expect(/open in|file actions|choose app/iu.test(label)).toBe(true);
     }
   });
 
@@ -160,10 +160,10 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
         compactTouchLayout
         status="modified"
         onToggleViewed={() => {
-          toggled++;
+          toggled += 1;
         }}
         onCollapseToggle={() => {
-          collapsed++;
+          collapsed += 1;
         }}
         onStage={() => {}}
         canStage
@@ -230,7 +230,7 @@ describe.if(hasDom)("FileHeader edit affordance (DOM)", () => {
 });
 
 describe.if(hasDom)("EditSessionHud (DOM)", () => {
-  function makeStore(initial: number) {
+  const makeStore = (initial: number) => {
     let count = initial;
     const listeners = new Set<() => void>();
     return {
@@ -248,7 +248,7 @@ describe.if(hasDom)("EditSessionHud (DOM)", () => {
         });
       },
     };
-  }
+  };
 
   test("renders session controls, dirty indicator, and the experimental label", async () => {
     let completed = 0;

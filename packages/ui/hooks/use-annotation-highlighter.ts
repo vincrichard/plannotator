@@ -58,7 +58,7 @@ interface MathAnnotationSource {
 const isMathAnnotationSource = (source: any): source is MathAnnotationSource =>
   source?.kind === "math";
 
-function commentDraftTargetKey(source: any, selectedText: string): string {
+const commentDraftTargetKey = (source: any, selectedText: string): string => {
   if (isMathAnnotationSource(source)) {
     return `math:${source.blockId}:${source.text}`;
   }
@@ -71,12 +71,12 @@ function commentDraftTargetKey(source: any, selectedText: string): string {
     ? `${end.parentTagName}:${end.parentIndex}:${end.textOffset}`
     : "unknown";
   return `selection:${startKey}:${endKey}:${selectedText}`;
-}
+};
 
 /** The blocks a pending selection covers: a math source names its own block;
  *  a text selection is read off the highlighter's pending marks, each mapped
  *  to its nearest `[data-block-id]` (the block its annotation would carry). */
-function selectionBlockIds(highlighter: any, source: any): string[] {
+const selectionBlockIds = (highlighter: any, source: any): string[] => {
   if (isMathAnnotationSource(source)) {
     return [source.blockId];
   }
@@ -100,7 +100,7 @@ function selectionBlockIds(highlighter: any, source: any): string[] {
     }
   }
   return ids;
-}
+};
 
 interface MathAnnotationTarget {
   element: HTMLElement;
@@ -290,7 +290,7 @@ const isAnnotationExcludedTextNode = (node: Node): boolean =>
  * cross-block restore. Content drift — the case that verification exists for
  * (#1509) — still differs once whitespace is gone.
  */
-const compactText = (value: string): string => value.replaceAll(/\s+/g, "");
+const compactText = (value: string): string => value.replaceAll(/\s+/gu, "");
 
 /**
  * A quote with nothing but whitespace in it is not an annotation (#881).
@@ -408,9 +408,9 @@ const quoteOffsetIn = (text: string, quote: string): number => {
   // Compact the text while remembering each kept character's original index.
   const positions: number[] = [];
   let compact = "";
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
-    if (ch === undefined || /\s/.test(ch)) {
+    if (ch === undefined || /\s/u.test(ch)) {
       continue;
     }
     compact += ch;
@@ -817,7 +817,7 @@ const quoteWithoutExcludedText = (
   let cursor = 0;
   let quote = "";
   for (const char of selectionText) {
-    if (/\s/.test(char)) {
+    if (/\s/u.test(char)) {
       // Whitespace has no compacted position of its own: drop it only when it
       // sits inside an excluded run or immediately after one, so removing
       // "Tip:" takes the space that followed it with it.
@@ -991,7 +991,7 @@ export interface UseAnnotationHighlighterReturn {
  * Highlight restoration failures are reported through `onRestoreMismatch`
  * when verification is enabled; malformed or stale ranges are ignored.
  */
-export function useAnnotationHighlighter({
+export const useAnnotationHighlighter = ({
   containerRef,
   annotations,
   onAddAnnotation,
@@ -1003,7 +1003,7 @@ export function useAnnotationHighlighter({
   onRestoreMismatch,
   onRestoreReport,
   onHostDraft,
-}: UseAnnotationHighlighterOptions): UseAnnotationHighlighterReturn {
+}: UseAnnotationHighlighterOptions): UseAnnotationHighlighterReturn => {
   const highlighterRef = useRef<Highlighter | null>(null);
   const modeRef = useRef<EditorMode>(mode);
   const onAddAnnotationRef = useRef(onAddAnnotation);
@@ -1166,7 +1166,7 @@ export function useAnnotationHighlighter({
           const map: number[] = [];
           let inWhitespace = false;
 
-          for (let i = 0; i < text.length; i++) {
+          for (let i = 0; i < text.length; i += 1) {
             if (boundaries?.has(i) && !inWhitespace && normalized.length > 0) {
               normalized += " ";
               map.push(i);
@@ -1176,7 +1176,7 @@ export function useAnnotationHighlighter({
             if (ch === undefined) {
               continue;
             }
-            if (/\s/.test(ch)) {
+            if (/\s/u.test(ch)) {
               if (!inWhitespace) {
                 normalized += " ";
                 map.push(i);
@@ -1192,10 +1192,10 @@ export function useAnnotationHighlighter({
           let start = 0;
           let end = normalized.length;
           while (start < end && normalized[start] === " ") {
-            start++;
+            start += 1;
           }
           while (end > start && normalized[end - 1] === " ") {
-            end--;
+            end -= 1;
           }
 
           return {
@@ -1304,13 +1304,13 @@ export function useAnnotationHighlighter({
       startOffset,
       endOffset: startOffset + source.text.length,
       type,
-      ...(text !== undefined ? { text } : {}),
+      ...(text === undefined ? {} : { text }),
       originalText: source.text,
       createdA: Date.now(),
       author: getIdentity(),
       startMeta: source.startMeta,
       endMeta: source.endMeta,
-      ...(images !== undefined ? { images } : {}),
+      ...(images === undefined ? {} : { images }),
       // Host capability: present only when a mentionSource was supplied AND a
       // token survived, so an annotation created without one is unchanged.
       ...(mentions && mentions.length > 0 ? { mentions } : {}),
@@ -1386,11 +1386,11 @@ export function useAnnotationHighlighter({
       startOffset: 0,
       endOffset: source.text.length,
       type,
-      ...(text !== undefined ? { text } : {}),
+      ...(text === undefined ? {} : { text }),
       originalText: source.text,
       createdA: Date.now(),
       author: getIdentity(),
-      ...(images !== undefined ? { images } : {}),
+      ...(images === undefined ? {} : { images }),
       ...(mentions && mentions.length > 0 ? { mentions } : {}),
       ...(isQuickLabel ? { isQuickLabel: true } : {}),
       ...(quickLabelTip ? { quickLabelTip } : {}),
@@ -1628,7 +1628,7 @@ export function useAnnotationHighlighter({
             );
             const restoredDoms = highlighter.getDoms(ann.id);
             if (restoredDoms && restoredDoms.length > 0) {
-              const restoredText = paintedTextOf(restoredDoms as HTMLElement[]);
+              const restoredText = paintedTextOf(restoredDoms);
               if (
                 verifyRestoredContent &&
                 compactText(restoredText) !== compactText(ann.originalText)
@@ -1646,7 +1646,7 @@ export function useAnnotationHighlighter({
                   highlighter.addClass("comment", ann.id);
                 }
                 if (!paintedMath) {
-                  noteAnchor(ann, restoredDoms[0] as Node, false);
+                  noteAnchor(ann, restoredDoms[0], false);
                 }
                 return;
               }
@@ -2483,7 +2483,7 @@ export function useAnnotationHighlighter({
       anchorEl: toolbarState.element,
       contextText: toolbarState.selectionText.slice(0, 80),
       selectedText: toolbarState.selectionText,
-      ...(initialChar !== undefined ? { initialText: initialChar } : {}),
+      ...(initialChar === undefined ? {} : { initialText: initialChar }),
       source: toolbarState.source,
       draftKey: commentDraftTargetKey(
         toolbarState.source,
@@ -2694,4 +2694,4 @@ export function useAnnotationHighlighter({
     applyAnnotations: applyAnnotationsInternal,
     takeSelection,
   };
-}
+};

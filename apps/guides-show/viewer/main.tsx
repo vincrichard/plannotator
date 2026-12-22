@@ -84,7 +84,7 @@ setStorageBackend({
   },
 });
 
-function SourceLine({ snapshot }: { snapshot: GuideSnapshot }) {
+const SourceLine = ({ snapshot }: { snapshot: GuideSnapshot }) => {
   const s = snapshot.source;
   const parts: React.ReactNode[] = [];
   if (s.kind === "pr" && s.pr) {
@@ -117,18 +117,16 @@ function SourceLine({ snapshot }: { snapshot: GuideSnapshot }) {
   }
   parts.push(<span key="ref"> · {snapshot.review.gitRef}</span>);
   return <>{parts}</>;
-}
+};
 
-function ErrorCard({ title, detail }: { title: string; detail: string }) {
-  return (
-    <div className="border-border bg-card mx-auto mt-16 max-w-[60ch] rounded-lg border px-6 py-5">
-      <p className="text-foreground text-sm font-medium">{title}</p>
-      <p className="text-muted-foreground mt-1.5 font-mono text-[11px]">
-        {detail}
-      </p>
-    </div>
-  );
-}
+const ErrorCard = ({ title, detail }: { title: string; detail: string }) => (
+  <div className="border-border bg-card mx-auto mt-16 max-w-[60ch] rounded-lg border px-6 py-5">
+    <p className="text-foreground text-sm font-medium">{title}</p>
+    <p className="text-muted-foreground mt-1.5 font-mono text-[11px]">
+      {detail}
+    </p>
+  </div>
+);
 
 /**
  * "Made with Plannotator" → plannotator.ai. Portable pages send no referrer
@@ -136,22 +134,20 @@ function ErrorCard({ title, detail }: { title: string; detail: string }) {
  * only attribution the destination gets. Plain text, muted, no icon: it must
  * read as a credit, not a call to action, next to the guide's own controls.
  */
-function BrandLink() {
-  return (
-    <a
-      href="https://plannotator.ai/?ref=guide"
-      target="_blank"
-      rel="noopener noreferrer"
-      className="text-muted-foreground hover:text-foreground inline-flex items-center rounded-md px-1.5 py-1.5 text-[11.5px] transition-colors pointer-coarse:px-2.5 pointer-coarse:py-2.5"
-      title="Guided Reviews are made with Plannotator"
-      data-testid="guide-brand-link"
-    >
-      Made with Plannotator
-    </a>
-  );
-}
+const BrandLink = () => (
+  <a
+    href="https://plannotator.ai/?ref=guide"
+    target="_blank"
+    rel="noopener noreferrer"
+    className="text-muted-foreground hover:text-foreground inline-flex items-center rounded-md px-1.5 py-1.5 text-[11.5px] transition-colors pointer-coarse:px-2.5 pointer-coarse:py-2.5"
+    title="Guided Reviews are made with Plannotator"
+    data-testid="guide-brand-link"
+  >
+    Made with Plannotator
+  </a>
+);
 
-function App({
+const App = ({
   snapshot,
   workerFactory,
   hosted,
@@ -159,7 +155,7 @@ function App({
   snapshot: GuideSnapshot;
   workerFactory: (() => Worker) | null;
   hosted: boolean;
-}) {
+}) => {
   // Only a hosted page offers the download: a downloaded file IS the export.
   // The attribution link is on every guides.show-rendered page (portable and
   // hosted); the in-app review UI composes its own header and never sees this.
@@ -190,9 +186,9 @@ function App({
   ) : (
     view
   );
-}
+};
 
-async function boot() {
+const boot = async () => {
   const rootEl = document.querySelector("#root");
   if (!rootEl) {
     throw new Error("portable guide: #root missing");
@@ -361,6 +357,6 @@ async function boot() {
       palette
     )
   );
-}
+};
 
 void boot();

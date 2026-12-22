@@ -45,7 +45,9 @@ interface OracleFrontMatter {
 }
 
 /** Take the leading JSON object as the first `}`-terminated prefix that parses. */
-function oracleSplit(content: string): { frontMatter: unknown; body: string } {
+const oracleSplit = (
+  content: string
+): { frontMatter: unknown; body: string } => {
   if (!content.startsWith("{")) {
     return { frontMatter: null, body: content };
   }
@@ -57,7 +59,7 @@ function oracleSplit(content: string): { frontMatter: unknown; body: string } {
     try {
       return {
         frontMatter: JSON.parse(content.slice(0, i + 1)) as unknown,
-        body: content.slice(i + 1).replace(/^\r?\n+/, ""),
+        body: content.slice(i + 1).replace(/^\r?\n+/u, ""),
       };
     } catch {
       // Not a complete object yet — a brace inside a string or a nested
@@ -65,9 +67,12 @@ function oracleSplit(content: string): { frontMatter: unknown; body: string } {
     }
   }
   return { frontMatter: null, body: content };
-}
+};
 
-function oracleParse(content: string, idFallback: string): OracleFrontMatter {
+const oracleParse = (
+  content: string,
+  idFallback: string
+): OracleFrontMatter => {
   const { frontMatter } = oracleSplit(content);
   const raw = (frontMatter ?? {}) as Partial<OracleFrontMatter>;
   return {
@@ -84,13 +89,12 @@ function oracleParse(content: string, idFallback: string): OracleFrontMatter {
         ? raw.assigned_to_session
         : undefined,
   };
-}
+};
 
-function oracleIsTodoClosed(status: string): boolean {
-  return ["closed", "done"].includes(status.toLowerCase());
-}
+const oracleIsTodoClosed = (status: string): boolean =>
+  ["closed", "done"].includes(status.toLowerCase());
 
-function oracleSortTodos(todos: OracleFrontMatter[]): OracleFrontMatter[] {
+const oracleSortTodos = (todos: OracleFrontMatter[]): OracleFrontMatter[] => {
   const rank = (todo: OracleFrontMatter): number => {
     if (oracleIsTodoClosed(todo.status)) {
       return 2;
@@ -102,10 +106,12 @@ function oracleSortTodos(todos: OracleFrontMatter[]): OracleFrontMatter[] {
       rank(a) - rank(b) ||
       (a.created_at || "").localeCompare(b.created_at || "")
   );
-}
+};
 
 /** Read every todo in a dir through the oracle. */
-async function readViaOracle(todosDir: string): Promise<OracleFrontMatter[]> {
+const readViaOracle = async (
+  todosDir: string
+): Promise<OracleFrontMatter[]> => {
   const entries = await fs.readdir(todosDir);
   const todos: OracleFrontMatter[] = [];
   for (const entry of entries) {
@@ -116,23 +122,21 @@ async function readViaOracle(todosDir: string): Promise<OracleFrontMatter[]> {
     todos.push(oracleParse(content, entry.slice(0, -3)));
   }
   return todos;
-}
+};
 
 // ── Fixture ──────────────────────────────────────────────────────────────────
 
 const PLAN_ID = "PLAN.md";
 
-function checklist(...done: number[]): ChecklistItem[] {
-  return [
-    {
-      step: 1,
-      text: "Add the provider interface",
-      completed: done.includes(1),
-    },
-    { step: 2, text: "Implement pi-todos", completed: done.includes(2) },
-    { step: 3, text: "Wire the extension", completed: done.includes(3) },
-  ];
-}
+const checklist = (...done: number[]): ChecklistItem[] => [
+  {
+    step: 1,
+    text: "Add the provider interface",
+    completed: done.includes(1),
+  },
+  { step: 2, text: "Implement pi-todos", completed: done.includes(2) },
+  { step: 3, text: "Wire the extension", completed: done.includes(3) },
+];
 
 let cwd: string;
 let todosDir: string;
@@ -140,13 +144,13 @@ let originalPiTodoPath: string | undefined;
 let originalTodoProviderEnv: string | undefined;
 
 /** Restore an env var to its pre-test value instead of deleting ambient state. */
-function restoreEnv(name: string, value: string | undefined): void {
+const restoreEnv = (name: string, value: string | undefined): void => {
   if (value === undefined) {
     delete process.env[name];
   } else {
     process.env[name] = value;
   }
-}
+};
 
 beforeEach(async () => {
   // Snapshot and clear so an ambient PI_TODO_PATH / PLANNOTATOR_TODO_PROVIDER
@@ -184,7 +188,7 @@ describe("pi-todos provider", () => {
     );
     expect(filenames).toHaveLength(3);
     for (const filename of filenames) {
-      expect(filename).toMatch(/^[a-f0-9]{8}\.md$/);
+      expect(filename).toMatch(/^[a-f0-9]{8}\.md$/u);
     }
     expect(new Set(filenames).size).toBe(3);
 
@@ -425,10 +429,10 @@ describe("pi-todos containment", () => {
   const scratch: string[] = [];
 
   /** A fresh project dir plus an outside dir no write may ever reach. */
-  async function makeEscapeFixture(): Promise<{
+  const makeEscapeFixture = async (): Promise<{
     project: string;
     outside: string;
-  }> {
+  }> => {
     const project = await fs.mkdtemp(
       path.join(os.tmpdir(), "plannotator-project-")
     );
@@ -437,7 +441,7 @@ describe("pi-todos containment", () => {
     );
     scratch.push(project, outside);
     return { project, outside };
-  }
+  };
 
   afterEach(async () => {
     await Promise.all(

@@ -395,7 +395,7 @@ function parseArgs(argv) {
 function readThemeRegistry(filePath) {
   const source = fs.readFileSync(filePath, "utf-8");
   const themes = [];
-  const pattern = /id: '([^']+)'[\s\S]*?modeSupport: '([^']+)'/g;
+  const pattern = /id: '([^']+)'[\s\S]*?modeSupport: '([^']+)'/gu;
   for (const match of source.matchAll(pattern)) {
     themes.push({ id: match[1], modeSupport: match[2] });
   }
@@ -455,12 +455,14 @@ async function waitForJson(url) {
 }
 
 function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 function parseRgb(value) {
   const match =
-    /rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/i.exec(
+    /rgba?\(\s*([\d.]+)(?:,|\s)\s*([\d.]+)(?:,|\s)\s*([\d.]+)/iu.exec(
       String(value)
     );
   if (!match) {

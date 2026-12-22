@@ -108,7 +108,7 @@ then a line
 triple blank lines above, none below`,
 };
 
-async function mountAndRead(markdown: string): Promise<string> {
+const mountAndRead = async (markdown: string): Promise<string> => {
   const host = document.createElement("div");
   host.style.width = "600px";
   host.style.height = "400px";
@@ -131,10 +131,10 @@ async function mountAndRead(markdown: string): Promise<string> {
   });
   host.remove();
   return out;
-}
+};
 
 /** Deterministic sample: stable hash over the path, take the N smallest. */
-function sampleCorpus(): string[] {
+const sampleCorpus = (): string[] => {
   if (!existsSync(CORPUS_DIR)) {
     return [];
   }
@@ -168,7 +168,7 @@ function sampleCorpus(): string[] {
 
   const hash = (s: string): number => {
     let h = 2_166_136_261;
-    for (let i = 0; i < s.length; i++) {
+    for (let i = 0; i < s.length; i += 1) {
       h ^= s.charCodeAt(i);
       h = Math.imul(h, 16_777_619);
     }
@@ -179,7 +179,7 @@ function sampleCorpus(): string[] {
     .sort((a, b) => a.h - b.h)
     .slice(0, CORPUS_SAMPLE_SIZE)
     .map((x) => x.f);
-}
+};
 
 describe("markdown edit mode fidelity", () => {
   for (const [name, fixture] of Object.entries(FIXTURES)) {
@@ -206,11 +206,11 @@ describe("markdown edit mode fidelity", () => {
         // CM6's Text model joins lines with \n; CRLF input cannot round-trip.
         // The corpus is verified \r-free today — guard rather than fail noisily.
         if (content.includes("\r")) {
-          skippedCrlf++;
+          skippedCrlf += 1;
           continue;
         }
         const out = await mountAndRead(content);
-        tested++;
+        tested += 1;
         if (out !== content) {
           failures.push(file);
         }

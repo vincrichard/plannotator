@@ -16,11 +16,11 @@ import {
 const tempDirs: string[] = [];
 const originalHome = process.env.HOME;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 afterEach(() => {
   if (originalHome === undefined) {

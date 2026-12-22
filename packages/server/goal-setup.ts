@@ -63,7 +63,7 @@ export interface GoalSetupServerResult {
   stop: () => void;
 }
 
-function coerceAnswers(body: unknown): GoalSetupQuestionAnswer[] {
+const coerceAnswers = (body: unknown): GoalSetupQuestionAnswer[] => {
   if (!body || typeof body !== "object") {
     return [];
   }
@@ -76,9 +76,9 @@ function coerceAnswers(body: unknown): GoalSetupQuestionAnswer[] {
       ? ((record.result as Record<string, unknown>).answers as unknown[])
       : [];
   return answers as GoalSetupQuestionAnswer[];
-}
+};
 
-function coerceFacts(body: unknown): GoalSetupFactResult[] {
+const coerceFacts = (body: unknown): GoalSetupFactResult[] => {
   if (!body || typeof body !== "object") {
     return [];
   }
@@ -91,11 +91,11 @@ function coerceFacts(body: unknown): GoalSetupFactResult[] {
       ? ((record.result as Record<string, unknown>).facts as unknown[])
       : [];
   return facts as GoalSetupFactResult[];
-}
+};
 
-export async function startGoalSetupServer(
+export const startGoalSetupServer = async (
   options: GoalSetupServerOptions
-): Promise<GoalSetupServerResult> {
+): Promise<GoalSetupServerResult> => {
   const { bundle, htmlContent, origin = "claude-code", onReady } = options;
   const isRemote = isRemoteSession();
   const wslFlag = await isWSL();
@@ -264,4 +264,4 @@ export async function startGoalSetupServer(
     waitForDecision: () => decisionPromise,
     stop: () => server.stop(),
   };
-}
+};

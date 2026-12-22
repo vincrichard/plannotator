@@ -60,27 +60,27 @@ export const DIFF_HIGHLIGHT_CSS =
  * True when the document opts in to following the host theme via
  * `<meta name="plannotator-theme" content="host">` (attribute order/quoting agnostic).
  */
-export function hasHostThemeOptIn(rawHtml: string): boolean {
-  const metas = rawHtml.match(/<meta\b[^>]*>/gi);
+export const hasHostThemeOptIn = (rawHtml: string): boolean => {
+  const metas = rawHtml.match(/<meta\b[^>]*>/giu);
   if (!metas) {
     return false;
   }
   return metas.some(
     (tag) =>
-      /\bname\s*=\s*["']?plannotator-theme["']?/i.test(tag) &&
-      /\bcontent\s*=\s*["']?host["']?/i.test(tag)
+      /\bname\s*=\s*["']?plannotator-theme["']?/iu.test(tag) &&
+      /\bcontent\s*=\s*["']?host["']?/iu.test(tag)
   );
-}
+};
 
 /**
  * Build the theme properties to write into the document. Bare host token names
  * (`--muted`, `--background`, …) collide with author variables, so they are
  * remapped to `--pn-*`; the originals ride along only for host-theme documents.
  */
-export function buildThemeTokenPayload(
+export const buildThemeTokenPayload = (
   tokens: Record<string, string>,
   hostTheme: boolean
-): Record<string, string> {
+): Record<string, string> => {
   const payload: Record<string, string> = {};
   for (const [key, val] of Object.entries(tokens)) {
     payload[PN_TOKEN_PREFIX + key.slice(2)] = val;
@@ -89,7 +89,7 @@ export function buildThemeTokenPayload(
     }
   }
   return payload;
-}
+};
 
 export interface SrcdocInjectionOptions {
   /** Host theme tokens, keyed by bare name (as read from the host root). */
@@ -125,32 +125,31 @@ export interface SrcdocInjectionOptions {
  * An unparsable input is returned unchanged (nothing loads, the ready timeout
  * reports it) rather than throwing during render.
  */
-export function resolveBridgeScriptUrl(
+export const resolveBridgeScriptUrl = (
   bridgeScriptUrl: string,
   parentBaseUrl: string
-): string {
+): string => {
   try {
     return new URL(bridgeScriptUrl, parentBaseUrl).href;
   } catch {
     return bridgeScriptUrl;
   }
-}
+};
 
 /** Escape a string for a double-quoted HTML attribute value. */
-function escapeAttribute(value: string): string {
-  return value
+const escapeAttribute = (value: string): string =>
+  value
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-}
 
 /**
  * The bridge `<script>` element, the ONE injection point for both delivery
  * paths. Inline is the default and Plannotator's only path; the URL form is
  * the opt-in for hosts that serve the generated `bridge-script.asset.js`.
  */
-export function buildBridgeScriptTag(bridgeScriptUrl?: string): string {
+export const buildBridgeScriptTag = (bridgeScriptUrl?: string): string => {
   if (bridgeScriptUrl) {
     return `<script src="${escapeAttribute(bridgeScriptUrl)}"></script>`;
   }
@@ -165,16 +164,16 @@ export function buildBridgeScriptTag(bridgeScriptUrl?: string): string {
     );
   }
   return `<script>${BRIDGE_SCRIPT}</script>`;
-}
+};
 
 /** The `<style>` + `<script>` block spliced into the document's head. */
-export function buildSrcdocInjection({
+export const buildSrcdocInjection = ({
   tokens,
   isLight,
   hostTheme,
   diffActive,
   bridgeScriptUrl,
-}: SrcdocInjectionOptions): string {
+}: SrcdocInjectionOptions): string => {
   const payload = buildThemeTokenPayload(tokens, hostTheme);
   let themeCSS = ":root {\n";
   for (const [key, val] of Object.entries(payload)) {
@@ -188,7 +187,7 @@ export function buildSrcdocInjection({
   }
   const diffCSS = diffActive ? DIFF_HIGHLIGHT_CSS : "";
   return `<style>${themeCSS}${ANNOTATION_HIGHLIGHT_CSS}${diffCSS}</style>${buildBridgeScriptTag(bridgeScriptUrl)}`;
-}
+};
 
 /**
  * A document-authored CSP `<meta>` tag (e.g. `default-src 'none'` in
@@ -204,21 +203,20 @@ export function buildSrcdocInjection({
  * `script-src` for the origin the asset is served from.
  */
 const META_CSP_RE =
-  /<meta\s[^>]*http-equiv\s*=\s*["']?\s*content-security-policy\s*["']?[^>]*\/?>/gi;
+  /<meta\s[^>]*http-equiv\s*=\s*["']?\s*content-security-policy\s*["']?[^>]*\/?>/giu;
 
-export function neutralizeMetaCsp(rawHtml: string): string {
-  return rawHtml.replaceAll(
+export const neutralizeMetaCsp = (rawHtml: string): string =>
+  rawHtml.replaceAll(
     META_CSP_RE,
     "<!-- plannotator: meta CSP removed for annotation -->"
   );
-}
 
 /** Splice the injection just before `</head>`, or prepend when there is none. */
-export function injectIntoHead(rawHtml: string, injection: string): string {
+export const injectIntoHead = (rawHtml: string, injection: string): string => {
   const html = neutralizeMetaCsp(rawHtml);
   const headClose = html.indexOf("</head>");
   if (headClose !== -1) {
     return html.slice(0, headClose) + injection + html.slice(headClose);
   }
   return injection + html;
-}
+};

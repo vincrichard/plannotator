@@ -43,7 +43,8 @@ const cutNew = (line: number) =>
 describe("focusCommentHunk", () => {
   test("new-side comment on line 28 of a new file shows lines 25-28, not 1-5", () => {
     const full = cutNew(28);
-    expect(full.split("\n")[1]).toBe("+const line1 = 1;"); // the full hunk starts at line 1
+    // the full hunk starts at line 1
+    expect(full.split("\n")[1]).toBe("+const line1 = 1;");
     expect(focusCommentHunk(full, { side: "RIGHT", line: 28 })).toBe(
       "@@ -0,0 +25,4 @@\n+const line25 = 25;\n+const line26 = 26;\n+const line27 = 27;\n+const line28 = 28;"
     );

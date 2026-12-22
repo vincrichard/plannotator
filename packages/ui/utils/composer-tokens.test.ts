@@ -48,19 +48,16 @@ const skill = (
 });
 
 /** The substrings the overlay actually paints, in document order. */
-function painted(
+const painted = (
   text: string,
   ranges: readonly ComposerTokenRange[]
-): string[] {
-  return ranges.map((r) => text.slice(r.start, r.end));
-}
+): string[] => ranges.map((r) => text.slice(r.start, r.end));
 
-function mentions(
+const mentions = (
   text: string,
   people: readonly MentionPerson[]
-): ComposerTokenRange[] {
-  return mergeTokenRanges(text, [mentionTokenRanges(text, people)]);
-}
+): ComposerTokenRange[] =>
+  mergeTokenRanges(text, [mentionTokenRanges(text, people)]);
 
 describe("mentionTokenRanges", () => {
   test("one picked person chips exactly their token, not the words around it", () => {

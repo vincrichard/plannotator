@@ -27,7 +27,7 @@ import { createGitProvider, createJjProvider, createVcsApi } from "./vcs-core";
 
 let repo = "";
 
-function run(args: string[]): string {
+const run = (args: string[]): string => {
   const result = Bun.spawnSync(["git", ...args], {
     cwd: repo,
     stdout: "pipe",
@@ -37,7 +37,7 @@ function run(args: string[]): string {
     throw new Error(result.stderr.toString());
   }
   return result.stdout.toString().trim();
-}
+};
 
 beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), "plannotator-call-flow-test-"));
@@ -103,31 +103,29 @@ const reviewRuntime: ReviewGitRuntime = {
 
 const gitVcs = createVcsApi([createGitProvider(reviewRuntime)]);
 
-function input(snapshotId = "snapshot"): CallFlowAnalysisInput {
-  return {
-    snapshotId,
-    rawPatch: "",
-    snapshot: {
-      materialize: ({ includedExtensions, signal }) =>
-        gitVcs.materializeVcsSnapshot("git", {
-          cwd: repo,
-          diffType: "uncommitted",
-          base: "main",
-          rawPatch: "",
-          includedExtensions,
-          signal,
-        }),
-    },
-  };
-}
+const input = (snapshotId = "snapshot"): CallFlowAnalysisInput => ({
+  snapshotId,
+  rawPatch: "",
+  snapshot: {
+    materialize: ({ includedExtensions, signal }) =>
+      gitVcs.materializeVcsSnapshot("git", {
+        cwd: repo,
+        diffType: "uncommitted",
+        base: "main",
+        rawPatch: "",
+        includedExtensions,
+        signal,
+      }),
+  },
+});
 
-function deferred<T>() {
+const deferred = <T>() => {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((resolvePromise) => {
     resolve = resolvePromise;
   });
   return { promise, resolve };
-}
+};
 
 describe("VCS snapshot materialization", () => {
   test("materializes an uncommitted patch as an immutable commit without changing the source repo", async () => {
@@ -370,7 +368,7 @@ describe("VCS snapshot materialization", () => {
         rawPatch: "",
         includedExtensions: [".ts"],
       })
-    ).rejects.toThrow(/64 MB/);
+    ).rejects.toThrow(/64 MB/u);
     expect(requestedCap).toBe(64 * 1024 * 1024);
   });
 });
@@ -382,7 +380,7 @@ describe("CallFlowService", () => {
     const service = new CallFlowService({
       resolveRuntime: async () => ({ ok: true, runtime }),
       executeAnalysis: async () => {
-        executions++;
+        executions += 1;
         return await execution.promise;
       },
     });
@@ -402,7 +400,7 @@ describe("CallFlowService", () => {
     const service = new CallFlowService({
       resolveRuntime: async () => ({ ok: true, runtime }),
       executeAnalysis: async () => {
-        executions++;
+        executions += 1;
         return parsedResult;
       },
     });
@@ -428,7 +426,7 @@ describe("CallFlowService", () => {
       now: () => now,
       resolveRuntime: async () => ({ ok: true, runtime }),
       executeAnalysis: async () => {
-        executions++;
+        executions += 1;
         throw new Error("temporary failure");
       },
     });
@@ -483,7 +481,7 @@ describe("CallFlowService", () => {
       now: () => now,
       runtimeProbeTtlMs: 5000,
       resolveRuntime: async () => {
-        probes++;
+        probes += 1;
         return { ok: true, runtime };
       },
     });
@@ -502,7 +500,7 @@ describe("CallFlowService", () => {
     const service = new CallFlowService({
       runtimeProbeTtlMs: 60_000,
       resolveRuntime: async () => {
-        probes++;
+        probes += 1;
         return available
           ? { ok: true, runtime }
           : {
@@ -572,7 +570,7 @@ describe("CallFlowService", () => {
     let probes = 0;
     const service = new CallFlowService({
       resolveRuntime: async () => {
-        probes++;
+        probes += 1;
         return {
           ok: false,
           reason: "runtime-unavailable",
@@ -612,7 +610,7 @@ describe("CallFlowService", () => {
     let probes = 0;
     const service = new CallFlowService({
       resolveRuntime: async () => {
-        probes++;
+        probes += 1;
         return { ok: true, runtime: { ...runtime, managed: false } };
       },
     });
@@ -648,7 +646,7 @@ describe("CallFlowService", () => {
         runtime: { ...runtime, installedLanguageIds },
       }),
       executeAnalysis: async () => {
-        executions++;
+        executions += 1;
         return parsedResult;
       },
     });
@@ -676,7 +674,7 @@ describe("CallFlowService", () => {
     let probes = 0;
     const service = new CallFlowService({
       resolveRuntime: async () => {
-        probes++;
+        probes += 1;
         return { ok: true, runtime };
       },
     });

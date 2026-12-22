@@ -108,25 +108,24 @@ const ANSWERS_HEADING_LINE = new RegExp(
 );
 
 /** A line with something `plainInline` rewrites. */
-const INLINE_MARKUP = /[[<*_~`|]/;
+const INLINE_MARKUP = /[[<*_~`|]/u;
 
 /** Inline markdown as plain text: images out, link labels kept (targets dropped), tags and emphasis marks out, code kept. */
-function plainInline(text: string): string {
-  return text
-    .replaceAll(/!\[[^\]]*\]\([^)]*\)/g, "")
-    .replaceAll(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+const plainInline = (text: string): string =>
+  text
+    .replaceAll(/!\[[^\]]*\]\([^)]*\)/gu, "")
+    .replaceAll(/\[([^\]]*)\]\([^)]*\)/gu, "$1")
     .replaceAll(
-      /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g,
+      /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/gu,
       (_m, target: string, label?: string) => label ?? target
     )
-    .replaceAll(/<(?:https?|mailto):[^>\s]*>/g, "")
-    .replaceAll(/<\/?[A-Za-z][^>]*>/g, "")
+    .replaceAll(/<(?:https?|mailto):[^>\s]*>/gu, "")
+    .replaceAll(/<\/?[A-Za-z][^>]*>/gu, "")
     .replaceAll(
-      /(^|[^\w*~])(\*\*|__|~~|\*)(?=\S)([^\n]*?\S)\2(?=$|[\s,;:!?)\]"'.])/g,
+      /(^|[^\w*~])(\*\*|__|~~|\*)(?=\S)([^\n]*?\S)\2(?=$|[\s,;:!?)\]"'.])/gu,
       "$1$3"
     )
-    .replaceAll(/`+/g, "");
-}
+    .replaceAll(/`+/gu, "");
 
 /**
  * A message's markdown as the text search reads and snippets show: question
@@ -134,11 +133,11 @@ function plainInline(text: string): string {
  * question), fences' markers out and their code kept, block marks out,
  * table pipes as spaces, link labels kept and targets dropped, images out.
  */
-export function inboxSearchBodyText(markdown: string): string {
+export const inboxSearchBodyText = (markdown: string): string => {
   const out: string[] = [];
   forEachInboxSearchBodyLine(markdown, (line) => out.push(line));
   return out.join("\n").trim();
-}
+};
 
 /** `inboxSearchBodyText`'s lines, one at a time (the index tokenizes them without joining them). */
 export function forEachInboxSearchBodyLine(
@@ -183,7 +182,7 @@ export function forEachInboxSearchBodyLine(
     }
     const first = line.charCodeAt(0);
     if (first === 0x60 || first === 0x7e) {
-      const open = /^(`{3,}|~{3,})/.exec(line);
+      const open = /^(`{3,}|~{3,})/u.exec(line);
       if (open) {
         fence = open[1]!;
         continue;
@@ -202,17 +201,17 @@ export function forEachInboxSearchBodyLine(
       (first >= 0x30 && first <= 0x39);
     if (
       marked &&
-      (/^:{3,}/.test(line) ||
-        /^[-*_]{3,}$/.test(line) ||
-        /^\|?\s*:?-{3,}/.test(line))
+      (/^:{3,}/u.test(line) ||
+        /^[-*_]{3,}$/u.test(line) ||
+        /^\|?\s*:?-{3,}/u.test(line))
     ) {
       continue;
     }
     let text = marked
       ? line
-          .replace(/^#{1,6}\s+/, "")
-          .replace(/^>\s?/, "")
-          .replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "")
+          .replace(/^#{1,6}\s+/u, "")
+          .replace(/^>\s?/u, "")
+          .replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/u, "")
       : line;
     if (INLINE_MARKUP.test(text)) {
       text = plainInline(text.replaceAll("|", " "));
@@ -222,19 +221,19 @@ export function forEachInboxSearchBodyLine(
 }
 
 /** The person's own words in a reply: not the generated first line, not the answers section. */
-export function inboxSearchReplyText(body: string): string {
-  const lines = body.split(/\r?\n/);
+export const inboxSearchReplyText = (body: string): string => {
+  const lines = body.split(/\r?\n/u);
   const at = lines.findIndex((line) => ANSWERS_HEADING_LINE.test(line.trim()));
   const kept = (at === -1 ? lines : lines.slice(0, at)).join("\n");
   return inboxSearchBodyText(
     kept.replace(
-      /^\s*(?:Answered \d+ questions?(?:, skipped \d+)?|Skipped \d+ questions?)\.\s*/,
+      /^\s*(?:Answered \d+ questions?(?:, skipped \d+)?|Skipped \d+ questions?)\.\s*/u,
       ""
     )
   );
-}
+};
 
-function answerText(answer: QuestionAnswer | null): string {
+const answerText = (answer: QuestionAnswer | null): string => {
   if (!answer || answer.skipped) {
     return "";
   }
@@ -246,14 +245,14 @@ function answerText(answer: QuestionAnswer | null): string {
     parts.push(answer.text);
   }
   return parts.join(", ");
-}
+};
 
-function fileFolder(path: string): string | null {
-  const parts = path.split(/[\\/]+/).filter(Boolean);
+const fileFolder = (path: string): string | null => {
+  const parts = path.split(/[\\/]+/u).filter(Boolean);
   return parts.length >= 2 ? (parts[parts.length - 2] ?? null) : null;
-}
+};
 
-function extensionOf(name: string): string {
+const extensionOf = (name: string): string => {
   const dot = name.lastIndexOf(".");
   return dot > 0 && dot < name.length - 1
     ? name
@@ -261,12 +260,11 @@ function extensionOf(name: string): string {
         .toLowerCase()
         .slice(0, 8)
     : "file";
-}
+};
 
 /** Marks as the wire carries them: [start, length]. */
-function toMarks(ranges: readonly [number, number][]): [number, number][] {
-  return ranges.map(([a, b]) => [a, b - a]);
-}
+const toMarks = (ranges: readonly [number, number][]): [number, number][] =>
+  ranges.map(([a, b]) => [a, b - a]);
 
 // ─────────────────────────────── Index ───────────────────────────────
 
@@ -755,7 +753,7 @@ export class InboxSearchIndex {
         } else if (!complete) {
           seq.push(vocab.lastHash >>> 11);
         }
-        for (let k = 0; k < keep; k++) {
+        for (let k = 0; k < keep; k += 1) {
           seq.push(vocab.lastPrefix[k] ?? 0);
         }
       }
@@ -950,7 +948,7 @@ export class InboxSearchIndex {
     }
     for (const attachment of message.attachments ?? []) {
       const tail = attachment.path
-        .split(/[\\/]+/)
+        .split(/[\\/]+/u)
         .slice(-2)
         .join("/");
       this.put(
@@ -1033,7 +1031,7 @@ export class InboxSearchIndex {
     last: boolean
   ): WholeIdTerm | null {
     const hash = fnvString(term);
-    const letter = /[a-z]/.test(term);
+    const letter = /[a-z]/u.test(term);
     const bucket = letter
       ? this.vocab.prefixBucketOf(fnvString(term.slice(0, ID_PREFIX_LENGTH)))
       : this.vocab.numberBucketOf(hash);
@@ -1064,7 +1062,7 @@ export class InboxSearchIndex {
       grown.set(this.termOf);
       this.termOf = grown;
     }
-    for (let id = this.termFlagged; id < size; id++) {
+    for (let id = this.termFlagged; id < size; id += 1) {
       if (this.vocab.isBucket(id)) {
         this.termOf[id] = BUCKET_FLAG;
       }
@@ -1092,7 +1090,7 @@ export class InboxSearchIndex {
     const { vocab } = this;
     const exactIds: number[] = [];
     const ids: IdQuery = { whole: [], prefix: null, prefixBit: 0 };
-    for (let i = 0; i < n - 1; i++) {
+    for (let i = 0; i < n - 1; i += 1) {
       const term = terms[i];
       if (term === undefined) {
         continue;
@@ -1174,7 +1172,7 @@ export class InboxSearchIndex {
       let candidates: Int32Array;
       const alive = (list: Int32Array) => {
         let k = 0;
-        for (let i = 0; i < list.length; i++) {
+        for (let i = 0; i < list.length; i += 1) {
           const docId = list[i];
           if (docId !== undefined && this.docs[docId] !== null) {
             list[k++] = docId;
@@ -1194,14 +1192,14 @@ export class InboxSearchIndex {
         for (const id of order.slice(1)) {
           const epoch = this.nextEpoch();
           const list = this.postingsOf(id);
-          for (let i = 0; i < list.length; i++) {
+          for (let i = 0; i < list.length; i += 1) {
             const docId = list[i];
             if (docId !== undefined) {
               this.mark[docId] = epoch;
             }
           }
           let k = 0;
-          for (let i = 0; i < candidates.length; i++) {
+          for (let i = 0; i < candidates.length; i += 1) {
             const docId = candidates[i];
             if (docId !== undefined && this.mark[docId] === epoch) {
               candidates[k++] = docId;
@@ -1221,7 +1219,7 @@ export class InboxSearchIndex {
           const epoch = this.nextEpoch();
           for (const id of sources) {
             const list = this.postingsOf(id);
-            for (let i = 0; i < list.length; i++) {
+            for (let i = 0; i < list.length; i += 1) {
               const docId = list[i];
               if (docId !== undefined) {
                 this.mark[docId] = epoch;
@@ -1229,7 +1227,7 @@ export class InboxSearchIndex {
             }
           }
           let k = 0;
-          for (let i = 0; i < candidates.length; i++) {
+          for (let i = 0; i < candidates.length; i += 1) {
             const docId = candidates[i];
             if (docId !== undefined && this.mark[docId] === epoch) {
               candidates[k++] = docId;
@@ -1247,7 +1245,7 @@ export class InboxSearchIndex {
         let k = 0;
         for (const id of sources) {
           const list = this.postingsOf(id);
-          for (let i = 0; i < list.length; i++) {
+          for (let i = 0; i < list.length; i += 1) {
             const d = list[i];
             if (
               d === undefined ||
@@ -1270,14 +1268,14 @@ export class InboxSearchIndex {
         // One word: whole when the exact token is in the document.
         exactEpoch = this.nextEpoch();
         const list = this.postingsOf(lastExact);
-        for (let i = 0; i < list.length; i++) {
+        for (let i = 0; i < list.length; i += 1) {
           const docId = list[i];
           if (docId !== undefined) {
             this.mark[docId] = exactEpoch;
           }
         }
       }
-      for (let c = 0; c < candidates.length; c++) {
+      for (let c = 0; c < candidates.length; c += 1) {
         const d = candidates[c];
         if (d === undefined) {
           continue;
@@ -1403,7 +1401,7 @@ export class InboxSearchIndex {
           ? [
               hit.attachment.name,
               hit.attachment.path
-                .split(/[\\/]+/)
+                .split(/[\\/]+/u)
                 .slice(-2)
                 .join("/"),
             ]
@@ -1895,19 +1893,19 @@ interface WholeIdTerm {
 }
 
 /** Whether `count` bytes at `at` equal `chars`' first `count`. */
-function sameBytes(
+const sameBytes = (
   bytes: Uint8Array,
   at: number,
   chars: Uint8Array,
   count: number
-): boolean {
-  for (let k = 0; k < count; k++) {
+): boolean => {
+  for (let k = 0; k < count; k += 1) {
     if (bytes[at + k] !== chars[k]) {
       return false;
     }
   }
   return true;
-}
+};
 
 /** A query's id-like terms (`match`). */
 interface IdQuery {
@@ -1926,12 +1924,12 @@ const tail = { bits: 0, wholeLast: false, prefix: false, hashOnly: 0 };
  * terms into `tail`, and return the position after it. Only bucket tokens
  * come here, so the scanners' loops stay as fast as for words.
  */
-function readIdTail(
+const readIdTail = (
   bytes: Uint8Array,
   p: number,
   id: number,
   ids: IdQuery | null
-): number {
+): number => {
   const flags = bytes[p++] ?? 0;
   const kept = flags & ID_TAIL_KEPT;
   const complete = (flags & ID_TAIL_COMPLETE) !== 0;
@@ -1990,7 +1988,7 @@ function readIdTail(
     }
   }
   return at + kept;
-}
+};
 
 /** Any of the first `titleLen` tokens is a word term (one word, no id terms). */
 function scanTitle(
@@ -1999,7 +1997,7 @@ function scanTitle(
   termOf: Uint16Array
 ): boolean {
   let p = 0;
-  for (let t = 0; t < titleLen; t++) {
+  for (let t = 0; t < titleLen; t += 1) {
     let id = bytes[p++] ?? 0;
     if (id & 0x80) {
       id &= 0x7f;
@@ -2100,7 +2098,7 @@ function scanDocument(
         phrase = true;
       }
     }
-    t++;
+    t += 1;
     if (phrase && whole && t >= titleLen && seen === all) {
       break;
     }
@@ -2122,7 +2120,7 @@ function scanDocument(
  * or digit, as the tokenizer's ASCII scan does.
  */
 function tokenPattern(term: string, whole: boolean): RegExp {
-  const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = term.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   return new RegExp(
     `(?<![A-Za-z0-9])${escaped}${whole ? "(?![A-Za-z0-9])" : ""}`,
     "i"
@@ -2148,7 +2146,7 @@ function nearFirstHit(body: string, terms: readonly string[]): string {
   }
   let first = -1;
   for (const [i, term] of terms.entries()) {
-    if (!/^[\u0020-\u007E]+$/.test(term)) {
+    if (!/^[\u0020-\u007E]+$/u.test(term)) {
       return body;
     }
     const at = body.search(tokenPattern(term, i < terms.length - 1));
@@ -2195,7 +2193,7 @@ function topOf(
         break;
       }
       best[i] = prev;
-      i--;
+      i -= 1;
     }
     best[i] = hit;
   }

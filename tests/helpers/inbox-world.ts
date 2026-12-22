@@ -53,26 +53,25 @@ export interface InboxWorld {
   phones: boolean;
 }
 
-export function inboxBinary(): string | undefined {
-  return process.env.PLANNOTATOR_INBOX_TEST_BINARY || undefined;
-}
+export const inboxBinary = (): string | undefined =>
+  process.env.PLANNOTATOR_INBOX_TEST_BINARY || undefined;
 
 /**
  * The CLI from source imports the built HTML; the Inbox never serves it.
  * Nothing to stub when the world runs the compiled binary. Returns what to
  * remove after, with `removeStubbedHtml`.
  */
-export function stubBuiltHtml(): string[] {
+export const stubBuiltHtml = (): string[] => {
   if (inboxBinary()) {
     return [];
   }
   return stubHookDistHtml();
-}
+};
 
 /** Every Inbox entry each world's registry has named, so a teardown can stop an earlier start too. */
 const seen = new WeakMap<InboxWorld, Map<string, InboxEntry>>();
 
-function remember(w: InboxWorld): void {
+const remember = (w: InboxWorld): void => {
   const entry = inboxEntryOf(w.dataDir);
   if (!entry) {
     return;
@@ -81,14 +80,14 @@ function remember(w: InboxWorld): void {
     seen.set(w, new Map());
   }
   seen.get(w)!.set(`${entry.pid}:${entry.port}:${entry.serverSession}`, entry);
-}
+};
 
-export function createInboxWorld(
+export const createInboxWorld = (
   prefix: string,
   name: string,
   proofSubdir: string,
   options: { phones?: boolean } = {}
-): InboxWorld {
+): InboxWorld => {
   assertSandboxedDataDir("createInboxWorld");
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   const home = join(root, "home");
@@ -131,10 +130,10 @@ export function createInboxWorld(
     },
     phones: options.phones === true,
   };
-}
+};
 
 /** The environment every process of the world runs with (never a browser tab). */
-export function worldEnv(w: InboxWorld): Record<string, string> {
+export const worldEnv = (w: InboxWorld): Record<string, string> => {
   refuseRealDataDir(w.dataDir, "worldEnv");
   return {
     HOME: w.home,
@@ -159,10 +158,10 @@ export function worldEnv(w: InboxWorld): Record<string, string> {
     PLANNOTATOR_INBOX_CONNECT: "0",
     TMPDIR: tmpdir(),
   };
-}
+};
 
 /** The person runs the Inbox once: `plannotator inbox --background`. */
-export function startInbox(w: InboxWorld): InboxRegistry {
+export const startInbox = (w: InboxWorld): InboxRegistry => {
   assertSandboxedDataDir("startInbox");
   const run = Bun.spawnSync(
     [join(w.bin, "plannotator"), "inbox", "--background"],
@@ -172,7 +171,7 @@ export function startInbox(w: InboxWorld): InboxRegistry {
     throw new Error(`inbox --background failed: ${run.stderr.toString()}`);
   }
   return registry(w);
-}
+};
 
 export interface InboxRegistry {
   pid: number;
@@ -194,7 +193,7 @@ export function registry(w: InboxWorld): InboxRegistry {
  * Stop every Inbox the world provably started (SIGKILL; see
  * tests/helpers/inbox-process.ts) and remove the world.
  */
-export async function destroyInboxWorld(w: InboxWorld): Promise<void> {
+export const destroyInboxWorld = async (w: InboxWorld): Promise<void> => {
   assertSandboxedDataDir("destroyInboxWorld");
   remember(w);
   const targets = [...(seen.get(w)?.values() ?? [])].map((entry) => ({
@@ -203,34 +202,34 @@ export async function destroyInboxWorld(w: InboxWorld): Promise<void> {
   }));
   await stopProvenInboxes(targets, { signal: "SIGKILL" });
   rmSync(w.root, { recursive: true, force: true });
-}
+};
 
 /**
  * Kill the world's Inbox (SIGKILL) once it is proven to be the one the world
  * started, and wait for it to exit. Nothing to do when none runs.
  */
-export async function stopInbox(w: InboxWorld): Promise<void> {
+export const stopInbox = async (w: InboxWorld): Promise<void> => {
   assertSandboxedDataDir("stopInbox");
   remember(w);
   const entry = inboxEntryOf(w.dataDir);
   if (entry) {
     await stopProvenInboxes([{ entry, root: w.root }], { signal: "SIGKILL" });
   }
-}
+};
 
 /**
  * Send `signal` to the world's Inbox, only once it is proven to be the one the
  * world started; throws otherwise (a test that means to signal its own Inbox
  * must never signal anything else). Does not wait. Returns the pid signalled.
  */
-export async function signalInbox(
+export const signalInbox = async (
   w: InboxWorld,
   signal: NodeJS.Signals
-): Promise<number> {
+): Promise<number> => {
   assertSandboxedDataDir("signalInbox");
   remember(w);
   return (await mustSignalInbox(inboxEntryOf(w.dataDir), w.root, signal)).pid;
-}
+};
 
 export interface ThreadMessage {
   id: string;
@@ -249,26 +248,26 @@ export interface ThreadMessage {
   } | null;
 }
 
-export async function thread(
+export const thread = async (
   w: InboxWorld,
   threadId: string
 ): Promise<{
   subject: string;
   project: { root: string };
   messages: ThreadMessage[];
-}> {
+}> => {
   const response = await fetch(
     `http://127.0.0.1:${registry(w).port}/api/inbox/threads/${threadId}`
   );
   return ((await response.json()) as { thread: never }).thread;
-}
+};
 
 /** The threads the window lists, flattened. */
-export async function listedThreads(
+export const listedThreads = async (
   w: InboxWorld
 ): Promise<
   { thread_id: string; sent: { checked_at: string | null } | null }[]
-> {
+> => {
   const list = (await (
     await fetch(`http://127.0.0.1:${registry(w).port}/api/inbox/threads`)
   ).json()) as {
@@ -280,14 +279,14 @@ export async function listedThreads(
     }[];
   };
   return list.sections.flatMap((section) => section.threads);
-}
+};
 
 /** The person's Send, through the route the window posts to. Returns the reply id. */
-export async function personSends(
+export const personSends = async (
   w: InboxWorld,
   messageId: string,
   words: string
-): Promise<string> {
+): Promise<string> => {
   const { port } = registry(w);
   const health = (await (
     await fetch(`http://127.0.0.1:${port}/api/inbox/health`)
@@ -319,9 +318,9 @@ export async function personSends(
     `> the person presses Send in the Inbox window on ${messageId}\n${reply.body}\n`
   );
   return reply.id;
-}
+};
 
-export async function waitFor<T>(
+export const waitFor = async <T>(
   what: string,
   check: () =>
     | T
@@ -330,7 +329,7 @@ export async function waitFor<T>(
     | false
     | Promise<T | null | undefined | false>,
   timeoutMs = 20_000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();
@@ -342,7 +341,7 @@ export async function waitFor<T>(
     }
     await Bun.sleep(100);
   }
-}
+};
 
 export const QUESTION = [
   "The refund webhook retries forever on a 409.",
@@ -358,10 +357,10 @@ export const QUESTION = [
 export const SUBJECT = "What should the worker do on a Stripe 409?";
 
 /** A promise and the function that settles it: a scripted model turn held open until the test releases it. */
-export function gate(): { promise: Promise<void>; release: () => void } {
+export const gate = (): { promise: Promise<void>; release: () => void } => {
   let release = () => {};
   const promise = new Promise<void>((resolve) => {
     release = resolve;
   });
   return { promise, release };
-}
+};

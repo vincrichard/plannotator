@@ -61,7 +61,7 @@ export type InboxSectionFacts = Pick<
   "resolved_at" | "questions" | "answered_not_sent" | "sent" | "unseen"
 > & { read_at?: string | null; back_from_archive?: boolean };
 
-export function inboxSectionOf(row: InboxSectionFacts): InboxSectionId {
+export const inboxSectionOf = (row: InboxSectionFacts): InboxSectionId => {
   if (row.resolved_at !== null && row.back_from_archive !== true) {
     return "quiet";
   }
@@ -87,59 +87,46 @@ export function inboxSectionOf(row: InboxSectionFacts): InboxSectionId {
     return "new";
   }
   return "quiet";
-}
+};
 
 /** Bold in the list: something waits on the person, or is new to them. */
-export function inboxRowUnread(section: InboxSectionId): boolean {
-  return (
-    section === "stopped" ||
-    section === "holding" ||
-    section === "waiting" ||
-    section === "new"
-  );
-}
+export const inboxRowUnread = (section: InboxSectionId): boolean =>
+  section === "stopped" ||
+  section === "holding" ||
+  section === "waiting" ||
+  section === "new";
 
-function byId(left: InboxListRow, right: InboxListRow): number {
-  return left.thread_id.localeCompare(right.thread_id);
-}
+const byId = (left: InboxListRow, right: InboxListRow): number =>
+  left.thread_id.localeCompare(right.thread_id);
 
-function newestFirst(left: InboxListRow, right: InboxListRow): number {
-  return right.last_at.localeCompare(left.last_at) || byId(left, right);
-}
+const newestFirst = (left: InboxListRow, right: InboxListRow): number =>
+  right.last_at.localeCompare(left.last_at) || byId(left, right);
 
 /** Every section, in the approved order, each with its rows in order (empty ones included). */
-export function inboxListSections(
+export const inboxListSections = (
   rows: readonly InboxListRow[]
-): InboxListSection[] {
-  return INBOX_SECTIONS.map(({ id, label }) => ({
+): InboxListSection[] =>
+  INBOX_SECTIONS.map(({ id, label }) => ({
     id,
     label,
     threads: rows.filter((row) => row.section === id).sort(newestFirst),
   }));
-}
 
 /**
  * Archived: resolved, and not come back. Not shown in the window's list;
  * Settings lists it. A thread an agent wrote in after the archive is back in
  * the list while something there waits, and returns here once handled.
  */
-export function inboxRowArchived(
+export const inboxRowArchived = (
   row: Pick<InboxListRow, "resolved_at" | "back_from_archive">
-): boolean {
-  return row.resolved_at !== null && row.back_from_archive !== true;
-}
+): boolean => row.resolved_at !== null && row.back_from_archive !== true;
 
 /** Newest archived first (the Archived block's order); ties on the thread id. */
-function newestArchivedFirst(left: InboxListRow, right: InboxListRow): number {
-  return (
-    (right.resolved_at ?? "").localeCompare(left.resolved_at ?? "") ||
-    byId(left, right)
-  );
-}
+const newestArchivedFirst = (left: InboxListRow, right: InboxListRow): number =>
+  (right.resolved_at ?? "").localeCompare(left.resolved_at ?? "") ||
+  byId(left, right);
 
 /** The archived rows, newest archived first. */
-export function inboxArchivedRows(
+export const inboxArchivedRows = (
   rows: readonly InboxListRow[]
-): InboxListRow[] {
-  return rows.filter(inboxRowArchived).sort(newestArchivedFirst);
-}
+): InboxListRow[] => rows.filter(inboxRowArchived).sort(newestArchivedFirst);

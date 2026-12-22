@@ -86,7 +86,7 @@ const PATCH = [
 ].join("\n");
 
 /** All markup including shadow roots (Pierre renders into shadow DOM). */
-function shadowHTML(host: HTMLElement): string {
+const shadowHTML = (host: HTMLElement): string => {
   let out = host.innerHTML ?? "";
   const visit = (root: ParentNode) => {
     for (const el of root.querySelectorAll("*")) {
@@ -99,11 +99,10 @@ function shadowHTML(host: HTMLElement): string {
   };
   visit(host);
   return out;
-}
+};
 
-function countExpandButtons(host: HTMLElement): number {
-  return (shadowHTML(host).match(/data-expand-button/g) ?? []).length;
-}
+const countExpandButtons = (host: HTMLElement): number =>
+  (shadowHTML(host).match(/data-expand-button/gu) ?? []).length;
 
 /**
  * What Pierre actually painted, for when a wait gives up.
@@ -112,7 +111,7 @@ function countExpandButtons(host: HTMLElement): number {
  * WHICH of the several things upstream of the pixels went wrong, and this test
  * has already cost one CI round trip to a mystery. Printed only on failure.
  */
-function renderDiagnostics(host: HTMLElement | null, label: string): string {
+const renderDiagnostics = (host: HTMLElement | null, label: string): string => {
   if (host == null) {
     return `${label}: no host`;
   }
@@ -125,11 +124,14 @@ function renderDiagnostics(host: HTMLElement | null, label: string): string {
     `  data-separator=${count("data-separator")}`,
     `  data-expand-button=${count("data-expand-button")}`,
     `  data-line-number=${count("data-line-number")}`,
-    `  head-fragment: ${html.slice(0, 600).replaceAll(/\s+/g, " ")}`,
+    `  head-fragment: ${html.slice(0, 600).replaceAll(/\s+/gu, " ")}`,
   ].join("\n");
-}
+};
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 /**
  * Wait for a rendered state, budgeted in SCHEDULER TURNS rather than
@@ -150,10 +152,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 const WAIT_TURNS = 400;
 
-async function waitUntil(
+const waitUntil = async (
   predicate: () => boolean,
   turns = WAIT_TURNS
-): Promise<boolean> {
+): Promise<boolean> => {
   for (let i = 0; i < turns; i += 1) {
     if (predicate()) {
       return true;
@@ -163,30 +165,28 @@ async function waitUntil(
     });
   }
   return predicate();
-}
+};
 
-function view(
+const view = (
   overrides: Partial<React.ComponentProps<typeof DiffViewer>> = {}
-) {
-  return (
-    <DiffViewer
-      patch={PATCH}
-      filePath="calc.ts"
-      diffStyle="unified"
-      annotations={[]}
-      selectedAnnotationId={null}
-      scrollTargetAnnotation={null}
-      pendingSelection={null}
-      onLineSelection={() => {}}
-      onAddAnnotation={() => {}}
-      onAddFileComment={() => {}}
-      onEditAnnotation={() => {}}
-      onSelectAnnotation={() => {}}
-      onDeleteAnnotation={() => {}}
-      {...overrides}
-    />
-  );
-}
+) => (
+  <DiffViewer
+    patch={PATCH}
+    filePath="calc.ts"
+    diffStyle="unified"
+    annotations={[]}
+    selectedAnnotationId={null}
+    scrollTargetAnnotation={null}
+    pendingSelection={null}
+    onLineSelection={() => {}}
+    onAddAnnotation={() => {}}
+    onAddFileComment={() => {}}
+    onEditAnnotation={() => {}}
+    onSelectAnnotation={() => {}}
+    onDeleteAnnotation={() => {}}
+    {...overrides}
+  />
+);
 
 describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
   let root: Root | null = null;
@@ -275,7 +275,7 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
       }
       // A partial diff is not expandable, so Pierre draws its gap bars without
       // chevrons. This is the state the stale render cache freezes forever.
-      expect(countExpandButtons(host!)).toBe(0);
+      expect(countExpandButtons(host)).toBe(0);
 
       await act(async () => {
         releaseFileContent!();
@@ -293,7 +293,7 @@ describe.if(hasDom)("DiffViewer full-content swap (DOM)", () => {
 
       // And the separator now advertises a real expand target, which is what
       // makes the click live rather than dead.
-      expect(shadowHTML(host!)).toContain("data-expand-index");
+      expect(shadowHTML(host)).toContain("data-expand-index");
     },
     // The only wall-clock bound in this test, and only a backstop: the
     // assertions themselves are budgeted in scheduler turns.

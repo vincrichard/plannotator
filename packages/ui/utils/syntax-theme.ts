@@ -76,10 +76,10 @@ export const DEFAULT_SYNTAX_THEME = {
  * it keeps the diff pane's prop identity stable for palettes that never
  * customised it.
  */
-export function resolveSyntaxTheme(
+export const resolveSyntaxTheme = (
   colorTheme: string,
   mode: "dark" | "light"
-): { dark: string; light: string } | undefined {
+): { dark: string; light: string } | undefined => {
   const map = SHIKI_THEME_MAP[colorTheme];
   if (!map || !map[mode]) {
     return undefined;
@@ -88,7 +88,7 @@ export function resolveSyntaxTheme(
     dark: map.dark || DEFAULT_SYNTAX_THEME.dark,
     light: map.light || DEFAULT_SYNTAX_THEME.light,
   };
-}
+};
 
 /**
  * Host override for the fence theme (`configurePlannotatorUI({ fenceTheme })`).
@@ -104,15 +104,15 @@ export type FenceThemeResolver = (
 let fenceThemeResolver: FenceThemeResolver | null = null;
 
 /** Install (or with `null`, remove) the host's fence theme override. */
-export function setFenceThemeResolver(
+export const setFenceThemeResolver = (
   resolver: FenceThemeResolver | null
-): void {
+): void => {
   fenceThemeResolver = resolver;
-}
+};
 
-export function resetFenceThemeResolver(): void {
+export const resetFenceThemeResolver = (): void => {
   fenceThemeResolver = null;
-}
+};
 
 /**
  * The single concrete Shiki theme name for the palette currently on screen.
@@ -124,16 +124,17 @@ export function resetFenceThemeResolver(): void {
  * review's suggestion snippets), so a host override applies to all of them.
  * The diff pane's dark/light pair (`resolveSyntaxTheme`) is not affected.
  */
-export function resolveFenceTheme(
+export const resolveFenceTheme = (
   colorTheme: string,
   mode: "dark" | "light"
-): string {
+): string => {
   if (fenceThemeResolver) {
     let override: string | undefined;
     try {
       override = fenceThemeResolver(colorTheme, mode);
     } catch {
-      override = undefined; // a throwing host resolver must not break rendering
+      // a throwing host resolver must not break rendering
+      override = undefined;
     }
     if (typeof override === "string" && override) {
       return override;
@@ -142,4 +143,4 @@ export function resolveFenceTheme(
   return (
     resolveSyntaxTheme(colorTheme, mode)?.[mode] ?? DEFAULT_SYNTAX_THEME[mode]
   );
-}
+};

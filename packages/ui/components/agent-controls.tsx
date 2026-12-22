@@ -8,7 +8,7 @@ import { cn } from "../lib/utils";
 // A labelled config row. Inline (label left, control right) by default; pass
 // `stacked` to put a full-width control under the label — used for the model
 // dropdown and the effort/reasoning segmented pickers, which need the room.
-export function ConfigRow({
+export const ConfigRow = ({
   label,
   stacked,
   children,
@@ -16,7 +16,7 @@ export function ConfigRow({
   label: string;
   stacked?: boolean;
   children: React.ReactNode;
-}) {
+}) => {
   if (stacked) {
     return (
       <div className="space-y-1">
@@ -35,10 +35,10 @@ export function ConfigRow({
       {children}
     </div>
   );
-}
+};
 
 // Pill selector for small option sets (effort, reasoning, tour engine).
-export function SegmentedPicker({
+export const SegmentedPicker = ({
   options,
   value,
   onChange,
@@ -46,58 +46,54 @@ export function SegmentedPicker({
   options: { value: string; label: string }[];
   value: string;
   onChange: (v: string) => void;
-}) {
-  return (
-    <div className="bg-surface-1/50 flex items-center gap-px rounded-lg p-0.5">
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          onClick={() => {
-            onChange(opt.value);
-          }}
-          className={cn(
-            "flex-1 rounded-md px-2 py-1 text-[9px] font-medium transition-colors",
-            value === opt.value
-              ? "bg-card text-foreground shadow-sm"
-              : "text-muted-foreground/50 hover:text-muted-foreground"
-          )}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  );
-}
+}) => (
+  <div className="bg-surface-1/50 flex items-center gap-px rounded-lg p-0.5">
+    {options.map((opt) => (
+      <button
+        key={opt.value}
+        type="button"
+        onClick={() => {
+          onChange(opt.value);
+        }}
+        className={cn(
+          "flex-1 rounded-md px-2 py-1 text-[9px] font-medium transition-colors",
+          value === opt.value
+            ? "bg-card text-foreground shadow-sm"
+            : "text-muted-foreground/50 hover:text-muted-foreground"
+        )}
+      >
+        {opt.label}
+      </button>
+    ))}
+  </div>
+);
 
 // Animated on/off switch (fast mode).
-export function Toggle({
+export const Toggle = ({
   checked,
   onChange,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        onChange(!checked);
-      }}
+}) => (
+  <button
+    type="button"
+    onClick={() => {
+      onChange(!checked);
+    }}
+    className={cn(
+      "relative h-5 w-9 shrink-0 rounded-full transition-colors",
+      checked ? "bg-primary" : "bg-border/50"
+    )}
+  >
+    <span
       className={cn(
-        "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-        checked ? "bg-primary" : "bg-border/50"
+        "absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform",
+        checked && "translate-x-4"
       )}
-    >
-      <span
-        className={cn(
-          "absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform",
-          checked && "translate-x-4"
-        )}
-      />
-    </button>
-  );
-}
+    />
+  </button>
+);
 
 // Lists longer than this get a type-to-filter input and provider grouping —
 // marker-engine catalogs (Cursor ~150, Pi ~59, OpenCode ~25) are unusable as a
@@ -115,9 +111,9 @@ export interface SelectOptionGroup {
 /** Group `provider/model`-shaped option lists by their provider prefix.
  *  Returns one ungrouped bucket when the list is small or ids aren't
  *  provider-prefixed (Claude aliases, Codex models, Cursor ids). */
-export function groupModelOptions(
+export const groupModelOptions = (
   options: { value: string; label: string }[]
-): SelectOptionGroup[] {
+): SelectOptionGroup[] => {
   const slashed = options.filter((o) => o.value.includes("/")).length;
   if (options.length <= SEARCHABLE_THRESHOLD || slashed < options.length / 2) {
     return [{ label: null, options }];
@@ -138,22 +134,25 @@ export function groupModelOptions(
     label,
     options: opts,
   }));
-}
+};
 
 /** Strip a redundant `group/` prefix from an option label rendered under its
  *  group header (e.g. "anthropic/claude-sonnet-4-6" under "anthropic"). */
-export function labelWithinGroup(label: string, group: string | null): string {
+export const labelWithinGroup = (
+  label: string,
+  group: string | null
+): string => {
   if (group && label.startsWith(`${group}/`)) {
     return label.slice(group.length + 1);
   }
   return label;
-}
+};
 
 // Dropdown button + downward popover. Reused for the provider selector and the
 // model picker (whose 7–9 options rule out a segmented control). The popover
 // opens downward (`top-full`) because the launch panel is pinned to the top of
 // the tab. Long catalogs automatically gain a filter input + provider grouping.
-export function SelectMenu({
+export const SelectMenu = ({
   value,
   options,
   onChange,
@@ -167,7 +166,7 @@ export function SelectMenu({
   icon?: React.ReactNode;
   placeholder?: string;
   footerAction?: { label: string; onClick: () => void };
-}) {
+}) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const current = options.find((o) => o.value === value);
@@ -303,4 +302,4 @@ export function SelectMenu({
       )}
     </div>
   );
-}
+};

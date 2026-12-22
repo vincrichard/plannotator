@@ -11,7 +11,7 @@ export const COMPACT_TOUCH_LAYOUT_MAX_WIDTH = 1024;
  */
 export const COMPACT_TOUCH_LAYOUT_MEDIA_QUERY = `(max-width: ${COMPACT_TOUCH_LAYOUT_MAX_WIDTH}px) and (pointer: coarse)`;
 
-export function useIsMobile(breakpoint = 768): boolean {
+export const useIsMobile = (breakpoint = 768): boolean => {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window === "undefined" ? false : window.innerWidth < breakpoint
   );
@@ -29,14 +29,14 @@ export function useIsMobile(breakpoint = 768): boolean {
   }, [breakpoint]);
 
   return isMobile;
-}
+};
 
 /**
  * Reports whether the current viewport needs Plannotator's compact touch shell.
  * Plan and Code Review must share this decision so responsive chrome and scroll
  * ownership cannot diverge on hybrid devices.
  */
-export function useCompactTouchLayout(): boolean {
+export const useCompactTouchLayout = (): boolean => {
   const [isCompactTouchLayout, setIsCompactTouchLayout] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -57,4 +57,4 @@ export function useCompactTouchLayout(): boolean {
   }, []);
 
   return isCompactTouchLayout;
-}
+};

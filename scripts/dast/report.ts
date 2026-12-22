@@ -36,7 +36,7 @@ function assertRecord(
   }
 }
 
-export function parseZapReport(raw: string, label: string): ZapReport {
+export const parseZapReport = (raw: string, label: string): ZapReport => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -58,16 +58,15 @@ export function parseZapReport(raw: string, label: string): ZapReport {
     }
   }
   return parsed;
-}
+};
 
-export function flattenAlerts(report: ZapReport): ZapAlert[] {
-  return (report.site ?? []).flatMap((site) => site.alerts ?? []);
-}
+export const flattenAlerts = (report: ZapReport): ZapAlert[] =>
+  (report.site ?? []).flatMap((site) => site.alerts ?? []);
 
-export function assertExpectedHost(
+export const assertExpectedHost = (
   report: ZapReport,
   expectedHost: string
-): void {
+): void => {
   const hosts = (report.site ?? []).map((site, index) => {
     if (site["@host"]) {
       return site["@host"];
@@ -94,19 +93,19 @@ export function assertExpectedHost(
       `ZAP report contains hosts outside the allowlist: ${unexpectedHosts.join(", ")}.`
     );
   }
-}
+};
 
-export function assertAlert(report: ZapReport, ruleId: string): void {
+export const assertAlert = (report: ZapReport, ruleId: string): void => {
   const found = flattenAlerts(report).some(
     (alert) => alert.pluginid === ruleId || alert.alertRef === ruleId
   );
   if (!found) {
     throw new Error(`Controlled ZAP fixture did not trigger rule ${ruleId}.`);
   }
-}
+};
 
-export function extractCrawledUrlCount(log: string): number {
-  const matches = [...log.matchAll(/Total of\s+(\d+)\s+URLs?/gi)];
+export const extractCrawledUrlCount = (log: string): number => {
+  const matches = [...log.matchAll(/Total of\s+(\d+)\s+URLs?/giu)];
   if (matches.length === 0) {
     throw new Error("ZAP log does not report how many URLs were crawled.");
   }
@@ -117,9 +116,9 @@ export function extractCrawledUrlCount(log: string): number {
     );
   }
   return count;
-}
+};
 
-export function assertMinimumCoverage(count: number, minimum: number): void {
+export const assertMinimumCoverage = (count: number, minimum: number): void => {
   if (!Number.isSafeInteger(minimum) || minimum < 1) {
     throw new Error(
       `Minimum URL coverage must be a positive integer; got ${minimum}.`
@@ -128,18 +127,18 @@ export function assertMinimumCoverage(count: number, minimum: number): void {
   if (count < minimum) {
     throw new Error(`ZAP reached ${count} URLs; expected at least ${minimum}.`);
   }
-}
+};
 
-export function assertHealthyZapLog(log: string): void {
+export const assertHealthyZapLog = (log: string): void => {
   const unhealthyPatterns = [
-    /\bERROR\b/,
-    /OutOfMemoryError/,
-    /greater than the configured response body length/i,
-    /failed to start zap/i,
-    /no urls found/i,
-    /ClientSpiderTask - Task .*failed/i,
-    /Data cache size limit is reached/i,
-    /No space left on device/i,
+    /\bERROR\b/u,
+    /OutOfMemoryError/u,
+    /greater than the configured response body length/iu,
+    /failed to start zap/iu,
+    /no urls found/iu,
+    /ClientSpiderTask - Task .*failed/iu,
+    /Data cache size limit is reached/iu,
+    /No space left on device/iu,
   ];
   const matched = unhealthyPatterns.find((pattern) => pattern.test(log));
   if (matched) {
@@ -147,9 +146,9 @@ export function assertHealthyZapLog(log: string): void {
       `ZAP engine log contains an unhealthy condition (${matched}).`
     );
   }
-}
+};
 
-export function summarizeAlerts(report: ZapReport): AlertSummary {
+export const summarizeAlerts = (report: ZapReport): AlertSummary => {
   const summary: AlertSummary = {
     total: 0,
     high: 0,
@@ -174,7 +173,7 @@ export function summarizeAlerts(report: ZapReport): AlertSummary {
     }
   }
   return summary;
-}
+};
 
 interface CliOptions {
   report: string;
@@ -189,7 +188,7 @@ interface CliOptions {
   evidence: string;
 }
 
-function parseArgs(args: string[]): CliOptions {
+const parseArgs = (args: string[]): CliOptions => {
   const values = new Map<string, string>();
   for (let index = 0; index < args.length; index += 2) {
     const name = args[index];
@@ -234,10 +233,10 @@ function parseArgs(args: string[]): CliOptions {
     summary: values.get("summary")!,
     evidence: values.get("evidence")!,
   };
-}
+};
 
-function markdownSummary(summary: AlertSummary, crawledUrls: number): string {
-  return [
+const markdownSummary = (summary: AlertSummary, crawledUrls: number): string =>
+  [
     "### OWASP ZAP passive DAST",
     `- URLs crawled: ${crawledUrls}`,
     `- Alert rules: ${summary.total}`,
@@ -250,9 +249,8 @@ function markdownSummary(summary: AlertSummary, crawledUrls: number): string {
     "- Target: disposable annotate session on an internal Docker network; no production services or credentials",
     "",
   ].join("\n");
-}
 
-function main(args: string[]): void {
+const main = (args: string[]): void => {
   const options = parseArgs(args);
   const report = parseZapReport(
     readFileSync(options.report, "utf-8"),
@@ -327,7 +325,7 @@ function main(args: string[]): void {
       2
     )}\n`
   );
-}
+};
 
 if (import.meta.main) {
   try {

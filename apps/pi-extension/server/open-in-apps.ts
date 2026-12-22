@@ -25,7 +25,7 @@ import type {
   OpenInPlatform,
 } from "../generated/open-in-apps.ts";
 
-function currentPlatform(): OpenInPlatform {
+const currentPlatform = (): OpenInPlatform => {
   switch (process.platform) {
     case "win32": {
       return "win";
@@ -37,10 +37,10 @@ function currentPlatform(): OpenInPlatform {
       return "linux";
     }
   }
-}
+};
 
 /** which()-equivalent: returns true if a binary resolves on PATH. */
-function whichBin(bin: string): boolean {
+const whichBin = (bin: string): boolean => {
   try {
     const finder = process.platform === "win32" ? "where" : "which";
     execFileSync(finder, [bin], {
@@ -51,10 +51,10 @@ function whichBin(bin: string): boolean {
   } catch {
     return false;
   }
-}
+};
 
 /** macOS: does an application bundle exist in any standard Applications dir? */
-function macAppExists(appName: string): boolean {
+const macAppExists = (appName: string): boolean => {
   const candidates = [
     `/Applications/${appName}.app`,
     join(os.homedir(), "Applications", `${appName}.app`),
@@ -63,10 +63,10 @@ function macAppExists(appName: string): boolean {
     `/System/Applications/Utilities/${appName}.app`,
   ];
   return candidates.some((p) => existsSync(p));
-}
+};
 
 /** Is the given catalog app launchable on THIS host? */
-function isAppAvailable(app: OpenInApp): boolean {
+const isAppAvailable = (app: OpenInApp): boolean => {
   // reveal is always available.
   if (app.id === "reveal") {
     return true;
@@ -83,19 +83,19 @@ function isAppAvailable(app: OpenInApp): boolean {
   }
   // linux
   return app.linux?.bin ? whichBin(app.linux.bin) : false;
-}
+};
 
 /**
  * The catalog filtered to apps launchable on this host (always including
  * `reveal`), in catalog order, with `reveal`'s label and
  * icon resolved per host platform. Used by GET /api/open-in/apps.
  */
-export function getAvailableOpenInApps(): {
+export const getAvailableOpenInApps = (): {
   id: string;
   label: string;
   kind: OpenInKind;
   icon: string;
-}[] {
+}[] => {
   const platform = currentPlatform();
   return OPEN_IN_APPS.filter(isAppAvailable).map((app) => {
     if (app.id === "reveal") {
@@ -108,7 +108,7 @@ export function getAvailableOpenInApps(): {
     }
     return { id: app.id, label: app.label, kind: app.kind, icon: app.icon };
   });
-}
+};
 
 /**
  * How long a launch may take to fail before we call it launched (ms). Mirrors
@@ -130,15 +130,15 @@ const LAUNCH_STDERR_CAP_BYTES = 8192;
  * so a chatty child can never fill the pipe and deadlock inside the grace
  * window.
  */
-function run(
+const run = (
   cmd: string,
   args: string[],
   notFoundLabel: string,
   opts?: { cwd?: string }
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  return new Promise((resolve) => {
+): Promise<{ ok: true } | { ok: false; error: string }> =>
+  new Promise((resolve) => {
     const failure = (msg: string): { ok: false; error: string } =>
-      /ENOENT|not found/i.test(msg)
+      /ENOENT|not found/iu.test(msg)
         ? { ok: false, error: `${notFoundLabel} was not found on this system.` }
         : { ok: false, error: msg };
 
@@ -179,7 +179,7 @@ function run(
       if (!exitInfo) {
         return;
       }
-      if (/not found|ENOENT/i.test(stderr)) {
+      if (/not found|ENOENT/iu.test(stderr)) {
         finish({
           ok: false,
           error: `${notFoundLabel} was not found on this system.`,
@@ -231,7 +231,6 @@ function run(
     // The launcher runs on its own; never keep this process alive for it.
     child.unref();
   });
-}
 
 /**
  * Spawn a launcher we can't meaningfully await — e.g. Windows `explorer`, which
@@ -239,13 +238,14 @@ function run(
  * (missing binary) is swallowed so it can't crash the server. Mirrors the Bun
  * runtime's spawnDetached (packages/server/open-in.ts).
  */
-function spawnDetached(
+const spawnDetached = (
   cmd: string,
   args: string[]
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string }> => {
   try {
     const child = spawn(cmd, args, { detached: true, stdio: "ignore" });
-    child.on("error", () => {}); // fire-and-forget; ignore async spawn failure
+    // fire-and-forget; ignore async spawn failure
+    child.on("error", () => {});
     child.unref();
     return Promise.resolve({ ok: true });
   } catch (error) {
@@ -254,16 +254,16 @@ function spawnDetached(
       error: error instanceof Error ? error.message : String(error),
     });
   }
-}
+};
 
 /**
  * Launch `absPath` in the app identified by `appId` (defaults / unknown ->
  * the OS default handler). Mirrors the Bun-side launch semantics exactly.
  */
-export function openFileInApp(
+export const openFileInApp = (
   absPath: string,
   appId?: string
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string }> => {
   const platform = currentPlatform();
   const app = appId ? getOpenInApp(appId) : undefined;
 
@@ -354,4 +354,4 @@ export function openFileInApp(
     });
   }
   return run(app.linux.bin, [absPath], app.label);
-}
+};

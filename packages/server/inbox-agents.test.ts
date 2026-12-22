@@ -58,43 +58,41 @@ afterEach(() => {
   fake.remove();
 });
 
-function environment(
+const environment = (
   extra: Record<string, string> = {},
   platform: NodeJS.Platform = "linux"
-): AgentEnvironment {
-  return createAgentEnvironmentFor({
+): AgentEnvironment =>
+  createAgentEnvironmentFor({
     platform,
     homeDir: fake.home,
     env: { ...fake.env, ...extra },
   });
-}
 
-function connect(
+const connect = (
   extra: Record<string, string> = {},
   options: {
     agentTimeoutMs?: number;
     totalTimeoutMs?: number;
     platform?: NodeJS.Platform;
   } = {}
-) {
-  return connectInboxAgents({
+) =>
+  connectInboxAgents({
     dataDir,
     selfCommand: SELF,
     environment: environment(extra, options.platform),
     agentTimeoutMs: options.agentTimeoutMs,
     totalTimeoutMs: options.totalTimeoutMs,
   });
-}
 
 const adds = () => fake.calls().filter((call) => call.args[1] === "add");
 
 /** Every fake CLI the test started has ended (a SIGKILL in flight gets a moment). */
-async function expectNoFakeRunning(): Promise<void> {
+const expectNoFakeRunning = async (): Promise<void> => {
   for (let waited = 0; waited < 1000 && fake.live().length > 0; waited += 25) {
     await Bun.sleep(25);
   }
   expect(fake.live()).toEqual([]);
-}
+};
 
 describe("what is found", () => {
   test("nothing installed: nothing is run or written, and nothing is said", async () => {

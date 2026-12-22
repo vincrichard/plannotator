@@ -41,11 +41,11 @@ afterEach(async () => {
 // the allowed one; Bun's node:http emulation (which runs this suite) does not
 // relay raw bytes written to an upgrade socket, so both read as a closed
 // socket there. What must hold in both is who reached the listener.
-function upgrade(
+const upgrade = (
   port: number,
   host: string
-): Promise<number | "upgraded" | "closed"> {
-  return new Promise((resolve) => {
+): Promise<number | "upgraded" | "closed"> =>
+  new Promise((resolve) => {
     const req = request({
       host: "127.0.0.1",
       port,
@@ -65,7 +65,6 @@ function upgrade(
     });
     req.end();
   });
-}
 
 test("a refused Host never reaches an upgrade listener; an allowed one does", async () => {
   process.env.PLANNOTATOR_REMOTE = "0";
@@ -85,7 +84,9 @@ test("a refused Host never reaches an upgrade listener; an allowed one does", as
       "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"
     );
   });
-  await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => {
+    server!.listen(0, "127.0.0.1", resolve);
+  });
   const { port } = server.address() as AddressInfo;
 
   expect([403, "closed"]).toContain(

@@ -33,25 +33,21 @@ interface Projected {
   readonly additional: readonly ScreenRect[];
 }
 
-function pad(rect: ScreenRect): ScreenRect {
-  return {
-    left: rect.left - RING_PAD_PX,
-    top: rect.top - RING_PAD_PX,
-    width: rect.width + RING_PAD_PX * 2,
-    height: rect.height + RING_PAD_PX * 2,
-  };
-}
+const pad = (rect: ScreenRect): ScreenRect => ({
+  left: rect.left - RING_PAD_PX,
+  top: rect.top - RING_PAD_PX,
+  width: rect.width + RING_PAD_PX * 2,
+  height: rect.height + RING_PAD_PX * 2,
+});
 
-function ringStyle(rect: ScreenRect): React.CSSProperties {
-  return {
-    left: rect.left,
-    top: rect.top,
-    width: rect.width,
-    height: rect.height,
-  };
-}
+const ringStyle = (rect: ScreenRect): React.CSSProperties => ({
+  left: rect.left,
+  top: rect.top,
+  width: rect.width,
+  height: rect.height,
+});
 
-export function DiagramOverlay({
+export const DiagramOverlay = ({
   handle,
   resolved,
   hover,
@@ -68,7 +64,7 @@ export function DiagramOverlay({
   onSelectComment: ((id: string | null) => void) | undefined;
   /** The composer, given the primary ring's rectangle to sit beside. */
   renderComposer: (anchorRect: ScreenRect) => React.ReactNode;
-}) {
+}) => {
   const [projected, setProjected] = useState<readonly Projected[]>([]);
   const [hoverRect, setHoverRect] = useState<ScreenRect | null>(null);
   const [draftRects, setDraftRects] = useState<{
@@ -278,4 +274,4 @@ export function DiagramOverlay({
       )}
     </div>
   );
-}
+};

@@ -28,7 +28,7 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-async function mount(onClose: () => void) {
+const mount = async (onClose: () => void) => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -49,9 +49,9 @@ async function mount(onClose: () => void) {
     root.unmount();
   });
   return host;
-}
+};
 
-function behindTheLightbox() {
+const behindTheLightbox = () => {
   const seen: string[] = [];
   const listener = (e: KeyboardEvent) => seen.push(e.key);
   window.addEventListener("keydown", listener);
@@ -59,9 +59,9 @@ function behindTheLightbox() {
     window.removeEventListener("keydown", listener);
   });
   return seen;
-}
+};
 
-function press(key: string, init: KeyboardEventInit = {}) {
+const press = (key: string, init: KeyboardEventInit = {}) => {
   const target = document.activeElement ?? document.body;
   const event = new KeyboardEvent("keydown", {
     key,
@@ -71,7 +71,7 @@ function press(key: string, init: KeyboardEventInit = {}) {
   });
   target.dispatchEvent(event);
   return event;
-}
+};
 
 describe.if(hasDom)("ImageLightbox", () => {
   test("Escape closes it and never reaches the page behind", async () => {

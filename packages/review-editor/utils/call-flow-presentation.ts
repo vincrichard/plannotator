@@ -1,15 +1,17 @@
 import type { CallFlowAnnotationTarget } from "@plannotator/ui/types";
 
-export function formatCallFlowInstallSize(bytes: number): string {
+export const formatCallFlowInstallSize = (bytes: number): string => {
   const megabytes = Math.ceil(bytes / (1024 * 1024));
   return `~${megabytes.toLocaleString()} MB`;
-}
+};
 
 /** Split a repository-relative path into scan-friendly directory and name. */
-export function splitCallFlowFilePath(filePath: string): {
+export const splitCallFlowFilePath = (
+  filePath: string
+): {
   directory: string;
   name: string;
-} {
+} => {
   const lastSlash = filePath.lastIndexOf("/");
   if (lastSlash === -1) {
     return { directory: "", name: filePath };
@@ -18,7 +20,7 @@ export function splitCallFlowFilePath(filePath: string): {
     directory: filePath.slice(0, lastSlash),
     name: filePath.slice(lastSlash + 1),
   };
-}
+};
 
 export type CallFlowRawLineKind = "added" | "removed" | "context";
 
@@ -42,29 +44,27 @@ export type CallFlowRawAnnotationTarget = Extract<
 >;
 
 /** Build the durable, review-scoped annotation target for one raw output line. */
-export function annotationTargetForCallFlowRawLine(
+export const annotationTargetForCallFlowRawLine = (
   line: CallFlowRawLine
-): CallFlowRawAnnotationTarget {
-  return {
-    treePath: `raw:${line.rawLine}`,
-    entry: "Raw CallDiff output",
-    label: line.content || "(blank line)",
-    rawLine: line.rawLine,
-    side: line.kind === "removed" ? "old" : "new",
-  };
-}
+): CallFlowRawAnnotationTarget => ({
+  treePath: `raw:${line.rawLine}`,
+  entry: "Raw CallDiff output",
+  label: line.content || "(blank line)",
+  rawLine: line.rawLine,
+  side: line.kind === "removed" ? "old" : "new",
+});
 
 /**
  * Classify canonical CallDiff output without rewriting it. CallDiff reserves
  * the first column for its status marker (`+`, `-`, or a space), so operators,
  * path hyphens, and headings later in a line remain neutral.
  */
-export function getCallFlowRawLines(
+export const getCallFlowRawLines = (
   raw: string,
   rawLineStart = 1
-): CallFlowRawLine[] {
-  return raw.split("\n").map((content, lineIndex) => {
-    const marker = /^([+−-])(?=\s)/.exec(content)?.[1];
+): CallFlowRawLine[] =>
+  raw.split("\n").map((content, lineIndex) => {
+    const marker = /^([+−-])(?=\s)/u.exec(content)?.[1];
     const kind: CallFlowRawLineKind =
       marker === "+"
         ? "added"
@@ -73,17 +73,16 @@ export function getCallFlowRawLines(
           : "context";
     return { content, kind, rawLine: rawLineStart + lineIndex };
   });
-}
 
 /** Locate non-overlapping, case-insensitive matches without changing raw text. */
-export function findCallFlowRawMatches(
+export const findCallFlowRawMatches = (
   lines: readonly CallFlowRawLine[],
   query: string
-): CallFlowRawSearchMatch[] {
+): CallFlowRawSearchMatch[] => {
   if (query.length === 0) {
     return [];
   }
-  const escapedQuery = query.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escapedQuery = query.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const pattern = new RegExp(escapedQuery, "giu");
   const matches: CallFlowRawSearchMatch[] = [];
   lines.forEach((line, lineIndex) => {
@@ -93,4 +92,4 @@ export function findCallFlowRawMatches(
     }
   });
   return matches;
-}
+};

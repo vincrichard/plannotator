@@ -169,33 +169,33 @@ const file: DiffFile = {
   status: "modified",
 };
 
-function view(
+const view = (
   overrides: Partial<React.ComponentProps<typeof AllFilesCodeView>> = {}
-) {
-  return (
-    <AllFilesCodeView
-      files={[file]}
-      diffStyle="unified"
-      annotations={[]}
-      selectedAnnotationId={null}
-      scrollTargetAnnotation={null}
-      pendingSelection={null}
-      onLineSelection={() => {}}
-      onAddAnnotationForFile={() => {}}
-      onEditAnnotation={() => {}}
-      onSelectAnnotation={() => {}}
-      onDeleteAnnotation={() => {}}
-      {...overrides}
-    />
-  );
-}
+) => (
+  <AllFilesCodeView
+    files={[file]}
+    diffStyle="unified"
+    annotations={[]}
+    selectedAnnotationId={null}
+    scrollTargetAnnotation={null}
+    pendingSelection={null}
+    onLineSelection={() => {}}
+    onAddAnnotationForFile={() => {}}
+    onEditAnnotation={() => {}}
+    onSelectAnnotation={() => {}}
+    onDeleteAnnotation={() => {}}
+    {...overrides}
+  />
+);
 
 async function render(
   overrides: Partial<React.ComponentProps<typeof AllFilesCodeView>> = {}
 ) {
   await act(async () => {
     root!.render(view(overrides));
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+    });
   });
 }
 
@@ -329,7 +329,7 @@ describe("AllFilesCodeView compact-touch line selection", () => {
   // controlled, and the reconcile effect clears the highlight whenever
   // pendingSelection is null, so a statically-null prop would wipe the range
   // the preserve branch just painted.
-  function Harness({
+  const Harness = ({
     compactTouchLayout,
     onSelection,
     sourceSide,
@@ -337,7 +337,7 @@ describe("AllFilesCodeView compact-touch line selection", () => {
     compactTouchLayout: boolean;
     sourceSide?: "new";
     onSelection?: (range: SelectedLineRange | null) => void;
-  }) {
+  }) => {
     const [pendingSelection, setPendingSelection] =
       useState<SelectedLineRange | null>(null);
     return view({
@@ -350,13 +350,13 @@ describe("AllFilesCodeView compact-touch line selection", () => {
         setPendingSelection(range);
       },
     });
-  }
+  };
 
-  async function mount(
+  const mount = async (
     compactTouchLayout: boolean,
     onSelection?: (range: SelectedLineRange | null) => void,
     sourceSide?: "new"
-  ) {
+  ) => {
     host = document.createElement("div");
     host.style.height = "400px";
     document.body.appendChild(host);
@@ -365,15 +365,17 @@ describe("AllFilesCodeView compact-touch line selection", () => {
       root!.render(
         <Harness
           compactTouchLayout={compactTouchLayout}
-          {...(onSelection !== undefined ? { onSelection } : {})}
-          {...(sourceSide !== undefined ? { sourceSide } : {})}
+          {...(onSelection === undefined ? {} : { onSelection })}
+          {...(sourceSide === undefined ? {} : { sourceSide })}
         />
       );
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
     });
-  }
+  };
 
-  function getSelectionCallbacks() {
+  const getSelectionCallbacks = () => {
     const options = lastCodeViewProps?.options as {
       onLineSelectionEnd?: (
         range: SelectedLineRange | null,
@@ -388,7 +390,7 @@ describe("AllFilesCodeView compact-touch line selection", () => {
       (lastCodeViewProps?.initialItems as { id: string; type: "diff" }[])[0]
     );
     return { options, item };
-  }
+  };
 
   test.skipIf(!hasDom)(
     "preserves a dragged range, then opens the composer from the gutter action",
@@ -483,7 +485,9 @@ describe("AllFilesCodeView compact-touch line selection", () => {
 
       await act(async () => {
         options.onLineSelectionEnd?.(range, { item });
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
       });
 
       expect(toolbarSelections).toEqual([range]);
@@ -593,7 +597,9 @@ describe("AllFilesCodeView with one file changed by two commits", () => {
       const files = [first!, second!];
       await act(async () => {
         root!.render(<Harness />);
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 25);
+        });
       });
       const items = lastCodeViewProps?.initialItems as {
         id: string;
@@ -614,7 +620,9 @@ describe("AllFilesCodeView with one file changed by two commits", () => {
               ) => void;
             }
           ).onLineSelectionEnd(range, { item: items[index]! });
-          await new Promise((resolve) => setTimeout(resolve, 0));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
         });
         expect(lastCodeViewProps?.selectedLines).toEqual({
           id: items[index]!.id,
@@ -664,7 +672,7 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         side: "new",
         text: id,
         createdAt: 1,
-        ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+        ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
       });
       parsedPatches.length = 0;
       await act(async () => {
@@ -681,7 +689,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
             scrollTargetAnnotation: { id: "second", token: 1 },
           })
         );
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 25);
+        });
       });
       const items = lastCodeViewProps?.initialItems as {
         id: string;
@@ -729,7 +739,7 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         side: "new",
         text: `note ${id}`,
         createdAt: 1,
-        ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+        ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
       });
       await act(async () => {
         root!.render(
@@ -744,7 +754,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
             onAddFileCommentForFile: () => {},
           })
         );
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 25);
+        });
       });
       const items = lastCodeViewProps?.initialItems as {
         id: string;
@@ -761,7 +773,7 @@ describe("AllFilesCodeView in a patch of several commits", () => {
           slotRoot.render(header(items[index]!));
         });
         const found = ["first", "second", "both"].filter((id) =>
-          slot.textContent!.includes(`note ${id}`)
+          slot.textContent.includes(`note ${id}`)
         );
         await act(async () => {
           slotRoot.unmount();
@@ -777,9 +789,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
   );
 
   /** Both diffs of one file with their headers mounted, the way CodeView's slots are. */
-  async function mountTwice(
+  const mountTwice = async (
     onAddFileCommentForFile: (...args: unknown[]) => void
-  ) {
+  ) => {
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -822,7 +834,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
           top: tops[index]!,
         }));
         (lastCodeViewProps?.onScroll as () => void)();
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 25);
+        });
       });
     const pressC = () =>
       act(async () => {
@@ -853,7 +867,7 @@ describe("AllFilesCodeView in a patch of several commits", () => {
       });
     };
     return { slots, scrollTo, pressC, box, type, submit };
-  }
+  };
 
   test.skipIf(!hasDom)(
     "`c` comments on the diff being read, not the first one of its file",
@@ -968,7 +982,9 @@ describe("AllFilesCodeView in a patch of several commits", () => {
         await act(async () => {
           onPostRender(container, {}, "mount", { item: items[index]! });
           container.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-          await new Promise((resolve) => setTimeout(resolve, 50));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+          });
         });
         expect(toolbarSelections.at(-1)).toEqual({
           start: 1,
@@ -1067,7 +1083,9 @@ describe("AllFilesCodeView readOnly (portable guide host)", () => {
           options.onPostRender?.(document.createElement("div"), {}, "mount", {
             item,
           });
-          await new Promise((resolve) => setTimeout(resolve, 10));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 10);
+          });
         });
         expect(
           calls.filter((url) => url.includes("/api/file-content"))
@@ -1100,7 +1118,9 @@ describe("AllFilesCodeView readOnly (portable guide host)", () => {
           options.onPostRender?.(document.createElement("div"), {}, "mount", {
             item: (lastCodeViewProps?.initialItems as unknown[])[0],
           });
-          await new Promise((resolve) => setTimeout(resolve, 10));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 10);
+          });
         });
         expect(
           calls.filter((url) => url.includes("/api/file-content"))

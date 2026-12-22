@@ -220,7 +220,7 @@ export const AnnotateAgentTerminalPanel = forwardRef<
 
       return {
         ...terminalTheme.terminalOptions,
-        ...(fontFamily !== undefined ? { fontFamily } : {}),
+        ...(fontFamily === undefined ? {} : { fontFamily }),
         fontSize: displaySettings.fontSize,
         fontWeight: weight.fontWeight,
         fontWeightBold: weight.fontWeightBold,
@@ -344,7 +344,9 @@ export const AnnotateAgentTerminalPanel = forwardRef<
     useImperativeHandle(
       ref,
       () => ({
-        stop: () => requestStop(true),
+        stop: () => {
+          requestStop(true);
+        },
         sendMessage,
       }),
       [requestStop, sendMessage]
@@ -406,7 +408,9 @@ export const AnnotateAgentTerminalPanel = forwardRef<
                   <button
                     type="button"
                     aria-label="Stop agent"
-                    onClick={() => requestStop(false)}
+                    onClick={() => {
+                      requestStop(false);
+                    }}
                     disabled={status === "stopping" || status === "exited"}
                     className="text-muted-foreground/80 hover:text-destructive focus-visible:outline-ring h-6 shrink-0 rounded px-1.5 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -482,7 +486,9 @@ export const AnnotateAgentTerminalPanel = forwardRef<
                 <input
                   type="checkbox"
                   checked={saveAsDefault}
-                  onChange={(event) => setSaveAsDefault(event.target.checked)}
+                  onChange={(event) => {
+                    setSaveAsDefault(event.target.checked);
+                  }}
                   className="accent-primary h-3.5 w-3.5"
                 />
                 Use as default
@@ -738,7 +744,7 @@ export function AgentTerminalDisplayPopover({
               value: String(lineHeight),
               label: lineHeight
                 .toFixed(lineHeight === 1 ? 0 : 2)
-                .replace(/0$/, ""),
+                .replace(/0$/u, ""),
             }))}
             onChange={(value) => {
               onChange({ lineHeight: Number(value) });

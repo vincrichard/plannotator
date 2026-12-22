@@ -53,15 +53,15 @@ export interface AnnotateHistoryResult {
  * version saved under one annotate mode surface as the baseline when the
  * other mode opens the same path.
  */
-export function deriveAnnotateHistorySlug(resolvedFilePath: string): string {
+export const deriveAnnotateHistorySlug = (resolvedFilePath: string): string => {
   const base =
-    (resolvedFilePath.split(/[\\/]/).pop() || "document")
+    (resolvedFilePath.split(/[\\/]/u).pop() || "document")
       .toLowerCase()
-      .replaceAll(/[^a-z0-9]+/g, "-")
-      .replaceAll(/^-+|-+$/g, "")
+      .replaceAll(/[^a-z0-9]+/gu, "-")
+      .replaceAll(/^-+|-+$/gu, "")
       .slice(0, 60) || "document";
   return `annotate-${base}-${contentHash(resolvedFilePath).slice(0, 8)}`;
-}
+};
 
 /**
  * Run the save-to-history → previous-version lookup pipeline for one file.
@@ -72,11 +72,11 @@ export function deriveAnnotateHistorySlug(resolvedFilePath: string): string {
  * results in `null`, which callers should treat as "no version diff for this
  * request", not a failure of the request itself.
  */
-export function computeAnnotateHistory(
+export const computeAnnotateHistory = (
   project: string,
   resolvedFilePath: string,
   content: string
-): AnnotateHistoryResult | null {
+): AnnotateHistoryResult | null => {
   const slug = deriveAnnotateHistorySlug(resolvedFilePath);
   try {
     const saved = saveToHistory(project, slug, content);
@@ -100,7 +100,7 @@ export function computeAnnotateHistory(
     );
     return null;
   }
-}
+};
 
 // --- Durable submit records (#678) ---
 
@@ -138,9 +138,9 @@ export interface AnnotateSubmissionInput {
  * caller can react (the servers keep the draft as the recovery copy when this
  * returns null).
  */
-export function persistAnnotateSubmission(
+export const persistAnnotateSubmission = (
   input: AnnotateSubmissionInput
-): string | null {
+): string | null => {
   try {
     const slug = deriveAnnotateHistorySlug(input.sessionPath);
     // The exported feedback text already embeds every annotation in
@@ -168,4 +168,4 @@ export function persistAnnotateSubmission(
     );
     return null;
   }
-}
+};

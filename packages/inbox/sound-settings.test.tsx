@@ -45,7 +45,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function mount(node: React.ReactNode): HTMLElement {
+const mount = (node: React.ReactNode): HTMLElement => {
   host = document.createElement("div");
   host.className = "pn-inbox";
   document.body.append(host);
@@ -54,7 +54,7 @@ function mount(node: React.ReactNode): HTMLElement {
     root.render(node);
   });
   return host;
-}
+};
 
 const settingsModel = {
   serverSession: "s",
@@ -75,7 +75,7 @@ const settingsModel = {
   store: { dir: "/home/u/.plannotator/inbox", bytes: 0, projects: [] },
 } as unknown as SettingsModel;
 
-function fakeSound(over: Partial<InboxSound> = {}) {
+const fakeSound = (over: Partial<InboxSound> = {}) => {
   const seen: string[] = [];
   const sound: InboxSound = {
     settings: { enabled: true, volume: 60, dialog_shown_for: null },
@@ -88,9 +88,9 @@ function fakeSound(over: Partial<InboxSound> = {}) {
     ...over,
   };
   return { sound, seen };
-}
+};
 
-function renderSettings(sound: InboxSound) {
+const renderSettings = (sound: InboxSound) => {
   const noop = () => {};
   const el = mount(
     <SidebarProvider>
@@ -110,10 +110,10 @@ function renderSettings(sound: InboxSound) {
     </SidebarProvider>
   );
   return el.querySelector("[data-settings-notifications]") as HTMLElement;
-}
+};
 
 /** Set a range input's value the way a drag does: input events while moving, change on release. */
-function drag(slider: HTMLInputElement, value: number) {
+const drag = (slider: HTMLInputElement, value: number) => {
   const setter = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
     "value"
@@ -125,7 +125,7 @@ function drag(slider: HTMLInputElement, value: number) {
   act(() => {
     slider.dispatchEvent(new Event("change", { bubbles: true }));
   });
-}
+};
 
 describe.if(hasDom)("Settings: the sound row", () => {
   test("one row under the notifications switch: label, when, volume, Play, switch", () => {
@@ -294,7 +294,7 @@ const saved: {
   visibility?: PropertyDescriptor | undefined;
 } = {};
 
-function installStubs() {
+const installStubs = () => {
   recorder = { contexts: 0, oscillators: 0, gains: [] };
   const rec = recorder;
   const param = () => ({
@@ -307,7 +307,7 @@ function installStubs() {
     currentTime = 0;
     destination = {};
     constructor() {
-      rec.contexts++;
+      rec.contexts += 1;
     }
     resume() {
       return Promise.resolve();
@@ -317,7 +317,7 @@ function installStubs() {
       return gain;
     }
     createOscillator() {
-      rec.oscillators++;
+      rec.oscillators += 1;
       return {
         type: "sine",
         frequency: param(),
@@ -339,9 +339,9 @@ function installStubs() {
     get: () => (front.visible ? "visible" : "hidden"),
   });
   document.hasFocus = () => front.focused;
-}
+};
 
-function restoreStubs() {
+const restoreStubs = () => {
   (window as unknown as { AudioContext: unknown }).AudioContext = saved.ctx;
   document.hasFocus = saved.hasFocus!;
   if (saved.visibility) {
@@ -352,19 +352,19 @@ function restoreStubs() {
   try {
     window.localStorage.clear();
   } catch {}
-}
+};
 
 /** Rings so far: the sound is four oscillators. */
 const rings = () => recorder.oscillators / 4;
 
 let api: InboxSound;
-function Probe() {
+const Probe = () => {
   api = useInboxSound({
     settings: { enabled: true, volume: 60, dialog_shown_for: null },
     onSettings: () => {},
   });
   return <span data-armed={api.armed ? "yes" : "no"} />;
-}
+};
 
 describe.if(hasDom)("useInboxSound", () => {
   beforeEach(() => {

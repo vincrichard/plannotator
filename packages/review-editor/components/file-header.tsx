@@ -62,7 +62,9 @@ interface FileHeaderProps {
     | undefined;
 }
 
-function splitFilePath(filePath: string): { directory: string; name: string } {
+const splitFilePath = (
+  filePath: string
+): { directory: string; name: string } => {
   const lastSlash = filePath.lastIndexOf("/");
   if (lastSlash === -1) {
     return { directory: "", name: filePath };
@@ -72,14 +74,14 @@ function splitFilePath(filePath: string): { directory: string; name: string } {
     directory: filePath.slice(0, lastSlash + 1),
     name: filePath.slice(lastSlash + 1),
   };
-}
+};
 
-function frontEllipsize(text: string, visibleChars: number): string {
+const frontEllipsize = (text: string, visibleChars: number): string => {
   if (text.length <= visibleChars) {
     return text;
   }
   return `...${text.slice(-visibleChars)}`;
-}
+};
 
 /**
  * Change-type letter shown to the right of the +/- counts (matches the file
@@ -128,18 +130,20 @@ const FileStatusLetter: React.FC<{
 };
 
 /** Count +/- lines in a unified patch (ignores the +++/--- file headers). */
-function countChanges(patch: string): { additions: number; deletions: number } {
+const countChanges = (
+  patch: string
+): { additions: number; deletions: number } => {
   let additions = 0;
   let deletions = 0;
   for (const line of patch.split("\n")) {
     if (line.startsWith("+") && !line.startsWith("+++")) {
-      additions++;
+      additions += 1;
     } else if (line.startsWith("-") && !line.startsWith("---")) {
-      deletions++;
+      deletions += 1;
     }
   }
   return { additions, deletions };
-}
+};
 
 /** Sticky file header with file path, Viewed toggle, Git Add, and Copy Diff button */
 export const FileHeader: React.FC<FileHeaderProps> = ({
@@ -368,7 +372,7 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
             {status && (
               <FileStatusLetter
                 status={status}
-                {...(oldPath !== undefined ? { oldPath } : {})}
+                {...(oldPath === undefined ? {} : { oldPath })}
               />
             )}
             {isGenerated && (
@@ -492,7 +496,7 @@ export const FileHeader: React.FC<FileHeaderProps> = ({
           )}
           <CallFlowFileBadge
             filePath={filePath}
-            {...(oldPath !== undefined ? { oldPath } : {})}
+            {...(oldPath === undefined ? {} : { oldPath })}
           />
           <SemanticFileBadge filePath={filePath} />
           {/* Edit entry lives at the far right of the row, next to the file

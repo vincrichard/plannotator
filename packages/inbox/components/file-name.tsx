@@ -15,7 +15,7 @@ import { useEffect } from "react";
  * (the download card). A cut name gets its whole name as hover text
  * (`data-clip`, clip-title.ts) only while it is cut.
  */
-export function FileName({
+export const FileName = ({
   name,
   className,
   wrap = false,
@@ -23,7 +23,7 @@ export function FileName({
   name: string;
   className?: string;
   wrap?: boolean;
-}) {
+}) => {
   useEffect(keepNamesWholeOnCopy, []);
   const [head, tail] = splitFileName(name);
   const cls = `ib-fname${wrap ? " ib-fname-wrap" : ""}${className ? ` ${className}` : ""}`;
@@ -48,7 +48,7 @@ export function FileName({
       </span>
     </span>
   );
-}
+};
 
 let copyListeners = 0;
 

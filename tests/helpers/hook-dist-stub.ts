@@ -33,7 +33,7 @@ export const STUB_HTML =
 const PAGES = ["index.html", "review.html", "inbox.html"] as const;
 
 /** Write a marked stub for each built page that is missing. Returns what to pass to `removeStubbedHtml`. */
-export function stubHookDistHtml(): string[] {
+export const stubHookDistHtml = (): string[] => {
   mkdirSync(HOOK_DIST_DIR, { recursive: true });
   const made: string[] = [];
   for (const path of PAGES.map((name) => join(HOOK_DIST_DIR, name))) {
@@ -51,13 +51,13 @@ export function stubHookDistHtml(): string[] {
     }
   }
   return made;
-}
+};
 
 /**
  * Remove the stubs `stubHookDistHtml` wrote, and only them: a page that no
  * longer holds the stub (a build replaced it) stays, and so does the folder.
  */
-export function removeStubbedHtml(paths: readonly string[]): void {
+export const removeStubbedHtml = (paths: readonly string[]): void => {
   for (const path of paths) {
     try {
       if (readFileSync(path, "utf-8") === STUB_HTML) {
@@ -67,4 +67,4 @@ export function removeStubbedHtml(paths: readonly string[]): void {
       // Already gone.
     }
   }
-}
+};

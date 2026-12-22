@@ -15,13 +15,13 @@ const noop = () => {};
 let root: Root | undefined;
 
 /** One diff of `a.ts`, as each of two open panels shows it. */
-function Panel({
+const Panel = ({
   occurrence,
   focused,
 }: {
   occurrence: number;
   focused: boolean;
-}) {
+}) => {
   toolbars[occurrence] = useAnnotationToolbar({
     filePath: "a.ts",
     fileOccurrence: occurrence,
@@ -32,7 +32,7 @@ function Panel({
     onEditAnnotation: noop,
   });
   return null;
-}
+};
 const focus = (shown: number) =>
   act(async () => {
     root!.render(

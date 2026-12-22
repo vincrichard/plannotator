@@ -212,7 +212,7 @@ export interface InboxDiskUsage {
   projects: InboxProjectUsage[];
 }
 
-function refusalError(refusal: InboxAnswerRefusal): InboxError {
+const refusalError = (refusal: InboxAnswerRefusal): InboxError => {
   switch (refusal.code) {
     case "validation_error": {
       return new InboxError(
@@ -252,37 +252,37 @@ function refusalError(refusal: InboxAnswerRefusal): InboxError {
       );
     }
   }
-}
+};
 
 /** A thread's last message, the Inbox's own notes read past (`isInboxNote`). */
-function lastNonNote(
+const lastNonNote = (
   messages: readonly InboxMessage[]
-): InboxMessage | undefined {
-  for (let i = messages.length - 1; i >= 0; i--) {
+): InboxMessage | undefined => {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i];
     if (message && !isInboxNote(message)) {
       return message;
     }
   }
   return undefined;
-}
+};
 
 /** The most ids one send may supersede. */
 export const INBOX_SUPERSEDES_MAX = 100;
 
 /** `<name>-<6 hex of the root>`, so two repositories with one name stay apart. */
-export function inboxProjectKey(
+export const inboxProjectKey = (
   name: string,
   root: string,
   hashLength = 6
-): string {
+): string => {
   const base = sanitizeTag(name) ?? "project";
   const hash = createHash("sha256")
     .update(root)
     .digest("hex")
     .slice(0, Math.min(hashLength, 64));
   return `${base}-${hash}`;
-}
+};
 
 export class InboxStore {
   readonly dir: string;
@@ -538,7 +538,7 @@ export class InboxStore {
       const roots =
         this.namedThreads.get(`${projectId}\0${inboxThreadNameKey(name)}`) ??
         [];
-      for (let i = roots.length - 1; i >= 0; i--) {
+      for (let i = roots.length - 1; i >= 0; i -= 1) {
         const candidate = roots[i];
         if (candidate !== undefined && !this.isResolved(candidate)) {
           return candidate;
@@ -1041,7 +1041,7 @@ export class InboxStore {
   /** The list, placed in its sections; a project filter keeps the sections and drops other rows. */
   listSections(projectId?: string | null): InboxListSection[] {
     return inboxListSections(
-      this.listRows(projectId !== undefined ? { projectId } : {})
+      this.listRows(projectId === undefined ? {} : { projectId })
     );
   }
 

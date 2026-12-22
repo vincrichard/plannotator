@@ -75,11 +75,11 @@ export interface AgentLaunchParams {
  *  base/mode switches degrade honestly. Scope-strict matching here would
  *  vaporize a useful guide because the reviewer toggled since-base →
  *  uncommitted. Do not "tighten" this without a UX decision. */
-export function jobMatchesReviewContext(
+export const jobMatchesReviewContext = (
   job: Pick<AgentJobInfo, "prUrl" | "diffContext">,
   currentPrUrl: string | undefined,
   currentWorktreePath?: string | null
-): boolean {
+): boolean => {
   if (currentPrUrl) {
     return job.prUrl === currentPrUrl;
   }
@@ -89,19 +89,15 @@ export function jobMatchesReviewContext(
   return (
     (job.diffContext?.worktreePath ?? null) === (currentWorktreePath ?? null)
   );
-}
+};
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
-function isStringArray(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) && value.every((item) => typeof item === "string")
-  );
-}
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
 
-function isAgentJobInfo(value: unknown): value is AgentJobInfo {
+const isAgentJobInfo = (value: unknown): value is AgentJobInfo => {
   if (!isRecord(value)) {
     return false;
   }
@@ -115,9 +111,9 @@ function isAgentJobInfo(value: unknown): value is AgentJobInfo {
     typeof value.startedAt === "number" &&
     isStringArray(value.command)
   );
-}
+};
 
-function upsertJob(jobs: AgentJobInfo[], job: AgentJobInfo): AgentJobInfo[] {
+const upsertJob = (jobs: AgentJobInfo[], job: AgentJobInfo): AgentJobInfo[] => {
   const existing = jobs.findIndex((current) => current.id === job.id);
   if (existing === -1) {
     return [...jobs, job];
@@ -125,9 +121,9 @@ function upsertJob(jobs: AgentJobInfo[], job: AgentJobInfo): AgentJobInfo[] {
   const next = [...jobs];
   next[existing] = job;
   return next;
-}
+};
 
-async function readResponseError(response: Response): Promise<string> {
+const readResponseError = async (response: Response): Promise<string> => {
   try {
     const body: unknown = await response.json();
     if (body && typeof body === "object" && "error" in body) {
@@ -140,15 +136,15 @@ async function readResponseError(response: Response): Promise<string> {
     // Fall through to the generic launch message.
   }
   return DEFAULT_LAUNCH_ERROR;
-}
+};
 
-function parseLaunchJob(body: unknown): AgentJobInfo | null {
+const parseLaunchJob = (body: unknown): AgentJobInfo | null => {
   if (!isRecord(body)) {
     return null;
   }
   const { job } = body;
   return isAgentJobInfo(job) ? job : null;
-}
+};
 
 interface UseAgentJobsReturn {
   jobs: AgentJobInfo[];
@@ -160,9 +156,9 @@ interface UseAgentJobsReturn {
   killAll: () => Promise<void>;
 }
 
-export function useAgentJobs(options?: {
+export const useAgentJobs = (options?: {
   enabled?: boolean;
-}): UseAgentJobsReturn {
+}): UseAgentJobsReturn => {
   const enabled = options?.enabled ?? true;
   const [jobs, setJobs] = useState<AgentJobInfo[]>([]);
   const [jobLogs, setJobLogs] = useState<Map<string, string>>(new Map());
@@ -360,4 +356,4 @@ export function useAgentJobs(options?: {
   }, []);
 
   return { jobs, jobLogs, capabilities, launchJob, killJob, killAll };
-}
+};

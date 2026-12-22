@@ -294,7 +294,7 @@ describe("the marked section", () => {
         action: "added",
       });
       // Never glued to the person's last line: the section reads as one, not damaged.
-      expect(read(path).split(/\r?\n/)).toContain(INBOX_NOTE_START);
+      expect(read(path).split(/\r?\n/u)).toContain(INBOX_NOTE_START);
       expect(noteStatus("codex", dataDir, e).state).toBe("added");
       expect(addInboxNote("codex", dataDir, e)).toMatchObject({
         ok: true,

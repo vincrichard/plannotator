@@ -28,13 +28,13 @@ interface PRSelectorProps {
 
 const HIDE_MERGED_PR_KEY = "plannotator-pr-list-hide-merged";
 
-export function PRSelector({
+export const PRSelector = ({
   mrNumberLabel,
   prTitle,
   currentNumber,
   onSelect,
   disabled,
-}: PRSelectorProps) {
+}: PRSelectorProps) => {
   const [prs, setPrs] = useState<PRItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetched, setFetched] = useState(false);
@@ -58,11 +58,11 @@ export function PRSelector({
     [prs]
   );
 
-  function toggleHideMerged() {
+  const toggleHideMerged = () => {
     const next = !hideMerged;
     setHideMerged(next);
     setItem(HIDE_MERGED_PR_KEY, String(next));
-  }
+  };
 
   useEffect(() => {
     setPrs([]);
@@ -187,4 +187,4 @@ export function PRSelector({
       )}
     />
   );
-}
+};

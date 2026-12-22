@@ -18,20 +18,20 @@ interface VimHarnessProps {
   onRange: (text: string, mode?: EditorMode) => void;
 }
 
-function VimHarness({
+const VimHarness = ({
   enabled,
   hudEnabled = false,
   blocked = false,
   scrollViewport,
   onRange,
-}: VimHarnessProps) {
+}: VimHarnessProps) => {
   if (!hookModule) {
     throw new Error("DOM test environment is not registered");
   }
   const articleRef = useRef<HTMLElement | null>(null);
   const vim = hookModule.useVimSelection({
     containerRef: articleRef,
-    ...(scrollViewport !== undefined ? { scrollViewport } : {}),
+    ...(scrollViewport === undefined ? {} : { scrollViewport }),
     enabled,
     hudEnabled,
     blocked,
@@ -87,24 +87,26 @@ function VimHarness({
       <input data-testid="native-input" defaultValue="typing stays native" />
     </article>
   );
-}
+};
 
-function keydown(target: HTMLElement, key: string): KeyboardEvent {
+const keydown = (target: HTMLElement, key: string): KeyboardEvent => {
   const event = new KeyboardEvent("keydown", {
     key,
-    shiftKey: /^[A-Z]$/.test(key) || ["?", "{", "}", "$"].includes(key),
+    shiftKey: /^[A-Z]$/u.test(key) || ["?", "{", "}", "$"].includes(key),
     bubbles: true,
     cancelable: true,
   });
   target.dispatchEvent(event);
   return event;
-}
+};
 
-function mountHarness(props: VimHarnessProps): {
+const mountHarness = (
+  props: VimHarnessProps
+): {
   article: HTMLElement;
   root: Root;
   host: HTMLElement;
-} {
+} => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -116,7 +118,7 @@ function mountHarness(props: VimHarnessProps): {
     throw new Error("Vim harness did not render");
   }
   return { article, root, host };
-}
+};
 
 afterEach(() => {
   if (hasDom) {

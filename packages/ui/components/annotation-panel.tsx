@@ -91,9 +91,9 @@ const TrashCardIcon = () => (
  * Without any `inReplyTo` the input order is returned unchanged, so
  * annotations without replies render exactly as before.
  */
-export function threadReplies(
+export const threadReplies = (
   sorted: Annotation[]
-): { annotation: Annotation; isReply: boolean }[] {
+): { annotation: Annotation; isReply: boolean }[] => {
   if (!sorted.some((a) => a.inReplyTo)) {
     return sorted.map((annotation) => ({ annotation, isReply: false }));
   }
@@ -118,7 +118,7 @@ export function threadReplies(
     if (!replies) {
       return;
     }
-    for (let i = replies.length - 1; i >= 0; i--) {
+    for (let i = replies.length - 1; i >= 0; i -= 1) {
       const reply = replies[i];
       if (reply) {
         stack.push({ annotation: reply, isReply: true });
@@ -138,7 +138,7 @@ export function threadReplies(
     }
   }
   return out;
-}
+};
 
 interface DirectEditsPanelItem {
   id: string;
@@ -344,7 +344,7 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
   // --- Cross-file scope (opt-in: a host that passes neither prop is unchanged) ---
   const scopeEnabled =
     annotationScope !== undefined && onAnnotationScopeChange !== undefined;
-  const scope: AnnotationScope = scopeEnabled ? annotationScope! : "current";
+  const scope: AnnotationScope = scopeEnabled ? annotationScope : "current";
   const groups = documentGroups ?? [];
   const otherGroups = groups.filter((group) => !group.isCurrent);
   const otherGroupCount = otherGroups.reduce(
@@ -388,7 +388,7 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
           data-annotation-scope={value}
           aria-pressed={scope === value}
           onClick={() => {
-            onAnnotationScopeChange!(value);
+            onAnnotationScopeChange(value);
           }}
           className={cn(
             "cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
@@ -533,7 +533,7 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
           {showQuestions && (
             <>
               <QuestionsPanelSection
-                rows={questionRows!}
+                rows={questionRows}
                 onSelect={onSelectQuestion}
                 onRemoveOrphan={
                   readOnly
@@ -788,7 +788,7 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
                     data-pn-touch-target="true"
                     data-annotation-view-all="true"
                     onClick={() => {
-                      onAnnotationScopeChange!("all");
+                      onAnnotationScopeChange("all");
                     }}
                     className="text-primary/80 hover:bg-surface-1 hover:text-primary mt-3 cursor-pointer rounded-md px-2 py-1 text-[11px] transition-colors"
                   >
@@ -1015,7 +1015,7 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
   return panel;
 };
 
-function formatTimestamp(ts: number): string {
+const formatTimestamp = (ts: number): string => {
   const now = Date.now();
   const diff = now - ts;
   const seconds = Math.floor(diff / 1000);
@@ -1040,7 +1040,7 @@ function formatTimestamp(ts: number): string {
     month: "short",
     day: "numeric",
   });
-}
+};
 
 /** Pinned card for committed direct edits: +N/−M summary, expandable unified
  *  diff, and a two-step discard. Not part of the annotation timeline — edits
@@ -1198,7 +1198,7 @@ const AnnotationEditComposer: React.FC<{
     text: value,
     setText: onChange,
     textareaRef,
-    ...(mentionSource !== undefined ? { source: mentionSource } : {}),
+    ...(mentionSource === undefined ? {} : { source: mentionSource }),
   });
   const listboxId = `annotation-card-mentions-${useId().replaceAll(":", "")}`;
   const menuOpen = mention.menu !== null;
@@ -1255,7 +1255,7 @@ const AnnotationEditComposer: React.FC<{
         aria-owns={menuOpen ? listboxId : undefined}
         aria-activedescendant={mentionActiveOptionId(listboxId, mention.menu)}
         className="border-border/50 bg-card text-foreground placeholder:text-muted-foreground/50 focus:border-primary/40 focus:ring-primary/20 w-full resize-none rounded-lg border px-2.5 py-2 text-base leading-relaxed transition-colors outline-none focus:ring-1"
-        style={{ fieldSizing: "content", minHeight: 44 } as React.CSSProperties}
+        style={{ fieldSizing: "content", minHeight: 44 }}
       />
       <div className="mt-1.5 flex justify-end gap-1.5">
         <Button variant="ghost" size="xxs" onClick={onCancel}>
@@ -1680,9 +1680,7 @@ const CodeAnnotationCard: React.FC<{
             placeholder="Add your comment..."
             aria-label="Annotation comment"
             className="border-border/50 bg-card text-foreground placeholder:text-muted-foreground/50 focus:border-primary/40 focus:ring-primary/20 w-full resize-none rounded-lg border px-2.5 py-2 text-base leading-relaxed transition-colors outline-none focus:ring-1"
-            style={
-              { fieldSizing: "content", minHeight: 44 } as React.CSSProperties
-            }
+            style={{ fieldSizing: "content", minHeight: 44 }}
           />
           <div className="mt-1.5 flex justify-end gap-1.5">
             <Button variant="ghost" size="xxs" onClick={handleCancelEdit}>

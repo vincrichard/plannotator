@@ -39,32 +39,32 @@ afterEach(() => {
 
 type HookResult = ReturnType<typeof useAIChat>;
 
-function Harness({
+const Harness = ({
   resultRef,
   context,
 }: {
   resultRef: { current: HookResult | null };
   context: AIContext | null;
-}) {
+}) => {
   resultRef.current = useAIChat({ context });
   return null;
-}
+};
 
 const TEST_CONTEXT: AIContext = {
   mode: "plan-review",
   plan: { plan: "Test plan content" },
 };
 
-function makeSseResponse(textDelta: string): Response {
+const makeSseResponse = (textDelta: string): Response => {
   const body = `data: {"type":"text_delta","delta":"${textDelta}"}\ndata: [DONE]\n\n`;
   return new Response(body, {
     status: 200,
     headers: { "Content-Type": "text/event-stream" },
   });
-}
+};
 
-function makeAbortableSseResponse(signal: AbortSignal): Response {
-  return new Response(
+const makeAbortableSseResponse = (signal: AbortSignal): Response =>
+  new Response(
     new ReadableStream({
       start(controller) {
         signal.addEventListener(
@@ -81,12 +81,13 @@ function makeAbortableSseResponse(signal: AbortSignal): Response {
       headers: { "Content-Type": "text/event-stream" },
     }
   );
-}
 
-async function mountHook(context: AIContext | null): Promise<{
+const mountHook = async (
+  context: AIContext | null
+): Promise<{
   result: { readonly current: HookResult };
   unmount: () => Promise<void>;
-}> {
+}> => {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
@@ -107,11 +108,11 @@ async function mountHook(context: AIContext | null): Promise<{
       host.remove();
     },
   };
-}
+};
 
-async function expectResetAbortsActiveTurn(
+const expectResetAbortsActiveTurn = async (
   resetKind: "session" | "thread"
-): Promise<void> {
+): Promise<void> => {
   const abortBodies: unknown[] = [];
   let resolveQueryStarted: () => void = () => {};
   const queryStarted = new Promise<void>((resolve) => {
@@ -152,14 +153,16 @@ async function expectResetAbortsActiveTurn(
   });
 
   await act(async () => {
-    await new Promise<void>((r) => setTimeout(r, 0));
+    await new Promise<void>((r) => {
+      setTimeout(r, 0);
+    });
   });
   await askPromise;
 
   expect(abortBodies).toEqual([{ sessionId: "fake-session-reset" }]);
 
   await session.unmount();
-}
+};
 
 describe("AITransport seam", () => {
   test.skipIf(!hasDom)(
@@ -196,7 +199,9 @@ describe("AITransport seam", () => {
 
       // Allow SSE reader to drain
       await act(async () => {
-        await new Promise<void>((r) => setTimeout(r, 50));
+        await new Promise<void>((r) => {
+          setTimeout(r, 50);
+        });
       });
 
       expect(sessionBodies.length).toBeGreaterThanOrEqual(1);
@@ -251,7 +256,9 @@ describe("AITransport seam", () => {
 
       // Give the async session call a tick to fire.
       await act(async () => {
-        await new Promise<void>((r) => setTimeout(r, 50));
+        await new Promise<void>((r) => {
+          setTimeout(r, 50);
+        });
       });
 
       globalThis.fetch = realFetch;

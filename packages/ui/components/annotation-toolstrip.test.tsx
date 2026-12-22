@@ -33,21 +33,18 @@ afterEach(async () => {
   }
 });
 
-function buttonFor(label: string): HTMLButtonElement | null {
-  return (
-    [...(host?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-      (button) =>
-        button.querySelector<HTMLSpanElement>("span:not([aria-hidden])")
-          ?.textContent === label
-    ) ?? null
-  );
-}
+const buttonFor = (label: string): HTMLButtonElement | null =>
+  [...(host?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+    (button) =>
+      button.querySelector<HTMLSpanElement>("span:not([aria-hidden])")
+        ?.textContent === label
+  ) ?? null;
 
-function ControlledToolstrip({
+const ControlledToolstrip = ({
   hideQuickLabel = false,
 }: {
   hideQuickLabel?: boolean;
-}) {
+}) => {
   const [inputMethod, setInputMethod] = useState<InputMethod>("drag");
   const [mode, setMode] = useState<EditorMode>("selection");
 
@@ -60,9 +57,9 @@ function ControlledToolstrip({
       hideQuickLabel={hideQuickLabel}
     />
   );
-}
+};
 
-async function mount(hideQuickLabel?: boolean): Promise<void> {
+const mount = async (hideQuickLabel?: boolean): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -70,13 +67,13 @@ async function mount(hideQuickLabel?: boolean): Promise<void> {
   await act(async () => {
     root?.render(
       <ControlledToolstrip
-        {...(hideQuickLabel !== undefined ? { hideQuickLabel } : {})}
+        {...(hideQuickLabel === undefined ? {} : { hideQuickLabel })}
       />
     );
   });
-}
+};
 
-async function press(label: string): Promise<void> {
+const press = async (label: string): Promise<void> => {
   const button = buttonFor(label);
   if (!button) {
     throw new Error(`Expected ${label} button to render`);
@@ -85,7 +82,7 @@ async function press(label: string): Promise<void> {
     button.click();
   });
   expect(buttonFor(label)?.getAttribute("aria-pressed")).toBe("true");
-}
+};
 
 describe.if(hasDom)("AnnotationToolstrip Quick Label seam", () => {
   test("includes Label by default", async () => {

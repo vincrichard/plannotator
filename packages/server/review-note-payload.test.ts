@@ -61,24 +61,24 @@ const LINE_COMMENT = {
 const tempDirs: string[] = [];
 const savedEnv: Record<string, string | undefined> = {};
 
-function saveEnv(key: string) {
+const saveEnv = (key: string) => {
   if (!(key in savedEnv)) {
     savedEnv[key] = process.env[key];
   }
-}
+};
 
-function useTempDataDir(): string {
+const useTempDataDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-review-note-"));
   tempDirs.push(dir);
   saveEnv("PLANNOTATOR_DATA_DIR");
   process.env.PLANNOTATOR_DATA_DIR = dir;
   return dir;
-}
+};
 
-function enableArchive() {
+const enableArchive = () => {
   saveEnv("PLANNOTATOR_FEEDBACK_HISTORY");
   process.env.PLANNOTATOR_FEEDBACK_HISTORY = "1";
-}
+};
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
@@ -127,13 +127,12 @@ const runtimes: { name: string; start: () => Promise<RunningReview> }[] = [
   },
 ];
 
-async function postFeedback(url: string, annotations: readonly unknown[]) {
-  return await fetch(`${url}/api/feedback`, {
+const postFeedback = async (url: string, annotations: readonly unknown[]) =>
+  await fetch(`${url}/api/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ approved: false, feedback: FEEDBACK, annotations }),
   });
-}
 
 for (const runtime of runtimes) {
   describe(`review-level note payload (${runtime.name})`, () => {

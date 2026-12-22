@@ -24,7 +24,7 @@ const li = (level: number, ordered: boolean, orderedStart?: number): Block => ({
   content: "",
   level,
   ...(ordered ? { ordered: true } : {}),
-  ...(orderedStart !== undefined ? { orderedStart } : {}),
+  ...(orderedStart === undefined ? {} : { orderedStart }),
   order: 0,
   startLine: 1,
 });
@@ -715,12 +715,18 @@ describe("parseMarkdownToBlocks — real-world plan regression", () => {
     const blocks = parseMarkdownToBlocks(md);
     const types = blocks.map((b) => b.type);
     expect(types).toEqual([
-      "heading", // ### 5. Migrate App.tsx
-      "list-item", // - **Remove**
-      "list-item", // - **Replace**
-      "code", // ```ts ... ```
-      "list-item", // - **Update**
-      "heading", // ### 6. Update DiffViewer
+      // ### 5. Migrate App.tsx
+      "heading",
+      // - **Remove**
+      "list-item",
+      // - **Replace**
+      "list-item",
+      // ```ts ... ```
+      "code",
+      // - **Update**
+      "list-item",
+      // ### 6. Update DiffViewer
+      "heading",
     ]);
     expect(at(blocks, 3).type).toBe("code");
     expect(at(blocks, 3).language).toBe("ts");
@@ -1227,7 +1233,7 @@ describe("parseMarkdownToBlocks — blockquotes", () => {
     expect(blocks).toHaveLength(1);
     expect(at(blocks, 0).type).toBe("blockquote");
     expect(at(blocks, 0).content).toBe("first paragraph\n\nsecond paragraph");
-    expect(at(blocks, 0).content.split(/\n\n+/)).toEqual([
+    expect(at(blocks, 0).content.split(/\n\n+/u)).toEqual([
       "first paragraph",
       "second paragraph",
     ]);
@@ -1573,7 +1579,8 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — long valid HTML bloc
   const TIME_BOUND_MS = 1500;
 
   test("a <details> block with its closing tag more than 2000 lines below the opener stays one whole html block", () => {
-    const innerLineCount = 2500; // deliberately past the old 2000-line cap
+    // deliberately past the old 2000-line cap
+    const innerLineCount = 2500;
     const inner = Array.from(
       { length: innerLineCount },
       (_, i) => `body line ${i}`
@@ -1591,7 +1598,8 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — long valid HTML bloc
   });
 
   test("a raw HTML <table> block with its closing tag more than 2000 lines below the opener stays one whole html block", () => {
-    const rowCount = 2200; // deliberately past the old 2000-line cap
+    // deliberately past the old 2000-line cap
+    const rowCount = 2200;
     const rows = Array.from(
       { length: rowCount },
       (_, i) => `<tr><td>${i}</td></tr>`
@@ -1623,9 +1631,12 @@ describe("parseMarkdownToBlocks / resolveReferenceLinks — long valid HTML bloc
       `<details>\n<summary>Big</summary>\n${filler}\n\n[id]: https://inside-details.com\n\n</details>` +
       `\n\n[id]: https://outside.com\n\ntext [x][id]`;
     const resolved = resolveReferenceLinks(md);
-    expect(resolved).toContain(`[id]: https://inside-details.com`); // stays visible, untouched
-    expect(resolved).toContain("text [x](https://outside.com)"); // outside definition wins
-    expect(resolved).not.toContain("[id]: https://outside.com\n"); // the real (consumed) one is blanked
+    // stays visible, untouched
+    expect(resolved).toContain(`[id]: https://inside-details.com`);
+    // outside definition wins
+    expect(resolved).toContain("text [x](https://outside.com)");
+    // the real (consumed) one is blanked
+    expect(resolved).not.toContain("[id]: https://outside.com\n");
   });
 
   test("40k unclosed <div> openers (no close anywhere) stay fast, with parity between parser and resolver", () => {
@@ -2162,18 +2173,24 @@ describe("parseMarkdownToBlocks — startLine accuracy", () => {
   test("basic blocks get correct startLine", () => {
     const md = "# Heading\n\nParagraph\n\n- Item";
     const blocks = parseMarkdownToBlocks(md);
-    expect(at(blocks, 0).startLine).toBe(1); // # Heading
-    expect(at(blocks, 1).startLine).toBe(3); // Paragraph
-    expect(at(blocks, 2).startLine).toBe(5); // - Item
+    // # Heading
+    expect(at(blocks, 0).startLine).toBe(1);
+    // Paragraph
+    expect(at(blocks, 1).startLine).toBe(3);
+    // - Item
+    expect(at(blocks, 2).startLine).toBe(5);
   });
 
   test("code block startLine points to the opening fence", () => {
     const md = "intro\n\n```ts\nconst x = 1;\nconst y = 2;\n```\n\noutro";
     const blocks = parseMarkdownToBlocks(md);
-    expect(at(blocks, 0).startLine).toBe(1); // intro
-    expect(at(blocks, 1).startLine).toBe(3); // ```ts
+    // intro
+    expect(at(blocks, 0).startLine).toBe(1);
+    // ```ts
+    expect(at(blocks, 1).startLine).toBe(3);
     expect(at(blocks, 1).type).toBe("code");
-    expect(at(blocks, 2).startLine).toBe(8); // outro
+    // outro
+    expect(at(blocks, 2).startLine).toBe(8);
   });
 
   test("frontmatter shifts all startLines", () => {
@@ -2227,7 +2244,7 @@ describe("exportAnnotations — line labels", () => {
       },
     ];
     const output = exportAnnotations(blocks, anns);
-    expect(output).toMatch(/\(lines 5–9\)/);
+    expect(output).toMatch(/\(lines 5–9\)/u);
   });
 
   test("GLOBAL_COMMENT has no line label", () => {
@@ -2241,7 +2258,7 @@ describe("exportAnnotations — line labels", () => {
       },
     ];
     const output = exportAnnotations(blocks, anns);
-    expect(output).not.toMatch(/\(line/);
+    expect(output).not.toMatch(/\(line/u);
   });
 
   test("diff-context annotation shows label instead of line number", () => {
@@ -2256,7 +2273,7 @@ describe("exportAnnotations — line labels", () => {
       },
     ];
     const output = exportAnnotations(blocks, anns);
-    expect(output).not.toMatch(/\(line/);
+    expect(output).not.toMatch(/\(line/u);
     expect(output).toContain("[In diff content]");
   });
 
@@ -2348,7 +2365,8 @@ describe("exportAnnotations — multi-target raw-HTML comments", () => {
       output.indexOf("Also applies")
     );
     expect(output).toContain('- [Button] "Create"');
-    expect(output).toContain('- [rowchip] "adopted by 1"'); // whitespace collapsed
+    // whitespace collapsed
+    expect(output).toContain('- [rowchip] "adopted by 1"');
     // A blank line separates the block from the `> comment` blockquote above,
     // or markdown lazy continuation folds it INTO the quote.
     expect(output).toContain("> Unify these\n\n**Also applies");
@@ -2464,13 +2482,13 @@ describe("exportAnnotations — live-app page grouping (heading hierarchy)", () 
       ]
     );
     // Header level outranks entry level.
-    expect(output).toMatch(/^## Page: \/dashboard$/m);
-    expect(output).toMatch(/^## Page: \/settings$/m);
-    expect(output).toMatch(/^### 1\. /m);
-    expect(output).toMatch(/^### 2\. /m);
-    expect(output).toMatch(/^### 3\. /m);
-    expect(output).not.toMatch(/^### Page: /m);
-    expect(output).not.toMatch(/^## \d+\. /m);
+    expect(output).toMatch(/^## Page: \/dashboard$/mu);
+    expect(output).toMatch(/^## Page: \/settings$/mu);
+    expect(output).toMatch(/^### 1\. /mu);
+    expect(output).toMatch(/^### 2\. /mu);
+    expect(output).toMatch(/^### 3\. /mu);
+    expect(output).not.toMatch(/^### Page: /mu);
+    expect(output).not.toMatch(/^## \d+\. /mu);
     // Entries sit BELOW the page header they belong to.
     expect(output.indexOf("## Page: /dashboard")).toBeLessThan(
       output.indexOf("### 1. ")
@@ -2507,8 +2525,8 @@ describe("exportAnnotations — live-app page grouping (heading hierarchy)", () 
 
   test("without any pageUrl the export keeps its classic ## entries and no page headers", () => {
     const output = exportAnnotations([], [liveAnn("a"), liveAnn("b")]);
-    expect(output).toMatch(/^## 1\. /m);
-    expect(output).toMatch(/^## 2\. /m);
+    expect(output).toMatch(/^## 1\. /mu);
+    expect(output).toMatch(/^## 2\. /mu);
     expect(output).not.toContain("Page: ");
     expect(output).not.toContain("### ");
   });
@@ -2571,13 +2589,15 @@ describe("parseMarkdownToBlocks — non-markdown plain text (#1029)", () => {
   });
 
   test("shouldStripFrontmatter keys off the source path", () => {
-    expect(shouldStripFrontmatter(undefined)).toBe(true); // plans/messages
+    // plans/messages
+    expect(shouldStripFrontmatter(undefined)).toBe(true);
     expect(shouldStripFrontmatter("notes.md")).toBe(true);
     expect(shouldStripFrontmatter("guide.mdx")).toBe(true);
     expect(shouldStripFrontmatter("deploy.yaml")).toBe(false);
     expect(shouldStripFrontmatter("notes.txt")).toBe(false);
     expect(shouldStripFrontmatter("data.csv")).toBe(false);
-    expect(shouldStripFrontmatter("https://example.com/page")).toBe(true); // converted source
+    // converted source
+    expect(shouldStripFrontmatter("https://example.com/page")).toBe(true);
   });
 });
 
@@ -2821,7 +2841,7 @@ describe("exportAnnotations — element context (raw-HTML / live-app pinpoints)"
     });
     const output = exportAnnotations([], [hostile]);
     // The outline's own 4-backtick run cannot close the export fence.
-    const fences = output.match(/^````/gm) ?? [];
+    const fences = output.match(/^````/gmu) ?? [];
     expect(fences.length).toBe(2);
     // The injected heading line is fenced content, never markdown structure.
     const open = output.indexOf("````html");

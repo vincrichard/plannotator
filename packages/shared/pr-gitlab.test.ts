@@ -133,10 +133,10 @@ const DIFF_ENTRIES_JSON = JSON.stringify([
   },
 ]);
 
-function gitlabRuntime(opts: {
+const gitlabRuntime = (opts: {
   rawDiffs: { stdout?: string; stderr?: string; exitCode: number };
   diffs?: { stdout?: string; stderr?: string; exitCode: number };
-}): { runtime: PRRuntime; calls: string[] } {
+}): { runtime: PRRuntime; calls: string[] } => {
   const calls: string[] = [];
   const metadata = JSON.stringify({
     title: "T",
@@ -168,10 +168,10 @@ function gitlabRuntime(opts: {
           exitCode: opts.diffs?.exitCode ?? 1,
         };
       }
-      if (/merge_requests\/\d+$/.test(endpoint)) {
+      if (/merge_requests\/\d+$/u.test(endpoint)) {
         return { stdout: metadata, stderr: "", exitCode: 0 };
       }
-      if (/^projects\/[^/]+$/.test(endpoint)) {
+      if (/^projects\/[^/]+$/u.test(endpoint)) {
         return {
           stdout: JSON.stringify({ default_branch: "main" }),
           stderr: "",
@@ -186,7 +186,7 @@ function gitlabRuntime(opts: {
     },
   };
   return { runtime, calls };
-}
+};
 
 describe("fetchGlMR raw_diffs fallback", () => {
   test("falls back to the JSON diffs API when raw_diffs is unavailable (older GitLab)", async () => {
@@ -208,7 +208,8 @@ describe("fetchGlMR raw_diffs fallback", () => {
         new_file: false,
         deleted_file: false,
         renamed_file: true,
-        diff: "", // pure rename — GitLab sends an empty diff
+        // pure rename — GitLab sends an empty diff
+        diff: "",
       },
       {
         old_path: "src/before.ts",
@@ -250,7 +251,8 @@ describe("fetchGlMR raw_diffs fallback", () => {
         new_file: false,
         deleted_file: false,
         renamed_file: false,
-        diff: "", // modified file with no content = withheld
+        // modified file with no content = withheld
+        diff: "",
       },
       {
         old_path: "src/old.ts",
@@ -258,7 +260,8 @@ describe("fetchGlMR raw_diffs fallback", () => {
         new_file: false,
         deleted_file: false,
         renamed_file: true,
-        diff: "", // pure rename — complete information, must not flag
+        // pure rename — complete information, must not flag
+        diff: "",
       },
     ]);
     const { runtime } = gitlabRuntime({
@@ -315,7 +318,8 @@ describe("fetchGlMR raw_diffs fallback", () => {
         renamed_file: false,
         too_large: null,
         collapsed: null,
-        diff: "", // modified file, no content, flags unknown → withheld
+        // modified file, no content, flags unknown → withheld
+        diff: "",
       },
     ]);
     const { runtime } = gitlabRuntime({
@@ -342,7 +346,8 @@ describe("fetchGlMR raw_diffs fallback", () => {
         renamed_file: false,
         too_large: false,
         collapsed: false,
-        diff: "", // binary — complete information, must not flag
+        // binary — complete information, must not flag
+        diff: "",
       },
       {
         old_path: "src/ok.ts",
@@ -377,7 +382,7 @@ describe("fetchGlMR raw_diffs fallback", () => {
       rawDiffs: { exitCode: 0, stdout: "" },
       diffs: { exitCode: 0, stdout: "[]" },
     });
-    await expect(fetchGlMR(runtime, REF)).rejects.toThrow(/MR diff is empty/);
+    await expect(fetchGlMR(runtime, REF)).rejects.toThrow(/MR diff is empty/u);
   });
 
   test("throws a combined error when both raw_diffs and diffs fail", async () => {
@@ -386,7 +391,7 @@ describe("fetchGlMR raw_diffs fallback", () => {
       diffs: { exitCode: 1, stderr: "diffs boom" },
     });
     await expect(fetchGlMR(runtime, REF)).rejects.toThrow(
-      /Failed to fetch MR diff/
+      /Failed to fetch MR diff/u
     );
   });
 });
@@ -548,13 +553,13 @@ describe("submitGlMRReview", () => {
     },
   ];
 
-  function makeSubmissionRuntime(
+  const makeSubmissionRuntime = (
     discussionFailures: ReadonlySet<string>,
     options: {
       diffRefsReject?: boolean;
       approvalReject?: boolean;
     } = {}
-  ): { runtime: PRRuntime; postedBodies: string[] } {
+  ): { runtime: PRRuntime; postedBodies: string[] } => {
     const postedBodies: string[] = [];
     return {
       postedBodies,
@@ -608,11 +613,11 @@ describe("submitGlMRReview", () => {
         },
       },
     };
-  }
+  };
 
-  async function withFailedCommentDataDir<T>(
+  const withFailedCommentDataDir = async <T>(
     run: (dir: string) => Promise<T>
-  ): Promise<T> {
+  ): Promise<T> => {
     const original = process.env.PLANNOTATOR_DATA_DIR;
     const dir = mkdtempSync(join(tmpdir(), "plannotator-gitlab-submit-"));
     process.env.PLANNOTATOR_DATA_DIR = dir;
@@ -626,7 +631,7 @@ describe("submitGlMRReview", () => {
       }
       rmSync(dir, { recursive: true, force: true });
     }
-  }
+  };
 
   test("reports complete when every inline discussion is posted", async () => {
     const { runtime } = makeSubmissionRuntime(new Set());

@@ -160,7 +160,7 @@ describe("exportReviewFeedback - workspace mode", () => {
       ann({ filePath: "repo-a/src/a.ts" }),
       ann({ filePath: "repo-b/src/b.ts" }),
     ]);
-    const headingMatches = result.match(/^# /gm) || [];
+    const headingMatches = result.match(/^# /gmu) || [];
     expect(headingMatches).toHaveLength(1);
   });
 });

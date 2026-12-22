@@ -4,7 +4,7 @@ import type { PRMetadata } from "./pr-types";
 import type { ReviewGitRuntime } from "./review-core";
 import { createWorktreePool } from "./worktree-pool";
 
-function fakeRuntime(): { runtime: ReviewGitRuntime; commands: string[][] } {
+const fakeRuntime = (): { runtime: ReviewGitRuntime; commands: string[][] } => {
   const commands: string[][] = [];
   const runtime: ReviewGitRuntime = {
     async getFileInfo() {
@@ -22,24 +22,22 @@ function fakeRuntime(): { runtime: ReviewGitRuntime; commands: string[][] } {
     },
   };
   return { runtime, commands };
-}
+};
 
-function makeMetadata(number: number, baseBranch = "main"): PRMetadata {
-  return {
-    platform: "github",
-    host: "github.com",
-    owner: "acme",
-    repo: "widgets",
-    number,
-    title: `PR #${number}`,
-    author: "alice",
-    baseBranch,
-    headBranch: `feature/pr-${number}`,
-    baseSha: "abc123def456abc123def456abc123def456abc1",
-    headSha: "def456abc123def456abc123def456abc123def4",
-    url: `https://github.com/acme/widgets/pull/${number}`,
-  };
-}
+const makeMetadata = (number: number, baseBranch = "main"): PRMetadata => ({
+  platform: "github",
+  host: "github.com",
+  owner: "acme",
+  repo: "widgets",
+  number,
+  title: `PR #${number}`,
+  author: "alice",
+  baseBranch,
+  headBranch: `feature/pr-${number}`,
+  baseSha: "abc123def456abc123def456abc123def456abc1",
+  headSha: "def456abc123def456abc123def456abc123def4",
+  url: `https://github.com/acme/widgets/pull/${number}`,
+});
 
 describe("worktree-pool", () => {
   test("resolve returns undefined for unknown PR", () => {
@@ -101,7 +99,8 @@ describe("worktree-pool", () => {
 
     // Verify fetch order: baseBranch → baseSha → PR head → worktree add
     expect(commands[0]).toEqual(["fetch", "origin", "--", "main"]);
-    expect(commands[1][0]).toBe("cat-file"); // ensureObjectAvailable check
+    // ensureObjectAvailable check
+    expect(commands[1][0]).toBe("cat-file");
     expect(commands[2]).toEqual(["fetch", "origin", "--", "refs/pull/5/head"]);
     expect(commands[3]).toEqual([
       "worktree",
@@ -125,7 +124,8 @@ describe("worktree-pool", () => {
 
     const second = await pool.ensure(runtime, makeMetadata(5));
     expect(second.path).toBe("/tmp/session/pool/pr-5");
-    expect(commands.length).toBe(commandCountAfterFirst); // No new git commands
+    // No new git commands
+    expect(commands.length).toBe(commandCountAfterFirst);
   });
 
   test("ensure creates separate entries for different PRs", async () => {
@@ -203,7 +203,8 @@ describe("worktree-pool", () => {
 
     await pool.ensure(runtime, makeMetadata(3));
     await pool.ensure(runtime, makeMetadata(4, "feature/pr-3"));
-    commands.length = 0; // Reset
+    // Reset
+    commands.length = 0;
 
     await pool.cleanup(runtime);
 
@@ -251,7 +252,7 @@ describe("worktree-pool", () => {
 
 // --- Seeded background warmup (non-blocking PR checkout) ---------------------
 
-function deferred<T>() {
+const deferred = <T>() => {
   let resolve!: (value: T) => void;
   let reject!: (err: unknown) => void;
   const promise = new Promise<T>((res, rej) => {
@@ -259,18 +260,16 @@ function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
-}
+};
 
 const PR3_URL = "https://github.com/acme/widgets/pull/3";
 
-function notReadyInitial() {
-  return {
-    path: "/tmp/session/pool/pr-3",
-    prUrl: PR3_URL,
-    number: 3,
-    ready: false,
-  };
-}
+const notReadyInitial = () => ({
+  path: "/tmp/session/pool/pr-3",
+  prUrl: PR3_URL,
+  number: 3,
+  ready: false,
+});
 
 describe("worktree-pool seeded warmup", () => {
   test("resolve returns undefined while the warmup is in flight, then the path once it lands", async () => {
@@ -287,7 +286,8 @@ describe("worktree-pool seeded warmup", () => {
     );
 
     expect(pool.resolve(PR3_URL)).toBeUndefined();
-    expect(pool.has(PR3_URL)).toBe(true); // entry exists — consumers can distinguish "warming up" from "unknown"
+    // entry exists — consumers can distinguish "warming up" from "unknown"
+    expect(pool.has(PR3_URL)).toBe(true);
 
     warmup.resolve({
       path: "/tmp/session/pool/pr-3",
@@ -296,7 +296,8 @@ describe("worktree-pool seeded warmup", () => {
       ready: true,
     });
     await warmup.promise;
-    await Bun.sleep(0); // let the pool's bookkeeping handlers run
+    // let the pool's bookkeeping handlers run
+    await Bun.sleep(0);
 
     expect(pool.resolve(PR3_URL)).toBe("/tmp/session/pool/pr-3");
     expect(pool.get(PR3_URL)?.ready).toBe(true);
@@ -318,7 +319,8 @@ describe("worktree-pool seeded warmup", () => {
 
     const ensured = pool.ensure(runtime, makeMetadata(3));
     await Bun.sleep(0);
-    expect(commands.length).toBe(0); // no parallel creation kicked off
+    // no parallel creation kicked off
+    expect(commands.length).toBe(0);
 
     warmup.resolve({
       path: "/tmp/session/pool/pr-3",
@@ -330,7 +332,8 @@ describe("worktree-pool seeded warmup", () => {
 
     expect(entry.path).toBe("/tmp/session/pool/pr-3");
     expect(entry.ready).toBe(true);
-    expect(commands.length).toBe(0); // creation was the warmup's job, not ensure's
+    // creation was the warmup's job, not ensure's
+    expect(commands.length).toBe(0);
   });
 
   test("failed warmup keeps the entry not-ready so resolve never hands out the dead path", async () => {
@@ -417,7 +420,8 @@ describe("worktree-pool seeded warmup", () => {
     // pr-switch arrives while the initial checkout is still being fetched
     const switched = pool.ensure(runtime, makeMetadata(5));
     await Bun.sleep(0);
-    expect(commands.length).toBe(0); // PR #5's fetch must not clobber the warmup's FETCH_HEAD
+    // PR #5's fetch must not clobber the warmup's FETCH_HEAD
+    expect(commands.length).toBe(0);
 
     warmup.resolve({
       path: "/tmp/session/pool/pr-3",

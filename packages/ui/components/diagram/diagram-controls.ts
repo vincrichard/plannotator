@@ -21,16 +21,15 @@
 export const DIAGRAM_CONTROL_SELECTOR =
   '[data-diagram-control],[data-diagram-composer],[data-diagram-source-pane],[data-diagram-popout-chrome],button,[role="toolbar"],[role="button"],input,textarea,select,a[href]';
 
-function isElement(value: unknown): value is Element {
-  return typeof (value as Element | null)?.matches === "function";
-}
+const isElement = (value: unknown): value is Element =>
+  typeof (value as Element | null)?.matches === "function";
 
 /** Whether this pointer event was aimed at the canvas's chrome rather than
  * at the diagram. */
-export function isDiagramControlEvent(event: {
+export const isDiagramControlEvent = (event: {
   target: EventTarget | null;
   nativeEvent?: Event;
-}): boolean {
+}): boolean => {
   const native = event.nativeEvent ?? (event as unknown as Event);
   const path =
     typeof native?.composedPath === "function" ? native.composedPath() : [];
@@ -44,4 +43,4 @@ export function isDiagramControlEvent(event: {
   // answer for everything but a shadow root.
   const { target } = event;
   return isElement(target) && target.closest(DIAGRAM_CONTROL_SELECTOR) !== null;
-}
+};

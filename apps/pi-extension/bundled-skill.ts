@@ -41,13 +41,13 @@ export interface LoadedCommand {
   sourceInfo?: { path?: string };
 }
 
-function canonical(path: string): string {
+const canonical = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {
     return path;
   }
-}
+};
 
 /**
  * Skill paths to hand back from `resources_discover`: the bundled skill, unless
@@ -55,11 +55,11 @@ function canonical(path: string): string {
  * skill that IS the bundled file (kept across a /reload) does not count, so
  * the extension keeps providing it.
  */
-export function bundledSkillPaths(
+export const bundledSkillPaths = (
   loadedCommands: readonly LoadedCommand[],
   skillPath: string = BUNDLED_SKILL_PATH,
   skillName: string = BUNDLED_SKILL_NAME
-): string[] {
+): string[] => {
   if (!existsSync(skillPath)) {
     return [];
   }
@@ -71,4 +71,4 @@ export function bundledSkillPaths(
       canonical(command.sourceInfo?.path ?? "") !== own
   );
   return loadedElsewhere ? [] : [skillPath];
-}
+};

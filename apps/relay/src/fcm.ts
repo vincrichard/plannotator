@@ -37,16 +37,16 @@ const REQUEST_TIMEOUT_MS = 15_000;
  * Read the secret: the service account's JSON key file. Null when it is not
  * one (the relay then answers as if it held no key, and logs it once).
  */
-export function parseServiceAccount(
+export const parseServiceAccount = (
   text: string | undefined
-): FcmServiceAccount | null {
+): FcmServiceAccount | null => {
   if (!text) {
     return null;
   }
   try {
     const value = JSON.parse(text) as Record<string, unknown>;
     const { project_id, client_email, private_key, private_key_id } = value;
-    if (typeof project_id !== "string" || !/^[a-z0-9-]+$/.test(project_id)) {
+    if (typeof project_id !== "string" || !/^[a-z0-9-]+$/u.test(project_id)) {
       return null;
     }
     if (typeof client_email !== "string" || !client_email.includes("@")) {
@@ -67,28 +67,26 @@ export function parseServiceAccount(
   } catch {
     return null;
   }
-}
+};
 
 /**
  * What FCM gets: data only, so the app draws every notification itself from
  * the decrypted summary; `collapse_key` lets a thread's newer push replace an
  * older one FCM still holds for an offline phone.
  */
-export function fcmMessage(
+export const fcmMessage = (
   token: string,
   envelope: string,
   collapseKey: string
-) {
-  return {
-    message: {
-      token,
-      data: { e: envelope },
-      android: { priority: "high", collapse_key: collapseKey },
-    },
-  };
-}
+) => ({
+  message: {
+    token,
+    data: { e: envelope },
+    android: { priority: "high", collapse_key: collapseKey },
+  },
+});
 
-function base64url(bytes: Uint8Array): string {
+const base64url = (bytes: Uint8Array): string => {
   let binary = "";
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
@@ -96,8 +94,8 @@ function base64url(bytes: Uint8Array): string {
   return btoa(binary)
     .replaceAll("+", "-")
     .replaceAll("/", "_")
-    .replace(/=+$/, "");
-}
+    .replace(/=+$/u, "");
+};
 
 const encoder = new TextEncoder();
 /** The access token this isolate holds, for one signer. */
@@ -112,10 +110,10 @@ const REFUSAL_MEMORY_MS = 60_000;
 export class FcmAuthError extends Error {}
 
 /** The signed JWT bearer grant. A key that cannot be read or used is an FcmAuthError, never a transport failure. */
-async function assertion(
+const assertion = async (
   account: FcmServiceAccount,
   now: number
-): Promise<string> {
+): Promise<string> => {
   const iat = Math.floor(now / 1000);
   const header = base64url(
     encoder.encode(
@@ -141,8 +139,8 @@ async function assertion(
     const der = Uint8Array.from(
       atob(
         account.privateKey
-          .replaceAll(/-----[^-]+-----/g, "")
-          .replaceAll(/\s+/g, "")
+          .replaceAll(/-----[^-]+-----/gu, "")
+          .replaceAll(/\s+/gu, "")
       ),
       (c) => c.charCodeAt(0)
     );
@@ -166,15 +164,15 @@ async function assertion(
       "the service account's private key could not be read"
     );
   }
-}
+};
 
 /** One exchange at Google's token endpoint. */
-async function exchange(
+const exchange = async (
   account: FcmServiceAccount,
   oauthOrigin: string,
   signer: string,
   now: number
-): Promise<string> {
+): Promise<string> => {
   const grant = await assertion(account, now);
   let answer: Response;
   try {
@@ -211,18 +209,18 @@ async function exchange(
       : TOKEN_LIFETIME_MS;
   cached = { signer, token: parsed.access_token, until: now + lifetime };
   return cached.token;
-}
+};
 
 /**
  * The OAuth access token, minted again after 50 minutes (sooner if Google
  * says so) or when the account or the endpoint changes. Concurrent callers
  * share one exchange; a refusal is answered from memory for a minute.
  */
-async function accessToken(
+const accessToken = async (
   account: FcmServiceAccount,
   oauthOrigin: string,
   now: number
-): Promise<string> {
+): Promise<string> => {
   const signer = `${oauthOrigin}\n${account.clientEmail}\n${account.privateKeyId ?? ""}`;
   if (cached && cached.signer === signer && now < cached.until) {
     return cached.token;
@@ -248,7 +246,7 @@ async function accessToken(
     inflight.set(signer, pending);
   }
   return await pending;
-}
+};
 
 export interface FcmResult {
   status: number;
@@ -262,20 +260,20 @@ export interface FcmResult {
  * a transport failure or a refused token exchange; a refusal by FCM itself is
  * a result.
  */
-export async function sendFcm(input: {
+export const sendFcm = async (input: {
   account: FcmServiceAccount;
   token: string;
   collapseKey: string;
   envelope: string;
   origin?: string;
   oauthOrigin?: string;
-}): Promise<FcmResult> {
+}): Promise<FcmResult> => {
   const origin = (
     loopbackOverride("FCM_ORIGIN", input.origin) || FCM_ORIGIN
-  ).replace(/\/+$/, "");
+  ).replace(/\/+$/u, "");
   const oauthOrigin = (
     loopbackOverride("FCM_OAUTH_ORIGIN", input.oauthOrigin) || FCM_OAUTH_ORIGIN
-  ).replace(/\/+$/, "");
+  ).replace(/\/+$/u, "");
   const bearer = await accessToken(input.account, oauthOrigin, Date.now());
   const answer = await fetch(
     `${origin}/v1/projects/${input.account.projectId}/messages:send`,
@@ -315,4 +313,4 @@ export async function sendFcm(input: {
     }
   }
   return { status: answer.status, reason };
-}
+};

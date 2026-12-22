@@ -39,21 +39,21 @@ const tempDirs: string[] = [];
 const originalSemPath = process.env.PLANNOTATOR_SEM_PATH;
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function git(cwd: string, args: string[]): string {
+const git = (cwd: string, args: string[]): string => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
   return result.stdout.trim();
-}
+};
 
-function initRepo(dir: string, initialBranch = "main"): void {
+const initRepo = (dir: string, initialBranch = "main"): void => {
   git(dir, ["init"]);
   git(dir, ["branch", "-M", initialBranch]);
   git(dir, ["config", "user.email", "test@example.com"]);
@@ -61,24 +61,24 @@ function initRepo(dir: string, initialBranch = "main"): void {
   writeFileSync(join(dir, "README.md"), "# Test\n", "utf-8");
   git(dir, ["add", "README.md"]);
   git(dir, ["commit", "-m", "initial"]);
-}
+};
 
-function linkDirectory(target: string, path: string): void {
+const linkDirectory = (target: string, path: string): void => {
   symlinkSync(
     resolve(target),
     path,
     process.platform === "win32" ? "junction" : "dir"
   );
-}
+};
 
-function makeMockSem(
+const makeMockSem = (
   dir: string,
   options: {
     versionCounterPath?: string;
     runCwdLogPath?: string;
     inputLogPath?: string;
   } = {}
-): string {
+): string => {
   const semPath = join(dir, "sem");
   writeFileSync(
     semPath,
@@ -132,13 +132,15 @@ function makeMockSem(
   );
   chmodSync(semPath, 0o755);
   return semPath;
-}
+};
 
-function makeBlockingSem(dir: string): {
+const makeBlockingSem = (
+  dir: string
+): {
   semPath: string;
   startedPath: string;
   releasePath: string;
-} {
+} => {
   const semPath = join(dir, "sem-blocking");
   const startedPath = join(dir, "started");
   const releasePath = join(dir, "release");
@@ -161,9 +163,9 @@ function makeBlockingSem(dir: string): {
   );
   chmodSync(semPath, 0o755);
   return { semPath, startedPath, releasePath };
-}
+};
 
-async function waitForFile(path: string): Promise<void> {
+const waitForFile = async (path: string): Promise<void> => {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     if (existsSync(path)) {
       return;
@@ -171,7 +173,7 @@ async function waitForFile(path: string): Promise<void> {
     await Bun.sleep(10);
   }
   throw new Error(`Timed out waiting for ${path}`);
-}
+};
 
 // Sandbox every test's data dir so a contributor's ~/.plannotator/config.json
 // (e.g. reviewAnalysis.semanticDiff: false) can never change server behavior.
@@ -832,7 +834,8 @@ describe("review-workspace", () => {
       expect(repos).toContain(frontend);
       expect(repos).toContain(backendApi);
       expect(repos).not.toContain(root);
-      expect(repos).not.toContain(backend); // backend itself is not a repo
+      // backend itself is not a repo
+      expect(repos).not.toContain(backend);
     });
 
     it("uses a symlinked Git repo's logical workspace path end to end", async () => {
@@ -936,8 +939,8 @@ describe("review-workspace", () => {
       const root = makeTempDir("plannotator-workspace-symlink-budget-");
       const huge = makeTempDir("plannotator-workspace-symlink-budget-target-");
       // 40 directories, each with 5 subdirectories — 200+ nodes, no repos.
-      for (let i = 0; i < 40; i++) {
-        for (let j = 0; j < 5; j++) {
+      for (let i = 0; i < 40; i += 1) {
+        for (let j = 0; j < 5; j += 1) {
           mkdirSync(
             join(huge, `dir-${String(i).padStart(2, "0")}`, `sub-${j}`),
             { recursive: true }

@@ -16,25 +16,23 @@ import { AnnotationType } from "../types";
 import type { Annotation } from "../types";
 import { threadReplies } from "./annotation-panel";
 
-function comment(id: string, extra: Partial<Annotation> = {}): Annotation {
-  return {
-    id,
-    blockId: "b",
-    startOffset: 0,
-    endOffset: 1,
-    type: AnnotationType.COMMENT,
-    text: `t${id}`,
-    originalText: "x",
-    createdA: Number(id),
-    author: "a",
-    ...extra,
-  };
-}
+const comment = (id: string, extra: Partial<Annotation> = {}): Annotation => ({
+  id,
+  blockId: "b",
+  startOffset: 0,
+  endOffset: 1,
+  type: AnnotationType.COMMENT,
+  text: `t${id}`,
+  originalText: "x",
+  createdA: Number(id),
+  author: "a",
+  ...extra,
+});
 
 describe("AnnotationPanel threading on a deep chain", () => {
   test("5,000 chained replies thread and sort in well under 100 ms, in order, dropping nothing", () => {
     const anns: Annotation[] = [comment("0")];
-    for (let i = 1; i < 5000; i++) {
+    for (let i = 1; i < 5000; i += 1) {
       anns.push(comment(String(i), { inReplyTo: String(i - 1) }));
     }
     const sorted = [...anns].sort((a, b) => a.createdA - b.createdA);

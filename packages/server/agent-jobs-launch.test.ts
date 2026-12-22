@@ -30,8 +30,7 @@ const realWhich = Bun.which;
 beforeEach(() => {
   // Make every provider "available" so the capability gate doesn't depend on
   // the host having claude/codex installed.
-  (Bun as { which: typeof Bun.which }).which = (() =>
-    "/fake/bin") as typeof Bun.which;
+  (Bun as { which: typeof Bun.which }).which = () => "/fake/bin";
 });
 afterEach(() => {
   (Bun as { which: typeof Bun.which }).which = realWhich;
@@ -43,13 +42,12 @@ afterEach(() => {
 // but the per-test beforeEach guarantees availability anyway.
 const { createAgentJobHandler } = await import("./agent-jobs");
 
-function post(body: unknown): Request {
-  return new Request("http://localhost/api/agents/jobs", {
+const post = (body: unknown): Request =>
+  new Request("http://localhost/api/agents/jobs", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-}
 
 const JOBS_URL = new URL("http://localhost/api/agents/jobs");
 
@@ -216,7 +214,8 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
   test("the opencode job spawns with the build result's cwd and no --dir", async () => {
     if (process.platform === "win32") {
       return;
-    } // the fake binary relies on a shebang
+      // the fake binary relies on a shebang
+    }
     const root = mkdtempSync(join(tmpdir(), "plannotator-opencode-cwd-"));
     const binDir = join(root, "bin");
     const reviewCwd = join(root, "review-checkout");
@@ -285,7 +284,7 @@ describe("POST /api/agents/jobs — OpenCode runs in the review's cwd (#1609)", 
       const lines = (stdout ?? "").trim().split("\n");
       expect(lines[0]).toBe(`CWD:${realpathSync(reviewCwd)}`);
       expect(lines[1]).toBe(`PWD:${reviewCwd}`);
-      const args = lines.slice(2).map((line) => line.replace(/^ARG:/, ""));
+      const args = lines.slice(2).map((line) => line.replace(/^ARG:/u, ""));
       expect(args[0]).toBe("run");
       expect(args).not.toContain("--dir");
       expect(args[args.length - 1]).toBe("review this");
@@ -372,7 +371,7 @@ describe("Claude blocked-shell warning (#1627)", () => {
       }),
     ].join("\n");
 
-  async function runClaudeJob(stream: string, provider = "claude") {
+  const runClaudeJob = async (stream: string, provider = "claude") => {
     let seen: { warning?: string } | undefined;
     let done: (() => void) | undefined;
     const completed = new Promise<void>((resolve) => {
@@ -405,7 +404,7 @@ describe("Claude blocked-shell warning (#1627)", () => {
     await completed;
     handler.killAll();
     return seen;
-  }
+  };
 
   test("a Claude job whose every shell command was refused carries the opt-out warning", async () => {
     const seen = await runClaudeJob(streamFor(false));

@@ -47,13 +47,13 @@ export interface UseCheckboxOverridesReturn {
   restoreOverrides: (snapshot: CheckboxOverrideSnapshot) => void;
 }
 
-export function useCheckboxOverrides({
+export const useCheckboxOverrides = ({
   blocks,
   annotations,
   addAnnotation,
   removeAnnotation,
   onToggleMutation,
-}: UseCheckboxOverridesOptions): UseCheckboxOverridesReturn {
+}: UseCheckboxOverridesOptions): UseCheckboxOverridesReturn => {
   const [overrides, setOverrides] = useState<Map<string, boolean>>(new Map());
 
   // Refs so callbacks don't need annotations/blocks in their dep arrays
@@ -137,7 +137,7 @@ export function useCheckboxOverrides({
           // Find the nearest heading above this block for section context
           const blockIdx = blocks.indexOf(block);
           let sectionHeading = "";
-          for (let i = blockIdx - 1; i >= 0; i--) {
+          for (let i = blockIdx - 1; i >= 0; i -= 1) {
             const candidate = blocks[i];
             if (candidate && candidate.type === "heading") {
               sectionHeading = candidate.content;
@@ -192,4 +192,4 @@ export function useCheckboxOverrides({
   }, []);
 
   return { overrides, toggle, revertOverride, restoreOverrides };
-}
+};

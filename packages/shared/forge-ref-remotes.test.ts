@@ -11,11 +11,11 @@ import { forgeRefLinks } from "@plannotator/core/forge-refs";
 
 import { parseRemoteHost, parseRemoteUrl } from "./repo";
 
-function issueLink(remote: string): string | null {
+const issueLink = (remote: string): string | null => {
   const display = parseRemoteUrl(remote) ?? undefined;
   const host = parseRemoteHost(remote) ?? undefined;
   return forgeRefLinks({ display, host })?.issue(1) ?? null;
-}
+};
 
 describe("remote URL → issue link", () => {
   const cases: [string, string | null][] = [

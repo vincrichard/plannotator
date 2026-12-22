@@ -65,7 +65,7 @@ interface Coding {
   q: number;
 }
 
-function parseAcceptEncoding(header: string): Coding[] {
+const parseAcceptEncoding = (header: string): Coding[] => {
   const codings: Coding[] = [];
   for (const part of header.split(",")) {
     const [rawName = "", ...params] = part.split(";");
@@ -85,7 +85,7 @@ function parseAcceptEncoding(header: string): Coding[] {
     codings.push({ name, q });
   }
   return codings;
-}
+};
 
 /**
  * Pick the encoding for an `Accept-Encoding` header value. The highest
@@ -93,9 +93,9 @@ function parseAcceptEncoding(header: string): Coding[] {
  * refused, `*` stands for any coding not listed explicitly, and anything else
  * — including an absent header — is identity.
  */
-export function negotiateAppHtmlEncoding(
+export const negotiateAppHtmlEncoding = (
   acceptEncoding: string | null | undefined
-): AppHtmlEncoding {
+): AppHtmlEncoding => {
   if (!acceptEncoding) {
     return "identity";
   }
@@ -116,7 +116,7 @@ export function negotiateAppHtmlEncoding(
     return "identity";
   }
   return br >= gzip ? "br" : "gzip";
-}
+};
 
 interface CacheEntry {
   html: string;
@@ -132,7 +132,7 @@ interface CacheEntry {
  */
 const cache: CacheEntry[] = [];
 
-function compress(html: string, encoding: "br" | "gzip"): Promise<Buffer> {
+const compress = (html: string, encoding: "br" | "gzip"): Promise<Buffer> => {
   const input = Buffer.from(html, "utf-8");
   return new Promise((resolve, reject) => {
     const done = (err: Error | null, out: Buffer) => {
@@ -154,13 +154,13 @@ function compress(html: string, encoding: "br" | "gzip"): Promise<Buffer> {
       zlib.gzip(input, { level: APP_HTML_GZIP_LEVEL }, done);
     }
   });
-}
+};
 
 /** The cached compressed bytes of `html`, compressing on first use. */
-export function encodeAppHtml(
+export const encodeAppHtml = (
   html: string,
   encoding: "br" | "gzip"
-): Promise<Buffer> {
+): Promise<Buffer> => {
   let entry = cache.find((e) => e.html === html);
   if (!entry) {
     entry = { html, encoded: {} };
@@ -182,27 +182,25 @@ export function encodeAppHtml(
     });
   }
   return pending;
-}
+};
 
 /**
  * The encoding a compressing session's clients will most likely ask for:
  * brotli behind `tailscale serve` (HTTPS), gzip for direct remote mode (plain
  * http, where browsers do not advertise br).
  */
-export function likelyAppHtmlEncoding(
+export const likelyAppHtmlEncoding = (
   tailnetPublished: boolean
-): "br" | "gzip" {
-  return tailnetPublished ? "br" : "gzip";
-}
+): "br" | "gzip" => (tailnetPublished ? "br" : "gzip");
 
 /**
  * Start compressing `html` in `encoding` now, in the background, so the first
  * page load does not wait for it. Never throws; a failure is retried lazily by
  * the request that needs it.
  */
-export function prewarmAppHtml(html: string, encoding: "br" | "gzip"): void {
+export const prewarmAppHtml = (html: string, encoding: "br" | "gzip"): void => {
   encodeAppHtml(html, encoding).catch(() => {});
-}
+};
 
 export interface PreparedAppHtml {
   encoding: AppHtmlEncoding;
@@ -218,11 +216,11 @@ const CONTENT_TYPE = "text/html";
  * `compress: false` (a local-only session) returns exactly the pre-#1617
  * response: the original string with `Content-Type` only.
  */
-export async function prepareAppHtml(
+export const prepareAppHtml = async (
   html: string,
   acceptEncoding: string | null | undefined,
   compress: boolean
-): Promise<PreparedAppHtml> {
+): Promise<PreparedAppHtml> => {
   if (!compress) {
     return {
       encoding: "identity",
@@ -256,14 +254,14 @@ export async function prepareAppHtml(
     body: html,
     headers: { "Content-Type": CONTENT_TYPE, Vary: "Accept-Encoding" },
   };
-}
+};
 
 /** Fetch-API flavor for the Bun servers. */
-export async function appHtmlResponse(
+export const appHtmlResponse = async (
   req: Request,
   html: string,
   compress: boolean
-): Promise<Response> {
+): Promise<Response> => {
   const prepared = await prepareAppHtml(
     html,
     req.headers.get("accept-encoding"),
@@ -271,4 +269,4 @@ export async function appHtmlResponse(
   );
   // A Buffer is a valid fetch body in both runtimes; the lib types lag.
   return new Response(prepared.body as BodyInit, { headers: prepared.headers });
-}
+};

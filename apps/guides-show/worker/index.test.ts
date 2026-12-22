@@ -42,21 +42,19 @@ class FakeBucket {
   }
 }
 
-function makeEnv(
+const makeEnv = (
   overrides: Partial<Env> = {}
-): Env & { GUIDES: R2Bucket & FakeBucket } {
-  return {
-    VIEWER: new FakeBucket({
-      "v1/viewer.abc.js": "console.log(1)",
-      "v1/fonts/inter.woff2": "F",
-    }),
-    GUIDES: new FakeBucket(),
-    ASSETS: {
-      fetch: async () => new Response("landing", { status: 200 }),
-    },
-    ...overrides,
-  };
-}
+): Env & { GUIDES: R2Bucket & FakeBucket } => ({
+  VIEWER: new FakeBucket({
+    "v1/viewer.abc.js": "console.log(1)",
+    "v1/fonts/inter.woff2": "F",
+  }),
+  GUIDES: new FakeBucket(),
+  ASSETS: {
+    fetch: async () => new Response("landing", { status: 200 }),
+  },
+  ...overrides,
+});
 
 /**
  * Stand-in for the Cloudflare rate limiting binding (`[[ratelimits]]`): the
@@ -64,7 +62,7 @@ function makeEnv(
  * call so a test can assert what the Worker keyed on and what it never asked
  * about at all.
  */
-function fakeLimiter(allow: number): RateLimit & { keys: string[] } {
+const fakeLimiter = (allow: number): RateLimit & { keys: string[] } => {
   const seen = new Map<string, number>();
   const keys: string[] = [];
   return {
@@ -76,7 +74,7 @@ function fakeLimiter(allow: number): RateLimit & { keys: string[] } {
       return { success: used <= allow };
     },
   };
-}
+};
 
 const env = makeEnv();
 const call = (path: string, init?: RequestInit, e: Env = env) =>

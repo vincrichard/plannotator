@@ -18,11 +18,11 @@
  * surface that just mounted has no reliable measurement yet; see the restore
  * effect in `app.tsx`.
  */
-export function scrollableEditSurface(
+export const scrollableEditSurface = (
   editorScroller: HTMLElement | null,
   documentViewport: HTMLElement | null,
   isEditing: boolean
-): HTMLElement | null {
+): HTMLElement | null => {
   if (
     isEditing &&
     editorScroller &&
@@ -31,4 +31,4 @@ export function scrollableEditSurface(
     return editorScroller;
   }
   return documentViewport;
-}
+};

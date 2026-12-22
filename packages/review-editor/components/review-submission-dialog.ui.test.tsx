@@ -35,7 +35,7 @@ const baseTarget: SubmissionTarget = {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function renderSubmission(
+const renderSubmission = async (
   submission: ReviewSubmission,
   generalComment = "",
   options: {
@@ -45,7 +45,7 @@ async function renderSubmission(
     onActionChange?: (action: "comment" | "request_changes") => void;
     requestChangesUnavailableReason?: string;
   } = {}
-): Promise<void> {
+): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
@@ -72,18 +72,15 @@ async function renderSubmission(
       />
     );
   });
-}
+};
 
-function actionButton(): HTMLButtonElement | null {
-  return (
-    [...document.querySelectorAll("button")].find(
-      (button) =>
-        button.textContent?.includes("Post Comments") ||
-        button.textContent?.includes("Retry Failed") ||
-        button.textContent?.includes("Retry Unposted")
-    ) ?? null
-  );
-}
+const actionButton = (): HTMLButtonElement | null =>
+  [...document.querySelectorAll("button")].find(
+    (button) =>
+      button.textContent?.includes("Post Comments") ||
+      button.textContent?.includes("Retry Failed") ||
+      button.textContent?.includes("Retry Unposted")
+  ) ?? null;
 
 afterEach(async () => {
   if (root !== null) {

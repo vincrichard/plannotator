@@ -3,7 +3,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { THEME_MODES } from "./theme-modes";
 import { useTheme } from "./theme-provider";
 
-export function ModeToggle() {
+export const ModeToggle = () => {
   const { theme, setTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -78,4 +78,4 @@ export function ModeToggle() {
       )}
     </div>
   );
-}
+};

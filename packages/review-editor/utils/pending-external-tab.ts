@@ -37,10 +37,10 @@ export interface PendingTabWindow {
  * Open the placeholder tab. Call this synchronously from the click / keydown
  * handler that submits the review. Returns null when the browser refused.
  */
-export function openPendingTab(
+export const openPendingTab = (
   opener: TabOpener,
   platformLabel: string
-): PendingTabWindow | null {
+): PendingTabWindow | null => {
   let tab: PendingTabWindow | null = null;
   try {
     tab = opener.open("", "_blank");
@@ -63,7 +63,7 @@ export function openPendingTab(
     // A placeholder that cannot be decorated still navigates fine.
   }
   return tab;
-}
+};
 
 /**
  * Settle the placeholder after a successful submission: the first URL goes to
@@ -71,11 +71,11 @@ export function openPendingTab(
  * is opened directly, which is a no-op where popups are blocked — the
  * completion screen's links cover that. With no URL the placeholder closes.
  */
-export function settlePendingTab(
+export const settlePendingTab = (
   tab: PendingTabWindow | null,
   urls: readonly string[],
   opener: TabOpener
-): void {
+): void => {
   if (urls.length === 0) {
     closePendingTab(tab);
     return;
@@ -95,7 +95,7 @@ export function settlePendingTab(
       // Blocked: the completion screen links remain.
     }
   });
-}
+};
 
 /** Close a placeholder tab the submission will not use. */
 export function closePendingTab(tab: PendingTabWindow | null): void {

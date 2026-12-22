@@ -59,14 +59,14 @@ const TAKEN_OVER_FALLBACK_NOTE =
  * as an answer instead: what streamed, plus the note as its last paragraph.
  * Mirrors `takenOverFallback` in packages/ai/session-bridge-pull-client.ts.
  */
-export function takenOverFallback(
+export const takenOverFallback = (
   streamed: string,
   message: string | undefined
-): { delta: string; answer: string } {
+): { delta: string; answer: string } => {
   const note = `_${(message || TAKEN_OVER_FALLBACK_NOTE).trim()}_`;
   const delta = streamed ? `\n\n${note}` : note;
   return { delta, answer: `${streamed}${delta}` };
-}
+};
 
 type BridgeCommand =
   | { type: "ask"; askId: string; text: string; mode: string }
@@ -93,16 +93,17 @@ export interface BridgeOptions {
   maxFailures?: number;
 }
 
-export function bridgeBaseUrl(port: number): string {
-  return `http://127.0.0.1:${port}`;
-}
+export const bridgeBaseUrl = (port: number): string =>
+  `http://127.0.0.1:${port}`;
 
-export function parseBridgeCommands(text: string): {
+export const parseBridgeCommands = (
+  text: string
+): {
   commands: BridgeCommand[];
   closing: boolean;
   superseded: boolean;
   features: string[];
-} {
+} => {
   try {
     const body = JSON.parse(text) as {
       commands?: unknown;
@@ -132,7 +133,7 @@ export function parseBridgeCommands(text: string): {
   } catch {
     return { commands: [], closing: false, superseded: false, features: [] };
   }
-}
+};
 
 /**
  * Why a bridge loop ended, so the controller knows whether to start another:
@@ -159,9 +160,9 @@ export interface BridgeHandle {
   pushStatus(): void;
 }
 
-export function createBridge(options: BridgeOptions): BridgeHandle {
+export const createBridge = (options: BridgeOptions): BridgeHandle => {
   const { host, turns, token } = options;
-  const base = options.baseUrl.replace(/\/+$/, "");
+  const base = options.baseUrl.replace(/\/+$/u, "");
   const headers = {
     "content-type": "application/json",
     authorization: `Bearer ${token}`,
@@ -420,7 +421,7 @@ export function createBridge(options: BridgeOptions): BridgeHandle {
   };
 
   return { run, pushStatus };
-}
+};
 
 /**
  * While our question streams, poll briefly so deltas and status go out

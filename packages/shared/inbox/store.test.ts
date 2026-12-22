@@ -64,28 +64,26 @@ afterEach(() => {
   }
 });
 
-function dataDir(): string {
+const dataDir = (): string => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-inbox-store-"));
   roots.push(root);
   return root;
-}
+};
 
 /** Everything a reader can observe, as plain JSON. */
-function view(store: InboxStore) {
-  return {
-    projects: store.listProjects().map((project) => ({
-      project,
-      threads: store.threadsOf(project.id).map((summary) => ({
-        summary,
-        thread: store.thread(summary.thread_id),
-      })),
-      sections: store.listSections(project.id),
+const view = (store: InboxStore) => ({
+  projects: store.listProjects().map((project) => ({
+    project,
+    threads: store.threadsOf(project.id).map((summary) => ({
+      summary,
+      thread: store.thread(summary.thread_id),
     })),
-    sections: store.listSections(),
-  };
-}
+    sections: store.listSections(project.id),
+  })),
+  sections: store.listSections(),
+});
 
-function storeFiles(dir: string): string[] {
+const storeFiles = (dir: string): string[] => {
   const projects = join(dir, "inbox", "projects");
   const out: string[] = [];
   let keys: string[] = [];
@@ -100,29 +98,28 @@ function storeFiles(dir: string): string[] {
     }
   }
   return out;
-}
+};
 
-function allLines(dir: string) {
-  return storeFiles(dir).flatMap((file) =>
+const allLines = (dir: string) =>
+  storeFiles(dir).flatMap((file) =>
     readFileSync(file, "utf-8")
       .split("\n")
       .map((line) => parseInboxLine(line))
       .filter((line) => line !== null)
   );
-}
 
 // ─────────────────────────── generated operations ───────────────────────────
 
 const promptArb = fc
-  .stringMatching(/^[A-Za-z][A-Za-z ?,]{2,40}$/)
+  .stringMatching(/^[A-Za-z][A-Za-z ?,]{2,40}$/u)
   .map((s) => `${s.trim()}?`);
 const labelArb = fc
-  .stringMatching(/^[A-Za-z][A-Za-z ]{1,20}$/)
+  .stringMatching(/^[A-Za-z][A-Za-z ]{1,20}$/u)
   .map((s) => s.trim());
 
 const bodyArb = fc.oneof(
   fc
-    .stringMatching(/^[A-Za-z0-9 .,]{1,60}$/)
+    .stringMatching(/^[A-Za-z0-9 .,]{1,60}$/u)
     .filter((s) => s.trim().length > 0),
   // Any text an agent can send, newlines, quotes, NULs, U+2028 and lone
   // surrogates included: a body can never break out of its JSONL line.
@@ -235,18 +232,17 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
 type Outcome = "ok" | "noop" | "replayed" | `refused:${string}`;
 
 /** The message an op aims at (every op but `send`): the n-th message an agent wrote, wrapping. */
-function targetOf(op: Op, messageIds: readonly string[]): string | undefined {
-  return op.op === "send"
+const targetOf = (op: Op, messageIds: readonly string[]): string | undefined =>
+  op.op === "send"
     ? undefined
     : messageIds[op.target % Math.max(1, messageIds.length)];
-}
 
 /**
  * Run one op as the server's route does; expected refusals (InboxError) are
  * part of the space and write nothing. A Send also records the decisions its
  * answers carry, as POST /messages/:id/reply does after the reply lands.
  */
-function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
+const run = (store: InboxStore, op: Op, messageIds: string[]): Outcome => {
   const target = targetOf(op, messageIds);
   const threadOf = (id: string) => store.message(id)!.thread_id;
   try {
@@ -407,7 +403,7 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
     }
     return `refused:${error.code}`;
   }
-}
+};
 
 describe("InboxStore invariants", () => {
   test("round trip: reopening from disk gives exactly the live view", () => {
@@ -439,7 +435,7 @@ describe("InboxStore invariants", () => {
         for (const op of ops) {
           run(store, op, ids);
         }
-        for (let i = 1; i < written.length; i++) {
+        for (let i = 1; i < written.length; i += 1) {
           expect(written[i]).toBe(written[i - 1] + 1);
         }
         const onDisk = allLines(dir)
@@ -551,7 +547,7 @@ describe("InboxStore invariants", () => {
           idempotency_key: "same",
         });
         const cursor = store.cursor();
-        for (let i = 0; i < times; i++) {
+        for (let i = 0; i < times; i += 1) {
           const again = store.sendMessage({
             project_id: project.id,
             author,
@@ -578,7 +574,7 @@ describe("InboxStore invariants", () => {
           idempotency_key: "send",
         });
         const afterSend = store.cursor();
-        for (let i = 0; i < times; i++) {
+        for (let i = 0; i < times; i += 1) {
           const replay = store.sendReply(first.message.id, {
             words: "thanks",
             idempotency_key: "send",
@@ -681,7 +677,7 @@ describe("InboxStore invariants", () => {
     // Find two roots whose short keys collide (a birthday search over 6 hex).
     const seen = new Map<string, string>();
     let pair: [string, string] | null = null;
-    for (let i = 0; !pair; i++) {
+    for (let i = 0; !pair; i += 1) {
       const root = `/work/${i}/api`;
       const short = createHash("sha256").update(root).digest("hex").slice(0, 6);
       const other = seen.get(short);
@@ -961,7 +957,7 @@ describe("InboxStore invariants", () => {
     // Fixed prompts, pinned: a key change would orphan every stored answer.
     expect(
       questionKey("single", "Which way should the worker go on a Stripe 409?")
-    ).toMatch(/^q-[0-9a-f]{8}$/);
+    ).toMatch(/^q-[0-9a-f]{8}$/u);
     expect(
       parseInboxQuestionBlocks(
         ":::question\nWhich way should the worker go on a Stripe 409?\n\n- [ ] A\n- [ ] B\n:::"
@@ -1061,11 +1057,11 @@ const KEY = {
   region: questionKey("single", "Which region first?"),
 };
 
-function stateOpArbOf(
+const stateOpArbOf = (
   body: fc.Arbitrary<string>,
   agentKeys: boolean
-): fc.Arbitrary<Op> {
-  return fc.oneof(
+): fc.Arbitrary<Op> =>
+  fc.oneof(
     {
       arbitrary: fc.record({
         op: fc.constant("send" as const),
@@ -1171,7 +1167,6 @@ function stateOpArbOf(
       weight: 2,
     }
   );
-}
 
 /** The property runs: the fixed bodies, and now and then any text an agent can send. */
 const stateOpArb = stateOpArbOf(
@@ -1795,23 +1790,20 @@ class ThreadStateModel {
 }
 
 /** The two list views and the archived block, built as the server builds them (packages/server/inbox.ts: listModel, archivedModel). */
-function listViews(rows: readonly InboxListRow[]) {
-  return {
-    include: inboxListSections(rows),
-    exclude: inboxListSections(rows.filter((row) => !inboxRowArchived(row))),
-    archived: inboxArchivedRows(rows),
-  };
-}
+const listViews = (rows: readonly InboxListRow[]) => ({
+  include: inboxListSections(rows),
+  exclude: inboxListSections(rows.filter((row) => !inboxRowArchived(row))),
+  archived: inboxArchivedRows(rows),
+});
 
 const placedIds = (sections: readonly InboxListSection[]) =>
   sections.flatMap((s) => s.threads.map((r) => r.thread_id));
 
 /** Every thread as the window reads it, for the replay comparison. */
-function windowView(store: InboxStore) {
-  return store
+const windowView = (store: InboxStore) =>
+  store
     .listRows()
     .map((row) => ({ row, thread: store.windowThread(row.thread_id) }));
-}
 
 const STATE_START = Date.parse("2026-10-12T10:00:00.000Z");
 const STATE_STEP_MS = 1000;
@@ -1836,7 +1828,7 @@ interface StateWorld {
   ties: { sections: number; archived: number };
 }
 
-function stateWorld(): StateWorld {
+const stateWorld = (): StateWorld => {
   const dir = dataDir();
   const clock = { now: STATE_START };
   return {
@@ -1850,7 +1842,7 @@ function stateWorld(): StateWorld {
     lastRead: null,
     ties: { sections: 0, archived: 0 },
   };
-}
+};
 
 /** A thread's questions and row as a Mark read then Undo must give them back (revisions move by two; nothing else may). */
 function readSnapshot(world: StateWorld, threadId: string) {
@@ -1871,7 +1863,7 @@ function readSnapshot(world: StateWorld, threadId: string) {
  * The invariants of the doc's "Invariants", on the store's own output, plus
  * agreement with the model on every field; any disagreement fails.
  */
-function checkThreadState(world: StateWorld): void {
+const checkThreadState = (world: StateWorld): void => {
   const { store, model } = world;
   const rows = store.listRows();
   const views = listViews(rows);
@@ -1887,7 +1879,7 @@ function checkThreadState(world: StateWorld): void {
       for (const row of section.threads) {
         expect(row.section).toBe(section.id);
       }
-      for (let i = 1; i < section.threads.length; i++) {
+      for (let i = 1; i < section.threads.length; i += 1) {
         const a = section.threads[i - 1];
         const b = section.threads[i];
         if (a.last_at === b.last_at) {
@@ -1904,7 +1896,7 @@ function checkThreadState(world: StateWorld): void {
   expect(placedIds(views.include).sort()).toEqual(all);
   const archivedIds = views.archived.map((r) => r.thread_id);
   expect([...placedIds(views.exclude), ...archivedIds].sort()).toEqual(all);
-  for (let i = 1; i < views.archived.length; i++) {
+  for (let i = 1; i < views.archived.length; i += 1) {
     const a = views.archived[i - 1];
     const b = views.archived[i];
     if (a.resolved_at === b.resolved_at) {
@@ -1995,7 +1987,7 @@ function checkThreadState(world: StateWorld): void {
   expect(waitingDecisionCount(store)).toBe(model.decisionsWaiting());
   // Replay determinism: the store read again from disk gives the same rows and threads.
   expect(windowView(InboxStore.open(world.dir))).toEqual(windowView(store));
-}
+};
 
 interface StepResult {
   outcome: Outcome;
@@ -2008,7 +2000,7 @@ interface StepResult {
  * every invariant. `sameTick`: the step shares the previous step's clock
  * time, so `last_at` and `resolved_at` can tie.
  */
-function stateStep(world: StateWorld, op: Op, sameTick = false): StepResult {
+const stateStep = (world: StateWorld, op: Op, sameTick = false): StepResult => {
   const tick = ++world.tick;
   if (!sameTick || tick === 1) {
     world.clock.now += STATE_STEP_MS;
@@ -2103,7 +2095,7 @@ function stateStep(world: StateWorld, op: Op, sameTick = false): StepResult {
     expect(world.store.message(thread.id)!.person_read_seq ?? null).toBeNull();
   }
   return { outcome, target, created };
-}
+};
 
 /** The index in `ids` of a thread's first message, so an op can aim at the thread. */
 const rootIndex = (world: StateWorld, threadId: string) =>
@@ -2320,12 +2312,12 @@ class TraceLabels {
 }
 
 /** The op a trace event is, aimed by index at the store's agent messages. */
-function traceOp(
+const traceOp = (
   event: TraceEvent,
   world: StateWorld,
   labels: TraceLabels,
   step: number
-): Op {
+): Op => {
   const at = (label: string) => {
     const i = world.ids.indexOf(labels.id(label));
     if (i === -1) {
@@ -2336,7 +2328,7 @@ function traceOp(
   switch (event.type) {
     case "agent_message": {
       if (event.reply_to === null) {
-        const root = /^repo(\d)$/.exec(event.project);
+        const root = /^repo(\d)$/u.exec(event.project);
         if (!root) {
           throw new Error(`project ${event.project}: repo0 or repo1`);
         }
@@ -2417,14 +2409,14 @@ function traceOp(
       return { op: "tell", target: at(event.thread) };
     }
   }
-}
+};
 
 /** The trace event a generated op is, before it runs (null for an op that aims at nothing). */
-function traceEventOf(
+const traceEventOf = (
   op: Op,
   world: StateWorld,
   labels: TraceLabels
-): TraceEvent | null {
+): TraceEvent | null => {
   if (op.op === "send") {
     return {
       type: "agent_message",
@@ -2514,10 +2506,10 @@ function traceEventOf(
       return { type: "set_aside_note", thread };
     }
   }
-}
+};
 
 /** What a phone kit checks after a step. */
-function traceExpect(world: StateWorld, labels: TraceLabels) {
+const traceExpect = (world: StateWorld, labels: TraceLabels) => {
   const { store } = world;
   const rows = store.listRows();
   const views = listViews(rows);
@@ -2569,7 +2561,7 @@ function traceExpect(world: StateWorld, labels: TraceLabels) {
       })
     ),
   };
-}
+};
 
 /** Run a trace's events through checked steps on a fresh store; returns each step as the fixture records it. */
 function runTrace(events: readonly TraceEvent[]) {
@@ -2600,7 +2592,7 @@ function runTrace(events: readonly TraceEvent[]) {
  * something kept. Used only to make a missing file: once written, a
  * generated trace's events are data, replayed from the file.
  */
-function generatedEvents(seed: number): TraceEvent[] {
+const generatedEvents = (seed: number): TraceEvent[] => {
   const [ops] = fc.sample(
     fc.array(traceOpArb, { minLength: 14, maxLength: 24 }),
     { seed, numRuns: 1 }
@@ -2626,7 +2618,7 @@ function generatedEvents(seed: number): TraceEvent[] {
     }
   }
   return kept;
-}
+};
 
 const ROOT = (
   body: string,
@@ -2924,7 +2916,7 @@ const TRACE_SEEDS = Array.from({ length: 24 }, (_, i) => 1001 + i);
 const TRACE_DIR = join(import.meta.dir, "fixtures", "thread-state", "v1");
 
 /** The events of a generated trace already on disk (its data), or null when the file is missing. */
-function generatedEventsOnDisk(name: string): TraceEvent[] | null {
+const generatedEventsOnDisk = (name: string): TraceEvent[] | null => {
   const file = join(TRACE_DIR, `${name}.json`);
   if (!existsSync(file)) {
     return null;
@@ -2934,9 +2926,9 @@ function generatedEventsOnDisk(name: string): TraceEvent[] | null {
       steps: { event: TraceEvent }[];
     }
   ).steps.map((step) => step.event);
-}
+};
 
-function buildTraceFiles(resample: boolean): Map<string, unknown> {
+const buildTraceFiles = (resample: boolean): Map<string, unknown> => {
   const files = new Map<string, unknown>();
   const head = (
     name: string,
@@ -2984,7 +2976,7 @@ function buildTraceFiles(resample: boolean): Map<string, unknown> {
     traces: [...files.keys()].sort(),
   });
   return files;
-}
+};
 
 describe("thread-state trace fixtures (fixtures/thread-state/v1)", () => {
   // PLANNOTATOR_INBOX_TRACES=write rewrites the files from the hand traces
@@ -3027,7 +3019,7 @@ describe("thread-state trace fixtures (fixtures/thread-state/v1)", () => {
 // they were `test.failing` until the fix.
 
 /** A store on a clock that moves one step per write, with one agent session. */
-function knownStore() {
+const knownStore = () => {
   const dir = dataDir();
   const clock = { now: STATE_START };
   const store = InboxStore.open(dir, {
@@ -3064,7 +3056,7 @@ function knownStore() {
     ]);
   };
   return { store, say, pick };
-}
+};
 
 describe("the thread-state model: fixed violations", () => {
   // A: one minimal case per shape the generated runs met while it stood
@@ -3219,7 +3211,7 @@ describe("the thread-state model: fixed violations", () => {
     });
     // Replayed from disk: the same.
     expect(
-      InboxStore.open(store.dir.replace(/\/inbox$/, "")).listRow(m1.id)
+      InboxStore.open(store.dir.replace(/\/inbox$/u, "")).listRow(m1.id)
     ).toEqual(store.listRow(m1.id));
   });
 
@@ -3333,7 +3325,7 @@ describe("the thread-state model: fixed violations", () => {
         `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`
       );
     }
-    const old = InboxStore.open(dir.replace(/\/inbox$/, ""));
+    const old = InboxStore.open(dir.replace(/\/inbox$/u, ""));
     old.markRead(m1.id, false);
     expect([
       old.questionsOf(m1.id)[0].state,

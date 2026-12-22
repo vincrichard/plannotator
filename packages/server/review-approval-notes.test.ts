@@ -58,31 +58,31 @@ const NOTE = {
 const tempDirs: string[] = [];
 const savedEnv: Record<string, string | undefined> = {};
 
-function saveEnv(key: string) {
+const saveEnv = (key: string) => {
   if (!(key in savedEnv)) {
     savedEnv[key] = process.env[key];
   }
-}
+};
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function useTempDataDir(): string {
+const useTempDataDir = (): string => {
   const dir = makeTempDir("plannotator-approval-notes-");
   saveEnv("PLANNOTATOR_DATA_DIR");
   process.env.PLANNOTATOR_DATA_DIR = dir;
   return dir;
-}
+};
 
-function enableArchive() {
+const enableArchive = () => {
   saveEnv("PLANNOTATOR_FEEDBACK_HISTORY");
   process.env.PLANNOTATOR_FEEDBACK_HISTORY = "1";
-}
+};
 
-async function reservePiPort() {
+const reservePiPort = async () => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -92,23 +92,23 @@ async function reservePiPort() {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   saveEnv("PLANNOTATOR_PORT");
   process.env.PLANNOTATOR_PORT = String(port);
-}
+};
 
-function git(cwd: string, args: string[]): void {
+const git = (cwd: string, args: string[]): void => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
-}
+};
 
-function initRepo(): string {
+const initRepo = (): string => {
   const repoDir = makeTempDir("plannotator-approval-repo-");
   git(repoDir, ["init", "-q"]);
   git(repoDir, ["branch", "-M", "main"]);
@@ -118,7 +118,7 @@ function initRepo(): string {
   git(repoDir, ["add", "README.md"]);
   git(repoDir, ["commit", "-q", "-m", "initial"]);
   return repoDir;
-}
+};
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {

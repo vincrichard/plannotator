@@ -47,7 +47,7 @@ export interface DiagramSourceDraft {
   readonly reload: () => void;
 }
 
-export function useDiagramSourceDraft({
+export const useDiagramSourceDraft = ({
   source,
   editable,
   onSave,
@@ -56,7 +56,7 @@ export function useDiagramSourceDraft({
   readonly source: string;
   readonly editable: boolean;
   readonly onSave: ((source: string) => Promise<SaveResult>) | undefined;
-}): DiagramSourceDraft {
+}): DiagramSourceDraft => {
   const [baseline, setBaseline] = useState(source);
   const [draft, setDraftState] = useState(source);
   const [preview, setPreview] = useState(source);
@@ -172,4 +172,4 @@ export function useDiagramSourceDraft({
     discard,
     reload,
   };
-}
+};

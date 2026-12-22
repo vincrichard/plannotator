@@ -22,14 +22,14 @@ const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(ui: React.ReactElement): Promise<void> {
+const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(ui);
   });
-}
+};
 
 afterEach(async () => {
   if (root) {

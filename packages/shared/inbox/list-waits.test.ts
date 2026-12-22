@@ -27,7 +27,7 @@ const AGENT: Extract<InboxAuthor, { kind: "agent" }> = {
   name: null,
 };
 
-function sectionFor(waitLine: string | null) {
+const sectionFor = (waitLine: string | null) => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-waits-"));
   roots.push(dir);
   const store = InboxStore.open(dir, {
@@ -53,7 +53,7 @@ function sectionFor(waitLine: string | null) {
   }).message;
   const row = store.listRows().find((r) => r.thread_id === sent.id)!;
   return { section: row.section, questions: store.questionsOf(sent.id) };
-}
+};
 
 test("a `Stopped: no` question sits in Waiting on you, not Stopped on you", () => {
   const plain = sectionFor(null);

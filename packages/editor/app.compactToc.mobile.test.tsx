@@ -40,27 +40,25 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function seedAnnouncementsSeen(): void {
+const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-look-feel-announcement-seen", "2");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
-}
+};
 
 // SAFETY: implements the MediaQueryList surface the shell hooks consume.
 // Coarse-pointer matches put the app in its compact touch layout.
-function coarseMatchMedia(query: string): MediaQueryList {
-  return {
-    matches: query.includes("pointer: coarse"),
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => true,
-  };
-}
+const coarseMatchMedia = (query: string): MediaQueryList => ({
+  matches: query.includes("pointer: coarse"),
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
+});
 
 class SilentEventSource {
   static readonly CONNECTING = 0;
@@ -118,11 +116,13 @@ const planFetch: typeof fetch = Object.assign(
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
 afterEach(async () => {
   if (root) {

@@ -23,7 +23,7 @@ export interface GitButlerAnnotationContext {
   snapshotId?: string;
 }
 
-export function useAnnotationFactory(
+export const useAnnotationFactory = (
   prMetadata: PRMetadata | null,
   diffScope?: PRDiffScope,
   commitContext?: CommitAnnotationContext | null,
@@ -36,7 +36,7 @@ export function useAnnotationFactory(
    *  so a later diff (push, scope switch, restore) can tell whether their
    *  coordinates still apply. */
   snapshotId?: string
-) {
+) => {
   const prContext = useMemo(
     () => ({
       ...(prMetadata
@@ -90,4 +90,4 @@ export function useAnnotationFactory(
   );
 
   return { withPRContext };
-}
+};

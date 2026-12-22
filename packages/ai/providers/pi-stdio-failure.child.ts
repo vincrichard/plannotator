@@ -35,12 +35,12 @@ const setMode = (mode: string) => {
 };
 
 /** Resolve once the fake has announced itself on stdout. */
-function waitForEvent(
+const waitForEvent = (
   proc: PiProcessNode,
   type: string,
   timeoutMs = 10_000
-): Promise<void> {
-  return new Promise((resolve, reject) => {
+): Promise<void> =>
+  new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       off();
       reject(new Error(`timed out waiting for ${type}`));
@@ -53,12 +53,11 @@ function waitForEvent(
       }
     });
   });
-}
 
-async function collect(
+const collect = async (
   iter: AsyncIterable<AIMessage>,
   capMs = 15_000
-): Promise<AIMessage[]> {
+): Promise<AIMessage[]> => {
   const out: AIMessage[] = [];
   const deadline = Date.now() + capMs;
   for await (const msg of iter) {
@@ -68,7 +67,7 @@ async function collect(
     }
   }
   return out;
-}
+};
 
 const results: Record<string, unknown> = {};
 

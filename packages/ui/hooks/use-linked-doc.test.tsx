@@ -27,9 +27,9 @@ const noopViewerHandle: ViewerHandle = {
   applySharedAnnotations: () => {},
 };
 
-function LinkedDocHarness(props: {
+const LinkedDocHarness = (props: {
   onLatest: (v: UseLinkedDocReturn) => void;
-}) {
+}) => {
   const [markdown, setMarkdown] = useState("root markdown");
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<
@@ -64,12 +64,12 @@ function LinkedDocHarness(props: {
 
   props.onLatest(hook);
   return null;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mountHarness(): Promise<() => UseLinkedDocReturn> {
+const mountHarness = async (): Promise<() => UseLinkedDocReturn> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -91,7 +91,7 @@ async function mountHarness(): Promise<() => UseLinkedDocReturn> {
     }
     return latest;
   };
-}
+};
 
 afterEach(async () => {
   if (root) {

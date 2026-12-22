@@ -10,13 +10,13 @@ const hasDom = typeof document !== "undefined";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mountDialog(
+const mountDialog = async (
   props: {
     gridEnabled?: boolean;
     onToggleGrid?: (enabled: boolean) => void;
     onDismiss?: () => void;
   } = {}
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -30,9 +30,9 @@ async function mountDialog(
       />
     );
   });
-}
+};
 
-function option(label: string): HTMLButtonElement {
+const option = (label: string): HTMLButtonElement => {
   const match = [
     ...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"),
   ].find((button) => button.textContent?.includes(label));
@@ -40,7 +40,7 @@ function option(label: string): HTMLButtonElement {
     throw new Error(`Missing ${label} option`);
   }
   return match;
-}
+};
 
 describe("LookAndFeelAnnouncementDialog", () => {
   afterEach(async () => {

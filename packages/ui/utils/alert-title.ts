@@ -47,7 +47,7 @@ const TITLE_LINE = new RegExp(
  * Split an alert body into its title line and the rest, or return null when
  * the first line is not a title line by the grammar above.
  */
-export function parseAlertTitleLine(body: string): AlertTitleLine | null {
+export const parseAlertTitleLine = (body: string): AlertTitleLine | null => {
   const firstBreak = body.indexOf("\n");
   const first = firstBreak === -1 ? body : body.slice(0, firstBreak);
   const after = firstBreak === -1 ? "" : body.slice(firstBreak + 1);
@@ -63,9 +63,9 @@ export function parseAlertTitleLine(body: string): AlertTitleLine | null {
 
   const trimmedTitle = title?.trim();
   const fields: Omit<AlertTitleLine, "rest"> = {
-    ...(emoji !== undefined ? { emoji } : {}),
-    ...(trimmedTitle !== undefined ? { title: trimmedTitle } : {}),
-    ...(icon !== undefined ? { icon } : {}),
+    ...(emoji === undefined ? {} : { emoji }),
+    ...(trimmedTitle === undefined ? {} : { title: trimmedTitle }),
+    ...(icon === undefined ? {} : { icon }),
   };
 
   // The next line must be empty, or the block must end.
@@ -79,4 +79,4 @@ export function parseAlertTitleLine(body: string): AlertTitleLine | null {
     return { ...fields, rest };
   }
   return { ...fields, rest: "" };
-}
+};

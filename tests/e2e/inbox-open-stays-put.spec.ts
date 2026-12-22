@@ -78,11 +78,11 @@ interface World {
 
 let world: World;
 
-async function seed(
+const seed = async (
   agent: SimAgent,
   path: string,
   key: string
-): Promise<string[]> {
+): Promise<string[]> => {
   const threads: string[] = [];
   for (const [n, subject] of NEWS.entries()) {
     // One agent session per thread, so each message starts its own thread (no name chips).
@@ -93,10 +93,12 @@ async function seed(
       agent_session: `ses_${key}_${n}`,
     } as Parameters<SimAgent["send"]>[0]);
     threads.push(String(sent.thread_id));
-    await new Promise((r) => setTimeout(r, 15));
+    await new Promise((r) => {
+      setTimeout(r, 15);
+    });
   }
   return threads;
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -155,12 +157,12 @@ test.beforeAll(async () => {
   }
   const url = started.stdout.trim();
   const list = (await (
-    await fetch(`${url.replace(/\/$/, "")}/api/inbox/projects`)
+    await fetch(`${url.replace(/\/$/u, "")}/api/inbox/projects`)
   ).json()) as { projects: { id: string; root: string }[] };
   for (const project of Object.values(projects)) {
     project.id = list.projects.find((p) => p.root === project.path)!.id;
   }
-  world = { root, env, url: url.replace(/\/$/, ""), agent, projects };
+  world = { root, env, url: url.replace(/\/$/u, ""), agent, projects };
 });
 
 test.afterAll(async () => {
@@ -199,22 +201,22 @@ const isBold = (page: Page, id: string) =>
     .evaluate((r) => r.classList.contains("ib-u"));
 
 /** Open a row the keyboard's way, and wait for the look to be recorded and the list read again. */
-async function openWithKeyboard(page: Page, id: string): Promise<void> {
+const openWithKeyboard = async (page: Page, id: string): Promise<void> => {
   const row = page.locator(`.ib-listcol .ib-lbody [data-thread-id="${id}"]`);
   await row.focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("section.ib-pane")).toBeVisible();
   await expect.poll(() => isBold(page, id)).toBe(false);
-}
+};
 
-async function shot(page: Page, name: string): Promise<void> {
+const shot = async (page: Page, name: string): Promise<void> => {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.waitForTimeout(150);
     await page.screenshot({ path: join(proofDir, `${name}-${scheme}.png`) });
   }
   await page.emulateMedia({ colorScheme: "dark" });
-}
+};
 
 interface Frame {
   t: number;
@@ -228,7 +230,7 @@ interface Frame {
 }
 
 /** Sample every frame for `ms` from now (rows' tops, settle animations, fading copies). */
-async function sampleFrames(page: Page, ms: number): Promise<void> {
+const sampleFrames = async (page: Page, ms: number): Promise<void> => {
   await page.evaluate((duration) => {
     const frames: Frame[] = [];
     (window as unknown as { __frames: Frame[] }).__frames = frames;
@@ -261,7 +263,7 @@ async function sampleFrames(page: Page, ms: number): Promise<void> {
     };
     requestAnimationFrame(tick);
   }, ms);
-}
+};
 
 const framesOf = (page: Page) =>
   page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames);

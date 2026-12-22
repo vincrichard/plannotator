@@ -73,11 +73,8 @@ interface World {
 
 let world: World;
 
-function registry(): { pid: number; port: number; token: string } {
-  return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
-  );
-}
+const registry = (): { pid: number; port: number; token: string } =>
+  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
 
 /** One agent session's connection: long-polls for what the person sent it, and acknowledges a delivery. */
 class Connection {
@@ -139,7 +136,7 @@ class Connection {
   }
 }
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -150,13 +147,13 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
-async function waitFor<T>(
+const waitFor = async <T>(
   what: string,
   check: () => T | null | undefined | false,
   timeoutMs = 15_000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = check();
@@ -166,23 +163,25 @@ async function waitFor<T>(
     if (Date.now() > deadline) {
       throw new Error(`timed out waiting for ${what}`);
     }
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => {
+      setTimeout(r, 100);
+    });
   }
-}
+};
 
-async function threadMessages(): Promise<
+const threadMessages = async (): Promise<
   {
     id: string;
     author: { kind: string; session?: string };
     to?: { host: string; session: string } | null;
   }[]
-> {
+> => {
   const response = await fetch(
     `http://127.0.0.1:${registry().port}/api/inbox/threads/${world.threadId}`
   );
   return ((await response.json()) as { thread: { messages: never[] } }).thread
     .messages;
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -246,7 +245,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     throw new Error("Expected first message author session");
   }
   world.asker = first.author.session;
-  expect(world.asker).toMatch(/^ses_/);
+  expect(world.asker).toMatch(/^ses_/u);
 });
 
 test.afterAll(async () => {
@@ -291,7 +290,7 @@ test("the asking session stopped and another is live: the thread says so, Send a
 
   await pane.getByText("Retry 3 times with backoff").click();
   await expect(
-    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/)
+    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/u)
   ).toBeVisible();
   await pane
     .locator(".ib-pfoot")
@@ -388,7 +387,7 @@ test("the asking session stopped and another is live: the thread says so, Send a
 
   await taker.deliver(command.id);
   await expect(pane.locator('[data-delivery="delivered"]')).toHaveText(
-    /^Delivered to Pi \(another session\), \d{1,2}:\d{2} [AP]M$/
+    /^Delivered to Pi \(another session\), \d{1,2}:\d{2} [AP]M$/u
   );
   await page.waitForTimeout(2000);
   expect(taker.commands).toHaveLength(1);

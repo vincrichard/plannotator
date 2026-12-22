@@ -25,7 +25,7 @@ const decoratedRanges = new Map<string, vscode.Range[]>();
 
 // ── Public API ─────────────────────────────────────────────────────
 
-export function setActiveProxyPort(port: number | null): void {
+export const setActiveProxyPort = (port: number | null): void => {
   activeProxyPort = port;
   if (port === null) {
     disposeAllThreads();
@@ -37,7 +37,7 @@ export function setActiveProxyPort(port: number | null): void {
   } else {
     createController();
   }
-}
+};
 
 function createController(): void {
   if (commentController) {
@@ -58,10 +58,10 @@ function createController(): void {
   };
 }
 
-export function registerEditorAnnotationCommand(
+export const registerEditorAnnotationCommand = (
   context: vscode.ExtensionContext,
   log: vscode.LogOutputChannel
-): void {
+): void => {
   // Create decoration type with gutter icon
   const gutterIconPath = vscode.Uri.file(
     path.join(context.extensionPath, "images", "annotation-gutter.svg")
@@ -241,7 +241,7 @@ export function registerEditorAnnotationCommand(
       }
     })
   );
-}
+};
 
 // ── Decoration helpers ─────────────────────────────────────────────
 

@@ -234,7 +234,7 @@ describe("annotate stdout", () => {
  */
 describe("annotate client-lease call sites", () => {
   /** Slice out the option object literal of every startAnnotateServer( call. */
-  function annotateServerCallSites(source: string): string[] {
+  const annotateServerCallSites = (source: string): string[] => {
     const sites: string[] = [];
     const call = "startAnnotateServer({";
     for (
@@ -257,7 +257,7 @@ describe("annotate client-lease call sites", () => {
       }
     }
     return sites;
-  }
+  };
 
   test("every startAnnotateServer call site advertises the lease via the shared predicate", () => {
     const source = readFileSync(join(import.meta.dir, "index.ts"), "utf-8");

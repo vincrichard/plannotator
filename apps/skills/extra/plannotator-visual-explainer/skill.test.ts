@@ -25,7 +25,7 @@ interface CapturedMermaidConfig {
   themeVariables?: Record<string, unknown>;
 }
 
-function captureMermaidConfig(colorScheme: "light" | "dark") {
+const captureMermaidConfig = (colorScheme: "light" | "dark") => {
   let captured: CapturedMermaidConfig | undefined;
   const runExample = new Function(
     "mermaid",
@@ -53,7 +53,7 @@ function captureMermaidConfig(colorScheme: "light" | "dark") {
   }
 
   return { name: colorScheme, config: captured };
-}
+};
 
 describe("plannotator-visual-explainer Mermaid theming", () => {
   test("keeps the Mermaid theming section", () => {
@@ -64,21 +64,21 @@ describe("plannotator-visual-explainer Mermaid theming", () => {
   });
 
   test("uses Mermaid-compatible literal colors", () => {
-    const literalColors = mermaidExample.match(/#[0-9a-f]{6}\b/gi) ?? [];
+    const literalColors = mermaidExample.match(/#[0-9a-f]{6}\b/giu) ?? [];
     expect(mermaidExample).toContain("themeVariables");
     expect(literalColors.length).toBeGreaterThanOrEqual(10);
   });
 
   test("keeps CSS color processing outside Mermaid themeVariables", () => {
-    expect(mermaidSection).not.toMatch(/\boklch\(\s*[^)]/i);
-    expect(mermaidSection).not.toMatch(/\bvar\(\s*[^)]/i);
-    expect(mermaidSection).not.toMatch(/\bcolor-mix\(\s*[^)]/i);
+    expect(mermaidSection).not.toMatch(/\boklch\(\s*[^)]/iu);
+    expect(mermaidSection).not.toMatch(/\bvar\(\s*[^)]/iu);
+    expect(mermaidSection).not.toMatch(/\bcolor-mix\(\s*[^)]/iu);
   });
 
   test("preserves OKLCH for ordinary page CSS", () => {
-    expect(themeOverride).toMatch(/--background:\s+oklch\(/);
+    expect(themeOverride).toMatch(/--background:\s+oklch\(/u);
     expect(themeOverride).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*--background:\s+oklch\(/
+      /@media \(prefers-color-scheme: dark\)[\s\S]*--background:\s+oklch\(/u
     );
   });
 
@@ -189,7 +189,7 @@ describe("plannotator-visual-explainer Mermaid theming", () => {
       throw new Error(`Mermaid render probe failed:\n${stderr || stdout}`);
     }
     expect(stdout).toMatch(
-      /Rendered 4 Mermaid 12\.[0-9.]+\.[0-9]+ SVGs without error signatures/
+      /Rendered 4 Mermaid 12\.[0-9.]+\.[0-9]+ SVGs without error signatures/u
     );
   }, 20_000);
 
@@ -228,16 +228,17 @@ describe("plannotator-visual-explainer diagram shell", () => {
     // a static viewport's overflow, painting the zoomed diagram over the
     // caption. The reference viewport rule must keep both declarations.
     const rule =
-      /\.mermaid-viewport\s*\{([^}]*)\}/.exec(diagramShell)?.[1] ?? "";
-    expect(rule).toMatch(/position:\s*relative/);
-    expect(rule).toMatch(/overflow:\s*hidden/);
+      /\.mermaid-viewport\s*\{([^}]*)\}/u.exec(diagramShell)?.[1] ?? "";
+    expect(rule).toMatch(/position:\s*relative/u);
+    expect(rule).toMatch(/overflow:\s*hidden/u);
   });
 
   test("canvas stays absolutely positioned", () => {
     // Failure caught: the canvas losing absolute positioning, which would put
     // the zoomed SVG back in flow and push the caption down the page instead
     // of panning inside the viewport.
-    const rule = /\.mermaid-canvas\s*\{([^}]*)\}/.exec(diagramShell)?.[1] ?? "";
-    expect(rule).toMatch(/position:\s*absolute/);
+    const rule =
+      /\.mermaid-canvas\s*\{([^}]*)\}/u.exec(diagramShell)?.[1] ?? "";
+    expect(rule).toMatch(/position:\s*absolute/u);
   });
 });

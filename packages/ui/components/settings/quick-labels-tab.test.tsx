@@ -73,16 +73,16 @@ afterEach(async () => {
   }
 });
 
-async function mount(ui: React.ReactElement) {
+const mount = async (ui: React.ReactElement) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(ui);
   });
-}
+};
 
-async function openLabelsTab() {
+const openLabelsTab = async () => {
   const { Settings } = must(settingsModule, "settingsModule");
   await mount(
     <Settings
@@ -102,7 +102,7 @@ async function openLabelsTab() {
   await act(async () => {
     tab.click();
   });
-}
+};
 
 const rows = () => [
   ...document.querySelectorAll<HTMLElement>("[data-quick-label-row]"),
@@ -127,7 +127,7 @@ const rowByText = (text: string) => {
   return row;
 };
 
-async function typeInto(input: HTMLInputElement | null, value: string) {
+const typeInto = async (input: HTMLInputElement | null, value: string) => {
   const target = must(input, "input");
   const setter = must(
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set,
@@ -137,7 +137,7 @@ async function typeInto(input: HTMLInputElement | null, value: string) {
     setter.call(target, value);
     target.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
 async function click(el: Element | null | undefined) {
   const target = must(el, "click target");
@@ -149,7 +149,7 @@ async function click(el: Element | null | undefined) {
   });
 }
 
-function pressAltDigit(digit: number) {
+const pressAltDigit = (digit: number) => {
   window.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: String(digit),
@@ -159,13 +159,13 @@ function pressAltDigit(digit: number) {
       cancelable: true,
     })
   );
-}
+};
 
 /** Apply Alt+N on a real annotation toolbar (which reads the saved list) and
  *  return the label it applied. */
-async function labelForAltDigit(
+const labelForAltDigit = async (
   digit: number
-): Promise<QuickLabel | undefined> {
+): Promise<QuickLabel | undefined> => {
   const anchor = document.createElement("p");
   anchor.textContent = "annotated paragraph";
   document.body.append(anchor);
@@ -186,7 +186,7 @@ async function labelForAltDigit(
   await unmount();
   anchor.remove();
   return applied[0];
-}
+};
 
 describe.if(hasDom)(
   "Settings → Labels: reorder and editable emoji (#1736)",
@@ -200,7 +200,7 @@ describe.if(hasDom)(
       const before = rowByText("Verify this");
       expect(
         before.querySelector("[data-quick-label-shortcut]")?.textContent
-      ).toMatch(/3$/);
+      ).toMatch(/3$/u);
       await click(before.querySelector('[data-quick-label-move="up"]'));
       await click(
         rowByText("Verify this").querySelector('[data-quick-label-move="up"]')
@@ -214,7 +214,7 @@ describe.if(hasDom)(
       const moved = rowByText("Verify this");
       expect(
         moved.querySelector("[data-quick-label-shortcut]")?.textContent
-      ).toMatch(/1$/);
+      ).toMatch(/1$/u);
       expect(
         moved.querySelector<HTMLInputElement>("[data-quick-label-emoji]")?.value
       ).toBe(verify.emoji);
@@ -298,7 +298,9 @@ describe.if(hasDom)(
         article.dispatchEvent(
           new MouseEvent("mouseup", { bubbles: true, cancelable: true })
         );
-        await new Promise((r) => setTimeout(r, 20));
+        await new Promise((r) => {
+          setTimeout(r, 20);
+        });
       });
       expect(document.querySelector(".annotation-toolbar")).not.toBeNull();
       await act(async () => {
@@ -430,7 +432,7 @@ describe.if(hasDom)(
         console.error = original;
       }
       const keyWarnings = errors.filter((args) =>
-        args.some((a) => typeof a === "string" && /same key/i.test(a))
+        args.some((a) => typeof a === "string" && /same key/iu.test(a))
       );
       expect(keyWarnings).toEqual([]);
     });

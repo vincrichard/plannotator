@@ -47,10 +47,10 @@ const paneTheme = EditorView.theme({
   },
 });
 
-function lineMarks(
+const lineMarks = (
   state: EditorState,
   range: readonly [number, number] | null
-): DecorationSet {
+): DecorationSet => {
   if (range === null) {
     return Decoration.none;
   }
@@ -63,9 +63,9 @@ function lineMarks(
     );
   }
   return Decoration.set(marks);
-}
+};
 
-function Strip({
+const Strip = ({
   tone,
   title,
   children,
@@ -77,30 +77,28 @@ function Strip({
   children?: React.ReactNode;
   action?: React.ReactNode;
   dataAttr: string;
-}) {
-  return (
-    <div
-      {...{ [dataAttr]: "" }}
-      role={tone === "destructive" ? "alert" : "status"}
-      className={cn(
-        "flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs",
-        tone === "destructive"
-          ? "border-destructive/40 bg-destructive/5 text-destructive"
-          : "border-primary/30 bg-primary/5 text-foreground"
+}) => (
+  <div
+    {...{ [dataAttr]: "" }}
+    role={tone === "destructive" ? "alert" : "status"}
+    className={cn(
+      "flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs",
+      tone === "destructive"
+        ? "border-destructive/40 bg-destructive/5 text-destructive"
+        : "border-primary/30 bg-primary/5 text-foreground"
+    )}
+  >
+    <div className="min-w-0 flex-1">
+      <div className="font-medium">{title}</div>
+      {children !== undefined && (
+        <div className="text-muted-foreground mt-0.5">{children}</div>
       )}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="font-medium">{title}</div>
-        {children !== undefined && (
-          <div className="text-muted-foreground mt-0.5">{children}</div>
-        )}
-      </div>
-      {action}
     </div>
-  );
-}
+    {action}
+  </div>
+);
 
-export function DiagramSourcePane({
+export const DiagramSourcePane = ({
   draft,
   editable,
   markedLines,
@@ -111,7 +109,7 @@ export function DiagramSourcePane({
   /** The selected comment's source line range, marked in the gutter. */
   markedLines: readonly [number, number] | null;
   className?: string;
-}) {
+}) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editableCompartment = useRef(new Compartment());
@@ -309,4 +307,4 @@ export function DiagramSourcePane({
       />
     </section>
   );
-}
+};

@@ -78,51 +78,44 @@ export interface ConnectContext {
 const SERVER = "plannotator-inbox";
 
 /** POSIX single-quoting where a word needs it; plain words stay bare. */
-export function shellWord(word: string): string {
-  return /^[A-Za-z0-9_\-./:=@%+,~]+$/.test(word)
+export const shellWord = (word: string): string =>
+  /^[A-Za-z0-9_\-./:=@%+,~]+$/u.test(word)
     ? word
     : `'${word.replaceAll("'", `'\\''`)}'`;
-}
 
-export function shellLine(words: readonly string[]): string {
-  return words.map(shellWord).join(" ");
-}
+export const shellLine = (words: readonly string[]): string =>
+  words.map(shellWord).join(" ");
 
-function stdio(ctx: ConnectContext): { command: string; args: string[] } {
+const stdio = (ctx: ConnectContext): { command: string; args: string[] } => {
   const [command = "plannotator", ...args] = ctx.command;
   return { command, args };
-}
+};
 
-function json(value: unknown): string {
-  return JSON.stringify(value, null, 2);
-}
+const json = (value: unknown): string => JSON.stringify(value, null, 2);
 
-function mcpServersSnippet(ctx: ConnectContext): string {
-  return json({ mcpServers: { [SERVER]: stdio(ctx) } });
-}
+const mcpServersSnippet = (ctx: ConnectContext): string =>
+  json({ mcpServers: { [SERVER]: stdio(ctx) } });
 
 /** base64 of UTF-8 text, browser and Bun alike. */
-function base64(text: string): string {
+const base64 = (text: string): string => {
   const bytes = new TextEncoder().encode(text);
   let binary = "";
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
   }
   return btoa(binary);
-}
+};
 
 /** Cursor's documented install link: the single server's JSON, base64, no mcpServers wrapper. */
-export function cursorInstallLink(ctx: ConnectContext): string {
-  return `cursor://anysphere.cursor-deeplink/mcp/install?name=${SERVER}&config=${encodeURIComponent(base64(JSON.stringify(stdio(ctx))))}`;
-}
+export const cursorInstallLink = (ctx: ConnectContext): string =>
+  `cursor://anysphere.cursor-deeplink/mcp/install?name=${SERVER}&config=${encodeURIComponent(base64(JSON.stringify(stdio(ctx))))}`;
 
 /** VS Code's documented install link: `{ name, ...server config }`, URI-encoded. */
-export function vscodeInstallLink(ctx: ConnectContext): string {
-  return `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: SERVER, type: "stdio", ...stdio(ctx) }))}`;
-}
+export const vscodeInstallLink = (ctx: ConnectContext): string =>
+  `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: SERVER, type: "stdio", ...stdio(ctx) }))}`;
 
 /** Goose's documented extension link: `cmd` plus one `arg` per argument. */
-export function gooseInstallLink(ctx: ConnectContext): string {
+export const gooseInstallLink = (ctx: ConnectContext): string => {
   const { command, args } = stdio(ctx);
   const params = [
     `cmd=${encodeURIComponent(command)}`,
@@ -135,13 +128,13 @@ export function gooseInstallLink(ctx: ConnectContext): string {
     "timeout=300"
   );
   return `goose://extension?${params.join("&")}`;
-}
+};
 
 /** What "Use MCP instead" reveals under each Plannotator host's card. */
-export function hostMcpSnippet(
+export const hostMcpSnippet = (
   host: "claude-code" | "pi" | "opencode",
   ctx: ConnectContext
-): string {
+): string => {
   const cmd = shellLine(ctx.command);
   if (host === "claude-code") {
     return `claude mcp add --scope user ${SERVER} -- ${cmd}`;
@@ -150,9 +143,12 @@ export function hostMcpSnippet(
     return `pi mcp add ${SERVER} -- ${cmd}`;
   }
   return `opencode.json: "mcp": { "${SERVER}": { "type": "local", "command": ${JSON.stringify([...ctx.command])}, "enabled": true } }`;
-}
+};
 
-export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
+export const harnessPanel = (
+  id: HarnessId,
+  ctx: ConnectContext
+): HarnessPanel => {
   const cmd = shellLine(ctx.command);
   switch (id) {
     case "claude-code": {
@@ -366,4 +362,4 @@ export function harnessPanel(id: HarnessId, ctx: ConnectContext): HarnessPanel {
       };
     }
   }
-}
+};

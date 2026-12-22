@@ -47,7 +47,7 @@ afterEach(async () => {
   }
 });
 
-function world() {
+const world = () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-guide-comments-"))
   );
@@ -64,15 +64,15 @@ function world() {
   });
   writeFileSync(join(project, "notes.md"), "# Notes\n");
   return { root, project, dataDir: join(root, "data") };
-}
+};
 
-async function start(dataDir: string): Promise<InboxServer> {
+const start = async (dataDir: string): Promise<InboxServer> => {
   const server = await startInboxServer({ dataDir });
   servers.push(server);
   return server;
-}
+};
 
-async function agent(server: InboxServer): Promise<Client> {
+const agent = async (server: InboxServer): Promise<Client> => {
   const client = new Client({
     name: "inbox-guide-comments-test",
     version: "1.0.0",
@@ -84,7 +84,7 @@ async function agent(server: InboxServer): Promise<Client> {
   );
   clients.push(client);
   return client;
-}
+};
 
 async function call(
   client: Client,
@@ -102,57 +102,53 @@ async function call(
   return result.structuredContent;
 }
 
-function post(
+const post = (
   server: InboxServer,
   path: string,
   body: unknown,
   headers: Record<string, string> = {}
-): Promise<Response> {
-  return fetch(`http://127.0.0.1:${server.port}${path}`, {
+): Promise<Response> =>
+  fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
-}
 
-async function pending(
+const pending = async (
   server: InboxServer,
   threadId: string
-): Promise<InboxAnnotationRecord[]> {
+): Promise<InboxAnnotationRecord[]> => {
   const model = (await (
     await fetch(
       `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}/attachments`
     )
   ).json()) as { annotations: InboxAnnotationRecord[] };
   return model.annotations;
-}
+};
 
 /** A line comment as the guide reader makes it (the review app's CodeAnnotation). */
-function comment(overrides: Record<string, unknown> = {}) {
-  return {
-    id: "ann-guide-1",
-    type: "comment",
-    scope: "line",
-    filePath: "src/auth.ts",
-    lineStart: 1,
-    lineEnd: 1,
-    side: "new",
-    text: "Refresh before it expires, not after.",
-    selectedText: "new",
-    createdAt: 1,
-    ...overrides,
-  };
-}
+const comment = (overrides: Record<string, unknown> = {}) => ({
+  id: "ann-guide-1",
+  type: "comment",
+  scope: "line",
+  filePath: "src/auth.ts",
+  lineStart: 1,
+  lineEnd: 1,
+  side: "new",
+  text: "Refresh before it expires, not after.",
+  selectedText: "new",
+  createdAt: 1,
+  ...overrides,
+});
 
-async function sendGuide(client: Client, project: string) {
-  return await call(client, "submit_guide", {
+const sendGuide = async (client: Client, project: string) =>
+  await call(client, "submit_guide", {
     project_path: project,
     ...GUIDE_BRIEF_EXAMPLE,
     agent_session: "ses_guide",
     agent_name: "Pi",
     agent_host: "pi",
   });
-}
 
 test("a comment on a guide's diff is kept with the thread's annotations, edits in place, and is removed", async () => {
   const { project, dataDir } = world();

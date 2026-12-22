@@ -13,7 +13,7 @@ let host: HTMLElement | undefined;
 let originalFetch: typeof fetch;
 let preview: ReturnType<typeof useCodeNavPreview>;
 
-function Harness({
+const Harness = ({
   path,
   snapshot,
   changed,
@@ -21,10 +21,10 @@ function Harness({
   path: string;
   snapshot: string;
   changed?: DiffFile;
-}) {
+}) => {
   preview = useCodeNavPreview(path, changed, "main", snapshot);
   return null;
-}
+};
 
 async function render(
   path = "helper.ts",
@@ -42,7 +42,7 @@ async function render(
         key={`${path}:${snapshot}`}
         path={path}
         snapshot={snapshot}
-        {...(changed !== undefined ? { changed } : {})}
+        {...(changed === undefined ? {} : { changed })}
       />
     );
   });

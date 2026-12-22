@@ -35,7 +35,7 @@ const STREAM = `${BASE}/stream`;
 // Factory
 // ---------------------------------------------------------------------------
 
-export function createExternalAnnotationHandler(mode: "plan" | "review") {
+export const createExternalAnnotationHandler = (mode: "plan" | "review") => {
   const store = createAnnotationStore<StorableAnnotation>();
   const subscribers = new Set<ServerResponse>();
   const transform = mode === "plan" ? transformPlanInput : transformReviewInput;
@@ -225,4 +225,4 @@ export function createExternalAnnotationHandler(mode: "plan" | "review") {
       return false;
     },
   };
-}
+};

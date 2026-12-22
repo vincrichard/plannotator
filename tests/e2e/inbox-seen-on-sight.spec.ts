@@ -154,7 +154,7 @@ test.beforeAll(async () => {
     thread: "",
     root: "",
   };
-  const url = started.stdout.trim().replace(/\/$/, "");
+  const url = started.stdout.trim().replace(/\/$/u, "");
   const list = (await (await fetch(`${url}/api/inbox/projects`)).json()) as {
     projects: { id: string; root: string }[];
   };
@@ -187,14 +187,14 @@ const rowsOf = (page: Page) =>
     .locator(".ib-listcol .ib-lbody [data-thread-id]")
     .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-thread-id")!));
 /** What the store says about the thread now (its list row). */
-async function storeRow(
+const storeRow = async (
   threadId: string
-): Promise<{ section: string; unseen: number; unread: boolean }> {
+): Promise<{ section: string; unseen: number; unread: boolean }> => {
   const answer = (await (
     await fetch(`${world.url}/api/inbox/threads/${threadId}`)
   ).json()) as { row: { section: string; unseen: number; unread: boolean } };
   return answer.row;
-}
+};
 const reply = (key: Key, body: string) =>
   world.agent.send({
     project_path: world.projects[key].path,
@@ -206,11 +206,11 @@ const noticeText = (page: Page) =>
     .locator("[data-inbox-notice]")
     .evaluateAll((n) => n.map((e) => e.textContent ?? "").join(" "));
 
-async function shot(page: Page, name: string): Promise<void> {
+const shot = async (page: Page, name: string): Promise<void> => {
   await page.screenshot({ path: join(proofDir, `${name}.png`) });
-}
+};
 
-async function openRow(page: Page, key: Key, tap = false): Promise<void> {
+const openRow = async (page: Page, key: Key, tap = false): Promise<void> => {
   const id = world.projects[key].thread;
   if (tap) {
     await row(page, id).tap();
@@ -220,9 +220,9 @@ async function openRow(page: Page, key: Key, tap = false): Promise<void> {
   await expect(page.locator("section.ib-pane")).toBeVisible();
   await expect.poll(() => isBold(page, id)).toBe(false);
   await expect.poll(async () => (await storeRow(id)).unseen).toBe(0);
-}
+};
 
-async function inFront(page: Page): Promise<void> {
+const inFront = async (page: Page): Promise<void> => {
   await page.bringToFront();
   await expect
     .poll(() =>
@@ -231,7 +231,7 @@ async function inFront(page: Page): Promise<void> {
       )
     )
     .toBe(true);
-}
+};
 
 test("desktop, at the end of the thread: the arrival scrolls into view, the row bolds in place, and a second later it is seen", async ({
   browser,

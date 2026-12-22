@@ -244,9 +244,9 @@ export interface ServerResult {
  * - Obsidian/Bear integrations
  * - Port conflict retries
  */
-export async function startPlannotatorServer(
+export const startPlannotatorServer = async (
   options: ServerOptions
-): Promise<ServerResult> {
+): Promise<ServerResult> => {
   const {
     origin,
     htmlContent,
@@ -328,9 +328,9 @@ export async function startPlannotatorServer(
   const aiRuntime =
     mode !== "archive" && resolveAIEnabled()
       ? await createAIRuntime({
-          ...(options.sessionBridge !== undefined
-            ? { sessionBridge: options.sessionBridge }
-            : {}),
+          ...(options.sessionBridge === undefined
+            ? {}
+            : { sessionBridge: options.sessionBridge }),
           getServerPort: () => boundPort,
         })
       : null;
@@ -426,7 +426,7 @@ export async function startPlannotatorServer(
         : null;
     appendFeedbackRecord({
       project,
-      ...(origin !== undefined ? { origin } : {}),
+      ...(origin === undefined ? {} : { origin }),
       surface: "plan",
       decision,
       target: {
@@ -438,7 +438,7 @@ export async function startPlannotatorServer(
             }
           : {}),
       },
-      ...(feedback !== undefined ? { feedback } : {}),
+      ...(feedback === undefined ? {} : { feedback }),
     });
   };
 
@@ -908,7 +908,8 @@ export async function startPlannotatorServer(
           let feedback: string | undefined;
           let agentSwitch: string | undefined;
           let requestedPermissionMode: string | undefined;
-          let planSaveEnabled = true; // default to enabled for backwards compat
+          // default to enabled for backwards compat
+          let planSaveEnabled = true;
           let planSaveCustomPath: string | undefined;
           let draftGeneration: number | undefined;
           const rawApproveBody = (await req.json().catch(() => ({}))) as Record<
@@ -1028,12 +1029,12 @@ export async function startPlannotatorServer(
           decisionSettled = true;
           resolveDecision({
             approved: true,
-            ...(feedback !== undefined ? { feedback } : {}),
-            ...(savedPath !== undefined ? { savedPath } : {}),
-            ...(agentSwitch !== undefined ? { agentSwitch } : {}),
-            ...(effectivePermissionMode !== undefined
-              ? { permissionMode: effectivePermissionMode }
-              : {}),
+            ...(feedback === undefined ? {} : { feedback }),
+            ...(savedPath === undefined ? {} : { savedPath }),
+            ...(agentSwitch === undefined ? {} : { agentSwitch }),
+            ...(effectivePermissionMode === undefined
+              ? {}
+              : { permissionMode: effectivePermissionMode }),
           });
           return Response.json({ ok: true, savedPath });
         }
@@ -1041,7 +1042,8 @@ export async function startPlannotatorServer(
         // API: Deny with feedback
         if (url.pathname === "/api/deny" && req.method === "POST") {
           let feedback = "Plan rejected by user";
-          let planSaveEnabled = true; // default to enabled for backwards compat
+          // default to enabled for backwards compat
+          let planSaveEnabled = true;
           let planSaveCustomPath: string | undefined;
           let draftGeneration: number | undefined;
           let answersOnly = false;
@@ -1099,7 +1101,7 @@ export async function startPlannotatorServer(
           resolveDecision({
             approved: false,
             feedback,
-            ...(savedPath !== undefined ? { savedPath } : {}),
+            ...(savedPath === undefined ? {} : { savedPath }),
             ...(answersOnly ? { answersOnly: true } : {}),
           });
           return Response.json({ ok: true, savedPath });
@@ -1207,4 +1209,4 @@ export async function startPlannotatorServer(
     stop,
     hostControl,
   };
-}
+};

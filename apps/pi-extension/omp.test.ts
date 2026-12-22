@@ -49,7 +49,7 @@ afterAll(() => {
 });
 
 /** The extension refuses to open without its built HTML; a stub is enough for the API proof. */
-function stubHtml(): void {
+const stubHtml = (): void => {
   for (const name of ["plannotator.html", "review-editor.html"]) {
     const path = join(extensionDir, name);
     if (existsSync(path)) {
@@ -58,13 +58,13 @@ function stubHtml(): void {
     writeFileSync(path, "<!doctype html><title>test</title>");
     stubbed.push(path);
   }
-}
+};
 
-async function waitFor<T>(
+const waitFor = async <T>(
   what: string,
   check: () => T | undefined | null | false,
   ms = 30_000
-): Promise<T> {
+): Promise<T> => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const value = check();
@@ -74,7 +74,7 @@ async function waitFor<T>(
     await Bun.sleep(100);
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
 describe.skipIf(!ompBin || process.platform === "win32")(
   "Oh My Pi: Ask this session (the real omp in RPC mode)",
@@ -185,7 +185,7 @@ describe.skipIf(!ompBin || process.platform === "win32")(
             if (event.type !== "extension_ui_request") {
               continue;
             }
-            const match = /http:\/\/(?:localhost|127\.0\.0\.1):\d+/.exec(
+            const match = /http:\/\/(?:localhost|127\.0\.0\.1):\d+/u.exec(
               JSON.stringify(event)
             );
             if (match) {

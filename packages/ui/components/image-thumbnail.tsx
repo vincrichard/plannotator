@@ -8,7 +8,8 @@ export type ImageSrcResolver = (path: string, base?: string) => string;
  */
 const defaultImageSrcResolver: ImageSrcResolver = (path, base) => {
   if (path.startsWith("http://") || path.startsWith("https://")) {
-    return path; // Remote URL, use directly
+    // Remote URL, use directly
+    return path;
   }
   let url = `/api/image?path=${encodeURIComponent(path)}`;
   if (base && !path.startsWith("/")) {

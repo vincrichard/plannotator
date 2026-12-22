@@ -1,17 +1,16 @@
 import { parsePatchHunks } from "./patch-hunks";
 import type { ReviewDiscussionAnchor } from "./review-discussions";
 
-export function limitDiscussionContext(value: string, max = 8000): string {
-  return value.length > max
+export const limitDiscussionContext = (value: string, max = 8000): string =>
+  value.length > max
     ? `${value.slice(0, max)}\n[Excerpt shortened; select fewer lines for more detail.]`
     : value;
-}
 
 /** Preserve both sides' source coordinates without attaching unrelated hunks or files. */
-export function selectedDiffContext(
+export const selectedDiffContext = (
   patch: string,
   anchor: ReviewDiscussionAnchor
-): string {
+): string => {
   const rows: {
     text: string;
     old?: number;
@@ -28,8 +27,8 @@ export function selectedDiffContext(
       const line = anchor.side === "old" ? oldLine : newLine;
       rows.push({
         text,
-        ...(oldLine !== undefined ? { old: oldLine } : {}),
-        ...(newLine !== undefined ? { new: newLine } : {}),
+        ...(oldLine === undefined ? {} : { old: oldLine }),
+        ...(newLine === undefined ? {} : { new: newLine }),
         hunk: index,
         selected:
           line !== undefined &&
@@ -44,7 +43,7 @@ export function selectedDiffContext(
       for (
         let i = Math.max(0, index - 3);
         i <= Math.min(rows.length - 1, index + 3);
-        i++
+        i += 1
       ) {
         if (rows[i]?.hunk === row.hunk) {
           included.add(i);
@@ -64,16 +63,16 @@ export function selectedDiffContext(
     lines.push("[Excerpt shortened to 80 diff lines.]");
   }
   return limitDiscussionContext(`old new | diff\n${lines.join("\n")}`);
-}
+};
 
 /**
  * Selected lines of a whole file, for a question about code outside the
  * patch's hunks: the agent may have no file on disk that reads like this.
  */
-export function selectedFileContext(
+export const selectedFileContext = (
   content: string,
   anchor: Pick<ReviewDiscussionAnchor, "lineStart" | "lineEnd">
-): string {
+): string => {
   const lines = content.split("\n");
   if (anchor.lineStart < 1 || anchor.lineStart > lines.length) {
     return "";
@@ -87,18 +86,18 @@ export function selectedFileContext(
     shown.push("[Excerpt shortened to 80 lines.]");
   }
   return limitDiscussionContext(`line | reviewed file\n${shown.join("\n")}`);
-}
+};
 
 /**
  * A patch as context for a question, for reviews where the agent cannot read
  * the reviewed code from disk. A patch over `max` keeps the part around the
  * anchored lines, not its first lines.
  */
-export function patchAroundAnchor(
+export const patchAroundAnchor = (
   patch: string,
   anchor: Pick<ReviewDiscussionAnchor, "side" | "lineStart">,
   max = 8000
-): string {
+): string => {
   if (patch.length <= max) {
     return patch;
   }
@@ -128,16 +127,16 @@ export function patchAroundAnchor(
   };
   // Grow both ways from the question until neither neighbour fits.
   if (add(end)) {
-    end++;
+    end += 1;
   }
   for (let grew = true; grew;) {
     grew = false;
     if (add(start - 1)) {
-      start--;
+      start -= 1;
       grew = true;
     }
     if (add(end)) {
-      end++;
+      end += 1;
       grew = true;
     }
   }
@@ -146,4 +145,4 @@ export function patchAroundAnchor(
     ...lines.slice(start, end),
     ...(end < lines.length ? ["[Later patch lines omitted.]"] : []),
   ].join("\n");
-}
+};

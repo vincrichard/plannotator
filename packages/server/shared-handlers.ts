@@ -36,14 +36,16 @@ import {
   readReferenceSkillContent,
 } from "./review-skill-loader";
 
-function normalizeDraftGeneration(value: unknown): number | undefined {
+const normalizeDraftGeneration = (value: unknown): number | undefined => {
   if (typeof value !== "number") {
     return undefined;
   }
   return Number.isInteger(value) && value >= 0 ? value : undefined;
-}
+};
 
-export function readDraftGenerationFromUrl(req: Request): number | undefined {
+export const readDraftGenerationFromUrl = (
+  req: Request
+): number | undefined => {
   const url = new URL(req.url);
   const raw =
     url.searchParams.get("generation") ??
@@ -53,19 +55,21 @@ export function readDraftGenerationFromUrl(req: Request): number | undefined {
   }
   const value = Number(raw);
   return normalizeDraftGeneration(value);
-}
+};
 
-export function readDraftGenerationFromBody(body: unknown): number | undefined {
+export const readDraftGenerationFromBody = (
+  body: unknown
+): number | undefined => {
   if (!body || typeof body !== "object") {
     return undefined;
   }
   return normalizeDraftGeneration(
     (body as { draftGeneration?: unknown }).draftGeneration
   );
-}
+};
 
 /** Serve images from local paths or temp uploads. Used by all 3 servers. */
-export async function handleImage(req: Request): Promise<Response> {
+export const handleImage = async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
   const imagePath = url.searchParams.get("path");
   if (!imagePath) {
@@ -97,10 +101,10 @@ export async function handleImage(req: Request): Promise<Response> {
   } catch {
     return new Response("Failed to read file", { status: 500 });
   }
-}
+};
 
 /** Upload image to temp dir, return path. Used by all 3 servers. */
-export async function handleUpload(req: Request): Promise<Response> {
+export const handleUpload = async (req: Request): Promise<Response> => {
   try {
     const formData = await req.formData();
     const file = formData.get("file") as File;
@@ -121,7 +125,7 @@ export async function handleUpload(req: Request): Promise<Response> {
     const message = error instanceof Error ? error.message : "Upload failed";
     return Response.json({ error: message }, { status: 500 });
   }
-}
+};
 
 /** OpenCode agent client interface (subset of OpenCode SDK) */
 export interface OpencodeClient {
@@ -138,9 +142,9 @@ export interface OpencodeClient {
 }
 
 /** List available agents. Used by plan + review servers (OpenCode only). */
-export async function handleAgents(
+export const handleAgents = async (
   opencodeClient?: OpencodeClient
-): Promise<Response> {
+): Promise<Response> => {
   if (!opencodeClient) {
     return Response.json({ agents: [] });
   }
@@ -155,13 +159,13 @@ export async function handleAgents(
   } catch {
     return Response.json({ agents: [], error: "Failed to fetch agents" });
   }
-}
+};
 
 /** Save annotation draft. Used by all 3 servers. */
-export async function handleDraftSave(
+export const handleDraftSave = async (
   req: Request,
   contentKey: string
-): Promise<Response> {
+): Promise<Response> => {
   try {
     const body = await req.json();
     saveDraft(contentKey, body);
@@ -172,10 +176,10 @@ export async function handleDraftSave(
     console.error(`[draft] save failed: ${message}`);
     return Response.json({ error: message }, { status: 500 });
   }
-}
+};
 
 /** Load annotation draft. Used by all 3 servers. */
-export function handleDraftLoad(contentKey: string): Response {
+export const handleDraftLoad = (contentKey: string): Response => {
   const draft = loadDraft(contentKey);
   if (!draft) {
     const draftGeneration = getDraftGeneration(contentKey);
@@ -188,20 +192,23 @@ export function handleDraftLoad(contentKey: string): Response {
     );
   }
   return Response.json(draft);
-}
+};
 
 /** Delete annotation draft. Used by all 3 servers. */
-export function handleDraftDelete(contentKey: string, req?: Request): Response {
+export const handleDraftDelete = (
+  contentKey: string,
+  req?: Request
+): Response => {
   deleteDraft(contentKey, req ? readDraftGenerationFromUrl(req) : undefined);
   return Response.json({ ok: true });
-}
+};
 
 /**
  * List global agent skills for comment skill references. Used by plan +
  * annotate servers. Takes no client input (fixed roots only) and degrades to an
  * empty catalog on any failure so the composer never breaks.
  */
-export function handleReferenceSkills(): Response {
+export const handleReferenceSkills = (): Response => {
   try {
     return Response.json({ skills: listReferenceSkills() });
   } catch (error) {
@@ -210,7 +217,7 @@ export function handleReferenceSkills(): Response {
     );
     return Response.json({ skills: [] });
   }
-}
+};
 
 /**
  * Serve a referenced skill's SKILL.md contents for feedback injection
@@ -218,7 +225,7 @@ export function handleReferenceSkills(): Response {
  * against discovered skills only — it is never used as a path — so traversal
  * and absolute-path inputs answer 404, never a file outside the skill roots.
  */
-export function handleReferenceSkillContent(req: Request): Response {
+export const handleReferenceSkillContent = (req: Request): Response => {
   try {
     const name = new URL(req.url).searchParams.get("name") ?? "";
     const skill = readReferenceSkillContent(name);
@@ -232,12 +239,11 @@ export function handleReferenceSkillContent(req: Request): Response {
     );
     return Response.json({ error: "Skill content failed" }, { status: 500 });
   }
-}
+};
 
 /** Return the shared JSON response for an unmatched API route. */
-export function handleApiNotFound(path: string): Response {
-  return Response.json({ error: "Not found", path }, { status: 404 });
-}
+export const handleApiNotFound = (path: string): Response =>
+  Response.json({ error: "Not found", path }, { status: 404 });
 
 /**
  * Serve the app favicon. Used by all 3 servers (plus goal-setup).
@@ -252,7 +258,7 @@ export function handleApiNotFound(path: string): Response {
  * single source of truth, and a day-long cache would re-paint the old icon after
  * a switch. loadConfig() is a small unmemoized JSON read, once per page load.
  */
-export function handleFavicon(): Response {
+export const handleFavicon = (): Response => {
   if (getServerConfig(null).favicon === "classic") {
     return new Response(CLASSIC_FAVICON_SVG, {
       headers: { "Content-Type": "image/svg+xml", "Cache-Control": "no-cache" },
@@ -261,7 +267,7 @@ export function handleFavicon(): Response {
   return new Response(FAVICON_PNG_BYTES, {
     headers: { "Content-Type": "image/png", "Cache-Control": "no-cache" },
   });
-}
+};
 
 interface ServerReadyOptions {
   readyFile?: string;
@@ -288,9 +294,9 @@ let serverReadyTarget: string | string[] | undefined;
  * The CLI serves one session per process and sets it once it has resolved
  * what it opens, before the server starts.
  */
-export function setServerReadyTarget(
+export const setServerReadyTarget = (
   target: string | readonly string[] | undefined
-): void {
+): void => {
   if (
     target === undefined ||
     (typeof target === "string" ? !target.trim() : target.length === 0)
@@ -299,29 +305,27 @@ export function setServerReadyTarget(
     return;
   }
   serverReadyTarget = typeof target === "string" ? target : [...target];
-}
+};
 
-export function writeServerReadyMetadata(
+export const writeServerReadyMetadata = (
   readyFile: string,
   metadata: ServerReadyMetadata
-): void {
+): void => {
   mkdirSync(dirname(readyFile), { recursive: true });
   appendFileSync(readyFile, `${JSON.stringify(metadata)}\n`, "utf-8");
-}
+};
 
-export function isCodexDesktopHost(
+export const isCodexDesktopHost = (
   env: NodeJS.ProcessEnv = process.env
-): boolean {
-  return env.__CFBundleIdentifier === "com.openai.codex";
-}
+): boolean => env.__CFBundleIdentifier === "com.openai.codex";
 
 /** Attempt to open the browser for the session URL. */
-export async function handleServerReady(
+export const handleServerReady = async (
   url: string,
   isRemote: boolean,
   port: number,
   options: ServerReadyOptions = {}
-): Promise<void> {
+): Promise<void> => {
   const readyFile = options.readyFile ?? process.env.PLANNOTATOR_READY_FILE;
   if (readyFile) {
     try {
@@ -384,10 +388,10 @@ export async function handleServerReady(
       `\n  Plannotator session ready — open in your browser:\n  ${url}\n\n`
     );
   }
-}
+};
 
 /** Save to external note apps (Obsidian, Bear, Octarine). Used by plan + annotate servers. */
-export async function handleSaveNotes(req: Request): Promise<Response> {
+export const handleSaveNotes = async (req: Request): Promise<Response> => {
   const results: {
     obsidian?: IntegrationResult;
     bear?: IntegrationResult;
@@ -436,4 +440,4 @@ export async function handleSaveNotes(req: Request): Promise<Response> {
   }
 
   return Response.json({ ok: true, results });
-}
+};

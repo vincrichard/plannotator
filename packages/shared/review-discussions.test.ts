@@ -13,7 +13,7 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true });
   }
 });
-function setup(provider: "codex" | "claude" | "opencode" = "codex") {
+const setup = (provider: "codex" | "claude" | "opencode" = "codex") => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-discussion-test-"));
   roots.push(root);
   let snapshotId = "review-one";
@@ -102,9 +102,11 @@ function setup(provider: "codex" | "claude" | "opencode" = "codex") {
       decided = true;
     },
   };
-}
+};
 const settle = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
 };
 
 describe("review discussions", () => {
@@ -214,11 +216,11 @@ describe("review discussions", () => {
     const patch =
       added("big.ts", 8000, (line) => `const row${line} = ${line};`) +
       added("other-file.ts", 1, () => "OTHER_FILE");
-    async function promptFor(
+    const promptFor = async (
       patchBacking: PatchBacking | undefined,
       body: object = {},
       extraPatch = ""
-    ) {
+    ) => {
       const f = setup();
       f.options.getContext = () => ({
         snapshotId: "review-one",
@@ -236,7 +238,7 @@ describe("review discussions", () => {
       ).toBe(201);
       f.store.dispose();
       return f.calls[0].prompt;
-    }
+    };
 
     test("with nothing behind it, the fork gets the patch around the question and is told not to trust its directory", async () => {
       const prompt = await promptFor({ kind: "none" });
@@ -292,7 +294,7 @@ describe("review discussions", () => {
           added(`packages/deep/folder/file-${i}.ts`, 1, () => "x")
         ).join("")
       );
-      expect(crowd).toMatch(/- and \d+ more/);
+      expect(crowd).toMatch(/- and \d+ more/u);
       expect(crowd).toContain("+const row4000 = 4000;");
       expect(crowd.length).toBeLessThan(20_000);
     });
@@ -427,7 +429,8 @@ describe("review discussions", () => {
           codeContext: "old new | diff\n1 - | -old\n- 1 | +first",
         }))!.status
       ).toBe(201);
-      expect((await ask("last", { fileOccurrence: 7 }))!.status).toBe(201); // No such diff.
+      // No such diff.
+      expect((await ask("last", { fileOccurrence: 7 }))!.status).toBe(201);
       expect(
         (await f.request("POST", "", { ...f.question, id: "only" }))!.status
       ).toBe(201);

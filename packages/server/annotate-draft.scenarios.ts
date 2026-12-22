@@ -66,10 +66,10 @@ const draftBody = (generation: number, ids: string[]) => ({
 const idsOf = (body: { annotations?: { id: string }[] }) =>
   (body.annotations ?? []).map((a) => a.id);
 
-export function defineAnnotateDraftScenarios(
+export const defineAnnotateDraftScenarios = (
   runtime: string,
   start: StartDraftScenarioServer
-): void {
+): void => {
   describe(`${runtime} annotate drafts follow the file`, () => {
     const saved: Partial<
       Record<(typeof ENV_KEYS)[number], string | undefined>
@@ -109,11 +109,11 @@ export function defineAnnotateDraftScenarios(
     });
 
     /** Write the file with this text and open it alone. */
-    async function openFile(
+    const openFile = async (
       name: string,
       text: string,
       hostControlToken?: string
-    ): Promise<DraftScenarioServer> {
+    ): Promise<DraftScenarioServer> => {
       const filePath = join(docDir, name);
       writeFileSync(filePath, text);
       const server = await start({
@@ -123,9 +123,9 @@ export function defineAnnotateDraftScenarios(
       });
       servers.push(server);
       return server;
-    }
+    };
 
-    async function openFolder(): Promise<DraftScenarioServer> {
+    const openFolder = async (): Promise<DraftScenarioServer> => {
       const server = await start({
         markdown: "",
         filePath: docDir,
@@ -134,12 +134,12 @@ export function defineAnnotateDraftScenarios(
       });
       servers.push(server);
       return server;
-    }
+    };
 
-    function close(server: DraftScenarioServer): void {
+    const close = (server: DraftScenarioServer): void => {
       server.stop();
       servers.splice(servers.indexOf(server), 1);
-    }
+    };
 
     const post = (server: DraftScenarioServer, path: string, body: unknown) =>
       fetch(`${server.url}${path}`, {
@@ -536,4 +536,4 @@ export function defineAnnotateDraftScenarios(
       expect(idsOf(await res.json())).toEqual(["via-alias"]);
     });
   });
-}
+};

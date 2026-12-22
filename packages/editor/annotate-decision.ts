@@ -30,10 +30,10 @@ export type AnnotateDecisionRoute =
   /** Post-confirm discard: annotations dropped, positive finish recorded. */
   | { kind: "discard"; route: "feedback" | "approve" };
 
-export function resolveAnnotateDecisionAction(
+export const resolveAnnotateDecisionAction = (
   id: DecisionActionId,
   ctx: { gate: boolean }
-): AnnotateDecisionRoute {
+): AnnotateDecisionRoute => {
   switch (id) {
     case "primary": {
       return { kind: "primary" };
@@ -64,7 +64,7 @@ export function resolveAnnotateDecisionAction(
         : { kind: "discard", route: "feedback" };
     }
   }
-}
+};
 
 /**
  * Compact/touch row ids for the spec-driven decision rows. Ids double as
@@ -73,12 +73,12 @@ export function resolveAnnotateDecisionAction(
  * composer is `feedback` (it IS the change-request send), approve-with-notes
  * is `approve`, and the confirm item is `discard-finish`.
  */
-export function compactRowIdForDecisionItem(
+export const compactRowIdForDecisionItem = (
   id: DecisionMenuItem["id"]
 ): Extract<
   CompactPlanAction["id"],
   "note" | "feedback" | "approve" | "discard-finish"
-> {
+> => {
   switch (id) {
     case "note-with-approval":
     case "note-with-feedback": {
@@ -94,12 +94,11 @@ export function compactRowIdForDecisionItem(
       return "discard-finish";
     }
   }
-}
+};
 
 /** The compact primary row id for the spec's primary (data, not copy: the
  *  send icon marks the Send Feedback state; check marks Done/Approve). */
-export function compactPrimaryIdForDecision(
+export const compactPrimaryIdForDecision = (
   primary: Pick<DecisionPrimary, "icon">
-): Extract<CompactPlanAction["id"], "feedback" | "approve"> {
-  return primary.icon === "send" ? "feedback" : "approve";
-}
+): Extract<CompactPlanAction["id"], "feedback" | "approve"> =>
+  primary.icon === "send" ? "feedback" : "approve";

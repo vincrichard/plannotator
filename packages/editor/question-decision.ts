@@ -58,7 +58,7 @@ export const countQuestionAnswers = (
   for (const list of lists) {
     for (const a of list) {
       if (a.questionAnswer != null) {
-        count++;
+        count += 1;
       }
     }
   }

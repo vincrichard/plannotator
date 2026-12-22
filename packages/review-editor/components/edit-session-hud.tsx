@@ -11,12 +11,12 @@ interface EditSessionHudProps {
   dirtyStore: EditSessionDirtyStore;
 }
 
-function changeLabel(count: number): string {
+const changeLabel = (count: number): string => {
   if (count === 0) {
     return "No changes yet";
   }
   return count === 1 ? "1 change" : `${count} changes`;
-}
+};
 
 /**
  * EXPERIMENTAL edit-to-suggestion session HUD: a slim strip rendered directly

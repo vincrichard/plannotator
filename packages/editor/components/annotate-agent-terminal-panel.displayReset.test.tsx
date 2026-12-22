@@ -46,11 +46,11 @@ const NON_DEFAULT_SETTINGS: AgentTerminalDisplaySettings = {
   lineHeight: 1.35,
 };
 
-async function mountPopover(options: {
+const mountPopover = async (options: {
   side: AnnotateAgentTerminalSide;
   onChange: (updates: Partial<AgentTerminalDisplaySettings>) => void;
   onSideChange: (side: AnnotateAgentTerminalSide) => void;
-}): Promise<void> {
+}): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -65,9 +65,9 @@ async function mountPopover(options: {
       />
     );
   });
-}
+};
 
-function resetButton(): HTMLButtonElement {
+const resetButton = (): HTMLButtonElement => {
   const button = document.querySelector<HTMLButtonElement>(
     'button[aria-label="Reset terminal display settings"]'
   );
@@ -75,7 +75,7 @@ function resetButton(): HTMLButtonElement {
     throw new Error("reset button missing (popover did not open)");
   }
   return button;
-}
+};
 
 describe.if(hasDom)("agent terminal Display popover reset", () => {
   test("reset restores the display defaults and leaves the side/placement untouched", async () => {

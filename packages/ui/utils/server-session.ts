@@ -24,36 +24,33 @@ let replaced = false;
 const listeners = new Set<() => void>();
 
 /** Adopt the nonce a payload advertised (absent from an older server: no guard). */
-export function adoptServerSession(value: unknown): void {
+export const adoptServerSession = (value: unknown): void => {
   if (typeof value === "string" && value) {
     nonce = value;
   }
-}
+};
 
 /** The nonce this tab holds, or null when the server never advertised one. */
-export function currentServerSession(): string | null {
-  return nonce;
-}
+export const currentServerSession = (): string | null => nonce;
 
 /** A decision body with the nonce added (unchanged when none is held). */
-export function withServerSession<T extends object>(
+export const withServerSession = <T extends object>(
   body: T
-): T & { serverSession?: string } {
-  return nonce ? { ...body, [SERVER_SESSION_FIELD]: nonce } : body;
-}
+): T & { serverSession?: string } =>
+  nonce ? { ...body, [SERVER_SESSION_FIELD]: nonce } : body;
 
 /** A decision URL with the nonce as a query parameter (exit posts carry no body). */
-export function withServerSessionQuery(url: string): string {
+export const withServerSessionQuery = (url: string): string => {
   if (!nonce) {
     return url;
   }
   return `${url}${url.includes("?") ? "&" : "?"}${SERVER_SESSION_FIELD}=${encodeURIComponent(nonce)}`;
-}
+};
 
 /** Whether a decision response is the server's session-mismatch refusal. Records it when it is. */
-export async function noteServerSessionMismatch(
+export const noteServerSessionMismatch = async (
   res: Response
-): Promise<boolean> {
+): Promise<boolean> => {
   if (res.status !== 409) {
     return false;
   }
@@ -68,7 +65,7 @@ export async function noteServerSessionMismatch(
   }
   markServerSessionReplaced();
   return true;
-}
+};
 
 export function markServerSessionReplaced(): void {
   if (replaced) {
@@ -80,31 +77,28 @@ export function markServerSessionReplaced(): void {
   }
 }
 
-export function isServerSessionReplaced(): boolean {
-  return replaced;
-}
+export const isServerSessionReplaced = (): boolean => replaced;
 
-function subscribe(listener: () => void): () => void {
+const subscribe = (listener: () => void): (() => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
-}
+};
 
 /** React: true once a decision was refused because this tab's server was replaced. */
-export function useServerSessionReplaced(): boolean {
-  return useSyncExternalStore(
+export const useServerSessionReplaced = (): boolean =>
+  useSyncExternalStore(
     subscribe,
     isServerSessionReplaced,
     isServerSessionReplaced
   );
-}
 
 /** Tests only: forget the nonce and the replaced flag. */
-export function __resetServerSessionForTests(): void {
+export const __resetServerSessionForTests = (): void => {
   nonce = null;
   replaced = false;
   for (const listener of listeners) {
     listener();
   }
-}
+};

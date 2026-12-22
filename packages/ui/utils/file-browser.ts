@@ -15,7 +15,7 @@ export interface FileBrowserSettings {
   directories: string[];
 }
 
-export function getFileBrowserSettings(): FileBrowserSettings {
+export const getFileBrowserSettings = (): FileBrowserSettings => {
   const dirsRaw = storage.getItem(STORAGE_KEY_DIRS);
   let directories: string[] = [];
   if (dirsRaw) {
@@ -29,14 +29,16 @@ export function getFileBrowserSettings(): FileBrowserSettings {
     enabled: storage.getItem(STORAGE_KEY_ENABLED) === "true",
     directories,
   };
-}
+};
 
-export function saveFileBrowserSettings(settings: FileBrowserSettings): void {
+export const saveFileBrowserSettings = (
+  settings: FileBrowserSettings
+): void => {
   storage.setItem(STORAGE_KEY_ENABLED, String(settings.enabled));
   storage.setItem(STORAGE_KEY_DIRS, JSON.stringify(settings.directories));
-}
+};
 
-export function isFileBrowserEnabled(): boolean {
+export const isFileBrowserEnabled = (): boolean => {
   const settings = getFileBrowserSettings();
   return settings.enabled && settings.directories.length > 0;
-}
+};

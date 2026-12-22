@@ -237,7 +237,7 @@ describe("POST /api/update", () => {
 });
 
 /** A managed binary: HOME whose ~/.local/bin/plannotator is this bun. */
-function managedHome(): string {
+const managedHome = (): string => {
   const home = mkdtempSync(join(tmpdir(), "plannotator-update-advert-home-"));
   mkdirSync(join(home, ".local", "bin"), { recursive: true });
   symlinkSync(
@@ -246,14 +246,14 @@ function managedHome(): string {
   );
   process.env.HOME = home;
   return home;
-}
+};
 
 /** A raw request with any Host header (fetch would rewrite it). */
-async function rawPost(
+const rawPost = async (
   port: number,
   host: string,
   body = "{}"
-): Promise<{ status: number; body: Record<string, unknown> }> {
+): Promise<{ status: number; body: Record<string, unknown> }> => {
   const { connect } = await import("node:net");
   return await new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1", () => {
@@ -265,13 +265,13 @@ async function rawPost(
     socket.on("data", (c) => (data += c));
     socket.on("error", reject);
     socket.on("end", () => {
-      const status = Number(/^HTTP\/1\.1 (\d+)/.exec(data)?.[1]);
+      const status = Number(/^HTTP\/1\.1 (\d+)/u.exec(data)?.[1]);
       const text = data.slice(data.indexOf("\r\n\r\n") + 4);
       const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
       resolve({ status, body: json ? JSON.parse(json) : {} });
     });
   });
-}
+};
 
 describe("POST /api/update answers only this computer, and only for a session nobody else can reach", () => {
   test("remote mode: a LAN Host is refused before anything else; the advert shows the command instead of Update", async () => {

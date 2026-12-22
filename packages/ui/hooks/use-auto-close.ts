@@ -30,7 +30,7 @@ type GlimpseWindow = Window & {
   };
 };
 
-function requestGlimpseClose(): boolean {
+const requestGlimpseClose = (): boolean => {
   const glimpseClose = (window as GlimpseWindow).glimpse?.close;
   if (typeof glimpseClose === "function") {
     glimpseClose();
@@ -43,9 +43,9 @@ function requestGlimpseClose(): boolean {
   }
 
   return false;
-}
+};
 
-function tryClose(onFail: () => void): void {
+const tryClose = (onFail: () => void): void => {
   const requestedNativeClose = requestGlimpseClose();
   if (requestedNativeClose) {
     return;
@@ -59,14 +59,14 @@ function tryClose(onFail: () => void): void {
       onFail();
     }
   }, 300);
-}
+};
 
 /**
  * Manages the auto-close countdown that runs after a submission overlay appears.
  *
  * @param active - pass `true` once the overlay should appear (i.e. form was submitted)
  */
-export function useAutoClose(active: boolean): UseAutoCloseReturn {
+export const useAutoClose = (active: boolean): UseAutoCloseReturn => {
   const [state, setState] = useState<AutoClosePhase>({ phase: "idle" });
 
   // On activation, read persisted delay and transition to the right phase.
@@ -117,4 +117,4 @@ export function useAutoClose(active: boolean): UseAutoCloseReturn {
   }, []);
 
   return { state, enableAndStart };
-}
+};

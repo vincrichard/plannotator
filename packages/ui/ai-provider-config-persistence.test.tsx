@@ -38,10 +38,10 @@ const memoryBackend: StorageBackend = {
 
 type HookResult = ReturnType<typeof useAIProviderConfig>;
 
-function Harness(props: {
+const Harness = (props: {
   providers: AIProviderOption[];
   onRender: (result: HookResult) => void;
-}) {
+}) => {
   const result = useAIProviderConfig({
     providers: props.providers,
     defaultProvider: "codex-local",
@@ -52,7 +52,7 @@ function Harness(props: {
     props.onRender(result);
   });
   return null;
-}
+};
 
 // Capabilities before deferred discovery: only the static fallback model.
 const fallbackOnlyProviders: AIProviderOption[] = [
@@ -66,9 +66,9 @@ const fallbackOnlyProviders: AIProviderOption[] = [
 let root: Root | null = null;
 let container: HTMLElement | null = null;
 
-async function mountHarness(
+const mountHarness = async (
   providers: AIProviderOption[]
-): Promise<() => HookResult> {
+): Promise<() => HookResult> => {
   let latest: HookResult | null = null;
   container = document.createElement("div");
   document.body.append(container);
@@ -90,9 +90,9 @@ async function mountHarness(
     }
     return latest;
   };
-}
+};
 
-async function unmountHarness() {
+const unmountHarness = async () => {
   if (root) {
     const r = root;
     await act(async () => {
@@ -102,7 +102,7 @@ async function unmountHarness() {
   }
   container?.remove();
   container = null;
-}
+};
 
 beforeEach(async () => {
   await unmountHarness();

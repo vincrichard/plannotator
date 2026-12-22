@@ -236,13 +236,10 @@ export interface PRReviewFileComment {
 export type PRReviewAction = "approve" | "comment" | "request_changes";
 
 /** Read the untrusted `action` field of a review request; null when invalid. */
-export function parsePRReviewAction(value: unknown): PRReviewAction | null {
-  return value === "approve" ||
-    value === "comment" ||
-    value === "request_changes"
+export const parsePRReviewAction = (value: unknown): PRReviewAction | null =>
+  value === "approve" || value === "comment" || value === "request_changes"
     ? value
     : null;
-}
 
 /**
  * A comment on a whole file rather than a line (#1599). GitHub posts it as a
@@ -257,9 +254,9 @@ export interface PRReviewFileLevelComment {
  * Read the untrusted `fileLevelComments` field of a review request. Keeps only
  * entries with a non-empty string path and body; anything else is dropped.
  */
-export function parseFileLevelComments(
+export const parseFileLevelComments = (
   value: unknown
-): PRReviewFileLevelComment[] {
+): PRReviewFileLevelComment[] => {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -275,7 +272,7 @@ export function parseFileLevelComments(
       ? [{ path, body }]
       : [];
   });
-}
+};
 
 /** One inline comment that GitLab did not accept, paired with its safe error text. */
 export interface PRReviewCommentFailure {
@@ -474,34 +471,29 @@ const PLATFORM_CAPABILITIES: Record<Platform, PRPlatformCapabilities> = {
 type HasPlatform = PRRef | PRMetadata | { platform: Platform };
 
 /** Capabilities of the platform a ref or metadata belongs to. */
-export function getPRPlatformCapabilities(
+export const getPRPlatformCapabilities = (
   m: HasPlatform
-): PRPlatformCapabilities {
-  return PLATFORM_CAPABILITIES[m.platform] ?? PLATFORM_CAPABILITIES.github;
-}
+): PRPlatformCapabilities =>
+  PLATFORM_CAPABILITIES[m.platform] ?? PLATFORM_CAPABILITIES.github;
 
 /** "GitHub", "GitLab" or "Bitbucket" */
-export function getPlatformLabel(m: HasPlatform): string {
-  return getPRPlatformCapabilities(m).label;
-}
+export const getPlatformLabel = (m: HasPlatform): string =>
+  getPRPlatformCapabilities(m).label;
 
 /** "PR" or "MR" */
-export function getMRLabel(m: HasPlatform): string {
-  return getPRPlatformCapabilities(m).changeLabel;
-}
+export const getMRLabel = (m: HasPlatform): string =>
+  getPRPlatformCapabilities(m).changeLabel;
 
 /** The PR/MR number (GitLab's `iid`). */
-export function getPRNumber(m: PRRef | PRMetadata): number {
-  return m.platform === "gitlab" ? m.iid : m.number;
-}
+export const getPRNumber = (m: PRRef | PRMetadata): number =>
+  m.platform === "gitlab" ? m.iid : m.number;
 
 /** "#123" or "!42" */
-export function getMRNumberLabel(m: PRRef | PRMetadata): string {
-  return `${getPRPlatformCapabilities(m).numberPrefix}${getPRNumber(m)}`;
-}
+export const getMRNumberLabel = (m: PRRef | PRMetadata): string =>
+  `${getPRPlatformCapabilities(m).numberPrefix}${getPRNumber(m)}`;
 
 /** "owner/repo", "group/project" or "workspace/repo" */
-export function getDisplayRepo(m: PRRef | PRMetadata): string {
+export const getDisplayRepo = (m: PRRef | PRMetadata): string => {
   if (m.platform === "github") {
     return `${m.owner}/${m.repo}`;
   }
@@ -509,10 +501,10 @@ export function getDisplayRepo(m: PRRef | PRMetadata): string {
     return `${m.workspace}/${m.repo}`;
   }
   return m.projectPath;
-}
+};
 
 /** Reconstruct a PRRef from metadata */
-export function prRefFromMetadata(m: PRMetadata): PRRef {
+export const prRefFromMetadata = (m: PRMetadata): PRRef => {
   if (m.platform === "github") {
     return {
       platform: "github",
@@ -537,9 +529,9 @@ export function prRefFromMetadata(m: PRMetadata): PRRef {
     projectPath: m.projectPath,
     iid: m.iid,
   };
-}
+};
 
-export function isSameProject(a: PRRef, b: PRRef): boolean {
+export const isSameProject = (a: PRRef, b: PRRef): boolean => {
   if (a.platform !== b.platform) {
     return false;
   }
@@ -558,17 +550,15 @@ export function isSameProject(a: PRRef, b: PRRef): boolean {
     );
   }
   return false;
-}
+};
 
 /** CLI tool name for the platform ("" for a REST-only platform such as Bitbucket). */
-export function getCliName(ref: PRRef): string {
-  return getPRPlatformCapabilities(ref).cli?.name ?? "";
-}
+export const getCliName = (ref: PRRef): string =>
+  getPRPlatformCapabilities(ref).cli?.name ?? "";
 
 /** Install URL for the platform CLI ("" for a REST-only platform). */
-export function getCliInstallUrl(ref: PRRef): string {
-  return getPRPlatformCapabilities(ref).cli?.installUrl ?? "";
-}
+export const getCliInstallUrl = (ref: PRRef): string =>
+  getPRPlatformCapabilities(ref).cli?.installUrl ?? "";
 
 /**
  * Where a local checkout fetches the PR head from. GitHub and GitLab publish
@@ -576,10 +566,12 @@ export function getCliInstallUrl(ref: PRRef): string {
  * source branch is fetched — from the fork when the PR comes from one.
  * `remote` null means the base repository's `origin`.
  */
-export function getPRHeadFetchSpec(m: PRMetadata): {
+export const getPRHeadFetchSpec = (
+  m: PRMetadata
+): {
   remote: string | null;
   ref: string;
-} {
+} => {
   if (m.platform === "github") {
     return { remote: null, ref: `refs/pull/${m.number}/head` };
   }
@@ -597,17 +589,17 @@ export function getPRHeadFetchSpec(m: PRMetadata): {
     return { remote: `https://${m.host}/${m.sourceRepo}.git`, ref };
   }
   return { remote: null, ref };
-}
+};
 
 /**
  * Command that clones the PR's base repository shallowly without a checkout
  * (the cross-repo `--local` path). `env` holds overrides to merge over the
  * process environment, or is absent when none are needed.
  */
-export function getPRCloneCommand(
+export const getPRCloneCommand = (
   m: PRMetadata,
   dest: string
-): { argv: string[]; env?: Record<string, string> } {
+): { argv: string[]; env?: Record<string, string> } => {
   if (m.platform === "bitbucket") {
     // Plain git: Bitbucket has no gh-like CLI. The user's own git credentials
     // (credential helper) authenticate private repositories; the API token is
@@ -649,7 +641,7 @@ export function getPRCloneCommand(
               : { GITLAB_HOST: m.host },
         }),
   };
-}
+};
 
 /**
  * One side of a PR file as raw bytes (code-review image preview). Transport
@@ -661,29 +653,27 @@ export type PRFileBytesResult =
   | { kind: "too-large"; size: number };
 
 /** Decode a platform API base64 payload (GitHub wraps it at 60 columns). */
-export function decodeBase64Bytes(value: string): Uint8Array {
-  const clean = value.replaceAll(/\s+/g, "");
+export const decodeBase64Bytes = (value: string): Uint8Array => {
+  const clean = value.replaceAll(/\s+/gu, "");
   const binary = atob(clean);
   const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
+  for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
-}
+};
 
 /**
  * True when a gh/glab failure is the API's "no such file at this ref" (HTTP
  * 404). A missing CLI ("gh: command not found") is a transport failure, not a
  * missing file, so only the status code counts.
  */
-export function isNotFoundCommandFailure(stderr: string): boolean {
-  return /\bHTTP 404\b|\b404 Not Found\b/i.test(stderr);
-}
+export const isNotFoundCommandFailure = (stderr: string): boolean =>
+  /\bHTTP 404\b|\b404 Not Found\b/iu.test(stderr);
 
 /** Encode a file path for use in platform API URLs */
-export function encodeApiFilePath(filePath: string): string {
-  return encodeURIComponent(filePath);
-}
+export const encodeApiFilePath = (filePath: string): string =>
+  encodeURIComponent(filePath);
 
 // --- URL Parsing ---
 
@@ -703,14 +693,14 @@ export function encodeApiFilePath(filePath: string): string {
  * only on bitbucket.org (Bitbucket Data Center uses a different URL shape
  * and API, and is not supported).
  */
-export function parsePRUrl(url: string): PRRef | null {
+export const parsePRUrl = (url: string): PRRef | null => {
   if (!url) {
     return null;
   }
 
   // Bitbucket Cloud: https://bitbucket.org/{workspace}/{repo}/pull-requests/{id}[/...]
   const bbMatch =
-    /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/?#]+)\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/i.exec(
+    /^https?:\/\/(?:www\.)?bitbucket\.org\/([^/?#]+)\/([^/?#]+)\/pull-requests\/(\d+)(?:[/?#]|$)/iu.exec(
       url
     );
   if (bbMatch?.[1] && bbMatch[2] && bbMatch[3]) {
@@ -725,7 +715,7 @@ export function parsePRUrl(url: string): PRRef | null {
 
   // GitLab: https://{host}/{projectPath}/-/merge_requests/{iid}[/...]
   // Checked first — `/-/merge_requests/` is the most specific pattern.
-  const glMatch = /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/.exec(
+  const glMatch = /^https?:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/u.exec(
     url
   );
   if (glMatch?.[1] && glMatch[2] && glMatch[3]) {
@@ -738,7 +728,7 @@ export function parsePRUrl(url: string): PRRef | null {
   }
 
   // GitHub (including GHE): https://{host}/{owner}/{repo}/pull/{number}[/...]
-  const ghMatch = /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(
+  const ghMatch = /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/u.exec(
     url
   );
   if (ghMatch?.[1] && ghMatch[2] && ghMatch[3] && ghMatch[4]) {
@@ -752,4 +742,4 @@ export function parsePRUrl(url: string): PRRef | null {
   }
 
   return null;
-}
+};

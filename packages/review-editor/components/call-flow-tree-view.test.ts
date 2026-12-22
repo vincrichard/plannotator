@@ -14,12 +14,12 @@ import {
   selectionForCallFlowNode,
 } from "./call-flow-tree-view";
 
-function node(
+const node = (
   overrides: Partial<Omit<CallFlowNode, "file" | "line">> & {
     file?: string | undefined;
     line?: number | undefined;
   }
-): CallFlowNode {
+): CallFlowNode => {
   const { file, line, ...rest } = overrides;
   const hasFile = "file" in overrides;
   const hasLine = "line" in overrides;
@@ -29,19 +29,22 @@ function node(
     status: "added",
     kind: "call",
     ...(hasFile
-      ? file !== undefined
-        ? { file }
-        : {}
+      ? file === undefined
+        ? {}
+        : { file }
       : { file: "src/checkout.ts" }),
-    ...(hasLine ? (line !== undefined ? { line } : {}) : { line: 41 }),
+    ...(hasLine ? (line === undefined ? {} : { line }) : { line: 41 }),
     children: [],
     ...rest,
   };
-}
+};
 
-function callTree(entry: string, tree: CallFlowNode): CallFlowTree {
-  return { entry, raw: entry, rawLineStart: 1, tree };
-}
+const callTree = (entry: string, tree: CallFlowNode): CallFlowTree => ({
+  entry,
+  raw: entry,
+  rawLineStart: 1,
+  tree,
+});
 
 describe("Call Flow source selections", () => {
   test("maps added and removed nodes to the native diff sides", () => {
@@ -165,7 +168,7 @@ describe("Call Flow source selections", () => {
       })
     );
 
-    expect(markup.match(/class="call-flow-file-boundary"/g)).toHaveLength(2);
+    expect(markup.match(/class="call-flow-file-boundary"/gu)).toHaveLength(2);
     expect(markup).toContain("File boundary: src/checkout.ts");
     expect(markup).toContain("File boundary: src/auth.ts");
   });
@@ -201,9 +204,9 @@ describe("Call Flow source selections", () => {
       })
     );
 
-    expect(markup.match(/class="call-flow-file-boundary"/g)).toHaveLength(2);
+    expect(markup.match(/class="call-flow-file-boundary"/gu)).toHaveLength(2);
     expect(
-      markup.match(/File boundary: src\/CallFlowTreeView\.tsx/g)
+      markup.match(/File boundary: src\/CallFlowTreeView\.tsx/gu)
     ).toHaveLength(1);
   });
 

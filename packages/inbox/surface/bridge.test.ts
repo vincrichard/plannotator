@@ -26,7 +26,7 @@ interface Channels {
 }
 const win = window as unknown as Channels;
 
-function webkitChannel(): unknown[] {
+const webkitChannel = (): unknown[] => {
   const got: unknown[] = [];
   win.webkit = {
     messageHandlers: {
@@ -34,13 +34,13 @@ function webkitChannel(): unknown[] {
     },
   };
   return got;
-}
+};
 
-function androidChannel(): unknown[] {
+const androidChannel = (): unknown[] => {
   const got: unknown[] = [];
   win.plannotatorShell = { postMessage: (m: unknown) => got.push(m) };
   return got;
-}
+};
 
 afterEach(() => {
   delete win.webkit;

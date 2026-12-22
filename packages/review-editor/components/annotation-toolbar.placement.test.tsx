@@ -25,18 +25,16 @@ let root: Root | null = null;
 let toolbarRef: React.RefObject<HTMLDivElement | null> | null = null;
 let originalMatchMedia: typeof window.matchMedia | undefined;
 
-function finePointerMatchMedia(query: string): MediaQueryList {
-  return {
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => true,
-  };
-}
+const finePointerMatchMedia = (query: string): MediaQueryList => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
+});
 
 beforeEach(() => {
   if (!hasDom) {
@@ -83,11 +81,11 @@ interface ToolbarOverrides {
   showSuggestedCode?: boolean;
 }
 
-async function renderToolbar(
+const renderToolbar = async (
   positionLeft: number,
   askAIMode: boolean,
   { positionTop = 100, showSuggestedCode = false }: ToolbarOverrides = {}
-): Promise<HTMLElement> {
+): Promise<HTMLElement> => {
   await act(async () => {
     root?.render(
       <AnnotationToolbar
@@ -123,25 +121,25 @@ async function renderToolbar(
     throw new Error("review annotation toolbar did not render");
   }
   return toolbar;
-}
+};
 
-async function mountToolbar(
+const mountToolbar = async (
   positionLeft: number,
   askAIMode: boolean,
   overrides: ToolbarOverrides = {}
-): Promise<HTMLElement> {
+): Promise<HTMLElement> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   toolbarRef = React.createRef<HTMLDivElement>();
   return await renderToolbar(positionLeft, askAIMode, overrides);
-}
+};
 
 /** Simulates the pointer drag the toolbar header enables. */
-async function dragToolbarTo(
+const dragToolbarTo = async (
   toolbar: HTMLElement,
   clientY: number
-): Promise<void> {
+): Promise<void> => {
   const handle = toolbar.firstElementChild?.firstElementChild;
   if (!handle) {
     throw new Error("annotation toolbar drag handle did not render");
@@ -163,25 +161,29 @@ async function dragToolbarTo(
     );
     document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
   });
-}
+};
 
-function toolbarHorizontalEdges(toolbar: HTMLElement): {
+const toolbarHorizontalEdges = (
+  toolbar: HTMLElement
+): {
   left: number;
   right: number;
-} {
+} => {
   const width = Number.parseFloat(toolbar.style.width);
   const center = Number.parseFloat(toolbar.style.left);
   return { left: center - width / 2, right: center + width / 2 };
-}
+};
 
 /** Vertical edges as laid out, from the committed top plus the stubbed height. */
-function toolbarVerticalEdges(toolbar: HTMLElement): {
+const toolbarVerticalEdges = (
+  toolbar: HTMLElement
+): {
   top: number;
   bottom: number;
-} {
+} => {
   const top = Number.parseFloat(toolbar.style.top);
   return { top, bottom: top + toolbarHeight };
-}
+};
 
 for (const [mode, askAIMode] of [
   ["Comment", false],

@@ -60,14 +60,14 @@ interface UseCommitsViewReturn {
  * superseded fetch (context changed, refresh fired, poll adopted) is dropped
  * so it can't overwrite newer state.
  */
-export function useCommitsView({
+export const useCommitsView = ({
   enabled,
   contextKey,
   activeCommitSha,
   isLoadingDiff,
   diffError,
   onOpenCommit,
-}: UseCommitsViewOptions): UseCommitsViewReturn {
+}: UseCommitsViewOptions): UseCommitsViewReturn => {
   const [commits, setCommits] = useState<CommitListEntry[]>([]);
   const [base, setBase] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -150,7 +150,7 @@ export function useCommitsView({
     // a generation-skipped `finally` never clears them, which left "Show more"
     // stuck disabled as "Loading…" after leaving mid-page.
     return () => {
-      generationRef.current++;
+      generationRef.current += 1;
       setIsLoading(false);
       setIsLoadingMore(false);
     };
@@ -186,7 +186,7 @@ export function useCommitsView({
       // divider that deep re-syncs on the next full reload).
       const window = Math.min(data.commits.length, current.length);
       const boundaryIn = (list: readonly CommitListEntry[]): number => {
-        for (let i = 0; i < window; i++) {
+        for (let i = 0; i < window; i += 1) {
           if (list[i]?.isPastBase) {
             return i;
           }
@@ -198,7 +198,7 @@ export function useCommitsView({
       if (sameHead && sameBoundary && sameBase) {
         return;
       }
-      generationRef.current++;
+      generationRef.current += 1;
       setCommits(data.commits);
       setBase(data.base || null);
       setHasMore(data.hasMore);
@@ -283,4 +283,4 @@ export function useCommitsView({
     refresh,
     veilActive,
   };
-}
+};

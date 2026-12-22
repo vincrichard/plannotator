@@ -32,11 +32,11 @@ export const FILE_BROWSER_EXCLUDED = [
 ];
 
 const FILE_BROWSER_EXCLUDED_NAMES = new Set(
-  FILE_BROWSER_EXCLUDED.map((entry) => entry.replace(/\/+$/, ""))
+  FILE_BROWSER_EXCLUDED.map((entry) => entry.replace(/\/+$/u, ""))
 );
 
-export function isFileBrowserExcludedPath(relativePath: string): boolean {
-  const normalized = relativePath.replaceAll("\\", "/").replace(/^\/+/, "");
+export const isFileBrowserExcludedPath = (relativePath: string): boolean => {
+  const normalized = relativePath.replaceAll("\\", "/").replace(/^\/+/u, "");
   if (!normalized) {
     return false;
   }
@@ -44,11 +44,12 @@ export function isFileBrowserExcludedPath(relativePath: string): boolean {
     .split("/")
     .filter(Boolean)
     .some((part) => FILE_BROWSER_EXCLUDED_NAMES.has(part));
-}
+};
 
 export interface VaultNode {
   name: string;
-  path: string; // relative path within vault
+  // relative path within vault
+  path: string;
   type: "file" | "folder";
   children?: VaultNode[];
 }
@@ -57,7 +58,7 @@ export interface VaultNode {
  * Build a nested file tree from a sorted list of relative paths.
  * Folders are sorted before files at each level.
  */
-export function buildFileTree(relativePaths: string[]): VaultNode[] {
+export const buildFileTree = (relativePaths: string[]): VaultNode[] => {
   const root: VaultNode[] = [];
 
   for (const filePath of relativePaths) {
@@ -106,4 +107,4 @@ export function buildFileTree(relativePaths: string[]): VaultNode[] {
   sortNodes(root);
 
   return root;
-}
+};

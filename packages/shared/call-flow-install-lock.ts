@@ -34,16 +34,13 @@ export interface CallFlowInstallLockOptions {
   readonly sleep?: (milliseconds: number) => Promise<void>;
 }
 
-function hasErrorCode(error: unknown, code: string): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === code
-  );
-}
+const hasErrorCode = (error: unknown, code: string): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === code;
 
-function removeOwnedLock(lockPath: string, token: string): void {
+const removeOwnedLock = (lockPath: string, token: string): void => {
   try {
     if (readFileSync(lockPath, "utf-8") === token) {
       rmSync(lockPath, { force: true });
@@ -51,13 +48,13 @@ function removeOwnedLock(lockPath: string, token: string): void {
   } catch {
     // A crashed or stale-recovery peer may already have removed the lease.
   }
-}
+};
 
 /** Run one install while holding the shared, stale-tolerant runtime lease. */
-export async function withCallFlowInstallLock<T>(
+export const withCallFlowInstallLock = async <T>(
   work: () => Promise<T>,
   options: CallFlowInstallLockOptions = {}
-): Promise<T> {
+): Promise<T> => {
   const lockPath =
     options.lockPath ??
     join(getPlannotatorDataDir(), "vendor", "call-flow", ".install.lock");
@@ -68,7 +65,9 @@ export async function withCallFlowInstallLock<T>(
   const sleep =
     options.sleep ??
     ((milliseconds) =>
-      new Promise((resolve) => setTimeout(resolve, milliseconds)));
+      new Promise((resolve) => {
+        setTimeout(resolve, milliseconds);
+      }));
   const token = `${process.pid}:${randomUUID()}`;
   const deadline = now() + waitTimeoutMs;
 
@@ -114,4 +113,4 @@ export async function withCallFlowInstallLock<T>(
   } finally {
     removeOwnedLock(lockPath, token);
   }
-}
+};

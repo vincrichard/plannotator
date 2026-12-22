@@ -37,10 +37,10 @@ const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
  * A ULID (48-bit millisecond time + 80 random bits, Crockford base32), so ids
  * sort by creation time and a later sync can keep them as they are.
  */
-export function ulid(now: number = Date.now()): string {
+export const ulid = (now: number = Date.now()): string => {
   let time = Math.max(0, Math.floor(now));
   let timePart = "";
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 10; i += 1) {
     timePart = CROCKFORD[time % 32] + timePart;
     time = Math.floor(time / 32);
   }
@@ -51,36 +51,33 @@ export function ulid(now: number = Date.now()): string {
     randomPart += CROCKFORD[byte % 32];
   }
   return timePart + randomPart;
-}
+};
 
 export type InboxIdPrefix = "msg" | "prj" | "ses" | "dec" | "dev";
 
-export function inboxId(prefix: InboxIdPrefix, now?: number): string {
-  return `${prefix}_${ulid(now)}`;
-}
+export const inboxId = (prefix: InboxIdPrefix, now?: number): string =>
+  `${prefix}_${ulid(now)}`;
 
 const ID_RE: Record<InboxIdPrefix, RegExp> = {
-  msg: /^msg_[0-9A-HJKMNP-TV-Z]{26}$/,
-  prj: /^prj_[0-9A-HJKMNP-TV-Z]{26}$/,
-  ses: /^ses_[0-9A-HJKMNP-TV-Z]{26}$/,
-  dec: /^dec_[0-9A-HJKMNP-TV-Z]{26}$/,
+  msg: /^msg_[0-9A-HJKMNP-TV-Z]{26}$/u,
+  prj: /^prj_[0-9A-HJKMNP-TV-Z]{26}$/u,
+  ses: /^ses_[0-9A-HJKMNP-TV-Z]{26}$/u,
+  dec: /^dec_[0-9A-HJKMNP-TV-Z]{26}$/u,
   /** A paired phone (adr/implementation/inbox-mobile.md, section 2). */
-  dev: /^dev_[0-9A-HJKMNP-TV-Z]{26}$/,
+  dev: /^dev_[0-9A-HJKMNP-TV-Z]{26}$/u,
 };
 
-export function isInboxId(
+export const isInboxId = (
   prefix: InboxIdPrefix,
   value: unknown
-): value is string {
-  return typeof value === "string" && ID_RE[prefix].test(value);
-}
+): value is string => typeof value === "string" && ID_RE[prefix].test(value);
 
 // ─────────────────────────────── Thread names ───────────────────────────────
 
 /** The longest `thread` name send_message takes, in characters. */
 export const INBOX_THREAD_NAME_MAX = 120;
 
-const THREAD_NAME_CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
+const THREAD_NAME_CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/u;
 /**
  * Bidi controls (LRE..RLO, LRI..PDI, LRM, RLM, ALM) reorder the text around
  * them, so a name holding one can draw as another name in the list.
@@ -94,9 +91,9 @@ const THREAD_NAME_INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
  * or line breaks, no bidi controls, and something visible in it (a name made
  * only of zero-width characters is empty).
  */
-export function checkInboxThreadName(
+export const checkInboxThreadName = (
   value: unknown
-): { ok: true; name: string } | { ok: false; message: string } {
+): { ok: true; name: string } | { ok: false; message: string } => {
   if (typeof value !== "string") {
     return { ok: false, message: "must be a string." };
   }
@@ -124,7 +121,7 @@ export function checkInboxThreadName(
     };
   }
   return { ok: true, name };
-}
+};
 
 /**
  * What two thread names are compared by: compatibility-normalized (NFKC, so
@@ -138,7 +135,7 @@ export function inboxThreadNameKey(name: string): string {
   return name
     .normalize("NFKC")
     .replaceAll(THREAD_NAME_INVISIBLE, "")
-    .replaceAll(/\s+/g, " ")
+    .replaceAll(/\s+/gu, " ")
     .trim()
     .toUpperCase()
     .toLowerCase();
@@ -187,17 +184,13 @@ export type InboxAuthor =
  * but they are not the person's reply and not a look: the list's `sent`,
  * `unseen`, the look boundary and "came back" all read past them.
  */
-export function isInboxNote(message: {
+export const isInboxNote = (message: {
   author: { kind: string };
   set_aside?: readonly string[] | null;
   reopened?: readonly string[] | null;
-}): boolean {
-  return (
-    message.author.kind === "person" &&
-    ((message.set_aside?.length ?? 0) > 0 ||
-      (message.reopened?.length ?? 0) > 0)
-  );
-}
+}): boolean =>
+  message.author.kind === "person" &&
+  ((message.set_aside?.length ?? 0) > 0 || (message.reopened?.length ?? 0) > 0);
 
 export const INBOX_HOST_NAMES: Readonly<Record<string, string>> = {
   "claude-code": "Claude Code",
@@ -209,12 +202,12 @@ export const INBOX_HOST_NAMES: Readonly<Record<string, string>> = {
 };
 
 /** How the person sees an agent: the name it gave, else its host's name, else "An agent". */
-export function inboxAgentName(
+export const inboxAgentName = (
   author:
     | { kind: string; host?: string | null; name?: string | null }
     | null
     | undefined
-): string {
+): string => {
   if (!author || author.kind !== "agent") {
     return "An agent";
   }
@@ -225,7 +218,7 @@ export function inboxAgentName(
     return INBOX_HOST_NAMES[author.host] ?? author.host;
   }
   return "An agent";
-}
+};
 
 /** A message or reply. A thread is its root message's id. */
 export interface InboxMessage {
@@ -861,7 +854,7 @@ export interface InboxUpdate {
   publishedAt?: string;
 }
 
-export function isInboxHealth(value: unknown): value is InboxHealth {
+export const isInboxHealth = (value: unknown): value is InboxHealth => {
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -873,7 +866,7 @@ export function isInboxHealth(value: unknown): value is InboxHealth {
     typeof v.serverSession === "string" &&
     typeof v.pid === "number"
   );
-}
+};
 
 /**
  * The question sound (config.json `inboxSound`, through GET and POST
@@ -894,14 +887,11 @@ export const INBOX_SOUND_MIN_VOLUME = 10;
 export const INBOX_SOUND_MAX_VOLUME = 100;
 
 /** A volume the Inbox keeps: a whole number from 10 to 100. */
-export function isInboxSoundVolume(value: unknown): value is number {
-  return (
-    typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= INBOX_SOUND_MIN_VOLUME &&
-    value <= INBOX_SOUND_MAX_VOLUME
-  );
-}
+export const isInboxSoundVolume = (value: unknown): value is number =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= INBOX_SOUND_MIN_VOLUME &&
+  value <= INBOX_SOUND_MAX_VOLUME;
 
 /**
  * The agents the Inbox connects itself to on `plannotator inbox` (the
@@ -951,13 +941,13 @@ export const INBOX_AGENT_LABELS: Readonly<Record<InboxAgentId, string>> = {
 };
 
 /** "Codex", "Codex and Amp", "Codex, Amp and Pi". */
-export function inboxAgentList(ids: readonly InboxAgentId[]): string {
+export const inboxAgentList = (ids: readonly InboxAgentId[]): string => {
   const names = ids.map((id) => INBOX_AGENT_LABELS[id]);
   if (names.length <= 1) {
     return names.join("");
   }
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
+};
 
 /** What one `plannotator inbox` run did to the agents on this computer. */
 export interface InboxConnectReport {
@@ -1075,6 +1065,5 @@ export interface InboxAgentsModel {
 }
 
 /** "Codex, Gemini CLI and Pi" for note agents. */
-export function inboxNoteAgentList(ids: readonly InboxNoteAgentId[]): string {
-  return inboxAgentList(ids);
-}
+export const inboxNoteAgentList = (ids: readonly InboxNoteAgentId[]): string =>
+  inboxAgentList(ids);

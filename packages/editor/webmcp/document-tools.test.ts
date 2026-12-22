@@ -77,11 +77,11 @@ interface Fake {
   rebuild(options?: { writable?: boolean; folder?: boolean }): void;
 }
 
-function fake(
+const fake = (
   overrides: Partial<DocumentSessionView> = {},
   text = PLAN,
   options: { writable?: boolean; folder?: boolean } = {}
-): Fake {
+): Fake => {
   const annotations: Annotation[] = [];
   const siblings: SiblingDocument[] = [];
   const banners: string[] = [];
@@ -195,21 +195,21 @@ function fake(
       if (!spec) {
         throw new Error(`tool ${name} not in the built set`);
       }
-      return await runTool(spec as ToolSpec, hooks, input, {
+      return await runTool(spec, hooks, input, {
         signal: new AbortController().signal,
       });
     },
   };
   (self as Fake & { docs: Map<string, DocumentSnapshot> }).docs = docs;
   return self;
-}
+};
 
-function humanComment(
+const humanComment = (
   fx: Fake,
   quote: string,
   text: string,
   extra: Partial<Annotation> = {}
-): Annotation {
+): Annotation => {
   const res = resolveQuote(fx.blocks, quote);
   if (res.status !== "found") {
     throw new Error("fixture quote must resolve");
@@ -228,7 +228,7 @@ function humanComment(
   };
   fx.annotations.push(ann);
   return ann;
-}
+};
 
 const dataOf = (r: ToolResponse): any =>
   r.ok
@@ -246,7 +246,7 @@ describe("catalog shape", () => {
     ]) {
       for (const tool of set) {
         expect(tool.name).not.toMatch(
-          /approve|deny|submit|send|close|stage|viewed|feedback|lgtm/i
+          /approve|deny|submit|send|close|stage|viewed|feedback|lgtm/iu
         );
         expect(tool.name).toMatch(TOOL_NAME_PATTERN);
         expect(`plannotator.${tool.name}`).toMatch(TOOL_NAME_PATTERN);
@@ -322,7 +322,7 @@ describe("catalog shape", () => {
       // accepts the phrasings in use; a description that drops the clause
       // entirely must fail here.
       expect(tool.description).toMatch(
-        /Do not use|do not use|It refuses|It cannot|It returns no content/
+        /Do not use|do not use|It refuses|It cannot|It returns no content/u
       );
       const params: string[] = [];
       walk(tool.inputSchema, params);
@@ -369,7 +369,7 @@ describe("read_document", () => {
     });
     expect(data.annotations[0].context).toContain("rotate the signing key");
     expect(data.otherDocuments).toEqual([]);
-    expect(res.ok && res.cursor).toMatch(/^w:\d+$/);
+    expect(res.ok && res.cursor).toMatch(/^w:\d+$/u);
     expect(res.nudges.map((n) => n.code)).toEqual([
       "annotations_new",
       "pending_unsent",
@@ -852,7 +852,7 @@ describe("requestId memory is bounded", () => {
       })
     );
     const firstId = first.results[0].annotation.id;
-    for (let i = 1; i <= MAX_REMEMBERED_REQUESTS; i++) {
+    for (let i = 1; i <= MAX_REMEMBERED_REQUESTS; i += 1) {
       await fx.call("add_comments", {
         comments: [{ text: `note ${i}`, requestId: `r-${i}` }],
       });

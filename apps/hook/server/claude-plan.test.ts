@@ -22,17 +22,17 @@ afterEach(() => {
   }
 });
 
-function tempDir(): string {
+const tempDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "claude-plans-"));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function writePlanFile(content: string, name = "plan.md"): string {
+const writePlanFile = (content: string, name = "plan.md"): string => {
   const planFilePath = join(tempDir(), name);
   writeFileSync(planFilePath, content);
   return planFilePath;
-}
+};
 
 describe("resolveClaudePlan", () => {
   test("prefers the plan file over a stale inline snapshot", () => {

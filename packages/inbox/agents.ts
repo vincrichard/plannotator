@@ -16,7 +16,7 @@ import type {
 } from "@plannotator/core/inbox-types";
 
 /** Agents that can take a note now: found, reaching the Inbox, no note yet, a file to put it in, and not failed this run. */
-export function noteCandidates(model: InboxAgentsModel): InboxAgentRow[] {
+export const noteCandidates = (model: InboxAgentsModel): InboxAgentRow[] => {
   const failed = new Set(model.last_report?.failed.map((f) => f.agent) ?? []);
   return model.agents.filter(
     (row) =>
@@ -26,24 +26,24 @@ export function noteCandidates(model: InboxAgentsModel): InboxAgentRow[] {
       row.reach.on &&
       !failed.has(row.id)
   );
-}
+};
 
 /** The agents already asked about the note. An Inbox of 0.28.18 or older says only whether it asked (once, in all). */
-export function notesAskedOf(
+export const notesAskedOf = (
   model: InboxAgentsModel
-): readonly InboxNoteAgentId[] {
+): readonly InboxNoteAgentId[] => {
   if (model.notes_asked) {
     return model.notes_asked;
   }
   return model.notes_offered ? INBOX_NOTE_AGENT_IDS : [];
-}
+};
 
 /**
  * Who the dialog asks about: the candidates not asked yet (each agent is
  * asked once), Claude Code last as in the approved dialog ("Add to Codex,
  * Gemini CLI and Claude Code"). None with PLANNOTATOR_INBOX_NOTES=0.
  */
-export function noteQuestionRows(model: InboxAgentsModel): InboxAgentRow[] {
+export const noteQuestionRows = (model: InboxAgentsModel): InboxAgentRow[] => {
   if (model.notes_env_off) {
     return [];
   }
@@ -53,15 +53,16 @@ export function noteQuestionRows(model: InboxAgentsModel): InboxAgentRow[] {
     ...rows.filter((row) => row.id !== "claude-code"),
     ...rows.filter((row) => row.id === "claude-code"),
   ];
-}
+};
 
 /** Whether the dialog has anyone to ask about. */
-export function noteQuestionOpen(model: InboxAgentsModel): boolean {
-  return noteQuestionRows(model).length > 0;
-}
+export const noteQuestionOpen = (model: InboxAgentsModel): boolean =>
+  noteQuestionRows(model).length > 0;
 
 /** The last run's news the person has not seen yet: the dialog's band. */
-export function cardReport(model: InboxAgentsModel): InboxConnectReport | null {
+export const cardReport = (
+  model: InboxAgentsModel
+): InboxConnectReport | null => {
   const report = model.last_report;
   if (!report || report.seen || report.skipped) {
     return null;
@@ -72,7 +73,7 @@ export function cardReport(model: InboxAgentsModel): InboxConnectReport | null {
     report.foreign.length +
     (report.manual_why?.length ?? 0);
   return news > 0 ? report : null;
-}
+};
 
 /** The band's lines (option A of the approved dialog): what was connected, who needs a person, what failed, whose entry is someone else's. */
 export interface BandLines {
@@ -82,7 +83,7 @@ export interface BandLines {
   foreign: { agent: InboxAgentId; text: string }[];
 }
 
-export function bandLines(report: InboxConnectReport): BandLines {
+export const bandLines = (report: InboxConnectReport): BandLines => {
   const label = (id: InboxAgentId) => INBOX_AGENT_LABELS[id];
   const manual = [...new Set((report.manual_why ?? []).map((m) => m.agent))];
   return {
@@ -103,7 +104,7 @@ export function bandLines(report: InboxConnectReport): BandLines {
       text: `${label(f.agent)} has its own plannotator-inbox entry${f.path ? ` in ${f.path}` : ""}; Plannotator left it alone.`,
     })),
   };
-}
+};
 
 /**
  * A reason as one tidy clause. An agent CLI's own message rides in
@@ -117,9 +118,9 @@ export function tidyReason(reason: string): string {
     return text;
   }
   let depth = 0;
-  for (let i = text.length - 1; i >= 0; i--) {
+  for (let i = text.length - 1; i >= 0; i -= 1) {
     if (text[i] === ")") {
-      depth++;
+      depth += 1;
     } else if (text[i] === "(" && --depth === 0) {
       if (i === 0 || text[i - 1] !== " ") {
         return text;
@@ -132,7 +133,7 @@ export function tidyReason(reason: string): string {
 
 /** A clause ended with one full stop (none added after ".", "!" or "?"). */
 export function sentence(text: string): string {
-  return /[.!?]$/.test(text) ? text : `${text}.`;
+  return /[.!?]$/u.test(text) ? text : `${text}.`;
 }
 
 /** "Codex", "Codex and Gemini CLI", "Codex, Gemini CLI and Claude Code". */
@@ -144,44 +145,44 @@ export function joinNames(names: readonly string[]): string {
 }
 
 /** Who the primary names: up to three agents by name, "N agents" for four or more. */
-export function whoLabel(names: readonly string[]): string {
-  return names.length > 3 ? `${names.length} agents` : joinNames(names);
-}
+export const whoLabel = (names: readonly string[]): string =>
+  names.length > 3 ? `${names.length} agents` : joinNames(names);
 
 /** The primary button: it names who it adds to; with nothing ticked it closes without adding. Never disabled. */
-export function primaryAction(names: readonly string[]): {
+export const primaryAction = (
+  names: readonly string[]
+): {
   label: string;
   add: boolean;
-} {
+} => {
   if (names.length === 0) {
     return { label: "Don't add a note", add: false };
   }
   return { label: `Add to ${whoLabel(names)}`, add: true };
-}
+};
 
 /** Every agent in the dialog starts ticked (the owner's answer, 2026-10-13: Claude Code too). */
-export function defaultPicks(
+export const defaultPicks = (
   rows: readonly InboxAgentRow[]
-): Record<string, boolean> {
-  return Object.fromEntries(rows.map((row) => [row.id, true]));
-}
+): Record<string, boolean> =>
+  Object.fromEntries(rows.map((row) => [row.id, true]));
 
 /** What a note result shows in its row. */
-export function noteResultLabel(
+export const noteResultLabel = (
   result: { ok: true; action: string } | { ok: false }
-): "Created" | "Added" | "Not added" {
+): "Created" | "Added" | "Not added" => {
   if (!result.ok) {
     return "Not added";
   }
   return result.action === "created" ? "Created" : "Added";
-}
+};
 
 /**
  * A path cut in the middle: the folders (`head`) shrink with "…"; the end of
  * the file name (`tail`, its last 22 characters when the name is long) always
  * shows. The whole path stays in the DOM.
  */
-export function splitPath(path: string): { head: string; tail: string } {
+export const splitPath = (path: string): { head: string; tail: string } => {
   const slash = path.lastIndexOf("/") + 1;
   const name = path.length - slash;
   const keep = name > 28 ? 22 : name;
@@ -189,4 +190,4 @@ export function splitPath(path: string): { head: string; tail: string } {
     head: path.slice(0, path.length - keep),
     tail: path.slice(path.length - keep),
   };
-}
+};

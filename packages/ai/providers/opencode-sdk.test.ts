@@ -64,12 +64,11 @@ mock.module("@opencode-ai/sdk", () => ({
 
 const { OpenCodeProvider } = await import("./opencode-sdk.ts");
 
-function makeProvider(port?: number) {
-  return new OpenCodeProvider({
+const makeProvider = (port?: number) =>
+  new OpenCodeProvider({
     type: "opencode-sdk",
     ...(port != null && { port }),
   });
-}
 
 beforeEach(() => {
   spawned = [];
@@ -123,7 +122,7 @@ describe("OpenCodeProvider server lifecycle", () => {
     const listenersBefore = process.listeners("exit").length;
     let calls = 0;
     clientFactory = () => {
-      calls++;
+      calls += 1;
       if (calls === 1) {
         throw new Error("client construction failed");
       }

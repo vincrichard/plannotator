@@ -12,7 +12,7 @@ export const E2E_MAGIC = "e2e-mac.tail0000.ts.net";
 const MAGIC = E2E_MAGIC;
 
 /** Write the script into `dir` and return `dir`, to put first on PATH. */
-export function fakeTailscale(dir: string): string {
+export const fakeTailscale = (dir: string): string => {
   mkdirSync(dir, { recursive: true });
   const script = join(dir, "tailscale");
   writeFileSync(
@@ -43,4 +43,4 @@ export function fakeTailscale(dir: string): string {
   );
   chmodSync(script, 0o755);
   return dir;
-}
+};

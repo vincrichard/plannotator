@@ -64,7 +64,7 @@ export const SEARCH_PAGE = 50;
  * order, each ending with "Show all N …" (or "Show 50 more") while it holds
  * more than it shows. A group with no rows is left out.
  */
-export function searchGroups(
+export const searchGroups = (
   answer: {
     groups: Partial<Record<InboxSearchGroupId, InboxSearchRow[]>> | null;
     totals: Record<InboxSearchGroupId, number> | null;
@@ -72,7 +72,7 @@ export function searchGroups(
     recent_searches?: string[];
   } | null,
   expanded: Partial<Record<InboxSearchGroupId, InboxSearchRow[]>> = {}
-): SearchGroupView[] {
+): SearchGroupView[] => {
   if (!answer) {
     return [];
   }
@@ -124,23 +124,23 @@ export function searchGroups(
     });
   }
   return out;
-}
+};
 
 const numbers = new Intl.NumberFormat("en-US");
 export const formatCount = (n: number): string => numbers.format(n);
 
 /** "Show all 23 messages", or, once a group is open, "Show 50 more". */
-export function moreLabel(
+export const moreLabel = (
   option: Extract<SearchOption, { kind: "more" }>
-): string {
+): string => {
   if (option.shown >= SEARCH_PAGE) {
     return `Show ${formatCount(Math.min(SEARCH_PAGE, option.total - option.shown))} more`;
   }
   return `Show all ${formatCount(option.total)} ${GROUP_LABELS[option.group].noun}`;
-}
+};
 
 /** Where a result opens: the window's hash, and for a message the landing (the query's terms, a question's key). */
-export function resultTarget(
+export const resultTarget = (
   row: InboxSearchRow,
   terms: readonly string[]
 ): {
@@ -150,7 +150,7 @@ export function resultTarget(
     terms: string[];
     questionKey: string | null;
   } | null;
-} {
+} => {
   const enc = encodeURIComponent;
   switch (row.type) {
     case "thread": {
@@ -188,7 +188,7 @@ export function resultTarget(
       return { hash: `#project=${enc(row.id)}`, land: null };
     }
   }
-}
+};
 
 export const STATUS_OPTIONS: readonly {
   value: InboxSearchStatus | null;
@@ -212,11 +212,11 @@ export const FROM_OPTIONS: readonly {
 ];
 
 /** What a set chip reads: "in plannotator", "Archived", "From me". */
-export function chipText(
+export const chipText = (
   kind: keyof SearchFilters,
   filters: SearchFilters,
   projectName: (id: string) => string
-): string {
+): string => {
   if (kind === "project") {
     return filters.project
       ? `in ${projectName(filters.project)}`
@@ -233,13 +233,13 @@ export function chipText(
     : filters.from === "agent"
       ? "From agents"
       : "From anyone";
-}
+};
 
 /** "Searched only plannotator, Archived": the scope a "No matches" names. */
-export function scopeWords(
+export const scopeWords = (
   filters: SearchFilters,
   projectName: (id: string) => string
-): string[] {
+): string[] => {
   const out: string[] = [];
   if (filters.project) {
     out.push(projectName(filters.project));
@@ -251,7 +251,7 @@ export function scopeWords(
     out.push(filters.from === "me" ? "From me" : "From agents");
   }
   return out;
-}
+};
 
 const SECTION_LABELS = new Map(
   INBOX_SECTIONS.map((s) => [s.id, s.label] as const)
@@ -260,7 +260,7 @@ export const sectionLabel = (id: InboxSectionId | null): string | null =>
   id ? (SECTION_LABELS.get(id) ?? null) : null;
 
 /** What the live region says once an answer has landed (never per keystroke). */
-export function countWords(
+export const countWords = (
   answer: {
     totals: Record<InboxSearchGroupId, number> | null;
     recent: unknown;
@@ -268,7 +268,7 @@ export function countWords(
   } | null,
   q: string,
   filtered: boolean
-): string {
+): string => {
   if (!answer || answer.indexing) {
     return "";
   }
@@ -289,7 +289,7 @@ export function countWords(
         : "";
   }
   return `${formatCount(n)} ${n === 1 ? "result" : "results"} in ${groups.length} ${groups.length === 1 ? "group" : "groups"}`;
-}
+};
 
 const TIME = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
@@ -306,7 +306,7 @@ const DAY_YEAR = new Intl.DateTimeFormat("en-US", {
 });
 
 /** A result's time as the mock draws it: "11:42 AM" today, "Oct 9" this year, "Sep 2, 2025" before. */
-export function searchTime(iso: string, now: Date = new Date()): string {
+export const searchTime = (iso: string, now: Date = new Date()): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return "";
@@ -318,13 +318,13 @@ export function searchTime(iso: string, now: Date = new Date()): string {
     return TIME.format(date);
   }
   return DAY.format(date);
-}
+};
 
 /** Text and marks ([start, length]) as alternating runs, for drawing the matched words in semibold. */
-export function markedRuns(
+export const markedRuns = (
   text: string,
   marks: readonly [number, number][]
-): { text: string; mark: boolean }[] {
+): { text: string; mark: boolean }[] => {
   const out: { text: string; mark: boolean }[] = [];
   let at = 0;
   for (const [start, length] of [...marks].sort((a, b) => a[0] - b[0])) {
@@ -341,4 +341,4 @@ export function markedRuns(
     out.push({ text: text.slice(at), mark: false });
   }
   return out;
-}
+};

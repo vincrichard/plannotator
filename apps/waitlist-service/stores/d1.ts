@@ -20,22 +20,20 @@ interface WaitlistRow {
   created_at: string;
 }
 
-function rowToSignup(row: WaitlistRow): SignupRow {
-  return {
-    id: row.id,
-    email: row.email,
-    company: row.company ?? "",
-    company_inferred: row.company_inferred === 1,
-    team_size: row.team_size ?? "",
-    note: row.note,
-    is_contributor: row.is_contributor === 1,
-    ip: row.ip,
-    country: row.country,
-    user_agent: row.user_agent,
-    referer: row.referer,
-    created_at: row.created_at,
-  };
-}
+const rowToSignup = (row: WaitlistRow): SignupRow => ({
+  id: row.id,
+  email: row.email,
+  company: row.company ?? "",
+  company_inferred: row.company_inferred === 1,
+  team_size: row.team_size ?? "",
+  note: row.note,
+  is_contributor: row.is_contributor === 1,
+  ip: row.ip,
+  country: row.country,
+  user_agent: row.user_agent,
+  referer: row.referer,
+  created_at: row.created_at,
+});
 
 export class D1WaitlistStore implements WaitlistStore {
   constructor(private readonly db: D1Database) {}

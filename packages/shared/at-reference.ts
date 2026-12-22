@@ -26,10 +26,10 @@ import { stripWrappingQuotes } from "./resolve-file";
  * Non-`@` inputs are returned unchanged except for quote unwrapping.
  * Does not recurse: `@@foo` becomes `@foo`, not `foo`.
  */
-export function stripAtPrefix(input: string): string {
+export const stripAtPrefix = (input: string): string => {
   const unquoted = stripWrappingQuotes(input);
   return unquoted.startsWith("@") ? unquoted.slice(1) : unquoted;
-}
+};
 
 /**
  * Resolve an `@`-prefixed user input by trying the stripped form first
@@ -41,10 +41,10 @@ export function stripAtPrefix(input: string): string {
  * filesystem check, or wrap `resolveMarkdownFile` / `statSync` for richer
  * predicates. The helper itself is filesystem-agnostic.
  */
-export function resolveAtReference(
+export const resolveAtReference = (
   input: string,
   exists: (candidate: string) => boolean
-): string | null {
+): string | null => {
   const stripped = stripAtPrefix(input);
   if (exists(stripped)) {
     return stripped;
@@ -53,4 +53,4 @@ export function resolveAtReference(
     return input;
   }
   return null;
-}
+};

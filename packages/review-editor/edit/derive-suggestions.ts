@@ -23,11 +23,10 @@ export interface SuggestionHunk {
 /** Normalize line endings so a CRLF file edited by an LF editor (or vice
  * versa) doesn't report every untouched line as changed. Suggestions are
  * emitted LF-only; the applying agent re-normalizes to the file's own style. */
-function normalize(content: string): string {
-  return content.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
-}
+const normalize = (content: string): string =>
+  content.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
 
-function splitLines(content: string): string[] {
+const splitLines = (content: string): string[] => {
   if (content === "") {
     return [];
   }
@@ -37,7 +36,7 @@ function splitLines(content: string): string[] {
     lines.pop();
   }
   return lines;
-}
+};
 
 interface RawRegion {
   /** 1-based line in the pre-edit content where the region starts. For pure
@@ -92,10 +91,10 @@ interface PendingHunk {
  * merging any violating hunk into its predecessor rather than ever returning
  * overlapping ranges.
  */
-export function deriveSuggestionHunks(
+export const deriveSuggestionHunks = (
   preEditContent: string,
   editedContent: string
-): SuggestionHunk[] {
+): SuggestionHunk[] => {
   const original = normalize(preEditContent);
   const edited = normalize(editedContent);
   if (original === edited) {
@@ -250,4 +249,4 @@ export function deriveSuggestionHunks(
     originalCode: hunk.origLines.join("\n"),
     suggestedCode: hunk.suggLines.join("\n"),
   }));
-}
+};

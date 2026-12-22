@@ -28,16 +28,16 @@ interface SaveToNotesResult {
 }
 
 /** Default save-to-notes wire: today's literal POST to /api/save-notes. */
-async function defaultSaveToNotes(
+const defaultSaveToNotes = async (
   body: SaveToNotesPayload
-): Promise<SaveToNotesResult> {
+): Promise<SaveToNotesResult> => {
   const res = await fetch("/api/save-notes", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   return await res.json();
-}
+};
 
 interface ExportModalProps {
   isOpen: boolean;

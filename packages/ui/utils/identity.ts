@@ -60,14 +60,14 @@ const defaultIdentityProvider: IdentityProvider = {
 let identityProvider: IdentityProvider = defaultIdentityProvider;
 
 /** Override the identity provider. Call once at app startup. */
-export function setIdentityProvider(p: IdentityProvider): void {
+export const setIdentityProvider = (p: IdentityProvider): void => {
   identityProvider = p;
-}
+};
 
 /** Reset to the default (tater) provider. Mainly for tests. */
-export function resetIdentityProvider(): void {
+export const resetIdentityProvider = (): void => {
   identityProvider = defaultIdentityProvider;
-}
+};
 
 /**
  * Get current identity. Delegates to the active provider (default = ConfigStore tater).
@@ -80,24 +80,25 @@ export function getIdentity(): string {
  * Set a custom display name.
  * Writes to cookie (sync) + queues server write-back (async) via ConfigStore.
  */
-export function setCustomIdentity(name: string): string {
+export const setCustomIdentity = (name: string): string => {
   const trimmed = name.trim();
   if (!trimmed) {
     return getIdentity();
-  } // reject empty
+    // reject empty
+  }
   configStore.set("displayName", trimmed);
   return trimmed;
-}
+};
 
 /**
  * Regenerate identity with a new random tater name.
  * Writes to cookie + queues server write-back via ConfigStore.
  */
-export function regenerateIdentity(): string {
+export const regenerateIdentity = (): string => {
   const identity = generateIdentity();
   configStore.set("displayName", identity);
   return identity;
-}
+};
 
 /**
  * Check if an identity belongs to the current user. Delegates to the active provider.
@@ -111,6 +112,5 @@ export function isCurrentUser(author: string | undefined): boolean {
  * rename/regenerate controls are shown). Delegates to the active provider;
  * defaults to editable when the provider doesn't implement `isEditable`.
  */
-export function isIdentityEditable(): boolean {
-  return identityProvider.isEditable ? identityProvider.isEditable() : true;
-}
+export const isIdentityEditable = (): boolean =>
+  identityProvider.isEditable ? identityProvider.isEditable() : true;

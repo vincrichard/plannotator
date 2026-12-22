@@ -21,16 +21,15 @@ const PUBLISHED_SUBCOMMANDS = [
 ];
 
 // Unreleased subcommands still run, but are never suggested to a user.
-function suggestableSubcommands(hidden: ReadonlySet<string>): string[] {
-  return PUBLISHED_SUBCOMMANDS.filter((sub) => !hidden.has(sub));
-}
+const suggestableSubcommands = (hidden: ReadonlySet<string>): string[] =>
+  PUBLISHED_SUBCOMMANDS.filter((sub) => !hidden.has(sub));
 
 export const KNOWN_SUBCOMMANDS: ReadonlySet<string> = new Set([
   ...PUBLISHED_SUBCOMMANDS,
   ...INTERNAL_SUBCOMMANDS,
 ]);
 
-function levenshteinDistance(left: string, right: string): number {
+const levenshteinDistance = (left: string, right: string): number => {
   let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
 
   for (let leftIndex = 1; leftIndex <= left.length; leftIndex += 1) {
@@ -49,17 +48,17 @@ function levenshteinDistance(left: string, right: string): number {
   }
 
   return previous[right.length] ?? 0;
-}
+};
 
 /**
  * The closest published subcommand to a typo, never one in `hidden`
  * (HIDDEN_SUBCOMMANDS by default; tests pass their own set because the real
  * one is empty while nothing is unreleased).
  */
-export function findClosestSubcommand(
+export const findClosestSubcommand = (
   token: string,
   hidden: ReadonlySet<string> = HIDDEN_SUBCOMMANDS
-): string | null {
+): string | null => {
   const normalized = token.toLowerCase();
   if (!normalized) {
     return null;
@@ -92,17 +91,19 @@ export function findClosestSubcommand(
   }
 
   return closest;
-}
+};
 
-export function findUnknownSubcommand(args: readonly string[]): string | null {
+export const findUnknownSubcommand = (
+  args: readonly string[]
+): string | null => {
   const first = args[0];
   if (!first || first.startsWith("-")) {
     return null;
   }
   return KNOWN_SUBCOMMANDS.has(first) ? null : first;
-}
+};
 
-export function formatUnknownSubcommandError(subcommand: string): string {
+export const formatUnknownSubcommandError = (subcommand: string): string => {
   const suggestion = findClosestSubcommand(subcommand);
   return [
     `Unknown command: ${subcommand}`,
@@ -110,9 +111,9 @@ export function formatUnknownSubcommandError(subcommand: string): string {
     "",
     "Run 'plannotator --help' for the list of commands.",
   ].join("\n");
-}
+};
 
-export function exitOnUnknownSubcommand(args: readonly string[]): void {
+export const exitOnUnknownSubcommand = (args: readonly string[]): void => {
   const unknownSubcommand = findUnknownSubcommand(args);
   if (!unknownSubcommand) {
     return;
@@ -120,4 +121,4 @@ export function exitOnUnknownSubcommand(args: readonly string[]): void {
 
   console.error(formatUnknownSubcommandError(unknownSubcommand));
   process.exit(1);
-}
+};

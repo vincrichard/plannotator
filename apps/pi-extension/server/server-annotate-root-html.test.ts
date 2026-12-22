@@ -69,11 +69,11 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
   });
 
   const mintedProjects: string[] = [];
-  function uniqueProject(label: string): string {
+  const uniqueProject = (label: string): string => {
     const project = `_pi_annotate_root_html_test_${label}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     mintedProjects.push(project);
     return project;
-  }
+  };
 
   afterAll(() => {
     const historyDir = join(getPlannotatorDataDir(), "history");
@@ -225,9 +225,9 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
   // or permissions revoked) used to throw out of the request handler as an
   // unhandled rejection: /api/plan never answered and the tab hung. It is
   // the missing-file fallback: the startup snapshot, with its version diff.
-  async function seedTwoVersions(
+  const seedTwoVersions = async (
     label: string
-  ): Promise<{ pagePath: string; project: string }> {
+  ): Promise<{ pagePath: string; project: string }> => {
     const pagePath = join(freshDocDir(label), "page.html");
     const project = uniqueProject(label);
     writeFileSync(pagePath, page("V1"), "utf-8");
@@ -242,7 +242,7 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
     seed.stop();
     writeFileSync(pagePath, page("V2"), "utf-8");
     return { pagePath, project };
-  }
+  };
 
   interface FallbackPayload {
     rawHtml?: string;
@@ -255,11 +255,11 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
   const withTimeout = <T>(p: Promise<T>, ms = 5000): Promise<T> =>
     Promise.race([
       p,
-      new Promise<T>((_, reject) =>
+      new Promise<T>((_, reject) => {
         setTimeout(() => {
           reject(new Error(`request did not answer within ${ms}ms`));
-        }, ms)
-      ),
+        }, ms);
+      }),
     ]);
 
   test("/api/plan falls back to the startup snapshot (with its version diff) when the root path becomes a directory", async () => {

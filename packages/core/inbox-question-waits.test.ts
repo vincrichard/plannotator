@@ -13,8 +13,8 @@ import {
   parseInboxQuestionBlocks,
 } from "./inbox-questions";
 
-function block(lines: string[]): string {
-  return [
+const block = (lines: string[]): string =>
+  [
     ":::question",
     "Which layout should the invoice list use?",
     "",
@@ -24,13 +24,12 @@ function block(lines: string[]): string {
     "- [ ] A table",
     ":::",
   ].join("\n");
-}
 
-function only(lines: string[]) {
+const only = (lines: string[]) => {
   const parsed = parseInboxQuestionBlocks(block(lines));
   expect(parsed).toHaveLength(1);
   return parsed[0];
-}
+};
 
 const NEGATIVES = [
   "no",

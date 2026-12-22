@@ -20,7 +20,7 @@
 import { normalizeMarkdownExtensions } from "@plannotator/core/annotatable";
 
 /** Built-in extensions the renderer treats as openable local documents. */
-const BUILTIN_LINKED_DOC_REGEX = /\.(mdx?|txt|html?)$/i;
+const BUILTIN_LINKED_DOC_REGEX = /\.(mdx?|txt|html?)$/iu;
 
 let extraExtensions: string[] = [];
 
@@ -29,14 +29,12 @@ let extraExtensions: string[] = [];
  * with the same rules the server applies (dot-led, lowercased, `.env` denied),
  * so a hostile or malformed payload cannot inject regex or path fragments.
  */
-export function setExtraMarkdownExtensions(value: unknown): void {
+export const setExtraMarkdownExtensions = (value: unknown): void => {
   extraExtensions = normalizeMarkdownExtensions(value);
-}
+};
 
 /** The registered extra extensions (normalized, possibly empty). */
-export function getExtraMarkdownExtensions(): string[] {
-  return extraExtensions;
-}
+export const getExtraMarkdownExtensions = (): string[] => extraExtensions;
 
 /**
  * Does this link target name a local document the linked-doc overlay can open?
@@ -45,15 +43,15 @@ export function getExtraMarkdownExtensions(): string[] {
  * accept a trailing `#fragment` (stripped by the caller before navigating),
  * wiki-link targets do not.
  */
-export function hasLinkedDocExtension(
+export const hasLinkedDocExtension = (
   target: string,
   options?: { allowFragment?: boolean }
-): boolean {
+): boolean => {
   const trimmed = target.trim();
-  const path = options?.allowFragment ? trimmed.replace(/#.*$/, "") : trimmed;
+  const path = options?.allowFragment ? trimmed.replace(/#.*$/u, "") : trimmed;
   if (BUILTIN_LINKED_DOC_REGEX.test(path)) {
     return true;
   }
   const lower = path.toLowerCase();
   return extraExtensions.some((ext) => lower.endsWith(ext));
-}
+};

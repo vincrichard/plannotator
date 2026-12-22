@@ -24,18 +24,18 @@ interface HtmlBlockProps {
   onNavigateAnchor?: ((hash: string) => void) | undefined;
 }
 
-function unavailableMedia(
+const unavailableMedia = (
   doc: Document,
   label: string,
   title: string
-): HTMLSpanElement {
+): HTMLSpanElement => {
   const placeholder = doc.createElement("span");
   placeholder.className = UNAVAILABLE_IMAGE_CLASS;
   placeholder.title = title;
   placeholder.setAttribute("data-image-unavailable", "");
   placeholder.textContent = label;
   return placeholder;
-}
+};
 
 /**
  * With a host image resolver (RenderedMarkdown `resolveImage`), every media
@@ -48,11 +48,11 @@ function unavailableMedia(
  * - `<video>` (with its `src`, `poster` and `<source>`s) becomes a
  *   placeholder: the resolver speaks for images only.
  */
-function resolveHostMedia(
+const resolveHostMedia = (
   root: DocumentFragment,
   doc: Document,
   resolveImage: ImageResolver
-): void {
+): void => {
   root.querySelectorAll("video").forEach((video) => {
     video.replaceWith(
       unavailableMedia(doc, "Video", "Videos are not shown here")
@@ -77,12 +77,12 @@ function resolveHostMedia(
     }
     if (resolved?.kind === "src") {
       img.setAttribute("src", resolved.src);
-    } else if (!/^(https?:|data:|blob:)/i.test(src)) {
+    } else if (!/^(https?:|data:|blob:)/iu.test(src)) {
       img.setAttribute("src", getImageSrc(src));
     }
     img.setAttribute("data-host-image", "");
   });
-}
+};
 
 const IMAGE_NOT_FOUND_TITLE = "Image could not be loaded";
 
@@ -93,7 +93,7 @@ const IMAGE_NOT_FOUND_TITLE = "Image could not be loaded";
 // - Relative .md / .mdx / .txt / .html links open in the linked-doc overlay when
 //   onOpenLinkedDoc is provided (same as [[wiki-links]] and [label](./x.md)).
 // Absolute http(s) URLs and mailto: are left untouched.
-function rewriteRelativeRefs(
+const rewriteRelativeRefs = (
   root: HTMLElement,
   imageBaseDir?: string,
   onOpenLinkedDoc?: (path: string) => void,
@@ -101,7 +101,7 @@ function rewriteRelativeRefs(
   onNavigateAnchor?: (hash: string) => void,
   resolveLocalLink?: LocalLinkResolver | null,
   resolveImage?: ImageResolver | null
-): () => void {
+): (() => void) => {
   const cleanups: (() => void)[] = [];
 
   if (resolveImage) {
@@ -130,7 +130,7 @@ function rewriteRelativeRefs(
       if (!src) {
         return;
       }
-      if (/^(https?:|data:|blob:)/i.test(src)) {
+      if (/^(https?:|data:|blob:)/iu.test(src)) {
         return;
       }
       img.setAttribute("src", getImageSrc(src, imageBaseDir));
@@ -145,12 +145,12 @@ function rewriteRelativeRefs(
     // External http(s) links: open in a new tab and close the tab-nabbing
     // vector (opener reference back to the plannotator tab). Matches the
     // markdown renderer's behavior for [label](https://...).
-    if (/^(https?:|\/\/)/i.test(href)) {
+    if (/^(https?:|\/\/)/iu.test(href)) {
       a.setAttribute("target", "_blank");
       a.setAttribute("rel", "noopener noreferrer");
       return;
     }
-    if (/^(mailto:|tel:)/i.test(href)) {
+    if (/^(mailto:|tel:)/iu.test(href)) {
       return;
     }
     // In-page anchor: native browser jump doesn't target the scroll viewport,
@@ -220,7 +220,7 @@ function rewriteRelativeRefs(
     if (onOpenCodeFile && isCodeFilePath(href)) {
       const handler = (e: Event) => {
         e.preventDefault();
-        onOpenCodeFile(href.replace(/#.*$/, ""));
+        onOpenCodeFile(href.replace(/#.*$/u, ""));
       };
       a.addEventListener("click", handler);
       cleanups.push(() => {
@@ -228,10 +228,10 @@ function rewriteRelativeRefs(
       });
       return;
     }
-    if (onOpenLinkedDoc && /\.(mdx?|txt|html?)(#.*)?$/i.test(href)) {
+    if (onOpenLinkedDoc && /\.(mdx?|txt|html?)(#.*)?$/iu.test(href)) {
       const handler = (e: Event) => {
         e.preventDefault();
-        onOpenLinkedDoc(href.replace(/#.*$/, ""));
+        onOpenLinkedDoc(href.replace(/#.*$/u, ""));
       };
       a.addEventListener("click", handler);
       cleanups.push(() => {
@@ -245,7 +245,7 @@ function rewriteRelativeRefs(
       fn();
     });
   };
-}
+};
 
 // The inner HTML is set imperatively (not via dangerouslySetInnerHTML) so that
 // React's reconciliation never replaces the rendered subtree on re-render.

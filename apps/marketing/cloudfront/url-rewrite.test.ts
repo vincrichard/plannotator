@@ -21,9 +21,7 @@ const handler = new Function(`${source}; return handler;`)() as (event: {
   request: CloudFrontRequest;
 }) => CloudFrontResult;
 
-function run(uri: string): CloudFrontResult {
-  return handler({ request: { uri } });
-}
+const run = (uri: string): CloudFrontResult => handler({ request: { uri } });
 
 describe("marketing CloudFront URL handling", () => {
   test("redirects old documentation URLs directly to the matching new page", () => {

@@ -15,7 +15,7 @@ const PI_DIR = join(ROOT, "apps/pi-extension");
 const VENDOR_SH = join(PI_DIR, "vendor.sh");
 
 /** Recursively collect all .ts files under a directory, excluding generated/ and node_modules/ */
-function collectTsFiles(dir: string): string[] {
+const collectTsFiles = (dir: string): string[] => {
   const files: string[] = [];
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
@@ -29,18 +29,18 @@ function collectTsFiles(dir: string): string[] {
     }
   }
   return files;
-}
+};
 
 /**
  * Extract module names imported from generated/ (e.g. "config" from
  * "../generated/config.ts"). The package imports exact ".ts" paths
  * (import-specifiers.test.ts); ".js" is still read for older sources.
  */
-function extractGeneratedImports(filePath: string): string[] {
+const extractGeneratedImports = (filePath: string): string[] => {
   const src = readFileSync(filePath, "utf-8");
   const modules: string[] = [];
   const re =
-    /(?:from\s+|import\s*\(\s*)["']\.\.?\/generated\/(.+?)\.(?:js|ts)["']/g;
+    /(?:from\s+|import\s*\(\s*)["']\.\.?\/generated\/(.+?)\.(?:js|ts)["']/gu;
   let m: RegExpExecArray | null;
   while ((m = re.exec(src)) !== null) {
     if (m[1]) {
@@ -48,14 +48,14 @@ function extractGeneratedImports(filePath: string): string[] {
     }
   }
   return modules;
-}
+};
 
 /** Parse vendor.sh to extract all module names from the for-loops */
-function extractVendoredModules(): Set<string> {
+const extractVendoredModules = (): Set<string> => {
   const src = readFileSync(VENDOR_SH, "utf-8");
   const all = new Set<string>();
 
-  const forLoopRe = /for f in ([^;]+); do\s+src="([^"]+)"/g;
+  const forLoopRe = /for f in ([^;]+); do\s+src="([^"]+)"/gu;
   let m: RegExpExecArray | null;
   while ((m = forLoopRe.exec(src)) !== null) {
     const namesText = m[1];
@@ -63,7 +63,7 @@ function extractVendoredModules(): Set<string> {
     if (!namesText || !srcPath) {
       continue;
     }
-    const names = namesText.trim().split(/\s+/);
+    const names = namesText.trim().split(/\s+/u);
     // Derive the generated/ subdirectory from the source path
     let prefix = "";
     if (srcPath.includes("packages/ai/providers/")) {
@@ -78,13 +78,13 @@ function extractVendoredModules(): Set<string> {
     }
   }
   // Single files vendored outside a loop (`> "generated/bridge-script.ts"`).
-  for (const literal of src.matchAll(/"generated\/([^"$]+)\.ts"/g)) {
+  for (const literal of src.matchAll(/"generated\/([^"$]+)\.ts"/gu)) {
     if (literal[1]) {
       all.add(literal[1]);
     }
   }
   return all;
-}
+};
 
 describe("vendor parity: Pi imports ↔ vendor.sh", () => {
   const piFiles = collectTsFiles(PI_DIR);

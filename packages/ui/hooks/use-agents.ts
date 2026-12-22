@@ -27,10 +27,10 @@ export interface UseAgentsResult {
  * Fetch available agents from OpenCode API
  * Only fetches when origin is 'opencode'
  */
-export function useAgents(
+export const useAgents = (
   origin: Origin | null,
   surface: AgentSwitchSurface = "plan"
-): UseAgentsResult {
+): UseAgentsResult => {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -59,7 +59,8 @@ export function useAgents(
     (agentName: string): boolean => {
       if (agents.length === 0) {
         return true;
-      } // No agents = can't validate, assume ok
+        // No agents = can't validate, assume ok
+      }
       return agents.some((a) => a.id.toLowerCase() === agentName.toLowerCase());
     },
     [agents]
@@ -68,7 +69,8 @@ export function useAgents(
   const getAgentWarning = useCallback((): string | null => {
     if (agents.length === 0) {
       return null;
-    } // Can't validate without agents
+      // Can't validate without agents
+    }
 
     const settings = getAgentSwitchSettings(surface);
 
@@ -101,4 +103,4 @@ export function useAgents(
     validateAgent,
     getAgentWarning,
   };
-}
+};

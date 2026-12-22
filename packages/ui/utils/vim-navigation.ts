@@ -86,13 +86,11 @@ export type VimSelectionState =
   | VimActionState;
 
 /** Return a fresh state with no semantic or text target. */
-export function createInitialVimSelectionState(): {
+export const createInitialVimSelectionState = (): {
   readonly phase: "inactive";
-} {
-  return { phase: "inactive" };
-}
+} => ({ phase: "inactive" });
 
-function getBlockElements(container: HTMLElement): HTMLElement[] {
+const getBlockElements = (container: HTMLElement): HTMLElement[] => {
   const seen = new Set<string>();
   const result: HTMLElement[] = [];
 
@@ -108,18 +106,17 @@ function getBlockElements(container: HTMLElement): HTMLElement[] {
     });
 
   return result;
-}
+};
 
-function getBlockText(block: HTMLElement): string {
-  return getAnnotatableTextNodes(block)
+const getBlockText = (block: HTMLElement): string =>
+  getAnnotatableTextNodes(block)
     .map((node) => node.data)
     .join("");
-}
 
-function getPositionAtBlockBoundary(
+const getPositionAtBlockBoundary = (
   block: HTMLElement,
   boundary: "start" | "end"
-): VimTextPosition | null {
+): VimTextPosition | null => {
   const { blockId } = block.dataset;
   if (!blockId) {
     return null;
@@ -132,35 +129,35 @@ function getPositionAtBlockBoundary(
     blockId,
     textOffset: boundary === "start" ? 0 : textLength,
   };
-}
+};
 
-function findBlock(
+const findBlock = (
   container: HTMLElement,
   blockId: string
-): HTMLElement | null {
+): HTMLElement | null => {
   for (const element of getBlockElements(container)) {
     if (element.dataset.blockId === blockId) {
       return element;
     }
   }
   return null;
-}
+};
 
-function getViewportCenterY(
+const getViewportCenterY = (
   container: HTMLElement,
   scrollViewport?: HTMLElement | null
-): number {
+): number => {
   const rect = scrollViewport
     ? getScrollViewportRect(scrollViewport)
     : container.getBoundingClientRect();
   return rect.top + rect.height / 2;
-}
+};
 
 /** Pick the first text cursor nearest the visible center of the document. */
-export function findInitialTextPosition(
+export const findInitialTextPosition = (
   container: HTMLElement,
   scrollViewport?: HTMLElement | null
-): VimTextPosition | null {
+): VimTextPosition | null => {
   const centerY = getViewportCenterY(container, scrollViewport);
   const candidates = getBlockElements(container)
     .map((block) => ({
@@ -187,13 +184,13 @@ export function findInitialTextPosition(
   });
 
   return candidates[0]?.position ?? null;
-}
+};
 
 /** Resolve a logical Vim position into a live text-node DOM point. */
-export function resolveTextPosition(
+export const resolveTextPosition = (
   container: HTMLElement,
   position: VimTextPosition
-): { node: Text; offset: number } | null {
+): { node: Text; offset: number } | null => {
   const block = findBlock(container, position.blockId);
   if (!block) {
     return null;
@@ -224,12 +221,12 @@ export function resolveTextPosition(
     return null;
   }
   return { node: lastNode, offset: lastNode.length };
-}
+};
 
-function normalizeDomPoint(
+const normalizeDomPoint = (
   node: Node,
   offset: number
-): { node: Text; offset: number } | null {
+): { node: Text; offset: number } | null => {
   if (node instanceof Text) {
     return { node, offset: Math.max(0, Math.min(offset, node.length)) };
   }
@@ -271,14 +268,14 @@ function normalizeDomPoint(
   return previousText
     ? { node: previousText, offset: previousText.length }
     : null;
-}
+};
 
 /** Serialize a live DOM selection point back into a durable block-relative position. */
-export function serializeTextPosition(
+export const serializeTextPosition = (
   container: HTMLElement,
   node: Node,
   offset: number
-): VimTextPosition | null {
+): VimTextPosition | null => {
   const point = normalizeDomPoint(node, offset);
   if (!point) {
     return null;
@@ -303,13 +300,13 @@ export function serializeTextPosition(
     textOffset += textNode.length;
   }
   return null;
-}
+};
 
-function compareTextPositions(
+const compareTextPositions = (
   container: HTMLElement,
   left: VimTextPosition,
   right: VimTextPosition
-): number {
+): number => {
   if (left.blockId === right.blockId) {
     return left.textOffset - right.textOffset;
   }
@@ -321,14 +318,14 @@ function compareTextPositions(
     (block) => block.dataset.blockId === right.blockId
   );
   return leftIndex - rightIndex;
-}
+};
 
 /** Build a live range between two logical positions regardless of selection direction. */
-export function createRangeBetweenTextPositions(
+export const createRangeBetweenTextPositions = (
   container: HTMLElement,
   anchor: VimTextPosition,
   cursor: VimTextPosition
-): Range | null {
+): Range | null => {
   const anchorPoint = resolveTextPosition(container, anchor);
   const cursorPoint = resolveTextPosition(container, cursor);
   if (!anchorPoint || !cursorPoint) {
@@ -342,17 +339,17 @@ export function createRangeBetweenTextPositions(
   range.setStart(start.node, start.offset);
   range.setEnd(end.node, end.offset);
   return range;
-}
+};
 
 /**
  * Return durable text bounds for a semantic target element.
  *
  * Bounds may span multiple Markdown blocks for group targets.
  */
-export function getTextElementBounds(
+export const getTextElementBounds = (
   container: HTMLElement,
   element: HTMLElement
-): { start: VimTextPosition; end: VimTextPosition } | null {
+): { start: VimTextPosition; end: VimTextPosition } | null => {
   const nodes = getAnnotatableTextNodes(element);
   const first = nodes[0];
   const last = nodes.at(-1);
@@ -367,14 +364,14 @@ export function getTextElementBounds(
         end: { ...end, affinity: "backward" },
       }
     : null;
-}
+};
 
 /** Show a logical cursor or visual range through the browser Selection API. */
-export function applyNativeTextSelection(
+export const applyNativeTextSelection = (
   container: HTMLElement,
   cursor: VimTextPosition,
   anchor: VimTextPosition | null
-): Selection | null {
+): Selection | null => {
   const cursorPoint = resolveTextPosition(container, cursor);
   if (!cursorPoint) {
     return null;
@@ -405,21 +402,21 @@ export function applyNativeTextSelection(
     cursorPoint.offset
   );
   return selection;
-}
+};
 
-function segmentBoundaries(
+const segmentBoundaries = (
   text: string,
   granularity: "grapheme" | "word"
-): number[] {
+): number[] => {
   const segmenter = new Intl.Segmenter(undefined, { granularity });
   return Array.from(segmenter.segment(text), (segment) => segment.index);
-}
+};
 
-function moveWithinBlock(
+const moveWithinBlock = (
   text: string,
   offset: number,
   motion: VimTextMotion
-): number | null {
+): number | null => {
   const safeOffset = Math.max(0, Math.min(offset, text.length));
 
   if (motion === "left" || motion === "right") {
@@ -462,15 +459,15 @@ function moveWithinBlock(
     return text.length;
   }
   return null;
-}
+};
 
 /** Move a logical text cursor without retaining stale DOM-node references. */
-export function moveTextPosition(
+export const moveTextPosition = (
   container: HTMLElement,
   position: VimTextPosition,
   motion: VimTextMotion,
   scrollViewport?: HTMLElement | null
-): VimTextPosition {
+): VimTextPosition => {
   const currentBlock = findBlock(container, position.blockId);
   if (!currentBlock) {
     return findInitialTextPosition(container, scrollViewport) ?? position;
@@ -519,4 +516,4 @@ export function moveTextPosition(
     getPositionAtBlockBoundary(adjacent, direction < 0 ? "end" : "start") ??
     position
   );
-}
+};

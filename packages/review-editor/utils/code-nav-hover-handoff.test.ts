@@ -28,7 +28,7 @@ describe("the gestures that open References", () => {
     ]) {
       const source = readFileSync(join(import.meta.dir, "..", view), "utf-8");
       expect(source).toMatch(
-        /event\.metaKey \|\| event\.ctrlKey \|\| event\.altKey/
+        /event\.metaKey \|\| event\.ctrlKey \|\| event\.altKey/u
       );
     }
   });

@@ -62,7 +62,9 @@ export interface AvatarRemote {
  * opaque hostname return null — probing both CLIs blind would be slow and
  * noisy. Accepted edge.
  */
-export function classifyAvatarRemote(remoteUrl: string): AvatarRemote | null {
+export const classifyAvatarRemote = (
+  remoteUrl: string
+): AvatarRemote | null => {
   const host = normalizeForgeHost(parseRemoteHost(remoteUrl));
   const path = parseRemoteUrl(remoteUrl);
   if (!host || !path) {
@@ -70,30 +72,29 @@ export function classifyAvatarRemote(remoteUrl: string): AvatarRemote | null {
   }
   const platform = classifyForgeHost(host);
   return platform ? { platform, host, path } : null;
-}
+};
 
 /** Mirrors pr-github's hostnameArgs: `--hostname` only off github.com. */
-function ghArgs(host: string, args: string[]): string[] {
-  return host === "github.com" ? args : [...args, "--hostname", host];
-}
+const ghArgs = (host: string, args: string[]): string[] =>
+  host === "github.com" ? args : [...args, "--hostname", host];
 
 /** Mirrors pr-gitlab's apiArgs: `--hostname` only off gitlab.com. */
-function glabArgs(host: string, endpoint: string): string[] {
+const glabArgs = (host: string, endpoint: string): string[] => {
   const args = ["api", endpoint];
   if (host !== "gitlab.com") {
     args.push("--hostname", host);
   }
   return args;
-}
+};
 
 /**
  * Build the email → avatar map from the GitHub commits-list API response.
  * `author` is the linked GitHub account and is null for unlinked emails.
  * Exported for tests.
  */
-export function buildGitHubEmailAvatarMap(
+export const buildGitHubEmailAvatarMap = (
   payload: unknown
-): Map<string, string> {
+): Map<string, string> => {
   const map = new Map<string, string>();
   if (!Array.isArray(payload)) {
     return map;
@@ -121,16 +122,15 @@ export function buildGitHubEmailAvatarMap(
     }
   }
   return map;
-}
+};
 
 /**
  * Same rule as pr-gitlab's resolveAvatar: self-hosted GitLab often returns
  * relative `/uploads/...` avatar paths that would otherwise resolve against
  * our local server. Exported for tests.
  */
-export function absolutizeGitLabAvatar(host: string, url: string): string {
-  return url.startsWith("/") ? `https://${host}${url}` : url;
-}
+export const absolutizeGitLabAvatar = (host: string, url: string): string =>
+  url.startsWith("/") ? `https://${host}${url}` : url;
 
 /** Bound per-request subprocess fan-out for GitLab's per-email endpoint. */
 const MAX_GITLAB_EMAIL_LOOKUPS_PER_CALL = 10;
@@ -158,10 +158,10 @@ export interface CommitAvatarResolver {
   ): Promise<Map<string, string>>;
 }
 
-export function createCommitAvatarResolver(
+export const createCommitAvatarResolver = (
   runner: CommandRunner,
   options?: { fetchTimeoutMs?: number }
-): CommitAvatarResolver {
+): CommitAvatarResolver => {
   const fetchTimeoutMs = options?.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   // email → url (resolved) or null (known-unresolvable this session).
   const emailCache = new Map<string, string | null>();
@@ -173,9 +173,9 @@ export function createCommitAvatarResolver(
   // The one-shot GitHub commits-list fetch, per remote path.
   const githubFetched = new Set<string>();
 
-  async function classifyRemote(
+  const classifyRemote = async (
     cwd: string | undefined
-  ): Promise<AvatarRemote | null> {
+  ): Promise<AvatarRemote | null> => {
     const key = cwd ?? "";
     const cached = remoteCache.get(key);
     if (cached !== undefined) {
@@ -197,9 +197,9 @@ export function createCommitAvatarResolver(
     }
     remoteCache.set(key, remote);
     return remote;
-  }
+  };
 
-  async function fetchGitHubAvatars(remote: AvatarRemote): Promise<void> {
+  const fetchGitHubAvatars = async (remote: AvatarRemote): Promise<void> => {
     if (githubFetched.has(remote.path) || brokenPlatforms.has("github")) {
       return;
     }
@@ -225,12 +225,12 @@ export function createCommitAvatarResolver(
     } catch {
       brokenPlatforms.add("github");
     }
-  }
+  };
 
-  async function fetchGitLabAvatar(
+  const fetchGitLabAvatar = async (
     remote: AvatarRemote,
     email: string
-  ): Promise<void> {
+  ): Promise<void> => {
     try {
       const result = await runner.runCommand(
         "glab",
@@ -250,7 +250,7 @@ export function createCommitAvatarResolver(
     } catch {
       brokenPlatforms.add("gitlab");
     }
-  }
+  };
 
   return {
     async resolve(cwd, emails) {
@@ -332,4 +332,4 @@ export function createCommitAvatarResolver(
       return resolved;
     },
   };
-}
+};

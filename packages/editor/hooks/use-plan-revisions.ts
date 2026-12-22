@@ -40,22 +40,22 @@ export type PlanRevisionBlocker =
 export const PLAN_REVISION_COMPOSER_SELECTOR =
   '[data-comment-popover="true"], .annotation-toolbar, [data-diagram-composer]';
 
-export function isPlanRevisionComposerOpen(): boolean {
+export const isPlanRevisionComposerOpen = (): boolean => {
   if (typeof document === "undefined") {
     return false;
   }
   return document.querySelector(PLAN_REVISION_COMPOSER_SELECTOR) !== null;
-}
+};
 
 /** How often a revision held by an open composer re-checks whether it closed. */
 export const PLAN_REVISION_COMPOSER_RETRY_MS = 400;
 
 /** Why a pending revision cannot load right now, or null when it can. */
-export function planRevisionBlocker(state: {
+export const planRevisionBlocker = (state: {
   isEditing: boolean;
   hasDirectEdits: boolean;
   linkedDocActive: boolean;
-}): PlanRevisionBlocker {
+}): PlanRevisionBlocker => {
   if (state.isEditing || state.hasDirectEdits) {
     return "edits";
   }
@@ -63,7 +63,7 @@ export function planRevisionBlocker(state: {
     return "linked-document";
   }
   return null;
-}
+};
 
 export const PLAN_REVISION_POLL_MS = 2000;
 
@@ -91,9 +91,9 @@ export interface UsePlanRevisionsResult {
   refreshNow: () => void;
 }
 
-export function usePlanRevisions(
+export const usePlanRevisions = (
   options: UsePlanRevisionsOptions
-): UsePlanRevisionsResult {
+): UsePlanRevisionsResult => {
   const {
     initialRevision,
     active,
@@ -269,4 +269,4 @@ export function usePlanRevisions(
       void check();
     }, [check]),
   };
-}
+};

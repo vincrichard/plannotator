@@ -76,7 +76,8 @@ export abstract class BaseSession implements AISession {
   protected resolveId(newId: string): void {
     if (this._resolvedId) {
       return;
-    } // Already resolved
+      // Already resolved
+    }
     const oldId = this._placeholderId;
     this._resolvedId = newId;
     this.onIdResolved?.(oldId, newId);

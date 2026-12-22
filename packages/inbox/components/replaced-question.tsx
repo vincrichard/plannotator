@@ -42,7 +42,7 @@ export type JumpTarget =
   | { kind: "message"; messageId: string };
 
 /** The answer's words, as the card's "Your pick" shows them. */
-export function pickWords(answer: QuestionAnswer): string {
+export const pickWords = (answer: QuestionAnswer): string => {
   if (answer.skipped) {
     return "Skipped";
   }
@@ -54,13 +54,13 @@ export function pickWords(answer: QuestionAnswer): string {
     parts.push(answer.text);
   }
   return parts.join(", ");
-}
+};
 
 /** A question's replacement in its thread, or null while it stands. */
-export function replacementOf(
+export const replacementOf = (
   messages: readonly InboxMessageWire[],
   question: InboxQuestion
-): Replacement | null {
+): Replacement | null => {
   const by = question.superseded_by;
   if (!by) {
     return null;
@@ -73,13 +73,13 @@ export function replacementOf(
     ? ((message.questions ?? []).find((q) => q.key === by.key) ?? null)
     : null;
   return { by: replacing, message };
-}
+};
 
 /** The questions of the thread that `question` replaces (they name it as their replacement). */
-export function replacedBy(
+export const replacedBy = (
   messages: readonly InboxMessageWire[],
   question: InboxQuestion
-): InboxQuestion[] {
+): InboxQuestion[] => {
   const out: InboxQuestion[] = [];
   for (const message of messages) {
     for (const q of message.questions ?? []) {
@@ -92,10 +92,10 @@ export function replacedBy(
     }
   }
   return out;
-}
+};
 
 /** A link to another card or message: the prompt (or words), with an arrow saying which way it is. */
-function JumpLink({
+const JumpLink = ({
   children,
   arrow,
   onJump,
@@ -105,45 +105,41 @@ function JumpLink({
   arrow: "↑" | "↓";
   onJump: () => void;
   label?: string;
-}) {
+}) => (
   // An inline element with the button role, not a <button>: a button lays out
   // as one box, so a long prompt broke the sentence around it and left its
   // period alone on a line. This one wraps with the text like a link.
-  return (
-    <span
-      role="button"
-      tabIndex={0}
-      className="ib-q-link"
-      onClick={onJump}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter" && event.key !== " ") {
-          return;
-        }
-        event.preventDefault();
-        onJump();
-      }}
-      aria-label={label}
-    >
-      {children}
-      <span className="ib-q-arrow" aria-hidden="true">
-        {arrow}
-      </span>
+  <span
+    role="button"
+    tabIndex={0}
+    className="ib-q-link"
+    onClick={onJump}
+    onKeyDown={(event) => {
+      if (event.key !== "Enter" && event.key !== " ") {
+        return;
+      }
+      event.preventDefault();
+      onJump();
+    }}
+    aria-label={label}
+  >
+    {children}
+    <span className="ib-q-arrow" aria-hidden="true">
+      {arrow}
     </span>
-  );
-}
+  </span>
+);
 
 /** "Replaced" or "No longer applies": one neutral tag, never a warning or success colour. */
-export function ReplacedTag({ replaced }: { replaced: boolean }) {
-  return (
-    <span className="ib-tag ib-t-repl" data-replaced-tag="">
-      <Icon name="turnDown" size={10} />
-      {replaced ? "Replaced" : "No longer applies"}
-    </span>
-  );
-}
+export const ReplacedTag = ({ replaced }: { replaced: boolean }) => (
+  <span className="ib-tag ib-t-repl" data-replaced-tag="">
+    <Icon name="turnDown" size={10} />
+    {replaced ? "Replaced" : "No longer applies"}
+  </span>
+);
 
 /** The old card, direction A "Quiet". */
-export function ReplacedQuestionCard({
+export const ReplacedQuestionCard = ({
   question,
   number,
   total,
@@ -158,7 +154,7 @@ export function ReplacedQuestionCard({
   /** The pick saved on it (never sent), or null. */
   answer: QuestionAnswer | null;
   onJump: (target: JumpTarget) => void;
-}) {
+}) => {
   const id = useId();
   const [open, setOpen] = useState(false);
   const promptId = `${id}-p`;
@@ -286,16 +282,16 @@ export function ReplacedQuestionCard({
       </div>
     </fieldset>
   );
-}
+};
 
 /** The newer card's line under its prompt: "Replaces <old prompt ↑>. Your pick there was not sent." */
-export function ReplacesLine({
+export const ReplacesLine = ({
   old,
   onJump,
 }: {
   old: readonly InboxQuestion[];
   onJump: (target: JumpTarget) => void;
-}) {
+}) => {
   if (old.length === 0) {
     return null;
   }
@@ -334,19 +330,18 @@ export function ReplacesLine({
       </span>
     </p>
   );
-}
+};
 
 /** "Question 1" (its number in its own message), or "question 1" mid-sentence. */
-function questionName(question: InboxQuestion, capital = true): string {
-  return `${capital ? "Question" : "question"} ${question.position + 1}`;
-}
+const questionName = (question: InboxQuestion, capital = true): string =>
+  `${capital ? "Question" : "question"} ${question.position + 1}`;
 
 /**
  * Above the reply box while the person writes: a pick of theirs was replaced
  * since the thread opened. "Claude Code replaced question 1 at 11:05 AM. Your
  * pick on it won't be sent. See the new question."
  */
-export function ChangedNotice({
+export const ChangedNotice = ({
   questions,
   thread,
   onJump,
@@ -354,7 +349,7 @@ export function ChangedNotice({
   questions: readonly InboxQuestion[];
   thread: { messages: readonly InboxMessageWire[] };
   onJump: (target: JumpTarget) => void;
-}) {
+}) => {
   const first = questions[0];
   const replacement = first ? replacementOf(thread.messages, first) : null;
   if (!first || !replacement) {
@@ -404,7 +399,7 @@ export function ChangedNotice({
       </span>
     </div>
   );
-}
+};
 
 /**
  * The stale guard, in place of the reply's actions at Send: a pick the person
@@ -413,7 +408,7 @@ export function ChangedNotice({
  * editing. Esc is Keep editing; focus moves into the panel. Shown once per
  * replacement (thread.tsx).
  */
-export function StaleGuard({
+export const StaleGuard = ({
   ref,
   questions,
   thread,
@@ -436,7 +431,7 @@ export function StaleGuard({
   onAnswerNew: (target: JumpTarget) => void;
   onSendAnyway: () => void;
   onKeepEditing: () => void;
-}) {
+}) => {
   const id = useId();
   const own = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -581,4 +576,4 @@ export function StaleGuard({
       </div>
     </div>
   );
-}
+};

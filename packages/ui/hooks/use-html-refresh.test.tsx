@@ -41,7 +41,7 @@ afterEach(async () => {
   host = null;
 });
 
-function Harness({
+const Harness = ({
   documentKey,
   fetchSnapshot,
   onSnapshot,
@@ -55,7 +55,7 @@ function Harness({
   onUnanchored: (ids: string[]) => void;
   onResult: (result: HtmlRefreshResult) => void;
   api: { current: UseHtmlRefreshReturn | null };
-}) {
+}) => {
   api.current = useHtmlRefresh({
     documentKey,
     fetchSnapshot,
@@ -64,9 +64,9 @@ function Harness({
     onResult,
   });
   return null;
-}
+};
 
-async function mount(initialKey: string | null) {
+const mount = async (initialKey: string | null) => {
   const hostEl = document.createElement("div");
   host = hostEl;
   document.body.append(hostEl);
@@ -104,7 +104,9 @@ async function mount(initialKey: string | null) {
     // keeps every resulting state update inside act.
     await act(async () => {
       at(pending, index).resolve(value);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     });
   };
   const api = {
@@ -113,7 +115,7 @@ async function mount(initialKey: string | null) {
     },
   };
   return { api, render, settle, fetched, snapshots, unanchored, results };
-}
+};
 
 describe.if(hasDom)("useHtmlRefresh (published)", () => {
   test("a superseded fetch never applies: only the newest refresh lands", async () => {

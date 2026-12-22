@@ -11,9 +11,8 @@ import { loadConfig, resolveUseGlimpse } from "@plannotator/shared/config";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { $ } from "bun";
 
-function ipcRegistryPath(): string {
-  return path.join(getPlannotatorDataDir(), "vscode-ipc.json");
-}
+const ipcRegistryPath = (): string =>
+  path.join(getPlannotatorDataDir(), "vscode-ipc.json");
 
 /**
  * Common "no-op" values for $BROWSER used by headless/background environments
@@ -24,18 +23,18 @@ function ipcRegistryPath(): string {
  */
 const NOOP_BROWSER_VALUES = new Set(["true", "false", "none", ":", "0", "1"]);
 
-export function isNoOpBrowserSentinel(value: string | undefined): boolean {
+export const isNoOpBrowserSentinel = (value: string | undefined): boolean => {
   if (!value) {
     return false;
   }
   return NOOP_BROWSER_VALUES.has(value.trim().toLowerCase());
-}
+};
 
 /**
  * Try opening URL via VS Code extension IPC registry.
  * Falls back when env vars (PLANNOTATOR_BROWSER) aren't available to the process.
  */
-export async function tryVscodeIpc(url: string): Promise<boolean> {
+export const tryVscodeIpc = async (url: string): Promise<boolean> => {
   try {
     const registry: Record<string, number> = JSON.parse(
       fs.readFileSync(ipcRegistryPath(), "utf-8")
@@ -60,12 +59,12 @@ export async function tryVscodeIpc(url: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
+};
 
 /**
  * Check if running in WSL (Windows Subsystem for Linux)
  */
-export async function isWSL(): Promise<boolean> {
+export const isWSL = async (): Promise<boolean> => {
   if (process.platform !== "linux") {
     return false;
   }
@@ -88,19 +87,16 @@ export async function isWSL(): Promise<boolean> {
     // Ignore errors reading /proc/version
   }
   return false;
-}
+};
 
 /**
  * True for a value that must be handed to cmd.exe under WSL: a Windows-style
  * path (C:\..., C:/...) or a /mnt/<drive> mount of one, or a `.exe` name.
  */
-function isWindowsBrowserTarget(value: string): boolean {
-  return (
-    /^[A-Za-z]:[\\/]/.test(value) ||
-    value.startsWith("/mnt/") ||
-    value.toLowerCase().endsWith(".exe")
-  );
-}
+const isWindowsBrowserTarget = (value: string): boolean =>
+  /^[A-Za-z]:[\\/]/u.test(value) ||
+  value.startsWith("/mnt/") ||
+  value.toLowerCase().endsWith(".exe");
 
 /**
  * Resolve PLANNOTATOR_BROWSER to an executable the Linux side can run
@@ -108,7 +104,7 @@ function isWindowsBrowserTarget(value: string): boolean {
  * absolute location on the Linux PATH. Null for values that must go through
  * cmd.exe under WSL instead (a .exe, C:\\..., /mnt/<drive>) (#1472).
  */
-export function resolvePosixBrowserTarget(value: string): string | null {
+export const resolvePosixBrowserTarget = (value: string): string | null => {
   if (isWindowsBrowserTarget(value)) {
     return null;
   }
@@ -134,16 +130,15 @@ export function resolvePosixBrowserTarget(value: string): string | null {
     }
   }
   return null;
-}
+};
 
 /**
  * True when PLANNOTATOR_BROWSER names something the Linux side can execute
  * itself. Under WSL those must NOT go through cmd.exe, which cannot resolve
  * them (#1472).
  */
-export function isPosixBrowserTarget(value: string): boolean {
-  return resolvePosixBrowserTarget(value) !== null;
-}
+export const isPosixBrowserTarget = (value: string): boolean =>
+  resolvePosixBrowserTarget(value) !== null;
 
 /**
  * Open a URL in the browser
@@ -154,7 +149,7 @@ export function isPosixBrowserTarget(value: string): boolean {
  *
  * Fails silently if browser can't be opened
  */
-export function shouldTryRemoteBrowserFallback(isRemote: boolean): boolean {
+export const shouldTryRemoteBrowserFallback = (isRemote: boolean): boolean => {
   if (!isRemote) {
     return false;
   }
@@ -166,9 +161,9 @@ export function shouldTryRemoteBrowserFallback(isRemote: boolean): boolean {
     (plannotatorBrowser && !isNoOpBrowserSentinel(plannotatorBrowser)) ||
     (browser && !isNoOpBrowserSentinel(browser));
   return !hasRealHandler;
-}
+};
 
-function buildGlimpseHtml(url: string): string {
+const buildGlimpseHtml = (url: string): string => {
   const encodedUrl = JSON.stringify(url);
   return `<!doctype html>
 <html>
@@ -186,9 +181,9 @@ function buildGlimpseHtml(url: string): string {
     </script>
   </body>
 </html>`;
-}
+};
 
-async function openGlimpse(url: string): Promise<boolean> {
+const openGlimpse = async (url: string): Promise<boolean> => {
   const glimpseCli = Bun.which("glimpseui");
   if (!glimpseCli) {
     return false;
@@ -210,7 +205,7 @@ async function openGlimpse(url: string): Promise<boolean> {
   // HTML pipe below, so run the package entry with node directly instead.
   let command = glimpseCli;
   let spawnArgs = args;
-  if (process.platform === "win32" && !/\.exe$/i.test(glimpseCli)) {
+  if (process.platform === "win32" && !/\.exe$/iu.test(glimpseCli)) {
     const node = Bun.which("node");
     const entry = path.join(
       path.dirname(glimpseCli),
@@ -259,12 +254,12 @@ async function openGlimpse(url: string): Promise<boolean> {
     });
     child.stdin.end(html);
   });
-}
+};
 
-export async function openBrowser(
+export const openBrowser = async (
   url: string,
   options?: { isRemote?: boolean; useGlimpse?: boolean }
-): Promise<boolean> {
+): Promise<boolean> => {
   const rawPlannotatorBrowser = process.env.PLANNOTATOR_BROWSER;
   const plannotatorBrowser = isNoOpBrowserSentinel(rawPlannotatorBrowser)
     ? undefined
@@ -348,4 +343,4 @@ export async function openBrowser(
     // Shell-based open failed — try VS Code IPC registry as fallback
     return await tryVscodeIpc(url);
   }
-}
+};

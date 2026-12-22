@@ -35,7 +35,7 @@ const HOST_TOKENS = {
 };
 
 /** Matches a bare (non --pn-) custom-property declaration like `--muted:`. */
-const BARE_TOKEN_DECL = /(^|[^-\w])--(?!pn-)[\w-]+\s*:/m;
+const BARE_TOKEN_DECL = /(^|[^-\w])--(?!pn-)[\w-]+\s*:/mu;
 
 describe("buildThemeTokenPayload", () => {
   test("default (arbitrary document): every pushed property is --pn- prefixed", () => {
@@ -68,7 +68,7 @@ describe("buildSrcdocInjection", () => {
     const themeBlock = at(injection.split(ANNOTATION_HIGHLIGHT_CSS), 0);
     expect(themeBlock).toContain("--pn-muted:");
     expect(
-      BARE_TOKEN_DECL.test(themeBlock.replaceAll(/--pn-[\w-]+\s*:/g, ""))
+      BARE_TOKEN_DECL.test(themeBlock.replaceAll(/--pn-[\w-]+\s*:/gu, ""))
     ).toBe(false);
   });
 
@@ -105,14 +105,14 @@ describe("buildSrcdocInjection", () => {
     // would restyle author elements.
     expect(DIFF_HIGHLIGHT_CSS).toContain("ins.plannotator-diff");
     expect(DIFF_HIGHLIGHT_CSS).toContain("del.plannotator-diff");
-    expect(/(^|[}\s;])(ins|del)\s*\{/.test(DIFF_HIGHLIGHT_CSS)).toBe(false);
+    expect(/(^|[}\s;])(ins|del)\s*\{/u.test(DIFF_HIGHLIGHT_CSS)).toBe(false);
   });
 });
 
 describe("viewer CSS/script namespace", () => {
   test("annotation CSS reads only --pn- variables", () => {
     expect(ANNOTATION_HIGHLIGHT_CSS).toContain("var(--pn-");
-    expect(/var\(--(?!pn-)/.test(ANNOTATION_HIGHLIGHT_CSS)).toBe(false);
+    expect(/var\(--(?!pn-)/u.test(ANNOTATION_HIGHLIGHT_CSS)).toBe(false);
     expect(ANNOTATION_HIGHLIGHT_CSS).toContain(
       "[data-plannotator-vim-reticle]"
     );
@@ -125,7 +125,7 @@ describe("viewer CSS/script namespace", () => {
   });
 
   test("bridge script reads only --pn- variables and guards bare writes", () => {
-    expect(/var\(--(?!pn-)/.test(BRIDGE_SCRIPT)).toBe(false);
+    expect(/var\(--(?!pn-)/u.test(BRIDGE_SCRIPT)).toBe(false);
     // The theme handler's non-opt-in guard: only --pn-* may be set on the root.
     expect(BRIDGE_SCRIPT).toContain("key.indexOf('--pn-') !== 0");
   });
@@ -169,16 +169,16 @@ describe("hasHostThemeOptIn", () => {
 // opted in to host theming. Requires DOM_TESTS=1 (happy-dom preload).
 const hasDom = typeof document !== "undefined";
 describe.if(hasDom)("bridge theme handler (DOM)", () => {
-  function bridgeMessageData(
+  const bridgeMessageData = (
     event: MessageEvent
-  ): Record<string, unknown> | null {
+  ): Record<string, unknown> | null => {
     if (!event.data || typeof event.data !== "object") {
       return null;
     }
     return event.data instanceof Object
       ? Object.fromEntries(Object.entries(event.data))
       : null;
-  }
+  };
 
   /** The bridge's page MutationObservers, captured at load: callback plus
    * every observe() target. happy-dom stops delivering mutation records once
@@ -216,7 +216,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   /** Deliver synthetic mutation records straight to the bridge's page
    * observer (bypassing happy-dom's broken delivery). */
-  function deliverPageMutations(records: Partial<MutationRecord>[]) {
+  const deliverPageMutations = (records: Partial<MutationRecord>[]) => {
     const observer = capturedObservers[0];
     if (!observer) {
       throw new Error("bridge page observer was not captured");
@@ -227,23 +227,25 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       takeRecords: () => [],
     };
     observer.callback(records as MutationRecord[], stubObserver);
-  }
+  };
 
-  function postBridge(data: Record<string, unknown>) {
+  const postBridge = (data: Record<string, unknown>) => {
     window.dispatchEvent(
       new MessageEvent("message", {
         data,
         source: window,
       })
     );
-  }
+  };
 
   /** find-and-mark renders through the rAF-coalesced overlay scheduler (a
    * batch restore renders once instead of once per annotation); happy-dom's
    * requestAnimationFrame is setImmediate-backed, so yielding one macrotask
    * turn (the suite's standard flush) settles the pending overlay render. */
   const flushOverlay = () =>
-    new Promise<void>((resolve) => setTimeout(resolve, 0));
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
 
   /** Failed dead-target searches also carry a wall-clock backoff (300ms
    * doubling to a 5s cap) on top of the generation gate. Tests asserting
@@ -254,29 +256,26 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const realNow = performance.now.bind(performance);
     performance.now = () => realNow() + monotonicOffsetMs;
   });
-  function advancePastDeadSearchBackoff() {
+  const advancePastDeadSearchBackoff = () => {
     monotonicOffsetMs += 6000;
-  }
+  };
 
   // --- Annotation overlay helpers -------------------------------------------
   // Committed annotation visuals live in a shadow-rooted overlay host on the
   // root element; nothing annotation-related is written into the page's DOM.
 
-  function overlayHost(): HTMLElement | null {
-    return document.querySelector<HTMLElement>(
-      "[data-plannotator-overlay-host]"
-    );
-  }
+  const overlayHost = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>("[data-plannotator-overlay-host]");
 
-  function overlayRoot(): ParentNode | null {
+  const overlayRoot = (): ParentNode | null => {
     const host = overlayHost();
     if (!host) {
       return null;
     }
     return host.shadowRoot ?? host;
-  }
+  };
 
-  function allMarkers(): HTMLButtonElement[] {
+  const allMarkers = (): HTMLButtonElement[] => {
     const root = overlayRoot();
     if (!root) {
       return [];
@@ -286,26 +285,19 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         "button[data-plannotator-marker]"
       ),
     ];
-  }
+  };
 
-  function visibleMarkers(): HTMLButtonElement[] {
-    return allMarkers().filter((b) => b.style.display !== "none");
-  }
+  const visibleMarkers = (): HTMLButtonElement[] =>
+    allMarkers().filter((b) => b.style.display !== "none");
 
-  function markersFor(id: string): HTMLButtonElement[] {
-    return visibleMarkers().filter(
-      (b) => b.getAttribute("data-annotation-id") === id
-    );
-  }
+  const markersFor = (id: string): HTMLButtonElement[] =>
+    visibleMarkers().filter((b) => b.getAttribute("data-annotation-id") === id);
 
-  function markerNumber(button: HTMLButtonElement | undefined): string {
-    return (
-      must(button, "marker button").querySelector(".pn-marker-num")
-        ?.textContent ?? ""
-    );
-  }
+  const markerNumber = (button: HTMLButtonElement | undefined): string =>
+    must(button, "marker button").querySelector(".pn-marker-num")
+      ?.textContent ?? "";
 
-  function visibleHighlights(cls?: string): HTMLElement[] {
+  const visibleHighlights = (cls?: string): HTMLElement[] => {
     const root = overlayRoot();
     if (!root) {
       return [];
@@ -314,13 +306,13 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     return [...root.querySelectorAll<HTMLElement>(selector)].filter(
       (el) => el.style.display !== "none"
     );
-  }
+  };
 
   /** Committed range targets for one annotation id (cloned), via the
    * bridge's test-only introspection hook. Range EXTENT — which exact text a
    * committed annotation binds — has no other observable in the overlay
    * model (happy-dom lays nothing out, so highlight geometry is all 0x0). */
-  function committedRanges(id: string): Range[] {
+  const committedRanges = (id: string): Range[] => {
     const internals = (
       window as unknown as {
         __plannotatorBridgeInternals?: {
@@ -329,10 +321,10 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       }
     ).__plannotatorBridgeInternals;
     return internals ? internals.committedRanges(id) : [];
-  }
+  };
 
   /** Record every element scrollIntoView lands on across one action. */
-  function collectScrollTargets(action: () => void): Element[] {
+  const collectScrollTargets = (action: () => void): Element[] => {
     const scrolled: Element[] = [];
     const original = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
@@ -344,7 +336,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       Element.prototype.scrollIntoView = original;
     }
     return scrolled;
-  }
+  };
 
   test("author root only receives --pn-* on theme flip; opt-in restores bare push", () => {
     const root = document.documentElement;
@@ -453,7 +445,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       cancelable: true,
     });
     document.body.dispatchEvent(comment);
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
     window.removeEventListener("message", capture);
     expect(comment.defaultPrevented).toBe(true);
     expect(bridgeMessages.at(-1)).toMatchObject({
@@ -778,7 +772,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         cancelable: true,
       })
     );
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
     expect(hudMessages).toEqual([]);
     expect(
       document.querySelector("[data-plannotator-vim-badge]")
@@ -806,7 +802,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         cancelable: true,
       })
     );
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
 
     expect(document.querySelector("[data-plannotator-vim-badge]")).toBeNull();
     expect(hudMessages).toContainEqual({
@@ -837,7 +835,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         cancelable: true,
       })
     );
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
     expect(hudMessages).toContainEqual({
       type: "plannotator-bridge-vim-help",
       open: true,
@@ -848,7 +848,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       type: "plannotator-bridge-set-vim-help",
       open: false,
     });
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
     expect(hudMessages).toContainEqual({
       type: "plannotator-bridge-vim-help",
       open: false,
@@ -910,7 +912,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         })
       );
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
     window.removeEventListener("message", capture);
 
     expect(copyMessages).toContainEqual({
@@ -1089,7 +1093,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
     // Click-to-pin: posts a selection carrying a validated anchor + pinpoint flag.
     // Flush selection posts queued by earlier tests before collecting.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     const messages: Record<string, unknown>[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
@@ -1101,10 +1107,13 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const click = new MouseEvent("click", { bubbles: true, cancelable: true });
     target.dispatchEvent(click);
     // postMessage delivery is task-queued — let it flush before collecting.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     window.removeEventListener("message", collect);
 
-    expect(click.defaultPrevented).toBe(true); // page behavior suppressed
+    // page behavior suppressed
+    expect(click.defaultPrevented).toBe(true);
     expect(messages.length).toBe(1);
     const posted = at(messages, 0);
     expect(posted.pinpoint).toBe(true);
@@ -1302,7 +1311,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     });
     postBridge({ type: "plannotator-bridge-set-annotate-mode", active: true });
 
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     const messages: Record<string, unknown>[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
@@ -1319,7 +1330,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         clientY: 100,
       })
     );
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     window.removeEventListener("message", collect);
 
     expect(messages.length).toBe(1);
@@ -1350,7 +1363,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const DEPTH = 60;
     let chainA = "<p>Deeply buried text</p>";
     let chainB = "<p>Other branch text</p>";
-    for (let i = 0; i < DEPTH; i++) {
+    for (let i = 0; i < DEPTH; i += 1) {
       chainA = `<div>${chainA}</div>`;
       chainB = `<div>${chainB}</div>`;
     }
@@ -1377,7 +1390,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       new MouseEvent("click", { bubbles: true, cancelable: true })
     );
     const elapsed = performance.now() - started;
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     window.removeEventListener("message", collect);
 
     expect(messages.length).toBe(1);
@@ -1487,7 +1502,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     "</div></section>",
   ].join("");
 
-  function hoverAt(el: Element | null | undefined, x: number, y: number) {
+  const hoverAt = (el: Element | null | undefined, x: number, y: number) => {
     must(el, "hover target").dispatchEvent(
       new MouseEvent("mousemove", {
         bubbles: true,
@@ -1496,15 +1511,17 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         clientY: y,
       })
     );
-  }
+  };
 
-  async function clickAndCollectSelection(
+  const clickAndCollectSelection = async (
     el: Element | null | undefined,
     x: number,
     y: number
-  ) {
+  ) => {
     const target = must(el, "click target");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     const messages: Record<string, unknown>[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
@@ -1520,10 +1537,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       clientY: y,
     });
     target.dispatchEvent(click);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     window.removeEventListener("message", collect);
     return { click, messages };
-  }
+  };
 
   test("chips and small buttons on div/span markup are individually targetable", async () => {
     document.body.innerHTML = SIGNOFF_MARKUP;
@@ -1548,7 +1567,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       document.querySelector<HTMLElement>("[data-plannotator-pinpoint-label]")
         ?.textContent
     ).toBe("rowchip");
-    expect(chip.className).toBe("rowchip"); // page DOM untouched
+    // page DOM untouched
+    expect(chip.className).toBe("rowchip");
 
     const { click, messages } = await clickAndCollectSelection(chip, 100, 100);
     expect(click.defaultPrevented).toBe(true);
@@ -1709,14 +1729,20 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       document.querySelector<HTMLElement>("[data-plannotator-pinpoint-label]")
         ?.textContent;
     const cases: [string, string][] = [
-      ["#l-aria", "Close dialog"], // aria-label beats classes
-      ["#l-role", "tablist"], // role beats a hash-looking class
-      ["#l-class", "styles Card"], // meaningful tokens, hash token stripped
-      ["#l-text", "R9"], // short own text for class-less spans
-      ["#l-container", "container"], // nothing meaningful -> container
+      // aria-label beats classes
+      ["#l-aria", "Close dialog"],
+      // role beats a hash-looking class
+      ["#l-role", "tablist"],
+      // meaningful tokens, hash token stripped
+      ["#l-class", "styles Card"],
+      // short own text for class-less spans
+      ["#l-text", "R9"],
+      // nothing meaningful -> container
+      ["#l-container", "container"],
       // Class-token labels obey the 40-char cap like every other rung.
       ["#l-long", "extraverboseclasstokennameone extraverbo"],
-      ["#l-known", "Paragraph"], // known tags keep their names
+      // known tags keep their names
+      ["#l-known", "Paragraph"],
       // A media element's accessible name beats its kind; the kind only
       // replaces "container" when the page names nothing.
       ["#l-video-aria", "Product demo"],
@@ -2075,7 +2101,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // The anchor checks the image by its path; the signed query reaches it
     // only as a digest, never in plain text.
     const anchor = await pin(images()[1], 80);
-    expect(anchor?.text).toMatch(/^src:charts\/b\.png\?[0-9a-f]{8}$/);
+    expect(anchor?.text).toMatch(/^src:charts\/b\.png\?[0-9a-f]{8}$/u);
     expect(JSON.stringify(anchor)).not.toContain("SECRET");
     expect(await restore("b", anchor)).toBe(1);
     postBridge({ type: "plannotator-bridge-clear-marks" });
@@ -2223,8 +2249,10 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     expect(context.path).toBe(
       "body > div#root > header.site-header > nav#site-nav"
     );
-    expect(context.role).toBe("navigation"); // implicit role, no role attribute
-    expect(context.name).toBe("Primary"); // aria-label wins the accessible name
+    // implicit role, no role attribute
+    expect(context.role).toBe("navigation");
+    // aria-label wins the accessible name
+    expect(context.name).toBe("Primary");
     expect(context.attrs).toEqual([
       ["aria-label", "Primary"],
       ["data-component", "AppNav"],
@@ -2232,7 +2260,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     expect(context.component).toBe("data-component=AppNav");
     expect(context.landmark).toBe("header.site-header");
     expect(context.heading).toBe('h1 "Acme Analytics"');
-    expect(context.children).toBe(2); // ul + button; the <script> is skipped
+    // ul + button; the <script> is skipped
+    expect(context.children).toBe(2);
     const outline = String(context.outline);
     // The root tag prints its grep keys and its allowlisted attributes.
     expect(
@@ -2301,7 +2330,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("a container with hundreds of children stays under the byte budget and collapses its skeleton", async () => {
     const items: string[] = [];
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 400; i += 1) {
       items.push(`<li class="row">Row number ${i} with some words in it</li>`);
     }
     document.body.innerHTML = `<main><ul id="big" class="list">${items.join("")}</ul></main>`;
@@ -2322,7 +2351,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     expect(outline.length).toBeLessThanOrEqual(600);
     // The adaptive skeleton shows a few children and counts the rest.
     expect(outline).toContain("more: li×");
-    expect(String(context.text).length).toBeLessThanOrEqual(301); // 300 + ellipsis
+    // 300 + ellipsis
+    expect(String(context.text).length).toBeLessThanOrEqual(301);
     postBridge({ type: "plannotator-bridge-cancel-selection" });
     postBridge({ type: "plannotator-bridge-set-input-method", method: "drag" });
     document.body.replaceChildren();
@@ -2381,7 +2411,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     realMarker.dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true })
     );
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     window.removeEventListener("message", collect);
     expect(collected).toEqual([
       { type: "plannotator-bridge-mark-click", id: "badge-owner" },
@@ -2405,11 +2437,14 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
   type BridgeData = Record<string, unknown>;
 
   /** Collect bridge messages of the given types across one synchronous action. */
-  async function collectMessages(
+  const collectMessages = async (
     types: string[],
     action: () => void
-  ): Promise<BridgeData[]> {
-    await new Promise((resolve) => setTimeout(resolve, 0)); // flush queued posts
+  ): Promise<BridgeData[]> => {
+    // flush queued posts
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     const messages: BridgeData[] = [];
     const collect = (event: MessageEvent) => {
       const data = bridgeMessageData(event);
@@ -2419,17 +2454,19 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     };
     window.addEventListener("message", collect);
     action();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     window.removeEventListener("message", collect);
     return messages;
-  }
+  };
 
-  function clickAt(
+  const clickAt = (
     el: Element | null | undefined,
     x: number,
     y: number,
     shift: boolean
-  ) {
+  ) => {
     must(el, "clickAt target").dispatchEvent(
       new MouseEvent("click", {
         bubbles: true,
@@ -2439,18 +2476,19 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         shiftKey: shift,
       })
     );
-  }
+  };
 
-  function pinnedBoxCount(): number {
-    return document.querySelectorAll(
-      "[data-plannotator-pinpoint-box][data-pinned]"
-    ).length;
-  }
+  const pinnedBoxCount = (): number =>
+    document.querySelectorAll("[data-plannotator-pinpoint-box][data-pinned]")
+      .length;
 
-  async function startMultiDraft(options?: { arm?: boolean }): Promise<{
+  const startMultiDraft = async (options?: {
+    arm?: boolean;
+  }): Promise<{
     primaryKey: string;
-    keys: Map<string, string>; // className -> target key
-  }> {
+    // className -> target key
+    keys: Map<string, string>;
+  }> => {
     postBridge({ type: "plannotator-bridge-set-vim-mode", enabled: false });
     postBridge({
       type: "plannotator-bridge-set-input-method",
@@ -2479,7 +2517,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const keys = new Map<string, string>();
     keys.set("alpha", primaryKey);
     return { primaryKey, keys };
-  }
+  };
 
   test("shift-click additional targets carry their own (smaller) element context", async () => {
     document.body.innerHTML = MULTI_MARKUP;
@@ -2586,7 +2624,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     await startMultiDraft();
     clickAt(document.querySelector("p.beta"), 40, 40, true);
     clickAt(document.querySelector("p.gamma"), 60, 60, true);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
 
     postBridge({
       type: "plannotator-bridge-create-mark",
@@ -2603,7 +2643,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       expect(markerNumber(marker)).toBe("1");
       expect(marker.getAttribute("aria-label")).toBe("Comment 1");
     }
-    expect(pinnedBoxCount()).toBe(0); // draft state fully cleared
+    // draft state fully cleared
+    expect(pinnedBoxCount()).toBe(0);
 
     // A SECOND annotation numbers 2 — multi-target markers consumed one slot.
     postBridge({
@@ -2629,7 +2670,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const { primaryKey } = await startMultiDraft();
     const beta = document.querySelector<HTMLElement>("p.beta");
     clickAt(beta, 40, 40, true);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
 
     // Shift-click the PRIMARY: it is removed and beta is promoted.
     const removals = await collectMessages(
@@ -2640,7 +2683,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     );
     expect(removals.length).toBe(1);
     expect(at(removals, 0).key).toBe(primaryKey);
-    expect(pinnedBoxCount()).toBe(1); // only the promoted primary's main box
+    // only the promoted primary's main box
+    expect(pinnedBoxCount()).toBe(1);
 
     // Committing now marks the PROMOTED element (beta), not alpha.
     postBridge({
@@ -2704,7 +2748,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     expect(messages.length).toBe(1);
     expect(at(messages, 0).type).toBe("plannotator-bridge-selection");
     expect(at(messages, 0).text).toBe("Beta text");
-    expect(pinnedBoxCount()).toBe(1); // only the (new) primary's main box
+    // only the (new) primary's main box
+    expect(pinnedBoxCount()).toBe(1);
 
     // Committing registers nothing beyond the new primary — no orphan pins.
     postBridge({
@@ -2746,7 +2791,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // Without a per-draft reset the old arm leaks into the new draft and the
     // bridge accumulates outlines/pins the saved annotation will not carry.
     document.body.innerHTML = MULTI_MARKUP;
-    const { primaryKey } = await startMultiDraft(); // armed comment draft
+    // armed comment draft
+    const { primaryKey } = await startMultiDraft();
     postBridge({
       type: "plannotator-bridge-arm-multi-select",
       key: primaryKey,
@@ -2842,7 +2888,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         postBridge({ type: "plannotator-bridge-remove-target", key: betaKey });
       }
     );
-    expect(echoes.length).toBe(0); // the parent already updated its own list
+    // the parent already updated its own list
+    expect(echoes.length).toBe(0);
     expect(pinnedBoxCount()).toBe(1);
 
     // flash-target on the survivor must not throw or change draft state.
@@ -2856,7 +2903,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
   test("the multi-target draft is capped at 16 additional targets in the bridge", async () => {
     const paragraphs: string[] = [];
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 20; i += 1) {
       paragraphs.push(`<p class="cap-${i}">Cap target ${i}</p>`);
     }
     document.body.innerHTML = `<div id="cap-stage">${paragraphs.join("")}</div>`;
@@ -2869,7 +2916,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       ["plannotator-bridge-selection"],
       () => {
         clickAt(document.querySelector("p.cap-0"), 10, 10, false);
-      } // primary
+        // primary
+      }
     );
     postBridge({
       type: "plannotator-bridge-arm-multi-select",
@@ -2879,7 +2927,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const added = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
       () => {
-        for (let i = 1; i < 20; i++) {
+        for (let i = 1; i < 20; i += 1) {
           clickAt(document.querySelector(`p.cap-${i}`), 10 + i, 10, true);
         }
       }
@@ -2897,7 +2945,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     // pins accumulate that the host will later trim. The cap is per draft:
     // the next draft armed without one is back at the package's 16.
     const paragraphs: string[] = [];
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 20; i += 1) {
       paragraphs.push(`<p class="hcap-${i}">Host cap target ${i}</p>`);
     }
     document.body.innerHTML = `<div id="hcap-stage">${paragraphs.join("")}</div>`;
@@ -2920,7 +2968,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const capped = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
       () => {
-        for (let i = 1; i < 10; i++) {
+        for (let i = 1; i < 10; i += 1) {
           clickAt(document.querySelector(`p.hcap-${i}`), 10 + i, 10, true);
         }
       }
@@ -2942,7 +2990,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const uncapped = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
       () => {
-        for (let i = 1; i < 20; i++) {
+        for (let i = 1; i < 20; i += 1) {
           clickAt(document.querySelector(`p.hcap-${i}`), 10 + i, 10, true);
         }
       }
@@ -2965,7 +3013,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const clamped = await collectMessages(
       ["plannotator-bridge-multi-target-added"],
       () => {
-        for (let i = 1; i < 20; i++) {
+        for (let i = 1; i < 20; i += 1) {
           clickAt(document.querySelector(`p.hcap-${i}`), 10 + i, 10, true);
         }
       }
@@ -3140,16 +3188,16 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     let documentWideQueries = 0;
     (
       document as { querySelectorAll: typeof document.querySelectorAll }
-    ).querySelectorAll = ((
+    ).querySelectorAll = (
       ...args: Parameters<typeof document.querySelectorAll>
     ) => {
       documentWideQueries += 1;
       return originalQsa(...args);
-    }) as typeof document.querySelectorAll;
+    };
 
     try {
       let x = 0;
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 30; i += 1) {
         const el = targets[i % targets.length];
         hoverAt(el, (x += 23), 90);
       }
@@ -3182,7 +3230,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     }) as DOMRect;
 
   /** Enable "layout" in happy-dom: give the body a real rect. */
-  async function withLayout(run: () => void | Promise<void>) {
+  const withLayout = async (run: () => void | Promise<void>) => {
     const originalBodyRect = document.body.getBoundingClientRect;
     document.body.getBoundingClientRect = () => rectOf(0, 0, 1024, 768);
     try {
@@ -3190,7 +3238,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     } finally {
       document.body.getBoundingClientRect = originalBodyRect;
     }
-  }
+  };
 
   test("annotation overlay is layout-neutral: page DOM untouched, host outside body, pointer-transparent", async () => {
     document.body.innerHTML = [
@@ -3329,9 +3377,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
    * it. happy-dom's MutationObserver stops delivering once the overlay host
    * holds an SVG marker (environment bug — real browsers are unaffected), so
    * tests use the settle-event signal, which is synchronous and equivalent. */
-  function bumpDomGeneration() {
+  const bumpDomGeneration = () => {
     document.body.dispatchEvent(new Event("animationend", { bubbles: true }));
-  }
+  };
 
   test("unresolved targets omit their markers instead of guessing", async () => {
     document.body.innerHTML =
@@ -3378,7 +3426,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       "#offscreen"
     );
     await withLayout(async () => {
-      el.getBoundingClientRect = () => rectOf(100, -500, 200, 100); // above viewport
+      // above viewport
+      el.getBoundingClientRect = () => rectOf(100, -500, 200, 100);
       postBridge({
         type: "plannotator-bridge-find-and-mark",
         id: "off-ann",
@@ -3389,14 +3438,16 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       await flushOverlay();
       expect(markersFor("off-ann").length).toBe(0);
 
-      el.getBoundingClientRect = () => rectOf(100, 2000, 200, 100); // below viewport
+      // below viewport
+      el.getBoundingClientRect = () => rectOf(100, 2000, 200, 100);
       postBridge({
         type: "plannotator-bridge-sync-annotations",
         annotations: [],
       });
       expect(markersFor("off-ann").length).toBe(0);
 
-      el.getBoundingClientRect = () => rectOf(100, 300, 200, 100); // scrolled back in
+      // scrolled back in
+      el.getBoundingClientRect = () => rectOf(100, 300, 200, 100);
       postBridge({
         type: "plannotator-bridge-sync-annotations",
         annotations: [],
@@ -3667,7 +3718,10 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     p.dispatchEvent(
       new MouseEvent("mouseup", { bubbles: true, cancelable: true })
     );
-    await new Promise((resolve) => setTimeout(resolve, 25)); // handleSelection debounce
+    // handleSelection debounce
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+    });
 
     expect(visibleHighlights("pn-hl-draft").length).toBeGreaterThanOrEqual(1);
     // Draft state never mutates the page.
@@ -3759,9 +3813,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       (
         Range.prototype as unknown as { getClientRects: () => DOMRect[] }
       ).getClientRects = () => [
-        rectOf(0, 50, 200, 20), // fully inside the container
-        rectOf(0, 90, 200, 20), // straddles the container edge -> trimmed to 10px
-        rectOf(0, 150, 200, 20), // fully scrolled past the edge -> dropped
+        // fully inside the container
+        rectOf(0, 50, 200, 20),
+        // straddles the container edge -> trimmed to 10px
+        rectOf(0, 90, 200, 20),
+        // fully scrolled past the edge -> dropped
+        rectOf(0, 150, 200, 20),
       ];
       try {
         postBridge({
@@ -3873,14 +3930,14 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     let sweeps = 0;
     (
       document as { createTreeWalker: typeof document.createTreeWalker }
-    ).createTreeWalker = ((
+    ).createTreeWalker = (
       ...args: Parameters<typeof document.createTreeWalker>
     ) => {
       sweeps += 1;
       return originalCreateTreeWalker(...args);
-    }) as typeof document.createTreeWalker;
+    };
     try {
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 5; i += 1) {
         postBridge({
           type: "plannotator-bridge-sync-annotations",
           annotations: [],
@@ -4026,7 +4083,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     document.body.innerHTML = [0, 1, 2, 3]
       .map((i) => `<p>Backoff text ${i}</p>`)
       .join("");
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 4; i += 1) {
       postBridge({
         type: "plannotator-bridge-find-and-mark",
         id: `boff-${i}`,
@@ -4043,12 +4100,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     let sweeps = 0;
     (
       document as { createTreeWalker: typeof document.createTreeWalker }
-    ).createTreeWalker = ((
+    ).createTreeWalker = (
       ...args: Parameters<typeof document.createTreeWalker>
     ) => {
       sweeps += 1;
       return originalCreateTreeWalker(...args);
-    }) as typeof document.createTreeWalker;
+    };
     try {
       // Pass 1: only the per-pass budget (2) may search, even though all
       // four targets are eligible.
@@ -4071,7 +4128,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
 
       // Mutation-heavy page: generation bumps every "frame". The wall-clock
       // backoff must keep every failed target locked regardless.
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 5; i += 1) {
         bumpDomGeneration();
         postBridge({
           type: "plannotator-bridge-sync-annotations",
@@ -4143,12 +4200,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       let styleReads = 0;
       (
         window as { getComputedStyle: typeof window.getComputedStyle }
-      ).getComputedStyle = ((
+      ).getComputedStyle = (
         ...args: Parameters<typeof window.getComputedStyle>
       ) => {
         styleReads += 1;
         return realGetComputedStyle(...args);
-      }) as typeof window.getComputedStyle;
+      };
       try {
         postBridge({
           type: "plannotator-bridge-sync-annotations",
@@ -4218,7 +4275,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     document.body.innerHTML =
       '<div id="b3-0">A</div><div id="b3-1">B</div><div id="b3-2">C</div>';
     const counts = [0, 0, 0];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3; i += 1) {
       const target = must(
         document.querySelector<HTMLElement>(`#b3-${i}`),
         `#b3-${i}`
@@ -4230,7 +4287,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       };
     }
     await withLayout(async () => {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3; i += 1) {
         postBridge({
           type: "plannotator-bridge-find-and-mark",
           id: `b3-ann-${i}`,
@@ -4257,16 +4314,17 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     postBridge({ type: "plannotator-bridge-cancel-selection" });
     postBridge({ type: "plannotator-bridge-set-input-method", method: "drag" });
     document.body.innerHTML = "<p>B4 idle text</p>";
-    await flushOverlay(); // drain anything pending before counting
+    // drain anything pending before counting
+    await flushOverlay();
 
     const realRaf = window.requestAnimationFrame.bind(window);
     let scheduled = 0;
     (
       window as { requestAnimationFrame: typeof window.requestAnimationFrame }
-    ).requestAnimationFrame = ((cb: FrameRequestCallback) => {
+    ).requestAnimationFrame = (cb: FrameRequestCallback) => {
       scheduled += 1;
       return realRaf(cb);
-    }) as typeof window.requestAnimationFrame;
+    };
     try {
       // Zero records, no draft, pinpoint inactive: a page mutation bumps the
       // generation but must not schedule the reconcile frame.
@@ -4426,7 +4484,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     document.body.innerHTML = [0, 1, 2]
       .map((i) => `<p>Print recover text ${i}</p>`)
       .join("");
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3; i += 1) {
       postBridge({
         type: "plannotator-bridge-find-and-mark",
         id: `print-recover-${i}`,
@@ -4447,12 +4505,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     let sweeps = 0;
     (
       document as { createTreeWalker: typeof document.createTreeWalker }
-    ).createTreeWalker = ((
+    ).createTreeWalker = (
       ...args: Parameters<typeof document.createTreeWalker>
     ) => {
       sweeps += 1;
       return originalCreateTreeWalker(...args);
-    }) as typeof document.createTreeWalker;
+    };
     await withLayout(async () => {
       (
         Range.prototype as unknown as { getClientRects: () => DOMRect[] }
@@ -4696,7 +4754,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     clipwrap.style.overflow = "hidden";
     await withLayout(async () => {
       clipwrap.getBoundingClientRect = () => rectOf(0, 0, 200, 100);
-      clippedEl.getBoundingClientRect = () => rectOf(0, 150, 200, 50); // scrolled past the edge
+      // scrolled past the edge
+      clippedEl.getBoundingClientRect = () => rectOf(0, 150, 200, 50);
       postBridge({
         type: "plannotator-bridge-find-and-mark",
         id: "clip-omit",
@@ -4707,7 +4766,8 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       await flushOverlay();
       expect(markersFor("clip-omit").length).toBe(0);
 
-      clippedEl.getBoundingClientRect = () => rectOf(0, 20, 200, 50); // scrolled back in
+      // scrolled back in
+      clippedEl.getBoundingClientRect = () => rectOf(0, 20, 200, 50);
       postBridge({
         type: "plannotator-bridge-sync-annotations",
         annotations: [],
@@ -4728,9 +4788,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       (
         Range.prototype as unknown as { getClientRects: () => DOMRect[] }
       ).getClientRects = () => [
-        rectOf(10, 10, 300, 60), // border box containing both lines
-        rectOf(10, 10, 300, 20), // line 1
-        rectOf(10, 40, 200, 20), // line 2
+        // border box containing both lines
+        rectOf(10, 10, 300, 60),
+        // line 1
+        rectOf(10, 10, 300, 20),
+        // line 2
+        rectOf(10, 40, 200, 20),
       ];
       try {
         postBridge({
@@ -4824,7 +4887,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     const originalGetClientRects = Range.prototype.getClientRects;
     await withLayout(async () => {
       const rects: DOMRect[] = [];
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 60; i += 1) {
         rects.push(rectOf(10, 10 + i * 5, 100, 5));
       }
       (
@@ -4938,7 +5001,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       // filter runs on that capped list, and the marker still anchors the
       // TRUE final rect read by index off the live list.
       const rects: DOMRect[] = [rectOf(10, 10, 100, 50)];
-      for (let i = 1; i < 60; i++) {
+      for (let i = 1; i < 60; i += 1) {
         rects.push(rectOf(10, 10 + (i - 1) * 5, 100, 5));
       }
       (
@@ -5031,12 +5094,12 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     let sweeps = 0;
     (
       document as { createTreeWalker: typeof document.createTreeWalker }
-    ).createTreeWalker = ((
+    ).createTreeWalker = (
       ...args: Parameters<typeof document.createTreeWalker>
     ) => {
       sweeps += 1;
       return originalCreateTreeWalker(...args);
-    }) as typeof document.createTreeWalker;
+    };
     try {
       deliverPageMutations([
         {
@@ -5153,7 +5216,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
     let capturedLinkPosts: Record<string, unknown>[] = [];
     let stopCapture: (() => void) | null = null;
 
-    function startCapture() {
+    const startCapture = () => {
       capturedLinkPosts = [];
       const capture = (event: MessageEvent) => {
         const data = bridgeMessageData(event);
@@ -5165,13 +5228,15 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       stopCapture = () => {
         window.removeEventListener("message", capture);
       };
-    }
+    };
 
     /** postMessage delivery is queued; one macrotask turn settles it. */
     const flushPosts = () =>
-      new Promise<void>((resolve) => setTimeout(resolve, 0));
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
 
-    function clickLink(selector: string): MouseEvent {
+    const clickLink = (selector: string): MouseEvent => {
       const el = document.querySelector<HTMLElement>(selector);
       if (!el) {
         throw new Error(`missing link ${selector}`);
@@ -5183,9 +5248,9 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
       });
       el.dispatchEvent(event);
       return event;
-    }
+    };
 
-    function setUp(html: string, armed: boolean) {
+    const setUp = (html: string, armed: boolean) => {
       document.body.innerHTML = html;
       postBridge({
         type: "plannotator-bridge-set-input-method",
@@ -5196,7 +5261,7 @@ describe.if(hasDom)("bridge theme handler (DOM)", () => {
         active: armed,
       });
       startCapture();
-    }
+    };
 
     afterEach(() => {
       stopCapture?.();
@@ -5326,7 +5391,7 @@ describe("injectIntoHead", () => {
       `<html><head>${csp}<title>t</title></head><body/></html>`,
       "[X]"
     );
-    expect(out).not.toMatch(/content-security-policy/i);
+    expect(out).not.toMatch(/content-security-policy/iu);
     expect(out).toContain("[X]</head>");
     expect(out).toContain("<title>t</title>");
 
@@ -5338,7 +5403,7 @@ describe("injectIntoHead", () => {
     ];
     for (const tag of variants) {
       expect(injectIntoHead(`<head>${tag}</head>`, "[X]")).not.toMatch(
-        /http-equiv/i
+        /http-equiv/iu
       );
     }
 

@@ -20,7 +20,7 @@ const capabilities: AgentCapabilities = {
   ],
 };
 
-function Harness({ engine }: { engine: string }) {
+const Harness = ({ engine }: { engine: string }) => {
   const catalogs = must(hookModule, "hookModule").useModelCatalogs(
     capabilities
   );
@@ -28,7 +28,7 @@ function Harness({ engine }: { engine: string }) {
     catalogs.load(engine);
   }, [catalogs.load, engine]);
   return null;
-}
+};
 
 const realFetch = globalThis.fetch;
 let root: Root | null = null;
@@ -65,7 +65,7 @@ describe.if(hasDom)("useModelCatalogs", () => {
 
   test("carries the server's list source and tool version to the launchers' hint", async () => {
     const seen: ModelCatalogs[] = [];
-    function Probe() {
+    const Probe = () => {
       const catalogs = must(hookModule, "hookModule").useModelCatalogs(
         capabilities
       );
@@ -74,7 +74,7 @@ describe.if(hasDom)("useModelCatalogs", () => {
         catalogs.load("codex");
       }, [catalogs.load]);
       return null;
-    }
+    };
     globalThis.fetch = (async () =>
       Response.json({
         available: true,

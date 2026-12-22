@@ -47,26 +47,25 @@ interface ShortcutSequenceState {
 
 const SHORTCUT_SEQUENCE_WINDOW_MS = 500;
 
-function normalizeShortcutHandler(
+const normalizeShortcutHandler = (
   handler: ShortcutHandler
-): ShortcutHandlerConfig {
+): ShortcutHandlerConfig => {
   if (typeof handler === "function") {
     return { handle: handler };
   }
 
   return handler;
-}
+};
 
-function getShortcutEntries<TScope extends ShortcutScopeDefinition<any>>(
+const getShortcutEntries = <TScope extends ShortcutScopeDefinition<any>>(
   scope: TScope
-): [ShortcutActionId<TScope>, ShortcutDefinition][] {
+): [ShortcutActionId<TScope>, ShortcutDefinition][] =>
   // SAFETY: ShortcutScopeDefinition constrains every own value in `shortcuts`
   // to ShortcutDefinition; Object.entries preserves those own keys and values.
-  return Object.entries(scope.shortcuts) as [
+  Object.entries(scope.shortcuts) as [
     ShortcutActionId<TScope>,
     ShortcutDefinition,
   ][];
-}
 
 // TODO(migration): no cross-scope arbitration. When two scopes bind the
 // same key (e.g. `Escape` in both an outer editor scope and an inner
@@ -75,14 +74,14 @@ function getShortcutEntries<TScope extends ShortcutScopeDefinition<any>>(
 // of this function once shortcut definitions consistently set
 // `preventDefault: true` (or once we flip the default). Until then,
 // callers must guard with `when` to prevent double-handling.
-export function dispatchShortcutEvent<
+export const dispatchShortcutEvent = <
   TScope extends ShortcutScopeDefinition<any>,
 >(
   scope: TScope,
   handlers: ShortcutHandlers<TScope>,
   event: KeyboardEvent,
   options?: { stopOnMatch?: boolean }
-): boolean {
+): boolean => {
   const stopOnMatch = options?.stopOnMatch ?? true;
   let handled = false;
 
@@ -117,9 +116,9 @@ export function dispatchShortcutEvent<
   }
 
   return handled;
-}
+};
 
-function getEventTarget(target: ShortcutEventTarget): EventTarget | null {
+const getEventTarget = (target: ShortcutEventTarget): EventTarget | null => {
   if (target === "window") {
     return typeof window === "undefined" ? null : window;
   }
@@ -127,7 +126,7 @@ function getEventTarget(target: ShortcutEventTarget): EventTarget | null {
     return typeof document === "undefined" ? null : document;
   }
   return target;
-}
+};
 
 /**
  * Attach a registry scope to a keyboard event target.
@@ -137,12 +136,12 @@ function getEventTarget(target: ShortcutEventTarget): EventTarget | null {
  * after a match, timeout, or unrelated key. Handlers are read through a ref so
  * listener lifetime follows only the scope, target, and dispatch options.
  */
-export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
+export const useShortcutScope = <TScope extends ShortcutScopeDefinition<any>>({
   scope,
   handlers,
   target = "window",
   stopOnMatch = true,
-}: UseShortcutScopeOptions<TScope>) {
+}: UseShortcutScopeOptions<TScope>) => {
   const handlersRef = useRef(handlers);
   const sequenceRef = useRef<ShortcutSequenceState | null>(null);
 
@@ -223,7 +222,7 @@ export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
         }
 
         for (const binding of shortcut.bindings) {
-          const groups = binding.trim().split(/\s+/).filter(Boolean);
+          const groups = binding.trim().split(/\s+/u).filter(Boolean);
           const doubleTapKey = parseDoubleTapBinding(binding);
           if (
             groups.length < 2 ||
@@ -255,17 +254,18 @@ export function useShortcutScope<TScope extends ShortcutScopeDefinition<any>>({
       eventTarget.removeEventListener("keydown", handleKeyDown);
     };
   }, [scope, stopOnMatch, target]);
-}
+};
 
-export function createShortcutScopeHook<
+export const createShortcutScopeHook = <
   TScope extends ShortcutScopeDefinition<any>,
->(scope: TScope) {
-  return function useScopedShortcutScope(
+>(
+  scope: TScope
+) =>
+  function useScopedShortcutScope(
     options: Omit<UseShortcutScopeOptions<TScope>, "scope">
   ) {
     useShortcutScope({ scope, ...options });
   };
-}
 
 // --- Multi-press shortcut support ---
 //
@@ -305,13 +305,13 @@ export interface UseDoubleTapShortcutsOptions<
  * within `window` ms, the handler fires. Regular (keydown) bindings
  * in the same scope are ignored — use `useShortcutScope` for those.
  */
-export function useDoubleTapShortcuts<
+export const useDoubleTapShortcuts = <
   TScope extends ShortcutScopeDefinition<any>,
 >({
   scope,
   handlers,
   window: tapWindow = 300,
-}: UseDoubleTapShortcutsOptions<TScope>) {
+}: UseDoubleTapShortcutsOptions<TScope>) => {
   const handlersRef = useRef(handlers);
   useEffect(() => {
     handlersRef.current = handlers;
@@ -388,7 +388,8 @@ export function useDoubleTapShortcuts<
           cleanPress.delete(keyName);
           continue;
         }
-        cleanPress.delete(keyName); // release consumes the press
+        // release consumes the press
+        cleanPress.delete(keyName);
 
         const handler = handlersRef.current[actionId];
         if (!handler) {
@@ -407,7 +408,8 @@ export function useDoubleTapShortcuts<
             event.preventDefault();
           }
           handle(event);
-          lastKeyUp.set(keyName, 0); // reset so triple-tap doesn't re-fire
+          // reset so triple-tap doesn't re-fire
+          lastKeyUp.set(keyName, 0);
         } else {
           lastKeyUp.set(keyName, now);
         }
@@ -424,14 +426,15 @@ export function useDoubleTapShortcuts<
       window.removeEventListener("mousedown", invalidateSequence, true);
     };
   }, [scope, tapWindow]);
-}
+};
 
-export function createDoubleTapShortcutsHook<
+export const createDoubleTapShortcutsHook = <
   TScope extends ShortcutScopeDefinition<any>,
->(scope: TScope) {
-  return function useScopedDoubleTap(
+>(
+  scope: TScope
+) =>
+  function useScopedDoubleTap(
     options: Omit<UseDoubleTapShortcutsOptions<TScope>, "scope">
   ) {
     useDoubleTapShortcuts({ scope, ...options });
   };
-}

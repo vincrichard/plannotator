@@ -39,7 +39,7 @@ afterEach(async () => {
   }
 });
 
-function ModeShortcutHost({ onMode }: { onMode: (mode: string) => void }) {
+const ModeShortcutHost = ({ onMode }: { onMode: (mode: string) => void }) => {
   useAnnotationModeShortcuts({
     handlers: {
       selectMarkupMode: () => {
@@ -57,9 +57,9 @@ function ModeShortcutHost({ onMode }: { onMode: (mode: string) => void }) {
     },
   });
   return null;
-}
+};
 
-function pressShiftDigit(digit: number, key: string): KeyboardEvent {
+const pressShiftDigit = (digit: number, key: string): KeyboardEvent => {
   const event = new KeyboardEvent("keydown", {
     key,
     code: `Digit${digit}`,
@@ -69,16 +69,16 @@ function pressShiftDigit(digit: number, key: string): KeyboardEvent {
   });
   window.dispatchEvent(event);
   return event;
-}
+};
 
-async function mount(ui: React.ReactElement): Promise<void> {
+const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(ui);
   });
-}
+};
 
 describe.if(hasDom)("annotation-mode shortcuts vs type-to-comment", () => {
   test("with no toolbar open, Shift+3 switches to redline", async () => {

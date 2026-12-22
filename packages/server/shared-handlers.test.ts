@@ -17,13 +17,12 @@ import {
   writeServerReadyMetadata,
 } from "./shared-handlers";
 
-function saveNotesRequest(body: unknown): Request {
-  return new Request("http://localhost/api/save-notes", {
+const saveNotesRequest = (body: unknown): Request =>
+  new Request("http://localhost/api/save-notes", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-}
 
 describe("handleSaveNotes", () => {
   test("saves to an Obsidian vault and returns JSON success", async () => {
@@ -106,7 +105,7 @@ describe("writeServerReadyMetadata", () => {
         isRemote: false,
         port: 12_345,
       });
-      const [line] = readFileSync(readyFile, "utf-8").trim().split(/\r?\n/);
+      const [line] = readFileSync(readyFile, "utf-8").trim().split(/\r?\n/u);
       expect(JSON.parse(line)).toEqual({
         url: "http://localhost:12345",
         isRemote: false,

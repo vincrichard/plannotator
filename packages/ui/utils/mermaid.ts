@@ -107,29 +107,24 @@ let pending: Promise<Mermaid> | null = null;
 let retryDelayMs = 750;
 
 /** Current runtime, or `null` while the slot is empty. */
-export function getMermaidRuntime(): Mermaid | null {
-  return runtime;
-}
+export const getMermaidRuntime = (): Mermaid | null => runtime;
 
 /** How the current runtime was registered, or `null` while the slot is empty. */
-export function getMermaidRuntimeSource(): MermaidRuntimeSource | null {
-  return runtimeSource;
-}
+export const getMermaidRuntimeSource = (): MermaidRuntimeSource | null =>
+  runtimeSource;
 
 /** Register an already-initialized runtime (what `./mermaid-eager` does). */
-export function setMermaidRuntime(
+export const setMermaidRuntime = (
   next: Mermaid,
   source: MermaidRuntimeSource = "host"
-): void {
+): void => {
   runtime = next;
   runtimeSource = source;
   pending = null;
-}
+};
 
 /** The block's retry delay for the lazy path. */
-export function getMermaidRetryDelayMs(): number {
-  return retryDelayMs;
-}
+export const getMermaidRetryDelayMs = (): number => retryDelayMs;
 
 /**
  * Resolve the runtime: at once from a filled slot, otherwise through the
@@ -137,7 +132,7 @@ export function getMermaidRetryDelayMs(): number {
  * block's automatic re-attempt, a later mount, or the Retry button) issues a
  * fresh `import()` instead of replaying the cached rejection.
  */
-export function loadMermaidRuntime(): Promise<Mermaid> {
+export const loadMermaidRuntime = (): Promise<Mermaid> => {
   if (runtime) {
     return Promise.resolve(runtime);
   }
@@ -157,16 +152,16 @@ export function loadMermaidRuntime(): Promise<Mermaid> {
     pending = attempt;
   }
   return pending;
-}
+};
 
 /** Test hook: empty the slot, stand in for the lazy import, shorten the retry delay. */
-export function __setMermaidRuntimeLoaderForTests(
+export const __setMermaidRuntimeLoaderForTests = (
   next: MermaidRuntimeLoader | undefined,
   options?: { retryDelayMs?: number }
-): void {
+): void => {
   runtime = null;
   runtimeSource = null;
   pending = null;
   loader = next ?? defaultMermaidLoader;
   retryDelayMs = options?.retryDelayMs ?? 750;
-}
+};

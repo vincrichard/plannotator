@@ -319,11 +319,13 @@ const GeneralCommentComposer: React.FC<{
 
 const SCOPE_ORDER = { general: 0, file: 1, line: 2 } as const;
 
-function getAnnotationScope(annotation: CodeAnnotation): CodeAnnotationScope {
-  return annotation.scope ?? "line";
-}
+const getAnnotationScope = (annotation: CodeAnnotation): CodeAnnotationScope =>
+  annotation.scope ?? "line";
 
-function compareCodeAnnotations(a: CodeAnnotation, b: CodeAnnotation): number {
+const compareCodeAnnotations = (
+  a: CodeAnnotation,
+  b: CodeAnnotation
+): number => {
   const aScope = getAnnotationScope(a);
   const bScope = getAnnotationScope(b);
 
@@ -334,7 +336,7 @@ function compareCodeAnnotations(a: CodeAnnotation, b: CodeAnnotation): number {
   return aScope === "line"
     ? a.lineStart - b.lineStart
     : b.createdAt - a.createdAt;
-}
+};
 
 export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
   isOpen,
@@ -492,7 +494,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
     return null;
   }
 
-  function saveOutdatedEdit() {
+  const saveOutdatedEdit = () => {
     if (!editingOutdated) {
       return;
     }
@@ -502,9 +504,9 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
       onEditAnnotationText?.(editingOutdated.id, trimmed);
     }
     setEditingOutdated(null);
-  }
+  };
 
-  function renderAnnotationCard(annotation: CodeAnnotation) {
+  const renderAnnotationCard = (annotation: CodeAnnotation) => {
     const isSelected = selectedAnnotationId === annotation.id;
     const scope = getAnnotationScope(annotation);
     const isFileScope = scope === "file";
@@ -673,14 +675,14 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
         )}
       </div>
     );
-  }
+  };
 
   // Prose annotations on the PR description — comment-only, anchored to selected
   // text (no file/line). Mirrors renderAnnotationCard for visual consistency.
   // Shared card shell for prose annotations (PR description + PR comment): a
   // scope label, the quoted source text, the reviewer's note, select + delete.
   // Thin per-type call sites below map their fields onto it.
-  function renderProseAnnotationCard(opts: {
+  const renderProseAnnotationCard = (opts: {
     id: string;
     label: string;
     quote?: string | undefined;
@@ -692,7 +694,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
     isSelected: boolean;
     onSelect: () => void;
     onDelete: () => void;
-  }) {
+  }) => {
     const {
       id,
       label,
@@ -741,7 +743,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
         <CommentActions copyText={note || undefined} onDelete={onDelete} />
       </div>
     );
-  }
+  };
 
   const renderDescriptionAnnotationCard = (annotation: Annotation) =>
     renderProseAnnotationCard({
@@ -1044,9 +1046,9 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
         {activeTab === "ai" &&
           (discussions?.supported ? (
             <ReviewDiscussionsTab
-              {...(onScrollToAILines !== undefined
-                ? { onNavigate: onScrollToAILines }
-                : {})}
+              {...(onScrollToAILines === undefined
+                ? {}
+                : { onNavigate: onScrollToAILines })}
             />
           ) : (
             <AITab
@@ -1078,10 +1080,10 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = /* React.memo */ ({
             onKillJob={onAgentKillJob ?? (() => {})}
             onKillAll={onAgentKillAll ?? (() => {})}
             externalAnnotations={externalAnnotations ?? []}
-            {...(onOpenJobDetail !== undefined ? { onOpenJobDetail } : {})}
-            {...(onOpenGuide !== undefined ? { onOpenGuide } : {})}
-            {...(guideLaunchable !== undefined ? { guideLaunchable } : {})}
-            {...(canOpenGuideJob !== undefined ? { canOpenGuideJob } : {})}
+            {...(onOpenJobDetail === undefined ? {} : { onOpenJobDetail })}
+            {...(onOpenGuide === undefined ? {} : { onOpenGuide })}
+            {...(guideLaunchable === undefined ? {} : { guideLaunchable })}
+            {...(canOpenGuideJob === undefined ? {} : { canOpenGuideJob })}
           />
         )}
       </OverlayScrollArea>

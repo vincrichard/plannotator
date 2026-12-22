@@ -71,7 +71,7 @@ declare global {
 }
 
 /** Runs in the page before its own code. */
-function recordNotifications(): void {
+const recordNotifications = (): void => {
   const Real = window.Notification;
   const calls: Recorded[] = [];
   const instances: Notification[] = [];
@@ -109,7 +109,7 @@ function recordNotifications(): void {
     get: () => (front.visible ? "visible" : "hidden"),
   });
   Document.prototype.hasFocus = () => front.focused;
-}
+};
 
 interface World {
   root: string;
@@ -127,22 +127,18 @@ interface World {
 
 let world: World;
 
-function registry(): {
+const registry = (): {
   pid: number;
   port: number;
   serverSession: string;
   url: string;
-} {
-  return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
-  );
-}
+} =>
+  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
 
-function config(): { inboxNotifications?: Record<string, unknown> } {
-  return JSON.parse(readFileSync(join(world.dataDir, "config.json"), "utf-8"));
-}
+const config = (): { inboxNotifications?: Record<string, unknown> } =>
+  JSON.parse(readFileSync(join(world.dataDir, "config.json"), "utf-8"));
 
-function startInbox(): string {
+const startInbox = (): string => {
   const started = spawnSync(binary, ["inbox", "--background"], {
     env: world.env,
     encoding: "utf-8",
@@ -152,10 +148,10 @@ function startInbox(): string {
   rememberInboxOf(world.dataDir);
   expect(started.status, started.stderr).toBe(0);
   return started.stdout.trim();
-}
+};
 
 /** Stop the Inbox, hold its port with something else, start it again: it comes up on another port (another origin). */
-async function moveInbox(): Promise<string> {
+const moveInbox = async (): Promise<string> => {
   const before = registry();
   await stopScratchInbox(world.dataDir);
   await expect
@@ -173,17 +169,17 @@ async function moveInbox(): Promise<string> {
     socket.on("error", () => {});
     socket.destroy();
   });
-  await new Promise<void>((done) =>
-    blocker.listen(before.port, "127.0.0.1", done)
-  );
+  await new Promise<void>((done) => {
+    blocker.listen(before.port, "127.0.0.1", done);
+  });
   world.blockers.push(blocker);
   const url = startInbox();
   expect(new URL(url).port).not.toBe(String(before.port));
   world.url = url;
   return url;
-}
+};
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -194,19 +190,19 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
-async function agent(name: string, host: string): Promise<SimAgent> {
+const agent = async (name: string, host: string): Promise<SimAgent> => {
   const sim = await SimAgent.connect({ binary, env: world.env, name, host });
   world.agents.push(sim);
   return sim;
-}
+};
 
 const calls = (): Promise<Recorded[]> =>
   world.page.evaluate(() => window.__notifications.calls);
 
 /** Put the tab in front or away, with the events a browser fires when that happens. */
-async function setFront(visible: boolean, focused: boolean): Promise<void> {
+const setFront = async (visible: boolean, focused: boolean): Promise<void> => {
   await world.page.evaluate(
     ([v, f]) => {
       Object.assign(window.__front, { visible: v, focused: f });
@@ -215,14 +211,14 @@ async function setFront(visible: boolean, focused: boolean): Promise<void> {
     },
     [visible, focused] as const
   );
-}
+};
 
 /** Every Inbox notification carries this one tag, so the browser shows one at a time. */
 const TAG = "plannotator-inbox";
 let stoppedThread = "";
 
 /** The page has read the list the agent's write produced: the held list shows it behind "N new" (or on screen). */
-async function pageSaw(threadId: string): Promise<void> {
+const pageSaw = async (threadId: string): Promise<void> => {
   await expect
     .poll(async () => {
       const onScreen = await world.page
@@ -234,7 +230,7 @@ async function pageSaw(threadId: string): Promise<void> {
     .toBe(true);
   // The notification step runs right after that list read; give it a beat to have run.
   await world.page.waitForTimeout(400);
-}
+};
 
 /** A message with one question; `line` adds a `Stopped:` or `Holds up:` line. */
 const question = (prompt: string, line?: string) =>
@@ -596,7 +592,7 @@ test('a burst becomes one notice, "3 waiting in 2 projects", and its click opens
     window.__notifications.instances.at(-1)!.dispatchEvent(new Event("click"))
   );
   // The list at rest, as it now is: no thread open, nothing held behind "N new".
-  await expect(page).not.toHaveURL(/#thread=/);
+  await expect(page).not.toHaveURL(/#thread=/u);
   await expect(page.locator("section.ib-pane")).toHaveCount(0);
   await expect(page.locator("[data-inbox-notice]")).toHaveCount(0);
   for (const sent of [first, second, third]) {

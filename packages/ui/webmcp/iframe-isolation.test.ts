@@ -29,10 +29,10 @@ describe("iframe isolation", () => {
     expect(iframeStart).toBeGreaterThan(0);
     const iframe = source.slice(iframeStart, source.indexOf("/>", iframeStart));
     expect(normalizeSource(iframe)).toContain("sandbox:'allow-scripts'");
-    expect(iframe).not.toMatch(/\ballow\s*[:=]/);
+    expect(iframe).not.toMatch(/\ballow\s*[:=]/u);
     // Only one iframe element in the viewer: the srcdoc/src branches share it.
     expect(source.indexOf("<iframe", iframeStart + 1)).toBe(-1);
-    expect(source).not.toMatch(/allow\s*[:=]\s*["'`][^"'`]*tools/);
+    expect(source).not.toMatch(/allow\s*[:=]\s*["'`][^"'`]*tools/u);
   });
 
   test("the in-page bridge and the proxy core never spell the WebMCP entry point", () => {
@@ -47,21 +47,21 @@ describe("iframe isolation", () => {
   test("nothing under components/html-viewer imports the engine", () => {
     const dir = join(UI, "components/html-viewer");
     for (const name of readdirSync(dir)) {
-      if (!/\.(ts|tsx)$/.test(name)) {
+      if (!/\.(ts|tsx)$/u.test(name)) {
         continue;
       }
       const source = read(join(dir, name));
-      expect(source).not.toMatch(/from ['"][^'"]*webmcp/);
+      expect(source).not.toMatch(/from ['"][^'"]*webmcp/u);
     }
   });
 
   test("document.modelContext is spelled in exactly one engine file", () => {
     const dir = join(UI, "webmcp");
     const offenders = readdirSync(dir).filter((name) => {
-      if (!/\.tsx?$/.test(name) || /\.test\.tsx?$/.test(name)) {
+      if (!/\.tsx?$/u.test(name) || /\.test\.tsx?$/u.test(name)) {
         return false;
       }
-      return /(['"])modelContext\1/.test(read(join(dir, name)));
+      return /(['"])modelContext\1/u.test(read(join(dir, name)));
     });
     expect(offenders).toEqual(["model-context.ts"]);
   });

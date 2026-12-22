@@ -87,9 +87,10 @@ export interface SettlePlan {
   leaves: string[];
 }
 
-function visible(box: Box, viewport: { top: number; bottom: number }): boolean {
-  return box.top + box.height > viewport.top && box.top < viewport.bottom;
-}
+const visible = (
+  box: Box,
+  viewport: { top: number; bottom: number }
+): boolean => box.top + box.height > viewport.top && box.top < viewport.bottom;
 
 /**
  * What to play, from every row's box before and after the change. Pure.
@@ -99,11 +100,11 @@ function visible(box: Box, viewport: { top: number; bottom: number }): boolean {
  * sees it, so it costs nothing). Rows that enter or leave count only where
  * they can be seen.
  */
-export function planSettle(
+export const planSettle = (
   before: ReadonlyMap<string, Box>,
   after: ReadonlyMap<string, Box>,
   viewport: { top: number; bottom: number }
-): SettlePlan {
+): SettlePlan => {
   const plan: SettlePlan = { moves: [], enters: [], leaves: [] };
   for (const [key, now] of after) {
     const was = before.get(key);
@@ -132,45 +133,41 @@ export function planSettle(
     }
   }
   return plan;
-}
+};
 
-export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
+export const prefersReducedMotion = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The list's scroll box (the full list, or the column beside a thread). */
-export function listBody(root: ParentNode | null): HTMLElement | null {
-  return root?.querySelector<HTMLElement>(".ib-listcol .ib-lbody") ?? null;
-}
+export const listBody = (root: ParentNode | null): HTMLElement | null =>
+  root?.querySelector<HTMLElement>(".ib-listcol .ib-lbody") ?? null;
 
 /** The elements that move: each row (with its hover action), a phone's row, and each section's band. */
 const MOVERS =
   ":scope > .ib-group > .ib-rw[data-row], :scope > .ib-group > .ib-mrow[data-thread-id], :scope > .ib-group > .ib-band";
 
-function keyOf(el: HTMLElement): string {
+const keyOf = (el: HTMLElement): string => {
   const row = el.getAttribute("data-row") ?? el.getAttribute("data-thread-id");
   if (row) {
     return `row:${row}`;
   }
   return `band:${el.closest("[data-section-id]")?.getAttribute("data-section-id") ?? ""}`;
-}
+};
 
-function movers(body: HTMLElement): Map<string, HTMLElement> {
+const movers = (body: HTMLElement): Map<string, HTMLElement> => {
   const out = new Map<string, HTMLElement>();
   for (const el of body.querySelectorAll<HTMLElement>(MOVERS)) {
     out.set(keyOf(el), el);
   }
   return out;
-}
+};
 
-function boxOf(el: HTMLElement): Box {
+const boxOf = (el: HTMLElement): Box => {
   const r = el.getBoundingClientRect();
   return { top: r.top, left: r.left, width: r.width, height: r.height };
-}
+};
 
 /** The rows' order and boxes before the list changes, and a copy of each row to fade out if it leaves. */
 export interface SettleSnapshot {
@@ -186,7 +183,7 @@ export interface SettleSnapshot {
  * drop its fading copies: a new settle starts, or a thread opens and the list
  * narrows under the slide.
  */
-export function stopSettle(body: HTMLElement): void {
+export const stopSettle = (body: HTMLElement): void => {
   for (const ghost of body.querySelectorAll(".ib-settle-ghost")) {
     ghost.remove();
   }
@@ -198,7 +195,7 @@ export function stopSettle(body: HTMLElement): void {
       animation.cancel();
     }
   }
-}
+};
 
 /**
  * Measure the rows before the list changes. Read-only: the boxes include any
@@ -206,7 +203,7 @@ export function stopSettle(body: HTMLElement): void {
  * screen (interruptible), and the old animations are stopped only in
  * `playSettle`, after the change, together with the new reads.
  */
-export function captureSettle(body: HTMLElement): SettleSnapshot {
+export const captureSettle = (body: HTMLElement): SettleSnapshot => {
   const elements = movers(body);
   const boxes = new Map<string, Box>();
   for (const [key, el] of elements) {
@@ -221,16 +218,16 @@ export function captureSettle(body: HTMLElement): SettleSnapshot {
     bodyBox: boxOf(body),
     scrollTop: body.scrollTop,
   };
-}
+};
 
 /**
  * Play the change from `before`: reads first (every row's new box), then
  * writes (the animations), never interleaved. Returns the plan it played.
  */
-export function playSettle(
+export const playSettle = (
   body: HTMLElement,
   before: SettleSnapshot
-): SettlePlan {
+): SettlePlan => {
   stopSettle(body);
   const now = movers(body);
   const after = new Map<string, Box>();
@@ -305,18 +302,18 @@ export function playSettle(
     fade.oncancel = drop;
   }
   return plan;
-}
+};
 
 /**
  * The row to put focus on when the one that had it left the rows on screen
  * (it went to folded Quiet): the row that now sits in its slot, the next one
  * in the old order still on screen, else the one before it. Pure.
  */
-export function rowInSlot(
+export const rowInSlot = (
   order: readonly string[],
   gone: string,
   present: (id: string) => boolean
-): string | null {
+): string | null => {
   const at = order.indexOf(gone);
   if (at === -1) {
     return null;
@@ -332,4 +329,4 @@ export function rowInSlot(
     }
   }
   return null;
-}
+};

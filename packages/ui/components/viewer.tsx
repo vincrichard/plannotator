@@ -468,11 +468,10 @@ interface CodeBlockToolbarTarget {
 }
 
 // Named type guard so both taken and fallthrough branches narrow.
-function isFrontmatterMap(
+const isFrontmatterMap = (
   value: FrontmatterValue
-): value is Record<string, FrontmatterValue> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+): value is Record<string, FrontmatterValue> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Renders a single frontmatter field or recursive sub-structure.
@@ -1120,11 +1119,11 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
           startOffset: 0,
           endOffset: codeText.length,
           type,
-          ...(text !== undefined ? { text } : {}),
+          ...(text === undefined ? {} : { text }),
           originalText: codeText,
           createdA: Date.now(),
           author: getIdentity(),
-          ...(images !== undefined ? { images } : {}),
+          ...(images === undefined ? {} : { images }),
           // Host capability: present only when a mentionSource was supplied AND a
           // token survived, so a code-block comment without one is unchanged.
           ...(mentions && mentions.length > 0 ? { mentions } : {}),
@@ -1584,7 +1583,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
         },
         clearAllHighlights,
         applySharedAnnotations: applyAnnotations,
-        ...(takeSelection !== undefined ? { takeSelection } : {}),
+        ...(takeSelection === undefined ? {} : { takeSelection }),
       }),
       [
         hookRemoveHighlight,
@@ -1645,7 +1644,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
         anchorEl: codeBlockToolbar.element,
         contextText: codeText.slice(0, 80),
         selectedText: codeText,
-        ...(initialChar !== undefined ? { initialText: initialChar } : {}),
+        ...(initialChar === undefined ? {} : { initialText: initialChar }),
         isGlobal: false,
         codeBlock: codeBlockToolbar,
       });
@@ -1675,7 +1674,7 @@ export const Viewer = forwardRef<ViewerHandle, ViewerProps>(
           originalText: "",
           createdA: Date.now(),
           author: getIdentity(),
-          ...(images !== undefined ? { images } : {}),
+          ...(images === undefined ? {} : { images }),
           ...(mentions && mentions.length > 0 ? { mentions } : {}),
         };
         onAddAnnotation(newAnnotation);

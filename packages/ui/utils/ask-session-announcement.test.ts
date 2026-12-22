@@ -19,8 +19,8 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function showable(overrides: Partial<AskSessionAnnouncementGateState> = {}) {
-  return askSessionAnnouncementEligible({
+const showable = (overrides: Partial<AskSessionAnnouncementGateState> = {}) =>
+  askSessionAnnouncementEligible({
     announcementPending: true,
     isLoading: false,
     connectedAgent: "claude-code",
@@ -30,7 +30,6 @@ function showable(overrides: Partial<AskSessionAnnouncementGateState> = {}) {
     otherFirstRunDialogVisible: false,
     ...overrides,
   });
-}
 
 afterEach(() => {
   memory.clear();

@@ -38,36 +38,34 @@ export interface PlatformReviewAttemptResult {
  * Preserve an existing narrowed retry after a server-confirmed safe failure.
  * A first-attempt failure has no known mutation and remains broadly retryable.
  */
-export function markPlatformReviewSafeFailure(
+export const markPlatformReviewSafeFailure = (
   target: SubmissionTarget,
   error: string
-): SubmissionTarget {
+): SubmissionTarget => {
   if (target.partial) {
     return { ...target, status: "partial", error };
   }
   const { partial: _partial, ...rest } = target;
   return { ...rest, status: "failed", error };
-}
+};
 
 /** Block replay when the platform may have mutated but no result was confirmed. */
-export function markPlatformReviewAmbiguous(
+export const markPlatformReviewAmbiguous = (
   target: SubmissionTarget,
   error = UNKNOWN_RESULT_ERROR
-): SubmissionTarget {
-  return { ...target, status: "blocked", error };
-}
+): SubmissionTarget => ({ ...target, status: "blocked", error });
 
 /**
  * Submit one platform target and translate the HTTP boundary into a retry-safe
  * target state. Network loss and unrecognized 2xx payloads block automatic
  * replay because the remote mutation outcome is unknowable.
  */
-export async function submitPlatformReviewTarget(options: {
+export const submitPlatformReviewTarget = async (options: {
   target: SubmissionTarget;
   action: PRReviewAction;
   body: string;
   fetchReview?: PlatformReviewFetch;
-}): Promise<PlatformReviewTargetResult> {
+}): Promise<PlatformReviewTargetResult> => {
   const { target, action, body, fetchReview = fetch } = options;
   if (target.status === "success" || target.status === "blocked") {
     return { target };
@@ -138,19 +136,19 @@ export async function submitPlatformReviewTarget(options: {
     },
     ...(parsed.prUrl ? { prUrl: parsed.prUrl } : {}),
   };
-}
+};
 
 /**
  * Execute the multi-target submission step used by `handlePlatformAction` and
  * derive the exact progress record that must survive dialog close or refresh.
  */
-export async function submitPlatformReviewTargets(options: {
+export const submitPlatformReviewTargets = async (options: {
   targets: SubmissionTarget[];
   action: PRReviewAction;
   generalComment: string;
   bodyForTarget: (target: SubmissionTarget) => string;
   fetchReview?: PlatformReviewFetch;
-}): Promise<PlatformReviewAttemptResult> {
+}): Promise<PlatformReviewAttemptResult> => {
   const { targets, action, generalComment, bodyForTarget, fetchReview } =
     options;
   const results = await Promise.allSettled(
@@ -189,4 +187,4 @@ export async function submitPlatformReviewTargets(options: {
       : buildReviewSubmissionRecovery(action, generalComment, updatedTargets),
     openUrls,
   };
-}
+};

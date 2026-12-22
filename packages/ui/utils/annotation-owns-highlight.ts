@@ -18,14 +18,11 @@ export const CHECKBOX_ANNOTATION_PREFIX = "ann-checkbox-";
  * re-applies a stored list filters with this, and the highlighter skips the
  * same rows itself.
  */
-export function annotationOwnsHighlight(
+export const annotationOwnsHighlight = (
   annotation: Pick<Annotation, "id" | "type" | "diffContext" | "questionAnswer">
-): boolean {
-  return (
-    !annotation.diffContext &&
-    annotation.type !== AnnotationType.GLOBAL_COMMENT &&
-    !annotation.id.startsWith(CHECKBOX_ANNOTATION_PREFIX) &&
-    annotation.questionAnswer == null &&
-    !annotation.id.startsWith(QUESTION_ANSWER_ANNOTATION_PREFIX)
-  );
-}
+): boolean =>
+  !annotation.diffContext &&
+  annotation.type !== AnnotationType.GLOBAL_COMMENT &&
+  !annotation.id.startsWith(CHECKBOX_ANNOTATION_PREFIX) &&
+  annotation.questionAnswer == null &&
+  !annotation.id.startsWith(QUESTION_ANSWER_ANNOTATION_PREFIX);

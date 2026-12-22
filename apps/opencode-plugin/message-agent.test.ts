@@ -66,25 +66,23 @@ describe("readLastUserAgent", () => {
 });
 
 describe("resolveAddressableAgent", () => {
-  function client(agents: unknown[] | Error) {
-    return {
-      app: {
-        agents: mock(async () => {
-          if (agents instanceof Error) {
-            throw agents;
-          }
-          return {
-            data: agents as {
-              name?: string;
-              mode?: string;
-              hidden?: boolean;
-            }[],
-          };
-        }),
-        log: mock(() => {}),
-      },
-    };
-  }
+  const client = (agents: unknown[] | Error) => ({
+    app: {
+      agents: mock(async () => {
+        if (agents instanceof Error) {
+          throw agents;
+        }
+        return {
+          data: agents as {
+            name?: string;
+            mode?: string;
+            hidden?: boolean;
+          }[],
+        };
+      }),
+      log: mock(() => {}),
+    },
+  });
 
   test("keeps a listed primary agent", async () => {
     expect(

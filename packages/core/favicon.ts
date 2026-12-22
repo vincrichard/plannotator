@@ -110,9 +110,8 @@ export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 
 export type FaviconStyle = "totman" | "classic";
 
-export function isFaviconStyle(value: unknown): value is FaviconStyle {
-  return value === "totman" || value === "classic";
-}
+export const isFaviconStyle = (value: unknown): value is FaviconStyle =>
+  value === "totman" || value === "classic";
 
 /**
  * Exact historical pre-Totman dark-navy favicon SVG with gold highlight.
@@ -127,6 +126,5 @@ export const CLASSIC_FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" view
 
 export const CLASSIC_FAVICON_DATA_URL = `data:image/svg+xml;base64,${btoa(CLASSIC_FAVICON_SVG)}`;
 
-export function faviconDataUrl(style: FaviconStyle): string {
-  return style === "classic" ? CLASSIC_FAVICON_DATA_URL : FAVICON_PNG_DATA_URL;
-}
+export const faviconDataUrl = (style: FaviconStyle): string =>
+  style === "classic" ? CLASSIC_FAVICON_DATA_URL : FAVICON_PNG_DATA_URL;

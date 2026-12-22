@@ -35,21 +35,18 @@ const EXTENSIONS: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/webp": "webp",
 };
-const NAME_RE = /^[0-9a-f]{64}\.(png|jpg|webp)$/;
+const NAME_RE = /^[0-9a-f]{64}\.(png|jpg|webp)$/u;
 
-export function inboxMarkupsDir(inboxDirPath: string): string {
-  return join(inboxDirPath, MARKUPS_DIR);
-}
+export const inboxMarkupsDir = (inboxDirPath: string): string =>
+  join(inboxDirPath, MARKUPS_DIR);
 
-export function isInboxMarkupName(name: string): boolean {
-  return NAME_RE.test(name);
-}
+export const isInboxMarkupName = (name: string): boolean => NAME_RE.test(name);
 
 /** Keep a marked-up image (PNG, JPEG or WebP by its bytes), once. Returns its absolute path and file name. */
-export function writeInboxMarkup(
+export const writeInboxMarkup = (
   inboxDirPath: string,
   bytes: Uint8Array
-): { path: string; name: string; contentType: string } {
+): { path: string; name: string; contentType: string } => {
   const contentType = sniffImageContentType(bytes);
   const ext = contentType ? EXTENSIONS[contentType] : undefined;
   if (!contentType || !ext) {
@@ -69,13 +66,13 @@ export function writeInboxMarkup(
     renameSync(temp, path);
   }
   return { path, name, contentType };
-}
+};
 
 /** A markup's bytes by its file name, or null. */
-export function readInboxMarkup(
+export const readInboxMarkup = (
   inboxDirPath: string,
   name: string
-): { bytes: Buffer; contentType: string } | null {
+): { bytes: Buffer; contentType: string } | null => {
   if (!isInboxMarkupName(name)) {
     return null;
   }
@@ -86,13 +83,13 @@ export function readInboxMarkup(
   } catch {
     return null;
   }
-}
+};
 
 /** The markup file names an annotation's `images` name (paths under the markups dir). */
-export function inboxMarkupNamesOf(
+export const inboxMarkupNamesOf = (
   inboxDirPath: string,
   annotation: Record<string, unknown>
-): string[] {
+): string[] => {
   const { images } = annotation;
   if (!Array.isArray(images)) {
     return [];
@@ -113,13 +110,13 @@ export function inboxMarkupNamesOf(
     }
   }
   return out;
-}
+};
 
 /** Remove these markups (by file name): the deleted records' markups no remaining annotation names. */
-export function removeInboxMarkups(
+export const removeInboxMarkups = (
   inboxDirPath: string,
   names: readonly string[]
-): void {
+): void => {
   for (const name of names) {
     if (!isInboxMarkupName(name)) {
       continue;
@@ -130,4 +127,4 @@ export function removeInboxMarkups(
       // Already gone.
     }
   }
-}
+};

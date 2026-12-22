@@ -75,7 +75,7 @@ Transport?
 
 let latest: Annotation[] = [];
 
-function Harness({
+const Harness = ({
   markdown,
   readOnly = false,
   initial = [],
@@ -85,7 +85,7 @@ function Harness({
   readOnly?: boolean;
   initial?: Annotation[];
   statusLabel?: QuestionBlockProps["statusLabel"];
-}) {
+}) => {
   const blocks = parseMarkdownToBlocks(markdown);
   const index = indexQuestionBlocks(blocks);
   const [annotations, setAnnotations] = useState<Annotation[]>(initial);
@@ -120,12 +120,12 @@ function Harness({
       })}
     </div>
   );
-}
+};
 
 let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
-async function mount(node: React.ReactElement) {
+const mount = async (node: React.ReactElement) => {
   host = document.createElement("div");
   document.body.append(host);
   const nextRoot = createRoot(host);
@@ -134,7 +134,7 @@ async function mount(node: React.ReactElement) {
     nextRoot.render(node);
   });
   return host;
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -183,10 +183,10 @@ async function click(el: Element | null | undefined) {
   });
 }
 
-async function type(
+const type = async (
   el: HTMLInputElement | HTMLTextAreaElement | null | undefined,
   value: string
-) {
+) => {
   const target = must(el, "input target");
   const proto =
     target instanceof HTMLTextAreaElement
@@ -200,7 +200,7 @@ async function type(
     setter.call(target, value);
     target.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
 describe("QuestionBlock", () => {
   test.skipIf(!hasDom)(

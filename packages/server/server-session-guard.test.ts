@@ -41,7 +41,7 @@ const ENV_KEYS = [
 let saved: Record<string, string | undefined> | null = null;
 const tempDirs: string[] = [];
 
-function sandbox(): string {
+const sandbox = (): string => {
   if (!saved) {
     saved = {};
     for (const key of ENV_KEYS) {
@@ -55,7 +55,7 @@ function sandbox(): string {
   process.env.PLANNOTATOR_REMOTE = "0";
   delete process.env.PLANNOTATOR_PORT;
   return dir;
-}
+};
 
 afterEach(() => {
   if (saved) {
@@ -106,15 +106,14 @@ const reviewDecisions = [
   },
 ];
 
-function planText(): string {
-  return `# Server session guard ${Math.random().toString(36).slice(2, 10)}\n\nStep.\n`;
-}
+const planText = (): string =>
+  `# Server session guard ${Math.random().toString(36).slice(2, 10)}\n\nStep.\n`;
 
-function docFile(dir: string): string {
+const docFile = (dir: string): string => {
   const file = join(dir, "doc.md");
   writeFileSync(file, "# Doc\n");
   return file;
-}
+};
 
 const cases: Case[] = [
   {
@@ -195,33 +194,31 @@ const cases: Case[] = [
   },
 ];
 
-async function post(url: string, body?: Record<string, unknown>) {
-  return await fetch(url, {
+const post = async (url: string, body?: Record<string, unknown>) =>
+  await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
-}
 
-async function nonceOf(server: Running, path: string): Promise<string> {
+const nonceOf = async (server: Running, path: string): Promise<string> => {
   const payload = (await (await fetch(`${server.url}${path}`)).json()) as {
     serverSession?: unknown;
   };
   expect(typeof payload.serverSession).toBe("string");
   return payload.serverSession as string;
-}
+};
 
 /** Whether the decision promise settled within a short wait. */
-async function settled(promise: Promise<unknown>): Promise<boolean> {
-  return await Promise.race([
+const settled = async (promise: Promise<unknown>): Promise<boolean> =>
+  await Promise.race([
     promise.then(() => true),
-    new Promise<boolean>((resolve) =>
+    new Promise<boolean>((resolve) => {
       setTimeout(() => {
         resolve(false);
-      }, 150)
-    ),
+      }, 150);
+    }),
   ]);
-}
 
 for (const c of cases) {
   describe(`${c.name}: decisions carry the server session`, () => {

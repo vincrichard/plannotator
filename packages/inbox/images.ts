@@ -16,18 +16,16 @@ import type { ImageSrcResolver } from "@plannotator/ui/configure";
 const MESSAGE_BASE_PREFIX = "inbox-message:";
 /** `<data dir>/inbox/markups/<sha256>.<ext>`, the path a marked-up image comment carries. */
 const INBOX_MARKUP_PATH_RE =
-  /[\\/]inbox[\\/]markups[\\/]([0-9a-f]{64}\.(?:png|jpg|webp))$/;
-const MESSAGE_ID_RE = /^msg_[0-9A-Za-z]+$/;
+  /[\\/]inbox[\\/]markups[\\/]([0-9a-f]{64}\.(?:png|jpg|webp))$/u;
+const MESSAGE_ID_RE = /^msg_[0-9A-Za-z]+$/u;
 
 /** The `imageBaseDir` a message body is drawn with. */
-export function inboxMessageImageBase(messageId: string): string {
-  return `${MESSAGE_BASE_PREFIX}${messageId}`;
-}
+export const inboxMessageImageBase = (messageId: string): string =>
+  `${MESSAGE_BASE_PREFIX}${messageId}`;
 
 /** The URL an image in a message loads from. */
-export function inboxMessageImageUrl(messageId: string, src: string): string {
-  return `/api/inbox/messages/${encodeURIComponent(messageId)}/image?path=${encodeURIComponent(src)}`;
-}
+export const inboxMessageImageUrl = (messageId: string, src: string): string =>
+  `/api/inbox/messages/${encodeURIComponent(messageId)}/image?path=${encodeURIComponent(src)}`;
 
 /**
  * The window's image resolver. Outside a message body there is no image
@@ -35,7 +33,7 @@ export function inboxMessageImageUrl(messageId: string, src: string): string {
  * the Inbox answers with a 404 as it always has.
  */
 export const inboxImageSrcResolver: ImageSrcResolver = (path, base) => {
-  if (/^https?:\/\//i.test(path)) {
+  if (/^https?:\/\//iu.test(path)) {
     return path;
   }
   // A marked-up image the person drew on an image attachment: kept in the
@@ -66,7 +64,7 @@ export const TALL_MESSAGE_IMAGE_PX = 480;
  * the attachment gallery does, keeping its own width (`--ib-nw`). A click
  * still opens it whole. An image that fits is never marked.
  */
-export function markTallImage(img: HTMLImageElement): void {
+export const markTallImage = (img: HTMLImageElement): void => {
   const { naturalWidth: width, naturalHeight: height } = img;
   if (width <= 0 || height <= 0) {
     return;
@@ -77,4 +75,4 @@ export function markTallImage(img: HTMLImageElement): void {
   }
   img.setAttribute("data-ib-tall", "");
   img.style.setProperty("--ib-nw", `${width}px`);
-}
+};

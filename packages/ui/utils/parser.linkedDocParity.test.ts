@@ -31,24 +31,22 @@ const MARKDOWN = Array.from(
 ).join("\n\n");
 const BLOCKS = parseMarkdownToBlocks(MARKDOWN);
 
-function comment(
+const comment = (
   id: string,
   blockId: string,
   text: string,
   extra: Partial<Annotation> = {}
-): Annotation {
-  return {
-    id,
-    blockId,
-    startOffset: 0,
-    endOffset: 9,
-    type: AnnotationType.COMMENT,
-    text,
-    originalText: "Paragraph",
-    createdA: Number(id.replaceAll(/\D/g, "")) || 1,
-    ...extra,
-  };
-}
+): Annotation => ({
+  id,
+  blockId,
+  startOffset: 0,
+  endOffset: 9,
+  type: AnnotationType.COMMENT,
+  text,
+  originalText: "Paragraph",
+  createdA: Number(id.replaceAll(/\D/gu, "")) || 1,
+  ...extra,
+});
 
 const ANNOTATIONS: Annotation[] = [
   comment("c10", "block-10", "ON-BLOCK-TEN"),
@@ -65,8 +63,8 @@ const ANNOTATIONS: Annotation[] = [
   }),
 ];
 
-function linked(annotations: Annotation[], withBlocks = true): string {
-  return exportLinkedDocAnnotations(
+const linked = (annotations: Annotation[], withBlocks = true): string =>
+  exportLinkedDocAnnotations(
     new Map([
       [
         DOC,
@@ -79,7 +77,6 @@ function linked(annotations: Annotation[], withBlocks = true): string {
       ],
     ])
   );
-}
 
 describe("linked-document export fidelity", () => {
   test("entries follow document order, block 2 before block 10", () => {
@@ -137,7 +134,7 @@ describe("linked-document export fidelity", () => {
       out.indexOf("### 1. "),
       out.indexOf("### Label Summary")
     );
-    expect(linkedEntries).toBe(rootEntries.replaceAll(/^## /gm, "### "));
+    expect(linkedEntries).toBe(rootEntries.replaceAll(/^## /gmu, "### "));
   });
 
   test("plain comments, deletions and globals keep the format main shipped", () => {

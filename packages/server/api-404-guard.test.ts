@@ -157,10 +157,10 @@ const archiveMutationRequests = [
   { path: "/api/upload", method: "POST" },
 ] as const;
 
-async function expectJsonNotFound(
+const expectJsonNotFound = async (
   server: RunningServer,
   requestPath: string
-): Promise<void> {
+): Promise<void> => {
   const response = await fetch(`${server.url}${requestPath}`);
   expect(response.status).toBe(404);
   expect(response.headers.get("content-type")).toContain("application/json");
@@ -168,9 +168,11 @@ async function expectJsonNotFound(
     error: "Not found",
     path: new URL(requestPath, server.url).pathname,
   });
-}
+};
 
-async function expectKnownAICapabilities(server: RunningServer): Promise<void> {
+const expectKnownAICapabilities = async (
+  server: RunningServer
+): Promise<void> => {
   const response = await fetch(`${server.url}/api/ai/capabilities`);
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toContain("application/json");
@@ -181,11 +183,11 @@ async function expectKnownAICapabilities(server: RunningServer): Promise<void> {
   };
   expect(typeof body.available).toBe("boolean");
   expect(Array.isArray(body.providers)).toBe(true);
-}
+};
 
-async function expectKnownAIBackendUnavailable(
+const expectKnownAIBackendUnavailable = async (
   server: RunningServer
-): Promise<void> {
+): Promise<void> => {
   for (const endpoint of AI_ENDPOINTS_REQUIRING_BACKEND) {
     const response = await fetch(`${server.url}${endpoint}`);
     expect(response.status).toBe(503);
@@ -194,11 +196,11 @@ async function expectKnownAIBackendUnavailable(
       error: "AI backend not available",
     });
   }
-}
+};
 
-async function startOnRandomLocalPort(
+const startOnRandomLocalPort = async (
   start: () => Promise<RunningServer>
-): Promise<RunningServer> {
+): Promise<RunningServer> => {
   const previousPort = process.env.PLANNOTATOR_PORT;
   const previousRemote = process.env.PLANNOTATOR_REMOTE;
   delete process.env.PLANNOTATOR_PORT;
@@ -218,7 +220,7 @@ async function startOnRandomLocalPort(
       process.env.PLANNOTATOR_REMOTE = previousRemote;
     }
   }
-}
+};
 
 describe("API route 404 guards", () => {
   beforeAll(() => {
@@ -250,7 +252,7 @@ describe("API route 404 guards", () => {
       const server = await startOnRandomLocalPort(serverCase.start);
 
       try {
-        expect(server.url).toMatch(/^http:\/\/localhost:\d+$/);
+        expect(server.url).toMatch(/^http:\/\/localhost:\d+$/u);
         await expectJsonNotFound(
           server,
           "/api/nonexistent-route?ignored=query"

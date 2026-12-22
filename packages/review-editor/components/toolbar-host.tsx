@@ -95,7 +95,7 @@ export const ToolbarHost = forwardRef<ToolbarHostHandle, ToolbarHostProps>(
     const toolbar = useAnnotationToolbar({
       patch,
       filePath,
-      ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+      ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
       isFocused,
       onLineSelection,
       onAddAnnotation,

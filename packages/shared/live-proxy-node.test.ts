@@ -48,15 +48,13 @@ let proxy: { port: number; origin: string };
 let proxyChild: ReturnType<typeof Bun.spawn> | null = null;
 let childDir: string | null = null;
 
-function proxyUrl(path: string): string {
-  return proxy.origin + path;
-}
+const proxyUrl = (path: string): string => proxy.origin + path;
 
 /** Build the child entry for real node and spawn it; resolves the proxy port
  * from the child's one-line JSON banner. */
-async function spawnNodeProxyChild(
+const spawnNodeProxyChild = async (
   targetUrl: string
-): Promise<{ port: number; origin: string }> {
+): Promise<{ port: number; origin: string }> => {
   const build = await Bun.build({
     entrypoints: [join(import.meta.dir, "live-proxy-node.child.ts")],
     target: "node",
@@ -98,7 +96,7 @@ async function spawnNodeProxyChild(
   const line = banner.split("\n")[0] ?? "";
   const parsed = JSON.parse(line) as { port: number };
   return { port: parsed.port, origin: `http://127.0.0.1:${parsed.port}` };
-}
+};
 
 beforeAll(async () => {
   upstream = Bun.serve<{ hits: number }, object>({
@@ -657,7 +655,7 @@ function rawHttpRequest(
         return;
       }
       const head = all.subarray(0, split).toString("utf-8").toLowerCase();
-      const match = /content-length: (\d+)/.exec(head);
+      const match = /content-length: (\d+)/u.exec(head);
       if (match && all.length >= split + 4 + Number(match[1])) {
         socket.destroy();
       }

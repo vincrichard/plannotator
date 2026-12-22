@@ -11,7 +11,7 @@ import { subscribePrintMedia } from "./use-print-media";
  * `afterprint` or on the visibility change Firefox leaves behind when a
  * preview is dismissed without printing.
  */
-export function usePrintMode() {
+export const usePrintMode = () => {
   useEffect(() => {
     const unsubscribe = subscribePrintMedia((printing) => {
       document.documentElement.classList.toggle("plannotator-print", printing);
@@ -21,4 +21,4 @@ export function usePrintMode() {
       document.documentElement.classList.remove("plannotator-print");
     };
   }, []);
-}
+};

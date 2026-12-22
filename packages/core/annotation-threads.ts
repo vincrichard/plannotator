@@ -29,25 +29,25 @@ export interface ThreadableAnnotation {
 }
 
 /** The id `item` points at when that target could be a parent: present, and not itself. */
-function replyTarget<T extends ThreadableAnnotation>(
+const replyTarget = <T extends ThreadableAnnotation>(
   item: T,
   byId: Map<string, T>
-): string | null {
+): string | null => {
   const target = typeof item.inReplyTo === "string" ? item.inReplyTo : null;
   if (!target || target === item.id || !byId.has(target)) {
     return null;
   }
   return target;
-}
+};
 
 /**
  * The effective parent of every annotation in `items`: the `inReplyTo`
  * target for a valid reply, `null` for a root (see the module comment).
  * O(n): ids are classified once, with path compression along each chain.
  */
-export function resolveReplyParents<T extends ThreadableAnnotation>(
+export const resolveReplyParents = <T extends ThreadableAnnotation>(
   items: readonly T[]
-): Map<string, string | null> {
+): Map<string, string | null> => {
   const byId = new Map<string, T>();
   for (const item of items) {
     byId.set(item.id, item);
@@ -85,7 +85,7 @@ export function resolveReplyParents<T extends ThreadableAnnotation>(
     // Cycle members are roots; everything before the cycle (and every id on
     // a walk that ended at a known id or a root) is a reply of its target.
     const replyEnd = cycleStart === -1 ? path.length : cycleStart;
-    for (let i = 0; i < path.length; i++) {
+    for (let i = 0; i < path.length; i += 1) {
       const node = path[i];
       if (!node || parents.has(node.id)) {
         continue;
@@ -94,19 +94,19 @@ export function resolveReplyParents<T extends ThreadableAnnotation>(
     }
   }
   return parents;
-}
+};
 
 /**
  * The timestamp of every annotation's thread root (its own when it is a
  * root), keyed by id, in one linear pass over `parents`. Panels sort threads
  * by this so a reply sits at its root's position on the timeline.
  */
-export function resolveThreadRootTimestamps<
+export const resolveThreadRootTimestamps = <
   T extends ThreadableAnnotation & { createdA: number },
 >(
   items: readonly T[],
   parents: ReadonlyMap<string, string | null> = resolveReplyParents(items)
-): Map<string, number> {
+): Map<string, number> => {
   const byId = new Map<string, T>();
   for (const item of items) {
     byId.set(item.id, item);
@@ -139,7 +139,7 @@ export function resolveThreadRootTimestamps<
     }
   }
   return rootTs;
-}
+};
 
 /**
  * Validate an `inReplyTo` value about to be written onto annotation `id`
@@ -148,11 +148,11 @@ export function resolveThreadRootTimestamps<
  * existing chain. `null`/`undefined` clear the field and are always valid.
  * Returns the error message, or `null` when the value may be applied.
  */
-export function validateReplyTarget(
+export const validateReplyTarget = (
   all: readonly ThreadableAnnotation[],
   id: string,
   inReplyTo: unknown
-): string | null {
+): string | null => {
   if (inReplyTo === undefined || inReplyTo === null) {
     return null;
   }
@@ -179,11 +179,12 @@ export function validateReplyTarget(
     }
     if (seen.has(current.id)) {
       break;
-    } // pre-existing cycle elsewhere; not ours to close
+      // pre-existing cycle elsewhere; not ours to close
+    }
     seen.add(current.id);
     const next =
       typeof current.inReplyTo === "string" ? current.inReplyTo : null;
     current = next ? byId.get(next) : undefined;
   }
   return null;
-}
+};

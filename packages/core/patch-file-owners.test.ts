@@ -24,7 +24,7 @@ const owned = (patch: string) =>
     [...patchFileOwners(parseDiffToFiles(patch))]
       .map(([path, file]) => [
         path,
-        `${file.path} ${/^\+(?!\+)(.*)$/m.exec(file.patch)?.[1] ?? file.status}`,
+        `${file.path} ${/^\+(?!\+)(.*)$/mu.exec(file.patch)?.[1] ?? file.status}`,
       ])
       .sort()
   );

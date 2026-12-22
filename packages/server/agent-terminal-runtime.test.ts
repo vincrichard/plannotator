@@ -153,7 +153,7 @@ describe("agent terminal runtime", () => {
       "utf-8"
     );
     const workflowVersions = [
-      ...releaseWorkflow.matchAll(/webtui-(\d+\.\d+\.\d+)/g),
+      ...releaseWorkflow.matchAll(/webtui-(\d+\.\d+\.\d+)/gu),
     ].map((match) => match[1]);
     expect(workflowVersions.length).toBeGreaterThanOrEqual(2);
     expect(new Set(workflowVersions)).toEqual(

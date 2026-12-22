@@ -24,13 +24,12 @@ export const ANTIGRAVITY_READ_ONLY_SETTINGS = JSON.stringify({
 const HINT = "check agy authentication and that the conversation exists";
 
 /** The parent's ANTIGRAVITY_* variables point at its live language server; a fork must not act through it. */
-function childEnv() {
-  return Object.fromEntries(
+const childEnv = () =>
+  Object.fromEntries(
     Object.entries(process.env).filter(
       ([key]) => !key.startsWith("ANTIGRAVITY_")
     )
   );
-}
 
 /** Native ACP fork, then a print-mode turn on the fork under deny rules (ACP takes no settings). */
 export const antigravityAnswer: ForkAnswer = async (
@@ -78,7 +77,8 @@ export const antigravityAnswer: ForkAnswer = async (
           }
           if (message.id === 3) {
             return forked;
-          } // Closing saves the fork; a refused close does not undo it.
+            // Closing saves the fork; a refused close does not undo it.
+          }
           if (message.error) {
             throw new Error(
               message.error.message ||

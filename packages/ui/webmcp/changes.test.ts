@@ -127,7 +127,7 @@ describe("AnnotationChangeTracker", () => {
   test("tombstones and the ownership records of forgotten ids are evicted oldest first past MAX_TOMBSTONES", () => {
     const tracker = new AnnotationChangeTracker();
     const total = MAX_TOMBSTONES + 500;
-    for (let i = 0; i < total; i++) {
+    for (let i = 0; i < total; i += 1) {
       const id = `a-${i}`;
       tracker.claimOwn({ id, text: "x" });
       tracker.observe([{ id, text: "x" }]);

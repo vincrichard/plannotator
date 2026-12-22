@@ -79,9 +79,8 @@ const PIERRE_HOVER_KEEP_DARK = 0.91;
 
 /** Convert a desired FINAL hovered bg share into the `--mix-*` value to emit,
  * compensating for Pierre's central hover re-mix. */
-function hoverEmittedMix(finalShare: number, keep: number): string {
-  return (finalShare / keep).toFixed(2);
-}
+const hoverEmittedMix = (finalShare: number, keep: number): string =>
+  (finalShare / keep).toFixed(2);
 
 /**
  * At 1.2.12 Pierre's own per-selector hover rules gave changed lines these
@@ -119,10 +118,10 @@ const EMPHASIS_LIGHTNESS_SHIFT = 0.07;
  * "hide emphasis when diff bg is off" rule so that toggle behaves consistently
  * at every intensity.
  */
-export function buildLineBgOverrides(
+export const buildLineBgOverrides = (
   intensity: DiffLineBgIntensity,
   mode: "light" | "dark"
-): string {
+): string => {
   // The library's word-emphasis rule (`[data-line-type=…] [data-diff-span] {
   // background-color: var(--diffs-bg-addition-emphasis); }`) is NOT gated on
   // `[data-background]`, so disabling diff backgrounds still leaves chips
@@ -189,7 +188,7 @@ export function buildLineBgOverrides(
     }
     ${hideEmphasisWithoutBg}
   `;
-}
+};
 
 // The compact review shell supplies these values across the shadow boundary.
 const reviewRowCSS = `
@@ -225,12 +224,12 @@ const COMPACT_TOUCH_GUTTER_UTILITY_CSS = `
   }
 `;
 
-export function usePierreTheme(options?: {
+export const usePierreTheme = (options?: {
   fontFamily?: string;
   fontSize?: string;
   showFileHeader?: boolean;
   compactTouchLayout?: boolean;
-}): PierreTheme {
+}): PierreTheme => {
   const { colorTheme, resolvedMode } = useTheme();
   const fontFamily = options?.fontFamily;
   const fontSize = options?.fontSize;
@@ -251,12 +250,12 @@ export function usePierreTheme(options?: {
       return {
         type: mode,
         css: "",
-        ...(syntaxTheme !== undefined ? { syntaxTheme } : {}),
+        ...(syntaxTheme === undefined ? {} : { syntaxTheme }),
       };
     }
     return {
       type: mode,
-      ...(syntaxTheme !== undefined ? { syntaxTheme } : {}),
+      ...(syntaxTheme === undefined ? {} : { syntaxTheme }),
       css: `
       :host, [data-diff], [data-file], [data-diffs-header], [data-error-wrapper], [data-virtualizer-buffer] {
         --diffs-bg: ${bg} !important; --diffs-fg: ${fg} !important;
@@ -298,7 +297,7 @@ export function usePierreTheme(options?: {
       const syntaxTheme = resolveSyntaxTheme(colorTheme, resolvedMode);
       setPierreTheme({
         type: resolvedMode,
-        ...(syntaxTheme !== undefined ? { syntaxTheme } : {}),
+        ...(syntaxTheme === undefined ? {} : { syntaxTheme }),
         css: `
           :host, [data-diff], [data-file], [data-diffs-header], [data-error-wrapper], [data-virtualizer-buffer] {
             --diffs-bg: ${bg} !important;
@@ -404,4 +403,4 @@ export function usePierreTheme(options?: {
   ]);
 
   return pierreTheme;
-}
+};

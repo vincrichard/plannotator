@@ -101,7 +101,7 @@ class StubEventSource {
   close(): void {}
 }
 
-function makeFetch(): typeof fetch {
+const makeFetch = (): typeof fetch => {
   // SAFETY: the app only ever calls fetch(input, init); the double implements
   // that call signature and not `fetch.preconnect`.
   const impl = async (input: RequestInfo | URL) => {
@@ -134,40 +134,42 @@ function makeFetch(): typeof fetch {
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function panelSegment(label: string): HTMLButtonElement | undefined {
+const panelSegment = (label: string): HTMLButtonElement | undefined => {
   const group = document.querySelector<HTMLElement>(
     '[role="group"][aria-label="Panel view"]'
   );
   return [...(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
     (el) => el.textContent?.trim() === label
   );
-}
+};
 
-function pressedPanelSegment(): string | undefined {
+const pressedPanelSegment = (): string | undefined => {
   const group = document.querySelector<HTMLElement>(
     '[role="group"][aria-label="Panel view"]'
   );
   return [...(group?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
     .find((el) => el.getAttribute("aria-pressed") === "true")
     ?.textContent?.trim();
-}
+};
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
 /** Retire the unrelated one-time announcements (guide intro, look-and-feel,
  *  Edit Mode, token hover, terminal tools) so the review renders its panel.
  *  Deliberately seeds NO panel-view or review-setup key: what these tests
  *  measure is what a profile that never chose a view opens on. */
-function seedUnrelatedAnnouncementsSeen(): void {
+const seedUnrelatedAnnouncementsSeen = (): void => {
   memory.set("plannotator-plan-look-choice-resolved", "true");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-guide-intro-seen", "2");
@@ -175,12 +177,12 @@ function seedUnrelatedAnnouncementsSeen(): void {
   memory.set("plannotator-edit-mode-announcement-seen", "3");
   memory.set("plannotator-token-hover-announcement-seen", "1");
   memory.set("plannotator-review-dest-spotlight-seen", "1");
-}
+};
 
-async function mount(
+const mount = async (
   seed: () => void = () => {},
   fetchImpl = makeFetch()
-): Promise<void> {
+): Promise<void> => {
   setStorageBackend(memoryBackend);
   seedUnrelatedAnnouncementsSeen();
   seed();
@@ -202,7 +204,7 @@ async function mount(
   if (!pressedPanelSegment()) {
     throw new Error("panel view toggle did not render");
   }
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -235,7 +237,8 @@ describe.if(hasDom)("opening panel view", () => {
     await mount();
 
     expect(pressedPanelSegment()).toBe("Tree");
-    expect(panelSegment("Git status")).toBeDefined(); // still one click away
+    // still one click away
+    expect(panelSegment("Git status")).toBeDefined();
     // No setup chooser interrupts the session. With every UNRELATED one-time
     // announcement retired above, any remaining chain dialog would have to be
     // a review-setup one, so the absence of a modal overlay is the assertion.
@@ -299,7 +302,7 @@ describe.if(hasDom)("opening panel view", () => {
           url.pathname === "/api/review-analysis" &&
           init?.method === "POST"
         ) {
-          analysisWrites++;
+          analysisWrites += 1;
           return Response.json({});
         }
         return await fallback(input, init);
@@ -324,7 +327,7 @@ describe.if(hasDom)("opening panel view", () => {
     await act(async () => {
       refresh.click();
     });
-    for (let attempt = 0; attempt < 20 && !analysisWrites; attempt++) {
+    for (let attempt = 0; attempt < 20 && !analysisWrites; attempt += 1) {
       await settle();
     }
     expect(analysisWrites).toBeGreaterThan(0);

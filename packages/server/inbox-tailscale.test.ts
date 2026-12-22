@@ -46,7 +46,7 @@ afterEach(() => {
   }
 });
 
-function setEnv(name: string, value: string | undefined): void {
+const setEnv = (name: string, value: string | undefined): void => {
   const previous = process.env[name];
   if (value === undefined) {
     delete process.env[name];
@@ -60,10 +60,10 @@ function setEnv(name: string, value: string | undefined): void {
       process.env[name] = previous;
     }
   });
-}
+};
 
 /** A temp data dir that loadConfig() reads too, with config.json as given. */
-function world(config: Json = {}): string {
+const world = (config: Json = {}): string => {
   const dataDir = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-tailscale-"))
   );
@@ -72,10 +72,10 @@ function world(config: Json = {}): string {
   setEnv("PLANNOTATOR_INBOX_TAILSCALE", undefined);
   writeFileSync(join(dataDir, "config.json"), JSON.stringify(config));
   return dataDir;
-}
+};
 
 /** Tailscale as a scripted CLI: `status --json` (who owns this machine), `serve status --json`, serve on and off. */
-function fakeTailscale(options: { tagged?: boolean } = {}) {
+const fakeTailscale = (options: { tagged?: boolean } = {}) => {
   const serve = new Map<number, string>();
   const down = { status: false, serve: false };
   const calls: string[][] = [];
@@ -123,7 +123,7 @@ function fakeTailscale(options: { tagged?: boolean } = {}) {
       );
       return ok(JSON.stringify({ TCP, Web }));
     }
-    const httpsPort = Number(/--https=(\d+)/.exec(args.join(" "))![1]);
+    const httpsPort = Number(/--https=(\d+)/u.exec(args.join(" "))![1]);
     if (args.includes("off")) {
       serve.delete(httpsPort);
       return ok();
@@ -137,13 +137,13 @@ function fakeTailscale(options: { tagged?: boolean } = {}) {
     );
   };
   return { serve, down, calls, self, run };
-}
+};
 
-async function start(
+const start = async (
   dataDir: string,
   run: TailscaleRunner,
   extra: Parameters<typeof startInboxServer>[0] = {}
-): Promise<InboxServer> {
+): Promise<InboxServer> => {
   const server = await startInboxServer({
     dataDir,
     binaryPath: null,
@@ -153,13 +153,13 @@ async function start(
   });
   servers.push(server);
   return server;
-}
+};
 
 const registryOf = (dataDir: string) =>
   JSON.parse(readFileSync(join(dataDir, "inbox", "inbox.json"), "utf-8"));
 
 /** A request as `tailscale serve` hands it to the listener its mapping points at. */
-function throughServe(
+const throughServe = (
   inbox: InboxServer,
   path: string,
   init: {
@@ -169,7 +169,7 @@ function throughServe(
     headers?: Record<string, string>;
     body?: string;
   } = {}
-) {
+) => {
   const listener = inbox.tailscale.listenerPort();
   if (listener === null) {
     throw new Error("not published");
@@ -187,7 +187,7 @@ function throughServe(
     headers,
     body: init.body,
   });
-}
+};
 
 const codeOf = async (response: Response) => [
   response.status,
@@ -513,7 +513,7 @@ describe("Inbox over your tailnet", () => {
     });
     const path = "/api/inbox/search?q=rate%20limit";
     let answer: Json = {};
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 40; i += 1) {
       const ok = await throughServe(inbox, path, {
         headers: { "Sec-Fetch-Site": "same-origin" },
       });
@@ -961,7 +961,7 @@ describe("Inbox over your tailnet", () => {
       }
       if (args[0] === "serve" && args.includes("off")) {
         order.push(
-          `off ${ts.serve.get(Number(/--https=(\d+)/.exec(args.join(" "))![1]))}`
+          `off ${ts.serve.get(Number(/--https=(\d+)/u.exec(args.join(" "))![1]))}`
         );
       }
       if (args.includes("--bg")) {

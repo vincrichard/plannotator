@@ -33,15 +33,15 @@ afterAll(() => {
   }
 });
 
-function git(cwd: string, ...args: string[]): string {
+const git = (cwd: string, ...args: string[]): string => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr);
   }
   return result.stdout.trim();
-}
+};
 
-function initRepo(path: string, label: string) {
+const initRepo = (path: string, label: string) => {
   mkdirSync(path);
   git(path, "init", "-q", "-b", "main");
   git(path, "config", "user.name", `${label} author`);
@@ -50,9 +50,9 @@ function initRepo(path: string, label: string) {
   git(path, "add", ".");
   git(path, "commit", "-qm", "initial");
   writeFileSync(join(path, "app.ts"), `export const ${label} = 2;\n`);
-}
+};
 
-function fixture() {
+const fixture = () => {
   // realpath: macOS tmpdir is a symlink, and git reports the resolved toplevel.
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-review-directory-"))
@@ -77,7 +77,7 @@ function fixture() {
     JSON.stringify({ reviewAnalysis: { semanticDiff: false, callFlow: false } })
   );
   return { root, caller, target, dataDir };
-}
+};
 
 async function launch(
   cwd: string,
@@ -125,7 +125,7 @@ async function launch(
   );
   const stdout = new Response(proc.stdout).text();
   const stderr = new Response(proc.stderr).text();
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 200; i += 1) {
     // The CLI appends one JSON line; the file exists before the line is
     // written, so only a newline-terminated read is the whole record.
     const line = existsSync(ready) ? readFileSync(ready, "utf-8") : "";
@@ -150,7 +150,9 @@ async function launch(
           expect(await proc.exited).toBe(0);
           return JSON.parse((await stdout).trim());
         },
-        stop: () => proc.kill(),
+        stop: () => {
+          proc.kill();
+        },
       };
     }
     if (proc.exitCode !== null) {
@@ -392,7 +394,7 @@ test("invalid targets exit before opening the invoking repository", async () => 
       expect(code).toBe(1);
       expect(stdout).toBe("");
       expect(stderr).toMatch(
-        /does not exist|not a directory|only one directory/
+        /does not exist|not a directory|only one directory/u
       );
       expect(existsSync(ready)).toBe(false);
     } finally {

@@ -28,7 +28,7 @@ interface TableOfContentsProps {
 // The prototype's TOC is a FLAT list — heading depth is conveyed by indentation
 // + tonal de-emphasis, not an expand/collapse chevron tree. Flatten the built
 // hierarchy (depth-first = document order) into a single ordered list.
-function flattenToc(items: TocItem[]): TocItem[] {
+const flattenToc = (items: TocItem[]): TocItem[] => {
   const out: TocItem[] = [];
   const walk = (list: TocItem[]) => {
     for (const it of list) {
@@ -40,12 +40,12 @@ function flattenToc(items: TocItem[]): TocItem[] {
   };
   walk(items);
   return out;
-}
+};
 
 // Indentation + tonal de-emphasis by heading level (prototype style):
 // H1 flush + near-full strength, H2/H3 indented and dimmed to muted. Active row
 // is a soft neutral surface tint (not a loud primary fill).
-function itemClasses(level: number, isActive: boolean): string {
+const itemClasses = (level: number, isActive: boolean): string => {
   const indent = level <= 1 ? "" : level === 2 ? "ml-3" : "ml-6";
   const tone = isActive
     ? "bg-surface-1 text-foreground"
@@ -53,9 +53,9 @@ function itemClasses(level: number, isActive: boolean): string {
       ? "text-foreground/80 hover:bg-surface-1/70"
       : "text-muted-foreground hover:bg-surface-1/70";
   return `${indent} ${tone}`;
-}
+};
 
-export function TableOfContents({
+export const TableOfContents = ({
   blocks,
   annotations,
   activeId,
@@ -65,7 +65,7 @@ export function TableOfContents({
   linkedDocFilepath,
   onLinkedDocBack,
   backLabel,
-}: TableOfContentsProps) {
+}: TableOfContentsProps) => {
   // Annotation count per section (kept — production feature).
   const annotationCounts = useMemo(
     () => getAnnotationCountBySection(blocks, annotations),
@@ -91,7 +91,8 @@ export function TableOfContents({
       );
       if (target && scrollViewport) {
         const scrollContainer = scrollViewport;
-        const headerOffset = 80; // sticky header (h-12) + breathing room
+        // sticky header (h-12) + breathing room
+        const headerOffset = 80;
         const containerRect = getScrollViewportRect(scrollContainer);
         const targetRect = target.getBoundingClientRect();
         const offsetPosition =
@@ -193,4 +194,4 @@ export function TableOfContents({
       </div>
     </nav>
   );
-}
+};

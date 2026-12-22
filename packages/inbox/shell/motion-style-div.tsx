@@ -31,10 +31,10 @@ type MotionStyleKey = keyof MotionStyleValues;
 const KEYS: readonly MotionStyleKey[] = ["width", "left", "opacity", "x"];
 
 /** The CSS property and value framer's renderer writes for one key. */
-function cssFor(
+const cssFor = (
   key: MotionStyleKey,
   value: number
-): ["width" | "left" | "opacity" | "transform", string] {
+): ["width" | "left" | "opacity" | "transform", string] => {
   if (key === "x") {
     return [
       "transform",
@@ -45,9 +45,9 @@ function cssFor(
     return ["opacity", String(value)];
   }
   return [key, `${String(value)}px`];
-}
+};
 
-function styleFor(values: MotionStyleValues): React.CSSProperties {
+const styleFor = (values: MotionStyleValues): React.CSSProperties => {
   const style: Record<string, string> = {};
   for (const key of KEYS) {
     const value = values[key];
@@ -58,14 +58,14 @@ function styleFor(values: MotionStyleValues): React.CSSProperties {
     style[property] = css;
   }
   return style;
-}
+};
 
-export function MotionStyleDiv({
+export const MotionStyleDiv = ({
   motionStyle,
   style,
   ref,
   ...props
-}: React.ComponentProps<"div"> & { motionStyle: MotionStyleValues }) {
+}: React.ComponentProps<"div"> & { motionStyle: MotionStyleValues }) => {
   const element = React.useRef<HTMLDivElement | null>(null);
   const setRef = React.useCallback(
     (node: HTMLDivElement | null) => {
@@ -119,4 +119,4 @@ export function MotionStyleDiv({
       {...props}
     />
   );
-}
+};

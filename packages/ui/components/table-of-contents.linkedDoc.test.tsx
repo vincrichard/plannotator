@@ -28,7 +28,7 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-async function mount(props: Record<string, unknown>) {
+const mount = async (props: Record<string, unknown>) => {
   if (!tocModule) {
     throw new Error("tocModule missing");
   }
@@ -49,7 +49,7 @@ async function mount(props: Record<string, unknown>) {
     );
   });
   return host;
-}
+};
 
 const HEADING: Block = {
   id: "h-1",

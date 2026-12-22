@@ -51,7 +51,7 @@ interface World {
 
 let world: World;
 
-async function shot(page: Page, name: string): Promise<void> {
+const shot = async (page: Page, name: string): Promise<void> => {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(300);
@@ -61,7 +61,7 @@ async function shot(page: Page, name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -144,7 +144,7 @@ test("desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
   const cookieBefore = await sidebarCookie(context);
 
   await page.locator(".ib-setrow .ib-nav").click();
-  await expect(page).toHaveURL(/#settings$/);
+  await expect(page).toHaveURL(/#settings$/u);
   await expect(
     page.getByRole("heading", { name: "General", level: 1 })
   ).toBeVisible();
@@ -170,7 +170,7 @@ test("desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
   await page.keyboard.press("Tab");
   await expect(nav.getByRole("link", { name: "Agents" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/#settings\/agents$/);
+  await expect(page).toHaveURL(/#settings\/agents$/u);
   await expect(
     page.getByRole("heading", { name: "Agents", level: 1 })
   ).toBeFocused();
@@ -194,9 +194,9 @@ test("desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
 
   // Back and Forward walk the sections; ← Inbox ignores them and returns to the thread.
   await page.goBack();
-  await expect(page).toHaveURL(/#settings\/storage$/);
+  await expect(page).toHaveURL(/#settings\/storage$/u);
   await page.goForward();
-  await expect(page).toHaveURL(/#settings\/about$/);
+  await expect(page).toHaveURL(/#settings\/about$/u);
   await page.locator("[data-settings-back]").click();
   await expect(page).toHaveURL(new RegExp(`#thread=${world.thread}$`));
   await expect.poll(() => sidebarState(page)).toBe("expanded");
@@ -231,8 +231,8 @@ test("iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
     await expect(page.locator(".ib-snav")).toHaveCount(0);
     await shot(page, "phone-1-list");
 
-    await list.getByRole("link", { name: /Devices/ }).click();
-    await expect(page).toHaveURL(/#settings\/devices$/);
+    await list.getByRole("link", { name: /Devices/u }).click();
+    await expect(page).toHaveURL(/#settings\/devices$/u);
     await expect(
       page.getByRole("heading", { name: "Devices", level: 1 })
     ).toBeVisible();
@@ -260,7 +260,7 @@ test("iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
     await flow.locator("[data-pair-offer]").scrollIntoViewIfNeeded();
     await shot(page, "phone-4-pair-code");
     await flow.getByRole("button", { name: "Cancel" }).first().click();
-    await expect(page).toHaveURL(/#settings\/devices$/);
+    await expect(page).toHaveURL(/#settings\/devices$/u);
     await page.getByRole("switch", { name: "Tailscale", exact: true }).click();
     await expect(
       page.getByRole("switch", { name: "Tailscale", exact: true })

@@ -211,11 +211,13 @@ afterEach(async () => {
   }
 });
 
-async function settle(ms = 25): Promise<void> {
+const settle = async (ms = 25): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
 describe.if(hasDom)(
   "Viewer: an annotation carrying a malformed diagramAnchor",

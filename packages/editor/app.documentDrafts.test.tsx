@@ -31,12 +31,12 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function seedAnnouncementsSeen(): void {
+const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-look-feel-announcement-seen", "2");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
-}
+};
 
 class SilentEventSource {
   static readonly CONNECTING = 0;
@@ -162,13 +162,15 @@ const fakeFetch: typeof fetch = Object.assign(
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function settle(ms = 0): Promise<void> {
+const settle = async (ms = 0): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
-async function mount(): Promise<void> {
+const mount = async (): Promise<void> => {
   setStorageBackend(memoryBackend);
   seedAnnouncementsSeen();
   globalThis.fetch = fakeFetch;
@@ -183,7 +185,7 @@ async function mount(): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     await settle();
   }
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -212,7 +214,7 @@ const findButton = (label: string): HTMLButtonElement | undefined =>
   );
 
 /** Restore the root's comment from the session draft, then open the linked document. */
-async function restoreRootThenOpenLinked(): Promise<number> {
+const restoreRootThenOpenLinked = async (): Promise<number> => {
   await mount();
   const restore = findButton("Restore");
   if (!restore) {
@@ -239,7 +241,7 @@ async function restoreRootThenOpenLinked(): Promise<number> {
     await settle(60);
   }
   return before;
-}
+};
 
 const documentWrites = (since = 0) =>
   requests

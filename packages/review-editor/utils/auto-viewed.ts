@@ -243,10 +243,10 @@ export interface ViewedSyncBatcher {
   dispose(): void;
 }
 
-export function createViewedSyncBatcher(
+export const createViewedSyncBatcher = (
   send: (paths: string[]) => void,
   options: { windowMs?: number } = {}
-): ViewedSyncBatcher {
+): ViewedSyncBatcher => {
   const windowMs = options.windowMs ?? AUTO_VIEW_SYNC_BATCH_MS;
   const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -283,7 +283,7 @@ export function createViewedSyncBatcher(
       pending.clear();
     },
   };
-}
+};
 
 /**
  * Rule 5 — which viewed files a newly applied patch should UN-view.
@@ -301,12 +301,12 @@ export function createViewedSyncBatcher(
  * can hide a file the reviewer already checked off, and it should still be
  * checked off when it comes back).
  */
-export function resolveContentChangedUnviews(input: {
+export const resolveContentChangedUnviews = (input: {
   enabled: boolean;
   previousFiles: readonly { path: string; patch: string }[];
   nextFiles: readonly { path: string; patch: string }[];
   viewedFiles: ReadonlySet<string>;
-}): string[] {
+}): string[] => {
   if (!input.enabled || input.viewedFiles.size === 0) {
     return [];
   }
@@ -327,7 +327,7 @@ export function resolveContentChangedUnviews(input: {
     }
   }
   return changed;
-}
+};
 
 /**
  * Which transitions Rule 5 is allowed to act on, and what it un-views there.
@@ -347,7 +347,7 @@ export function resolveContentChangedUnviews(input: {
  * commit-family diff on either side of the transition. A future caller that
  * passes the flag on a diff-CHANGING switch still cannot un-view anything.
  */
-export function resolveDiffSwitchUnviews(input: {
+export const resolveDiffSwitchUnviews = (input: {
   enabled: boolean;
   /**
    * The call site declares this a re-fetch of the SAME diff selection, where a
@@ -368,7 +368,7 @@ export function resolveDiffSwitchUnviews(input: {
   previousFiles: readonly { path: string; patch: string }[];
   nextFiles: readonly { path: string; patch: string }[];
   viewedFiles: ReadonlySet<string>;
-}): string[] {
+}): string[] => {
   if (!input.contentRefresh) {
     return [];
   }
@@ -390,4 +390,4 @@ export function resolveDiffSwitchUnviews(input: {
     nextFiles: input.nextFiles,
     viewedFiles: input.viewedFiles,
   });
-}
+};

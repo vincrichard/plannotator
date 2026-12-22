@@ -20,7 +20,7 @@ afterEach(() => {
   }
 });
 
-function createFixture(version = "1.2.3"): string {
+const createFixture = (version = "1.2.3"): string => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-release-version-"));
   temporaryRoots.push(root);
 
@@ -34,15 +34,15 @@ function createFixture(version = "1.2.3"): string {
     `name: plannotator\nversion: ${version}\n`
   );
   return root;
-}
+};
 
-function runCheck(root: string, tag?: string) {
+const runCheck = (root: string, tag?: string) => {
   const argumentsList = [process.execPath, scriptPath, "--root", root];
   if (tag !== undefined) {
     argumentsList.push("--tag", tag);
   }
   return Bun.spawnSync(argumentsList, { stdout: "pipe", stderr: "pipe" });
-}
+};
 
 describe("release version consistency check", () => {
   test("accepts matching manifests and tag", () => {

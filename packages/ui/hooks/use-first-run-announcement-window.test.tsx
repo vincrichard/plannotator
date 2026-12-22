@@ -18,13 +18,13 @@ interface Props {
   readonly blurGraceMs?: number;
 }
 
-function Probe({
+const Probe = ({
   pending = true,
   eligible = false,
   armed = true,
   windowMs = 10_000,
   blurGraceMs = 1000,
-}: Props) {
+}: Props) => {
   const visible = useFirstRunAnnouncementWindow({
     pending,
     eligible,
@@ -33,7 +33,7 @@ function Probe({
     blurGraceMs,
   });
   return <div data-probe={visible ? "shown" : "hidden"} />;
-}
+};
 
 async function render(props: Props) {
   if (!root) {
@@ -50,7 +50,9 @@ const state = () =>
   document.querySelector("[data-probe]")?.getAttribute("data-probe");
 const wait = (ms: number) =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
 
 describe("useFirstRunAnnouncementWindow", () => {

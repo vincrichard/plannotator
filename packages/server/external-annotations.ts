@@ -54,9 +54,9 @@ const STREAM = `${BASE}/stream`;
 // Factory
 // ---------------------------------------------------------------------------
 
-export function createExternalAnnotationHandler(
+export const createExternalAnnotationHandler = (
   mode: "plan" | "review"
-): ExternalAnnotationHandler {
+): ExternalAnnotationHandler => {
   const store: AnnotationStore<StorableAnnotation> = createAnnotationStore();
   const subscribers = new Set<ReadableStreamDefaultController>();
   const encoder = new TextEncoder();
@@ -246,4 +246,4 @@ export function createExternalAnnotationHandler(
       return null;
     },
   };
-}
+};

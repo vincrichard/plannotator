@@ -169,17 +169,17 @@ export const MAX_QUESTION_OTHER_CHARS = 2000;
 export const MAX_QUESTION_TEXT_CHARS = 4000;
 export const MAX_QUESTION_NOTE_CHARS = 2000;
 
-const CHOICE_RE = /^\s*(?:[-*+]|\d{1,3}[.)])\s+\[([ xX])\]\s+(.*)$/;
-const PLAIN_BULLET_RE = /^\s*[-*+]\s+(.*)$/;
+const CHOICE_RE = /^\s*(?:[-*+]|\d{1,3}[.)])\s+\[([ xX])\]\s+(.*)$/u;
+const PLAIN_BULLET_RE = /^\s*[-*+]\s+(.*)$/u;
 const RECOMMENDED_RE =
-  /^\s*(?:[*_]{1,2})?(?:recommended|recommendation)(?:[*_]{1,2})?\s*:\s*(?:[*_]{1,2})?\s*(.*)$/i;
-const ARROW_RE = /^\s*(?:➡️|➡|->|=>|→)\s*(.*)$/;
-const LABEL_DESC_SEP_RE = /\s+(?:—|–|-)\s+/;
+  /^\s*(?:[*_]{1,2})?(?:recommended|recommendation)(?:[*_]{1,2})?\s*:\s*(?:[*_]{1,2})?\s*(.*)$/iu;
+const ARROW_RE = /^\s*(?:➡️|➡|->|=>|→)\s*(.*)$/u;
+const LABEL_DESC_SEP_RE = /\s+(?:—|–|-)\s+/u;
 // At the start of the line (no indentation), so an indented line under a
 // choice stays that choice's continuation.
-const DECISION_RE = /^decision\s*:\s*(.*?)\s*$/i;
-const DECISION_FLAG_RE = /^when answered\.?$/i;
-const DECISION_LINK_RE = /^\[([^\]]+)\]\((\S+)\)\.?$/;
+const DECISION_RE = /^decision\s*:\s*(.*?)\s*$/iu;
+const DECISION_FLAG_RE = /^when answered\.?$/iu;
+const DECISION_LINK_RE = /^\[([^\]]+)\]\((\S+)\)\.?$/u;
 // `Replaces: msg_…/q-…` anywhere in the block (leading whitespace aside):
 // read only when every token is an id (a message id, optionally with its
 // question key, or a bare key), so a prose line that happens to start with
@@ -194,7 +194,7 @@ const REPLACES_RE = new RegExp(
 // quote, fence, directive, table row, HTML, rule) ends a plain bullet instead
 // of continuing it lazily.
 const STARTS_OTHER_BLOCK_RE =
-  /^(?:[-*+]\s|\d{1,9}[.)]\s|#{1,6}(?:\s|$)|>|```|~~~|:::|\||<[A-Za-z/!]|(?:[-*_]\s*){3,}$)/;
+  /^(?:[-*+]\s|\d{1,9}[.)]\s|#{1,6}(?:\s|$)|>|```|~~~|:::|\||<[A-Za-z/!]|(?:[-*_]\s*){3,}$)/u;
 
 /** A line under a `Recommended:` line that wraps it (a continuation of the
  *  same sentence) rather than starting a reason or new prose: the line so
@@ -205,7 +205,7 @@ const isRecommendationWrap = (soFar: string, line: string): boolean => {
   if (PLAIN_BULLET_RE.test(line) || STARTS_OTHER_BLOCK_RE.test(next)) {
     return false;
   }
-  if (/[.!?:;]["'”’)\]*_]*$/.test(soFar)) {
+  if (/[.!?:;]["'”’)\]*_]*$/u.test(soFar)) {
     return false;
   }
   return /^\p{Ll}/u.test(next);
@@ -222,7 +222,7 @@ const dedent = (line: string, columns: number): string => {
     (line[i] === " " || line[i] === "\t")
   ) {
     width += line[i] === "\t" ? 4 - (width % 4) : 1;
-    i++;
+    i += 1;
   }
   // A tab that ran past the cut leaves its remaining columns as spaces.
   return " ".repeat(Math.max(0, width - columns)) + line.slice(i);
@@ -283,7 +283,7 @@ const splitLabel = (raw: string): { label: string; description?: string } => {
 };
 
 // `**` only: `__init__: …` names a Python method, not a bold lead.
-const BOLD_LEAD_RE = /^\*\*(.+?)\*\*(.*)$/s;
+const BOLD_LEAD_RE = /^\*\*(.+?)\*\*(.*)$/su;
 
 /** A choice written as a bold name and then prose (`**One per session:**
  *  "ramos · cloud-3", …`): the bold name is the label and the rest the
@@ -300,14 +300,14 @@ const splitBoldLead = (
   const inner = m[1].trim();
   const rest = m[2];
   if (
-    !/[:.?!]$/.test(inner) &&
-    !/^\s*[:,;—–]/.test(rest) &&
-    !/^\s+-\s/.test(rest)
+    !/[:.?!]$/u.test(inner) &&
+    !/^\s*[:,;—–]/u.test(rest) &&
+    !/^\s+-\s/u.test(rest)
   ) {
     return null;
   }
-  const label = inner.replace(/\s*:$/, "").trim();
-  const description = rest.replace(/^\s*[:,;—–-]?\s*/, "").trim();
+  const label = inner.replace(/\s*:$/u, "").trim();
+  const description = rest.replace(/^\s*[:,;—–-]?\s*/u, "").trim();
   if (!label || !description) {
     return null;
   }
@@ -328,7 +328,7 @@ const capChoiceLabel = (split: {
     return split;
   }
   const head = label.slice(0, MAX_QUESTION_CHOICE_LABEL_CHARS);
-  const sentence = head.match(/^.+?[.!?]["'”’)\]]?(?=\s)/);
+  const sentence = head.match(/^.+?[.!?]["'”’)\]]?(?=\s)/u);
   const space = head.lastIndexOf(" ");
   const at = sentence
     ? sentence[0].length
@@ -407,7 +407,7 @@ const plainBulletSplits = (
       const first = bullets[i]?.first;
       return [
         ...list.map((o) => o.label),
-        ...(first !== undefined ? [first, splitLabel(first).label] : []),
+        ...(first === undefined ? [] : [first, splitLabel(first).label]),
       ];
     }),
   };
@@ -418,17 +418,17 @@ const plainBulletSplits = (
  *  trimmed. */
 export const normalizeQuestionText = (value: string): string =>
   value
-    .replaceAll(/[*_`]+/g, "")
-    .replaceAll(/\s+/g, " ")
+    .replaceAll(/[*_`]+/gu, "")
+    .replaceAll(/\s+/gu, " ")
     .trim()
-    .replace(/[.!?:;,]+$/, "")
+    .replace(/[.!?:;,]+$/u, "")
     .trim()
     .toLowerCase();
 
 /** FNV-1a 32-bit, as 8 hex chars. Deterministic and sync in every runtime. */
 const hash8 = (value: string): string => {
   let h = 0x81_1c_9d_c5;
-  for (let i = 0; i < value.length; i++) {
+  for (let i = 0; i < value.length; i += 1) {
     h ^= value.charCodeAt(i);
     h = Math.imul(h, 0x01_00_01_93);
   }
@@ -441,7 +441,7 @@ const hash8 = (value: string): string => {
 export const questionKey = (kind: QuestionKind, prompt: string): string =>
   `q-${hash8(`${kind}\n${normalizeQuestionText(prompt)}`)}`;
 
-const QUESTION_KEY_RE = /^q-[0-9a-f]{8}(?:-\d{1,3})?$/;
+const QUESTION_KEY_RE = /^q-[0-9a-f]{8}(?:-\d{1,3})?$/u;
 
 /** Resolve a recommendation's text against the choices. Returns the matched
  *  choice indices (empty when it names none). */
@@ -479,7 +479,7 @@ const matchRecommendation = (
   // reasons) name a choice by their lead.
   for (const lead of [
     splitBoldLead(text)?.label,
-    text.match(/^.+?[.!?](?=\s)/)?.[0],
+    text.match(/^.+?[.!?](?=\s)/u)?.[0],
   ]) {
     const hit = lead ? match(lead) : -1;
     if (hit !== -1) {
@@ -494,13 +494,13 @@ const matchRecommendation = (
       return -1;
     }
     const token = candidate
-      .replace(/^[*_]+/, "")
-      .match(/^([A-Za-z]|\d{1,2})[.)]\s/)?.[1];
+      .replace(/^[*_]+/u, "")
+      .match(/^([A-Za-z]|\d{1,2})[.)]\s/u)?.[1];
     if (!token) {
       return -1;
     }
     const hits = choices.flatMap((c, i) => {
-      const label = c.label.replace(/^[*_]+/, "");
+      const label = c.label.replace(/^[*_]+/u, "");
       return label.startsWith(`${token}.`) || label.startsWith(`${token})`)
         ? [i]
         : [];
@@ -508,7 +508,7 @@ const matchRecommendation = (
     return hits.length === 1 ? (hits[0] ?? -1) : -1;
   };
   if (multi) {
-    for (const sep of [/\s*;\s*/, /\s*,\s*|\s+(?:and|&|\+)\s+/i]) {
+    for (const sep of [/\s*;\s*/u, /\s*,\s*|\s+(?:and|&|\+)\s+/iu]) {
       const parts = text
         .split(sep)
         .map((p) => p.trim())
@@ -548,7 +548,7 @@ export const parseQuestionBlock = (
   if (typeof body !== "string" || body.length > MAX_QUESTION_BODY_CHARS) {
     return null;
   }
-  const lines = body.replaceAll(/\r\n?/g, "\n").split("\n");
+  const lines = body.replaceAll(/\r\n?/gu, "\n").split("\n");
 
   let prompt = "";
   let promptLine = -1;
@@ -594,7 +594,7 @@ export const parseQuestionBlock = (
     contextLines.push(line);
   };
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (line === undefined) {
       continue;
@@ -638,8 +638,8 @@ export const parseQuestionBlock = (
     }
     const replacesLine = line.match(REPLACES_RE);
     if (replacesLine?.[1]) {
-      for (const raw of replacesLine[1].split(/[\s,;]+/)) {
-        const token = raw.replace(/\.$/, "");
+      for (const raw of replacesLine[1].split(/[\s,;]+/u)) {
+        const token = raw.replace(/\.$/u, "");
         if (token && !replaces.includes(token)) {
           replaces.push(token);
         }
@@ -651,7 +651,7 @@ export const parseQuestionBlock = (
     }
     const rec = line.match(RECOMMENDED_RE) ?? line.match(ARROW_RE);
     if (rec && rec[1] !== undefined) {
-      const text = rec[1].replace(/[*_]{1,2}$/, "").trim();
+      const text = rec[1].replace(/[*_]{1,2}$/u, "").trim();
       if (text) {
         recommendation = recommendationWrapped = text;
         recommendationWrapIndices = [];
@@ -663,7 +663,7 @@ export const parseQuestionBlock = (
     }
     if (!prompt) {
       // A heading marker on the prompt line (`### Which…?`) is dropped.
-      prompt = line.trim().replace(/^#{1,6}\s+/, "");
+      prompt = line.trim().replace(/^#{1,6}\s+/u, "");
       promptLine = i;
       continue;
     }
@@ -692,7 +692,7 @@ export const parseQuestionBlock = (
       ) {
         recommendationWrapped = `${recommendationWrapped} ${line
           .trim()
-          .replace(/[*_]{1,2}$/, "")
+          .replace(/[*_]{1,2}$/u, "")
           .trim()}`;
         recommendationWrapIndices.push(contextLines.length);
         pushContext(line.trimEnd());
@@ -701,7 +701,7 @@ export const parseQuestionBlock = (
       recommendationOpen = false;
     }
     // An indented line right under a choice continues that choice.
-    if (lastChoice !== -1 && /^\s+\S/.test(line)) {
+    if (lastChoice !== -1 && /^\s+\S/u.test(line)) {
       const c = choices[lastChoice];
       if (c) {
         const extra = line.trim();
@@ -791,7 +791,7 @@ export const parseQuestionBlock = (
   for (const index of recommendationWrapIndices) {
     dropContext.add(index);
   }
-  for (let i = contextLines.length - 1; i >= 0; i--) {
+  for (let i = contextLines.length - 1; i >= 0; i -= 1) {
     if (dropContext.has(i)) {
       contextLines.splice(i, 1);
     }
@@ -850,8 +850,8 @@ export const parseQuestionBlock = (
   const context = contextLines
     .map((l) => (Number.isFinite(shared) && shared > 0 ? dedent(l, shared) : l))
     .join("\n")
-    .replaceAll(/\n{3,}/g, "\n\n")
-    .replace(/^\n+/, "")
+    .replaceAll(/\n{3,}/gu, "\n\n")
+    .replace(/^\n+/u, "")
     .trimEnd();
 
   return {
@@ -988,7 +988,7 @@ export const findQuestionBlocks = (
   // construct it knows (headings, rules, list items, quotes, tables,
   // paragraphs) is one line here and cannot hide a `:::` opener: those lines
   // start with a different character, and the splitter tests them first.
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (line === undefined) {
       continue;
@@ -1011,7 +1011,7 @@ export const findQuestionBlocks = (
       // Text after the close is read again as its own line, as the splitter does.
       if (math.remainder) {
         lines[i] = math.remainder;
-        i--;
+        i -= 1;
       }
       continue;
     }
@@ -1082,9 +1082,8 @@ const cap = (value: string, max: number): string =>
  * between characters (never inside an emoji). The Plannotator Inbox compares
  * a posted answer's prompt with its question's through this same cut.
  */
-export function capQuestionPrompt(prompt: string): string {
-  return sliceText(prompt, MAX_QUESTION_PROMPT_CHARS);
-}
+export const capQuestionPrompt = (prompt: string): string =>
+  sliceText(prompt, MAX_QUESTION_PROMPT_CHARS);
 
 /**
  * Fail-closed validator: returns a normalized copy holding only the known
@@ -1135,7 +1134,7 @@ export const parseQuestionAnswer = (value: unknown): QuestionAnswer | null => {
 
   const selected = [
     ...new Set(
-      (v.selected as string[])
+      v.selected
         .map((s) => cap(s.trim(), MAX_QUESTION_SELECTED_CHARS))
         .filter(Boolean)
     ),
@@ -1360,7 +1359,8 @@ export const isRecommendedQuestionAnswer = (
   );
 };
 
-const oneLine = (value: string): string => value.replaceAll(/\s+/g, " ").trim();
+const oneLine = (value: string): string =>
+  value.replaceAll(/\s+/gu, " ").trim();
 
 /**
  * The answer as one line, for `Annotation.text`, so a consumer that does not
@@ -1417,7 +1417,7 @@ export const formatQuestionAnswerLines = (
     picks.push(`Other: ${oneLine(answer.other)}`);
   }
   if (answer.text?.trim()) {
-    out += `Answer${rec}:\n> ${answer.text.trim().replaceAll(/\r?\n/g, "\n> ")}\n`;
+    out += `Answer${rec}:\n> ${answer.text.trim().replaceAll(/\r?\n/gu, "\n> ")}\n`;
   } else if (picks.length > 1) {
     out += `Answer${rec}:\n${picks.map((p) => `- ${p}\n`).join("")}`;
   } else if (picks.length === 1) {
@@ -1431,8 +1431,8 @@ export const formatQuestionAnswerLines = (
   if (note) {
     // A multi-line note keeps its line breaks, as a blockquote like free
     // text; a one-line note stays on the `Note:` line.
-    out += /\r?\n/.test(note)
-      ? `Note:\n> ${note.replaceAll(/\r?\n/g, "\n> ")}\n`
+    out += /\r?\n/u.test(note)
+      ? `Note:\n> ${note.replaceAll(/\r?\n/gu, "\n> ")}\n`
       : `Note: ${note}\n`;
   }
   return out;

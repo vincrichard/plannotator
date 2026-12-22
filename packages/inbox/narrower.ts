@@ -12,10 +12,10 @@ import { useLayoutEffect, useRef, useState } from "react";
  * `[data-decision-id]`) is noted just before the swap and focused again
  * (without scrolling) once the new rows are in the DOM.
  */
-export function useNarrowerThan<T extends HTMLElement = HTMLElement>(
+export const useNarrowerThan = <T extends HTMLElement = HTMLElement>(
   min: number,
   unmeasured: boolean
-) {
+) => {
   const ref = useRef<T>(null);
   const [narrower, setNarrower] = useState(unmeasured);
   const current = useRef(unmeasured);
@@ -73,7 +73,7 @@ export function useNarrowerThan<T extends HTMLElement = HTMLElement>(
     row?.focus({ preventScroll: true });
   }, [narrower]);
   return [ref, narrower] as const;
-}
+};
 
 /** The attributes that name a row whose focus a layout swap keeps. */
 const ROW_ATTRS = [

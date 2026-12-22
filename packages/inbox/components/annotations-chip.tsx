@@ -25,13 +25,13 @@ export interface AnnotationsChipProps {
  * at that place. Escape or a click outside closes it. With none, the chip
  * dims to "No annotations".
  */
-export function AnnotationsChip({
+export const AnnotationsChip = ({
   records,
   attachments,
   onEdit,
   onRemove,
   onOpen,
-}: AnnotationsChipProps) {
+}: AnnotationsChipProps) => {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(
     null
@@ -291,4 +291,4 @@ export function AnnotationsChip({
       )}
     </div>
   );
-}
+};

@@ -32,11 +32,11 @@ test.beforeAll(() => mkdirSync(proofDir, { recursive: true }));
 
 type Git = (...args: string[]) => string;
 
-async function reviewPatch(
+const reviewPatch = async (
   page: Page,
   launchFrom: "repository" | "elsewhere",
   makePatch?: (git: Git, repo: string) => string
-) {
+) => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-patch-file-"));
   const repo = join(root, "repo");
   for (const dir of [repo, join(root, "elsewhere"), join(root, "bin")]) {
@@ -103,7 +103,8 @@ async function reviewPatch(
     makePatch?.(git, repo) ??
       git("diff", "--cached", "-C", "--find-copies-harder")
   );
-  git("reset", "-q", "--hard"); // The patch is under review, not applied.
+  // The patch is under review, not applied.
+  git("reset", "-q", "--hard");
   writeFileSync(
     join(root, "bin", "claude"),
     `#!/bin/sh\ncat > "${join(root, "asked")}"\nprintf '%s\\n' '{"type":"system","subtype":"init","session_id":"${forkId}"}' '{"type":"result","subtype":"success","session_id":"${forkId}","result":"Because the scale is now a choice."}'\n`,
@@ -136,7 +137,8 @@ async function reviewPatch(
   const close = async () => {
     if (child.exitCode === null) {
       child.kill("SIGTERM");
-    } // This test's own review child.
+      // This test's own review child.
+    }
     await expect
       .poll(() => child.exitCode !== null || child.signalCode !== null)
       .toBe(true);
@@ -174,14 +176,14 @@ async function reviewPatch(
     await close();
     throw error;
   }
-}
+};
 
 const changedCall = (page: Page) =>
   page
     .locator("diffs-container")
     .first()
     .locator('[data-additions] [data-line="2"] [data-char]')
-    .filter({ hasText: /^widget$/ });
+    .filter({ hasText: /^widget$/u });
 const locations = (page: Page) => page.getByLabel("Symbol locations");
 const choose = (page: Page, name: string) =>
   locations(page).getByRole("button", { name, exact: true }).click();
@@ -252,7 +254,7 @@ for (const launchFrom of ["repository", "elsewhere"] as const) {
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(String(error)));
     page.on("console", (message) => {
-      if (/PatchDiff|unparseable/.test(message.text())) {
+      if (/PatchDiff|unparseable/u.test(message.text())) {
         problems.push(message.text());
       }
     });
@@ -268,7 +270,8 @@ for (const launchFrom of ["repository", "elsewhere"] as const) {
       for (const word of ["first", "second"]) {
         commit("a-main.ts", `${filler}widget('${word}');\n`);
       }
-      commit("z-last.ts", `${filler}widget('last');\n`); // So the mail of another commit follows each diff of a-main.ts.
+      // So the mail of another commit follows each diff of a-main.ts.
+      commit("z-last.ts", `${filler}widget('last');\n`);
       return git("format-patch", "--stdout", "-3");
     });
     try {
@@ -276,7 +279,7 @@ for (const launchFrom of ["repository", "elsewhere"] as const) {
         .locator("diffs-container")
         .first()
         .locator('[data-additions] [data-line="4"] [data-char]')
-        .filter({ hasText: /^widget$/ })
+        .filter({ hasText: /^widget$/u })
         .click({ modifiers: ["ControlOrMeta"] });
       await choose(page, ":4 widget('second');");
       const preview = page.locator(
@@ -347,7 +350,7 @@ for (const launchFrom of ["repository", "elsewhere"] as const) {
       await page.reload();
       await page.getByRole("button", { name: "Restore", exact: true }).click();
       await page
-        .getByRole("button", { name: /Mark as viewed.*z-last.ts/ })
+        .getByRole("button", { name: /Mark as viewed.*z-last.ts/u })
         .first()
         .click();
       if (
@@ -395,7 +398,7 @@ test("an ordinary comment leads back to the commit it was made on, past a file t
       .locator("diffs-container")
       .first()
       .locator('[data-additions] [data-line="4"] [data-char]')
-      .filter({ hasText: /^widget$/ })
+      .filter({ hasText: /^widget$/u })
       .click({ modifiers: ["ControlOrMeta"] });
     await choose(page, ":4 widget('second');");
     const preview = page.locator(
@@ -427,7 +430,7 @@ test("an ordinary comment leads back to the commit it was made on, past a file t
     await page.reload();
     await page.getByRole("button", { name: "Restore", exact: true }).click();
     await page
-      .getByRole("button", { name: /Mark as viewed.*z-last.ts/ })
+      .getByRole("button", { name: /Mark as viewed.*z-last.ts/u })
       .first()
       .click();
     if (
@@ -476,7 +479,7 @@ test("a suggestion starts from the selected code, not from a hunk the next commi
     }
     await page
       .locator(".review-toolbar")
-      .getByRole("button", { name: /suggested code/i })
+      .getByRole("button", { name: /suggested code/iu })
       .click();
     await expect(page.locator(".review-toolbar textarea").last()).toHaveValue(
       "export function widget(value: number, scale = 2) {"
@@ -573,7 +576,7 @@ test("from its repository, a patch also reaches the files it does not touch", as
     ).toBeVisible();
     await expect(page.getByText("Unchanged file · Working tree")).toBeVisible();
     await expect(statuses(page)).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Git Add/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Git Add/u })).toHaveCount(0);
     await page.screenshot({ path: join(proofDir, "repository.png") });
   } finally {
     await session.close();

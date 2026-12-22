@@ -57,29 +57,26 @@ export interface FakeBitbucket {
   stop(): void;
 }
 
-function fixture(name: string): string {
-  return readFileSync(join(DIR, name), "utf-8");
-}
+const fixture = (name: string): string =>
+  readFileSync(join(DIR, name), "utf-8");
 
-function json(value: unknown, status = 200): Response {
-  return new Response(JSON.stringify(value), {
+const json = (value: unknown, status = 200): Response =>
+  new Response(JSON.stringify(value), {
     status,
     headers: { "content-type": "application/json; charset=utf-8" },
   });
-}
 
-function error(message: string, status: number): Response {
-  return json({ type: "error", error: { message } }, status);
-}
+const error = (message: string, status: number): Response =>
+  json({ type: "error", error: { message } }, status);
 
-function truncatePatch(patch: string, files: number): string {
-  const parts = patch.split(/(?=^diff --git )/m);
+const truncatePatch = (patch: string, files: number): string => {
+  const parts = patch.split(/(?=^diff --git )/mu);
   return parts.slice(0, files).join("");
-}
+};
 
-export function startFakeBitbucket(
+export const startFakeBitbucket = (
   options: FakeBitbucketOptions
-): FakeBitbucket {
+): FakeBitbucket => {
   const requests: RecordedRequest[] = [];
   const pr = JSON.parse(fixture("pullrequest.json"));
   const comments: any[] = JSON.parse(fixture("comments.json")).values;
@@ -92,7 +89,7 @@ export function startFakeBitbucket(
     ? `Basic ${btoa(`${options.email}:${options.token}`)}`
     : null;
 
-  function authOf(req: Request): RecordedRequest["auth"] {
+  const authOf = (req: Request): RecordedRequest["auth"] => {
     const header = req.headers.get("authorization");
     if (!header) {
       return "none";
@@ -104,7 +101,7 @@ export function startFakeBitbucket(
       return "bearer";
     }
     return "invalid";
-  }
+  };
 
   const server = Bun.serve({
     port: options.port ?? 0,
@@ -182,7 +179,7 @@ export function startFakeBitbucket(
         return json(JSON.parse(fixture("diffstat.json")));
       }
 
-      const commitMatch = /^\/commit\/([0-9a-f]+)$/.exec(rest);
+      const commitMatch = /^\/commit\/([0-9a-f]+)$/u.exec(rest);
       const commitSha = commitMatch?.[1];
       if (req.method === "GET" && commitSha) {
         if (HEAD.startsWith(commitSha)) {
@@ -197,7 +194,7 @@ export function startFakeBitbucket(
         return json(JSON.parse(fixture("merge-base.json")));
       }
 
-      const srcMatch = /^\/src\/([0-9a-f]{40})\/(.+)$/.exec(rest);
+      const srcMatch = /^\/src\/([0-9a-f]{40})\/(.+)$/u.exec(rest);
       const srcSha = srcMatch?.[1];
       const rawPath = srcMatch?.[2];
       if (req.method === "GET" && srcSha && rawPath) {
@@ -334,7 +331,7 @@ export function startFakeBitbucket(
     requests,
     stop: () => server.stop(true),
   };
-}
+};
 
 if (import.meta.main) {
   const token = process.env.PLANNOTATOR_BITBUCKET_TOKEN;
@@ -347,7 +344,7 @@ if (import.meta.main) {
   const email = process.env.PLANNOTATOR_BITBUCKET_EMAIL;
   const fake = startFakeBitbucket({
     token,
-    ...(email !== undefined ? { email } : {}),
+    ...(email === undefined ? {} : { email }),
     port: Number(process.argv[2] ?? 0),
   });
   console.log(fake.apiUrl);

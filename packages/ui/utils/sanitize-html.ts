@@ -63,7 +63,8 @@ const ALLOWED_ATTR = [
   "width",
   "height",
   "align",
-  "open", // preserve <details open> default-expanded state
+  // preserve <details open> default-expanded state
+  "open",
   // <video>/<source> — deliberately no `autoplay`, so embedded clips don't play
   // on their own when a comment/description scrolls into view.
   "controls",
@@ -87,20 +88,19 @@ const ALLOWED_ATTR = [
  * strips anything outside the allowlist — no event handlers, no inline
  * styles, no scripts.
  */
-export function sanitizeBlockHtml(html: string): string {
+export const sanitizeBlockHtml = (html: string): string => {
   const rendered = marked.parse(html, {
     async: false,
     gfm: true,
     breaks: false,
   });
   return DOMPurify.sanitize(rendered, { ALLOWED_TAGS, ALLOWED_ATTR });
-}
+};
 
 /**
  * Sanitize inline HTML that is already HTML (no markdown pass) — same allowlist
  * as {@link sanitizeBlockHtml}. Used for inline GitHub content (e.g. PR comment
  * spans) so the allowlist lives in exactly one place.
  */
-export function sanitizeInlineHtml(html: string): string {
-  return DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR });
-}
+export const sanitizeInlineHtml = (html: string): string =>
+  DOMPurify.sanitize(html, { ALLOWED_TAGS, ALLOWED_ATTR });

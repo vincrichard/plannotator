@@ -29,9 +29,9 @@ const MENU_MAX_PX = 192;
 const MENU_GAP_PX = 4;
 
 /** Measure the composer textarea for {@link MentionPicker}. Null closes the menu. */
-export function mentionAnchorOf(
+export const mentionAnchorOf = (
   element: HTMLElement | null
-): MentionAnchor | null {
+): MentionAnchor | null => {
   if (element === null) {
     return null;
   }
@@ -42,16 +42,16 @@ export function mentionAnchorOf(
     left: rect.left,
     width: rect.width,
   };
-}
+};
 
 /** The optional avatar column: an image, else initials on a tinted disc. */
-function MentionAvatar({
+const MentionAvatar = ({
   avatar,
   label,
 }: {
   readonly avatar: NonNullable<MentionPerson["avatar"]>;
   readonly label: string;
-}) {
+}) => {
   if (avatar.url) {
     return (
       <img
@@ -78,9 +78,9 @@ function MentionAvatar({
       {initials}
     </span>
   );
-}
+};
 
-export function MentionPicker({
+export const MentionPicker = ({
   id,
   people,
   emptyNotice,
@@ -102,7 +102,7 @@ export function MentionPicker({
   readonly anchor: MentionAnchor | null;
   readonly onPick: (person: MentionPerson) => void;
   readonly onHover: (index: number) => void;
-}) {
+}) => {
   if (anchor === null || typeof document === "undefined") {
     return null;
   }
@@ -183,4 +183,4 @@ export function MentionPicker({
     </div>,
     document.body
   );
-}
+};

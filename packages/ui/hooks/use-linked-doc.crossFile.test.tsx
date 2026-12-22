@@ -37,18 +37,16 @@ const hasDom = typeof document !== "undefined";
 const ROOT_PATH = "/repo/a.md";
 const OTHER_PATH = "/repo/b.md";
 
-function row(id: string): Annotation {
-  return {
-    id,
-    blockId: "b1",
-    startOffset: 0,
-    endOffset: 4,
-    type: AnnotationType.COMMENT,
-    text: `note ${id}`,
-    originalText: "quoted",
-    createdA: 1,
-  };
-}
+const row = (id: string): Annotation => ({
+  id,
+  blockId: "b1",
+  startOffset: 0,
+  endOffset: 4,
+  type: AnnotationType.COMMENT,
+  text: `note ${id}`,
+  originalText: "quoted",
+  createdA: 1,
+});
 
 interface HarnessApi {
   linkedDoc: UseLinkedDocReturn;
@@ -140,9 +138,7 @@ const Harness: React.FC = () => {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function getApi() {
-  return must(api, "api");
-}
+const getApi = () => must(api, "api");
 
 afterEach(async () => {
   if (root) {
@@ -161,7 +157,7 @@ afterEach(async () => {
 });
 
 /** Root document has a1; after this the other document is open with b1, b2. */
-async function mountWithTwoAnnotatedDocuments(): Promise<void> {
+const mountWithTwoAnnotatedDocuments = async (): Promise<void> => {
   const nextHost = document.createElement("div");
   host = nextHost;
   document.body.append(nextHost);
@@ -179,9 +175,9 @@ async function mountWithTwoAnnotatedDocuments(): Promise<void> {
   await act(async () => {
     getApi().setScope("all");
   });
-}
+};
 
-function deleteButtonOf(id: string): HTMLButtonElement {
+const deleteButtonOf = (id: string): HTMLButtonElement => {
   const card = document.querySelector<HTMLElement>(
     `[data-annotation-id="${id}"]`
   );
@@ -191,7 +187,7 @@ function deleteButtonOf(id: string): HTMLButtonElement {
     ),
     `delete button for ${id}`
   );
-}
+};
 
 describe.if(hasDom)("cross-file annotation mutations", () => {
   test("the All files view shows both documents once one is open and the other is stored", async () => {

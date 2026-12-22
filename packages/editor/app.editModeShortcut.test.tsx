@@ -35,12 +35,12 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function seedAnnouncementsSeen(): void {
+const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-look-feel-announcement-seen", "2");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
-}
+};
 
 class SilentEventSource {
   static readonly CONNECTING = 0;
@@ -69,8 +69,8 @@ class SilentEventSource {
   removeEventListener(): void {}
 }
 
-function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
-  return Object.assign(
+const fetchForPlan = (plan: Record<string, unknown>): typeof fetch =>
+  Object.assign(
     async (input: Parameters<typeof fetch>[0]) => {
       const rawUrl = input instanceof Request ? input.url : String(input);
       if (rawUrl.startsWith("https://api.github.com/")) {
@@ -93,18 +93,19 @@ function fetchForPlan(plan: Record<string, unknown>): typeof fetch {
     },
     { preconnect: originalFetch.preconnect }
   );
-}
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-async function mount(plan: Record<string, unknown>): Promise<void> {
+const mount = async (plan: Record<string, unknown>): Promise<void> => {
   setStorageBackend(memoryBackend);
   seedAnnouncementsSeen();
   globalThis.fetch = fetchForPlan(plan);
@@ -119,7 +120,7 @@ async function mount(plan: Record<string, unknown>): Promise<void> {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     await settle();
   }
-}
+};
 
 const ANNOTATE_PLAN = {
   plan: "# Scroll target\n\nFirst body paragraph.\n\n## Second section\n\nSecond body paragraph.\n",
@@ -143,7 +144,7 @@ const findButton = (label: string): HTMLButtonElement | undefined =>
 
 /** The toolstrip's Save control carries a width-reserving "Saving" ghost span
  *  in front of its live label, so `textContent` is never the label alone. */
-function saveLabel(): string | undefined {
+const saveLabel = (): string | undefined => {
   const button = [...document.querySelectorAll("button")].find((candidate) =>
     candidate.textContent?.startsWith("Saving")
   );
@@ -153,9 +154,9 @@ function saveLabel(): string | undefined {
   return [...button.querySelectorAll("span")]
     .map((span) => span.textContent ?? "")
     .find((text) => text === "Saved" || text === "Save");
-}
+};
 
-function pressModE(target: EventTarget): void {
+const pressModE = (target: EventTarget): void => {
   target.dispatchEvent(
     new KeyboardEvent("keydown", {
       key: "e",
@@ -164,7 +165,7 @@ function pressModE(target: EventTarget): void {
       cancelable: true,
     })
   );
-}
+};
 
 afterEach(async () => {
   if (root) {

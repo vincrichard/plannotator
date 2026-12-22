@@ -37,32 +37,31 @@ const registrySchema = z.object({
 });
 type Registry = z.infer<typeof registrySchema>;
 
-export function daemonDirectory(
+export const daemonDirectory = (
   options: AdapterOptions,
   thread: string
-): string {
-  return join(
+): string =>
+  join(
     options.dataDir,
     "t3-code",
     connectionKey(options.endpoint),
     "threads",
     connectionKey(options.endpoint, thread)
   );
-}
 
-function alive(pid: number): boolean {
+const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
   } catch {
     return false;
   }
-}
+};
 
-function readRegistry(
+const readRegistry = (
   options: AdapterOptions,
   thread: string
-): Registry | undefined {
+): Registry | undefined => {
   try {
     const registry = registrySchema.parse(
       JSON.parse(
@@ -79,13 +78,13 @@ function readRegistry(
   } catch {
     return undefined;
   }
-}
+};
 
-async function request(
+const request = async (
   registry: Registry,
   path: string,
   body?: unknown
-): Promise<unknown> {
+): Promise<unknown> => {
   const response = await fetch(`http://127.0.0.1:${registry.port}${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: {
@@ -99,9 +98,9 @@ async function request(
     throw new Error(`T3 companion refused ${path} (${response.status}).`);
   }
   return await response.json();
-}
+};
 
-async function healthy(registry: Registry | undefined): Promise<boolean> {
+const healthy = async (registry: Registry | undefined): Promise<boolean> => {
   if (!registry || !alive(registry.pid)) {
     return false;
   }
@@ -115,23 +114,23 @@ async function healthy(registry: Registry | undefined): Promise<boolean> {
   } catch {
     return false;
   }
-}
+};
 
 /** The worker was not listening (it exited between the health check and the request): nothing reached it. */
-function notListening(error: unknown): boolean {
+const notListening = (error: unknown): boolean => {
   const code = (error as { code?: string } | null)?.code;
   return (
     code === "ConnectionRefused" ||
     code === "ECONNREFUSED" ||
     code === "ECONNRESET"
   );
-}
+};
 
-export async function callDaemon(
+export const callDaemon = async (
   options: AdapterOptions,
   thread: string,
   input: unknown
-): Promise<ToolAnswer> {
+): Promise<ToolAnswer> => {
   new T3Thread({ call: async () => {} }, thread);
   try {
     return (await request(
@@ -150,7 +149,7 @@ export async function callDaemon(
       input
     )) as ToolAnswer;
   }
-}
+};
 
 async function ensureDaemon(
   options: AdapterOptions,
@@ -263,16 +262,16 @@ async function ensureDaemon(
  */
 export const T3_WORKER_IDLE_MS = 10 * 60_000;
 
-function workerIdleMs(): number {
+const workerIdleMs = (): number => {
   const value = Number(process.env.PLANNOTATOR_T3_WORKER_IDLE_MS);
   return Number.isFinite(value) && value > 0 ? value : T3_WORKER_IDLE_MS;
-}
+};
 
-export async function daemonStatus(
+export const daemonStatus = async (
   options: AdapterOptions,
   thread: string,
   stop = false
-): Promise<unknown> {
+): Promise<unknown> => {
   const registry = readRegistry(options, thread);
   if (!(await healthy(registry))) {
     return { running: false };
@@ -290,12 +289,12 @@ export async function daemonStatus(
     }
     throw error;
   }
-}
+};
 
-export async function serveDaemon(
+export const serveDaemon = async (
   options: AdapterOptions,
   threadId: string
-): Promise<void> {
+): Promise<void> => {
   const directory = daemonDirectory(options, threadId);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const lock = join(directory, "running");
@@ -378,11 +377,11 @@ export async function serveDaemon(
           return await handle(request, url);
         }
         lastActivity = Date.now();
-        busyRequests++;
+        busyRequests += 1;
         try {
           return await handle(request, url);
         } finally {
-          busyRequests--;
+          busyRequests -= 1;
           lastActivity = Date.now();
         }
       },
@@ -489,4 +488,4 @@ export async function serveDaemon(
     rmSync(lock, { recursive: true, force: true });
     throw error;
   }
-}
+};

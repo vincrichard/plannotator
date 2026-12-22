@@ -57,14 +57,14 @@ let fetches: number;
 const release =
   (tag = "v0.28.11", body = BODY): (() => Promise<FetchReleaseResult>) =>
   async () => {
-    fetches++;
+    fetches += 1;
     return {
       ok: true,
       release: { tag, publishedAt: "2026-10-10T15:49:28Z", body },
     };
   };
 const failing = (): (() => Promise<FetchReleaseResult>) => async () => {
-  fetches++;
+  fetches += 1;
   return { ok: false, error: "HTTP 403" };
 };
 
@@ -218,7 +218,7 @@ describe("the 24h check", () => {
   test("concurrent starts ask GitHub once: the attempt is claimed before the request", async () => {
     let release1: (r: FetchReleaseResult) => void = () => {};
     const slow = () => {
-      fetches++;
+      fetches += 1;
       return new Promise<FetchReleaseResult>((r) => (release1 = r));
     };
     const first = runReleaseCheck({

@@ -10,13 +10,12 @@ const STORAGE_KEY = "plannotator-token-hover-announcement-seen";
 // Bump to re-show the announcement after a meaningful revision.
 const CURRENT_VERSION = "1";
 
-export function needsTokenHoverAnnouncement(): boolean {
-  return storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
-}
+export const needsTokenHoverAnnouncement = (): boolean =>
+  storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
 
-export function markTokenHoverAnnouncementSeen(): void {
+export const markTokenHoverAnnouncementSeen = (): void => {
   storage.setItem(STORAGE_KEY, CURRENT_VERSION);
-}
+};
 
 /**
  * Latch the pending flag at mount. PURE, like its `needsEditModeAnnouncement()
@@ -30,12 +29,9 @@ export function markTokenHoverAnnouncementSeen(): void {
  * early adopter who turned cards off with the old switch, and telling someone
  * about a feature they already declined is the worst version of this dialog.
  */
-export function resolveTokenHoverAnnouncementPending(): boolean {
-  return (
-    needsTokenHoverAnnouncement() &&
-    configStore.get("tokenHoverTrigger") === "hover"
-  );
-}
+export const resolveTokenHoverAnnouncementPending = (): boolean =>
+  needsTokenHoverAnnouncement() &&
+  configStore.get("tokenHoverTrigger") === "hover";
 
 /**
  * True when the announcement should be retired without ever being shown: the
@@ -45,12 +41,9 @@ export function resolveTokenHoverAnnouncementPending(): boolean {
  * Distinct from a session that merely CANNOT run hover cards (a GitButler
  * stack view), which skips the dialog while deliberately keeping the cookie.
  */
-export function shouldConsumeTokenHoverAnnouncement(): boolean {
-  return (
-    needsTokenHoverAnnouncement() &&
-    configStore.get("tokenHoverTrigger") !== "hover"
-  );
-}
+export const shouldConsumeTokenHoverAnnouncement = (): boolean =>
+  needsTokenHoverAnnouncement() &&
+  configStore.get("tokenHoverTrigger") !== "hover";
 
 export interface TokenHoverAnnouncementGateState {
   /** Latched at mount by resolveTokenHoverAnnouncementPending. */
@@ -79,15 +72,12 @@ export interface TokenHoverAnnouncementGateState {
  * dialogs latch during the initial diff load, so rendering earlier could flash
  * this dialog under a chain that is about to open.
  */
-export function tokenHoverAnnouncementCanShow(
+export const tokenHoverAnnouncementCanShow = (
   state: TokenHoverAnnouncementGateState
-): boolean {
-  return (
-    state.announcementPending &&
-    state.featureAvailable &&
-    !state.isLoading &&
-    !state.guideIntroVisible &&
-    !state.lookAndFeelVisible &&
-    !state.editModeVisible
-  );
-}
+): boolean =>
+  state.announcementPending &&
+  state.featureAvailable &&
+  !state.isLoading &&
+  !state.guideIntroVisible &&
+  !state.lookAndFeelVisible &&
+  !state.editModeVisible;

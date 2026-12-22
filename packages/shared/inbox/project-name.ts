@@ -13,22 +13,20 @@
  */
 
 /** The parts of a path, either separator, without empty ones. */
-function segments(path: string): string[] {
-  return path.split(/[\\/]+/).filter((part) => part.length > 0);
-}
+const segments = (path: string): string[] =>
+  path.split(/[\\/]+/u).filter((part) => part.length > 0);
 
 /** How two folder names compare for "the same name": as a person reads them. */
-function sameKey(name: string): string {
-  return name.normalize("NFC").toLocaleLowerCase();
-}
+const sameKey = (name: string): string =>
+  name.normalize("NFC").toLocaleLowerCase();
 
 /**
  * Each project's display name by id. `name` (the stored slug) is the fallback
  * when the root has no last segment (a filesystem root).
  */
-export function inboxProjectLabels(
+export const inboxProjectLabels = (
   projects: readonly { id: string; root: string; name: string }[]
-): Map<string, string> {
+): Map<string, string> => {
   const base = new Map<string, { parts: string[]; name: string }>();
   for (const project of projects) {
     const parts = segments(project.root);
@@ -47,7 +45,7 @@ export function inboxProjectLabels(
   for (const ids of groups.values()) {
     if (ids.length === 1) {
       const onlyId = ids[0];
-      const entry = onlyId !== undefined ? base.get(onlyId) : undefined;
+      const entry = onlyId === undefined ? undefined : base.get(onlyId);
       if (onlyId !== undefined && entry) {
         labels.set(onlyId, entry.name);
       }
@@ -75,4 +73,4 @@ export function inboxProjectLabels(
     }
   }
   return labels;
-}
+};

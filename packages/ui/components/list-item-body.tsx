@@ -17,7 +17,8 @@ interface ListItemBodyProps {
   level: number;
   ordered?: boolean | undefined;
   orderedIndex?: number | null | undefined;
-  checked?: boolean | undefined; // undefined = not a checkbox
+  // undefined = not a checkbox
+  checked?: boolean | undefined;
   interactive?: boolean | undefined;
   onToggle?: (() => void) | undefined;
   textClassName: string;
@@ -36,7 +37,7 @@ export const ListItemBody: React.FC<ListItemBodyProps> = ({
   content,
   renderInline,
 }) => {
-  const paragraphs = content.split(/\n\n+/);
+  const paragraphs = content.split(/\n\n+/u);
   return (
     <>
       <ListMarker

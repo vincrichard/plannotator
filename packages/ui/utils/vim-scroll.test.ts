@@ -34,7 +34,8 @@ describe("computeVimScrollDelta", () => {
       { top: 960, bottom: 980 },
       band
     );
-    expect(delta).toBe(180); // 980 - (1000 - 200)
+    // 980 - (1000 - 200)
+    expect(delta).toBe(180);
   });
 
   test("reveals a target parked behind the top HUD (the k-to-top bug)", () => {
@@ -44,15 +45,18 @@ describe("computeVimScrollDelta", () => {
       { top: 20, bottom: 40 },
       band
     );
-    expect(delta).toBe(-180); // 20 - 200
+    // 20 - 200
+    expect(delta).toBe(-180);
   });
 
   test("aligns a target taller than the band to its top edge, not its bottom", () => {
     // A 700px block (taller than the 600px safe band) sitting low: honouring the
     // bottom margin alone would push its top above the top margin and hide the
     // start of the block. Reading order wins — clamp to the top margin instead.
-    const bottomOnly = 940 - 800; // 140 if we only chased the bottom
-    const topRoom = 240 - 200; //   40 before the top slips under the margin
+    // 140 if we only chased the bottom
+    const bottomOnly = 940 - 800;
+    //   40 before the top slips under the margin
+    const topRoom = 240 - 200;
     const delta = computeVimScrollDelta(
       viewport,
       { top: 240, bottom: 940 },
@@ -80,7 +84,8 @@ describe("computeVimScrollDelta", () => {
   });
 
   test("accounts for a viewport offset from the page top", () => {
-    const offset = { top: 300, height: 400 }; // safe band = page [400, 500]
+    // safe band = page [400, 500]
+    const offset = { top: 300, height: 400 };
     const smallBand = { topMargin: 100, bottomMargin: 200 };
     // Target at page y=650..680 is below the safe bottom (500) → scroll down 180.
     expect(
@@ -110,7 +115,7 @@ describe.if(hasDom)("scrollVimTargetIntoView", () => {
     document.body.replaceChildren();
   });
 
-  function stubRect(element: HTMLElement, rect: Partial<DOMRect>): void {
+  const stubRect = (element: HTMLElement, rect: Partial<DOMRect>): void => {
     const full = {
       top: 0,
       bottom: 0,
@@ -132,12 +137,14 @@ describe.if(hasDom)("scrollVimTargetIntoView", () => {
       merged.right = merged.left + merged.width;
     }
     element.getBoundingClientRect = () => merged as DOMRect;
-  }
+  };
 
-  function buildViewport(clientHeight: number): {
+  const buildViewport = (
+    clientHeight: number
+  ): {
     viewport: HTMLElement;
     target: HTMLElement;
-  } {
+  } => {
     const viewportEl = document.createElement("div");
     // The real app scrolls a native <div> the caller passes in explicitly via
     // ScrollViewportContext; no rediscovery attribute exists on it.
@@ -150,14 +157,14 @@ describe.if(hasDom)("scrollVimTargetIntoView", () => {
     viewportEl.append(target);
     document.body.append(viewportEl);
     return { viewport: viewportEl, target };
-  }
+  };
 
   // The HUD widgets are portaled to document.body, so tests mount them there.
-  function addHud(
+  const addHud = (
     attribute: string,
     rect: Partial<DOMRect>,
     expanded = false
-  ): void {
+  ): void => {
     const hud = document.createElement("div");
     hud.setAttribute(attribute, "");
     if (attribute === "data-vim-key-hud") {
@@ -165,7 +172,7 @@ describe.if(hasDom)("scrollVimTargetIntoView", () => {
     }
     stubRect(hud, rect);
     document.body.append(hud);
-  }
+  };
 
   test("falls back to the ratio band when no HUD is mounted yet", () => {
     const { viewport: viewportEl, target } = buildViewport(1000);

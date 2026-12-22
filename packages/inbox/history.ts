@@ -13,16 +13,16 @@
 export type HistoryLike = Pick<History, "state" | "pushState" | "back">;
 
 /** Open `hash` as a new entry that remembers `from`, unless it is the hash on screen. */
-export function pushScreen(
+export const pushScreen = (
   hash: string,
   from: string,
   url: string,
   history: HistoryLike = window.history
-): void {
+): void => {
   if (hash !== from) {
     history.pushState({ ibFrom: from }, "", url);
   }
-}
+};
 
 /**
  * A Back this window started and the browser has not landed yet. `history.state`
@@ -33,12 +33,12 @@ export function pushScreen(
  */
 let pending: ReturnType<typeof setTimeout> | null = null;
 
-function settle(): void {
+const settle = (): void => {
   if (pending !== null) {
     clearTimeout(pending);
   }
   pending = null;
-}
+};
 
 if (typeof window !== "undefined") {
   window.addEventListener("popstate", settle);
@@ -50,10 +50,10 @@ if (typeof window !== "undefined") {
  * as a new entry (returns false). While a Back is on its way, returns true
  * and does nothing.
  */
-export function backTo(
+export const backTo = (
   hash: string,
   history: HistoryLike = window.history
-): boolean {
+): boolean => {
   if (pending !== null) {
     return true;
   }
@@ -64,9 +64,9 @@ export function backTo(
   pending = setTimeout(settle, 1000);
   history.back();
   return true;
-}
+};
 
 /** For tests: the traversal landed (what the popstate listener does). */
-export function backLanded(): void {
+export const backLanded = (): void => {
   settle();
-}
+};

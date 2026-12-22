@@ -44,7 +44,7 @@ let added: string[] = [];
 /** First call mounts; later calls re-render the SAME root, so parent state
  *  (the lifted composer draft) survives — exactly the SSE placement-flip
  *  scenario the L2 test drives. */
-async function renderSidebar(annotations: CodeAnnotation[]): Promise<void> {
+const renderSidebar = async (annotations: CodeAnnotation[]): Promise<void> => {
   if (!root) {
     host = document.createElement("div");
     document.body.append(host);
@@ -66,33 +66,26 @@ async function renderSidebar(annotations: CodeAnnotation[]): Promise<void> {
       />
     );
   });
-}
+};
 
-function addButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>(
-    "[data-add-general-comment]"
-  );
-}
+const addButton = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>("[data-add-general-comment]");
 
-function noteInput(): HTMLTextAreaElement | null {
-  return document.querySelector<HTMLTextAreaElement>(
+const noteInput = (): HTMLTextAreaElement | null =>
+  document.querySelector<HTMLTextAreaElement>(
     "[data-review-general-composer] [data-decision-note-input]"
   );
-}
 
-function commitButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>(
-    "[data-general-comment-add]"
-  );
-}
+const commitButton = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>("[data-general-comment-add]");
 
-async function openComposer(): Promise<void> {
+const openComposer = async (): Promise<void> => {
   await act(async () => {
     addButton()!.click();
   });
-}
+};
 
-async function typeNote(text: string): Promise<void> {
+const typeNote = async (text: string): Promise<void> => {
   const input = noteInput();
   if (!input) {
     throw new Error("composer is not open");
@@ -105,7 +98,7 @@ async function typeNote(text: string): Promise<void> {
     setter.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -182,7 +175,8 @@ describe.if(hasDom)("review sidebar + General comment", () => {
     await typeNote("the empty-state draft");
 
     await renderSidebar([LINE_COMMENT]);
-    expect(noteInput()).not.toBeNull(); // still open, now in the General header
+    // still open, now in the General header
+    expect(noteInput()).not.toBeNull();
     expect(noteInput()!.value).toBe("the empty-state draft");
     expect(added).toEqual([]);
   });

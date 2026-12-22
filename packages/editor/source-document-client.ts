@@ -55,9 +55,9 @@ export type HtmlDocumentSnapshotResult =
   | { status: "missing" }
   | { status: "unavailable" };
 
-async function fetchSourceDocument(
+const fetchSourceDocument = async (
   path: string
-): Promise<SourceDocumentFetchResult> {
+): Promise<SourceDocumentFetchResult> => {
   try {
     const res = await fetch(`/api/doc?path=${encodeURIComponent(path)}`);
     if (res.status === 404) {
@@ -70,11 +70,11 @@ async function fetchSourceDocument(
   } catch {
     return { status: "unavailable" };
   }
-}
+};
 
-export async function probeSourceSave(
+export const probeSourceSave = async (
   path: string
-): Promise<SourceSaveProbeResult> {
+): Promise<SourceSaveProbeResult> => {
   const result = await fetchSourceDocument(path);
   if (result.status !== "ok") {
     return { status: result.status };
@@ -88,11 +88,11 @@ export async function probeSourceSave(
     return { status: "missing" };
   }
   return { status: "unavailable" };
-}
+};
 
-export async function fetchSourceDocumentSnapshot(
+export const fetchSourceDocumentSnapshot = async (
   path: string
-): Promise<SourceDocumentSnapshotResult> {
+): Promise<SourceDocumentSnapshotResult> => {
   const result = await fetchSourceDocument(path);
   if (result.status !== "ok") {
     return { status: result.status };
@@ -110,11 +110,11 @@ export async function fetchSourceDocumentSnapshot(
     return { status: "unavailable" };
   }
   return { status: "ok", snapshot: { markdown, sourceSave } };
-}
+};
 
-export async function fetchHtmlDocumentSnapshot(
+export const fetchHtmlDocumentSnapshot = async (
   path: string
-): Promise<HtmlDocumentSnapshotResult> {
+): Promise<HtmlDocumentSnapshotResult> => {
   const result = await fetchSourceDocument(path);
   if (result.status !== "ok") {
     return { status: result.status };
@@ -139,4 +139,4 @@ export async function fetchHtmlDocumentSnapshot(
       ...(versionInfo ? { versionInfo } : {}),
     },
   };
-}
+};

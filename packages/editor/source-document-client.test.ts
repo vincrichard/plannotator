@@ -8,7 +8,7 @@ import {
 
 const originalFetch = globalThis.fetch;
 
-function mockFetch(response: Response | Error) {
+const mockFetch = (response: Response | Error) => {
   globalThis.fetch = Object.assign(
     async () => {
       if (response instanceof Error) {
@@ -18,7 +18,7 @@ function mockFetch(response: Response | Error) {
     },
     { preconnect: originalFetch.preconnect }
   );
-}
+};
 
 afterEach(() => {
   globalThis.fetch = originalFetch;

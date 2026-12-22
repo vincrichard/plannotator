@@ -16,10 +16,10 @@ export interface CookieProxy {
   rewriteUrl: (originalUrl: string) => string;
 }
 
-export function createCookieProxy(
+export const createCookieProxy = (
   options: CookieProxyOptions
-): Promise<CookieProxy> {
-  return new Promise((resolve, reject) => {
+): Promise<CookieProxy> =>
+  new Promise((resolve, reject) => {
     const events = new EventEmitter();
     let upstream: string | null = null;
     /** `http://127.0.0.1:<port>` once listening: the origin the panel's page has. */
@@ -80,7 +80,7 @@ export function createCookieProxy(
         const MAX_RETRIES = 3;
         const BASE_DELAY = 200;
 
-        function tryUpstreamRequest(attempt: number): void {
+        const tryUpstreamRequest = (attempt: number): void => {
           const proxyReq = http.request(
             targetUrl.toString(),
             { method: req.method, headers: proxyHeaders },
@@ -128,7 +128,7 @@ export function createCookieProxy(
           });
 
           proxyReq.end(body);
-        }
+        };
 
         tryUpstreamRequest(0);
       });
@@ -156,7 +156,6 @@ export function createCookieProxy(
 
     server.on("error", reject);
   });
-}
 
 function buildSetCookieHeaders(savedCookies: string): string[] {
   if (!savedCookies) {
@@ -168,7 +167,7 @@ function buildSetCookieHeaders(savedCookies: string): string[] {
     .map((c) => `${c}; Path=/; Max-Age=31536000; SameSite=Lax`);
 }
 
-function parseCookieString(str: string): Record<string, string> {
+const parseCookieString = (str: string): Record<string, string> => {
   const store: Record<string, string> = {};
   if (!str) {
     return store;
@@ -180,7 +179,7 @@ function parseCookieString(str: string): Record<string, string> {
     }
   }
   return store;
-}
+};
 
 /**
  * Marks a cookie store as having been through the seeding rules below, and at
@@ -267,9 +266,9 @@ const LEGACY_AUTO_SEEDED_MODE = "dark";
  * Dark makes it stick for good. That one-time cost is the price of unbreaking
  * every user who never chose at all, and it is paid at most once.
  */
-export function applyPanelCookieDefaults(
+export const applyPanelCookieDefaults = (
   store: Record<string, string>
-): Record<string, string> {
+): Record<string, string> => {
   const seeded: Record<string, string> = {
     ...store,
     "plannotator-auto-close": "true",
@@ -287,7 +286,7 @@ export function applyPanelCookieDefaults(
   // the next time one does.
   seeded[PANEL_SEED_COOKIE] = PANEL_SEED_VERSION;
   return seeded;
-}
+};
 
 function injectScript(html: string, savedCookies: string): string {
   const initial = JSON.stringify(
@@ -374,7 +373,7 @@ function injectScript(html: string, savedCookies: string): string {
       });
     })();</script>`;
 
-  const headMatch = /<head(\s[^>]*)?>/.exec(html);
+  const headMatch = /<head(\s[^>]*)?>/u.exec(html);
   if (headMatch) {
     const idx = html.indexOf(headMatch[0]) + headMatch[0].length;
     return html.slice(0, idx) + script + html.slice(idx);

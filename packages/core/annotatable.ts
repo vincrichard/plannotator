@@ -59,8 +59,8 @@ const BUILTIN_DOC_PATTERN = String.raw`(?:\.(?:mdx?|txt|mmd|mermaid|dot|gv|html?
 /** Which diagram engine a diagram-source extension belongs to. */
 export type DiagramRenderKind = "mermaid" | "graphviz";
 
-const MERMAID_FILE_RE = /\.(?:mmd|mermaid)$/i;
-const GRAPHVIZ_FILE_RE = /\.(?:dot|gv)$/i;
+const MERMAID_FILE_RE = /\.(?:mmd|mermaid)$/iu;
+const GRAPHVIZ_FILE_RE = /\.(?:dot|gv)$/iu;
 
 /**
  * The diagram engine `input` should render through, or null when it is not a
@@ -68,9 +68,9 @@ const GRAPHVIZ_FILE_RE = /\.(?:dot|gv)$/i;
  * `renderAs: "mermaid" | "graphviz"` field both annotate servers put on
  * /api/plan and /api/doc, and behind the editor's single-diagram document.
  */
-export function diagramRenderKindForPath(
+export const diagramRenderKindForPath = (
   input: string
-): DiagramRenderKind | null {
+): DiagramRenderKind | null => {
   const trimmed = input.trim();
   if (MERMAID_FILE_RE.test(trimmed)) {
     return "mermaid";
@@ -79,14 +79,12 @@ export function diagramRenderKindForPath(
     return "graphviz";
   }
   return null;
-}
+};
 
 /** True when `value` is one of the two diagram render kinds. */
-export function isDiagramRenderKind(
+export const isDiagramRenderKind = (
   value: unknown
-): value is DiagramRenderKind {
-  return value === "mermaid" || value === "graphviz";
-}
+): value is DiagramRenderKind => value === "mermaid" || value === "graphviz";
 
 /**
  * The render kind an annotate SESSION should use for its root document, or
@@ -98,12 +96,12 @@ export function isDiagramRenderKind(
  * coincidence), and every non-`annotate` mode (folder pickers, agent
  * messages, live apps) keep their existing rendering.
  */
-export function annotateDiagramRenderKind(options: {
+export const annotateDiagramRenderKind = (options: {
   filePath: string;
   mode?: string;
   renderHtml?: boolean;
   sourceConverted?: boolean;
-}): DiagramRenderKind | null {
+}): DiagramRenderKind | null => {
   if (options.renderHtml === true) {
     return null;
   }
@@ -113,11 +111,11 @@ export function annotateDiagramRenderKind(options: {
   if ((options.mode ?? "annotate") !== "annotate") {
     return null;
   }
-  if (/^https?:\/\//i.test(options.filePath.trim())) {
+  if (/^https?:\/\//iu.test(options.filePath.trim())) {
     return null;
   }
   return diagramRenderKindForPath(options.filePath);
-}
+};
 
 /** Plain-text file extensions annotate accepts as markdown-rendered text (no HTML). */
 export const ANNOTATABLE_TEXT_REGEX = new RegExp(
@@ -142,12 +140,11 @@ export const DENIED_MARKDOWN_EXTENSIONS = [".env"] as const;
  * contents into the data dir. (`.env.example` stays registerable only via
  * the built-in list, where it is a deliberate exception.)
  */
-function isDeniedMarkdownExtension(ext: string): boolean {
-  return ext.endsWith(".env") || ext.startsWith(".env.");
-}
+const isDeniedMarkdownExtension = (ext: string): boolean =>
+  ext.endsWith(".env") || ext.startsWith(".env.");
 
 /** Shape a configured extension must have once trimmed and lowercased. */
-const CONFIGURABLE_EXTENSION_RE = /^\.[a-z0-9][a-z0-9._-]*$/;
+const CONFIGURABLE_EXTENSION_RE = /^\.[a-z0-9][a-z0-9._-]*$/u;
 
 /** Longest configured extension accepted, including the leading dot. */
 const MAX_CONFIGURABLE_EXTENSION_LENGTH = 24;
@@ -155,9 +152,8 @@ const MAX_CONFIGURABLE_EXTENSION_LENGTH = 24;
 /** Most configured extensions kept, so a pathological config cannot bloat the regexes. */
 const MAX_CONFIGURABLE_EXTENSIONS = 32;
 
-function escapeRegExp(input: string): string {
-  return input.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+const escapeRegExp = (input: string): string =>
+  input.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 /**
  * Normalize a user-supplied `markdownExtensions` value into the list the
@@ -174,7 +170,7 @@ function escapeRegExp(input: string): string {
  *    see `isDeniedMarkdownExtension`);
  *  - is not already covered by a built-in extension.
  */
-export function normalizeMarkdownExtensions(value: unknown): string[] {
+export const normalizeMarkdownExtensions = (value: unknown): string[] => {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -208,11 +204,11 @@ export function normalizeMarkdownExtensions(value: unknown): string[] {
     result.push(ext);
   }
   return result;
-}
+};
 
 const regexCache = new Map<string, RegExp>();
 
-function buildRegex(basePattern: string, extra: readonly string[]): RegExp {
+const buildRegex = (basePattern: string, extra: readonly string[]): RegExp => {
   if (extra.length === 0) {
     return basePattern === BUILTIN_TEXT_PATTERN
       ? ANNOTATABLE_TEXT_REGEX
@@ -227,37 +223,29 @@ function buildRegex(basePattern: string, extra: readonly string[]): RegExp {
   const regex = new RegExp(`(?:${alternation})$`, "i");
   regexCache.set(key, regex);
   return regex;
-}
+};
 
 /** Plain-text (markdown-rendered) extension matcher including configured extras. */
-export function buildAnnotatableTextRegex(
+export const buildAnnotatableTextRegex = (
   extra: readonly string[] = []
-): RegExp {
-  return buildRegex(BUILTIN_TEXT_PATTERN, extra);
-}
+): RegExp => buildRegex(BUILTIN_TEXT_PATTERN, extra);
 
 /** Plain-text + raw-HTML extension matcher including configured extras. */
-export function buildAnnotatableDocRegex(
+export const buildAnnotatableDocRegex = (
   extra: readonly string[] = []
-): RegExp {
-  return buildRegex(BUILTIN_DOC_PATTERN, extra);
-}
+): RegExp => buildRegex(BUILTIN_DOC_PATTERN, extra);
 
 /** True when annotate can open `input` as a plain-text (markdown-rendered) document. */
-export function isAnnotatableTextPath(
+export const isAnnotatableTextPath = (
   input: string,
   extra: readonly string[] = []
-): boolean {
-  return buildAnnotatableTextRegex(extra).test(input.trim());
-}
+): boolean => buildAnnotatableTextRegex(extra).test(input.trim());
 
 /** True when annotate can open `input` at all (plain text or raw HTML). */
-export function isAnnotatableDocPath(
+export const isAnnotatableDocPath = (
   input: string,
   extra: readonly string[] = []
-): boolean {
-  return buildAnnotatableDocRegex(extra).test(input.trim());
-}
+): boolean => buildAnnotatableDocRegex(extra).test(input.trim());
 
 /**
  * The dotenv family as a file NAME (not a path): `.env` and any name ending in
@@ -265,24 +253,24 @@ export function isAnnotatableDocPath(
  * annotatable docs (`.env.example` is a doc and stays). Shared by the Inbox's
  * attachment rule and the HTML asset route's hidden-path refusal.
  */
-export function isDotenvFileName(name: string): boolean {
-  if (/(^|\.)env$/i.test(name) || /^\.envrc$/i.test(name)) {
+export const isDotenvFileName = (name: string): boolean => {
+  if (/(^|\.)env$/iu.test(name) || /^\.envrc$/iu.test(name)) {
     return true;
   }
-  return /^\.env\./i.test(name) && !isAnnotatableDocPath(name);
-}
+  return /^\.env\./iu.test(name) && !isAnnotatableDocPath(name);
+};
 
 /** True when `input` is annotatable only because of a configured extra extension. */
-export function isExtraMarkdownPath(
+export const isExtraMarkdownPath = (
   input: string,
   extra: readonly string[] = []
-): boolean {
+): boolean => {
   if (extra.length === 0) {
     return false;
   }
   const trimmed = input.trim().toLowerCase();
   return extra.some((ext) => trimmed.endsWith(ext));
-}
+};
 
 /**
  * Human-readable description of the accepted set for error messages —
@@ -292,13 +280,12 @@ export const ANNOTATABLE_EXTENSIONS_HINT =
   ".md, .mdx, .txt, .html, .htm, .mmd, .mermaid, .dot, .gv, .yaml, .yml, .json, .jsonc, .json5, .toml, .ini, .cfg, .conf, .properties, .csv, .tsv, .log, .xml, .env.example";
 
 /** The accepted-set hint with any configured extra extensions appended. */
-export function buildAnnotatableExtensionsHint(
+export const buildAnnotatableExtensionsHint = (
   extra: readonly string[] = []
-): string {
-  return extra.length === 0
+): string =>
+  extra.length === 0
     ? ANNOTATABLE_EXTENSIONS_HINT
     : `${ANNOTATABLE_EXTENSIONS_HINT}, ${extra.join(", ")}`;
-}
 
 /**
  * Size cap for files served/read as annotatable documents — the same 2MB
@@ -327,10 +314,10 @@ export const MAX_ANNOTATABLE_FILE_BYTES = 2 * 1024 * 1024;
  * never markdown, and Mermaid's own `--- ... ---` config block is diagram
  * content, so they are checked explicitly before the markdown branch.
  */
-export function shouldStripFrontmatter(
+export const shouldStripFrontmatter = (
   path: string | null | undefined,
   extra: readonly string[] = []
-): boolean {
+): boolean => {
   if (!path) {
     return true;
   }
@@ -338,11 +325,11 @@ export function shouldStripFrontmatter(
   if (diagramRenderKindForPath(trimmed) !== null) {
     return false;
   }
-  if (/\.mdx?$/i.test(trimmed)) {
+  if (/\.mdx?$/iu.test(trimmed)) {
     return true;
   }
   if (isExtraMarkdownPath(trimmed, extra)) {
     return true;
   }
   return !isAnnotatableTextPath(trimmed, extra);
-}
+};

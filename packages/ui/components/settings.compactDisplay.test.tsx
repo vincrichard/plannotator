@@ -17,7 +17,7 @@ const hasDom = typeof document !== "undefined";
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-async function openDisplayTab(isCompactTouchLayout: boolean): Promise<void> {
+const openDisplayTab = async (isCompactTouchLayout: boolean): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   const r = createRoot(host);
@@ -43,15 +43,14 @@ async function openDisplayTab(isCompactTouchLayout: boolean): Promise<void> {
   await act(async () => {
     displayTab.click();
   });
-}
+};
 
-function styleControlButtons(): HTMLButtonElement[] {
-  return [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
+const styleControlButtons = (): HTMLButtonElement[] =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
     (button) =>
       button.textContent?.trim() === "Split" ||
       button.textContent?.trim() === "Unified"
   );
-}
 
 afterEach(async () => {
   if (root) {

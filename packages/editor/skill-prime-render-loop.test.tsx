@@ -26,7 +26,8 @@ const hasDom = typeof document !== "undefined";
 // This harness mirrors that exact wiring and asserts the commit count stays
 // flat while idle.
 
-const RENDER_CAP = 40; // keeps a regression from hanging the test run
+// keeps a regression from hanging the test run
+const RENDER_CAP = 40;
 
 const roots: Root[] = [];
 const containers: HTMLElement[] = [];
@@ -80,8 +81,8 @@ describe("skill-content priming effect", () => {
 
       const renderCount = { current: 0 };
 
-      function Harness() {
-        renderCount.current++;
+      const Harness = () => {
+        renderCount.current += 1;
         const editableDocuments = useEditableDocuments();
         // Mirrors app.tsx's getLinkedDocumentMarkdown → getDocAnnotations
         // chain: a callback keyed on the hook's returned object ends up in the
@@ -109,14 +110,14 @@ describe("skill-content priming effect", () => {
           };
         }, [getDocAnnotations]);
         return null;
-      }
+      };
 
       await act(async () => {
         root.render(<Harness />);
       });
       // Let several idle microtask/effect cycles pass; a looping app keeps
       // committing here, a fixed one is already settled.
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 5; i += 1) {
         await act(async () => {
           await Promise.resolve();
         });

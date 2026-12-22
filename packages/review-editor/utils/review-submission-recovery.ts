@@ -50,17 +50,17 @@ export interface ReviewSubmissionRecovery {
   targets: RetainedSubmissionTarget[];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
-function parseNonNegativeInteger(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0
+const parseNonNegativeInteger = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
     : null;
-}
 
-function parseRetainedTarget(value: unknown): RetainedSubmissionTarget | null {
+const parseRetainedTarget = (
+  value: unknown
+): RetainedSubmissionTarget | null => {
   if (!isRecord(value)) {
     return null;
   }
@@ -117,9 +117,9 @@ function parseRetainedTarget(value: unknown): RetainedSubmissionTarget | null {
     partial,
     ...(typeof value.error === "string" ? { error: value.error } : {}),
   };
-}
+};
 
-function parseRecovery(value: unknown): ReviewSubmissionRecovery | null {
+const parseRecovery = (value: unknown): ReviewSubmissionRecovery | null => {
   const action = isRecord(value) ? parsePRReviewAction(value.action) : null;
   if (
     !isRecord(value) ||
@@ -140,37 +140,36 @@ function parseRecovery(value: unknown): ReviewSubmissionRecovery | null {
       (target): target is RetainedSubmissionTarget => target !== null
     ),
   };
-}
+};
 
-function storageKey(rootPrUrl: string): string {
-  return `${STORAGE_KEY_PREFIX}${encodeURIComponent(rootPrUrl)}`;
-}
+const storageKey = (rootPrUrl: string): string =>
+  `${STORAGE_KEY_PREFIX}${encodeURIComponent(rootPrUrl)}`;
 
-function blockedCorruptRecovery(rootPrUrl: string): ReviewSubmissionRecovery {
-  return {
-    action: "comment",
-    generalComment: "",
-    targets: [
-      {
-        prUrl: rootPrUrl,
-        prNumber: 0,
-        prTitle: "Saved retry state unavailable",
-        prRepo: "Platform review",
-        fileCount: 0,
-        annotationCount: 0,
-        status: "blocked",
-        error:
-          "Plannotator found saved review progress but could not read its retry contract. Automatic replay is blocked to avoid duplicate comments; inspect the platform review before starting again.",
-      },
-    ],
-  };
-}
+const blockedCorruptRecovery = (
+  rootPrUrl: string
+): ReviewSubmissionRecovery => ({
+  action: "comment",
+  generalComment: "",
+  targets: [
+    {
+      prUrl: rootPrUrl,
+      prNumber: 0,
+      prTitle: "Saved retry state unavailable",
+      prRepo: "Platform review",
+      fileCount: 0,
+      annotationCount: 0,
+      status: "blocked",
+      error:
+        "Plannotator found saved review progress but could not read its retry contract. Automatic replay is blocked to avoid duplicate comments; inspect the platform review before starting again.",
+    },
+  ],
+});
 
 /** Load retry-safe progress for one root PR URL from tab-scoped storage. */
-export function loadReviewSubmissionRecovery(
+export const loadReviewSubmissionRecovery = (
   storage: ReviewRecoveryStorage,
   rootPrUrl: string
-): ReviewSubmissionRecovery | null {
+): ReviewSubmissionRecovery | null => {
   try {
     const raw = storage.getItem(storageKey(rootPrUrl));
     if (!raw) {
@@ -184,17 +183,17 @@ export function loadReviewSubmissionRecovery(
   } catch {
     return blockedCorruptRecovery(rootPrUrl);
   }
-}
+};
 
 /**
  * Persist or clear retry-safe progress for one root PR URL.
  * Returns whether tab-scoped refresh recovery is available.
  */
-export function saveReviewSubmissionRecovery(
+export const saveReviewSubmissionRecovery = (
   storage: ReviewRecoveryStorage,
   rootPrUrl: string,
   recovery: ReviewSubmissionRecovery | null
-): boolean {
+): boolean => {
   try {
     if (recovery && recovery.targets.length > 0) {
       storage.setItem(
@@ -210,17 +209,17 @@ export function saveReviewSubmissionRecovery(
     // still retains its current target state until the tab is refreshed.
     return false;
   }
-}
+};
 
 /**
  * Retain only states that prove a remote mutation or make replay ambiguous.
  * Plain failures are omitted because the original request is safe to retry.
  */
-export function buildReviewSubmissionRecovery(
+export const buildReviewSubmissionRecovery = (
   action: PRReviewAction,
   generalComment: string,
   targets: SubmissionTarget[]
-): ReviewSubmissionRecovery | null {
+): ReviewSubmissionRecovery | null => {
   const retainedTargets = targets.flatMap(
     (target): RetainedSubmissionTarget[] => {
       const base: RetainedTargetBase = {
@@ -262,12 +261,12 @@ export function buildReviewSubmissionRecovery(
   return retainedTargets.length > 0
     ? { action, generalComment, targets: retainedTargets }
     : null;
-}
+};
 
-function restoreTarget(
+const restoreTarget = (
   freshTarget: SubmissionTarget | undefined,
   retained: RetainedSubmissionTarget
-): SubmissionTarget {
+): SubmissionTarget => {
   const base: SubmissionTarget = freshTarget ?? {
     prUrl: retained.prUrl,
     prNumber: retained.prNumber,
@@ -290,22 +289,22 @@ function restoreTarget(
       ...cleanBase,
       status: "blocked",
       error: retained.error,
-      ...(retained.partial !== undefined ? { partial: retained.partial } : {}),
+      ...(retained.partial === undefined ? {} : { partial: retained.partial }),
     };
   }
   return {
     ...cleanBase,
     status: "partial",
     partial: retained.partial,
-    ...(retained.error !== undefined ? { error: retained.error } : {}),
+    ...(retained.error === undefined ? {} : { error: retained.error }),
   };
-}
+};
 
 /** Merge retained progress into a freshly rebuilt annotation submission. */
-export function restoreReviewSubmission(
+export const restoreReviewSubmission = (
   freshSubmission: ReviewSubmission,
   recovery: ReviewSubmissionRecovery
-): ReviewSubmission {
+): ReviewSubmission => {
   const freshByUrl = new Map(
     freshSubmission.targets.map((target) => [target.prUrl, target])
   );
@@ -322,4 +321,4 @@ export function restoreReviewSubmission(
     }
   }
   return { ...freshSubmission, targets: restoredTargets };
-}
+};

@@ -82,11 +82,11 @@ export function ok<T>(data: T, cursor?: string): ToolResult<T> {
   return cursor === undefined ? { ok: true, data } : { ok: true, data, cursor };
 }
 
-export function fail(
+export const fail = (
   code: ToolErrorCode,
   message: string,
   extra?: { hint?: string; candidates?: string[] }
-): ToolResult<never> {
+): ToolResult<never> => {
   const error: ToolError = { code, message };
   if (extra?.hint) {
     error.hint = extra.hint;
@@ -95,7 +95,7 @@ export function fail(
     error.candidates = extra.candidates;
   }
   return { ok: false, error };
-}
+};
 
 // ---------------------------------------------------------------------------
 // Tool specs
@@ -123,7 +123,7 @@ export const TOOL_PARAM_DESCRIPTION_MAX_CHARS = 150;
  * description is a programming error, so it throws here (never at register
  * time, where the browser would reject silently).
  */
-export function defineTool<I, T>(spec: ToolSpec<I, T>): ToolSpec<I, T> {
+export const defineTool = <I, T>(spec: ToolSpec<I, T>): ToolSpec<I, T> => {
   if (!TOOL_NAME_PATTERN.test(spec.name)) {
     throw new Error(`webmcp: invalid tool name "${spec.name}"`);
   }
@@ -131,7 +131,7 @@ export function defineTool<I, T>(spec: ToolSpec<I, T>): ToolSpec<I, T> {
     throw new Error(`webmcp: tool "${spec.name}" needs a description`);
   }
   return spec;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Execute wrapper
@@ -144,7 +144,7 @@ export interface ToolsetHooks {
   afterResponse?: (response: ToolResponse) => void;
 }
 
-function describeError(error: unknown): string {
+const describeError = (error: unknown): string => {
   if (error instanceof Error) {
     return error.message || error.name;
   }
@@ -152,7 +152,7 @@ function describeError(error: unknown): string {
     return error;
   }
   return "unexpected failure";
-}
+};
 
 /**
  * Run one tool call end to end: validate the input against the declared
@@ -163,12 +163,12 @@ function describeError(error: unknown): string {
  * rejection or an unserializable value would reach the agent as a bare
  * `UnknownError` with no message.
  */
-export async function runTool(
+export const runTool = async (
   spec: ToolSpec,
   hooks: ToolsetHooks,
   rawInput: unknown,
   context: ModelContextExecuteContext
-): Promise<ToolResponse> {
+): Promise<ToolResponse> => {
   let result: ToolResult<unknown>;
   try {
     const input = rawInput === undefined || rawInput === null ? {} : rawInput;
@@ -234,7 +234,7 @@ export async function runTool(
     recordToolCall(spec.name);
   }
   return response;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Registry
@@ -263,14 +263,13 @@ interface LiveEntry {
   current: { spec: ToolSpec; hooks: ToolsetHooks };
 }
 
-function signatureOf(spec: ToolSpec): string {
-  return JSON.stringify([
+const signatureOf = (spec: ToolSpec): string =>
+  JSON.stringify([
     spec.title ?? null,
     spec.description,
     spec.inputSchema ?? null,
     spec.annotations ?? null,
   ]);
-}
 
 export interface CreateToolRegistryOptions {
   /** Read at attach time so a late policy override is honored. */
@@ -278,10 +277,10 @@ export interface CreateToolRegistryOptions {
   warn?: (message: string) => void;
 }
 
-export function createToolRegistry(
+export const createToolRegistry = (
   ctx: ModelContextLike,
   options: CreateToolRegistryOptions
-): ToolRegistry {
+): ToolRegistry => {
   const live = new Map<string, LiveEntry>();
   const warnedNames = new Set<string>();
   const warn =
@@ -397,7 +396,7 @@ export function createToolRegistry(
       return [...live.keys()].sort();
     },
   };
-}
+};
 
 const registries = new WeakMap<object, ToolRegistry>();
 
@@ -405,14 +404,14 @@ const registries = new WeakMap<object, ToolRegistry>();
  * One registry per ModelContext (which is one per Document): registration is
  * document-scoped and the name space is flat.
  */
-export function getRegistryFor(
+export const getRegistryFor = (
   ctx: ModelContextLike,
   options: CreateToolRegistryOptions
-): ToolRegistry {
+): ToolRegistry => {
   let registry = registries.get(ctx);
   if (!registry) {
     registry = createToolRegistry(ctx, options);
     registries.set(ctx, registry);
   }
   return registry;
-}
+};

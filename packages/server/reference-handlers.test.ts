@@ -24,31 +24,31 @@ import {
 
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function writeTempFile(
+const writeTempFile = (
   root: string,
   relativePath: string,
   content = "x"
-): string {
+): string => {
   const full = join(root, relativePath);
   mkdirSync(join(full, ".."), { recursive: true });
   writeFileSync(full, content);
   return full;
-}
+};
 
-function git(cwd: string, ...args: string[]): void {
+const git = (cwd: string, ...args: string[]): void => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
   }
-}
+};
 
-function flattenTree(nodes: VaultNode[]): string[] {
+const flattenTree = (nodes: VaultNode[]): string[] => {
   const paths: string[] = [];
   for (const node of nodes) {
     if (node.type === "file") {
@@ -58,12 +58,12 @@ function flattenTree(nodes: VaultNode[]): string[] {
     }
   }
   return paths;
-}
+};
 
-async function postDocExists(
+const postDocExists = async (
   body: unknown,
   options: { rootPath?: string; rootPaths?: string[] }
-) {
+) => {
   const res = await handleDocExists(
     new Request("http://localhost/api/doc/exists", {
       method: "POST",
@@ -77,9 +77,9 @@ async function postDocExists(
       { status: "found"; resolved: string } | { status: "missing" }
     >;
   }>);
-}
+};
 
-async function getDoc(
+const getDoc = async (
   path: string,
   options: {
     base?: string;
@@ -87,7 +87,7 @@ async function getDoc(
     sourceSaveFilePath?: string;
     doc?: boolean;
   }
-) {
+) => {
   const url = new URL("http://localhost/api/doc");
   url.searchParams.set("path", path);
   if (options.base) {
@@ -100,7 +100,7 @@ async function getDoc(
     rootPaths: options.rootPaths,
     sourceSaveFilePath: options.sourceSaveFilePath,
   });
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -448,7 +448,7 @@ describe("annotatable document size cap", () => {
 // Each branch resolves its own path, so a symlink escaping the root has to be
 // denied on all six. A single-vector test passes against a fix that missed one.
 describe("symlink containment", () => {
-  function makeEscapeFixture(): { root: string; outside: string } {
+  const makeEscapeFixture = (): { root: string; outside: string } => {
     const root = makeTempDir("plannotator-symlink-root-");
     const outside = makeTempDir("plannotator-symlink-outside-");
     writeTempFile(outside, "secret.md", "SECRET-MD\n");
@@ -461,7 +461,7 @@ describe("symlink containment", () => {
     symlinkSync(join(outside, "secret.ts"), join(root, "link.ts"));
     symlinkSync(outside, join(root, "linkdir"));
     return { root, outside };
-  }
+  };
 
   const escapeVectors: {
     branch: string;
@@ -613,7 +613,7 @@ describe("raw HTML size cap", () => {
 });
 
 describe("handleDoc with a plan file", () => {
-  function setup() {
+  const setup = () => {
     const root = makeTempDir("plannotator-plan-doc-root-");
     const planDir = realpathSync(makeTempDir("plannotator-plan-doc-plans-"));
     const plan =
@@ -624,14 +624,14 @@ describe("handleDoc with a plan file", () => {
     writeTempFile(root, "docs/design.md", "# Design\n");
     const planFile = readPlanFile(join(planDir, "plan.md"), plan);
     return { root, planDir, planFile };
-  }
+  };
 
-  async function getPlanDoc(
+  const getPlanDoc = async (
     path: string,
     base: string,
     rootPaths: string[],
     planFile: ReturnType<typeof readPlanFile>
-  ) {
+  ) => {
     const url = new URL("http://localhost/api/doc");
     url.searchParams.set("path", path);
     url.searchParams.set("base", base);
@@ -639,7 +639,7 @@ describe("handleDoc with a plan file", () => {
       rootPaths,
       planFile,
     });
-  }
+  };
 
   test("serves a document the plan links beside it", async () => {
     const { root, planDir, planFile } = setup();

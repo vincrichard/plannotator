@@ -122,10 +122,10 @@ const VIM_HUD_LEGEND_GROUP_SPECS: readonly VimHudLegendGroupSpec[] = [
   },
 ];
 
-function normalizeVimHudKey(
+const normalizeVimHudKey = (
   actionId: VimSelectionActionId,
   rawKey: string
-): string {
+): string => {
   if (actionId === "documentStart") {
     return "gg";
   }
@@ -139,12 +139,12 @@ function normalizeVimHudKey(
     return "space";
   }
   return rawKey;
-}
+};
 
-function formatVimLegendKey(
+const formatVimLegendKey = (
   actionId: VimSelectionActionId,
   binding: string
-): string {
+): string => {
   if (actionId === "documentStart") {
     return "gg";
   }
@@ -164,25 +164,23 @@ function formatVimLegendKey(
     return "space";
   }
   return binding.length === 1 ? binding.toLowerCase() : binding;
-}
+};
 
 /**
  * Build immutable HUD feedback from a command that the Vim controller handled.
  */
-export function createVimHudCommand(
+export const createVimHudCommand = (
   sequence: number,
   actionId: VimSelectionActionId,
   rawKey: string,
   context: VimSelectionHudContext
-): VimHudCommand {
-  return {
-    sequence,
-    actionId,
-    key: normalizeVimHudKey(actionId, rawKey),
-    description: describeVimSelectionAction(actionId, context),
-    context,
-  };
-}
+): VimHudCommand => ({
+  sequence,
+  actionId,
+  key: normalizeVimHudKey(actionId, rawKey),
+  description: describeVimSelectionAction(actionId, context),
+  context,
+});
 
 /**
  * Project the registered Vim shortcut scope into learnable HUD groups.
@@ -191,8 +189,8 @@ export function createVimHudCommand(
  * contextual descriptions because the same Vim keys change granularity after
  * the user refines into text.
  */
-export function getVimHudLegendGroups(): readonly VimHudLegendGroup[] {
-  return VIM_HUD_LEGEND_GROUP_SPECS.map((group) => ({
+export const getVimHudLegendGroups = (): readonly VimHudLegendGroup[] =>
+  VIM_HUD_LEGEND_GROUP_SPECS.map((group) => ({
     id: group.id,
     title: group.title,
     description: group.description,
@@ -205,15 +203,14 @@ export function getVimHudLegendGroups(): readonly VimHudLegendGroup[] {
       };
     }),
   }));
-}
 
 /**
  * Return whether a legend group represents the HUD's current movement level.
  */
-export function isVimHudLegendGroupActive(
+export const isVimHudLegendGroupActive = (
   groupId: VimHudLegendGroupId,
   phase: VimHudPhase
-): boolean {
+): boolean => {
   switch (phase) {
     case "BLOCK":
     case "INLINE": {
@@ -231,16 +228,16 @@ export function isVimHudLegendGroupActive(
       return groupId === "annotation";
     }
   }
-}
+};
 
 /**
  * Project live Vim navigation state and the latest motion into the video HUD's
  * semantic phase vocabulary.
  */
-export function getVimHudPhase(
+export const getVimHudPhase = (
   state: VimSelectionHudContext,
   actionId?: VimSelectionActionId
-): VimHudPhase {
+): VimHudPhase => {
   switch (state) {
     case "action": {
       return "ACTION";
@@ -295,4 +292,4 @@ export function getVimHudPhase(
       }
     }
   }
-}
+};

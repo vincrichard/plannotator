@@ -41,11 +41,9 @@ export interface StrictAnnotateFlags {
  * 2 here. This predicate is the single definition both the exit-code path
  * and the tolerance bypass read, so the two can never drift.
  */
-export function isStrictAnnotateInvocation(
+export const isStrictAnnotateInvocation = (
   flags: StrictAnnotateFlags
-): boolean {
-  return flags.requireApproval || !!flags.resultFile;
-}
+): boolean => flags.requireApproval || !!flags.resultFile;
 
 /**
  * Exit code for an annotate startup failure (missing path, unreachable URL,
@@ -55,13 +53,14 @@ export function isStrictAnnotateInvocation(
  * "the reviewer did not approve", so a startup failure must exit with the gate
  * error code instead — otherwise automation reads a typo'd path as a rejection.
  */
-export function annotateStartupFailureExitCode(
+export const annotateStartupFailureExitCode = (
   strict: StrictAnnotateFlags
-): number {
-  return isStrictAnnotateInvocation(strict) ? STRICT_GATE_ERROR_EXIT_CODE : 1;
-}
+): number =>
+  isStrictAnnotateInvocation(strict) ? STRICT_GATE_ERROR_EXIT_CODE : 1;
 
-export function serializeStrictAnnotateResult(result: AnnotateOutcome): string {
+export const serializeStrictAnnotateResult = (
+  result: AnnotateOutcome
+): string => {
   if (result.approved) {
     return JSON.stringify({
       decision: "approved",
@@ -75,25 +74,21 @@ export function serializeStrictAnnotateResult(result: AnnotateOutcome): string {
     decision: "annotated",
     feedback: result.feedback || "",
   });
-}
+};
 
-export function annotateOutcomeExitCode(
+export const annotateOutcomeExitCode = (
   result: AnnotateOutcome,
   requireApproval: boolean
-): number {
-  return requireApproval && !result.approved ? 1 : 0;
-}
+): number => (requireApproval && !result.approved ? 1 : 0);
 
-export function resolveResultFilePath(
+export const resolveResultFilePath = (
   resultFile: string,
   invocationCwd: string
-): string {
-  return resolve(invocationCwd, resultFile);
-}
+): string => resolve(invocationCwd, resultFile);
 
-export async function assertResultPathAvailable(
+export const assertResultPathAvailable = async (
   resultFile: string
-): Promise<void> {
+): Promise<void> => {
   let destinationExists = existsSync(resultFile);
   if (!destinationExists) {
     try {
@@ -116,7 +111,7 @@ export async function assertResultPathAvailable(
   if (!existsSync(parent) || !statSync(parent).isDirectory()) {
     throw new Error(`Result file parent does not exist: ${parent}`);
   }
-}
+};
 
 interface ResultFileOperations {
   open: typeof open;
@@ -132,11 +127,11 @@ const defaultResultFileOperations: ResultFileOperations = {
   write: (handle, contents) => handle.writeFile(contents, "utf-8"),
 };
 
-export async function writeAnnotateResultFile(
+export const writeAnnotateResultFile = async (
   resultFile: string,
   serialized: string,
   operations: ResultFileOperations = defaultResultFileOperations
-): Promise<void> {
+): Promise<void> => {
   const temporary = join(
     dirname(resultFile),
     `.${basename(resultFile)}.${process.pid}.${randomUUID()}.tmp`
@@ -155,4 +150,4 @@ export async function writeAnnotateResultFile(
     await operations.unlink(temporary).catch(() => {});
     throw error;
   }
-}
+};

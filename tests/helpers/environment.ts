@@ -6,14 +6,14 @@ import { join } from "node:path";
  * Create an environment-and-temp-directory fixture for integration tests.
  * Call reset before each test and restore from afterEach.
  */
-export function createTestEnvironment(
+export const createTestEnvironment = (
   envKeys: readonly string[],
   tempPrefix: string
 ): {
   reset(): void;
   makeTempDir(): string;
   restore(): void;
-} {
+} => {
   const savedEnv = new Map<string, string | undefined>();
   const tempDirs: string[] = [];
 
@@ -46,4 +46,4 @@ export function createTestEnvironment(
       }
     },
   };
-}
+};

@@ -19,7 +19,7 @@ export interface T3WorkerEntry {
   directory: string;
 }
 
-function isEntry(value: unknown): value is Omit<T3WorkerEntry, "directory"> {
+const isEntry = (value: unknown): value is Omit<T3WorkerEntry, "directory"> => {
   const v = value as Record<string, unknown> | null;
   return (
     !!v &&
@@ -33,10 +33,10 @@ function isEntry(value: unknown): value is Omit<T3WorkerEntry, "directory"> {
     typeof v.token === "string" &&
     v.token.length >= 32
   );
-}
+};
 
 /** Every worker registry under the data dir (running or left behind by a crash). */
-export function listT3Workers(dataDir: string): T3WorkerEntry[] {
+export const listT3Workers = (dataDir: string): T3WorkerEntry[] => {
   const root = join(dataDir, "t3-code");
   if (!existsSync(root)) {
     return [];
@@ -59,7 +59,7 @@ export function listT3Workers(dataDir: string): T3WorkerEntry[] {
     }
   }
   return entries;
-}
+};
 
 function safeReaddir(path: string): string[] {
   try {
@@ -69,16 +69,16 @@ function safeReaddir(path: string): string[] {
   }
 }
 
-function alive(pid: number): boolean {
+const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
     return (error as { code?: string }).code === "EPERM";
   }
-}
+};
 
-async function workerAnswers(entry: T3WorkerEntry): Promise<boolean> {
+const workerAnswers = async (entry: T3WorkerEntry): Promise<boolean> => {
   try {
     const response = await fetch(`http://127.0.0.1:${entry.port}/health`, {
       headers: { authorization: `Bearer ${entry.token}` },
@@ -96,7 +96,7 @@ async function workerAnswers(entry: T3WorkerEntry): Promise<boolean> {
   } catch {
     return false;
   }
-}
+};
 
 export interface T3WorkerStop {
   entry: T3WorkerEntry;
@@ -104,10 +104,10 @@ export interface T3WorkerStop {
 }
 
 /** Stop the running workers (optionally only one endpoint's). Reviews stay open. */
-export async function stopT3Workers(
+export const stopT3Workers = async (
   dataDir: string,
   endpoint?: string
-): Promise<T3WorkerStop[]> {
+): Promise<T3WorkerStop[]> => {
   const results: T3WorkerStop[] = [];
   for (const entry of listT3Workers(dataDir)) {
     if (endpoint !== undefined && entry.endpoint !== endpoint) {
@@ -132,7 +132,9 @@ export async function stopT3Workers(
     }
     const deadline = Date.now() + 5000;
     while (alive(entry.pid) && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
     }
     results.push({
       entry,
@@ -143,12 +145,12 @@ export async function stopT3Workers(
     });
   }
   return results;
-}
+};
 
 /** What `stopT3Workers` would stop, for a dry run. */
-export async function runningT3Workers(
+export const runningT3Workers = async (
   dataDir: string
-): Promise<T3WorkerEntry[]> {
+): Promise<T3WorkerEntry[]> => {
   const running: T3WorkerEntry[] = [];
   for (const entry of listT3Workers(dataDir)) {
     if (await workerAnswers(entry)) {
@@ -156,4 +158,4 @@ export async function runningT3Workers(
     }
   }
   return running;
-}
+};

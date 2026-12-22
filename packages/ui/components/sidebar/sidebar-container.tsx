@@ -341,9 +341,9 @@ export const SidebarContainer: React.FC<SidebarContainerProps> = ({
               </svg>
             }
             label="Files"
-            {...(hasFileAnnotations !== undefined
-              ? { badge: hasFileAnnotations }
-              : {})}
+            {...(hasFileAnnotations === undefined
+              ? {}
+              : { badge: hasFileAnnotations })}
             touch={compact}
           />
         )}

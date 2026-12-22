@@ -102,7 +102,7 @@ afterEach(() => {
 });
 
 /** A fake OpenCode 2 context: transcript notices and prompts are recorded. */
-function makeHost() {
+const makeHost = () => {
   const prompts: { sessionID: string; text: string }[] = [];
   const notices: {
     sessionID: string;
@@ -140,12 +140,12 @@ function makeHost() {
     launches: registry,
   };
   return { prompts, notices, registry, deps };
-}
+};
 
-async function waitFor<T>(
+const waitFor = async <T>(
   read: () => T | undefined | null | false,
   ms = 20_000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -157,10 +157,10 @@ async function waitFor<T>(
     }
     await Bun.sleep(25);
   }
-}
+};
 
 /** Run the slash command with `words`, wait for the page, and answer with feedback. */
-async function openAndSendFeedback(words: string) {
+const openAndSendFeedback = async (words: string) => {
   const host = makeHost();
   const running = runNativeCommand(
     "plannotator-annotate",
@@ -192,7 +192,7 @@ async function openAndSendFeedback(words: string) {
   expect(res.status).toBe(200);
   await running;
   return { host, plan, launch };
-}
+};
 
 describe.skipIf(process.platform === "win32")(
   "OpenCode 2 /plannotator-annotate words through the real CLI",

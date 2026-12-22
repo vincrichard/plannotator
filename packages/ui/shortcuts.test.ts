@@ -491,8 +491,10 @@ describe("shortcuts", () => {
     expect(parseDoubleTapBinding("Shift Shift")).toBe("Shift");
     expect(parseDoubleTapBinding("Alt hold")).toBeNull();
     expect(parseDoubleTapBinding("Mod+Enter")).toBeNull();
-    expect(parseDoubleTapBinding("Alt Shift")).toBeNull(); // different keys
-    expect(parseDoubleTapBinding("Alt+Shift Alt+Shift")).toBeNull(); // multi-key groups
+    // different keys
+    expect(parseDoubleTapBinding("Alt Shift")).toBeNull();
+    // multi-key groups
+    expect(parseDoubleTapBinding("Alt+Shift Alt+Shift")).toBeNull();
   });
 
   it("matches key names for sequential binding support", () => {

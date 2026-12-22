@@ -4,20 +4,18 @@ import type { GitContext } from "@plannotator/shared/review-core";
 
 import { resolveInitialDiffType } from "./vcs";
 
-function context(overrides: Partial<GitContext>): GitContext {
-  return {
-    currentBranch: "feature",
-    defaultBranch: "main",
-    diffOptions: [
-      { id: "uncommitted", label: "Uncommitted changes" },
-      { id: "merge-base", label: "Committed changes" },
-    ],
-    worktrees: [],
-    availableBranches: { local: [], remote: [] },
-    vcsType: "git",
-    ...overrides,
-  };
-}
+const context = (overrides: Partial<GitContext>): GitContext => ({
+  currentBranch: "feature",
+  defaultBranch: "main",
+  diffOptions: [
+    { id: "uncommitted", label: "Uncommitted changes" },
+    { id: "merge-base", label: "Committed changes" },
+  ],
+  worktrees: [],
+  availableBranches: { local: [], remote: [] },
+  vcsType: "git",
+  ...overrides,
+});
 
 describe("resolveInitialDiffType", () => {
   test("preserves configured Git diff modes when available", () => {

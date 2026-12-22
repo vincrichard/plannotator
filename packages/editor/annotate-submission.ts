@@ -43,14 +43,16 @@ export interface AnnotateApprovalBodyInput {
 export const ANNOTATE_NO_FEEDBACK_SENTENCE =
   "User reviewed the document and has no feedback.";
 
-export function buildAnnotateApprovalBody(input: AnnotateApprovalBodyInput): {
+export const buildAnnotateApprovalBody = (
+  input: AnnotateApprovalBodyInput
+): {
   draftGeneration: number;
   feedback?: string;
   annotations?: unknown[];
   codeAnnotations?: unknown[];
   selectedMessageId?: string;
   feedbackScope?: "message" | "messages";
-} {
+} => {
   if (!input.supported) {
     return { draftGeneration: input.draftGeneration };
   }
@@ -65,7 +67,7 @@ export function buildAnnotateApprovalBody(input: AnnotateApprovalBodyInput): {
       : {}),
     ...(input.feedbackScope ? { feedbackScope: input.feedbackScope } : {}),
   };
-}
+};
 
 export interface CompleteAnnotateFeedbackInput {
   blocks: Block[];
@@ -96,9 +98,9 @@ export interface CompleteAnnotateFeedbackInput {
   approvalFraming?: boolean;
 }
 
-export function buildCompleteAnnotateFeedback(
+export const buildCompleteAnnotateFeedback = (
   input: CompleteAnnotateFeedbackInput
-): string {
+): string => {
   let annotationsText: string;
 
   if (input.messageEntries) {
@@ -169,7 +171,7 @@ export function buildCompleteAnnotateFeedback(
       }
       // The secondary sections open with a blank line to separate them from
       // the section before; with no primary section that line led the payload.
-      annotationsText = annotationsText.replace(/^\n+/, "");
+      annotationsText = annotationsText.replace(/^\n+/u, "");
     }
   }
 
@@ -185,4 +187,4 @@ export function buildCompleteAnnotateFeedback(
     input.directEditsSection,
     input.savedFileChangesSection
   );
-}
+};

@@ -27,7 +27,7 @@ export const DiagramInlineSource: React.FC<{
 }> = ({ block, kind }) => (
   <pre className="bg-muted/50 border-border/30 overflow-x-auto rounded-lg border p-4 text-[13px]">
     <code
-      className={`pn-code font-mono language-${block.language?.trim().split(/\s+/, 1)[0] ?? kind}`}
+      className={`pn-code font-mono language-${block.language?.trim().split(/\s+/u, 1)[0] ?? kind}`}
     >
       {block.content}
     </code>

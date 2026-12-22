@@ -18,7 +18,7 @@ interface DiffTypePickerProps {
  * HEAD~N pass through unchanged (mirrors review-core's displayRef).
  */
 const displayRef = (ref: string): string =>
-  /^[0-9a-f]{7,}$/i.test(ref) ? ref.slice(0, 7) : ref;
+  /^[0-9a-f]{7,}$/iu.test(ref) ? ref.slice(0, 7) : ref;
 
 /**
  * Plain-English explanations shown in a tooltip next to each option.

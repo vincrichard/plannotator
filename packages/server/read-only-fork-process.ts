@@ -28,7 +28,7 @@ export interface JsonLinesRun {
 }
 
 /** Runs a CLI that prints one JSON object per line, with the startup, size and cancellation limits every discussion fork shares. */
-export function runJsonLines(run: JsonLinesRun): Promise<unknown> {
+export const runJsonLines = (run: JsonLinesRun): Promise<unknown> => {
   const child = spawn(run.executable, run.args, {
     cwd: run.cwd,
     env: run.env,
@@ -117,4 +117,4 @@ export function runJsonLines(run: JsonLinesRun): Promise<unknown> {
       abort();
     }
   });
-}
+};

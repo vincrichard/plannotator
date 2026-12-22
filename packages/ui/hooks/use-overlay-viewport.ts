@@ -22,7 +22,7 @@ import { useCallback, useRef, useState } from "react";
  * render because the ref is populated after mount and nothing retriggers
  * dependent effects.
  */
-export function useOverlayViewport<T extends HTMLElement = HTMLElement>() {
+export const useOverlayViewport = <T extends HTMLElement = HTMLElement>() => {
   const ref = useRef<T | null>(null);
   const [viewport, setViewport] = useState<T | null>(null);
 
@@ -33,4 +33,4 @@ export function useOverlayViewport<T extends HTMLElement = HTMLElement>() {
   }, []);
 
   return { ref, viewport, onViewportReady };
-}
+};

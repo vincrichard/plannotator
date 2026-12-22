@@ -61,13 +61,13 @@ export interface DiagramAskAIInput {
 }
 
 /** A fence that no backtick run in the source can close early. */
-function fenceFor(source: string): string {
+const fenceFor = (source: string): string => {
   let longest = 0;
-  for (const run of source.match(/`+/g) ?? []) {
+  for (const run of source.match(/`+/gu) ?? []) {
     longest = Math.max(longest, run.length);
   }
   return "`".repeat(Math.max(4, longest + 1));
-}
+};
 
 /** A line longer than the whole budget is cut, with a visible marker. */
 const TRUNCATION_MARKER = "…";
@@ -81,11 +81,11 @@ const TRUNCATION_MARKER = "…";
  * exceeds MAX_ASK_AI_DIAGRAM_SOURCE_CHARS (newlines included). Returns
  * 1-based DIAGRAM lines and the text to quote.
  */
-function sourceWindow(
+const sourceWindow = (
   lines: readonly string[],
   anchor: DiagramAnchor,
   offset: number
-): { first: number; last: number; body: string; excerpt: boolean } | null {
+): { first: number; last: number; body: string; excerpt: boolean } | null => {
   let wholeFirst = 1;
   let wholeLast = lines.length;
   while (wholeLast > 0 && (lines[wholeLast - 1] ?? "").trim() === "") {
@@ -161,10 +161,10 @@ function sourceWindow(
     body,
     excerpt: truncated || first > wholeFirst || last < wholeLast,
   };
-}
+};
 
 /** The agent-facing identity of a diagram part (the `detail` Ask AI sends). */
-export function diagramIdentityForAskAI(input: DiagramAskAIInput): string {
+export const diagramIdentityForAskAI = (input: DiagramAskAIInput): string => {
   const { kind, anchor, source, sourceLineOffset } = input;
   const out: string[] = [diagramAnchorLocationLine(anchor)];
   for (const extra of input.additionalTargets ?? []) {
@@ -189,12 +189,12 @@ export function diagramIdentityForAskAI(input: DiagramAskAIInput): string {
     out.push(`${fence}${FENCE_LANGUAGE[kind]}\n${body}\n${fence}`);
   }
   return out.join("\n");
-}
+};
 
 /** The Ask AI context for a question asked from a diagram comment. */
-export function diagramAskAIContext(
+export const diagramAskAIContext = (
   input: DiagramAskAIInput
-): CommentAskAIContext {
+): CommentAskAIContext => {
   const { kind, anchor } = input;
   const engine = ENGINE_LABELS[kind];
   return {
@@ -207,4 +207,4 @@ export function diagramAskAIContext(
     ...(input.sourcePath === undefined ? {} : { sourcePath: input.sourcePath }),
     detail: diagramIdentityForAskAI(input),
   };
-}
+};

@@ -169,12 +169,10 @@ interface Route {
   pair?: boolean;
 }
 
-function readRoute(): Route {
-  return routeOf(window.location.hash);
-}
+const readRoute = (): Route => routeOf(window.location.hash);
 
 function routeOf(fullHash: string): Route {
-  const hash = fullHash.replace(/^#/, "");
+  const hash = fullHash.replace(/^#/u, "");
   const settingsAt = parseSettingsHash(hash);
   if (settingsAt) {
     return {
@@ -221,12 +219,12 @@ function routeOf(fullHash: string): Route {
 }
 
 /** The route's hash, `#thread=…` (empty for the list at rest). */
-function hashOf(route: Route): string {
+const hashOf = (route: Route): string => {
   let hash = "";
   if (route.page === "settings") {
     hash = settingsHash({
       section: route.section ?? null,
-      ...(route.pair !== undefined ? { pair: route.pair } : {}),
+      ...(route.pair === undefined ? {} : { pair: route.pair }),
     });
   } else if (route.page === "whats-new") {
     hash = new URLSearchParams({ "whats-new": route.version ?? "" }).toString();
@@ -263,12 +261,11 @@ function hashOf(route: Route): string {
     hash = params.toString();
   }
   return hash ? `#${hash}` : "";
-}
+};
 
 /** The hash the page shows now, in hashOf's spelling (`#` alone reads as none). */
-function currentHash(): string {
-  return window.location.hash === "#" ? "" : window.location.hash;
-}
+const currentHash = (): string =>
+  window.location.hash === "#" ? "" : window.location.hash;
 
 /**
  * Write the route to the hash. `replace` swaps the current history entry
@@ -277,7 +274,10 @@ function currentHash(): string {
  * its state (the screen it was opened from, history.ts), so that Back is still
  * the browser's Back on a phone.
  */
-function writeRoute(route: Route, options: { replace?: boolean } = {}): void {
+const writeRoute = (
+  route: Route,
+  options: { replace?: boolean } = {}
+): void => {
   const hash = hashOf(route);
   const next = hash || window.location.pathname + window.location.search;
   if (options.replace) {
@@ -289,11 +289,11 @@ function writeRoute(route: Route, options: { replace?: boolean } = {}): void {
     pushScreen(hash, currentHash(), next);
   }
   window.dispatchEvent(new HashChangeEvent("hashchange"));
-}
+};
 
 /** A `msg=` with no thread to land in (a hand-edited or truncated link) leaves the address bar; the route already ignores it. */
-function stripStrayMsg(): void {
-  const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+const stripStrayMsg = (): void => {
+  const params = new URLSearchParams(window.location.hash.replace(/^#/u, ""));
   if (!params.has("msg") || params.get("thread")) {
     return;
   }
@@ -303,7 +303,7 @@ function stripStrayMsg(): void {
     "",
     hash || window.location.pathname + window.location.search
   );
-}
+};
 
 /**
  * Leave the screen on top for the one under it (a thread for the list, a
@@ -312,11 +312,11 @@ function stripStrayMsg(): void {
  * button agree. On a desktop, and for a screen reached any other way, it is
  * a new entry, so the browser's Back reopens what was just closed.
  */
-function closeTo(route: Route): void {
+const closeTo = (route: Route): void => {
   if (!((isPhone() || leavesCoveringPane(route)) && backTo(hashOf(route)))) {
     writeRoute(route);
   }
-}
+};
 
 /**
  * Which panes cover their list now (a window too narrow for both, stack.ts),
@@ -340,16 +340,11 @@ function leavesCoveringPane(route: Route): boolean {
 }
 
 /** The thread covers the list (a phone, a stacked window): the list is out of sight while a thread is open. */
-function listCovered(): boolean {
-  return isPhone() || covering.thread;
-}
+const listCovered = (): boolean => isPhone() || covering.thread;
 
 /** A row of the list on screen, by its thread (one element per row: the wide, two-line or phone row). */
-function rowElement(body: ParentNode, threadId: string): HTMLElement | null {
-  return body.querySelector<HTMLElement>(
-    `[data-thread-id="${CSS.escape(threadId)}"]`
-  );
-}
+const rowElement = (body: ParentNode, threadId: string): HTMLElement | null =>
+  body.querySelector<HTMLElement>(`[data-thread-id="${CSS.escape(threadId)}"]`);
 
 /**
  * The person's last way of acting: a key, or a pointer (a mouse, a finger,
@@ -380,17 +375,17 @@ if (typeof window !== "undefined") {
  * (`:focus-visible`). A row that holds focus because it was clicked, or because
  * the window put focus there after a mouse action, is not.
  */
-function keyboardFocused(el: Element): boolean {
+const keyboardFocused = (el: Element): boolean => {
   try {
     return el.matches(":focus-visible");
   } catch {
     // A DOM without the selector (tests): focus counts.
     return true;
   }
-}
+};
 
 /** Focus the first element on screen that matches one of `selectors`, in order (a list draws some rows twice, one hidden). */
-function focusFirst(selectors: readonly string[]): void {
+const focusFirst = (selectors: readonly string[]): void => {
   for (const selector of selectors) {
     const el = [...document.querySelectorAll<HTMLElement>(selector)].find(
       (candidate) => candidate.getClientRects().length > 0
@@ -400,9 +395,9 @@ function focusFirst(selectors: readonly string[]): void {
       return;
     }
   }
-}
+};
 
-function platformOf(): ConnectContext["platform"] {
+const platformOf = (): ConnectContext["platform"] => {
   const p = `${navigator.platform} ${navigator.userAgent}`.toLowerCase();
   if (p.includes("win")) {
     return "windows";
@@ -411,10 +406,10 @@ function platformOf(): ConnectContext["platform"] {
     return "mac";
   }
   return "linux";
-}
+};
 
 /** A reply is being typed: the box holds unsent text, or a text field has focus. The sound dialog waits. */
-function replyInProgress(): boolean {
+const replyInProgress = (): boolean => {
   if (unsentReply()) {
     return true;
   }
@@ -425,13 +420,12 @@ function replyInProgress(): boolean {
       active.tagName === "INPUT" ||
       active.isContentEditable)
   );
-}
+};
 
-function hasRows(sections: readonly InboxListSection[] | null): boolean {
-  return !!sections && sections.some((s) => s.threads.length > 0);
-}
+const hasRows = (sections: readonly InboxListSection[] | null): boolean =>
+  !!sections && sections.some((s) => s.threads.length > 0);
 
-function Inbox() {
+const Inbox = () => {
   const [route, setRoute] = useState<Route>(readRoute);
   // Open or closed as the person left it (⌘B or the toggle): a cookie of the Inbox's own, open when absent.
   const [sidebarOpen, setSidebarOpen] = useState(
@@ -1689,8 +1683,10 @@ function Inbox() {
       return;
     }
     // The new Inbox comes up on the same port: reload once it answers.
-    for (let i = 0; i < 100; i++) {
-      await new Promise((r) => setTimeout(r, 300));
+    for (let i = 0; i < 100; i += 1) {
+      await new Promise((r) => {
+        setTimeout(r, 300);
+      });
       try {
         const health = await inboxApi.health();
         if (health.serverSession !== before) {
@@ -2769,12 +2765,10 @@ function Inbox() {
       )}
     </div>
   );
-}
+};
 
-export function InboxApp() {
-  return (
-    <ThemeProvider defaultTheme="system">
-      <Inbox />
-    </ThemeProvider>
-  );
-}
+export const InboxApp = () => (
+  <ThemeProvider defaultTheme="system">
+    <Inbox />
+  </ThemeProvider>
+);

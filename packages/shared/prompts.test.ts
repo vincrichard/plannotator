@@ -271,7 +271,7 @@ describe("getPlanDeniedPrompt", () => {
   test("output is identical across runtimes modulo toolName (parity)", () => {
     const normalize = (s: string) =>
       s.replaceAll(
-        /ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/g,
+        /ExitPlanMode|submit_plan|exit_plan_mode|plannotator_submit_plan/gu,
         "TOOL"
       );
 
@@ -577,7 +577,7 @@ describe("getAnnotateApprovedWithNotesPrompt", () => {
     expect(result).toContain(
       "Carry the notes into subsequent work where applicable"
     );
-    expect(result).not.toMatch(/\baddress\b/i);
+    expect(result).not.toMatch(/\baddress\b/iu);
     expect(result).toBe(
       resolveTemplate(DEFAULT_ANNOTATE_APPROVED_WITH_NOTES_PROMPT, {
         contextBlock: "File: /src/app.ts\n\n",
@@ -711,7 +711,7 @@ describe("getReviewDeniedSuffix", () => {
       "Do not independently review the rest of the diff or search for issues that were not submitted"
     );
     expect(DEFAULT_REVIEW_DENIED_SUFFIX).not.toMatch(
-      /independently review the current diff yourself|start (?:a|an) (?:independent|new) review|surface what it missed|(?:find|search for) additional findings|actively look for/i
+      /independently review the current diff yourself|start (?:a|an) (?:independent|new) review|surface what it missed|(?:find|search for) additional findings|actively look for/iu
     );
   });
 

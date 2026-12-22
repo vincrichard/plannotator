@@ -72,10 +72,10 @@ const TEXT_PATCH = [
 const VIEWED_BUTTON = 'button[title*="viewed (V)"]';
 const STAGE_BUTTON = 'button[title*="this file (A)"]';
 
-async function waitFor<T>(
+const waitFor = async <T,>(
   read: () => T | null | undefined,
   timeoutMs = 3000
-): Promise<T> {
+): Promise<T> => {
   const start = Date.now();
   for (;;) {
     const value = read();
@@ -86,10 +86,12 @@ async function waitFor<T>(
       throw new Error("waitFor timed out");
     }
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
     });
   }
-}
+};
 
 describe.if(hasDom)("header control visibility (DOM)", () => {
   let root: Root | null = null;
@@ -115,7 +117,9 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
     root = createRoot(host);
     await act(async () => {
       root!.render(node);
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
     });
     return host;
   }
@@ -132,32 +136,30 @@ describe.if(hasDom)("header control visibility (DOM)", () => {
     globalThis.fetch = originalFetch;
   });
 
-  function view(
+  const view = (
     props: Partial<React.ComponentProps<typeof DiffViewer>>,
     onToggleViewed: () => void
-  ) {
-    return (
-      <DiffViewer
-        patch={TEXT_PATCH}
-        filePath="calc.ts"
-        diffStyle="unified"
-        annotations={[]}
-        selectedAnnotationId={null}
-        scrollTargetAnnotation={null}
-        pendingSelection={null}
-        onLineSelection={() => {}}
-        onAddAnnotation={() => {}}
-        onAddFileComment={() => {}}
-        onEditAnnotation={() => {}}
-        onSelectAnnotation={() => {}}
-        onDeleteAnnotation={() => {}}
-        onToggleViewed={onToggleViewed}
-        onStage={() => {}}
-        canStage
-        {...props}
-      />
-    );
-  }
+  ) => (
+    <DiffViewer
+      patch={TEXT_PATCH}
+      filePath="calc.ts"
+      diffStyle="unified"
+      annotations={[]}
+      selectedAnnotationId={null}
+      scrollTargetAnnotation={null}
+      pendingSelection={null}
+      onLineSelection={() => {}}
+      onAddAnnotation={() => {}}
+      onAddFileComment={() => {}}
+      onEditAnnotation={() => {}}
+      onSelectAnnotation={() => {}}
+      onDeleteAnnotation={() => {}}
+      onToggleViewed={onToggleViewed}
+      onStage={() => {}}
+      canStage
+      {...props}
+    />
+  );
 
   test("both header buttons render by default and Viewed fires its handler", async () => {
     let toggled = 0;

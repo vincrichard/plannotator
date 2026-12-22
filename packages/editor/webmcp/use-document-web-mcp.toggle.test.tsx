@@ -45,7 +45,7 @@ interface FakeContext extends ModelContextLike {
   tools: Map<string, ModelContextToolDescriptor>;
 }
 
-function fakeContext(): FakeContext {
+const fakeContext = (): FakeContext => {
   const tools = new Map<string, ModelContextToolDescriptor>();
   return {
     tools,
@@ -63,7 +63,7 @@ function fakeContext(): FakeContext {
       });
     },
   };
-}
+};
 
 const originalDescriptor = hasDom
   ? Object.getOwnPropertyDescriptor(document, "modelContext")
@@ -98,7 +98,7 @@ interface HarnessProps {
  * linkedDoc.open only schedules a state update, so the hook sees the new
  * document on a later commit, exactly as with useLinkedDoc.
  */
-function Harness({ folder = false, onAdd, onSelect }: HarnessProps) {
+const Harness = ({ folder = false, onAdd, onSelect }: HarnessProps) => {
   const [openPath, setOpenPath] = React.useState<string | null>(null);
   const [annotations, setAnnotations] = React.useState<Annotation[]>([]);
   const [activeFile, setActiveFile] = React.useState<string | null>(null);
@@ -186,17 +186,19 @@ function Harness({ folder = false, onAdd, onSelect }: HarnessProps) {
       onAdd?.(a);
       setAnnotations((prev) => [...prev, a]);
     },
-    editAnnotation: (id, patch) =>
+    editAnnotation: (id, patch) => {
       setAnnotations((prev) =>
         prev.map((a) => (a.id === id ? { ...a, ...patch } : a))
-      ),
-    deleteAnnotation: (id) =>
-      setAnnotations((prev) => prev.filter((a) => a.id !== id)),
+      );
+    },
+    deleteAnnotation: (id) => {
+      setAnnotations((prev) => prev.filter((a) => a.id !== id));
+    },
     selectAnnotation: (id) => onSelect?.(id),
     showBanner: () => {},
   });
   return null;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -205,7 +207,7 @@ let host: HTMLElement | null = null;
 // writes through rather than happy-dom's cookie jar.
 const stored = new Map<string, string>();
 
-async function mount(props: HarnessProps): Promise<FakeContext> {
+const mount = async (props: HarnessProps): Promise<FakeContext> => {
   const ctx = fakeContext();
   Object.defineProperty(document, "modelContext", {
     configurable: true,
@@ -218,23 +220,23 @@ async function mount(props: HarnessProps): Promise<FakeContext> {
     root.render(<Harness {...props} />);
   });
   return ctx;
-}
+};
 
 // Deliberately NOT wrapped in act(): a tool call that navigates waits for a
 // React commit, and act() would hold that commit until the callback settled,
 // which is the deadlock a real page never has. React commits on its own
 // scheduler here, as in the browser; the trailing act() drains what is left.
-async function call(
+const call = async (
   ctx: FakeContext,
   name: string,
   input: unknown
-): Promise<any> {
+): Promise<any> => {
   const response = await ctx.tools
     .get(`plannotator.${name}`)!
     .execute(input, { signal: new AbortController().signal });
   await act(async () => {});
   return response;
-}
+};
 
 beforeEach(() => {
   resetWebMcpActivity();

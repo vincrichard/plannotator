@@ -46,8 +46,8 @@ const concat = (...parts: Uint8Array[]) => {
 const u32be = (n: number) =>
   bytes((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
 
-function pngHeader(width: number, height: number): Uint8Array {
-  return concat(
+const pngHeader = (width: number, height: number): Uint8Array =>
+  concat(
     bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a),
     u32be(13),
     enc("IHDR"),
@@ -55,7 +55,6 @@ function pngHeader(width: number, height: number): Uint8Array {
     u32be(height),
     bytes(8, 6, 0, 0, 0)
   );
-}
 
 describe("sniffImageContentType (content type comes from bytes, never the name)", () => {
   test("recognizes every served raster format by its signature", () => {
@@ -406,7 +405,7 @@ describe("handleReviewImageRequest (request rules)", () => {
   test("never reads a side for an unavailable session, a stale snapshot, or a file outside the patch", async () => {
     let reads = 0;
     const readSide = async () => {
-      reads++;
+      reads += 1;
       return { kind: "ok" as const, bytes: pngHeader(1, 1) };
     };
     const cases: [
@@ -561,9 +560,9 @@ describe("PR platform byte fetchers", () => {
   };
   const b64 = (data: Uint8Array) => btoa(String.fromCharCode(...data));
 
-  function fakeRuntime(
+  const fakeRuntime = (
     responses: Record<string, string>
-  ): PRRuntime & { calls: string[] } {
+  ): PRRuntime & { calls: string[] } => {
     const calls: string[] = [];
     return {
       calls,
@@ -576,7 +575,7 @@ describe("PR platform byte fetchers", () => {
           : { stdout: "", stderr: "gh: Not Found (HTTP 404)", exitCode: 1 };
       },
     };
-  }
+  };
 
   test("GitHub: files over 1 MB (encoding none) come from the blobs API", async () => {
     const data = pngHeader(2, 2);
@@ -792,7 +791,7 @@ describe("request aborts (scrolling past cards must not hold the read slots)", (
         maxBytes: 10,
         signal: controller.signal,
         fetchBytes: async () => {
-          calls++;
+          calls += 1;
           return { kind: "missing" };
         },
       })
@@ -891,10 +890,12 @@ describe("createConcurrencyLimiter", () => {
     await Promise.all(
       Array.from({ length: 12 }, () =>
         run(async () => {
-          active++;
+          active += 1;
           peak = Math.max(peak, active);
-          await new Promise((resolve) => setTimeout(resolve, 5));
-          active--;
+          await new Promise((resolve) => {
+            setTimeout(resolve, 5);
+          });
+          active -= 1;
         })
       )
     );

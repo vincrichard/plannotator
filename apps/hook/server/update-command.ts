@@ -63,7 +63,7 @@ export interface UpdateCommandDeps {
   ) => Promise<number>;
 }
 
-function checksOffSource(env: NodeJS.ProcessEnv): string | null {
+const checksOffSource = (env: NodeJS.ProcessEnv): string | null => {
   const fromEnv = parseUpdateCheckEnv(env);
   if (fromEnv === false) {
     return "PLANNOTATOR_UPDATE_CHECK=0";
@@ -74,12 +74,12 @@ function checksOffSource(env: NodeJS.ProcessEnv): string | null {
   return resolveUpdateCheck(loadConfig(), env)
     ? null
     : '{ "updateCheck": false } in config.json';
-}
+};
 
-export async function runUpdateCommand(
+export const runUpdateCommand = async (
   args: string[],
   deps: UpdateCommandDeps
-): Promise<number> {
+): Promise<number> => {
   const out = deps.out ?? ((t: string) => process.stdout.write(t));
   const err = deps.err ?? ((t: string) => process.stderr.write(t));
   const env = deps.env ?? process.env;
@@ -200,4 +200,4 @@ export async function runUpdateCommand(
     );
   }
   return 0;
-}
+};

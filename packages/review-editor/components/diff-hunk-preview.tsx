@@ -28,12 +28,12 @@ interface DiffHunkPreviewProps {
  * Build the unsafeCSS string for @pierre/diffs by reading computed CSS variables.
  * Called synchronously so the first render is already themed (no flash on tooltip open).
  */
-function buildPierreCSS(
+const buildPierreCSS = (
   mode: "light" | "dark",
   fontFamily: string,
   fontSize: string,
   lineBgIntensity: DiffLineBgIntensity
-): string {
+): string => {
   try {
     const styles = getComputedStyle(document.documentElement);
     const bg = styles.getPropertyValue("--background").trim();
@@ -70,7 +70,7 @@ function buildPierreCSS(
   } catch {
     return "";
   }
-}
+};
 
 /**
  * Renders a small inline diff hunk using @pierre/diffs.

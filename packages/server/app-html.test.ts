@@ -35,7 +35,7 @@ const environment = createTestEnvironment(
   "plannotator-app-html-"
 );
 
-async function isolate(remote: boolean): Promise<void> {
+const isolate = async (remote: boolean): Promise<void> => {
   environment.reset();
   process.env.PLANNOTATOR_DATA_DIR = environment.makeTempDir();
   process.env.PLANNOTATOR_BROWSER = "/usr/bin/true";
@@ -46,7 +46,7 @@ async function isolate(remote: boolean): Promise<void> {
     await closeServer(servers[0]);
     process.env.PLANNOTATOR_PORT = String(start);
   }
-}
+};
 
 afterEach(() => {
   environment.restore();

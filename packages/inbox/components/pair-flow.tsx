@@ -32,7 +32,7 @@ import { qrModules } from "../qr";
 const PAIRED_POLL_MS = 2000;
 
 /** The pairing link as a QR code: black on white whatever the theme, so every camera reads it. */
-function QrCode({ link }: { link: string }) {
+const QrCode = ({ link }: { link: string }) => {
   const path = useMemo(() => qrModules(link), [link]);
   return (
     <svg
@@ -53,12 +53,12 @@ function QrCode({ link }: { link: string }) {
       <path d={path.d} fill="#000" />
     </svg>
   );
-}
+};
 
-function countdown(ms: number): string {
+const countdown = (ms: number): string => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
+};
 
 const CHECK_ICON: Record<
   CheckLine["status"],
@@ -70,39 +70,35 @@ const CHECK_ICON: Record<
   later: { icon: "minus", word: "Not checked yet" },
 };
 
-function Checks({ lines }: { lines: CheckLine[] }) {
-  return (
-    <ul className="ib-checks">
-      {lines.map((line) => (
-        <li
-          key={line.text}
-          className={`ib-ck-${line.status}`}
-          data-check={line.status}
-        >
-          <Icon name={CHECK_ICON[line.status].icon} size={14} />
-          <span>
-            <span className="ib-sr">{CHECK_ICON[line.status].word}: </span>
-            {line.text}
-            {line.fix && <span className="ib-fix">{line.fix}</span>}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
+const Checks = ({ lines }: { lines: CheckLine[] }) => (
+  <ul className="ib-checks">
+    {lines.map((line) => (
+      <li
+        key={line.text}
+        className={`ib-ck-${line.status}`}
+        data-check={line.status}
+      >
+        <Icon name={CHECK_ICON[line.status].icon} size={14} />
+        <span>
+          <span className="ib-sr">{CHECK_ICON[line.status].word}: </span>
+          {line.text}
+          {line.fix && <span className="ib-fix">{line.fix}</span>}
+        </span>
+      </li>
+    ))}
+  </ul>
+);
 
-function Needs({ items }: { items: string[] }) {
-  return (
-    <ul className="ib-checks">
-      {items.map((item) => (
-        <li key={item} className="ib-ck-need">
-          <Icon name="phone" size={14} />
-          <span>{item}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
+const Needs = ({ items }: { items: string[] }) => (
+  <ul className="ib-checks">
+    {items.map((item) => (
+      <li key={item} className="ib-ck-need">
+        <Icon name="phone" size={14} />
+        <span>{item}</span>
+      </li>
+    ))}
+  </ul>
+);
 
 export interface PairFlowProps {
   lan: LanState | null;
@@ -128,7 +124,7 @@ type Step = "reach" | "scan" | "paired";
  * then the code, then Paired. The code is shown only once a way is switched
  * on; the checks beside each way never hold the person in step 1 (pairing.ts).
  */
-export function PairFlow({
+export const PairFlow = ({
   lan,
   tailnet,
   busy,
@@ -138,7 +134,7 @@ export function PairFlow({
   onRefreshWays,
   readDevices,
   onClose,
-}: PairFlowProps) {
+}: PairFlowProps) => {
   const [step, setStep] = useState<Step>("reach");
   const [checks, setChecks] = useState<PairingChecks | null>(null);
   const [checking, setChecking] = useState(false);
@@ -770,4 +766,4 @@ export function PairFlow({
       </div>
     </div>
   );
-}
+};

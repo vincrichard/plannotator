@@ -14,14 +14,14 @@ const changeSymbols: Record<string, string> = {
   reordered: "↕",
 };
 
-export function getChangeSymbol(changeType: string): string {
+export const getChangeSymbol = (changeType: string): string => {
   if (changeType.includes("renamed") || changeType.includes("moved")) {
     return "↻";
   }
   return changeSymbols[changeType] ?? "∆";
-}
+};
 
-export function getChangeClass(changeType: string): string {
+export const getChangeClass = (changeType: string): string => {
   if (changeType.includes("added")) {
     return "added";
   }
@@ -38,29 +38,30 @@ export function getChangeClass(changeType: string): string {
     return "reordered";
   }
   return "modified";
-}
+};
 
-export function getDisplayName(change: SemanticDiffChange): string {
+export const getDisplayName = (change: SemanticDiffChange): string => {
   if (change.oldEntityName && change.oldEntityName !== change.entityName) {
     return `${change.oldEntityName} -> ${change.entityName}`;
   }
   return change.entityName;
-}
+};
 
-export function getBinaryDisplayName(change: SemanticDiffBinaryChange): string {
+export const getBinaryDisplayName = (
+  change: SemanticDiffBinaryChange
+): string => {
   if (change.oldFilePath && change.oldFilePath !== change.filePath) {
     return `${change.oldFilePath} -> ${change.filePath}`;
   }
   return "file";
-}
+};
 
-export function getBinaryStatus(change: SemanticDiffBinaryChange): string {
-  return change.fileStatus || change.changeType;
-}
+export const getBinaryStatus = (change: SemanticDiffBinaryChange): string =>
+  change.fileStatus || change.changeType;
 
-export function lineSelectionForChange(
+export const lineSelectionForChange = (
   change: SemanticDiffChange
-): SelectedLineRange | null {
+): SelectedLineRange | null => {
   const deleted = change.changeType === "deleted";
   const start = deleted ? change.oldStartLine : change.startLine;
   const end = deleted ? change.oldEndLine : change.endLine;
@@ -73,15 +74,14 @@ export function lineSelectionForChange(
     end: end && end >= start ? end : start,
     side: deleted ? "deletions" : "additions",
   };
-}
+};
 
 /**
  * Orphan = module-level change sem couldn't attach to a named entity. Sem hides
  * these by default (only the summary count surfaces them); we do the same.
  */
-export function isOrphanChange(change: SemanticDiffChange): boolean {
-  return change.entityType === "orphan";
-}
+export const isOrphanChange = (change: SemanticDiffChange): boolean =>
+  change.entityType === "orphan";
 
 export interface SemanticDiffGroup {
   filePath: string;
@@ -90,10 +90,10 @@ export interface SemanticDiffGroup {
 }
 
 /** Group changes by file, preserving order and dropping orphan (module-level) rows. */
-export function groupSemanticChangesByFile(
+export const groupSemanticChangesByFile = (
   changes: SemanticDiffChange[],
   binaryChanges: SemanticDiffBinaryChange[]
-): SemanticDiffGroup[] {
+): SemanticDiffGroup[] => {
   const groups: SemanticDiffGroup[] = [];
   const byPath = new Map<string, SemanticDiffGroup>();
   const getGroup = (filePath: string) => {
@@ -123,10 +123,10 @@ export function groupSemanticChangesByFile(
   }
 
   return groups;
-}
+};
 
 /** The terminal-style entity rows, shared by the semantic panel and the file-header popover. */
-export function SemanticDiffRows({
+export const SemanticDiffRows = ({
   changes,
   binaryChanges,
   onOpenChange,
@@ -136,57 +136,55 @@ export function SemanticDiffRows({
   binaryChanges: SemanticDiffBinaryChange[];
   onOpenChange: (change: SemanticDiffChange) => void;
   onOpenBinary: (change: SemanticDiffBinaryChange) => void;
-}) {
-  return (
-    <>
-      {changes.map((change, index) => (
+}) => (
+  <>
+    {changes.map((change, index) => (
+      <button
+        type="button"
+        className="semantic-diff-row"
+        key={
+          change.entityId ??
+          `${change.filePath}:${change.entityType}:${change.entityName}:${index}`
+        }
+        onClick={() => {
+          onOpenChange(change);
+        }}
+        title={`${change.filePath}${change.startLine ? `:${change.startLine}` : ""}`}
+      >
+        <span
+          className={`semantic-diff-symbol semantic-diff-symbol-${getChangeClass(change.changeType)}`}
+        >
+          {getChangeSymbol(change.changeType)}
+        </span>
+        <span className="semantic-diff-kind">{change.entityType}</span>
+        <span className="semantic-diff-name">{getDisplayName(change)}</span>
+        <span className="semantic-diff-status">{change.changeType}</span>
+      </button>
+    ))}
+    {binaryChanges.map((change, index) => {
+      const status = getBinaryStatus(change);
+      return (
         <button
           type="button"
           className="semantic-diff-row"
-          key={
-            change.entityId ??
-            `${change.filePath}:${change.entityType}:${change.entityName}:${index}`
-          }
+          key={`${change.filePath}:binary:${index}`}
           onClick={() => {
-            onOpenChange(change);
+            onOpenBinary(change);
           }}
-          title={`${change.filePath}${change.startLine ? `:${change.startLine}` : ""}`}
+          title={change.filePath}
         >
           <span
-            className={`semantic-diff-symbol semantic-diff-symbol-${getChangeClass(change.changeType)}`}
+            className={`semantic-diff-symbol semantic-diff-symbol-${getChangeClass(status)}`}
           >
-            {getChangeSymbol(change.changeType)}
+            {getChangeSymbol(status)}
           </span>
-          <span className="semantic-diff-kind">{change.entityType}</span>
-          <span className="semantic-diff-name">{getDisplayName(change)}</span>
-          <span className="semantic-diff-status">{change.changeType}</span>
+          <span className="semantic-diff-kind">binary</span>
+          <span className="semantic-diff-name">
+            {getBinaryDisplayName(change)}
+          </span>
+          <span className="semantic-diff-status">{status}</span>
         </button>
-      ))}
-      {binaryChanges.map((change, index) => {
-        const status = getBinaryStatus(change);
-        return (
-          <button
-            type="button"
-            className="semantic-diff-row"
-            key={`${change.filePath}:binary:${index}`}
-            onClick={() => {
-              onOpenBinary(change);
-            }}
-            title={change.filePath}
-          >
-            <span
-              className={`semantic-diff-symbol semantic-diff-symbol-${getChangeClass(status)}`}
-            >
-              {getChangeSymbol(status)}
-            </span>
-            <span className="semantic-diff-kind">binary</span>
-            <span className="semantic-diff-name">
-              {getBinaryDisplayName(change)}
-            </span>
-            <span className="semantic-diff-status">{status}</span>
-          </button>
-        );
-      })}
-    </>
-  );
-}
+      );
+    })}
+  </>
+);

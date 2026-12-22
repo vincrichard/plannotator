@@ -17,17 +17,17 @@ import React, { useMemo, useRef, useEffect } from "react";
 import { renderInlineMarkdown } from "../utils/render-inline-markdown";
 
 /** Check if content contains HTML tags that should be rendered natively. */
-const HTML_TAG_RE = /<[a-z][a-z0-9]*[\s/>]/i;
+const HTML_TAG_RE = /<[a-z][a-z0-9]*[\s/>]/iu;
 const containsHtml = (text: string) => HTML_TAG_RE.test(text);
 
 /** Renders sanitized HTML and hides broken images via ref (no inline event handlers). */
-function SafeHtml({
+const SafeHtml = ({
   html,
   as: Tag = "div",
 }: {
   html: string;
   as?: "div" | "span";
-}) {
+}) => {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!ref.current) {
@@ -42,45 +42,45 @@ function SafeHtml({
     });
   }, [html]);
   return <Tag ref={ref as any} dangerouslySetInnerHTML={{ __html: html }} />;
-}
+};
 
 /**
  * Render inline content — if it contains HTML tags, sanitize and render.
  * Otherwise use our markdown renderer.
  */
-function renderContent(content: string): React.ReactNode {
+const renderContent = (content: string): React.ReactNode => {
   if (containsHtml(content)) {
     return <SafeHtml html={sanitizeInlineHtml(content)} as="span" />;
   }
   return renderInlineMarkdown(content);
-}
+};
 
 /** Video file links (GitHub can't inline-play these either, but we can). */
-const VIDEO_EXT_RE = /\.(webm|mp4|mov|m4v|ogg)(\?[^\s)]*)?$/i;
+const VIDEO_EXT_RE = /\.(webm|mp4|mov|m4v|ogg)(\?[^\s)]*)?$/iu;
 
 /** A paragraph that is exactly one markdown link (or bare URL) to a video file. */
-function parseLoneVideoLink(
+const parseLoneVideoLink = (
   content: string
-): { url: string; label: string } | null {
+): { url: string; label: string } | null => {
   const t = content.trim();
-  const md = /^\[([^\]]*)\]\(([^)\s]+)\)$/.exec(t);
+  const md = /^\[([^\]]*)\]\(([^)\s]+)\)$/u.exec(t);
   if (md && md[2] !== undefined && VIDEO_EXT_RE.test(md[2])) {
     return { url: md[2], label: md[1] || md[2] };
   }
-  if (/^https?:\/\/\S+$/.test(t) && VIDEO_EXT_RE.test(t)) {
+  if (/^https?:\/\/\S+$/u.test(t) && VIDEO_EXT_RE.test(t)) {
     return { url: t, label: t };
   }
   return null;
-}
+};
 
 /** Render a simplified block-level markdown view (no annotation infrastructure). */
-export function MarkdownBody({
+export const MarkdownBody = ({
   markdown,
   textClassName = "text-xs",
 }: {
   markdown: string;
   textClassName?: string;
-}) {
+}) => {
   const blocks = useMemo(() => parseMarkdownToBlocks(markdown), [markdown]);
 
   return (
@@ -90,19 +90,19 @@ export function MarkdownBody({
       {renderBlocks(blocks)}
     </div>
   );
-}
+};
 
 /** A quote holding more than paragraphs (a code fence, a list, a nested
  *  quote): its content is the quote's own markdown, rendered as blocks. Past
  *  MAX_QUOTE_DEPTH nested quotes the rest is text (a PR comment can nest
  *  `>` thousands deep, and each level recurses). */
-function quoteBlocks(content: string, depth: number): Block[] | null {
+const quoteBlocks = (content: string, depth: number): Block[] | null => {
   if (depth + 1 >= MAX_QUOTE_DEPTH) {
     return null;
   }
   const inner = parseQuoteBody(content);
   return isProseQuote(inner) ? null : inner;
-}
+};
 
 /** `depth`: the number of quotes around these blocks. */
 function renderBlocks(blocks: Block[], depth = 0): React.ReactNode[] {

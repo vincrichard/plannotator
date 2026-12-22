@@ -10,10 +10,10 @@ import { Modal } from "./updates";
  */
 export type NotificationLine = "on" | "not-allowed" | "off" | "blocked";
 
-export function notificationLine(
+export const notificationLine = (
   enabled: boolean,
   permission: NotificationPermission | "unsupported"
-): NotificationLine {
+): NotificationLine => {
   if (permission === "unsupported") {
     return "on";
   }
@@ -24,7 +24,7 @@ export function notificationLine(
     return "off";
   }
   return permission === "granted" ? "on" : "not-allowed";
-}
+};
 
 export interface SoundIntroDialogProps {
   line: NotificationLine;
@@ -43,14 +43,14 @@ export interface SoundIntroDialogProps {
  * Turn it off · Keep it on. Keep it on has the first focus, Escape and the
  * backdrop keep it on, and Tab stays inside. No entrance motion.
  */
-export function SoundIntroDialog({
+export const SoundIntroDialog = ({
   line,
   playing,
   onPlay,
   onTurnOnNotifications,
   onKeep,
   onTurnOff,
-}: SoundIntroDialogProps) {
+}: SoundIntroDialogProps) => {
   const wrap = useRef<HTMLDivElement>(null);
   const shownLine = useRef(line);
   // The line changed under the person (Allow, Block, a change in another tab): focus follows it.
@@ -148,7 +148,7 @@ export function SoundIntroDialog({
       </div>
     </Modal>
   );
-}
+};
 
 /** Focus after the dialog when nothing focusable opened it: the page's heading. */
 function pageHeading(): HTMLElement | null {

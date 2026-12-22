@@ -43,11 +43,10 @@ export interface CommandFeedback {
   agent?: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object";
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object";
 
-function joinText(parts: unknown): string {
+const joinText = (parts: unknown): string => {
   if (!Array.isArray(parts)) {
     return "";
   }
@@ -58,13 +57,13 @@ function joinText(parts: unknown): string {
     )
     .map((part) => part.text)
     .join("\n");
-}
+};
 
-function bindingProxy<T extends object>(
+const bindingProxy = <T extends object>(
   target: T,
   overrides: Record<PropertyKey, unknown>
-): T {
-  return new Proxy(target, {
+): T =>
+  new Proxy(target, {
     get(object, key) {
       if (Object.hasOwn(overrides, key)) {
         return overrides[key];
@@ -75,14 +74,13 @@ function bindingProxy<T extends object>(
       return typeof value === "function" ? value.bind(object) : value;
     },
   });
-}
 
 /**
  * A view of `client` whose `session.prompt` to `sessionID` is recorded rather
  * than sent. Everything else (logging, toasts, listing agents and messages,
  * prompts to other sessions, `noReply` prompts) passes straight through.
  */
-export function createCommandTurnClient<T>(
+export const createCommandTurnClient = <T>(
   client: T,
   sessionID: string | undefined,
   options: {
@@ -97,7 +95,7 @@ export function createCommandTurnClient<T>(
   client: T;
   /** The recorded feedback, once; undefined when nothing was recorded. */
   take: () => CommandFeedback | undefined;
-} {
+} => {
   const recorded: CommandFeedback[] = [];
   const take = (): CommandFeedback | undefined => {
     if (recorded.length === 0) {
@@ -158,7 +156,7 @@ export function createCommandTurnClient<T>(
     }) as T,
     take,
   };
-}
+};
 
 /**
  * The agent each retargeted command message was BUILT with: the agent the user
@@ -251,12 +249,12 @@ export class CommandMessageAgents {
 }
 
 /** Put the recorded feedback into the command's own message. */
-export function appendCommandFeedback(
+export const appendCommandFeedback = (
   parts: unknown[],
   feedback: CommandFeedback
-): void {
+): void => {
   parts.push({ type: "text", text: feedback.text });
-}
+};
 
 /** A model reference as OpenCode 1 user messages carry it. */
 export interface CommandModelRef {
@@ -281,7 +279,7 @@ export interface FeedbackTarget {
   variant?: string;
 }
 
-function modelRef(value: unknown): CommandModelRef | undefined {
+const modelRef = (value: unknown): CommandModelRef | undefined => {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -295,7 +293,7 @@ function modelRef(value: unknown): CommandModelRef | undefined {
     return undefined;
   }
   return { providerID: value.providerID, modelID };
-}
+};
 
 /**
  * The order OpenCode registers its built-in agents in (`Agent.state`), which is
@@ -324,10 +322,10 @@ export type AgentVariantRule =
   | "offered"
   | "agent-model";
 
-export function agentVariantRule(
+export const agentVariantRule = (
   hostVersion: string | undefined
-): AgentVariantRule {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(hostVersion ?? "");
+): AgentVariantRule => {
+  const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(hostVersion ?? "");
   if (!match) {
     return "agent-model";
   }
@@ -349,7 +347,7 @@ export function agentVariantRule(
     return "offered";
   }
   return "agent-model";
-}
+};
 
 /**
  * Resolve what OpenCode 1 would have used for a prompt naming `namedAgent`
@@ -372,7 +370,7 @@ export function agentVariantRule(
  * Returns undefined when the agent cannot be resolved, in which case the
  * command's message is left exactly as OpenCode built it.
  */
-export function resolveFeedbackTarget(input: {
+export const resolveFeedbackTarget = (input: {
   namedAgent?: string;
   agents: readonly CommandAgentInfo[];
   /** `default_agent` from the OpenCode config, when set. */
@@ -385,7 +383,7 @@ export function resolveFeedbackTarget(input: {
    * `resolveCommandFeedbackTarget` in index.ts for why not the running host's).
    */
   hostVersion?: string;
-}): FeedbackTarget | undefined {
+}): FeedbackTarget | undefined => {
   let agent: CommandAgentInfo | undefined;
   if (input.namedAgent) {
     agent = input.agents.find((entry) => entry.name === input.namedAgent);
@@ -432,7 +430,7 @@ export function resolveFeedbackTarget(input: {
     ...(model && { model }),
     ...(variant && { variant }),
   };
-}
+};
 
 /** Feedback waiting for its message, with the target resolved at delivery time. */
 export interface PendingCommandFeedback {
@@ -454,14 +452,14 @@ export interface PendingCommandFeedback {
  * Applies only to the message that carries `pending.text` in `sessionID`, so
  * an unrelated prompt can never be retargeted. Returns whether it applied.
  */
-export function retargetCommandMessage(input: {
+export const retargetCommandMessage = (input: {
   sessionID: string;
   pending: PendingCommandFeedback;
   /** `chat.message`'s own input. */
   hook: { sessionID?: unknown };
   message: unknown;
   parts: unknown;
-}): boolean {
+}): boolean => {
   if (input.hook.sessionID !== input.sessionID || !isRecord(input.message)) {
     return false;
   }
@@ -497,4 +495,4 @@ export function retargetCommandMessage(input: {
     }
   }
   return true;
-}
+};

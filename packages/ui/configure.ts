@@ -135,7 +135,7 @@ export interface PlannotatorUIConfig {
   loadSettingsFromBackend?: boolean;
 }
 
-export function configurePlannotatorUI(config: PlannotatorUIConfig): void {
+export const configurePlannotatorUI = (config: PlannotatorUIConfig): void => {
   if (config.imageSrcResolver) {
     setImageSrcResolver(config.imageSrcResolver);
   }
@@ -191,4 +191,4 @@ export function configurePlannotatorUI(config: PlannotatorUIConfig): void {
   if (config.loadSettingsFromBackend) {
     configStore.loadFromBackend();
   }
-}
+};

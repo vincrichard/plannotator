@@ -50,9 +50,8 @@ export const AI_ENDPOINT_PATHS = [
  * Endpoints whose requests legitimately stay open (SSE answers, the bridge
  * long-poll): servers with a per-request idle timeout lift it for these.
  */
-export function isLongLivedAIEndpointPath(path: string): boolean {
-  return path === "/api/ai/query" || path === SESSION_BRIDGE_POLL_PATH;
-}
+export const isLongLivedAIEndpointPath = (path: string): boolean =>
+  path === "/api/ai/query" || path === SESSION_BRIDGE_POLL_PATH;
 
 /** A path handled by the shared AI endpoint runtime. */
 export type AIEndpointPath = (typeof AI_ENDPOINT_PATHS)[number];
@@ -60,9 +59,8 @@ export type AIEndpointPath = (typeof AI_ENDPOINT_PATHS)[number];
 const AI_ENDPOINT_PATH_SET: ReadonlySet<string> = new Set(AI_ENDPOINT_PATHS);
 
 /** Return whether a request path is a known shared AI endpoint. */
-export function isAIEndpointPath(path: string): path is AIEndpointPath {
-  return AI_ENDPOINT_PATH_SET.has(path);
-}
+export const isAIEndpointPath = (path: string): path is AIEndpointPath =>
+  AI_ENDPOINT_PATH_SET.has(path);
 
 // ---------------------------------------------------------------------------
 // Types for request/response
@@ -162,8 +160,8 @@ export interface AIEndpointDeps {
 /** Error code for a bridge request refused by `authorizeSessionBridgeRequest`. */
 export const SESSION_BRIDGE_FORBIDDEN_HOST = "session_bridge_forbidden_host";
 
-function sessionBridgeForbidden(): Response {
-  return Response.json(
+const sessionBridgeForbidden = (): Response =>
+  Response.json(
     {
       error:
         "Ask this session only answers pages opened on this machine (localhost, 127.0.0.1 or [::1] with this server's port).",
@@ -171,7 +169,6 @@ function sessionBridgeForbidden(): Response {
     },
     { status: 403 }
   );
-}
 
 const MAX_CLIENT_MAX_TURNS = 99;
 const MAX_CLIENT_BUDGET_USD = 5;
@@ -183,10 +180,10 @@ const MAX_CLIENT_BUDGET_USD = 5;
  * not pin the fallback for the life of the process while a persistently
  * broken tool is not re-spawned on every session.
  */
-export function createBestEffortOnce(
+export const createBestEffortOnce = (
   initialize: () => Promise<void>,
   retryAfterMs = 60_000
-): () => Promise<void> {
+): (() => Promise<void>) => {
   let result: Promise<void> | null = null;
   let failedAt = 0;
   return () => {
@@ -201,7 +198,7 @@ export function createBestEffortOnce(
     }
     return result;
   };
-}
+};
 
 /**
  * Deferred model discovery shared by both runtimes. Discovery spawns the
@@ -215,7 +212,7 @@ export function createBestEffortOnce(
  * resolving now would silently change the pick for the first session only, so
  * the session waits for discovery (bounded by the provider's own timeout).
  */
-export function createDeferredModelDiscovery() {
+export const createDeferredModelDiscovery = () => {
   const initializers = new Map<string, () => Promise<void>>();
   const background = new Map<
     string,
@@ -265,21 +262,27 @@ export function createDeferredModelDiscovery() {
       await initialize();
     },
   };
-}
+};
 
-function clampPositiveInteger(value: unknown, max: number): number | undefined {
+const clampPositiveInteger = (
+  value: unknown,
+  max: number
+): number | undefined => {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return undefined;
   }
   return Math.max(1, Math.min(max, Math.floor(value)));
-}
+};
 
-function clampPositiveNumber(value: unknown, max: number): number | undefined {
+const clampPositiveNumber = (
+  value: unknown,
+  max: number
+): number | undefined => {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     return undefined;
   }
   return Math.min(max, value);
-}
+};
 
 /**
  * Create the route handler map for AI endpoints.
@@ -295,7 +298,7 @@ function clampPositiveNumber(value: unknown, max: number): number | undefined {
  * }
  * ```
  */
-export function createAIEndpoints(deps: AIEndpointDeps) {
+export const createAIEndpoints = (deps: AIEndpointDeps) => {
   const {
     registry,
     catalogRegistry,
@@ -655,6 +658,6 @@ export function createAIEndpoints(deps: AIEndpointDeps) {
     [SESSION_BRIDGE_POLL_PATH]: handlePullBridge,
     [SESSION_BRIDGE_EVENT_PATH]: handlePullBridge,
   } as const;
-}
+};
 
 export type AIEndpoints = ReturnType<typeof createAIEndpoints>;

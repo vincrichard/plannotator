@@ -63,7 +63,7 @@ describe("MarkdownBody", () => {
     const md =
       "> Run this:\n>\n> ```\n> omp plugin install @plannotator/pi-extension\n> ```\n>\n> Then restart.";
     const html = renderToString(<MarkdownBody markdown={md} />);
-    expect(html.match(/<blockquote/g)).toHaveLength(1);
+    expect(html.match(/<blockquote/gu)).toHaveLength(1);
     expect(html).toContain("<pre");
     expect(html).toContain("omp plugin install @plannotator/pi-extension");
     expect(html).not.toContain("```");
@@ -73,7 +73,7 @@ describe("MarkdownBody", () => {
     const html = renderToString(
       <MarkdownBody markdown={"> one line\n> wrapped"} />
     );
-    expect(html.match(/<blockquote/g)).toHaveLength(1);
+    expect(html.match(/<blockquote/gu)).toHaveLength(1);
     expect(html).not.toContain("<pre");
   });
 
@@ -81,7 +81,7 @@ describe("MarkdownBody", () => {
     const html = renderToString(
       <MarkdownBody markdown={`${">".repeat(8000)} deepest`} />
     );
-    expect(html.match(/<blockquote/g)).toHaveLength(MAX_QUOTE_DEPTH);
+    expect(html.match(/<blockquote/gu)).toHaveLength(MAX_QUOTE_DEPTH);
     expect(html).toContain("deepest");
   });
 });

@@ -17,13 +17,13 @@ const mod = hasDom ? await import("./use-annotation-highlighter") : null;
 const getUseAnnotationHighlighter = () =>
   must(mod, "use-annotation-highlighter module").useAnnotationHighlighter;
 
-function Harness({
+const Harness = ({
   mode,
   onAdd,
 }: {
   mode: "redline" | "selection" | "comment";
   onAdd: (ann: Annotation) => void;
-}) {
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hook = getUseAnnotationHighlighter()({
     containerRef,
@@ -82,13 +82,13 @@ function Harness({
       </button>
     </div>
   );
-}
+};
 
-function SelectionProbeHarness({
+const SelectionProbeHarness = ({
   onSelect,
 }: {
   onSelect: (id: string | null) => void;
-}) {
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   getUseAnnotationHighlighter()({
     containerRef,
@@ -113,7 +113,7 @@ function SelectionProbeHarness({
       </p>
     </div>
   );
-}
+};
 
 describe("useAnnotationHighlighter math annotations", () => {
   test.skipIf(!hasDom)(

@@ -3,7 +3,7 @@ import { marked } from "marked";
 import { createElement } from "react";
 import type { ReactNode } from "react";
 
-export function renderChatMarkdown(text: string): ReactNode {
+export const renderChatMarkdown = (text: string): ReactNode => {
   const html = marked.parse(text, { async: false, breaks: true });
   const clean = DOMPurify.sanitize(html, {
     ALLOWED_TAGS: [
@@ -33,9 +33,9 @@ export function renderChatMarkdown(text: string): ReactNode {
     className: "ai-markdown",
     dangerouslySetInnerHTML: { __html: clean },
   });
-}
+};
 
-export function formatRelativeTime(ts: number): string {
+export const formatRelativeTime = (ts: number): string => {
   const seconds = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
@@ -58,4 +58,4 @@ export function formatRelativeTime(ts: number): string {
     month: "short",
     day: "numeric",
   });
-}
+};

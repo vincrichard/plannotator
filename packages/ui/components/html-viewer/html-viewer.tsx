@@ -62,7 +62,7 @@ import type { HtmlLiveSession } from "./use-html-annotation";
 
 const PREFIX = "plannotator-bridge-";
 
-function readThemeTokens(): Record<string, string> {
+const readThemeTokens = (): Record<string, string> => {
   const style = getComputedStyle(document.documentElement);
   const tokens: Record<string, string> = {};
   for (const key of THEME_TOKENS) {
@@ -72,38 +72,32 @@ function readThemeTokens(): Record<string, string> {
     }
   }
   return tokens;
-}
+};
 
-function isLightTheme(): boolean {
-  return document.documentElement.classList.contains("light");
-}
+const isLightTheme = (): boolean =>
+  document.documentElement.classList.contains("light");
 
-function isBridgeReadyMessage(value: unknown): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "type" in value &&
-    value.type === `${PREFIX}ready`
-  );
-}
+const isBridgeReadyMessage = (value: unknown): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  "type" in value &&
+  value.type === `${PREFIX}ready`;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
-function parseVimSelectionHudContext(
+const parseVimSelectionHudContext = (
   value: unknown
-): VimSelectionHudContext | null {
-  return value === "inactive" ||
-    value === "block" ||
-    value === "inline" ||
-    value === "text" ||
-    value === "visual" ||
-    value === "visual-block" ||
-    value === "action"
+): VimSelectionHudContext | null =>
+  value === "inactive" ||
+  value === "block" ||
+  value === "inline" ||
+  value === "text" ||
+  value === "visual" ||
+  value === "visual-block" ||
+  value === "action"
     ? value
     : null;
-}
 
 interface VimBridgeCommand {
   readonly actionId: Parameters<typeof createVimHudCommand>[1];
@@ -111,7 +105,7 @@ interface VimBridgeCommand {
   readonly context: VimSelectionHudContext;
 }
 
-function parseVimBridgeCommand(value: unknown): VimBridgeCommand | null {
+const parseVimBridgeCommand = (value: unknown): VimBridgeCommand | null => {
   if (
     !isRecord(value) ||
     value.type !== `${PREFIX}vim-command` ||
@@ -122,21 +116,19 @@ function parseVimBridgeCommand(value: unknown): VimBridgeCommand | null {
   }
   const context = parseVimSelectionHudContext(value.context);
   return context ? { actionId: value.actionId, key: value.key, context } : null;
-}
+};
 
-function parseVimBridgeState(value: unknown): VimSelectionHudContext | null {
-  return isRecord(value) && value.type === `${PREFIX}vim-state`
+const parseVimBridgeState = (value: unknown): VimSelectionHudContext | null =>
+  isRecord(value) && value.type === `${PREFIX}vim-state`
     ? parseVimSelectionHudContext(value.phase)
     : null;
-}
 
-function parseVimBridgeHelp(value: unknown): boolean | null {
-  return isRecord(value) &&
-    value.type === `${PREFIX}vim-help` &&
-    typeof value.open === "boolean"
+const parseVimBridgeHelp = (value: unknown): boolean | null =>
+  isRecord(value) &&
+  value.type === `${PREFIX}vim-help` &&
+  typeof value.open === "boolean"
     ? value.open
     : null;
-}
 
 const MAX_VIM_COPY_TEXT_LENGTH = 2 * 1024 * 1024;
 
@@ -164,9 +156,9 @@ export type BridgeUnavailableInfo =
     };
 
 /** User-facing message for the in-surface error banner. */
-export function formatBridgeUnavailableMessage(
+export const formatBridgeUnavailableMessage = (
   info: BridgeUnavailableInfo
-): string {
+): string => {
   if (info.kind === "timeout") {
     return `Annotation tools did not load: the bridge script at ${info.url} sent no ready signal within ${info.timeoutMs} ms. The page is shown without annotation. Check that the URL is reachable and that your Content Security Policy allows script-src for that origin.`;
   }
@@ -175,17 +167,16 @@ export function formatBridgeUnavailableMessage(
       ? "no version"
       : `version ${info.reportedVersion}`;
   return `Annotation tools may not work: this viewer expects bridge protocol version ${info.expectedVersion}, but the script at ${info.url} reported ${reported}. Serve the bridge-script asset from the same @plannotator/ui version as the viewer.`;
-}
+};
 
-function parseVimBridgeCopy(value: unknown): string | null {
-  return isRecord(value) &&
-    value.type === `${PREFIX}vim-copy` &&
-    typeof value.text === "string" &&
-    value.text.length > 0 &&
-    value.text.length <= MAX_VIM_COPY_TEXT_LENGTH
+const parseVimBridgeCopy = (value: unknown): string | null =>
+  isRecord(value) &&
+  value.type === `${PREFIX}vim-copy` &&
+  typeof value.text === "string" &&
+  value.text.length > 0 &&
+  value.text.length <= MAX_VIM_COPY_TEXT_LENGTH
     ? value.text
     : null;
-}
 
 /** Inputs for the sandboxed raw-HTML viewer and its parent-side annotation UI. */
 /** The fewest milliseconds between two honored `step` messages from the page. */
@@ -506,13 +497,14 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     const srcdoc = useMemo(() => {
       if (liveMode) {
         return;
-      } // src mode: the proxy injects the bridge
+        // src mode: the proxy injects the bridge
+      }
       const injection = buildSrcdocInjection({
         tokens: readThemeTokens(),
         isLight: isLightTheme(),
         hostTheme,
         diffActive: !!diffActive,
-        ...(bridgeUrl !== undefined ? { bridgeScriptUrl: bridgeUrl } : {}),
+        ...(bridgeUrl === undefined ? {} : { bridgeScriptUrl: bridgeUrl }),
       });
       return injectIntoHead(rawHtml, injection);
     }, [liveMode, rawHtml, hostTheme, diffActive, bridgeUrl]);
@@ -564,7 +556,8 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       (height: number) => {
         if (liveMode) {
           return;
-        } // live surfaces are full-viewport; height is ignored
+          // live surfaces are full-viewport; height is ignored
+        }
         setIframeHeight(height);
       },
       [liveMode]
@@ -703,13 +696,13 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       selectedAnnotationId,
       mode,
       onResize: handleResize,
-      ...(liveSession !== undefined ? { live: liveSession } : {}),
-      ...(onPageChange !== undefined ? { onPageChange } : {}),
-      ...(onOpenLink !== undefined ? { onLinkClick: onOpenLink } : {}),
+      ...(liveSession === undefined ? {} : { live: liveSession }),
+      ...(onPageChange === undefined ? {} : { onPageChange }),
+      ...(onOpenLink === undefined ? {} : { onLinkClick: onOpenLink }),
       onBridgePointer: handleBridgePointer,
       onUnanchoredChange: handleBridgeUnanchored,
-      ...(maxAdditionalTargets !== undefined ? { maxAdditionalTargets } : {}),
-      ...(scrollBehavior !== undefined ? { scrollBehavior } : {}),
+      ...(maxAdditionalTargets === undefined ? {} : { maxAdditionalTargets }),
+      ...(scrollBehavior === undefined ? {} : { scrollBehavior }),
       ...(!readOnly && onHostDraft !== undefined ? { onHostDraft } : {}),
     });
     createdIdsRef.current = hook.createdAnnotationIds;
@@ -779,8 +772,8 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       }
       return hook.draftTargets.map((t) => ({
         key: t.key,
-        ...(t.label !== undefined ? { label: t.label } : {}),
-        excerpt: t.text.replaceAll(/\s+/g, " ").trim().slice(0, 80),
+        ...(t.label === undefined ? {} : { label: t.label }),
+        excerpt: t.text.replaceAll(/\s+/gu, " ").trim().slice(0, 80),
       }));
     }, [hook.draftTargets]);
 
@@ -797,7 +790,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
     // lost ready leaves the bridge unconfigured for good (seen on a Linux
     // WebKit runner, the Inbox surface's proof).
     useLayoutEffect(() => {
-      function handler(e: MessageEvent<unknown>) {
+      const handler = (e: MessageEvent<unknown>) => {
         if (e.source !== iframeRef.current?.contentWindow) {
           return;
         }
@@ -830,9 +823,9 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
                     kind: "version-mismatch",
                     url,
                     expectedVersion: verdict.expected,
-                    ...(verdict.reported !== undefined
-                      ? { reportedVersion: verdict.reported }
-                      : {}),
+                    ...(verdict.reported === undefined
+                      ? {}
+                      : { reportedVersion: verdict.reported }),
                   }
             );
           }
@@ -926,7 +919,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
             )
           );
         }
-      }
+      };
       window.addEventListener("message", handler);
       return () => {
         window.removeEventListener("message", handler);
@@ -1234,14 +1227,14 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
       if (iframeReadyVersion === 0) {
         return;
       }
-      function sendTheme() {
+      const sendTheme = () => {
         postToBridge({
           type: `${PREFIX}theme`,
           tokens: buildThemeTokenPayload(readThemeTokens(), hostTheme),
           isLight: isLightTheme(),
           hostTheme,
         });
-      }
+      };
       sendTheme();
       const observer = new MutationObserver(sendTheme);
       observer.observe(document.documentElement, {
@@ -1287,7 +1280,7 @@ export const HtmlViewer = forwardRef<ViewerHandle, HtmlViewerProps>(
           originalText: "",
           author: getIdentity(),
           createdA: Date.now(),
-          ...(images !== undefined ? { images } : {}),
+          ...(images === undefined ? {} : { images }),
           ...(mentions && mentions.length > 0 ? { mentions } : {}),
         });
         setGlobalCommentPopover(null);

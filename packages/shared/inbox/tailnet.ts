@@ -31,9 +31,8 @@ export type TailnetCheck =
   | { ok: false; status: number; code: TailnetRefusalCode; message: string };
 
 /** Logins compare case-insensitively (Tailscale logins are e-mail-like). */
-export function normalizeTailnetLogin(login: string): string {
-  return login.trim().toLowerCase();
-}
+export const normalizeTailnetLogin = (login: string): string =>
+  login.trim().toLowerCase();
 
 /**
  * Who sent a request through serve, and whether they may use the Inbox:
@@ -42,10 +41,10 @@ export function normalizeTailnetLogin(login: string): string {
  * (or a request that did not come through serve): refused. A funnel request
  * is refused whatever it carries, since the Inbox never publishes publicly.
  */
-export function checkTailnetIdentity(
+export const checkTailnetIdentity = (
   headers: Headers,
   allowed: readonly string[]
-): TailnetCheck {
+): TailnetCheck => {
   if (headers.has(TAILSCALE_FUNNEL_HEADER)) {
     return {
       ok: false,
@@ -76,18 +75,18 @@ export function checkTailnetIdentity(
     };
   }
   return { ok: true, login };
-}
+};
 
 /**
  * The Host a browser sends through serve: the served MagicDNS name with the
  * HTTPS port (a browser omits only the default 443, which the Inbox never
  * uses, so the port must be there and must match).
  */
-export function isServedTailnetHost(
+export const isServedTailnetHost = (
   hostHeader: string | null,
   servedHostname: string,
   httpsPort: number
-): boolean {
+): boolean => {
   if (!hostHeader) {
     return false;
   }
@@ -96,14 +95,14 @@ export function isServedTailnetHost(
   if (colon === -1) {
     return false;
   }
-  const name = value.slice(0, colon).replace(/\.$/, "");
+  const name = value.slice(0, colon).replace(/\.$/u, "");
   const port = value.slice(colon + 1);
   return (
     name === servedHostname.toLowerCase() &&
-    /^\d{1,5}$/.test(port) &&
+    /^\d{1,5}$/u.test(port) &&
     Number(port) === httpsPort
   );
-}
+};
 
 /**
  * The tailnet identity is ambient, like a cookie: any page the owner opens
@@ -119,11 +118,11 @@ export function isServedTailnetHost(
  * Absent header (a non-browser client, or an older browser): allowed; the
  * state-changing routes still check Origin.
  */
-export function tailnetFetchSiteAllowed(
+export const tailnetFetchSiteAllowed = (
   method: string,
   path: string,
   headers: Headers
-): boolean {
+): boolean => {
   const site = headers.get("sec-fetch-site")?.trim().toLowerCase();
   if (site !== "cross-site" && site !== "same-site") {
     return true;
@@ -140,4 +139,4 @@ export function tailnetFetchSiteAllowed(
     return true;
   }
   return false;
-}
+};

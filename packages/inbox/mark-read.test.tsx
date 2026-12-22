@@ -91,12 +91,12 @@ let savedEventSource: unknown;
 let posted: { path: string; body: Record<string, unknown> }[] = [];
 
 /** One request to the real Inbox over loopback (happy-dom's own fetch would resolve against its page). */
-function loopback(
+const loopback = (
   path: string,
   method = "GET",
   body?: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((done, fail) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((done, fail) => {
     const req = request(
       {
         host: "127.0.0.1",
@@ -125,31 +125,29 @@ function loopback(
     }
     req.end();
   });
-}
 
-async function api<T>(path: string): Promise<T> {
-  return JSON.parse((await loopback(path)).text) as T;
-}
+const api = async <T,>(path: string): Promise<T> =>
+  JSON.parse((await loopback(path)).text) as T;
 
-async function questionStates(
+const questionStates = async (
   threadId: string
-): Promise<{ state: string; answer: InboxQuestion["answer"] }[]> {
+): Promise<{ state: string; answer: InboxQuestion["answer"] }[]> => {
   const model = await api<{
     thread: { messages: { questions?: InboxQuestion[] }[] };
   }>(`/api/inbox/threads/${threadId}`);
   return model.thread.messages
     .flatMap((m) => m.questions ?? [])
     .map((q) => ({ state: q.state, answer: q.answer }));
-}
+};
 
-async function serverSection(threadId: string): Promise<string | undefined> {
+const serverSection = async (threadId: string): Promise<string | undefined> => {
   const model = await api<{ sections: InboxListSection[] }>(
     "/api/inbox/threads"
   );
   return model.sections.find((s) =>
     s.threads.some((t) => t.thread_id === threadId)
   )?.id;
-}
+};
 
 const TESTS = 13;
 
@@ -256,28 +254,32 @@ afterEach(() => {
   (globalThis as Record<string, unknown>).EventSource = savedEventSource;
 });
 
-async function settle(ms = 40) {
-  for (let i = 0; i < 6; i++) {
+const settle = async (ms = 40) => {
+  for (let i = 0; i < 6; i += 1) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, ms));
+      await new Promise((r) => {
+        setTimeout(r, ms);
+      });
     });
   }
-}
+};
 
 /** Act until `check` holds (the window's reads go to another process), or fail after 5 s. */
-async function until(check: () => boolean | Promise<boolean>, what: string) {
-  for (let i = 0; i < 100; i++) {
+const until = async (check: () => boolean | Promise<boolean>, what: string) => {
+  for (let i = 0; i < 100; i += 1) {
     if (await check()) {
       return;
     }
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => {
+        setTimeout(r, 50);
+      });
     });
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
-async function renderApp(hash = "") {
+const renderApp = async (hash = "") => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
@@ -287,11 +289,11 @@ async function renderApp(hash = "") {
   });
   await settle();
   return host;
-}
+};
 
-function button(el: ParentNode, text: string): HTMLButtonElement {
+const button = (el: ParentNode, text: string): HTMLButtonElement => {
   const found = [...el.querySelectorAll("button")].find(
-    (b) => b.textContent?.replaceAll(/\s+/g, " ").trim() === text
+    (b) => b.textContent?.replaceAll(/\s+/gu, " ").trim() === text
   );
   if (!found) {
     throw new Error(
@@ -299,7 +301,7 @@ function button(el: ParentNode, text: string): HTMLButtonElement {
     );
   }
   return found;
-}
+};
 
 const sectionOfRow = (el: HTMLElement, threadId: string) =>
   el
@@ -313,7 +315,7 @@ const press = (key: string, target: EventTarget = document.body) => {
   });
 };
 
-function type(el: HTMLElement, words: string) {
+const type = (el: HTMLElement, words: string) => {
   const text = el.querySelector("textarea") as HTMLTextAreaElement;
   const setter = Object.getOwnPropertyDescriptor(
     HTMLTextAreaElement.prototype,
@@ -323,7 +325,7 @@ function type(el: HTMLElement, words: string) {
     setter.call(text, words);
     text.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
 test.skipIf(!hasDom)(
   "the reply box says what a Send does with the questions; switched to skip, a words-only Send skips them, and the row moves only after the thread is left",

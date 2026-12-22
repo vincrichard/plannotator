@@ -92,21 +92,19 @@ const UPLOAD_ICON =
  * @returns A slash command that rewrites the typed query to `/embed ` and
  * immediately reopens completion.
  */
-export function embedSlashItem(): SlashCommandItem {
-  return {
-    label: "Embed HTML",
-    detail: "live preview",
-    icon: EMBED_ICON,
-    apply: (view, completion, from, to) => {
-      view.dispatch({
-        changes: { from, to, insert: EMBED_PREFIX },
-        selection: { anchor: from + EMBED_PREFIX.length },
-        annotations: pickedCompletion.of(completion),
-      });
-      startCompletion(view);
-    },
-  };
-}
+export const embedSlashItem = (): SlashCommandItem => ({
+  label: "Embed HTML",
+  detail: "live preview",
+  icon: EMBED_ICON,
+  apply: (view, completion, from, to) => {
+    view.dispatch({
+      changes: { from, to, insert: EMBED_PREFIX },
+      selection: { anchor: from + EMBED_PREFIX.length },
+      annotations: pickedCompletion.of(completion),
+    });
+    startCompletion(view);
+  },
+});
 
 /**
  * Build the `/embed` target picker extension for one editor mount.
@@ -117,7 +115,7 @@ export function embedSlashItem(): SlashCommandItem {
  * @param config - Host target, serialization, upload, and notice callbacks.
  * @returns A CodeMirror extension that composes with `slashCommands()`.
  */
-export function embedPicker(config: EmbedPickerConfig): Extension {
+export const embedPicker = (config: EmbedPickerConfig): Extension => {
   const uploadStateEffect = StateEffect.define<UploadStateEffect>();
   const uploadStateField = StateField.define<UploadState>({
     create: () => IDLE_UPLOAD_STATE,
@@ -169,7 +167,7 @@ export function embedPicker(config: EmbedPickerConfig): Extension {
     uploadStateField,
     EditorState.languageData.of(() => [{ autocomplete: source }]),
   ];
-}
+};
 
 function createEmbedPickerSource(
   config: EmbedPickerConfig,
@@ -177,7 +175,7 @@ function createEmbedPickerSource(
   uploadStateEffect: UploadStateEffectType
 ): CompletionSource {
   return (context) => {
-    const match = context.matchBefore(/\/embed +[^\n]*$/);
+    const match = context.matchBefore(/\/embed +[^\n]*$/u);
     if (match === null) {
       return null;
     }
@@ -185,11 +183,11 @@ function createEmbedPickerSource(
     // Like the package slash source, the trigger must open its line. An embed
     // is a block insertion and belongs in its own paragraph.
     const line = context.state.doc.lineAt(match.from);
-    if (!/^\s*$/.test(line.text.slice(0, match.from - line.from))) {
+    if (!/^\s*$/u.test(line.text.slice(0, match.from - line.from))) {
       return null;
     }
 
-    const query = match.text.replace(/^\/embed +/, "");
+    const query = match.text.replace(/^\/embed +/u, "");
     const targets = config
       .getTargets()
       .filter((target) => target.kind === HTML_KIND);
@@ -403,7 +401,7 @@ function isLiveAnchor(view: EditorView, anchor: UploadAnchor): boolean {
     return false;
   }
   const line = view.state.doc.lineAt(anchor.from);
-  return /^\s*$/.test(line.text.slice(0, anchor.from - line.from));
+  return /^\s*$/u.test(line.text.slice(0, anchor.from - line.from));
 }
 
 function clearUpload(

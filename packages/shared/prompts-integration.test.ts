@@ -21,18 +21,18 @@ const CONFIG_DIR = join(TEST_HOME, ".plannotator");
 const CONFIG_PATH = join(CONFIG_DIR, "config.json");
 const PROJECT_ROOT = join(import.meta.dir, "../..");
 
-function writeConfig(config: Record<string, unknown>) {
+const writeConfig = (config: Record<string, unknown>) => {
   mkdirSync(CONFIG_DIR, { recursive: true });
   writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2));
-}
+};
 
-function cleanTestHome() {
+const cleanTestHome = () => {
   if (existsSync(TEST_HOME)) {
     rmSync(TEST_HOME, { recursive: true, force: true });
   }
-}
+};
 
-async function runScript(script: string): Promise<string> {
+const runScript = async (script: string): Promise<string> => {
   const proc = Bun.spawn(["bun", "-e", script], {
     // Exercise the fake HOME rather than inheriting the parent test sandbox.
     env: {
@@ -55,7 +55,7 @@ async function runScript(script: string): Promise<string> {
   }
 
   return stdout.trim();
-}
+};
 
 describe("prompts integration (config from disk)", () => {
   beforeEach(() => {

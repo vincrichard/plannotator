@@ -30,7 +30,7 @@ import type { DiagramComposerDraft } from "./use-diagram-comments";
  * when the host is too narrow there. */
 const COMPOSER_WIDTH_PX = 288;
 
-export function DiagramComposer({
+export const DiagramComposer = ({
   draft,
   anchorRect,
   hostWidth,
@@ -58,7 +58,7 @@ export function DiagramComposer({
    * the host took it (the composer then closes), false to keep the draft.
    * Absent: no Ask AI button. */
   onAskAI?: (question: string) => Promise<boolean>;
-}) {
+}) => {
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -226,4 +226,4 @@ export function DiagramComposer({
       )}
     </div>
   );
-}
+};

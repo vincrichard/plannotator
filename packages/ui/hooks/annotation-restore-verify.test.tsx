@@ -42,7 +42,7 @@ const driftedAnnotation = (originalText: string): Annotation => ({
   endMeta: { parentTagName: "P", parentIndex: 0, textOffset: 7 },
 });
 
-function Harness({
+const Harness = ({
   resultRef,
   verify,
   onMismatch,
@@ -50,7 +50,7 @@ function Harness({
   resultRef: { current: HookReturn | null };
   verify: boolean;
   onMismatch?: ((ann: Annotation, restored: string) => void) | undefined;
-}) {
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { useAnnotationHighlighter } = must(mod, "mod");
   resultRef.current = useAnnotationHighlighter({
@@ -71,15 +71,15 @@ function Harness({
       <p data-block-id="b3">Comment</p>
     </div>
   );
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mountHarness(
+const mountHarness = async (
   verify: boolean,
   onMismatch?: (ann: Annotation, restored: string) => void
-): Promise<{ readonly current: HookReturn }> {
+): Promise<{ readonly current: HookReturn }> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -96,12 +96,12 @@ async function mountHarness(
       return must(resultRef.current, "hook");
     },
   };
-}
+};
 
-function paintedText(hook: HookReturn, id: string): string {
+const paintedText = (hook: HookReturn, id: string): string => {
   const doms = hook.highlighterRef.current?.getDoms(id) ?? [];
   return doms.map((d) => d.textContent ?? "").join("");
-}
+};
 
 afterEach(async () => {
   if (root) {

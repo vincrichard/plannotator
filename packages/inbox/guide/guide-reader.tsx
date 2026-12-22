@@ -129,15 +129,13 @@ export const GuideDiff: FC<
 };
 
 /** The provenance line guides.show draws under the counts: repository, branch, the reviewed range. */
-function sourceLine(snapshot: GuideSnapshot): string {
-  return [snapshot.source.repo, snapshot.source.branch, snapshot.review.gitRef]
+const sourceLine = (snapshot: GuideSnapshot): string =>
+  [snapshot.source.repo, snapshot.source.branch, snapshot.review.gitRef]
     .filter(Boolean)
     .join(" · ");
-}
 
-function newCommentId(): string {
-  return `ann-guide-${typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
-}
+const newCommentId = (): string =>
+  `ann-guide-${typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
 
 export default function GuideReader({
   snapshot,
@@ -155,9 +153,9 @@ export default function GuideReader({
       title: snapshot.guide.title,
       intent: snapshot.guide.intent,
       sections: snapshot.guide.sections,
-      ...(snapshot.guide.unplacedFiles !== undefined
-        ? { unplacedFiles: snapshot.guide.unplacedFiles }
-        : {}),
+      ...(snapshot.guide.unplacedFiles === undefined
+        ? {}
+        : { unplacedFiles: snapshot.guide.unplacedFiles }),
       reviewed: [...snapshot.guide.reviewed],
     }),
     [snapshot.guide]
@@ -221,9 +219,9 @@ export default function GuideReader({
         lineStart,
         lineEnd,
         side,
-        ...(text !== undefined ? { text } : {}),
-        ...(suggestedCode !== undefined ? { suggestedCode } : {}),
-        ...(originalCode !== undefined ? { originalCode } : {}),
+        ...(text === undefined ? {} : { text }),
+        ...(suggestedCode === undefined ? {} : { suggestedCode }),
+        ...(originalCode === undefined ? {} : { originalCode }),
         ...(tokenMeta && {
           charStart: tokenMeta.charStart,
           charEnd: tokenMeta.charEnd,
@@ -231,8 +229,8 @@ export default function GuideReader({
         }),
         ...(selectedText && { selectedText }),
         createdAt: Date.now(),
-        ...(conventionalLabel !== undefined ? { conventionalLabel } : {}),
-        ...(decorations !== undefined ? { decorations } : {}),
+        ...(conventionalLabel === undefined ? {} : { conventionalLabel }),
+        ...(decorations === undefined ? {} : { decorations }),
       });
       setPendingSelection(null);
     },
@@ -351,9 +349,9 @@ export default function GuideReader({
         guide={guide}
         reviewed={ticks}
         onToggleReviewed={toggle}
-        {...(generatorLabel !== undefined
-          ? { engineLabel: generatorLabel }
-          : {})}
+        {...(generatorLabel === undefined
+          ? {}
+          : { engineLabel: generatorLabel })}
         focusedFile={focusedFile}
         onFocusFile={setFocusedFile}
         sourceLine={sourceLine(snapshot)}

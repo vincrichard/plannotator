@@ -35,13 +35,13 @@ const ANSWERS: Record<AgentProvider, ForkAnswer> = {
   antigravity: antigravityAnswer,
 };
 
-export function discoverForkParent(
+export const discoverForkParent = (
   env: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd()
-): ForkParent | null {
+): ForkParent | null => {
   const session = discoverAgentSession(env);
   return session && { ...session, cwd };
-}
+};
 
 export interface ReadOnlyForkOptions {
   /** Server-owned task instructions; each caller supplies its own task. */
@@ -52,10 +52,10 @@ export interface ReadOnlyForkOptions {
   executablePath?: string;
 }
 
-export function createReadOnlyFork(
+export const createReadOnlyFork = (
   parent: ForkParent,
   options: ReadOnlyForkOptions
-): ReadOnlyFork {
+): ReadOnlyFork => {
   const pattern = agentSessionPattern(parent.provider);
   if (
     !pattern.test(parent.sessionId) ||
@@ -128,4 +128,4 @@ export function createReadOnlyFork(
       active?.abort(new Error("Discussion closed"));
     },
   };
-}
+};

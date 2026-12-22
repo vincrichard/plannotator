@@ -31,9 +31,8 @@
 import type { ChildProcess } from "node:child_process";
 
 /** Normalize an unknown thrown/emitted value to an Error. */
-export function toChildError(err: unknown): Error {
-  return err instanceof Error ? err : new Error(String(err));
-}
+export const toChildError = (err: unknown): Error =>
+  err instanceof Error ? err : new Error(String(err));
 
 /**
  * Attach `error` listeners to the child process and every piped stream so a
@@ -44,11 +43,11 @@ export function toChildError(err: unknown): Error {
  * spawn handshake may register its own one-shot `error` listener; Node allows
  * several, and `onFailure` is expected to be idempotent.
  */
-export function guardChildStreams(
+export const guardChildStreams = (
   proc: ChildProcess,
   label: string,
   onFailure: (error: Error) => void
-): void {
+): void => {
   const report = (stream: string) => (err: unknown) => {
     onFailure(
       new Error(`${label} ${stream} failed: ${toChildError(err).message}`)
@@ -58,7 +57,7 @@ export function guardChildStreams(
   proc.stdin?.on("error", report("stdin"));
   proc.stdout?.on("error", report("stdout"));
   proc.stderr?.on("error", report("stderr"));
-}
+};
 
 /**
  * Write one already-newline-terminated line to a child's stdin.
@@ -69,12 +68,12 @@ export function guardChildStreams(
  * reported through `onAsyncFailure` instead, so BOTH the sync-throw and the
  * async-event paths end up at the caller's failure handling.
  */
-export function writeChildLine(
+export const writeChildLine = (
   proc: ChildProcess | null,
   line: string,
   label: string,
   onAsyncFailure: (error: Error) => void
-): Error | null {
+): Error | null => {
   const stdin = proc?.stdin;
   if (!stdin || stdin.destroyed || stdin.writableEnded) {
     return new Error(`${label} stdin is closed`);
@@ -93,4 +92,4 @@ export function writeChildLine(
     );
   }
   return null;
-}
+};

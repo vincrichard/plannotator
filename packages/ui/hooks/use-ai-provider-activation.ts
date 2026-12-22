@@ -22,7 +22,7 @@ export interface ActivatedAIProvider extends AIProviderOption {
   capabilities: Record<string, boolean>;
 }
 
-export function useAIProviderActivation(options: {
+export const useAIProviderActivation = (options: {
   onCapabilities: (
     providers: ActivatedAIProvider[],
     defaultProvider: string | null
@@ -36,7 +36,7 @@ export function useAIProviderActivation(options: {
    * lists only the bridge). Omitted keeps the old behavior.
    */
   providers?: readonly Pick<AIProviderOption, "id">[];
-}) {
+}) => {
   const activatedRef = useRef<Set<string>>(new Set());
   const onCapabilitiesRef = useRef(options.onCapabilities);
   onCapabilitiesRef.current = options.onCapabilities;
@@ -68,4 +68,4 @@ export function useAIProviderActivation(options: {
         activatedRef.current.delete(providerId);
       });
   }, []);
-}
+};

@@ -48,5 +48,5 @@ test("inbox.css spells PHONE_QUERY in its phone block, and no other phone break"
     normalizeSource(`@media ${PHONE_QUERY} {`)
   );
   // A phone rule elsewhere must use the same query, not a width of its own.
-  expect(css).not.toMatch(/@media \(max-width: 767px\) \{/);
+  expect(css).not.toMatch(/@media \(max-width: 767px\) \{/u);
 });

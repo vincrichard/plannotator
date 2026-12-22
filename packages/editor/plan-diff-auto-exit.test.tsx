@@ -69,13 +69,13 @@ const SECOND_DOC_WITH_BASELINE: DocState = {
 let roots: Root[] = [];
 let containers: HTMLElement[] = [];
 
-function Harness({
+const Harness = ({
   apiRef,
   htmlSurface = false,
 }: {
   apiRef: { current: HarnessApi | null };
   htmlSurface?: boolean;
-}) {
+}) => {
   const [doc, setDoc] = useState<DocState>(DOC_WITH_BASELINE);
   const [isPlanDiffActive, setIsPlanDiffActive] = useState(false);
 
@@ -90,40 +90,48 @@ function Harness({
   usePlanDiffViewAutoExit(
     isPlanDiffActive && !htmlSurface,
     planDiff.hasPreviousVersion,
-    () => setIsPlanDiffActive(false)
+    () => {
+      setIsPlanDiffActive(false);
+    }
   );
 
   apiRef.current = {
     isPlanDiffActive,
     hasPreviousVersion: planDiff.hasPreviousVersion,
-    activate: () => setIsPlanDiffActive(true),
+    activate: () => {
+      setIsPlanDiffActive(true);
+    },
     switchDoc: setDoc,
   };
   return null;
-}
+};
 
-function NavigationHarness({
+const NavigationHarness = ({
   apiRef,
 }: {
   apiRef: { current: NavigationHarnessApi | null };
-}) {
+}) => {
   const [isPlanDiffActive, setIsPlanDiffActive] = useState(false);
   const [contentsVisible, setContentsVisible] = useState(true);
-  const exitPlanDiff = useCallback(() => setIsPlanDiffActive(false), []);
+  const exitPlanDiff = useCallback(() => {
+    setIsPlanDiffActive(false);
+  }, []);
 
   usePlanDiffNavigationAutoExit(contentsVisible, exitPlanDiff);
 
   apiRef.current = {
     isPlanDiffActive,
-    activate: () => setIsPlanDiffActive(true),
+    activate: () => {
+      setIsPlanDiffActive(true);
+    },
     setContentsVisible,
   };
   return null;
-}
+};
 
-async function mountHarness(
+const mountHarness = async (
   htmlSurface = false
-): Promise<{ current: () => HarnessApi }> {
+): Promise<{ current: () => HarnessApi }> => {
   const container = document.createElement("div");
   document.body.append(container);
   containers.push(container);
@@ -141,18 +149,20 @@ async function mountHarness(
       return apiRef.current;
     },
   };
-}
+};
 
-async function mountNavigationHarness(): Promise<{
+const mountNavigationHarness = async (): Promise<{
   current: () => NavigationHarnessApi;
-}> {
+}> => {
   const container = document.createElement("div");
   document.body.append(container);
   containers.push(container);
   const root = createRoot(container);
   roots.push(root);
   const apiRef: { current: NavigationHarnessApi | null } = { current: null };
-  await act(async () => root.render(<NavigationHarness apiRef={apiRef} />));
+  await act(async () => {
+    root.render(<NavigationHarness apiRef={apiRef} />);
+  });
   return {
     current: () => {
       if (!apiRef.current) {
@@ -161,11 +171,13 @@ async function mountNavigationHarness(): Promise<{
       return apiRef.current;
     },
   };
-}
+};
 
 afterEach(async () => {
   for (const root of roots) {
-    await act(async () => root.unmount());
+    await act(async () => {
+      root.unmount();
+    });
   }
   roots = [];
   for (const container of containers) {

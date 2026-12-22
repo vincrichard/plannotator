@@ -9,7 +9,7 @@ import {
 import { configStore, useConfigValue } from "@plannotator/ui/config";
 import React from "react";
 
-function CompactSegmented<T extends string>({
+const CompactSegmented = <T extends string>({
   options,
   value,
   onChange,
@@ -17,29 +17,27 @@ function CompactSegmented<T extends string>({
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
-}) {
-  return (
-    <div className="bg-muted/60 flex items-center gap-px rounded-md p-px">
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          onClick={() => {
-            onChange(opt.value);
-          }}
-          className={`flex-1 rounded-[5px] px-2 py-1 text-[11px] transition-colors ${
-            value === opt.value
-              ? "bg-background text-foreground font-medium shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  );
-}
+}) => (
+  <div className="bg-muted/60 flex items-center gap-px rounded-md p-px">
+    {options.map((opt) => (
+      <button
+        key={opt.value}
+        onClick={() => {
+          onChange(opt.value);
+        }}
+        className={`flex-1 rounded-[5px] px-2 py-1 text-[11px] transition-colors ${
+          value === opt.value
+            ? "bg-background text-foreground font-medium shadow-sm"
+            : "text-muted-foreground hover:text-foreground"
+        }`}
+      >
+        {opt.label}
+      </button>
+    ))}
+  </div>
+);
 
-function CompactStepper({
+const CompactStepper = ({
   value,
   min,
   max,
@@ -51,7 +49,7 @@ function CompactStepper({
   max: number;
   onChange: (v: number) => void;
   label: string;
-}) {
+}) => {
   const clamp = (n: number) => Math.max(min, Math.min(max, n));
   return (
     <div className="flex w-full items-center justify-between py-1">
@@ -83,9 +81,9 @@ function CompactStepper({
       </div>
     </div>
   );
-}
+};
 
-function CompactToggle({
+const CompactToggle = ({
   checked,
   onChange,
   label,
@@ -93,33 +91,31 @@ function CompactToggle({
   checked: boolean;
   onChange: (v: boolean) => void;
   label: string;
-}) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      onClick={() => {
-        onChange(!checked);
-      }}
-      className="group flex w-full items-center justify-between py-1"
+}) => (
+  <button
+    role="switch"
+    aria-checked={checked}
+    onClick={() => {
+      onChange(!checked);
+    }}
+    className="group flex w-full items-center justify-between py-1"
+  >
+    <span className="text-muted-foreground group-hover:text-foreground text-[11px] transition-colors">
+      {label}
+    </span>
+    <span
+      className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+        checked ? "bg-primary" : "bg-muted-foreground/25"
+      }`}
     >
-      <span className="text-muted-foreground group-hover:text-foreground text-[11px] transition-colors">
-        {label}
-      </span>
       <span
-        className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
-          checked ? "bg-primary" : "bg-muted-foreground/25"
+        className={`inline-block h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${
+          checked ? "translate-x-3.5" : "translate-x-0.5"
         }`}
-      >
-        <span
-          className={`inline-block h-3 w-3 rounded-full bg-white shadow-sm transition-transform ${
-            checked ? "translate-x-3.5" : "translate-x-0.5"
-          }`}
-        />
-      </span>
-    </button>
-  );
-}
+      />
+    </span>
+  </button>
+);
 
 interface DiffOptionsPopoverProps {
   diffStyle?: "split" | "unified";

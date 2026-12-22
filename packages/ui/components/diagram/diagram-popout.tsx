@@ -17,7 +17,7 @@ import type { DiagramViewerProps } from "./diagram-viewer";
  * the viewer's ladder first (a draft, a selection) and closes the popout
  * only when nothing else is left to close.
  */
-export function DiagramPopout({
+export const DiagramPopout = ({
   open,
   onClose,
   title,
@@ -35,7 +35,7 @@ export function DiagramPopout({
   /** Portal target; null falls back to body. */
   container?: HTMLElement | null;
   dataAttributes?: Record<string, string>;
-}) {
+}) => {
   const [sourceOpen, setSourceOpen] = useState(false);
   const hasPane = viewer.onSave !== undefined;
   return (
@@ -95,4 +95,4 @@ export function DiagramPopout({
       </div>
     </PopoutDialog>
   );
-}
+};

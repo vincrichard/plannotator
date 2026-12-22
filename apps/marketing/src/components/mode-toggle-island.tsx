@@ -2,16 +2,16 @@ import { useState, useRef, useEffect } from "react";
 
 type Theme = "dark" | "light" | "system";
 
-function getCookie(key: string): string | null {
+const getCookie = (key: string): string | null => {
   const match = new RegExp(`(?:^|; )${key}=([^;]*)`).exec(document.cookie);
-  return match?.[1] !== undefined ? decodeURIComponent(match[1]) : null;
-}
+  return match?.[1] === undefined ? null : decodeURIComponent(match[1]);
+};
 
-function setCookie(key: string, value: string) {
+const setCookie = (key: string, value: string) => {
   document.cookie = `${key}=${encodeURIComponent(value)};path=/;max-age=31536000;SameSite=Lax`;
-}
+};
 
-function applyTheme(theme: Theme) {
+const applyTheme = (theme: Theme) => {
   const root = document.documentElement;
   root.classList.remove("light");
   let effective = theme;
@@ -23,7 +23,7 @@ function applyTheme(theme: Theme) {
   if (effective === "light") {
     root.classList.add("light");
   }
-}
+};
 
 export default function ModeToggleIsland() {
   const [theme, setTheme] = useState<Theme>(

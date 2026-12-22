@@ -19,11 +19,11 @@ interface Recorded {
   events: FileBrowserChangeEvent[];
 }
 
-function makeRegistry(options?: {
+const makeRegistry = (options?: {
   teardownGraceMs?: number;
   contentWatchBackend?: "auto" | "chokidar" | "native";
   nativeWatch?: unknown;
-}) {
+}) => {
   const recorded = new Map<string, Recorded>();
   const registry = createFileBrowserWatchRegistry<string>({
     send: (subscriber, event) => {
@@ -53,16 +53,18 @@ function makeRegistry(options?: {
     return handle;
   };
   return { registry, recorded, subscribe };
-}
+};
 
-function dirTarget(watchPath: string): FileBrowserWatchTarget {
-  return { key: `dir:${watchPath}`, watchPath, watchGit: false };
-}
+const dirTarget = (watchPath: string): FileBrowserWatchTarget => ({
+  key: `dir:${watchPath}`,
+  watchPath,
+  watchGit: false,
+});
 
-async function waitFor(
+const waitFor = async (
   predicate: () => boolean,
   timeoutMs = 3000
-): Promise<void> {
+): Promise<void> => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) {
@@ -71,11 +73,10 @@ async function waitFor(
     await Bun.sleep(25);
   }
   throw new Error("Timed out waiting for condition");
-}
+};
 
-function makeTempDir(): string {
-  return mkdtempSync(join(tmpdir(), "plannotator-watch-core-"));
-}
+const makeTempDir = (): string =>
+  mkdtempSync(join(tmpdir(), "plannotator-watch-core-"));
 
 describe("file-browser-watch-core", () => {
   test("a native-watch creation failure falls back to chokidar without losing events", async () => {

@@ -52,14 +52,13 @@ export interface InboxDevice {
 /** A device as the routes answer it: everything but the token's hash. */
 export type InboxDevicePublic = Omit<InboxDevice, "token_sha256">;
 
-export function publicDevice(device: InboxDevice): InboxDevicePublic {
+export const publicDevice = (device: InboxDevice): InboxDevicePublic => {
   const { token_sha256: _hash, ...rest } = device;
   return rest;
-}
+};
 
-export function sha256Hex(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
+export const sha256Hex = (value: string): string =>
+  createHash("sha256").update(value).digest("hex");
 
 /**
  * Append-only JSON lines with the store's torn-line rule: a file whose last
@@ -116,7 +115,7 @@ interface DeviceLine {
   record: InboxDevice;
 }
 
-function isDevice(value: unknown): value is InboxDevice {
+const isDevice = (value: unknown): value is InboxDevice => {
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -130,7 +129,7 @@ function isDevice(value: unknown): value is InboxDevice {
     typeof d.last_seen_at === "string" &&
     (d.revoked_at === null || typeof d.revoked_at === "string")
   );
-}
+};
 
 /** The paired devices: read once at start, then kept in memory by the one writer, the server. */
 export class InboxDevices {

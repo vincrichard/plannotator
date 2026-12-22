@@ -23,15 +23,17 @@ export type {
  * any server starts. Unlike the pull bridge, NOT turned off by
  * `PLANNOTATOR_AI=disabled`: closing a review is not an AI feature.
  */
-export function resolveHostControlToken(explicit?: string): string | undefined {
+export const resolveHostControlToken = (
+  explicit?: string
+): string | undefined => {
   if (isRemoteSession()) {
     return undefined;
   }
   return explicit ?? takeEnvPullSessionBridgeConfig()?.token;
-}
+};
 
 /** The response for a host-control path, or null when the request is not one. */
-export function handleHostControl(
+export const handleHostControl = (
   req: Request,
   url: URL,
   route: {
@@ -39,7 +41,7 @@ export function handleHostControl(
     getServerPort: () => number | undefined;
     control: HostControl;
   }
-): Response | null {
+): Response | null => {
   const answer = handleHostControlRequest(
     {
       method: req.method,
@@ -51,4 +53,4 @@ export function handleHostControl(
     route
   );
   return answer ? Response.json(answer.body, { status: answer.status }) : null;
-}
+};

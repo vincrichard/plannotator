@@ -30,7 +30,7 @@ export const MODEL_CONTEXT_PROPERTY = "modelContext";
 export const TOOL_CHANGE_EVENT = "toolchange";
 
 /** Spec name rule (`index.bs`: 1..128 chars of `[A-Za-z0-9_.-]`). */
-export const TOOL_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}$/;
+export const TOOL_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}$/u;
 
 export interface ModelContextToolAnnotations {
   readOnlyHint?: boolean;
@@ -98,9 +98,9 @@ export interface ModelContextLike {
  * for the capability, `try/catch` for restricted contexts that throw on
  * property access.
  */
-export function resolveModelContext(
+export const resolveModelContext = (
   doc?: Document | null
-): ModelContextLike | null {
+): ModelContextLike | null => {
   try {
     const target = doc ?? (typeof document === "undefined" ? null : document);
     if (!target) {
@@ -119,4 +119,4 @@ export function resolveModelContext(
   } catch {
     return null;
   }
-}
+};

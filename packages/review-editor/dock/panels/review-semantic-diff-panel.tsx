@@ -25,7 +25,7 @@ type LoadState =
   | { status: "empty"; data: SemanticDiffOkResponse }
   | { status: "error"; error: SemanticDiffErrorResponse | Error };
 
-function formatSummary(data: SemanticDiffOkResponse): string {
+const formatSummary = (data: SemanticDiffOkResponse): string => {
   const { summary } = data;
   const parts = [
     `${summary.added} added`,
@@ -48,13 +48,12 @@ function formatSummary(data: SemanticDiffOkResponse): string {
     parts.push(`${summary.orphan} orphans`);
   }
   return `Summary: ${parts.join(", ")} across ${summary.fileCount} files`;
-}
+};
 
-function formatLoadError(error: SemanticDiffErrorResponse | Error): string {
-  return error.message || "Semantic diff failed.";
-}
+const formatLoadError = (error: SemanticDiffErrorResponse | Error): string =>
+  error.message || "Semantic diff failed.";
 
-function splitFilePath(filePath: string): { dir: string; name: string } {
+const splitFilePath = (filePath: string): { dir: string; name: string } => {
   const lastSlash = filePath.lastIndexOf("/");
   if (lastSlash === -1) {
     return { dir: "", name: filePath };
@@ -63,9 +62,9 @@ function splitFilePath(filePath: string): { dir: string; name: string } {
     dir: filePath.slice(0, lastSlash + 1),
     name: filePath.slice(lastSlash + 1),
   };
-}
+};
 
-export function ReviewSemanticDiffPanel() {
+export const ReviewSemanticDiffPanel = () => {
   const state = useReviewState();
   const {
     rawPatch,
@@ -243,4 +242,4 @@ export function ReviewSemanticDiffPanel() {
       </div>
     </div>
   );
-}
+};

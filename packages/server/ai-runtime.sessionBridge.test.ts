@@ -21,9 +21,7 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
   // Runs in a child whose PATH holds fake `codex` and `claude` CLIs (see
   // fakeAgentClis), so without a bridge Claude and Codex would both be offered
   // for Ask AI.
-  function fakeCodex(dir: string): string {
-    return fakeAgentClis(dir).codexMarker;
-  }
+  const fakeCodex = (dir: string): string => fakeAgentClis(dir).codexMarker;
 
   test("registers ONLY the bridge, refuses other providers, and detaches it before teardown", async () => {
     if (process.platform === "win32") {
@@ -273,10 +271,10 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
 
   // A host that launched this server as a separate process (OpenCode plugin,
   // Claude Code mod) hands it a bridge token through the environment.
-  async function runPullRunner(
+  const runPullRunner = async (
     extraEnv: Record<string, string>,
     options: { discardFirst?: boolean } = {}
-  ) {
+  ) => {
     const dir = mkdtempSync(join(tmpdir(), "plannotator-pull-runtime-"));
     tempDirs.push(dir);
     const runner = join(dir, "runner.ts");
@@ -334,7 +332,7 @@ describe("createAIRuntime (Bun) with a session bridge", () => {
     ]);
     expect(exitCode, stderr).toBe(0);
     return JSON.parse(stdout.trim().split("\n").at(-1)!);
-  }
+  };
 
   test("takes a pull bridge from the host's environment, scrubs the token, and guards the endpoints", async () => {
     if (process.platform === "win32") {

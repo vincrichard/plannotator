@@ -39,33 +39,31 @@ const REQUEST: CodeNavRequest = {
   language: "javascript",
 };
 
-function hoverResponse(
+const hoverResponse = (
   overrides: Partial<CodeNavHoverResponse> = {}
-): CodeNavHoverResponse {
-  return {
-    backend: "search",
-    source: "search",
-    symbol: "charge",
-    definition: {
-      filePath: "src/pay.js",
-      line: 2,
-      column: 16,
-      confidence: "likely",
-      symbolKind: "function",
-      signature: "function charge(amount) {",
-      signatureApproximate: true,
-      doc: null,
-      preview: null,
-      otherCandidateCount: 0,
-    },
-    alternateDefinition: null,
-    references: [],
-    referenceCount: 0,
-    capped: false,
-    stats: { elapsedMs: 12 },
-    ...overrides,
-  };
-}
+): CodeNavHoverResponse => ({
+  backend: "search",
+  source: "search",
+  symbol: "charge",
+  definition: {
+    filePath: "src/pay.js",
+    line: 2,
+    column: 16,
+    confidence: "likely",
+    symbolKind: "function",
+    signature: "function charge(amount) {",
+    signatureApproximate: true,
+    doc: null,
+    preview: null,
+    otherCandidateCount: 0,
+  },
+  alternateDefinition: null,
+  references: [],
+  referenceCount: 0,
+  capped: false,
+  stats: { elapsedMs: 12 },
+  ...overrides,
+});
 
 interface PendingFetch {
   request: CodeNavRequest;
@@ -79,33 +77,33 @@ let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 let latest: UseTokenHoverResult | null = null;
 
-function Harness({
+const Harness = ({
   snapshotId = "snapshot-1",
   options,
 }: {
   snapshotId?: string;
   options?: UseTokenHoverOptions;
-}) {
+}) => {
   latest = useTokenHover(snapshotId, options);
   return null;
-}
+};
 
-async function mount(
+const mount = async (
   snapshotId?: string,
   options?: UseTokenHoverOptions
-): Promise<void> {
+): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(
       <Harness
-        {...(snapshotId !== undefined ? { snapshotId } : {})}
-        {...(options !== undefined ? { options } : {})}
+        {...(snapshotId === undefined ? {} : { snapshotId })}
+        {...(options === undefined ? {} : { options })}
       />
     );
   });
-}
+};
 
 /**
  * The gate's modifier going down/up on the window, the way the browser reports
@@ -115,36 +113,36 @@ async function mount(
 const held = { metaKey: isMac, ctrlKey: !isMac };
 const released = { metaKey: false, ctrlKey: false };
 
-async function modDown(): Promise<void> {
+const modDown = async (): Promise<void> => {
   await act(async () => {
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: modEventKey, ...held })
     );
   });
-}
+};
 
-async function modUp(): Promise<void> {
+const modUp = async (): Promise<void> => {
   await act(async () => {
     window.dispatchEvent(
       new KeyboardEvent("keyup", { key: modEventKey, ...released })
     );
   });
-}
+};
 
 /** A chord (copy) while the modifier is held: a command, not a hover intent. */
-async function modChord(
+const modChord = async (
   key: string,
   target: EventTarget = window
-): Promise<void> {
+): Promise<void> => {
   await act(async () => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", { key, ...held, bubbles: true })
     );
   });
-}
+};
 
 /** The modifier ALONE, pressed from inside some element rather than at the window. */
-async function modDownFrom(target: EventTarget): Promise<void> {
+const modDownFrom = async (target: EventTarget): Promise<void> => {
   await act(async () => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -155,7 +153,7 @@ async function modDownFrom(target: EventTarget): Promise<void> {
       })
     );
   });
-}
+};
 
 /**
  * The modifier alone, as the WINDOW sees it when it was pressed inside a
@@ -168,7 +166,7 @@ async function modDownFrom(target: EventTarget): Promise<void> {
  * browser actually delivers is `target === host` with `composedPath()[0] ===
  * the editable`, and that is exactly what this builds.
  */
-async function modDownFromShadowEditor(): Promise<void> {
+const modDownFromShadowEditor = async (): Promise<void> => {
   const host = document.createElement("div");
   document.body.append(host);
   const editable = document.createElement("div");
@@ -193,13 +191,13 @@ async function modDownFromShadowEditor(): Promise<void> {
     window.dispatchEvent(event);
   });
   host.remove();
-}
+};
 
-function token(): HTMLElement {
+const token = (): HTMLElement => {
   const el = document.createElement("span");
   document.body.append(el);
   return el;
-}
+};
 
 /** Resolve a pending fetch and let the hook's await chain run. */
 async function settle(

@@ -11,7 +11,7 @@ import {
   SBOM_SENTINELS,
 } from "./release-evidence.mjs";
 
-function workspaceLock() {
+const workspaceLock = () => {
   const workspaces = Object.fromEntries(
     RELEASE_WORKSPACES.map((workspacePath, index) => [
       workspacePath,
@@ -36,7 +36,7 @@ function workspaceLock() {
       development: ["development@1.0.0", "", {}],
     },
   };
-}
+};
 
 test("classifies release production dependency closure conservatively", () => {
   const result = buildApplicability(workspaceLock());
@@ -51,10 +51,10 @@ test("classifies release production dependency closure conservatively", () => {
 test("rejects a lock missing a release workspace", () => {
   const lock = workspaceLock();
   delete lock.workspaces[RELEASE_WORKSPACES.at(-1)];
-  assert.throws(() => buildApplicability(lock), /Release workspace is absent/);
+  assert.throws(() => buildApplicability(lock), /Release workspace is absent/u);
 });
 
-async function sbomFixture() {
+const sbomFixture = async () => {
   const directory = await mkdtemp(
     path.join(tmpdir(), "plannotator-sbom-test-")
   );
@@ -91,7 +91,7 @@ async function sbomFixture() {
     })
   );
   return { directory, cyclonedxPath, syftPath, subjectsPath };
-}
+};
 
 test("finalizes required release metadata and sentinel assertions", async () => {
   const fixture = await sbomFixture();
@@ -128,7 +128,7 @@ test("rejects empty and sentinel-incomplete SBOMs", async () => {
       commit: "a".repeat(40),
       syftVersion: "1.51.0",
     }),
-    /zero components/
+    /zero components/u
   );
 
   const incomplete = await sbomFixture();
@@ -145,6 +145,6 @@ test("rejects empty and sentinel-incomplete SBOMs", async () => {
       commit: "a".repeat(40),
       syftVersion: "1.51.0",
     }),
-    /missing release dependency sentinel/
+    /missing release dependency sentinel/u
   );
 });

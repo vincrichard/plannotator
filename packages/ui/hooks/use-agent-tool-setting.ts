@@ -21,7 +21,7 @@ export interface AgentToolSettingState {
  * read the same state, so turning the tool on from the offer shows in
  * Settings at once, and vice versa.
  */
-export function useAgentToolSetting(): AgentToolSettingState {
+export const useAgentToolSetting = (): AgentToolSettingState => {
   const [setting, setSetting] = useState<AgentToolSetting | undefined>(
     undefined
   );
@@ -35,4 +35,4 @@ export function useAgentToolSetting(): AgentToolSettingState {
     );
   }, []);
   return { setting, adopt, save };
-}
+};

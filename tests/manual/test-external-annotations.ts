@@ -177,26 +177,26 @@ const ANNOTATIONS = {
 
 const BASE = "/api/external-annotations";
 
-async function post(port: number, body: object) {
+const post = async (port: number, body: object) => {
   const res = await fetch(`http://localhost:${port}${BASE}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   return await res.json();
-}
+};
 
-async function del(port: number, params: string) {
+const del = async (port: number, params: string) => {
   const res = await fetch(`http://localhost:${port}${BASE}?${params}`, {
     method: "DELETE",
   });
   return await res.json();
-}
+};
 
-function log(msg: string) {
+const log = (msg: string) => {
   const ts = new Date().toLocaleTimeString("en-US", { hour12: false });
   console.error(`[${ts}] ${msg}`);
-}
+};
 
 // ---------------------------------------------------------------------------
 // Main

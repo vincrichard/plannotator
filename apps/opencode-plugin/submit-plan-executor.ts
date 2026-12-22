@@ -65,10 +65,10 @@ export interface SubmitPlanHost {
   }): Promise<void>;
 }
 
-export async function executeSubmitPlan(
+export const executeSubmitPlan = async (
   invocation: SubmitPlanInvocation,
   host: SubmitPlanHost
-): Promise<string> {
+): Promise<string> => {
   if (
     shouldRejectSubmitPlanForAgent(
       invocation.invokingAgent,
@@ -121,9 +121,9 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
   try {
     reviewResult = await host.reviewPlan({
       planContent,
-      ...(invocation.abortSignal !== undefined
-        ? { abortSignal: invocation.abortSignal }
-        : {}),
+      ...(invocation.abortSignal === undefined
+        ? {}
+        : { abortSignal: invocation.abortSignal }),
     });
   } catch (error) {
     invocation.abortSignal?.throwIfAborted();
@@ -141,9 +141,9 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
         planFileRule: "",
         feedback: reviewResult.feedback || "Plan changes requested",
       },
-      reviewResult.answersOnly !== undefined
-        ? { answersOnly: reviewResult.answersOnly }
-        : {}
+      reviewResult.answersOnly === undefined
+        ? {}
+        : { answersOnly: reviewResult.answersOnly }
     )}\n\n## Current Plan (${totalLines} lines)\n\nThe plan below shows the current state with line numbers. Use these exact line numbers in your next \`submit_plan\` call:\n\n\`\`\`\n${lineNumberedPlan}\n\`\`\`\n\nCall \`submit_plan\` with targeted edits to address the feedback above.`;
   }
 
@@ -154,9 +154,9 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
   }
 
   const targetAgent = await host.resolveTargetAgent({
-    ...(reviewResult.agentSwitch !== undefined
-      ? { requestedAgent: reviewResult.agentSwitch }
-      : {}),
+    ...(reviewResult.agentSwitch === undefined
+      ? {}
+      : { requestedAgent: reviewResult.agentSwitch }),
     directory: invocation.directory,
     delivery: "plan-approval",
   });
@@ -197,4 +197,4 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
       ? ` Saved to: ${reviewResult.savedPath}`
       : "",
   });
-}
+};

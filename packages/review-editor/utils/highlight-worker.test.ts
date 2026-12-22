@@ -4,7 +4,7 @@ import type { WorkerRequest, WorkerResponse } from "@pierre/diffs/worker";
 
 import { ReviewHighlightWorker } from "./highlight-worker";
 
-function fixture() {
+const fixture = () => {
   const sent: WorkerRequest[][] = [];
   const stopped: number[] = [];
   const replies: string[] = [];
@@ -51,8 +51,8 @@ function fixture() {
     const { data } = event as MessageEvent<WorkerResponse>;
     replies.push(`${data.type}-${data.id}`);
   });
-  function send(request: WorkerRequest) {
-    return new Promise<void>((resolve) => {
+  const send = (request: WorkerRequest) =>
+    new Promise<void>((resolve) => {
       function receive(event: Event) {
         if ((event as MessageEvent<WorkerResponse>).data.id !== request.id) {
           return;
@@ -63,7 +63,6 @@ function fixture() {
       pool.addEventListener("message", receive);
       pool.postMessage(request);
     });
-  }
   const start = () =>
     send({
       type: "initialize",
@@ -89,7 +88,7 @@ function fixture() {
       parked = value;
     },
   };
-}
+};
 
 test("a stalled highlighter falls back once, recovers its grammar and delivers queued work in order", async () => {
   const f = fixture();

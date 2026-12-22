@@ -44,7 +44,7 @@ afterEach(() => {
   }
 });
 
-async function render(body: string): Promise<HTMLElement> {
+const render = async (body: string): Promise<HTMLElement> => {
   const host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
@@ -56,7 +56,7 @@ async function render(body: string): Promise<HTMLElement> {
     throw new Error("missing .alert-title");
   }
   return title;
-}
+};
 
 const TITLED = "**Browser quirks** <!-- icon: compass -->\n\nprose";
 

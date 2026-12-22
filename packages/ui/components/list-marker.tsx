@@ -29,7 +29,8 @@ interface ListMarkerProps {
   level: number;
   ordered?: boolean | undefined;
   orderedIndex?: number | null | undefined;
-  checked?: boolean | undefined; // undefined = not a checkbox
+  // undefined = not a checkbox
+  checked?: boolean | undefined;
   interactive?: boolean | undefined;
   onToggle?: (() => void) | undefined;
 }

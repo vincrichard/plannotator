@@ -68,9 +68,8 @@ const JSON_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
-}
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 
 const CROSS_SITE_BODY = {
   error: "Cross-origin requests are not accepted.",
@@ -83,7 +82,7 @@ const CROSS_SITE_BODY = {
  * attachment and message-image routes refuse the same way. A request with
  * neither header (a non-browser client) and the window's own page pass.
  */
-function crossSite(req: Request): boolean {
+const crossSite = (req: Request): boolean => {
   const site = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
   if (site === "cross-site" || site === "same-site") {
     return true;
@@ -93,10 +92,10 @@ function crossSite(req: Request): boolean {
     req.headers.get("host") ?? "",
     site ?? null
   );
-}
+};
 
 /** The recent searches on disk, newest first; anything unreadable reads as none. */
-export function readRecentSearches(storeDir: string): string[] {
+export const readRecentSearches = (storeDir: string): string[] => {
   try {
     const value = JSON.parse(
       readFileSync(join(storeDir, INBOX_RECENT_SEARCHES_FILE), "utf-8")
@@ -110,9 +109,9 @@ export function readRecentSearches(storeDir: string): string[] {
   } catch {
     return [];
   }
-}
+};
 
-function writeRecentSearches(storeDir: string, searches: string[]): void {
+const writeRecentSearches = (storeDir: string, searches: string[]): void => {
   mkdirSync(storeDir, { recursive: true, mode: 0o700 });
   const path = join(storeDir, INBOX_RECENT_SEARCHES_FILE);
   const temp = `${path}.${process.pid}.tmp`;
@@ -120,13 +119,13 @@ function writeRecentSearches(storeDir: string, searches: string[]): void {
     mode: 0o600,
   });
   renameSync(temp, path);
-}
+};
 
-function oneOf<T extends string>(
+const oneOf = <T extends string>(
   url: URL,
   name: string,
   values: readonly T[]
-): T | null {
+): T | null => {
   const value = url.searchParams.get(name);
   if (value === null || value === "") {
     return null;
@@ -139,19 +138,19 @@ function oneOf<T extends string>(
     );
   }
   return value as T;
-}
+};
 
-function count(
+const count = (
   url: URL,
   name: string,
   min: number,
   max: number
-): number | null {
+): number | null => {
   const value = url.searchParams.get(name);
   if (value === null || value === "") {
     return null;
   }
-  const n = /^[0-9]+$/.test(value) ? Number(value) : Number.NaN;
+  const n = /^[0-9]+$/u.test(value) ? Number(value) : Number.NaN;
   if (!Number.isSafeInteger(n) || n < min || n > max) {
     throw new InboxError(
       "validation_error",
@@ -160,13 +159,13 @@ function count(
     );
   }
   return n;
-}
+};
 
-export function createInboxSearchRoutes(input: {
+export const createInboxSearchRoutes = (input: {
   store: InboxStore;
   serverSession: string;
   index?: InboxSearchIndexOptions;
-}): InboxSearchRoutes {
+}): InboxSearchRoutes => {
   const { store, serverSession } = input;
   const index = new InboxSearchIndex(store, input.index);
 
@@ -209,9 +208,9 @@ export function createInboxSearchRoutes(input: {
       const building = index.ensureBuilt();
       await Promise.race([
         building,
-        new Promise((resolve) =>
-          setTimeout(resolve, INBOX_SEARCH_BUILD_WAIT_MS)
-        ),
+        new Promise((resolve) => {
+          setTimeout(resolve, INBOX_SEARCH_BUILD_WAIT_MS);
+        }),
       ]);
       if (!index.ready()) {
         const answer: InboxSearchAnswer = {
@@ -270,7 +269,7 @@ export function createInboxSearchRoutes(input: {
     }
     const q = body.q
       .trim()
-      .replaceAll(/\s+/g, " ")
+      .replaceAll(/\s+/gu, " ")
       .slice(0, INBOX_SEARCH_QUERY_MAX);
     const key = q.toLowerCase();
     const searches = [
@@ -313,4 +312,4 @@ export function createInboxSearchRoutes(input: {
       return null;
     },
   };
-}
+};

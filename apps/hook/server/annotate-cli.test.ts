@@ -33,14 +33,14 @@ let fixtureDir: string;
 let dataDir: string;
 let stubs: string[] = [];
 
-function runAnnotate(
+const runAnnotate = (
   args: string[],
   envOverrides: Record<string, string> = {}
 ): {
   exitCode: number;
   stdout: string;
   stderr: string;
-} {
+} => {
   const result = Bun.spawnSync(
     [process.execPath, cliEntry, "annotate", ...args],
     {
@@ -61,7 +61,7 @@ function runAnnotate(
     stdout: result.stdout.toString(),
     stderr: result.stderr.toString(),
   };
-}
+};
 
 beforeAll(() => {
   stubs = stubHookDistHtml();
@@ -260,7 +260,7 @@ describe("plannotator annotate: live app remote hard-off (CLI layer)", () => {
 describe("annotate CLI on an occupied fixed port", () => {
   // Remote mode binds one fixed port, so a second concurrent session finds it
   // taken. That is a startup failure with one clean line, never a stack trace.
-  async function runOnOccupiedPort(extraArgs: string[]) {
+  const runOnOccupiedPort = async (extraArgs: string[]) => {
     const blocker = Bun.serve({
       hostname: "0.0.0.0",
       port: 0,
@@ -293,7 +293,7 @@ describe("annotate CLI on an occupied fixed port", () => {
     } finally {
       blocker.stop(true);
     }
-  }
+  };
 
   test("exits 1 with one line naming the port and PLANNOTATOR_PORT, no stack", async () => {
     const result = await runOnOccupiedPort([]);
@@ -308,7 +308,7 @@ describe("annotate CLI on an occupied fixed port", () => {
         .split("\n")
         .filter((line) => !line.startsWith("Resolved:"))
     ).toHaveLength(1);
-    expect(result.stderr).not.toMatch(/\n\s+at /);
+    expect(result.stderr).not.toMatch(/\n\s+at /u);
     expect(result.stdout).toBe("");
   }, 20_000);
 

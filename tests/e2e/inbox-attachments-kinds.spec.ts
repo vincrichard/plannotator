@@ -144,7 +144,7 @@ interface World {
 
 let world: World;
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -155,10 +155,10 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 /** Every image under `selector` has loaded with real pixels. */
-async function imagesLoaded(page: Page, selector: string): Promise<number> {
+const imagesLoaded = async (page: Page, selector: string): Promise<number> => {
   await page.waitForFunction(
     (sel) => {
       const images = [...document.querySelectorAll<HTMLImageElement>(sel)];
@@ -171,7 +171,7 @@ async function imagesLoaded(page: Page, selector: string): Promise<number> {
     { timeout: 15_000 }
   );
   return await page.locator(selector).count();
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -268,7 +268,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (
-      /Content Security Policy|wasm-unsafe-eval|unsafe-eval/i.test(
+      /Content Security Policy|wasm-unsafe-eval|unsafe-eval/iu.test(
         message.text()
       )
     ) {
@@ -379,7 +379,7 @@ test("the thread shows the images inline and as tiles with thumbnails; the PDF a
     .evaluateAll((imgs) => imgs.map((img) => img.getAttribute("src")));
   expect(
     srcs.every((src) =>
-      /^\/api\/inbox\/attachments\/att_[0-9A-Z]+\/image$/.test(src ?? "")
+      /^\/api\/inbox\/attachments\/att_[0-9A-Z]+\/image$/u.test(src ?? "")
     )
   ).toBe(true);
   // An SVG drawn by <img> runs no script.
@@ -512,7 +512,7 @@ test("Send carries the image comment with its marked-up copy and the code commen
   const { page } = world;
   await page
     .locator("[data-attachment-pane]")
-    .getByRole("button", { name: /^Close / })
+    .getByRole("button", { name: /^Close /u })
     .click();
   const waiting = world.claude.waitForReply(world.threadId, 40);
   await page
@@ -532,7 +532,7 @@ test("Send carries the image comment with its marked-up copy and the code commen
   const body = reply.reply.body as string;
   expect(body).toContain("## shots/retry-policy-phone.png");
   expect(body).toContain("The on-call note wraps onto three lines");
-  const markup = /- \[retry-policy-phone, marked up\] `([^`]+)`/.exec(body);
+  const markup = /- \[retry-policy-phone, marked up\] `([^`]+)`/u.exec(body);
   const markupPath = markup?.[1];
   expect(markupPath).toBeDefined();
   if (markupPath === undefined) {
@@ -576,10 +576,10 @@ test("a Graphviz attachment renders as a diagram in the pane (WebAssembly is all
   const svg = pane.locator("[data-diagram-svg] svg");
   await expect(svg).toBeVisible({ timeout: 30_000 });
   await expect(
-    svg.locator("g.node title", { hasText: /^retry_wait$/ })
+    svg.locator("g.node title", { hasText: /^retry_wait$/u })
   ).toHaveCount(1);
   await expect(
-    svg.locator("g.node title", { hasText: /^marked_failed$/ })
+    svg.locator("g.node title", { hasText: /^marked_failed$/u })
   ).toHaveCount(1);
   await shot("9-graphviz-diagram");
   expect(world.csp).toEqual([]);

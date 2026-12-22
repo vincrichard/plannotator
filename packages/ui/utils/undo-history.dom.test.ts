@@ -34,10 +34,10 @@ afterEach(async () => {
   }
 });
 
-function keyboardEvent(
+const keyboardEvent = (
   target: Element,
   options: KeyboardEventInit
-): KeyboardEvent {
+): KeyboardEvent => {
   const event = new KeyboardEvent("keydown", {
     bubbles: true,
     cancelable: true,
@@ -45,9 +45,9 @@ function keyboardEvent(
   });
   target.dispatchEvent(event);
   return event;
-}
+};
 
-function nativeOwner(target: Element): boolean {
+const nativeOwner = (target: Element): boolean => {
   let ownsHistory = false;
   target.addEventListener(
     "keydown",
@@ -60,7 +60,7 @@ function nativeOwner(target: Element): boolean {
   );
   keyboardEvent(target, { key: "z", ctrlKey: true });
   return ownsHistory;
-}
+};
 
 const ShortcutArbitrationHarness: React.FC<{
   imageOpen: boolean;

@@ -74,13 +74,11 @@ const ICONS: Record<"check" | "send", React.ReactNode> = {
   send: <Send className="size-3.5" />,
 };
 
-function toneButtonVariant(
+const toneButtonVariant = (
   tone: Exclude<DecisionTone, "destructive">
-): "success" | "default" {
-  return tone === "success" ? "success" : "default";
-}
+): "success" | "default" => (tone === "success" ? "success" : "default");
 
-function itemToneClass(tone: DecisionTone): string | undefined {
+const itemToneClass = (tone: DecisionTone): string | undefined => {
   if (tone === "destructive") {
     return "text-destructive";
   }
@@ -88,9 +86,9 @@ function itemToneClass(tone: DecisionTone): string | undefined {
     return "text-success";
   }
   return undefined;
-}
+};
 
-function useAutoGrow(text: string) {
+const useAutoGrow = (text: string) => {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -101,7 +99,7 @@ function useAutoGrow(text: string) {
     el.style.height = `${Math.min(el.scrollHeight, NOTE_MAX_HEIGHT_PX)}px`;
   }, [text]);
   return ref;
-}
+};
 
 export interface DecisionNoteFieldProps {
   text: string;

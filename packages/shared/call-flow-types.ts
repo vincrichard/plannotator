@@ -182,22 +182,21 @@ const MAX_DIAGNOSTICS = 100;
 const MAX_TEXT_LENGTH = 2000;
 const MAX_RAW_LENGTH = 1024 * 1024;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-function boundedString(
+const boundedString = (
   value: unknown,
   field: string,
   max = MAX_TEXT_LENGTH
-): string {
+): string => {
   if (typeof value !== "string" || value.length === 0) {
     throw new Error(`CallDiff worker returned an invalid ${field}.`);
   }
   return value.slice(0, max);
-}
+};
 
-function boundedRaw(value: unknown): string {
+const boundedRaw = (value: unknown): string => {
   if (typeof value !== "string") {
     throw new TypeError("CallDiff worker response is missing its raw diff.");
   }
@@ -205,34 +204,33 @@ function boundedRaw(value: unknown): string {
     throw new Error("CallDiff raw diff exceeded Plannotator's 1 MB limit.");
   }
   return value;
-}
+};
 
-function optionalPositiveInteger(value: unknown): number | undefined {
-  return Number.isInteger(value) && (value as number) > 0
+const optionalPositiveInteger = (value: unknown): number | undefined =>
+  Number.isInteger(value) && (value as number) > 0
     ? (value as number)
     : undefined;
-}
 
-function boundedRelativeFile(value: unknown): string | undefined {
+const boundedRelativeFile = (value: unknown): string | undefined => {
   if (typeof value !== "string" || value.length === 0) {
     return undefined;
   }
   const normalized = value.replaceAll("\\", "/");
   if (
     normalized.startsWith("/") ||
-    /^[A-Za-z]:\//.test(normalized) ||
+    /^[A-Za-z]:\//u.test(normalized) ||
     normalized.split("/").some((segment) => segment === "..") ||
     normalized.includes("\0")
   ) {
     throw new Error("CallDiff worker returned an unsafe source path.");
   }
   return normalized.slice(0, MAX_TEXT_LENGTH);
-}
+};
 
 /** Parse and bound the untrusted JSON emitted by the isolated Node worker. */
-export function parseCallDiffWorkerResult(
+export const parseCallDiffWorkerResult = (
   value: unknown
-): ParsedCallDiffWorkerResult {
+): ParsedCallDiffWorkerResult => {
   if (!isRecord(value) || value.protocol !== 1 || value.ok !== true) {
     const message =
       isRecord(value) && typeof value.message === "string"
@@ -351,29 +349,29 @@ export function parseCallDiffWorkerResult(
     trees,
     diagnostics,
   };
-}
+};
 
-function treeContainsChangedNodeInFiles(
+const treeContainsChangedNodeInFiles = (
   node: CallFlowNode,
   files: ReadonlySet<string>
-): boolean {
+): boolean => {
   if (node.status !== "same" && node.file && files.has(node.file)) {
     return true;
   }
   return node.children.some((child) =>
     treeContainsChangedNodeInFiles(child, files)
   );
-}
+};
 
 /**
  * Select complete inferred entry trees that contain a changed node in one of
  * the requested files. The trees are never pruned: the Lens shows the same
  * parent/child context as the Dock, filtered only at the entry-tree boundary.
  */
-export function getCallFlowTreesForFiles(
+export const getCallFlowTreesForFiles = (
   trees: readonly CallFlowTree[],
   filePaths: readonly string[]
-): CallFlowTree[] {
+): CallFlowTree[] => {
   const files = new Set(filePaths.filter(Boolean));
   if (files.size === 0) {
     return [];
@@ -381,13 +379,15 @@ export function getCallFlowTreesForFiles(
   return trees.filter(({ tree }) =>
     treeContainsChangedNodeInFiles(tree, files)
   );
-}
+};
 
 /** Flatten changed call sites once so the Dock and per-file Lens share counts. */
-export function indexCallFlowImpacts(trees: readonly CallFlowTree[]): {
+export const indexCallFlowImpacts = (
+  trees: readonly CallFlowTree[]
+): {
   fileImpacts: Record<string, CallFlowFileImpact[]>;
   summary: CallFlowSummary;
-} {
+} => {
   const fileImpacts: Record<string, CallFlowFileImpact[]> = {};
   const uniqueChangedNodes = new Set<string>();
   const impactByLocation = new Map<string, CallFlowFileImpact>();
@@ -455,4 +455,4 @@ export function indexCallFlowImpacts(trees: readonly CallFlowTree[]): {
       warnings: 0,
     },
   };
-}
+};

@@ -38,15 +38,14 @@ const disconnectedMessage =
 const endedMessage =
   "This review has ended. Your question was not sent. Keep this tab open to copy unsent text, or download saved questions before starting another review.";
 const markerPrefix = "discussion-marker-";
-export function discussionIdFromMarker(id: string) {
-  return id.startsWith(markerPrefix) ? id.slice(markerPrefix.length) : null;
-}
+export const discussionIdFromMarker = (id: string) =>
+  id.startsWith(markerPrefix) ? id.slice(markerPrefix.length) : null;
 
 const durableDiscussionDrafts = createComposerDraftStore<string>("discussions");
-export function useReviewDiscussionState(
+export const useReviewDiscussionState = (
   snapshotId?: string,
   logicalReviewId?: string
-) {
+) => {
   const [state, setState] = useState<ReviewDiscussionsSnapshot>({
     supported: false,
     available: false,
@@ -215,7 +214,7 @@ export function useReviewDiscussionState(
       if (endedRef.current) {
         throw new Error(endedMessage);
       }
-      revision.current++;
+      revision.current += 1;
       setError(undefined);
       const response = await fetch(`/api/review-discussions${path}`, {
         method,
@@ -252,7 +251,7 @@ export function useReviewDiscussionState(
       if (!response.ok) {
         throw new Error(result.error ?? "Could not save discussion");
       }
-      revision.current++;
+      revision.current += 1;
       try {
         await refresh();
       } catch {
@@ -282,12 +281,12 @@ export function useReviewDiscussionState(
             JSON.stringify(previous.anchor) === JSON.stringify(anchor)
         ) ?? {
           id: crypto.randomUUID(),
-          ...(snapshotId !== undefined ? { snapshotId } : {}),
+          ...(snapshotId === undefined ? {} : { snapshotId }),
           anchor,
           text,
-          ...(codeContext !== undefined ? { codeContext } : {}),
-          ...(guideContext !== undefined ? { guideContext } : {}),
-          ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+          ...(codeContext === undefined ? {} : { codeContext }),
+          ...(guideContext === undefined ? {} : { guideContext }),
+          ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
         };
       saveFailedQuestions((previous) => ({
         ...previous,
@@ -434,7 +433,7 @@ export function useReviewDiscussionState(
     expandedThreads,
     setThreadExpanded,
   };
-}
+};
 export type ReviewDiscussions = ReturnType<typeof useReviewDiscussionState> & {
   conversionReady: boolean;
   conversionUnavailableReason?: string;
@@ -442,11 +441,11 @@ export type ReviewDiscussions = ReturnType<typeof useReviewDiscussionState> & {
 const Context = createContext<ReviewDiscussions | null>(null);
 export const ReviewDiscussionsProvider = Context.Provider;
 export const useReviewDiscussions = () => useContext(Context);
-export function useDiscussionAnnotations(
+export const useDiscussionAnnotations = (
   annotations: CodeAnnotation[],
   filePath?: string,
   fileOccurrence?: number
-) {
+) => {
   const discussion = useReviewDiscussions();
   return useMemo(
     () =>
@@ -463,14 +462,14 @@ export function useDiscussionAnnotations(
         : annotations,
     [annotations, discussion?.markers, filePath, fileOccurrence]
   );
-}
+};
 
 /** Draft restoration must not replace a change request already recovered from a discussion. */
-export function mergeDiscussionComments(
+export const mergeDiscussionComments = (
   restored: CodeAnnotation[],
   current: CodeAnnotation[],
   threads: ReviewDiscussion[]
-): CodeAnnotation[] {
+): CodeAnnotation[] => {
   const converted = new Set(
     threads.flatMap((thread) =>
       thread.annotation ? [thread.annotation.id] : []
@@ -482,10 +481,10 @@ export function mergeDiscussionComments(
     ...restored.filter((annotation) => !ids.has(annotation.id)),
     ...retained,
   ];
-}
+};
 
 /** Recover converted comments only after the reviewer settles the saved draft. */
-export function useDiscussionCommentRecovery({
+export const useDiscussionCommentRecovery = ({
   threads,
   annotations,
   ready,
@@ -495,7 +494,7 @@ export function useDiscussionCommentRecovery({
   annotations: RefObject<CodeAnnotation[]>;
   ready: boolean;
   addAnnotations(annotations: CodeAnnotation[]): void;
-}) {
+}) => {
   const recoveredIds = useRef(new Set<string>());
   useEffect(() => {
     if (!ready) {
@@ -520,4 +519,4 @@ export function useDiscussionCommentRecovery({
     });
     addAnnotations(recovered);
   }, [threads, annotations, ready, addAnnotations]);
-}
+};

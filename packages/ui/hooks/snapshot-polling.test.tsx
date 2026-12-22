@@ -60,14 +60,14 @@ describe.if(hasDom)("idle snapshot polling", () => {
         },
         { preconnect: originalFetch.preconnect }
       );
-      function Annotations() {
+      const Annotations = () => {
         current = useExternalAnnotations().externalAnnotations;
         return null;
-      }
-      function Jobs() {
+      };
+      const Jobs = () => {
         current = useAgentJobs().jobs;
         return null;
-      }
+      };
       const host = document.createElement("div");
       document.body.append(host);
       const r = createRoot(host);
@@ -77,7 +77,9 @@ describe.if(hasDom)("idle snapshot polling", () => {
       });
       const tick = async () => {
         await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 550));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 550);
+          });
         });
       };
       const initial = current;
@@ -85,14 +87,14 @@ describe.if(hasDom)("idle snapshot polling", () => {
       expect(requests.at(-1)).toEndWith("?since=0");
       expect(current).toBe(initial);
       items = [{ id: "arrived" }];
-      version++;
+      version += 1;
       await tick();
       expect(current).toEqual(items);
       const arrived = current;
       await tick();
       expect(current).toBe(arrived);
       items = [];
-      version++;
+      version += 1;
       await tick();
       expect(current).toEqual([]);
     });

@@ -10,7 +10,7 @@ import { InlineMarkdown } from "../inline-markdown";
 //
 // Paragraph lines are joined with '\n' (not ' ') so InlineMarkdown's hard
 // line-break handling still fires for `  \n` inside a callout body.
-export function renderProseBody(args: {
+export const renderProseBody = (args: {
   body: string;
   paragraphClassName?: string | undefined;
   listClassName?: string | undefined;
@@ -21,7 +21,7 @@ export function renderProseBody(args: {
   onNavigateAnchor?: ((hash: string) => void) | undefined;
   githubRepo?: string | undefined;
   repoHost?: string | undefined;
-}): React.ReactNode {
+}): React.ReactNode => {
   const {
     body,
     paragraphClassName = "text-[15px] leading-relaxed text-foreground/90",
@@ -95,10 +95,10 @@ export function renderProseBody(args: {
       flushList();
       continue;
     }
-    const listMatch = /^\s*(\*|-|\d+\.)\s+(.*)$/.exec(line);
+    const listMatch = /^\s*(\*|-|\d+\.)\s+(.*)$/u.exec(line);
     if (listMatch && listMatch[1] !== undefined && listMatch[2] !== undefined) {
       flushPara();
-      const ordered = /\d/.test(listMatch[1]);
+      const ordered = /\d/u.test(listMatch[1]);
       if (!list || list.ordered !== ordered) {
         flushList();
         list = { ordered, items: [] };
@@ -112,4 +112,4 @@ export function renderProseBody(args: {
   flushPara();
   flushList();
   return out;
-}
+};

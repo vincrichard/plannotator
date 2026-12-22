@@ -44,11 +44,11 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024;
  * The unbracketed "::1" check (line below) covers the edge case defensively.
  */
 const PRIVATE_IPV4 =
-  /^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}\.\d{1,3}$/;
+  /^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254)\.\d{1,3}\.\d{1,3}$/u;
 // Bracketed IPv6 private/reserved prefixes (matches WHATWG URL hostname getter output).
 // fc00::/7 covers fc00:: through fdff::, so match [fc or [fd prefix.
-const PRIVATE_IPV6 = /^\[(::1|::ffff:|fe80:|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:)/i;
-function isLocalUrl(url: string): boolean {
+const PRIVATE_IPV6 = /^\[(::1|::ffff:|fe80:|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:)/iu;
+const isLocalUrl = (url: string): boolean => {
   try {
     const { hostname } = new URL(url);
     if (
@@ -71,7 +71,7 @@ function isLocalUrl(url: string): boolean {
   } catch {
     return false;
   }
-}
+};
 
 /**
  * Fetch a URL and return its content as markdown.
@@ -80,14 +80,14 @@ function isLocalUrl(url: string): boolean {
  * directly, handles JS-rendered pages). On failure, warns to stderr
  * and falls back to plain fetch + Turndown.
  */
-export async function urlToMarkdown(
+export const urlToMarkdown = async (
   url: string,
   options: UrlToMarkdownOptions
-): Promise<UrlToMarkdownResult> {
+): Promise<UrlToMarkdownResult> => {
   // URLs pointing to markdown files — fetch raw if the server returns plain text.
   // If the server returns HTML (e.g. GitHub's .md viewer), fall through to Jina/Turndown.
   const urlPath = (url.split("?")[0] ?? "").split("#")[0] ?? "";
-  if (/\.mdx?$/i.test(urlPath)) {
+  if (/\.mdx?$/iu.test(urlPath)) {
     const text = await fetchRawText(url);
     if (text !== null) {
       return { markdown: text, source: "fetch-raw" };
@@ -118,10 +118,10 @@ export async function urlToMarkdown(
 
   const markdown = await fetchViaTurndown(url);
   return { markdown, source: "fetch+turndown" };
-}
+};
 
 /** Read response body with a size limit. Throws if the body exceeds MAX_BODY_BYTES. */
-async function readBodyWithLimit(res: Response): Promise<string> {
+const readBodyWithLimit = async (res: Response): Promise<string> => {
   const contentLength = res.headers.get("content-length");
   if (contentLength) {
     const bytes = Number.parseInt(contentLength, 10);
@@ -162,7 +162,7 @@ async function readBodyWithLimit(res: Response): Promise<string> {
     chunks.push(value);
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
-}
+};
 
 /**
  * Fetch a URL as raw text — for .md/.mdx URLs that are already markdown.
@@ -192,7 +192,7 @@ async function fetchRawText(url: string): Promise<string | null> {
     for (
       let i = 0;
       i < MAX_REDIRECTS && REDIRECT_STATUSES.has(res.status);
-      i++
+      i += 1
     ) {
       const location = res.headers.get("location");
       if (!location) {
@@ -242,7 +242,8 @@ async function fetchRawText(url: string): Promise<string | null> {
  * markdown directly, letting us skip Jina and Turndown entirely.
  * Returns null if the server doesn't serve markdown.
  */
-const NEGOTIATION_TIMEOUT_MS = 5000; // Short timeout — this is a best-effort optimization
+// Short timeout — this is a best-effort optimization
+const NEGOTIATION_TIMEOUT_MS = 5000;
 
 async function fetchViaContentNegotiation(url: string): Promise<string | null> {
   const controller = new AbortController();
@@ -266,7 +267,7 @@ async function fetchViaContentNegotiation(url: string): Promise<string | null> {
     for (
       let i = 0;
       i < MAX_REDIRECTS && REDIRECT_STATUSES.has(res.status);
-      i++
+      i += 1
     ) {
       const location = res.headers.get("location");
       if (!location) {
@@ -367,7 +368,7 @@ async function fetchViaTurndown(url: string): Promise<string> {
     for (
       let i = 0;
       i < MAX_REDIRECTS && REDIRECT_STATUSES.has(res.status);
-      i++
+      i += 1
     ) {
       const location = res.headers.get("location");
       if (!location) {

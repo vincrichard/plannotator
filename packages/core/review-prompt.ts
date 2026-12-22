@@ -38,10 +38,10 @@ export interface LocalDiffInstruction {
   inspect: string;
 }
 
-export function buildWorkspacePromptContextLines(
+export const buildWorkspacePromptContextLines = (
   workspace: WorkspaceReviewPromptContext,
   options: { includeReportingInstruction?: boolean } = {}
-): string[] {
+): string[] => {
   const repoList =
     workspace.repos.length > 0
       ? workspace.repos
@@ -71,12 +71,12 @@ export function buildWorkspacePromptContextLines(
   }
 
   return [...lines, "", "Repositories:", repoList];
-}
+};
 
-export function getLocalDiffInstruction(
+export const getLocalDiffInstruction = (
   diffType: DiffType,
   defaultBranch?: string
-): LocalDiffInstruction | null {
+): LocalDiffInstruction | null => {
   const effectiveDiffType = normalizeLocalDiffType(diffType);
 
   // commit:<sha> — a single historical commit, not the working tree.
@@ -204,7 +204,7 @@ export function getLocalDiffInstruction(
       return null;
     }
   }
-}
+};
 
 function normalizeLocalDiffType(diffType: DiffType): string {
   const worktree = parseWorktreeDiffType(diffType);

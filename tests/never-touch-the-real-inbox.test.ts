@@ -80,20 +80,20 @@ const SKIP_DIRS = new Set([
 ]);
 
 /** A test or dev-script source: a *.test / *.spec file anywhere, or any script under tests/, scripts/ or a testing/ folder. */
-function isTestOrScript(rel: string): boolean {
-  if (!/\.(?:ts|tsx|mts|js|mjs)$/.test(rel)) {
+const isTestOrScript = (rel: string): boolean => {
+  if (!/\.(?:ts|tsx|mts|js|mjs)$/u.test(rel)) {
     return false;
   }
-  if (/\.(?:test|spec)\.(?:ts|tsx|mts|js|mjs)$/.test(rel)) {
+  if (/\.(?:test|spec)\.(?:ts|tsx|mts|js|mjs)$/u.test(rel)) {
     return true;
   }
   return (
-    /^(?:tests|scripts)\//.test(rel) ||
-    /(?:^|\/)(?:testing|test-setup|test-fixtures)\//.test(rel)
+    /^(?:tests|scripts)\//u.test(rel) ||
+    /(?:^|\/)(?:testing|test-setup|test-fixtures)\//u.test(rel)
   );
-}
+};
 
-function sources(dir = repoRoot, found: string[] = []): string[] {
+const sources = (dir = repoRoot, found: string[] = []): string[] => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) {
@@ -110,7 +110,7 @@ function sources(dir = repoRoot, found: string[] = []): string[] {
     }
   }
   return found;
-}
+};
 
 /** The scan's own module and this file hold its fixtures (regexes and strings); everything else is scanned. */
 const SCANNER_FILES = new Set([
@@ -132,7 +132,7 @@ const AGENT_HOME_ALLOWED = new Set([
 ]);
 
 const isStandaloneScript = (rel: string) =>
-  !/\.(?:test|spec)\.(?:ts|tsx|mts|js|mjs)$/.test(rel);
+  !/\.(?:test|spec)\.(?:ts|tsx|mts|js|mjs)$/u.test(rel);
 
 describe("the source scan", () => {
   const files = sources();
@@ -227,7 +227,8 @@ describe("the source scan", () => {
         inboxFile(`// ${OWN_CHILD_MARK}\nprocess.kill(child.pid, "SIGKILL");`)
       )
     ).toEqual([]);
-    expect(signalFindings('process.kill(child.pid, "SIGKILL");')).toEqual([]); // Not an Inbox file.
+    // Not an Inbox file.
+    expect(signalFindings('process.kill(child.pid, "SIGKILL");')).toEqual([]);
     // Home paths.
     expect(
       homePathFindings('const dir = join(homedir(), ".plannotator", "inbox");')
@@ -250,7 +251,8 @@ describe("the source scan", () => {
     ).toHaveLength(1);
     expect(
       homePathFindings("expect(text).toContain('~/.plannotator/update.log');")
-    ).toEqual([]); // Shown, not used.
+      // Shown, not used.
+    ).toEqual([]);
     expect(
       homePathFindings(
         'const dir = join(homedir(), ".plannotator-resolve-file-");'
@@ -336,11 +338,11 @@ afterEach(() => {
   }
 });
 
-function scratch(prefix: string): string {
+const scratch = (prefix: string): string => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   temps.push(dir);
   return dir;
-}
+};
 
 /** The account's own home (the password database, not $HOME). */
 const accountHome = accountHomeOf() ?? homedir();
@@ -357,7 +359,7 @@ describe("the real data dir is refused however it is spelled", () => {
     ]) {
       expect(isRealDataDir(dir)).toBe(true);
       expect(() => refuseRealDataDir(dir, "probe")).toThrow(
-        /real Plannotator data directory/
+        /real Plannotator data directory/u
       );
     }
     if (process.platform === "darwin") {
@@ -392,19 +394,21 @@ describe("the real data dir is refused however it is spelled", () => {
       join(root, "data")
     );
     expect(() => refuseRealDataDir(undefined, "probe")).toThrow(
-      /no data directory/
+      /no data directory/u
     );
-    expect(() => refuseRealDataDir("  ", "probe")).toThrow(/no data directory/);
+    expect(() => refuseRealDataDir("  ", "probe")).toThrow(
+      /no data directory/u
+    );
   });
 });
 
 /** Run `bun <args>` from `cwd` with exactly `env`; resolves with the exit code and output. */
-function bun(
+const bun = (
   args: string[],
   cwd: string,
   env: Record<string, string>
-): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  return new Promise((done) => {
+): Promise<{ code: number | null; stdout: string; stderr: string }> =>
+  new Promise((done) => {
     const child = spawn(process.execPath, args, {
       cwd,
       env,
@@ -423,7 +427,6 @@ function bun(
       done({ code, stdout, stderr });
     });
   });
-}
 
 describe("the import-time sandbox works with no bunfig", () => {
   const probe = join(
@@ -497,9 +500,10 @@ describe("the import-time sandbox works with no bunfig", () => {
     );
     expect(() =>
       refuseRealDataDir("/opt/plannotator-relocated-data-probe", "probe")
-    ).toThrow(/not a scratch folder/);
+    ).toThrow(/not a scratch folder/u);
     expect(isScratchDataDir(join(tmpdir(), "x", "data"))).toBe(true);
-    expect(isScratchDataDir(tmpdir())).toBe(false); // The temp root itself is not a sandbox.
+    // The temp root itself is not a sandbox.
+    expect(isScratchDataDir(tmpdir())).toBe(false);
   });
 
   test("the Inbox dev scripts refuse the default data dir, and DAST refuses none", async () => {
@@ -559,24 +563,24 @@ describe("the import-time sandbox works with no bunfig", () => {
 
 describe("a pid is signalled only once it is proven to be the test's own Inbox", () => {
   /** A process whose command line reads `plannotator inbox`, started in `cwd`. */
-  function fakeInbox(
+  const fakeInbox = (
     cwd: string,
     bin: string
   ): {
     pid: number;
     kill: (signal?: NodeJS.Signals) => boolean;
     exited: Promise<void>;
-  } {
+  } => {
     mkdirSync(bin, { recursive: true });
     const script = join(bin, "plannotator");
     writeFileSync(script, "#!/bin/sh\nwhile :; do sleep 1; done\n");
     chmodSync(script, 0o755);
     const child = spawn(script, ["inbox"], { cwd, stdio: "ignore" });
-    const exited = new Promise<void>((done) =>
+    const exited = new Promise<void>((done) => {
       child.on("exit", () => {
         done();
-      })
-    );
+      });
+    });
     const handle = {
       pid: child.pid!,
       kill: (signal?: NodeJS.Signals) => child.kill(signal ?? "SIGKILL"),
@@ -584,10 +588,10 @@ describe("a pid is signalled only once it is proven to be the test's own Inbox",
     };
     children.push(handle);
     return handle;
-  }
+  };
 
   /** A loopback port nothing listens on. */
-  async function closedPort(): Promise<number> {
+  const closedPort = async (): Promise<number> => {
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -596,7 +600,7 @@ describe("a pid is signalled only once it is proven to be the test's own Inbox",
     const port = server.port as number;
     server.stop(true);
     return port;
-  }
+  };
 
   test("not an Inbox command line (this test runner itself): never", async () => {
     const root = scratch("plannotator-proof-");

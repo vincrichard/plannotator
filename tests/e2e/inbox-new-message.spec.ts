@@ -67,11 +67,8 @@ interface World {
 
 let world: World;
 
-function registry(): { pid: number; port: number; token: string } {
-  return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
-  );
-}
+const registry = (): { pid: number; port: number; token: string } =>
+  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
 
 /**
  * One agent session's connection, as the mod, the Pi extension and the
@@ -148,17 +145,17 @@ class Connection {
   }
 }
 
-async function connect(
+const connect = async (
   session: string,
   startedAt: number,
   busy = false
-): Promise<Connection> {
+): Promise<Connection> => {
   const connection = new Connection(session, world.ledger, startedAt, busy);
   world.connections.push(connection);
   return connection;
-}
+};
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -169,13 +166,13 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
-async function waitFor<T>(
+const waitFor = async <T>(
   what: string,
   check: () => T | null | undefined | false,
   timeoutMs = 15_000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = check();
@@ -185,23 +182,25 @@ async function waitFor<T>(
     if (Date.now() > deadline) {
       throw new Error(`timed out waiting for ${what}`);
     }
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => {
+      setTimeout(r, 100);
+    });
   }
-}
+};
 
-async function threadMessages(): Promise<
+const threadMessages = async (): Promise<
   {
     id: string;
     author: { kind: string };
     to?: { host: string; session: string } | null;
   }[]
-> {
+> => {
   const response = await fetch(
     `http://127.0.0.1:${registry().port}/api/inbox/threads/${world.threadId}`
   );
   return ((await response.json()) as { thread: { messages: never[] } }).thread
     .messages;
-}
+};
 
 const clock = (ms: number) =>
   new Intl.DateTimeFormat("en-US", {
@@ -268,7 +267,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   world.writer = (
     root0 as unknown as { author: { session: string } }
   ).author.session;
-  expect(world.writer).toMatch(/^ses_/);
+  expect(world.writer).toMatch(/^ses_/u);
 });
 
 test.afterAll(async () => {
@@ -283,7 +282,7 @@ test.afterAll(async () => {
       ...new Set(
         readdirSync(proofDir)
           .filter((f) => f.endsWith("-light.png"))
-          .map((f) => f.replace(/-light\.png$/, ""))
+          .map((f) => f.replace(/-light\.png$/u, ""))
       ),
     ].sort();
     writeFileSync(
@@ -381,7 +380,7 @@ test("one live session: the box opens addressed to it (5.1); Send delivers once 
 
   await writer.deliver(command.id);
   await expect(pane.locator('[data-delivery="delivered"]')).toHaveText(
-    /^Delivered to Pi, \d{1,2}:\d{2} [AP]M$/
+    /^Delivered to Pi, \d{1,2}:\d{2} [AP]M$/u
   );
   // Handed out once: a delivered message is never handed out again.
   await page.waitForTimeout(2500);
@@ -413,7 +412,7 @@ test("two live sessions: New message opens the list, the writer first (5.2); the
     `Started ${clock(writer.startedAt)}`
   );
   await expect(items.nth(0).locator(".ib-d")).toHaveText(
-    /^Wrote this thread\. Idle since \d{1,2}:\d{2} [AP]M\.$/
+    /^Wrote this thread\. Idle since \d{1,2}:\d{2} [AP]M\.$/u
   );
   await expect(items.nth(1)).toHaveAttribute("data-session", "pi-session-two");
   await expect(items.nth(1).locator(".ib-t")).toHaveText(
@@ -422,7 +421,7 @@ test("two live sessions: New message opens the list, the writer first (5.2); the
   await expect(items.nth(1).locator(".ib-d")).toHaveText(
     "Working now; takes it when the turn ends."
   );
-  await expect(button).toHaveClass(/ib-on/);
+  await expect(button).toHaveClass(/ib-on/u);
   await shot("5.2-pick-a-session");
 
   await items.nth(1).click();
@@ -450,7 +449,7 @@ test("two live sessions: New message opens the list, the writer first (5.2); the
   await second.setBusy(false);
   await second.deliver(command.id);
   await expect(pane.locator('[data-delivery="delivered"]')).toHaveText(
-    /^Delivered to Pi, \d{1,2}:\d{2} [AP]M$/
+    /^Delivered to Pi, \d{1,2}:\d{2} [AP]M$/u
   );
   await shot("5.2-delivered-to-the-picked-session");
 });

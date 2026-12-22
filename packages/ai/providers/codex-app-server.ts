@@ -82,10 +82,10 @@ const PERMISSIONS_APPROVAL_METHOD = "item/permissions/requestApproval";
 export type RpcMessage = Record<string, unknown>;
 
 /** Map Codex `model/list` entries to the shared catalog shape. */
-export function codexCatalogFromModelList(
+export const codexCatalogFromModelList = (
   data: readonly RpcMessage[]
-): CatalogModel[] {
-  return data
+): CatalogModel[] =>
+  data
     .filter((m) => !m.hidden && typeof m.id === "string" && m.id)
     .map((m) => {
       const efforts = (
@@ -117,7 +117,6 @@ export function codexCatalogFromModelList(
         ...(fast ? { fastMode: true } : {}),
       };
     });
-}
 
 export type RpcClassification =
   | { kind: "response"; id: string | number }
@@ -133,7 +132,7 @@ export type RpcClassification =
  * Client-sent ids and server-sent ids live in separate id spaces, so a message
  * carrying `method` is NEVER treated as a response to one of our requests.
  */
-export function classifyRpcMessage(msg: RpcMessage): RpcClassification {
+export const classifyRpcMessage = (msg: RpcMessage): RpcClassification => {
   const hasId = msg.id !== undefined && msg.id !== null;
   const hasMethod = typeof msg.method === "string";
   if (hasId && !hasMethod) {
@@ -155,16 +154,16 @@ export function classifyRpcMessage(msg: RpcMessage): RpcClassification {
     };
   }
   return { kind: "unknown" };
-}
+};
 
 /**
  * Map a Codex app-server notification (`{ method, params }`) to AIMessages.
  * `sessionId` is the resolved thread id, injected into the terminal result.
  */
-export function mapCodexAppServerEvent(
+export const mapCodexAppServerEvent = (
   notification: { method: string; params?: RpcMessage },
   sessionId: string
-): AIMessage[] {
+): AIMessage[] => {
   const { method } = notification;
   const params = notification.params ?? {};
 
@@ -272,18 +271,18 @@ export function mapCodexAppServerEvent(
       return [{ type: "unknown", raw: notification }];
     }
   }
-}
+};
 
 /**
  * Map an inbound approval REQUEST to a `permission_request` AIMessage so the
  * existing PermissionCard renders it. `requestId` correlates the user's later
  * decision back to the JSON-RPC request id.
  */
-export function mapApprovalRequest(
+export const mapApprovalRequest = (
   method: string,
   params: RpcMessage,
   requestId: string
-): AIPermissionRequestMessage {
+): AIPermissionRequestMessage => {
   const toolUseId = (params.itemId as string) ?? requestId;
   const reason = params.reason as string | undefined;
 
@@ -321,7 +320,7 @@ export function mapApprovalRequest(
     ...(reason ? { description: reason } : {}),
     toolUseId,
   };
-}
+};
 
 // ---------------------------------------------------------------------------
 // JSON-RPC over stdio (bidirectional: responses, notifications, server requests)
@@ -508,7 +507,7 @@ export class CodexAppServerProcess {
       const lines = this.buffer.split("\n");
       this.buffer = lines.pop() ?? "";
       for (const line of lines) {
-        const trimmed = line.replace(/\r$/, "");
+        const trimmed = line.replace(/\r$/u, "");
         if (!trimmed) {
           continue;
         }
@@ -672,7 +671,8 @@ export class CodexAppServerProcess {
 export class CodexAppServerProvider implements AIProvider {
   readonly name = PROVIDER_NAME;
   readonly capabilities: AIProviderCapabilities = {
-    fork: false, // thread/fork needs a shared thread store — out of scope
+    // thread/fork needs a shared thread store — out of scope
+    fork: false,
     resume: true,
     streaming: true,
     tools: true,
@@ -717,7 +717,7 @@ export class CodexAppServerProvider implements AIProvider {
       // safety stop against a misbehaving cursor, not an expected limit.
       const data: RpcMessage[] = [];
       let cursor: string | undefined;
-      for (let page = 0; page < 50; page++) {
+      for (let page = 0; page < 50; page += 1) {
         const res = await proc.sendAndWait(
           {
             method: "model/list",
@@ -770,7 +770,8 @@ export class CodexAppServerProvider implements AIProvider {
 
   async resumeSession(sessionId: string): Promise<AISession> {
     const session = new CodexAppServerSession({
-      systemPrompt: null, // resumed thread already carries its context
+      // resumed thread already carries its context
+      systemPrompt: null,
       cwd: this.config.cwd ?? process.cwd(),
       parentSessionId: null,
       codexExecutablePath: this.config.codexExecutablePath ?? "codex",

@@ -82,10 +82,10 @@ export const RELAY_BODY_LIMIT = Math.floor((WEBSOCKET_MESSAGE_LIMIT * 3) / 4);
  * that cancels the stream as soon as the count passes the cap, so a body with
  * no length (a streamed download) is never held whole.
  */
-export async function readRelayBody(
+export const readRelayBody = async (
   answer: Response,
   cap: number
-): Promise<Buffer | null> {
+): Promise<Buffer | null> => {
   const length = Number(answer.headers.get("content-length"));
   if (Number.isFinite(length) && length > cap) {
     await answer.body?.cancel().catch(() => {});
@@ -110,7 +110,7 @@ export async function readRelayBody(
     chunks.push(value);
   }
   return Buffer.concat(chunks, total);
-}
+};
 
 /** Reconnect delays for the socket, doubling from the first to the last. */
 const RECONNECT_FIRST_MS = 1000;
@@ -127,8 +127,8 @@ export interface InboxRelayFile {
  * The body the relay sends to APNs around an envelope, byte for byte as
  * apps/relay/src/apns.ts `apnsBody` writes it: the push is sized against it.
  */
-export function apnsBody(envelope: string): string {
-  return JSON.stringify({
+export const apnsBody = (envelope: string): string =>
+  JSON.stringify({
     aps: {
       alert: { title: "Plannotator", body: "New in your Inbox" },
       "mutable-content": 1,
@@ -136,16 +136,11 @@ export function apnsBody(envelope: string): string {
     },
     e: envelope,
   });
-}
 
-export function relayUrl(env: NodeJS.ProcessEnv = process.env): string {
-  return (env.PLANNOTATOR_RELAY_URL?.trim() || DEFAULT_RELAY_URL).replace(
-    /\/+$/,
-    ""
-  );
-}
+export const relayUrl = (env: NodeJS.ProcessEnv = process.env): string =>
+  (env.PLANNOTATOR_RELAY_URL?.trim() || DEFAULT_RELAY_URL).replace(/\/+$/u, "");
 
-export function readRelayFile(dataDir: string): InboxRelayFile | null {
+export const readRelayFile = (dataDir: string): InboxRelayFile | null => {
   try {
     const value = JSON.parse(
       readFileSync(join(inboxDir(dataDir), INBOX_RELAY_FILE), "utf-8")
@@ -159,9 +154,9 @@ export function readRelayFile(dataDir: string): InboxRelayFile | null {
   } catch {
     return null;
   }
-}
+};
 
-function writeRelayFile(dataDir: string, value: InboxRelayFile): void {
+const writeRelayFile = (dataDir: string, value: InboxRelayFile): void => {
   const dir = inboxDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, INBOX_RELAY_FILE);
@@ -173,7 +168,7 @@ function writeRelayFile(dataDir: string, value: InboxRelayFile): void {
     // Best effort where the filesystem has no modes.
   }
   renameSync(temp, path);
-}
+};
 
 /** The push summary a phone decrypts (section 4, "Push"). */
 interface PushPlaintext {
@@ -195,10 +190,10 @@ interface PushPlaintext {
 }
 
 /** The fullest summary whose APNs body fits Apple's 4096 bytes: without the context, then without the question, then ids alone. */
-async function sizedEnvelope(
+const sizedEnvelope = async (
   summary: PushPlaintext,
   key: string
-): Promise<string> {
+): Promise<string> => {
   const { v, type, thread_id, message_id } = summary;
   const tries: PushPlaintext[] = [summary];
   if (summary.question?.context) {
@@ -221,7 +216,7 @@ async function sizedEnvelope(
     JSON.stringify({ v, type, thread_id, message_id }),
     key
   );
-}
+};
 
 interface HelloFrame {
   type: "hello";
@@ -273,7 +268,7 @@ export interface InboxRelayContext {
   log?: (line: string) => void;
 }
 
-export function createInboxRelay(context: InboxRelayContext) {
+export const createInboxRelay = (context: InboxRelayContext) => {
   const log =
     context.log ?? ((line: string) => process.stderr.write(`relay: ${line}\n`));
   const { store, devices } = context;
@@ -305,7 +300,7 @@ export function createInboxRelay(context: InboxRelayContext) {
         ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(RELAY_REQUEST_MS),
     });
 
@@ -675,7 +670,7 @@ export function createInboxRelay(context: InboxRelayContext) {
     if (stopped || socket || retry || !mailbox || devices.list().length === 0) {
       return;
     }
-    const url = `${mailbox.url.replace(/^http/, "ws")}${mailboxPath("/socket")}`;
+    const url = `${mailbox.url.replace(/^http/u, "ws")}${mailboxPath("/socket")}`;
     // Bun's WebSocket takes headers: the Inbox's bearer goes in Authorization, never in the URL.
     const ws = new WebSocket(url, {
       headers: { Authorization: `Bearer ${mailbox.secret}` },
@@ -858,4 +853,4 @@ export function createInboxRelay(context: InboxRelayContext) {
       disconnect();
     },
   };
-}
+};

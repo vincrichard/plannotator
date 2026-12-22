@@ -50,23 +50,17 @@ export const NO_STACK: Stack = { thread: false, file: false, decision: false };
  * (`.ib-main`, the window less the docked sidebar) and the window's width (an
  * open file closes the sidebar, so it shares the whole window with its thread).
  */
-export function stackFor(mainWidth: number, windowWidth: number): Stack {
-  return {
-    thread:
-      mainWidth > 0 && mainWidth < LIST_MIN_WIDTH + THREAD_BESIDE_FILE_WIDTH,
-    file:
-      windowWidth > 0 &&
-      windowWidth < THREAD_BESIDE_FILE_WIDTH + FILE_MIN_WIDTH,
-    decision:
-      mainWidth > 0 && mainWidth < DECISIONS_LIST_WIDTH + DECISION_MIN_WIDTH,
-  };
-}
+export const stackFor = (mainWidth: number, windowWidth: number): Stack => ({
+  thread:
+    mainWidth > 0 && mainWidth < LIST_MIN_WIDTH + THREAD_BESIDE_FILE_WIDTH,
+  file:
+    windowWidth > 0 && windowWidth < THREAD_BESIDE_FILE_WIDTH + FILE_MIN_WIDTH,
+  decision:
+    mainWidth > 0 && mainWidth < DECISIONS_LIST_WIDTH + DECISION_MIN_WIDTH,
+});
 
-function same(a: Stack, b: Stack): boolean {
-  return (
-    a.thread === b.thread && a.file === b.file && a.decision === b.decision
-  );
-}
+const same = (a: Stack, b: Stack): boolean =>
+  a.thread === b.thread && a.file === b.file && a.decision === b.decision;
 
 /**
  * The room the list and its pane will share once the docked sidebar has
@@ -76,7 +70,7 @@ function same(a: Stack, b: Stack): boolean {
  * animates, so closing a file (which reopens the sidebar) stacks at once
  * instead of drawing the thread squeezed beside the list for the spring.
  */
-function mainWidthOf(root: HTMLElement): number {
+const mainWidthOf = (root: HTMLElement): number => {
   const sidebar = root.querySelector<HTMLElement>(".ib-sb");
   const open = sidebar?.dataset.state === "expanded";
   const inner = open
@@ -86,7 +80,7 @@ function mainWidthOf(root: HTMLElement): number {
     root.getBoundingClientRect().width -
     (inner ? inner.getBoundingClientRect().width : 0)
   );
-}
+};
 
 /**
  * The stack for the window (`.pn-inbox`). Read before paint whenever one of
@@ -96,7 +90,7 @@ function mainWidthOf(root: HTMLElement): number {
  * (the window, the sidebar's resize edge) handles everything else. Off on a
  * phone, which shows one screen at a time already (phone.ts).
  */
-function depsEqual(prev: DependencyList, next: DependencyList): boolean {
+const depsEqual = (prev: DependencyList, next: DependencyList): boolean => {
   if (prev.length !== next.length) {
     return false;
   }
@@ -106,13 +100,13 @@ function depsEqual(prev: DependencyList, next: DependencyList): boolean {
     }
   }
   return true;
-}
+};
 
-export function useStack(
+export const useStack = (
   ref: RefObject<HTMLElement | null>,
   phone: boolean,
   deps: DependencyList
-): Stack {
+): Stack => {
   const [stack, setStack] = useState<Stack>(NO_STACK);
   const measure = useCallback(() => {
     const root = ref.current;
@@ -161,4 +155,4 @@ export function useStack(
     };
   }, [ref, phone, measure]);
   return stack;
-}
+};

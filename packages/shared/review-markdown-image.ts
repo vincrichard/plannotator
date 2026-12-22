@@ -49,13 +49,13 @@ export const REVIEW_MARKDOWN_IMAGE_SRC_MAX = 2048;
 /** The most of the Markdown file read to check that it references `src`. */
 export const REVIEW_MARKDOWN_DOC_MAX_BYTES = 2 * 1024 * 1024;
 
-const BUILTIN_MARKDOWN_RE = /\.(md|mdx|markdown)$/i;
+const BUILTIN_MARKDOWN_RE = /\.(md|mdx|markdown)$/iu;
 
 /** True when `path` is a Markdown file the preview renders. */
-export function isReviewMarkdownPath(
+export const isReviewMarkdownPath = (
   path: string,
   extraExtensions: readonly string[] = []
-): boolean {
+): boolean => {
   if (BUILTIN_MARKDOWN_RE.test(path)) {
     return true;
   }
@@ -63,20 +63,20 @@ export function isReviewMarkdownPath(
   return extraExtensions.some(
     (ext) => ext && lower.endsWith(ext.toLowerCase())
   );
-}
+};
 
 // --- References -------------------------------------------------------------
 
 /** `![alt](src)`, `![alt](<src>)`, `![alt](src "title")`. */
 const MARKDOWN_IMAGE_RE =
-  /!\[[^\]]*\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
+  /!\[[^\]]*\]\(\s*(<[^>\n]*>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/gu;
 /** `![alt][ref]`, `![alt][]` and `![ref]`: the labels a reference image uses. */
-const MARKDOWN_REF_IMAGE_RE = /!\[([^\]]*)\](?:\[([^\]]*)\])?/g;
+const MARKDOWN_REF_IMAGE_RE = /!\[([^\]]*)\](?:\[([^\]]*)\])?/gu;
 /** `[ref]: src "title"` link reference definitions. */
-const REFERENCE_DEFINITION_RE = /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>\n]*>|\S+)/gm;
+const REFERENCE_DEFINITION_RE = /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>\n]*>|\S+)/gmu;
 /** An `<img>` tag's src attribute, quoted or not. */
 const HTML_IMG_SRC_RE =
-  /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/gi;
+  /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/giu;
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -88,9 +88,9 @@ const NAMED_ENTITIES: Record<string, string> = {
 };
 
 /** The attribute value as the browser reads it (getAttribute decodes character references). */
-function decodeAttribute(value: string): string {
-  return value.replaceAll(
-    /&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi,
+const decodeAttribute = (value: string): string =>
+  value.replaceAll(
+    /&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu,
     (whole, ref: string) => {
       if (ref.startsWith("#")) {
         const code =
@@ -104,17 +104,12 @@ function decodeAttribute(value: string): string {
       return NAMED_ENTITIES[ref.toLowerCase()] ?? whole;
     }
   );
-}
 
-function unwrapAngle(target: string): string {
-  return target.startsWith("<") && target.endsWith(">")
-    ? target.slice(1, -1)
-    : target;
-}
+const unwrapAngle = (target: string): string =>
+  target.startsWith("<") && target.endsWith(">") ? target.slice(1, -1) : target;
 
-function normalizeLabel(label: string): string {
-  return label.trim().replaceAll(/\s+/g, " ").toLowerCase();
-}
+const normalizeLabel = (label: string): string =>
+  label.trim().replaceAll(/\s+/gu, " ").toLowerCase();
 
 /**
  * An image source with the leading and trailing ASCII whitespace a browser's
@@ -122,16 +117,15 @@ function normalizeLabel(label: string): string {
  * to the requested `src` and to every reference alike, so the client can send
  * the source exactly as written.
  */
-export function normalizeImageSource(src: string): string {
-  return src.replaceAll(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, "");
-}
+export const normalizeImageSource = (src: string): string =>
+  src.replaceAll(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/gu, "");
 
 /** A fence opener: up to three spaces, then three or more backticks or tildes. */
-const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})\s*$/;
+const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
+const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})\s*$/u;
 /** An inline code span that stays inside one paragraph (CommonMark's backtick-run rule). */
 const INLINE_CODE_RE =
-  /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\r?\n)[\s\S])*?[^`]\1(?!`)/g;
+  /(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\r?\n)[\s\S])*?[^`]\1(?!`)/gu;
 
 /**
  * The Markdown text with its code taken out: fenced code blocks (``` or ~~~,
@@ -139,10 +133,10 @@ const INLINE_CODE_RE =
  * code spans are removed. An image written inside code renders as code, so it
  * is not an image the file shows.
  */
-export function stripMarkdownCode(text: string): string {
+export const stripMarkdownCode = (text: string): string => {
   const lines = text.split("\n");
   let fence: { char: string; length: number } | null = null;
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (line === undefined) {
       continue;
@@ -176,7 +170,7 @@ export function stripMarkdownCode(text: string): string {
     }
   }
   return lines.join("\n").replaceAll(INLINE_CODE_RE, "");
-}
+};
 
 /**
  * Every image source the Markdown text names, as the preview's renderer
@@ -186,7 +180,7 @@ export function stripMarkdownCode(text: string): string {
  * blocks, inline spans) are not shown and are left out, as are remote,
  * `data:` and `blob:` sources.
  */
-export function markdownImageRefs(markdown: string): Set<string> {
+export const markdownImageRefs = (markdown: string): Set<string> => {
   const text = stripMarkdownCode(markdown);
   const refs = new Set<string>();
   const add = (raw: string | undefined) => {
@@ -194,7 +188,7 @@ export function markdownImageRefs(markdown: string): Set<string> {
     if (!src) {
       return;
     }
-    if (/^(https?:|data:|blob:)/i.test(src)) {
+    if (/^(https?:|data:|blob:)/iu.test(src)) {
       return;
     }
     refs.add(src);
@@ -234,14 +228,12 @@ export function markdownImageRefs(markdown: string): Set<string> {
     add(decodeAttribute(match[1] ?? match[2] ?? match[3] ?? ""));
   }
   return refs;
-}
+};
 
 // --- Path resolution --------------------------------------------------------
 
 /** A URL scheme (`file:`, `javascript:`, `http:`); a Windows drive letter counts too. */
-function hasScheme(src: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:/i.test(src);
-}
+const hasScheme = (src: string): boolean => /^[a-z][a-z0-9+.-]*:/iu.test(src);
 
 export type MarkdownImagePathResult =
   | { kind: "ok"; path: string }
@@ -253,14 +245,14 @@ export type MarkdownImagePathResult =
  * Resolve `src`, as written in the Markdown file at `docPath` (a
  * repository-relative path), to a repository-relative path. Pure.
  */
-export function resolveMarkdownImagePath(
+export const resolveMarkdownImagePath = (
   docPath: string,
   src: string
-): MarkdownImagePathResult {
+): MarkdownImagePathResult => {
   if (!src || src.length > REVIEW_MARKDOWN_IMAGE_SRC_MAX) {
     return { kind: "bad-request" };
   }
-  if (/[\u0000-\u001F\u007F]/.test(src)) {
+  if (/[\u0000-\u001F\u007F]/u.test(src)) {
     return { kind: "bad-request" };
   }
   if (src.includes("\\")) {
@@ -269,7 +261,7 @@ export function resolveMarkdownImagePath(
   if (src.startsWith("//") || hasScheme(src)) {
     return { kind: "bad-request" };
   }
-  let raw = src.replace(/[?#].*$/s, "");
+  let raw = src.replace(/[?#].*$/su, "");
   if (raw === "") {
     return { kind: "bad-request" };
   }
@@ -280,7 +272,7 @@ export function resolveMarkdownImagePath(
       // Not percent-encoded after all: keep it as written.
     }
   }
-  if (/[\u0000-\u001F\u007F\\]/.test(raw)) {
+  if (/[\u0000-\u001F\u007F\\]/u.test(raw)) {
     return { kind: "bad-request" };
   }
   if (!isReviewImagePath(raw)) {
@@ -315,7 +307,7 @@ export function resolveMarkdownImagePath(
     return { kind: "bad-request" };
   }
   return { kind: "ok", path };
-}
+};
 
 // --- The request ------------------------------------------------------------
 
@@ -347,13 +339,13 @@ export interface ReviewMarkdownImageRequest {
   ) => Promise<FileBytesRead>;
 }
 
-async function readOrError(
+const readOrError = async (
   request: ReviewMarkdownImageRequest,
   side: DiffSide,
   filePath: string,
   oldPath: string | undefined,
   maxBytes: number
-): Promise<FileBytesRead | ReviewImageResponse> {
+): Promise<FileBytesRead | ReviewImageResponse> => {
   try {
     return await request.readSide(
       side,
@@ -374,18 +366,16 @@ async function readOrError(
       error: error instanceof Error ? error.message : "Failed to read the file",
     });
   }
-}
+};
 
-function isResponse(
+const isResponse = (
   value: FileBytesRead | ReviewImageResponse
-): value is ReviewImageResponse {
-  return "status" in value;
-}
+): value is ReviewImageResponse => "status" in value;
 
 /** Resolve one `GET /api/review-markdown-image` request to a transport-neutral response. */
-export async function handleReviewMarkdownImageRequest(
+export const handleReviewMarkdownImageRequest = async (
   request: ReviewMarkdownImageRequest
-): Promise<ReviewImageResponse> {
+): Promise<ReviewImageResponse> => {
   if (!request.available) {
     return reviewImageErrorResponse(400, {
       reason: "unavailable",
@@ -528,4 +518,4 @@ export async function handleReviewMarkdownImageRequest(
     return imageRead;
   }
   return reviewImageBytesResponse(imageRead, request.ifNoneMatch);
-}
+};

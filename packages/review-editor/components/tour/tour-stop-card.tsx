@@ -9,7 +9,7 @@ import { DiffHunkPreview } from "../diff-hunk-preview";
 // Inline anchor block
 // ---------------------------------------------------------------------------
 
-function AnchorBlock({
+const AnchorBlock = ({
   anchor,
   onClick,
   parentOpen,
@@ -18,7 +18,7 @@ function AnchorBlock({
   onClick: () => void;
   /** Parent accordion state — DiffHunkPreview is deferred until first open. */
   parentOpen: boolean;
-}) {
+}) => {
   // Lazy-mount: only create the heavy FileDiff web component on first expand.
   // The ref flips synchronously during render so the grid sees the correct height.
   const mountedRef = useRef(false);
@@ -79,7 +79,7 @@ function AnchorBlock({
       )}
     </div>
   );
-}
+};
 
 // ---------------------------------------------------------------------------
 // Stop card

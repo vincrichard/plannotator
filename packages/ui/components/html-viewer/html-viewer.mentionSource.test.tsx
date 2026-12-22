@@ -66,10 +66,10 @@ afterEach(async () => {
   }
 });
 
-async function mountViewer(
+const mountViewer = async (
   mentionSource: MentionSource | undefined,
   added: Annotation[]
-) {
+) => {
   const { HtmlViewer } = must(htmlViewerModule, "htmlViewerModule");
   const el = document.createElement("div");
   host = el;
@@ -117,9 +117,9 @@ async function mountViewer(
       });
     },
   };
-}
+};
 
-function textarea(): HTMLTextAreaElement {
+const textarea = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
@@ -127,7 +127,7 @@ function textarea(): HTMLTextAreaElement {
     throw new Error("composer textarea missing");
   }
   return el;
-}
+};
 
 async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
   const setter = Object.getOwnPropertyDescriptor(
@@ -148,11 +148,11 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
   });
 }
 
-async function press(
+const press = async (
   el: HTMLTextAreaElement,
   key: string,
   init: KeyboardEventInit = {}
-) {
+) => {
   await act(async () => {
     el.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -163,13 +163,12 @@ async function press(
       })
     );
   });
-}
+};
 
-function picker(): Element | null {
-  return document.querySelector("[data-mention-picker]");
-}
+const picker = (): Element | null =>
+  document.querySelector("[data-mention-picker]");
 
-async function mentionAndSubmit(): Promise<void> {
+const mentionAndSubmit = async (): Promise<void> => {
   const el = textarea();
   await type(el, "ask @dan");
   expect(picker()).not.toBeNull();
@@ -177,7 +176,7 @@ async function mentionAndSubmit(): Promise<void> {
   await press(el, "Enter");
   expect(el.value).toBe("ask @Dana Ruiz ");
   await press(el, "Enter", { metaKey: true });
-}
+};
 
 describe.if(hasDom)("HtmlViewer mentionSource", () => {
   test("the pinpoint composer opens the picker and puts the ids on the annotation", async () => {

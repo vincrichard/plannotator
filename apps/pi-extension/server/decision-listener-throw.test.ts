@@ -32,7 +32,7 @@ const ENV_KEYS = [
   "PLANNOTATOR_ANNOTATE_HISTORY",
 ] as const;
 
-async function sandboxed(run: () => Promise<void>): Promise<void> {
+const sandboxed = async (run: () => Promise<void>): Promise<void> => {
   const saved: Record<string, string | undefined> = {};
   for (const key of ENV_KEYS) {
     saved[key] = process.env[key];
@@ -58,10 +58,10 @@ async function sandboxed(run: () => Promise<void>): Promise<void> {
     }
     rmSync(dataDir, { recursive: true, force: true });
   }
-}
+};
 
 /** Collect anything the host would see as a fatal process error while `run` executes. */
-async function trapFatal(run: () => Promise<void>): Promise<unknown[]> {
+const trapFatal = async (run: () => Promise<void>): Promise<unknown[]> => {
   const fatal: unknown[] = [];
   const onFatal = (err: unknown) => fatal.push(err);
   process.on("uncaughtException", onFatal);
@@ -69,13 +69,15 @@ async function trapFatal(run: () => Promise<void>): Promise<unknown[]> {
   try {
     await run();
     // Let any escaped microtask or timer surface before the hooks come off.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
   } finally {
     process.off("uncaughtException", onFatal);
     process.off("unhandledRejection", onFatal);
   }
   return fatal;
-}
+};
 
 const postJson = (url: string, body: unknown) =>
   fetch(url, {
@@ -84,11 +86,11 @@ const postJson = (url: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
-async function readEvent(
+const readEvent = async (
   url: string,
   want: (event: Record<string, unknown>) => boolean,
   act: () => void | Promise<void>
-) {
+) => {
   const response = await fetch(`${url}/api/external-annotations/stream`);
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
@@ -124,7 +126,7 @@ async function readEvent(
   } finally {
     await reader.cancel().catch(() => {});
   }
-}
+};
 
 describe("a decision consumer that throws synchronously never escapes the HTTP handler", () => {
   test("plan: POST /api/approve answers normally and every other listener still runs", () =>

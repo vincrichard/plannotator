@@ -193,7 +193,9 @@ process.stdin.on("data", (d) => {
           codexExecutablePath: cli.path,
         });
         const discovery = provider.fetchModels();
-        await new Promise((r) => setTimeout(r, 350));
+        await new Promise((r) => {
+          setTimeout(r, 350);
+        });
         expect(provider.modelsSource).toBe("fallback");
         expect(provider.toolVersion).toBeUndefined();
         await discovery;
@@ -261,7 +263,7 @@ describe("createDeferredModelDiscovery", () => {
       models: CLAUDE_FALLBACK_MODELS,
       modelsSource: "fallback" as const,
       fetchModels: () => {
-        calls++;
+        calls += 1;
         return done;
       },
     };
@@ -270,11 +272,11 @@ describe("createDeferredModelDiscovery", () => {
   const settledWithin = async (p: Promise<void>, ms = 50) =>
     await Promise.race([
       p.then(() => true),
-      new Promise<boolean>((r) =>
+      new Promise<boolean>((r) => {
         setTimeout(() => {
           r(false);
-        }, ms)
-      ),
+        }, ms);
+      }),
     ]);
 
   test("a non-blocking provider's session starts without waiting, while discovery runs in the background", async () => {

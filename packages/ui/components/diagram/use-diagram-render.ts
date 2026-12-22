@@ -8,11 +8,9 @@ import type {
   DiagramTheme,
 } from "../../utils/diagram-render";
 
-function isRenderError(
+const isRenderError = (
   result: DiagramRenderResult
-): result is DiagramRenderError {
-  return result.ok === false;
-}
+): result is DiagramRenderError => result.ok === false;
 
 export interface DiagramRenderState {
   /** The last GOOD render's sanitized svg root, kept (dimmed) under a
@@ -42,13 +40,13 @@ let renderCounter = 0;
  * the id it is asked to render into, so reusing one id would tear the
  * displayed svg out of the page mid-render.
  */
-export function useDiagramRender(
+export const useDiagramRender = (
   kind: DiagramKind,
   documentId: string,
   source: string,
   theme: DiagramTheme,
   options?: { readonly retryToken?: number }
-): DiagramRenderState {
+): DiagramRenderState => {
   const retryToken = options?.retryToken ?? 0;
   const [state, setState] = useState<DiagramRenderState>({
     svgNode: null,
@@ -101,4 +99,4 @@ export function useDiagramRender(
   }, [documentId, kind, source, theme, retryToken]);
 
   return state;
-}
+};

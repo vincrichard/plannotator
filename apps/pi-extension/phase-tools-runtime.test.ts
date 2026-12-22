@@ -20,13 +20,13 @@ const tempDirs: string[] = [];
 const originalHome = process.env.HOME;
 const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 
-function restoreEnv(name: string, value: string | undefined): void {
+const restoreEnv = (name: string, value: string | undefined): void => {
   if (value === undefined) {
     delete process.env[name];
   } else {
     process.env[name] = value;
   }
-}
+};
 
 afterEach(() => {
   restoreEnv("HOME", originalHome);
@@ -37,17 +37,17 @@ afterEach(() => {
   }
 });
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 /**
  * Isolates config lookup so only the extension's shipped plannotator.json (plus
  * an optional project config) is loaded — never the developer's own global one.
  */
-function makeWorkspace(projectConfig?: unknown): string {
+const makeWorkspace = (projectConfig?: unknown): string => {
   const home = makeTempDir("plannotator-phase-home-");
   const cwd = makeTempDir("plannotator-phase-cwd-");
   process.env.HOME = home;
@@ -63,7 +63,7 @@ function makeWorkspace(projectConfig?: unknown): string {
   }
 
   return cwd;
-}
+};
 
 function createContext(
   options: { cwd?: string; entries?: SessionEntry[] } = {}
@@ -96,7 +96,7 @@ function createContext(
   };
 }
 
-function createRuntime(initialTools: string[]) {
+const createRuntime = (initialTools: string[]) => {
   const commands = new Map<
     string,
     {
@@ -163,7 +163,7 @@ function createRuntime(initialTools: string[]) {
     },
     tools,
   };
-}
+};
 
 describe("Plannotator phase tool ownership", () => {
   // Deliberate pin (#1622): pi's agent loop runs a batch sequentially only when
@@ -378,11 +378,11 @@ interface ModelRef {
  * model the context reports and every call is recorded, so a test can tell a
  * model Plannotator set apart from one the user picked.
  */
-function createModelHost(options: {
+const createModelHost = (options: {
   cwd: string;
   initialModel: ModelRef;
   entries: SessionEntry[];
-}) {
+}) => {
   const handlers = new Map<string, Handler[]>();
   const host = {
     model: options.initialModel,
@@ -454,32 +454,30 @@ function createModelHost(options: {
       }
     },
   };
-}
+};
 
 const SOL = { provider: "openai", id: "gpt-6-sol" };
 const LUNA = { provider: "openai", id: "gpt-6-luna" };
 const PLAN = "- [ ] Step one\n- [ ] Step two\n";
 
-function executingEntries(): SessionEntry[] {
-  return [
-    {
-      type: "custom",
-      customType: "plannotator",
-      data: {
-        phase: "executing",
-        lastSubmittedPath: "PLAN.md",
-        savedState: { model: SOL, thinkingLevel: "medium" },
-        phaseAddedTools: [],
-        framingDelivered: true,
-      },
+const executingEntries = (): SessionEntry[] => [
+  {
+    type: "custom",
+    customType: "plannotator",
+    data: {
+      phase: "executing",
+      lastSubmittedPath: "PLAN.md",
+      savedState: { model: SOL, thinkingLevel: "medium" },
+      phaseAddedTools: [],
+      framingDelivered: true,
     },
-    {
-      type: "custom",
-      customType: "plannotator-execute",
-      data: { lastSubmittedPath: "PLAN.md", approvedPlan: PLAN },
-    },
-  ];
-}
+  },
+  {
+    type: "custom",
+    customType: "plannotator-execute",
+    data: { lastSubmittedPath: "PLAN.md", approvedPlan: PLAN },
+  },
+];
 
 describe("Plannotator keeps the user's model across /tree (#1722)", () => {
   test("a /tree navigation that stays executing keeps a model picked during execution", async () => {

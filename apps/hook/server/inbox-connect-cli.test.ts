@@ -61,30 +61,28 @@ function world(): FakeAgents {
   return w;
 }
 
-function envOf(
+const envOf = (
   w: FakeAgents,
   extra: Record<string, string> = {}
-): Record<string, string> {
-  return {
-    ...w.env,
-    PLANNOTATOR_DATA_DIR: join(w.home, ".plannotator"),
-    PLANNOTATOR_BROWSER: "none",
-    PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
-    PLANNOTATOR_RELAY_URL: "http://127.0.0.1:9",
-    PLANNOTATOR_UPDATE_API_URL: "http://127.0.0.1:9/releases/latest",
-    PLANNOTATOR_INSTALL_SCRIPT_URL: "http://127.0.0.1:9/install.sh",
-    PLANNOTATOR_INBOX_PHONES: "0",
-    PLANNOTATOR_INBOX_CONNECT: "1",
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    ...extra,
-  };
-}
+): Record<string, string> => ({
+  ...w.env,
+  PLANNOTATOR_DATA_DIR: join(w.home, ".plannotator"),
+  PLANNOTATOR_BROWSER: "none",
+  PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
+  PLANNOTATOR_RELAY_URL: "http://127.0.0.1:9",
+  PLANNOTATOR_UPDATE_API_URL: "http://127.0.0.1:9/releases/latest",
+  PLANNOTATOR_INSTALL_SCRIPT_URL: "http://127.0.0.1:9/install.sh",
+  PLANNOTATOR_INBOX_PHONES: "0",
+  PLANNOTATOR_INBOX_CONNECT: "1",
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  ...extra,
+});
 
-async function cli(
+const cli = async (
   w: FakeAgents,
   args: string[],
   extra: Record<string, string> = {}
-) {
+) => {
   const proc = Bun.spawn([process.execPath, "run", entry, ...args], {
     cwd: w.root,
     env: envOf(w, extra),
@@ -98,7 +96,7 @@ async function cli(
     proc.exited,
   ]);
   return { code, stdout, stderr };
-}
+};
 
 const adds = (w: FakeAgents) =>
   w
@@ -112,7 +110,7 @@ test("--background never connects; a person's run on that Inbox does; a later ru
 
   const bg = await cli(w, ["inbox", "--background"]);
   expect(bg.code).toBe(0);
-  expect(bg.stdout).toMatch(/^http:\/\/localhost:\d+\/\n$/);
+  expect(bg.stdout).toMatch(/^http:\/\/localhost:\d+\/\n$/u);
   expect(w.calls()).toEqual([]);
 
   const person = await cli(w, ["inbox", "--no-open"]);

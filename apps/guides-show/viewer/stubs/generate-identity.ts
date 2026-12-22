@@ -1,7 +1,5 @@
 /** Build-time stand-in — the portable viewer never mints a reviewer identity. */
-export function generateIdentity(): string {
-  return "reader";
-}
+export const generateIdentity = (): string => "reader";
 
 export type IdentityGenerator = () => string;
 
@@ -11,4 +9,4 @@ export type IdentityGenerator = () => string;
  * real module) ever enter its import graph. The viewer never mints a name, so
  * there is nothing to register into.
  */
-export function setIdentityGenerator(_next: IdentityGenerator): void {}
+export const setIdentityGenerator = (_next: IdentityGenerator): void => {};

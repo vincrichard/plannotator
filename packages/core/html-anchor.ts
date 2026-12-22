@@ -104,7 +104,8 @@ export const MAX_ELEMENT_CONTEXT_BYTES = 2048;
 export const MAX_PAGE_URL_LENGTH = 2048;
 const MAX_CONTEXT_TAG_LENGTH = 32;
 const MAX_CONTEXT_ID_LENGTH = 100;
-const MAX_CONTEXT_CLASSES = 9; // 8 + the "+N more" marker
+// 8 + the "+N more" marker
+const MAX_CONTEXT_CLASSES = 9;
 const MAX_CONTEXT_CLASS_LENGTH = 48;
 const MAX_CONTEXT_PATH_LENGTH = 512;
 const MAX_CONTEXT_ROLE_LENGTH = 32;
@@ -152,15 +153,14 @@ export const CONTEXT_ATTR_ALLOWLIST = new Set([
   "data-id",
 ]);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
 /**
  * Truncate to at most `max` UTF-16 units without splitting a surrogate pair
  * (a lone high surrogate becomes U+FFFD once UTF-8-encoded on the wire).
  */
-export function truncateSurrogateSafe(text: string, max: number): string {
+export const truncateSurrogateSafe = (text: string, max: number): string => {
   if (text.length <= max) {
     return text;
   }
@@ -170,9 +170,9 @@ export function truncateSurrogateSafe(text: string, max: number): string {
     cut -= 1;
   }
   return text.slice(0, cut);
-}
+};
 
-function parseHtmlAnchorPoint(value: unknown): HtmlAnchorPoint | undefined {
+const parseHtmlAnchorPoint = (value: unknown): HtmlAnchorPoint | undefined => {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -184,7 +184,7 @@ function parseHtmlAnchorPoint(value: unknown): HtmlAnchorPoint | undefined {
     return undefined;
   }
   return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
-}
+};
 
 /**
  * Validate a stored element anchor; `null` fails closed to text-only restore.
@@ -192,9 +192,9 @@ function parseHtmlAnchorPoint(value: unknown): HtmlAnchorPoint | undefined {
  * (the marker then falls back to the element rect's center), the same
  * additive rule the viewer applies to bridge messages.
  */
-export function parseHtmlElementAnchor(
+export const parseHtmlElementAnchor = (
   value: unknown
-): HtmlElementAnchor | null {
+): HtmlElementAnchor | null => {
   if (!isRecord(value)) {
     return null;
   }
@@ -217,19 +217,19 @@ export function parseHtmlElementAnchor(
     return null;
   }
   return { selector, tagName, text, ...(point ? { point } : {}) };
-}
+};
 
 /** Collapse control characters and whitespace runs, then cap. */
-function collapseContextScalar(
+const collapseContextScalar = (
   value: unknown,
   max: number
-): string | undefined {
+): string | undefined => {
   if (typeof value !== "string") {
     return undefined;
   }
   const collapsed = value
-    .replaceAll(/[\u0000-\u001F\u007F]+/g, " ")
-    .replaceAll(/\s+/g, " ")
+    .replaceAll(/[\u0000-\u001F\u007F]+/gu, " ")
+    .replaceAll(/\s+/gu, " ")
     .trim();
   if (!collapsed) {
     return undefined;
@@ -237,23 +237,23 @@ function collapseContextScalar(
   return collapsed.length > max
     ? truncateSurrogateSafe(collapsed, max)
     : collapsed;
-}
+};
 
 /** The outline keeps its line breaks (it is fenced on export) but nothing
  *  else: control characters go, each line is whitespace-collapsed, and a
  *  backtick run that could close the export's fence is defused. */
-function collapseContextOutline(value: unknown): string | undefined {
+const collapseContextOutline = (value: unknown): string | undefined => {
   if (typeof value !== "string") {
     return undefined;
   }
   const lines = value
-    .replaceAll(/[\u0000-\u0009\u000B-\u001F\u007F]+/g, " ")
-    .replaceAll(/`{3,}/g, "'''")
+    .replaceAll(/[\u0000-\u0009\u000B-\u001F\u007F]+/gu, " ")
+    .replaceAll(/`{3,}/gu, "'''")
     .split("\n")
     .map((line) => {
       // Keep the skeleton's indentation (capped), collapse everything else.
-      const indent = (/^ */.exec(line)?.[0] ?? "").slice(0, 12);
-      return indent + line.slice(indent.length).replaceAll(/\s+/g, " ").trim();
+      const indent = (/^ */u.exec(line)?.[0] ?? "").slice(0, 12);
+      return indent + line.slice(indent.length).replaceAll(/\s+/gu, " ").trim();
     })
     .filter((line) => line.trim().length > 0)
     .slice(0, MAX_CONTEXT_OUTLINE_LINES);
@@ -264,11 +264,10 @@ function collapseContextOutline(value: unknown): string | undefined {
   return joined.length > MAX_CONTEXT_OUTLINE_LENGTH
     ? truncateSurrogateSafe(joined, MAX_CONTEXT_OUTLINE_LENGTH)
     : joined;
-}
+};
 
-function contextBytes(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value)).length;
-}
+const contextBytes = (value: unknown): number =>
+  new TextEncoder().encode(JSON.stringify(value)).length;
 
 /**
  * Fields an over-budget context sheds, first to last; mirrors `CTX_SHED_ORDER`
@@ -297,9 +296,9 @@ export const ELEMENT_CONTEXT_SHED_ORDER: readonly (keyof HtmlElementContext)[] =
  * If the serialized context exceeds MAX_ELEMENT_CONTEXT_BYTES, expendable
  * fields are shed in order until it fits.
  */
-export function parseHtmlElementContext(
+export const parseHtmlElementContext = (
   value: unknown
-): HtmlElementContext | undefined {
+): HtmlElementContext | undefined => {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -458,7 +457,7 @@ export function parseHtmlElementContext(
   return contextBytes(context) <= MAX_ELEMENT_CONTEXT_BYTES
     ? context
     : undefined;
-}
+};
 
 /**
  * Validate stored additional targets. A target needs its display text; a
@@ -467,10 +466,10 @@ export function parseHtmlElementContext(
  * count is capped on read too: rows can come from arbitrary API clients, and
  * the viewer slices to its own cap before the bridge anyway.
  */
-export function parseHtmlAdditionalTargets(
+export const parseHtmlAdditionalTargets = (
   value: unknown,
   maxTargets: number = MAX_HTML_ADDITIONAL_TARGETS
-): HtmlAnnotationTarget[] {
+): HtmlAnnotationTarget[] => {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -502,7 +501,7 @@ export function parseHtmlAdditionalTargets(
     });
   }
   return targets;
-}
+};
 
 /** The anchor record a host persists for a raw-HTML comment: the legacy
  * text quote plus, additively, the durable element fields when the viewer
@@ -531,9 +530,8 @@ export interface PersistedHtmlAnchorResult {
   sizeDroppedTargets: number;
 }
 
-function serializedAnchorBytes(anchor: PersistedHtmlAnchor): number {
-  return new TextEncoder().encode(JSON.stringify(anchor)).length;
-}
+const serializedAnchorBytes = (anchor: PersistedHtmlAnchor): number =>
+  new TextEncoder().encode(JSON.stringify(anchor)).length;
 
 /**
  * The quote length below which the byte budget stops eating the quote and
@@ -562,7 +560,7 @@ const MIN_USEFUL_QUOTE_LENGTH = MAX_HTML_ANCHOR_TEXT_LENGTH;
  *   quoted text while extras survive. Truncation is surrogate-safe and
  *   yields a PREFIX, so text-search restore still matches it.
  */
-export function buildPersistedHtmlAnchor(
+export const buildPersistedHtmlAnchor = (
   source: {
     originalText: string;
     htmlAnchor?: HtmlElementAnchor | null;
@@ -570,7 +568,7 @@ export function buildPersistedHtmlAnchor(
     elementContext?: HtmlElementContext | null;
   },
   options: BuildPersistedHtmlAnchorOptions = {}
-): PersistedHtmlAnchorResult {
+): PersistedHtmlAnchorResult => {
   const maxBytes = options.maxBytes ?? DEFAULT_HTML_ANCHOR_MAX_BYTES;
   const maxTargets = options.maxTargets ?? MAX_HTML_ADDITIONAL_TARGETS;
   // Persist-side validation mirrors the read side: bounds and shape are
@@ -644,7 +642,7 @@ export function buildPersistedHtmlAnchor(
   for (
     let i = kept.length - 1;
     i >= 0 && serializedAnchorBytes(anchor) > maxBytes;
-    i--
+    i -= 1
   ) {
     const target = kept[i];
     if (target?.context !== undefined) {
@@ -680,7 +678,7 @@ export function buildPersistedHtmlAnchor(
     capDroppedTargets,
     sizeDroppedTargets,
   };
-}
+};
 
 /** One stored host row, in the host's own thread order. */
 export interface HostThread {
@@ -770,10 +768,10 @@ export interface ProjectedHostAnnotation {
  * Pure: no clock, no randomness. `createdA` defaults to 0 when the row
  * carries none; hosts that sort by time supply it.
  */
-export function projectHostThreads(
+export const projectHostThreads = (
   threads: readonly HostThread[],
   options: ProjectHostThreadsOptions = {}
-): ProjectedHostAnnotation[] {
+): ProjectedHostAnnotation[] => {
   const out: ProjectedHostAnnotation[] = [];
   const documentLevel = options.documentLevel ?? "global";
   const maxTargets = options.maxTargets ?? MAX_HTML_ADDITIONAL_TARGETS;
@@ -817,4 +815,4 @@ export function projectHostThreads(
     });
   }
   return out;
-}
+};

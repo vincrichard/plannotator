@@ -13,6 +13,5 @@ import type { FileDiffMetadata } from "@pierre/diffs";
  * so structuredClone covers it; if upstream ever adds an uncloneable field,
  * this throws loudly at session start instead of silently sharing state.
  */
-export function cloneFileDiff(diff: FileDiffMetadata): FileDiffMetadata {
-  return structuredClone(diff);
-}
+export const cloneFileDiff = (diff: FileDiffMetadata): FileDiffMetadata =>
+  structuredClone(diff);

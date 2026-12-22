@@ -59,10 +59,14 @@ afterEach(async () => {
 
 const settle = () =>
   act(async () => {
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => {
+      setTimeout(r, 20);
+    });
   });
 
-async function mountViewer(asked: CommentAskAIContext[]): Promise<HTMLElement> {
+const mountViewer = async (
+  asked: CommentAskAIContext[]
+): Promise<HTMLElement> => {
   const { Viewer } = must(viewerModule, "viewerModule");
   const { parseMarkdownToBlocks } = must(parserModule, "parserModule");
   const el = document.createElement("div");
@@ -94,14 +98,14 @@ async function mountViewer(asked: CommentAskAIContext[]): Promise<HTMLElement> {
   });
   await settle();
   return el;
-}
+};
 
 /** Select PHRASE inside the block whose text includes `marker`, then end the
  *  pointer gesture the way the highlighter listens for it. */
-async function selectPhraseIn(
+const selectPhraseIn = async (
   container: HTMLElement,
   marker: string
-): Promise<void> {
+): Promise<void> => {
   const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
   let node: Text | null = null;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -127,9 +131,9 @@ async function selectPhraseIn(
     );
   });
   await settle();
-}
+};
 
-async function ask(question: string): Promise<void> {
+const ask = async (question: string): Promise<void> => {
   const textarea = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
@@ -156,7 +160,7 @@ async function ask(question: string): Promise<void> {
     button.click();
   });
   await settle();
-}
+};
 
 describe.if(hasDom)(
   "Viewer: Ask AI from a text selection names its line (#1731)",

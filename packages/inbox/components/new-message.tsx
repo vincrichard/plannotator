@@ -38,18 +38,18 @@ export const hostName = (host: string): string =>
   INBOX_HOST_NAMES[host] ?? host;
 
 /** "Two Pi sessions are live in ledger", or "Three sessions are live in ledger" when the hosts differ. */
-function pickerHeading(
+const pickerHeading = (
   sessions: readonly LiveSession[],
   project: string
-): string {
+): string => {
   const count = COUNT_WORDS[sessions.length] ?? String(sessions.length);
   const hosts = new Set(sessions.map((s) => hostName(s.host)));
   const which = hosts.size === 1 ? `${[...hosts][0]} sessions` : "sessions";
   return `${count} ${which} are live in ${project}`;
-}
+};
 
 /** "Wrote this thread. Idle since 10:05 AM." / "Working now; takes it when the turn ends." */
-export function sessionWords(session: LiveSession): string {
+export const sessionWords = (session: LiveSession): string => {
   const parts: string[] = [];
   if (session.wrote_thread) {
     parts.push("Wrote this thread.");
@@ -62,7 +62,7 @@ export function sessionWords(session: LiveSession): string {
     parts.push(`Seen ${whenTime(session.last_seen_at)}.`);
   }
   return parts.join(" ");
-}
+};
 
 export type NewMessageMode =
   | { kind: "pick" }
@@ -75,7 +75,10 @@ export type NewMessageMode =
  * while it stays open, and on demand. With `asker` (the session that asked,
  * for a host whose sessions poll), also whether that session is still there.
  */
-export function useLiveSessions(threadId: string, asker: string | null = null) {
+export const useLiveSessions = (
+  threadId: string,
+  asker: string | null = null
+) => {
   const [model, setModel] = useState<LiveSessionsModel | null>(null);
   const load = useCallback(async (): Promise<LiveSessionsModel | null> => {
     try {
@@ -95,9 +98,9 @@ export function useLiveSessions(threadId: string, asker: string | null = null) {
     };
   }, [load]);
   return { model, load };
-}
+};
 
-export function NewMessageButton({
+export const NewMessageButton = ({
   live,
   mode,
   onClick,
@@ -105,7 +108,7 @@ export function NewMessageButton({
   live: LiveSessionsModel | null;
   mode: NewMessageMode;
   onClick: () => void;
-}) {
+}) => {
   // Greyed when no session is live, yet still pressable (not disabled): pressing it says why (5.3).
   const none =
     mode?.kind === "none" || (live !== null && live.sessions.length === 0);
@@ -124,10 +127,10 @@ export function NewMessageButton({
       <span className="ib-btn-l">New message</span>
     </button>
   );
-}
+};
 
 /** The list of live sessions (5.2) or the "not running" state (5.3), above the button. */
-export function NewMessagePopover({
+export const NewMessagePopover = ({
   thread,
   asker,
   askerHost,
@@ -145,7 +148,7 @@ export function NewMessagePopover({
   onPick: (session: LiveSession) => void;
   onReplyInstead: () => void;
   onClose: () => void;
-}) {
+}) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (mode?.kind !== "pick" && mode?.kind !== "none") {
@@ -245,10 +248,10 @@ export function NewMessagePopover({
     );
   }
   return null;
-}
+};
 
 /** The box addressed to one live session (5.1): the footer while it is open. */
-export function NewMessageComposer({
+export const NewMessageComposer = ({
   thread,
   target,
   onCancel,
@@ -258,7 +261,7 @@ export function NewMessageComposer({
   target: LiveSession;
   onCancel: () => void;
   onSent: () => Promise<void>;
-}) {
+}) => {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -353,4 +356,4 @@ export function NewMessageComposer({
       )}
     </>
   );
-}
+};

@@ -49,7 +49,7 @@ interface HookHandle {
   applyAnnotations: (anns: Annotation[]) => void;
 }
 
-function Harness({
+const Harness = ({
   mode,
   onAdd,
   hookRef,
@@ -61,7 +61,7 @@ function Harness({
   hookRef: { current: HookHandle | null };
   annotations?: Annotation[];
   onReport?: (report: Report) => void;
-}) {
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { useAnnotationHighlighter } = must(mod, "mod");
   const hook = useAnnotationHighlighter({
@@ -79,7 +79,7 @@ function Harness({
       <p data-block-id="block-2">{SECOND}</p>
     </div>
   );
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -112,10 +112,10 @@ interface Mounted {
   reports: Report[];
 }
 
-async function mount(
+const mount = async (
   mode: "redline" | "selection" | "comment",
   annotations: Annotation[] = []
-): Promise<Mounted> {
+): Promise<Mounted> => {
   const hostEl = document.createElement("div");
   host = hostEl;
   document.body.append(hostEl);
@@ -136,7 +136,9 @@ async function mount(
     );
   });
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
   });
 
   // happy-dom reports an exception thrown inside a dispatched listener as an
@@ -162,7 +164,7 @@ async function mount(
     },
     reports,
   };
-}
+};
 
 const paragraphs = (container: HTMLElement) => ({
   first: must(container.children[0], "first paragraph"),
@@ -189,7 +191,9 @@ const pointerEnd = async (container: HTMLElement) => {
     container.dispatchEvent(
       new MouseEvent("mouseup", { bubbles: true, cancelable: true })
     );
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => {
+      setTimeout(r, 20);
+    });
   });
 };
 
@@ -395,7 +399,9 @@ describe("useAnnotationHighlighter: restoring a stored blank quote (#881)", () =
 
       await act(async () => {
         hook.current.applyAnnotations(annotations);
-        await new Promise((r) => setTimeout(r, 20));
+        await new Promise((r) => {
+          setTimeout(r, 20);
+        });
       });
 
       const last = must(reports[reports.length - 1], "last report");

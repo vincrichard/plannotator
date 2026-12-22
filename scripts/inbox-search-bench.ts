@@ -53,7 +53,7 @@ export const WORST_CASE: SeedShape = {
 };
 
 /** A small deterministic generator, so two runs seed the same store. */
-function rng(seed: number) {
+const rng = (seed: number) => {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d_2b_79_f5) >>> 0;
@@ -62,7 +62,7 @@ function rng(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
   };
-}
+};
 
 const COMMON =
   "the a to of and in is for on that with it this be as are was by at or from an not have but we can if will so when all one there which their more about up out then them some into only other time could new would also these two may first any after should because how most our over such where like even just used make each through very well".split(
@@ -125,12 +125,12 @@ export interface UniqueMix {
   kind: "ids" | "words";
 }
 
-export function seedInboxSearchWorld(
+export const seedInboxSearchWorld = (
   dataDir: string,
   shape: SeedShape = WORST_CASE,
   seed = 1,
   unique: UniqueMix = { share: 0, kind: "ids" }
-): { store: InboxStore; textChars: number; threadIds: string[] } {
+): { store: InboxStore; textChars: number; threadIds: string[] } => {
   refuseRealDataDir(dataDir, "scripts/inbox-search-bench.ts");
   const random = rng(seed);
   const pick = <T>(items: readonly T[]): T => {
@@ -160,7 +160,7 @@ export function seedInboxSearchWorld(
   const topics = Array.from({ length: shape.projects }, (_, i) => {
     const own = Array.from({ length: 60 }, () => pick(pool));
     // Each named word leads in a few projects.
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 6; k += 1) {
       own[k] = TECH[(i * 6 + k) % TECH.length]!;
     }
     return own;
@@ -282,7 +282,7 @@ export function seedInboxSearchWorld(
     return lines.join("\n");
   };
   let sent = 0;
-  for (let t = 0; t < shape.threads; t++) {
+  for (let t = 0; t < shape.threads; t += 1) {
     const project = projects[t % projects.length];
     if (!project) {
       continue;
@@ -299,7 +299,7 @@ export function seedInboxSearchWorld(
       Math.round((shape.messages / shape.threads) * (0.4 + random() * 1.2))
     );
     let root: string | null = null;
-    for (let m = 0; m < count && (m === 0 || sent < shape.messages); m++) {
+    for (let m = 0; m < count && (m === 0 || sent < shape.messages); m += 1) {
       // One message in a thousand is huge (a pasted log: up to ~120 KB).
       const target =
         random() < 0.001
@@ -371,7 +371,7 @@ export function seedInboxSearchWorld(
     }
   }
   return { store, textChars, threadIds };
-}
+};
 
 const QUERIES = [
   "relay",
@@ -409,14 +409,14 @@ const QUERIES = [
   "to be",
 ];
 
-function percentile(values: number[], p: number): number {
+const percentile = (values: number[], p: number): number => {
   const sorted = [...values].sort((a, b) => a - b);
   return (
     sorted[
       Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))
     ] ?? 0
   );
-}
+};
 
 /**
  * Live memory after full collections: JSC's live object bytes plus its extra
@@ -424,15 +424,15 @@ function percentile(values: number[], p: number): number {
  * `process.memoryUsage().heapUsed` is not used: it leaves the large typed
  * arrays out and moves with garbage the server's requests leave.
  */
-function heldBytes(): number {
-  for (let i = 0; i < 3; i++) {
+const heldBytes = (): number => {
+  for (let i = 0; i < 3; i += 1) {
     Bun.gc(true);
   }
   const stats = heapStats() as { heapSize: number; extraMemorySize: number };
   return stats.heapSize + stats.extraMemorySize;
-}
+};
 
-async function main() {
+const main = async () => {
   const args = process.argv.slice(2);
   const asJson = args.includes("--json");
   const uniqueAt = args.indexOf("--unique");
@@ -468,7 +468,7 @@ async function main() {
     const heapBefore = heldBytes();
     // Health with nothing else running, then while the first search builds the index.
     const idle: number[] = [];
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 60; i += 1) {
       const t = performance.now();
       await fetch(`${base}/api/inbox/health`);
       idle.push(performance.now() - t);
@@ -480,7 +480,9 @@ async function main() {
         const t = performance.now();
         await fetch(`${base}/api/inbox/health`);
         health.push(performance.now() - t);
-        await new Promise((r) => setTimeout(r, 2));
+        await new Promise((r) => {
+          setTimeout(r, 2);
+        });
       }
     })();
     const buildStart = performance.now();
@@ -492,7 +494,9 @@ async function main() {
       if (!first.indexing) {
         break;
       }
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => {
+        setTimeout(r, 20);
+      });
     }
     const buildWall = performance.now() - buildStart;
     building = false;
@@ -509,7 +513,7 @@ async function main() {
       throw new Error("expected at least one seeded project");
     }
     const project = firstProject.id;
-    for (let round = 0; round < 10; round++) {
+    for (let round = 0; round < 10; round += 1) {
       for (const q of QUERIES) {
         for (const extra of [
           "",
@@ -611,7 +615,7 @@ async function main() {
       rmSync(root, { recursive: true, force: true });
     }
   }
-}
+};
 
 if (import.meta.main) {
   await main();

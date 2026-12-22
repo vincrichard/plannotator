@@ -41,8 +41,8 @@ let proc: ReturnType<typeof Bun.spawn> | undefined;
 let stderr = "";
 let base = "";
 
-async function waitForReady(readyFile: string): Promise<string> {
-  for (let i = 0; i < 200; i++) {
+const waitForReady = async (readyFile: string): Promise<string> => {
+  for (let i = 0; i < 200; i += 1) {
     if (existsSync(readyFile)) {
       const text = readFileSync(readyFile, "utf-8");
       try {
@@ -54,7 +54,7 @@ async function waitForReady(readyFile: string): Promise<string> {
     await Bun.sleep(100);
   }
   throw new Error(`review server never became ready:\n${stderr}`);
-}
+};
 
 beforeAll(async () => {
   stubs = stubHookDistHtml();
@@ -89,11 +89,11 @@ beforeAll(async () => {
     }
   );
   (async () => {
-    for await (const chunk of proc!.stderr as ReadableStream<Uint8Array>) {
+    for await (const chunk of proc.stderr as ReadableStream<Uint8Array>) {
       stderr += new TextDecoder().decode(chunk);
     }
   })();
-  base = (await waitForReady(readyFile)).replace(/\/$/, "");
+  base = (await waitForReady(readyFile)).replace(/\/$/u, "");
 }, 30_000);
 
 afterAll(async () => {

@@ -4,17 +4,18 @@ import { delimiter, join } from "node:path";
 
 import { createPiAIRuntime } from "../apps/pi-extension/server/ai-runtime.ts";
 
-function writeText(path: string, content: string): void {
+const writeText = (path: string, content: string): void => {
   writeFileSync(path, content.replaceAll("\n", "\r\n"), "utf-8");
-}
+};
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
-async function removeTempDirWithRetry(path: string): Promise<void> {
+const removeTempDirWithRetry = async (path: string): Promise<void> => {
   let lastError: unknown;
-  for (let attempt = 0; attempt < 20; attempt++) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
     try {
       rmSync(path, { recursive: true, force: true });
       return;
@@ -24,9 +25,9 @@ async function removeTempDirWithRetry(path: string): Promise<void> {
     }
   }
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
-}
+};
 
-async function main(): Promise<void> {
+const main = async (): Promise<void> => {
   if (process.platform !== "win32") {
     console.log("Skipping Pi extension AI runtime smoke: Windows-only.");
     return;
@@ -160,7 +161,7 @@ setInterval(() => {}, 1000);
     process.env[pathEnvKey] = originalPath;
     await removeTempDirWithRetry(tempDir);
   }
-}
+};
 
 main().catch((error) => {
   console.error(error);

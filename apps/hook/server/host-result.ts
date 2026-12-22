@@ -88,10 +88,10 @@ export interface HostResultRecord {
 }
 
 /** The `closedBy` / `unsentAnnotations` pair a host close adds to a dismissal. */
-function closedByFields(result: {
+const closedByFields = (result: {
   closedBy?: unknown;
   unsentAnnotations?: unknown;
-}): Pick<HostResultRecord, "closedBy" | "unsentAnnotations"> {
+}): Pick<HostResultRecord, "closedBy" | "unsentAnnotations"> => {
   if (result.closedBy !== "agent") {
     return {};
   }
@@ -101,7 +101,7 @@ function closedByFields(result: {
       ? { unsentAnnotations: result.unsentAnnotations }
       : {}),
   };
-}
+};
 
 let takenPath: string | undefined;
 let taken = false;
@@ -112,22 +112,22 @@ let taken = false;
  * else is refused, so the variable can never be used to make the CLI create
  * or replace an arbitrary file.
  */
-export function isAllowedHostResultPath(
+export const isAllowedHostResultPath = (
   path: string,
   dataDir: string = getPlannotatorDataDir()
-): boolean {
+): boolean => {
   if (!isAbsolute(path) || basename(path) !== "result.json") {
     return false;
   }
   return ["claude-code-mod", "t3-code"].some((host) =>
     resolve(path).startsWith(resolve(dataDir, host) + sep)
   );
-}
+};
 
 /** Read the side-channel path once and scrub it from the environment. */
-export function takeHostResultPath(
+export const takeHostResultPath = (
   env: NodeJS.ProcessEnv = process.env
-): string | undefined {
+): string | undefined => {
   if (!taken) {
     taken = true;
     const value = env[HOST_RESULT_FILE_ENV];
@@ -143,10 +143,13 @@ export function takeHostResultPath(
     }
   }
   return takenPath;
-}
+};
 
 /** Atomically write the record. Best effort: a failure is reported on stderr only. */
-export function writeHostResult(path: string, record: HostResultRecord): void {
+export const writeHostResult = (
+  path: string,
+  record: HostResultRecord
+): void => {
   try {
     mkdirSync(dirname(path), { recursive: true });
     const temp = `${path}.${process.pid}.tmp`;
@@ -160,14 +163,14 @@ export function writeHostResult(path: string, record: HostResultRecord): void {
       `Plannotator: could not write the host result file: ${error instanceof Error ? error.message : String(error)}`
     );
   }
-}
+};
 
-export function publishHostResult(record: HostResultRecord): void {
+export const publishHostResult = (record: HostResultRecord): void => {
   const path = takeHostResultPath();
   if (path) {
     writeHostResult(path, record);
   }
-}
+};
 
 // --- Record builders (pure) --------------------------------------------------
 
@@ -186,13 +189,12 @@ interface ReviewOutcomeLike {
  * Review: `output` is what the CLI prints (buildReviewOutput), so the message
  * is byte-identical to the plaintext a skill-run review hands the agent.
  */
-export function reviewHostResult(
+export const reviewHostResult = (
   result: ReviewOutcomeLike,
   output: ReviewOutput,
   context: { target?: string } = {}
-): HostResultRecord {
-  return withTarget(reviewHostRecord(result, output), context.target);
-}
+): HostResultRecord =>
+  withTarget(reviewHostRecord(result, output), context.target);
 
 /** `record` with `target` added when there is one. */
 function withTarget(
@@ -299,24 +301,22 @@ export interface AnnotateHostContext {
 }
 
 /** The header word for an annotate target (`File`, `Folder`, `URL`, `Files`). */
-function annotateTargetHeader(
+const annotateTargetHeader = (
   kind: AnnotateHostContext["kind"]
-): "File" | "Folder" | "URL" | "Files" {
-  return kind === "folder"
+): "File" | "Folder" | "URL" | "Files" =>
+  kind === "folder"
     ? "Folder"
     : kind === "url"
       ? "URL"
       : kind === "bundle"
         ? "Files"
         : "File";
-}
 
 /** The target an annotate session names: the bundle's file list, else `target`. */
-function annotateTargetText(context: AnnotateHostContext): string {
-  return context.kind === "bundle"
+const annotateTargetText = (context: AnnotateHostContext): string =>
+  context.kind === "bundle"
     ? annotateBundleTargetText(context.bundlePaths ?? [])
     : (context.target ?? "");
-}
 
 /**
  * The `{{context}}` of the approved-with-notes prompt: `File: <path>`,
@@ -324,22 +324,22 @@ function annotateTargetText(context: AnnotateHostContext): string {
  * for the result file and the CLI's plaintext stdout, so both name the target
  * the same way.
  */
-export function annotateContextLine(context: AnnotateHostContext): string {
+export const annotateContextLine = (context: AnnotateHostContext): string => {
   if (context.kind === "last") {
     return "";
   }
   return `${annotateTargetHeader(context.kind)}: ${annotateTargetText(context)}`;
-}
+};
 
 /**
  * Annotate and annotate-last. The CLI prints raw feedback for these (the skill
  * text frames it); a detached host has no skill, so the record carries the
  * framing the OpenCode and Pi hosts use.
  */
-export function annotateHostResult(
+export const annotateHostResult = (
   result: AnnotateOutcomeLike,
   context: AnnotateHostContext
-): HostResultRecord {
+): HostResultRecord => {
   const record = withTarget(
     annotateHostRecord(result, context),
     context.kind === "last"
@@ -359,7 +359,7 @@ export function annotateHostResult(
       Array.isArray(result.annotations) ? result.annotations : []
     ),
   };
-}
+};
 
 function annotateHostRecord(
   result: AnnotateOutcomeLike,
@@ -449,16 +449,15 @@ interface PlanDecisionLike {
 }
 
 /** Plan review in a host that does not block on ExitPlanMode (the Claude Code mod). */
-export function planHostResult(
+export const planHostResult = (
   result: PlanDecisionLike,
   context: {
     approvedPlan: string;
     planFilePath?: string;
     config?: PlannotatorConfig;
   }
-): HostResultRecord {
-  return withTarget(planHostRecord(result, context), context.planFilePath);
-}
+): HostResultRecord =>
+  withTarget(planHostRecord(result, context), context.planFilePath);
 
 function planHostRecord(
   result: PlanDecisionLike,

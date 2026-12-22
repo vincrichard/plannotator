@@ -5,7 +5,7 @@ import { buildDecisionSpec } from "./decision-spec";
 import type { DecisionSpec, DecisionSpecInput } from "./decision-spec";
 
 /** Every input combination the spec can receive, for the invariant sweeps. */
-function allInputs(): DecisionSpecInput[] {
+const allInputs = (): DecisionSpecInput[] => {
   const inputs: DecisionSpecInput[] = [];
   for (const app of ["annotate", "review"] as const) {
     for (const gate of [false, true]) {
@@ -25,11 +25,10 @@ function allInputs(): DecisionSpecInput[] {
     }
   }
   return inputs;
-}
+};
 
-function itemIds(spec: DecisionSpec): string[] {
-  return spec.items.map((item) => item.id);
-}
+const itemIds = (spec: DecisionSpec): string[] =>
+  spec.items.map((item) => item.id);
 
 describe("buildDecisionSpec state matrix", () => {
   // Guards the model itself: each row of the spec's state table produces the
@@ -42,7 +41,8 @@ describe("buildDecisionSpec state matrix", () => {
       hasFeedback: false,
       approvalNotesSupported: false,
     });
-    expect(spec.primary.label).toBe("Done"); // frozen copy, maintainer-approved
+    // frozen copy, maintainer-approved
+    expect(spec.primary.label).toBe("Done");
     // Maintainer ruling (post-demo): Done without a gate is NOT an approval —
     // it must never wear the success tone or check icon Approve wears.
     expect(spec.primary.tone).toBe("neutral");
@@ -64,7 +64,8 @@ describe("buildDecisionSpec state matrix", () => {
       hasFeedback: false,
       approvalNotesSupported: true,
     });
-    expect(withCap.primary.label).toBe("Approve"); // frozen copy, maintainer-approved
+    // frozen copy, maintainer-approved
+    expect(withCap.primary.label).toBe("Approve");
     expect(withCap.primary.tone).toBe("success");
     expect(itemIds(withCap)).toEqual(["note-with-approval", "request-changes"]);
     // Free prose except the verb: the gate's positive-note item must speak of
@@ -90,7 +91,8 @@ describe("buildDecisionSpec state matrix", () => {
       hasFeedback: true,
       approvalNotesSupported: true,
     });
-    expect(nonGate.primary.label).toBe("Send Feedback"); // frozen copy, maintainer-approved
+    // frozen copy, maintainer-approved
+    expect(nonGate.primary.label).toBe("Send Feedback");
     expect(nonGate.primary.tone).toBe("primary");
     expect(nonGate.primary.icon).toBe("send");
     // No gate ⇒ no approve channel ⇒ no Approve-with-notes, capability or not.
@@ -101,7 +103,8 @@ describe("buildDecisionSpec state matrix", () => {
     // Label is free prose; the data is the flow verb and the live count.
     expect(at(nonGate.items, 1).label).toContain("Done,");
     expect(at(nonGate.items, 1).label).toContain("3");
-    expect(at(nonGate.items, 1).confirm?.confirmText).toBe("Discard & finish"); // frozen copy
+    // frozen copy
+    expect(at(nonGate.items, 1).confirm?.confirmText).toBe("Discard & finish");
 
     const gate = buildDecisionSpec({
       app: "annotate",
@@ -115,10 +118,12 @@ describe("buildDecisionSpec state matrix", () => {
       "approve-with-notes",
       "discard-and-finish",
     ]);
-    expect(at(gate.items, 1).label).toBe("Approve with notes"); // frozen copy, maintainer-approved
+    // frozen copy, maintainer-approved
+    expect(at(gate.items, 1).label).toBe("Approve with notes");
     expect(at(gate.items, 2).label).toContain("Approve,");
     expect(at(gate.items, 2).label).toContain("3");
-    expect(at(gate.items, 2).confirm?.confirmText).toBe("Discard & approve"); // frozen copy
+    // frozen copy
+    expect(at(gate.items, 2).confirm?.confirmText).toBe("Discard & approve");
 
     const gateNoCap = buildDecisionSpec({
       app: "annotate",
@@ -147,7 +152,8 @@ describe("buildDecisionSpec state matrix", () => {
     const plain = buildDecisionSpec(base);
     const delivered = buildDecisionSpec({ ...base, feedbackDelivered: true });
 
-    expect(delivered.primary.label).toBe("Done"); // frozen copy, maintainer-approved
+    // frozen copy, maintainer-approved
+    expect(delivered.primary.label).toBe("Done");
     expect(delivered.primary.title).not.toContain("no feedback");
     // The two states must actually differ — a regression that ignores the
     // flag would silently restore the lying tooltip.
@@ -275,9 +281,9 @@ describe("buildDecisionSpec invariants", () => {
                 label: "GitHub",
                 mrLabel: "PR",
                 selfAuthored,
-                ...(requestChangesSupported !== undefined
-                  ? { requestChangesSupported }
-                  : {}),
+                ...(requestChangesSupported === undefined
+                  ? {}
+                  : { requestChangesSupported }),
               },
             })
           )
@@ -445,7 +451,8 @@ describe("buildDecisionSpec platform arm (PR6, §3.4)", () => {
     for (const count of [0, 3]) {
       const muted = buildDecisionSpec(platformInput(count, true));
       const open = buildDecisionSpec(platformInput(count, false));
-      expect(itemIds(muted)).toEqual(itemIds(open)); // nothing removed
+      // nothing removed
+      expect(itemIds(muted)).toEqual(itemIds(open));
       for (const item of muted.items) {
         expect(!!item.muted).toBe(item.tone === "success");
       }

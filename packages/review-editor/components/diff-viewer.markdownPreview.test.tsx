@@ -53,15 +53,15 @@ const hasDom = typeof document !== "undefined";
 const TOGGLE = "[data-markdown-view-menu]";
 const PREVIEW = "[data-markdown-preview]";
 
-function contentLines(content: string): string[] {
+const contentLines = (content: string): string[] => {
   const lines = content.split("\n");
   if (lines[lines.length - 1] === "") {
     lines.pop();
   }
   return lines;
-}
+};
 
-function addedPatch(path: string, content: string): string {
+const addedPatch = (path: string, content: string): string => {
   const lines = contentLines(content);
   return [
     `diff --git a/${path} b/${path}`,
@@ -73,9 +73,9 @@ function addedPatch(path: string, content: string): string {
     ...lines.map((line) => `+${line}`),
     "",
   ].join("\n");
-}
+};
 
-function deletedPatch(path: string, content: string): string {
+const deletedPatch = (path: string, content: string): string => {
   const lines = contentLines(content);
   return [
     `diff --git a/${path} b/${path}`,
@@ -87,7 +87,7 @@ function deletedPatch(path: string, content: string): string {
     ...lines.map((line) => `-${line}`),
     "",
   ].join("\n");
-}
+};
 
 interface Contents {
   oldContent: string | null;
@@ -118,26 +118,24 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     (window as unknown as HappyWindow).happyDOM?.setURL?.(originalUrl);
   });
 
-  function view(props: ViewProps) {
-    return (
-      <DiffViewer
-        patch=""
-        filePath="README.md"
-        diffStyle="unified"
-        annotations={[]}
-        selectedAnnotationId={null}
-        scrollTargetAnnotation={null}
-        pendingSelection={null}
-        onLineSelection={() => {}}
-        onAddAnnotation={() => {}}
-        onAddFileComment={() => {}}
-        onEditAnnotation={() => {}}
-        onSelectAnnotation={() => {}}
-        onDeleteAnnotation={() => {}}
-        {...props}
-      />
-    );
-  }
+  const view = (props: ViewProps) => (
+    <DiffViewer
+      patch=""
+      filePath="README.md"
+      diffStyle="unified"
+      annotations={[]}
+      selectedAnnotationId={null}
+      scrollTargetAnnotation={null}
+      pendingSelection={null}
+      onLineSelection={() => {}}
+      onAddAnnotation={() => {}}
+      onAddFileComment={() => {}}
+      onEditAnnotation={() => {}}
+      onSelectAnnotation={() => {}}
+      onDeleteAnnotation={() => {}}
+      {...props}
+    />
+  );
 
   async function render(
     props: ViewProps,
@@ -167,30 +165,36 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     root = createRoot(host);
     await act(async () => {
       root!.render(view(props));
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
     });
     return host;
   }
 
-  async function rerender(props: ViewProps) {
+  const rerender = async (props: ViewProps) => {
     await act(async () => {
       root!.render(view(props));
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
     });
-  }
+  };
 
-  function isPreviewOn(el: HTMLElement): boolean {
+  const isPreviewOn = (el: HTMLElement): boolean => {
     const view = el.querySelector(TOGGLE)?.getAttribute("data-markdown-view");
     return view != null && view !== "source";
-  }
+  };
 
   // Source <-> rendered (Changes, or Read where a file has no Changes).
   // Turning a rendered view on waits for its (lazily loaded) view to mount.
-  async function togglePreview(el: HTMLElement) {
+  const togglePreview = async (el: HTMLElement) => {
     const on = isPreviewOn(el);
     await act(async () => {
       el.querySelector<HTMLButtonElement>(TOGGLE)!.click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
     });
     const target = on
       ? "source"
@@ -201,7 +205,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       document
         .querySelector<HTMLElement>(`[data-markdown-view-option="${target}"]`)!
         .click();
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
     });
     if (on) {
       return;
@@ -215,13 +221,17 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
         throw new Error("the preview did not mount");
       }
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 20);
+        });
       });
     }
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
     });
-  }
+  };
 
   const imageUrl = (doc: string, src: string, side: "old" | "new" = "new") =>
     markdownPreviewImageUrl({ doc, side, src, snapshot: "snap-1" });
@@ -238,14 +248,13 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
     return event;
   }
 
-  function linkByText(
+  const linkByText = (
     el: HTMLElement,
     text: string
-  ): HTMLAnchorElement | undefined {
-    return [...el.querySelectorAll<HTMLAnchorElement>("a")].find(
+  ): HTMLAnchorElement | undefined =>
+    [...el.querySelectorAll<HTMLAnchorElement>("a")].find(
       (a) => a.textContent?.trim() === text
     );
-  }
 
   afterEach(async () => {
     if (root) {
@@ -334,7 +343,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       el.querySelector<HTMLButtonElement>(
         'button[title="Add file-scoped comment"]'
       )!.click();
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
     });
     expect(document.body.querySelector("textarea")).not.toBeNull();
     expect(isPreviewOn(el)).toBe(true);
@@ -352,7 +363,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       side: "new",
       text: "on a line",
       createdAt: 1,
-    } as CodeAnnotation;
+    };
     const fileComment: CodeAnnotation = {
       id: "file-1",
       type: "comment",
@@ -363,7 +374,7 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       side: "new",
       text: "on the file",
       createdAt: 1,
-    } as CodeAnnotation;
+    };
     const base: ViewProps = {
       patch: addedPatch("doc.md", doc),
       filePath: "doc.md",
@@ -786,7 +797,9 @@ describe.if(hasDom)("Markdown preview (DOM)", () => {
       el.querySelector<HTMLButtonElement>(
         "[data-markdown-preview-anyway]"
       )!.click();
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
     });
     // The rendered diff: the old heading struck, the new one added.
     expect(

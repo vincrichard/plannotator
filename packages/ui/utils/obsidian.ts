@@ -36,37 +36,41 @@ export type FilenameSeparator = "space" | "dash" | "underscore";
 
 export interface ObsidianSettings {
   enabled: boolean;
-  vaultPath: string; // Selected vault path OR '__custom__' sentinel
+  // Selected vault path OR '__custom__' sentinel
+  vaultPath: string;
   folder: string;
-  customPath?: string | undefined; // User-entered path when vaultPath === '__custom__'
-  filenameFormat?: string | undefined; // Custom filename format (e.g. '{YYYY}-{MM}-{DD} - {title}')
-  filenameSeparator: FilenameSeparator; // Replace spaces in filename with dash/underscore
-  autoSave: boolean; // Auto-save to Obsidian on plan arrival
-  vaultBrowserEnabled: boolean; // Show vault file browser in sidebar
+  // User-entered path when vaultPath === '__custom__'
+  customPath?: string | undefined;
+  // Custom filename format (e.g. '{YYYY}-{MM}-{DD} - {title}')
+  filenameFormat?: string | undefined;
+  // Replace spaces in filename with dash/underscore
+  filenameSeparator: FilenameSeparator;
+  // Auto-save to Obsidian on plan arrival
+  autoSave: boolean;
+  // Show vault file browser in sidebar
+  vaultBrowserEnabled: boolean;
 }
 
 /**
  * Get current Obsidian settings from storage
  */
-export function getObsidianSettings(): ObsidianSettings {
-  return {
-    enabled: storage.getItem(STORAGE_KEY_ENABLED) === "true",
-    vaultPath: storage.getItem(STORAGE_KEY_VAULT) || "",
-    folder: storage.getItem(STORAGE_KEY_FOLDER) || DEFAULT_FOLDER,
-    customPath: storage.getItem(STORAGE_KEY_CUSTOM_PATH) || undefined,
-    filenameFormat: storage.getItem(STORAGE_KEY_FILENAME_FORMAT) || undefined,
-    filenameSeparator:
-      (storage.getItem(STORAGE_KEY_FILENAME_SEPARATOR) as FilenameSeparator) ||
-      "space",
-    autoSave: storage.getItem(STORAGE_KEY_AUTOSAVE) === "true",
-    vaultBrowserEnabled: storage.getItem(STORAGE_KEY_VAULT_BROWSER) === "true",
-  };
-}
+export const getObsidianSettings = (): ObsidianSettings => ({
+  enabled: storage.getItem(STORAGE_KEY_ENABLED) === "true",
+  vaultPath: storage.getItem(STORAGE_KEY_VAULT) || "",
+  folder: storage.getItem(STORAGE_KEY_FOLDER) || DEFAULT_FOLDER,
+  customPath: storage.getItem(STORAGE_KEY_CUSTOM_PATH) || undefined,
+  filenameFormat: storage.getItem(STORAGE_KEY_FILENAME_FORMAT) || undefined,
+  filenameSeparator:
+    (storage.getItem(STORAGE_KEY_FILENAME_SEPARATOR) as FilenameSeparator) ||
+    "space",
+  autoSave: storage.getItem(STORAGE_KEY_AUTOSAVE) === "true",
+  vaultBrowserEnabled: storage.getItem(STORAGE_KEY_VAULT_BROWSER) === "true",
+});
 
 /**
  * Save Obsidian settings to storage
  */
-export function saveObsidianSettings(settings: ObsidianSettings): void {
+export const saveObsidianSettings = (settings: ObsidianSettings): void => {
   storage.setItem(STORAGE_KEY_ENABLED, String(settings.enabled));
   storage.setItem(STORAGE_KEY_VAULT, settings.vaultPath);
   storage.setItem(STORAGE_KEY_FOLDER, settings.folder);
@@ -81,31 +85,31 @@ export function saveObsidianSettings(settings: ObsidianSettings): void {
     STORAGE_KEY_VAULT_BROWSER,
     String(settings.vaultBrowserEnabled)
   );
-}
+};
 
 /**
  * Get the effective vault path, resolving custom path if selected
  */
-export function getEffectiveVaultPath(settings: ObsidianSettings): string {
+export const getEffectiveVaultPath = (settings: ObsidianSettings): string => {
   if (settings.vaultPath === CUSTOM_PATH_SENTINEL) {
     return settings.customPath || "";
   }
   return settings.vaultPath;
-}
+};
 
 /**
  * Check if Obsidian integration is properly configured
  */
-export function isObsidianConfigured(): boolean {
+export const isObsidianConfigured = (): boolean => {
   const settings = getObsidianSettings();
   const effectivePath = getEffectiveVaultPath(settings);
   return settings.enabled && effectivePath.trim().length > 0;
-}
+};
 
 /**
  * Check if the vault browser sidebar tab should be shown
  */
-export function isVaultBrowserEnabled(): boolean {
+export const isVaultBrowserEnabled = (): boolean => {
   const settings = getObsidianSettings();
   const effectivePath = getEffectiveVaultPath(settings);
   return (
@@ -113,7 +117,7 @@ export function isVaultBrowserEnabled(): boolean {
     settings.vaultBrowserEnabled &&
     effectivePath.trim().length > 0
   );
-}
+};
 
 /**
  * Extract tags from markdown content using simple heuristics
@@ -126,7 +130,7 @@ export function isVaultBrowserEnabled(): boolean {
  * @param markdown - The markdown content to extract tags from
  * @returns Array of lowercase tag strings (max 6)
  */
-export function extractTags(markdown: string): string[] {
+export const extractTags = (markdown: string): string[] => {
   const tags = new Set<string>(["plannotator"]);
 
   // Common words to exclude from title extraction
@@ -149,14 +153,15 @@ export function extractTags(markdown: string): string[] {
 
   // 1. Extract from first H1 title
   // Matches: "# Title" or "# Implementation Plan: Title" or "# Plan: Title"
-  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
+  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/imu.exec(
     markdown
   );
   if (h1Match && h1Match[1] !== undefined) {
     const titleWords = h1Match[1]
       .toLowerCase()
-      .replaceAll(/[^\w\s-]/g, " ") // Remove special chars except hyphens
-      .split(/\s+/)
+      // Remove special chars except hyphens
+      .replaceAll(/[^\w\s-]/gu, " ")
+      .split(/\s+/u)
       .filter((word) => word.length > 2 && !stopWords.has(word));
 
     // Add first 3 meaningful words from title
@@ -165,7 +170,7 @@ export function extractTags(markdown: string): string[] {
 
   // 2. Extract code fence languages
   // Matches: ```typescript, ```sql, ```rust, etc.
-  const langMatches = markdown.matchAll(/```(\w+)/g);
+  const langMatches = markdown.matchAll(/```(\w+)/gu);
   const seenLangs = new Set<string>();
 
   for (const [, lang] of langMatches) {
@@ -187,7 +192,7 @@ export function extractTags(markdown: string): string[] {
 
   // Return max 6 tags
   return [...tags].slice(0, 6);
-}
+};
 
 /**
  * Generate YAML frontmatter for an Obsidian note
@@ -195,7 +200,7 @@ export function extractTags(markdown: string): string[] {
  * @param tags - Array of tags to include
  * @returns Frontmatter string including opening and closing ---
  */
-export function generateFrontmatter(tags: string[]): string {
+export const generateFrontmatter = (tags: string[]): string => {
   const now = new Date().toISOString();
   const tagList = tags.map((t) => t.toLowerCase()).join(", ");
 
@@ -204,7 +209,7 @@ created: ${now}
 source: plannotator
 tags: [${tagList}]
 ---`;
-}
+};
 
 /**
  * Generate a filename for the plan note
@@ -212,16 +217,19 @@ tags: [${tagList}]
  *
  * @returns Filename string
  */
-export function generateFilename(): string {
+export const generateFilename = (): string => {
   const now = new Date();
   const timestamp = now
     .toISOString()
-    .slice(0, 16) // "2026-01-02T14:30"
-    .replace("T", "-") // "2026-01-02-14:30"
-    .replaceAll(":", ""); // "2026-01-02-1430"
+    // "2026-01-02T14:30"
+    .slice(0, 16)
+    // "2026-01-02-14:30"
+    .replace("T", "-")
+    // "2026-01-02-1430"
+    .replaceAll(":", "");
 
   return `${timestamp}.md`;
-}
+};
 
 /**
  * Prepare the full note content with frontmatter
@@ -229,9 +237,9 @@ export function generateFilename(): string {
  * @param markdown - The plan markdown content
  * @returns Full note content with frontmatter prepended
  */
-export function prepareNoteContent(markdown: string): string {
+export const prepareNoteContent = (markdown: string): string => {
   const tags = extractTags(markdown);
   const frontmatter = generateFrontmatter(tags);
 
   return `${frontmatter}\n\n${markdown}`;
-}
+};

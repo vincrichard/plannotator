@@ -53,7 +53,7 @@ mock.module("@pierre/diffs", () => ({
     realPierreDiffs.DEFAULT_CODE_VIEW_FILE_METRICS,
   // One stand-in hunk per patch that has one, so "hunkless" is observable.
   getSingularPatch: (patch: string) => ({
-    name: /diff --git a\/(\S+)/.exec(patch)?.[1] ?? "file.ts",
+    name: /diff --git a\/(\S+)/u.exec(patch)?.[1] ?? "file.ts",
     type: "change",
     hunks: patch.includes("@@") ? [{ stand: "in" }] : [],
     splitLineCount: 1,
@@ -188,25 +188,23 @@ let host: HTMLElement | null = null;
 let headerRoot: Root | null = null;
 let headerHost: HTMLElement | null = null;
 
-function viewProps(
+const viewProps = (
   overrides: Props
-): React.ComponentProps<typeof AllFilesCodeView> {
-  return {
-    files: [mdFile, codeFile],
-    diffStyle: "split",
-    annotations: [],
-    selectedAnnotationId: null,
-    scrollTargetAnnotation: null,
-    pendingSelection: null,
-    onLineSelection: () => {},
-    onAddAnnotationForFile: () => {},
-    onEditAnnotation: () => {},
-    onSelectAnnotation: () => {},
-    onDeleteAnnotation: () => {},
-    isActive: true,
-    ...overrides,
-  };
-}
+): React.ComponentProps<typeof AllFilesCodeView> => ({
+  files: [mdFile, codeFile],
+  diffStyle: "split",
+  annotations: [],
+  selectedAnnotationId: null,
+  scrollTargetAnnotation: null,
+  pendingSelection: null,
+  onLineSelection: () => {},
+  onAddAnnotationForFile: () => {},
+  onEditAnnotation: () => {},
+  onSelectAnnotation: () => {},
+  onDeleteAnnotation: () => {},
+  isActive: true,
+  ...overrides,
+});
 
 async function render(overrides: Props = {}) {
   host = document.createElement("div");
@@ -214,16 +212,20 @@ async function render(overrides: Props = {}) {
   root = createRoot(host);
   await act(async () => {
     root!.render(<AllFilesCodeView {...viewProps(overrides)} />);
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+    });
   });
 }
 
-async function rerender(overrides: Props) {
+const rerender = async (overrides: Props) => {
   await act(async () => {
     root!.render(<AllFilesCodeView {...viewProps(overrides)} />);
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+    });
   });
-}
+};
 
 const seededItem = (id: string) =>
   ((lastCodeViewProps?.initialItems ?? []) as SeededItem[]).find(
@@ -231,7 +233,7 @@ const seededItem = (id: string) =>
   )!;
 
 /** Mount one item's custom header the way CodeView's header slot would. */
-async function mountHeader(id: string) {
+const mountHeader = async (id: string) => {
   const renderCustomHeader = lastCodeViewProps?.renderCustomHeader as (
     item: SeededItem
   ) => React.ReactNode;
@@ -244,30 +246,28 @@ async function mountHeader(id: string) {
     headerRoot!.render(<>{renderCustomHeader(seededItem(id))}</>);
   });
   return headerHost;
-}
+};
 
-function preview(paths: string[], calls: [string, string][]) {
-  return {
-    previewedPaths: new Set(paths),
-    isPreviewable: (file: DiffFile) => file.path.endsWith(".md"),
-    show: (path: string, view: string) => {
-      calls.push([path, view]);
-    },
-    renderViewControl: ({
-      file,
-      touch,
-    }: {
-      file: DiffFile;
-      iconOnly: boolean;
-      touch: boolean;
-    }) => (
-      <span data-test-md-view-control={file.path} data-touch={String(touch)} />
-    ),
-    render: ({ file }: { file: DiffFile }) => (
-      <div data-test-md-preview={file.path} />
-    ),
-  };
-}
+const preview = (paths: string[], calls: [string, string][]) => ({
+  previewedPaths: new Set(paths),
+  isPreviewable: (file: DiffFile) => file.path.endsWith(".md"),
+  show: (path: string, view: string) => {
+    calls.push([path, view]);
+  },
+  renderViewControl: ({
+    file,
+    touch,
+  }: {
+    file: DiffFile;
+    iconOnly: boolean;
+    touch: boolean;
+  }) => (
+    <span data-test-md-view-control={file.path} data-touch={String(touch)} />
+  ),
+  render: ({ file }: { file: DiffFile }) => (
+    <div data-test-md-preview={file.path} />
+  ),
+});
 
 afterEach(async () => {
   if (root) {
@@ -412,7 +412,9 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
       activeSearchMatchId: "m1",
     });
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 40);
+      });
     });
     expect(calls).not.toContainEqual([mdFile.path, "source"]);
     expect(scrolls).toContain(mdFile.path);
@@ -455,7 +457,8 @@ describe.if(hasDom)("Markdown previews in the all-files view", () => {
       return el;
     };
     viewport = box(0, 600);
-    const offscreen = box(700, 900); // rendered as overscan below the viewport
+    // rendered as overscan below the viewport
+    const offscreen = box(700, 900);
     renderedItems = [
       { id: mdFile.path, element: box(0, 400) },
       { id: secondMd.path, element: offscreen },

@@ -52,7 +52,9 @@ export type ScrollKeyInput = Pick<
 >;
 
 /** Map a keydown to the scroll it asks for, or null when it is not a plain scroll key. */
-export function scrollKeyAction(event: ScrollKeyInput): ScrollKeyAction | null {
+export const scrollKeyAction = (
+  event: ScrollKeyInput
+): ScrollKeyAction | null => {
   if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) {
     return null;
   }
@@ -86,9 +88,9 @@ export function scrollKeyAction(event: ScrollKeyInput): ScrollKeyAction | null {
       return null;
     }
   }
-}
+};
 
-function canScrollVertically(element: Element): boolean {
+const canScrollVertically = (element: Element): boolean => {
   if (!(element instanceof HTMLElement)) {
     return false;
   }
@@ -99,15 +101,15 @@ function canScrollVertically(element: Element): boolean {
   return (
     overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay"
   );
-}
+};
 
 /**
  * Whether the browser already has a keyboard-scroll target: the last clicked
  * node is still in the page and sits inside a vertically scrollable element.
  */
-export function browserHasScrollTarget(
+export const browserHasScrollTarget = (
   lastPointerTarget: Node | null
-): boolean {
+): boolean => {
   if (!lastPointerTarget || !lastPointerTarget.isConnected) {
     return false;
   }
@@ -121,9 +123,9 @@ export function browserHasScrollTarget(
     node = parent instanceof ShadowRoot ? parent.host : parent;
   }
   return false;
-}
+};
 
-function focusIsNeutral(event: KeyboardEvent): boolean {
+const focusIsNeutral = (event: KeyboardEvent): boolean => {
   const doc = document;
   const active = doc.activeElement;
   if (
@@ -140,16 +142,13 @@ function focusIsNeutral(event: KeyboardEvent): boolean {
     origin === doc ||
     origin === window
   );
-}
+};
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
+const prefersReducedMotion = (): boolean =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function applyScroll(viewport: HTMLElement, action: ScrollKeyAction): void {
+const applyScroll = (viewport: HTMLElement, action: ScrollKeyAction): void => {
   if (action.kind === "line") {
     viewport.scrollBy({
       top: action.direction * LINE_STEP_PX,
@@ -171,7 +170,7 @@ function applyScroll(viewport: HTMLElement, action: ScrollKeyAction): void {
     Math.round(Math.max(height * PAGE_FRACTION, height - PAGE_OVERLAP_PX))
   );
   viewport.scrollBy({ top: action.direction * page, behavior });
-}
+};
 
 export interface UseScrollKeyRoutingOptions {
   /** The element that scrolls the document. Page-scrolling viewports are ignored. */
@@ -181,10 +180,10 @@ export interface UseScrollKeyRoutingOptions {
 }
 
 /** Route unowned scroll keys to the document viewport. See the module comment. */
-export function useScrollKeyRouting({
+export const useScrollKeyRouting = ({
   viewport,
   enabled,
-}: UseScrollKeyRoutingOptions): void {
+}: UseScrollKeyRoutingOptions): void => {
   useEffect(() => {
     if (!enabled || !viewport || isDocumentScrollViewport(viewport)) {
       return;
@@ -224,4 +223,4 @@ export function useScrollKeyRouting({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [enabled, viewport]);
-}
+};

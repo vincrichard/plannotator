@@ -53,7 +53,7 @@ const ASK = (prompt: string, stopped = false) =>
   ].join("\n");
 
 /** A thread with an unanswered question, archived, then an agent's reply_to after the archive. */
-function cameBack(store: InboxStore, reply = ASK("Ship it today?", true)) {
+const cameBack = (store: InboxStore, reply = ASK("Ship it today?", true)) => {
   const project = store.ensureProject({
     name: "billing",
     root: "/work/billing",
@@ -74,7 +74,7 @@ function cameBack(store: InboxStore, reply = ASK("Ship it today?", true)) {
     reply_to: root.id,
   }).message;
   return { project, root, after };
-}
+};
 
 /** A pick of "Yes" on a question as the store reads it. */
 const yes = (q: { key: string; kind: string; prompt: string }) =>

@@ -21,11 +21,11 @@ import {
 
 const tempDirs: string[] = [];
 
-function makeTempDir(): string {
+const makeTempDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-storage-test-"));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -37,13 +37,13 @@ describe("generateSlug", () => {
   test("uses first heading and date", () => {
     const slug = generateSlug("# My Plan\n\nSome content");
     const date = new Date().toISOString().split("T")[0];
-    expect(slug).toMatch(/^my-plan-\d{4}-\d{2}-\d{2}$/);
+    expect(slug).toMatch(/^my-plan-\d{4}-\d{2}-\d{2}$/u);
     expect(slug).toEndWith(date);
   });
 
   test("falls back to 'plan' when no heading", () => {
     const slug = generateSlug("No heading here");
-    expect(slug).toMatch(/^plan-\d{4}-\d{2}-\d{2}$/);
+    expect(slug).toMatch(/^plan-\d{4}-\d{2}-\d{2}$/u);
   });
 
   test("same heading on same day produces same slug", () => {
@@ -79,18 +79,18 @@ describe("getPlanDir", () => {
 
   test("uses default when no custom path", () => {
     const result = getPlanDir();
-    expect(result).toMatch(/plans$/);
+    expect(result).toMatch(/plans$/u);
     expect(result).toBe(getPlanDir(null));
   });
 
   test("uses default for null", () => {
     const result = getPlanDir(null);
-    expect(result).toMatch(/plans$/);
+    expect(result).toMatch(/plans$/u);
   });
 
   test("uses default for whitespace-only custom path", () => {
     const result = getPlanDir("   ");
-    expect(result).toMatch(/plans$/);
+    expect(result).toMatch(/plans$/u);
     expect(result).not.toBe(process.cwd());
   });
 });

@@ -173,7 +173,7 @@ describe("formatWithLineNumbers", () => {
     expect(resultLines[0]).toBe("1| line1");
     expect(resultLines[8]).toBe("9| line9");
     // Width is 1, so no leading spaces
-    expect(resultLines[0]).not.toMatch(/^ /);
+    expect(resultLines[0]).not.toMatch(/^ /u);
   });
 
   test("10 lines use 2-digit padding", () => {

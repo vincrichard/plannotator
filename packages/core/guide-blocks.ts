@@ -34,7 +34,7 @@ interface PatchHunk {
   rows: PatchRow[];
 }
 
-export function isGuideLineRange(value: unknown): value is GuideLineRange {
+export const isGuideLineRange = (value: unknown): value is GuideLineRange => {
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -45,16 +45,16 @@ export function isGuideLineRange(value: unknown): value is GuideLineRange {
     r.start >= 1 &&
     r.end >= r.start
   );
-}
+};
 
-function readPatch(patch: string): { header: string[]; hunks: PatchHunk[] } {
+const readPatch = (patch: string): { header: string[]; hunks: PatchHunk[] } => {
   const header: string[] = [];
   const hunks: PatchHunk[] = [];
   let hunk: PatchHunk | undefined;
   let oldLine = 0;
   let newLine = 0;
   for (const text of displayPatch(patch).split("\n")) {
-    const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
+    const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u.exec(text);
     if (match) {
       oldLine = Number(match[1]) + (match[2] === "0" ? 1 : 0);
       newLine = Number(match[3]) + (match[4] === "0" ? 1 : 0);
@@ -83,45 +83,39 @@ function readPatch(patch: string): { header: string[]; hunks: PatchHunk[] } {
     }
   }
   return { header, hunks };
-}
+};
 
-function inRange(
+const inRange = (
   line: number | undefined,
   range: GuideLineRange | undefined
-): boolean {
-  return (
-    line !== undefined &&
-    range !== undefined &&
-    line >= range.start &&
-    line <= range.end
-  );
-}
+): boolean =>
+  line !== undefined &&
+  range !== undefined &&
+  line >= range.start &&
+  line <= range.end;
 
-function selected(row: PatchRow, ref: GuideDiffRef): boolean {
-  return (
-    (!ref.oldRange && !ref.newRange) ||
-    inRange(row.oldLine, ref.oldRange) ||
-    inRange(row.newLine, ref.newRange)
-  );
-}
+const selected = (row: PatchRow, ref: GuideDiffRef): boolean =>
+  (!ref.oldRange && !ref.newRange) ||
+  inRange(row.oldLine, ref.oldRange) ||
+  inRange(row.newLine, ref.newRange);
 
-function rangePresent(
+const rangePresent = (
   hunks: PatchHunk[],
   range: GuideLineRange,
   side: "old" | "new"
-): boolean {
+): boolean => {
   let count = 0;
   for (const { rows } of hunks) {
     for (const row of rows) {
       if (inRange(side === "old" ? row.oldLine : row.newLine, range)) {
-        count++;
+        count += 1;
       }
     }
   }
   return count === range.end - range.start + 1;
-}
+};
 
-function renderHunk(rows: PatchRow[]): string[] {
+const renderHunk = (rows: PatchRow[]): string[] => {
   const first = rows[0];
   if (!first) {
     return [];
@@ -136,17 +130,16 @@ function renderHunk(rows: PatchRow[]): string[] {
       row.noNewline ? [row.text, row.noNewline] : [row.text]
     ),
   ];
-}
+};
 
-export function guideContextLines(source: string): string[] {
-  return source.split("\n");
-}
+export const guideContextLines = (source: string): string[] =>
+  source.split("\n");
 
 /** Returns a patch with original line coordinates; annotations can keep using file/side/line. */
-export function resolveGuideBlock(
+export const resolveGuideBlock = (
   ref: GuideDiffRef,
   files: readonly DiffFile[]
-): { file: DiffFile; displayedLines: number } | { error: string } {
+): { file: DiffFile; displayedLines: number } | { error: string } => {
   for (const side of ["old", "new"] as const) {
     const range = ref[`${side}Range`];
     if (range !== undefined && !isGuideLineRange(range)) {
@@ -225,12 +218,12 @@ export function resolveGuideBlock(
     for (const row of rows) {
       if (selected(row, ref)) {
         group.push(row);
-        displayedLines++;
+        displayedLines += 1;
         if (row.text.startsWith("+")) {
-          additions++;
+          additions += 1;
         }
         if (row.text.startsWith("-")) {
-          deletions++;
+          deletions += 1;
         }
       } else {
         flush();
@@ -245,13 +238,13 @@ export function resolveGuideBlock(
     file: { ...file, patch: `${lines.join("\n")}\n`, additions, deletions },
     displayedLines,
   };
-}
+};
 
-function missingRanges(
+const missingRanges = (
   file: string,
   side: "old" | "new",
   lines: number[]
-): GuideCoverageIssue[] {
+): GuideCoverageIssue[] => {
   const issues: GuideCoverageIssue[] = [];
   for (const line of lines) {
     const previous = issues[issues.length - 1];
@@ -272,13 +265,13 @@ function missingRanges(
     issue.message = `${file}: uncovered ${side === "old" ? "deleted" : "added"} lines ${issue.start}-${issue.end}. Add a block or extend an existing block's ${side}Range.`;
   }
   return issues;
-}
+};
 
 /** Context quotes never claim coverage; repeated blocks count changed source lines once. */
-export function analyzeGuideCoverage(
+export const analyzeGuideCoverage = (
   guide: CodeGuideOutput,
   files: readonly DiffFile[]
-): GuideCoverage {
+): GuideCoverage => {
   const issues: GuideCoverageIssue[] = [];
   const ids = new Set<string>();
   const refs = guide.sections.flatMap((section) => section.diffs);
@@ -288,7 +281,7 @@ export function analyzeGuideCoverage(
       issues.push({
         code: "invalid",
         file: ref.file,
-        ...(ref.id !== undefined ? { blockId: ref.id } : {}),
+        ...(ref.id === undefined ? {} : { blockId: ref.id }),
         message: `Each focused block needs a unique non-empty id; repair ${ref.id ?? ref.file}.`,
       });
     }
@@ -303,7 +296,7 @@ export function analyzeGuideCoverage(
       issues.push({
         code: "oversized",
         file: ref.file,
-        ...(ref.id !== undefined ? { blockId: ref.id } : {}),
+        ...(ref.id === undefined ? {} : { blockId: ref.id }),
         side: "new",
         start: ref.newRange.start,
         end: ref.newRange.end,
@@ -316,7 +309,7 @@ export function analyzeGuideCoverage(
       issues.push({
         code: "invalid",
         file: ref.file,
-        ...(ref.id !== undefined ? { blockId: ref.id } : {}),
+        ...(ref.id === undefined ? {} : { blockId: ref.id }),
         message: resolved.error,
       });
       continue;
@@ -326,7 +319,7 @@ export function analyzeGuideCoverage(
       issues.push({
         code: "oversized",
         file: ref.file,
-        ...(ref.id !== undefined ? { blockId: ref.id } : {}),
+        ...(ref.id === undefined ? {} : { blockId: ref.id }),
         message: `Block ${ref.id ?? ref.file} displays ${resolved.displayedLines} source lines. Split it into meaningful blocks of at most ${GUIDE_BLOCK_MAX_LINES} lines.`,
       });
     }
@@ -346,10 +339,10 @@ export function analyzeGuideCoverage(
         if (!row.text.startsWith("+") && !row.text.startsWith("-")) {
           continue;
         }
-        totalLines++;
-        changed++;
+        totalLines += 1;
+        changed += 1;
         if (fileRefs.some((ref) => selected(row, ref))) {
-          coveredLines++;
+          coveredLines += 1;
         } else if (row.oldLine !== undefined) {
           missing.old.push(row.oldLine);
         } else if (row.newLine !== undefined) {
@@ -370,4 +363,4 @@ export function analyzeGuideCoverage(
     }
   }
   return { complete: issues.length === 0, coveredLines, totalLines, issues };
-}
+};

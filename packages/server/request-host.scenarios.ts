@@ -49,10 +49,10 @@ const DECISION: Record<HostScenarioKind, string> = {
   review: "/api/feedback",
 };
 
-export function defineRequestHostScenarios(
+export const defineRequestHostScenarios = (
   runtime: string,
   start: StartHostScenarioServer
-): void {
+): void => {
   const environment = createTestEnvironment(
     [
       "PLANNOTATOR_PORT",
@@ -71,9 +71,9 @@ export function defineRequestHostScenarios(
 
   let docPath = "";
 
-  async function isolate(
+  const isolate = async (
     options: { remote?: boolean; allowedHosts?: string } = {}
-  ): Promise<void> {
+  ): Promise<void> => {
     environment.reset();
     const dir = environment.makeTempDir();
     process.env.PLANNOTATOR_DATA_DIR = join(dir, "data");
@@ -93,7 +93,7 @@ export function defineRequestHostScenarios(
     }
     docPath = join(dir, "notes.md");
     writeFileSync(docPath, "# Notes\n\nsecret body\n");
-  }
+  };
 
   afterEach(() => {
     environment.restore();
@@ -288,7 +288,7 @@ export function defineRequestHostScenarios(
       });
     });
   }
-}
+};
 
 function rawRequestWithBody(
   server: HostScenarioServer,

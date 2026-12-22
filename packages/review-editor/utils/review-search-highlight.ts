@@ -7,11 +7,10 @@ const PASSIVE_MATCH_RING = "0 0 0 1px rgba(161, 98, 7, 0.18)";
 const ACTIVE_MATCH_RING = "0 0 0 1px rgba(180, 83, 9, 0.35)";
 const MAX_SCROLL_ATTEMPTS = 10;
 
-function escapeRegExp(value: string): string {
-  return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+const escapeRegExp = (value: string): string =>
+  value.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
-export function getSearchRoots(root: ParentNode): ParentNode[] {
+export const getSearchRoots = (root: ParentNode): ParentNode[] => {
   const roots: ParentNode[] = [root];
   const elementRoot = root as Element;
   const walker = document.createTreeWalker(
@@ -31,7 +30,7 @@ export function getSearchRoots(root: ParentNode): ParentNode[] {
   }
 
   return roots;
-}
+};
 
 // Item nodes that currently contain search marks. Lets the idle path (empty
 // query / no matches for the item — i.e. every scroll frame while search is
@@ -39,7 +38,7 @@ export function getSearchRoots(root: ParentNode): ParentNode[] {
 // marks: only nodes this module marked can need clearing.
 const markedItemNodes = new WeakSet<HTMLElement>();
 
-export function clearSearchHighlights(root: ParentNode) {
+export const clearSearchHighlights = (root: ParentNode) => {
   const marks = root.querySelectorAll("mark[data-review-search-match]");
   marks.forEach((mark) => {
     const parent = mark.parentNode;
@@ -49,9 +48,9 @@ export function clearSearchHighlights(root: ParentNode) {
     parent.replaceChild(document.createTextNode(mark.textContent || ""), mark);
     parent.normalize();
   });
-}
+};
 
-function getLineSelector(match: ReviewSearchMatch): string {
+const getLineSelector = (match: ReviewSearchMatch): string => {
   if (match.side === "addition") {
     return [
       `[data-line="${match.lineNumber}"][data-line-type="addition"]`,
@@ -70,9 +69,9 @@ function getLineSelector(match: ReviewSearchMatch): string {
     `[data-line="${match.lineNumber}"][data-line-type="context"]`,
     `[data-line="${match.lineNumber}"][data-line-type="context-expanded"]`,
   ].join(", ");
-}
+};
 
-function decorateSearchMatch(mark: HTMLElement, isActive: boolean) {
+const decorateSearchMatch = (mark: HTMLElement, isActive: boolean) => {
   mark.className = "review-search-highlight";
   mark.style.background = isActive
     ? ACTIVE_MATCH_BACKGROUND
@@ -86,18 +85,17 @@ function decorateSearchMatch(mark: HTMLElement, isActive: boolean) {
   } else {
     delete mark.dataset.reviewSearchActive;
   }
-}
+};
 
-function lineKey(match: ReviewSearchMatch): string {
-  return `${match.filePath}:${match.side}:${match.lineNumber}`;
-}
+const lineKey = (match: ReviewSearchMatch): string =>
+  `${match.filePath}:${match.side}:${match.lineNumber}`;
 
-export function applySearchHighlights(
+export const applySearchHighlights = (
   root: ParentNode,
   query: string,
   searchMatches: ReviewSearchMatch[],
   activeSearchMatchId: string | null
-) {
+) => {
   clearSearchHighlights(root);
   const trimmed = query.trim();
   if (!trimmed || searchMatches.length === 0) {
@@ -186,7 +184,7 @@ export function applySearchHighlights(
       textNode = nextNode;
     }
   });
-}
+};
 
 /**
  * CodeView variant of {@link applySearchHighlights}.
@@ -208,12 +206,12 @@ export function applySearchHighlights(
  * Marks are inline `<mark>` wrappers with zero height delta, so they never alter
  * the measured row height (which would desync CodeView's itemMetrics).
  */
-export function applyItemSearchHighlights(
+export const applyItemSearchHighlights = (
   itemNode: HTMLElement,
   query: string,
   matchesForItem: ReviewSearchMatch[],
   activeSearchMatchId: string | null
-): void {
+): void => {
   const trimmed = query.trim();
   const idle = !trimmed || matchesForItem.length === 0;
   // Idle fast path: this runs on EVERY item render (every scroll frame) — when
@@ -238,11 +236,11 @@ export function applyItemSearchHighlights(
     applySearchHighlights(root, query, matchesForItem, activeSearchMatchId);
   }
   markedItemNodes.add(itemNode);
-}
+};
 
 /** Clear all search marks inside a single CodeView item's element (used when an
  * item leaves the rendered window so a future reuse starts clean). */
-export function clearItemSearchHighlights(itemNode: HTMLElement): void {
+export const clearItemSearchHighlights = (itemNode: HTMLElement): void => {
   if (!markedItemNodes.has(itemNode)) {
     return;
   }
@@ -251,12 +249,12 @@ export function clearItemSearchHighlights(itemNode: HTMLElement): void {
     clearSearchHighlights(root);
   }
   markedItemNodes.delete(itemNode);
-}
+};
 
-export function swapActiveSearchHighlight(
+export const swapActiveSearchHighlight = (
   container: HTMLElement,
   newActiveId: string | null
-): void {
+): void => {
   const roots = getSearchRoots(container);
   for (const root of roots) {
     const prev = root.querySelector(
@@ -277,12 +275,12 @@ export function swapActiveSearchHighlight(
       }
     }
   }
-}
+};
 
-function scrollSearchTargetIntoContainer(
+const scrollSearchTargetIntoContainer = (
   scrollContainer: HTMLElement,
   target: HTMLElement
-): void {
+): void => {
   const containerRect = scrollContainer.getBoundingClientRect();
   const targetRect = target.getBoundingClientRect();
 
@@ -313,13 +311,13 @@ function scrollSearchTargetIntoContainer(
     top: Math.max(0, centeredTop),
     behavior: "smooth",
   });
-}
+};
 
-export function scrollToSearchMatch(
+export const scrollToSearchMatch = (
   scrollContainer: HTMLElement,
   root: ParentNode,
   match: ReviewSearchMatch
-): boolean {
+): boolean => {
   const lineEl = root.querySelector(
     getLineSelector(match)
   ) as HTMLElement | null;
@@ -337,12 +335,12 @@ export function scrollToSearchMatch(
     inline: "nearest",
   });
   return true;
-}
+};
 
-export function retryScrollToSearchMatch(
+export const retryScrollToSearchMatch = (
   container: HTMLElement,
   match: ReviewSearchMatch
-): () => void {
+): (() => void) => {
   let attempts = 0;
   let cancelled = false;
 
@@ -369,4 +367,4 @@ export function retryScrollToSearchMatch(
   return () => {
     cancelled = true;
   };
-}
+};

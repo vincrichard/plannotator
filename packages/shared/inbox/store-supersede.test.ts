@@ -22,11 +22,11 @@ afterEach(() => {
   }
 });
 
-function open(): { store: InboxStore; dir: string } {
+const open = (): { store: InboxStore; dir: string } => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-supersede-"));
   roots.push(dir);
   return { store: InboxStore.open(dir), dir };
-}
+};
 
 const AGENT: Extract<InboxAuthor, { kind: "agent" }> = {
   kind: "agent",
@@ -57,8 +57,8 @@ const WORKER = [
   ":::",
 ].join("\n");
 
-function queueBlock(replaces?: string): string {
-  return [
+const queueBlock = (replaces?: string): string =>
+  [
     "You moved the 409 handling into the jobs queue, so this is the one the queue needs.",
     "",
     ":::question",
@@ -71,19 +71,16 @@ function queueBlock(replaces?: string): string {
     "- [ ] Once, then dead-letter",
     ":::",
   ].join("\n");
-}
 
-function answerFor(q: InboxQuestion, label: string): QuestionAnswer {
-  return {
-    v: 1,
-    key: q.key,
-    kind: q.kind,
-    prompt: q.prompt,
-    selected: [label],
-  };
-}
+const answerFor = (q: InboxQuestion, label: string): QuestionAnswer => ({
+  v: 1,
+  key: q.key,
+  kind: q.kind,
+  prompt: q.prompt,
+  selected: [label],
+});
 
-function setup() {
+const setup = () => {
   const { store, dir } = open();
   const project = store.ensureProject({
     name: "billing-svc",
@@ -99,13 +96,12 @@ function setup() {
     InboxQuestion,
   ];
   return { store, dir, project, first, q1, q2 };
-}
+};
 
-function sectionOf(store: InboxStore, threadId: string): string | undefined {
-  return store
+const sectionOf = (store: InboxStore, threadId: string): string | undefined =>
+  store
     .listSections()
     .find((s) => s.threads.some((t) => t.thread_id === threadId))?.id;
-}
 
 describe("superseding a question", () => {
   test("by key: the old question reads superseded by the new message's only question; the other stays open", () => {
@@ -258,7 +254,7 @@ describe("superseding a question", () => {
 });
 
 describe("refusals: one bad id refuses the whole send and lists the thread's open questions", () => {
-  function refusal(run: () => unknown): InboxError {
+  const refusal = (run: () => unknown): InboxError => {
     try {
       run();
     } catch (error) {
@@ -268,7 +264,7 @@ describe("refusals: one bad id refuses the whole send and lists the thread's ope
       throw error;
     }
     throw new Error("expected a refusal");
-  }
+  };
 
   test("an unknown key, a malformed id and a question of another thread", () => {
     const { store, first, q1, q2, project } = setup();

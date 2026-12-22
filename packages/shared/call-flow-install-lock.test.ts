@@ -20,10 +20,10 @@ afterEach(() => {
   testDir = undefined;
 });
 
-function lockPath(): string {
+const lockPath = (): string => {
   testDir ??= mkdtempSync(join(tmpdir(), "plannotator-call-flow-lock-"));
   return join(testDir, "runtime", ".install.lock");
-}
+};
 
 describe("withCallFlowInstallLock", () => {
   test("serializes concurrent installers that share a runtime store", async () => {

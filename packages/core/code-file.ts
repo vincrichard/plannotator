@@ -1,14 +1,13 @@
 export const CODE_FILE_REGEX =
-  /(?:\.([cm]?[jt]s|[jt]sx|py|rb|go|rs|java|c|cpp|h|hpp|cs|swift|kt|scala|sh|bash|zsh|sql|graphql|json|ya?ml|toml|ini|css|scss|less|xml|tf|lua|r|dart|ex|exs|vue|svelte|astro|zig|proto)|(?:^|\/)(Dockerfile|Makefile|Rakefile|Gemfile|Procfile|Vagrantfile|Brewfile|Justfile))$/i;
+  /(?:\.([cm]?[jt]s|[jt]sx|py|rb|go|rs|java|c|cpp|h|hpp|cs|swift|kt|scala|sh|bash|zsh|sql|graphql|json|ya?ml|toml|ini|css|scss|less|xml|tf|lua|r|dart|ex|exs|vue|svelte|astro|zig|proto)|(?:^|\/)(Dockerfile|Makefile|Rakefile|Gemfile|Procfile|Vagrantfile|Brewfile|Justfile))$/iu;
 
 export const CODE_PATH_BARE_REGEX =
-  /(?:\.{0,2}\/)?(?:[a-zA-Z0-9_@.\-\[\]]+\/)+[a-zA-Z0-9_.\-\[\]]+\.[a-zA-Z0-9]+(?::\d+(?:-\d+)?)?/g;
+  /(?:\.{0,2}\/)?(?:[a-zA-Z0-9_@.\-\[\]]+\/)+[a-zA-Z0-9_.\-\[\]]+\.[a-zA-Z0-9]+(?::\d+(?:-\d+)?)?/gu;
 
-const IMPLAUSIBLE_CHARS = /[{},*?\s]/;
+const IMPLAUSIBLE_CHARS = /[{},*?\s]/u;
 
-export function isPlausibleCodeFilePath(input: string): boolean {
-  return !IMPLAUSIBLE_CHARS.test(input);
-}
+export const isPlausibleCodeFilePath = (input: string): boolean =>
+  !IMPLAUSIBLE_CHARS.test(input);
 
 export interface ParsedCodePath {
   filePath: string;
@@ -16,10 +15,10 @@ export interface ParsedCodePath {
   lineEnd?: number;
 }
 
-const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+))?$/;
+const LINE_SUFFIX_RE = /:(\d+)(?:-(\d+))?$/u;
 
-export function parseCodePath(input: string): ParsedCodePath {
-  const clean = input.replace(/#.*$/, "");
+export const parseCodePath = (input: string): ParsedCodePath => {
+  const clean = input.replace(/#.*$/u, "");
   const m = LINE_SUFFIX_RE.exec(clean);
   if (!m?.[1]) {
     return { filePath: clean };
@@ -34,15 +33,14 @@ export function parseCodePath(input: string): ParsedCodePath {
   return {
     filePath: clean.replace(LINE_SUFFIX_RE, ""),
     line,
-    ...(lineEnd !== undefined ? { lineEnd } : {}),
+    ...(lineEnd === undefined ? {} : { lineEnd }),
   };
-}
+};
 
-export function stripLineRef(input: string): string {
-  return input.replace(/#.*$/, "").replace(LINE_SUFFIX_RE, "");
-}
+export const stripLineRef = (input: string): string =>
+  input.replace(/#.*$/u, "").replace(LINE_SUFFIX_RE, "");
 
-export function isCodeFilePath(input: string): boolean {
+export const isCodeFilePath = (input: string): boolean => {
   if (!isPlausibleCodeFilePath(input)) {
     return false;
   }
@@ -51,8 +49,7 @@ export function isCodeFilePath(input: string): boolean {
     !input.startsWith("http://") &&
     !input.startsWith("https://")
   );
-}
+};
 
-export function isCodeFilePathStrict(input: string): boolean {
-  return input.includes("/") && isCodeFilePath(input);
-}
+export const isCodeFilePathStrict = (input: string): boolean =>
+  input.includes("/") && isCodeFilePath(input);

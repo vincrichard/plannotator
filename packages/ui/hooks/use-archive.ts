@@ -53,7 +53,7 @@ export interface UseArchiveReturn {
   clearSelection: () => void;
 }
 
-export function useArchive(options: UseArchiveOptions): UseArchiveReturn {
+export const useArchive = (options: UseArchiveOptions): UseArchiveReturn => {
   const {
     markdown,
     viewerRef,
@@ -215,4 +215,4 @@ export function useArchive(options: UseArchiveOptions): UseArchiveReturn {
     copy,
     clearSelection,
   };
-}
+};

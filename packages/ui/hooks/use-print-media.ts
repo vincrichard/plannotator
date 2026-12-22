@@ -17,9 +17,9 @@ import { useEffect, useRef, useState } from "react";
  * Firefox may skip `afterprint` when a preview is dismissed, so a
  * `visibilitychange` back to a visible document also exits print mode.
  */
-export function subscribePrintMedia(
+export const subscribePrintMedia = (
   setPrinting: (printing: boolean) => void
-): () => void {
+): (() => void) => {
   if (typeof window === "undefined") {
     return () => {};
   }
@@ -56,7 +56,7 @@ export function subscribePrintMedia(
     document.removeEventListener("visibilitychange", onVisibilityChange);
     query?.removeEventListener?.("change", onMediaChange);
   };
-}
+};
 
 /**
  * React binding over `subscribePrintMedia`. `onEnter` / `onExit` run inside the
@@ -64,10 +64,10 @@ export function subscribePrintMedia(
  * reach a real print snapshot; the returned boolean is the ordinary (async)
  * state for everything that can wait.
  */
-export function usePrintMedia(callbacks?: {
+export const usePrintMedia = (callbacks?: {
   onEnter?: () => void;
   onExit?: () => void;
-}): boolean {
+}): boolean => {
   const [printing, setPrinting] = useState(false);
   const callbacksRef = useRef(callbacks);
   callbacksRef.current = callbacks;
@@ -91,4 +91,4 @@ export function usePrintMedia(callbacks?: {
   }, []);
 
   return printing;
-}
+};

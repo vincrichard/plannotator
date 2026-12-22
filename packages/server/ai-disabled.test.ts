@@ -12,7 +12,9 @@ interface RunningServer {
   stop(): void;
 }
 
-async function verifyDisabledAIEndpoints(server: RunningServer): Promise<void> {
+const verifyDisabledAIEndpoints = async (
+  server: RunningServer
+): Promise<void> => {
   const aiCapabilitiesResponse = await fetch(
     `${server.url}/api/ai/capabilities`
   );
@@ -29,11 +31,11 @@ async function verifyDisabledAIEndpoints(server: RunningServer): Promise<void> {
   expect(await aiQueryResponse.json()).toEqual({
     error: "AI backend not available",
   });
-}
+};
 
-async function verifyDisabledReviewServer(
+const verifyDisabledReviewServer = async (
   server: RunningServer
-): Promise<void> {
+): Promise<void> => {
   const diffResponse = await fetch(`${server.url}/api/diff`);
   expect(diffResponse.status).toBe(200);
   const diff = (await diffResponse.json()) as Record<string, unknown>;
@@ -59,9 +61,9 @@ async function verifyDisabledReviewServer(
   expect(await launchResponse.json()).toEqual({
     error: "AI features disabled",
   });
-}
+};
 
-async function verifyDisabledServers(): Promise<void> {
+const verifyDisabledServers = async (): Promise<void> => {
   process.env.PLANNOTATOR_AI = "disabled";
   process.env.PLANNOTATOR_REMOTE = "0";
   delete process.env.PLANNOTATOR_PORT;
@@ -183,9 +185,9 @@ async function verifyDisabledServers(): Promise<void> {
       server.stop();
     }
   }
-}
+};
 
-async function runInIsolatedDataDirectory(): Promise<void> {
+const runInIsolatedDataDirectory = async (): Promise<void> => {
   const childEnv = {
     ...process.env,
     [ISOLATED_CHILD_ENV]: "1",
@@ -217,7 +219,7 @@ async function runInIsolatedDataDirectory(): Promise<void> {
       `Isolated disabled-AI test failed (${exitCode})\n${stdout}\n${stderr}`
     );
   }
-}
+};
 
 test("PLANNOTATOR_AI=disabled disables AI across server surfaces", async () => {
   if (process.env[ISOLATED_CHILD_ENV] === "1") {

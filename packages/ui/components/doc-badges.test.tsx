@@ -14,7 +14,7 @@ const originalFetch = globalThis.fetch;
 let host: HTMLElement | null = null;
 let root: Root | null = null;
 
-function exactText(text: string): HTMLElement {
+const exactText = (text: string): HTMLElement => {
   const match = [...(host?.querySelectorAll<HTMLElement>("span") ?? [])].find(
     (element) => element.textContent === text
   );
@@ -22,9 +22,9 @@ function exactText(text: string): HTMLElement {
     throw new Error(`Expected to find text: ${text}`);
   }
   return match;
-}
+};
 
-function openInButton(): HTMLButtonElement {
+const openInButton = (): HTMLButtonElement => {
   const button = host?.querySelector<HTMLButtonElement>(
     'button[aria-label="Open in Finder"]'
   );
@@ -32,17 +32,13 @@ function openInButton(): HTMLButtonElement {
     throw new Error("Expected the Finder open-in button to render");
   }
   return button;
-}
+};
 
-function appearsBefore(first: Node, second: Node): boolean {
-  return (
-    (first.compareDocumentPosition(second) &
-      Node.DOCUMENT_POSITION_FOLLOWING) !==
-    0
-  );
-}
+const appearsBefore = (first: Node, second: Node): boolean =>
+  (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !==
+  0;
 
-async function renderBadges(props: Partial<DocBadgesProps>): Promise<void> {
+const renderBadges = async (props: Partial<DocBadgesProps>): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -54,7 +50,7 @@ async function renderBadges(props: Partial<DocBadgesProps>): Promise<void> {
     await Promise.resolve();
     await Promise.resolve();
   });
-}
+};
 
 describe("DocBadges open-in placement", () => {
   beforeEach(() => {

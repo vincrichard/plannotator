@@ -11,13 +11,13 @@ export interface TextShimmerProps {
   spread?: number;
 }
 
-function TextShimmerComponent({
+const TextShimmerComponent = ({
   children,
   as: Component = "span",
   className,
   duration = 2,
   spread = 2,
-}: TextShimmerProps) {
+}: TextShimmerProps) => {
   const shouldReduceMotion = useReducedMotion();
   const MotionComponent = motion.create(
     Component as keyof JSX.IntrinsicElements
@@ -62,6 +62,6 @@ function TextShimmerComponent({
       {children}
     </MotionComponent>
   );
-}
+};
 
 export const TextShimmer = React.memo(TextShimmerComponent);

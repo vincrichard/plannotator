@@ -29,26 +29,24 @@ const node: FileTreeNode = {
   },
 };
 
-function Row({ compact }: { compact: boolean }) {
-  return (
-    <FileTreeNodeItem
-      node={node}
-      expandedFolders={new Set()}
-      onToggleFolder={() => {}}
-      activeFileIndex={0}
-      onSelectFile={() => {}}
-      viewedFiles={new Set()}
-      onToggleViewed={() => {}}
-      showViewedControls={!compact}
-      hideViewedFiles={false}
-      getAnnotationCount={() => 0}
-      stagedFiles={new Set()}
-      getSectionEntry={() => ({ group: "changes", staged: false })}
-      onStageFile={() => {}}
-      showStageControls={!compact}
-    />
-  );
-}
+const Row = ({ compact }: { compact: boolean }) => (
+  <FileTreeNodeItem
+    node={node}
+    expandedFolders={new Set()}
+    onToggleFolder={() => {}}
+    activeFileIndex={0}
+    onSelectFile={() => {}}
+    viewedFiles={new Set()}
+    onToggleViewed={() => {}}
+    showViewedControls={!compact}
+    hideViewedFiles={false}
+    getAnnotationCount={() => 0}
+    stagedFiles={new Set()}
+    getSectionEntry={() => ({ group: "changes", staged: false })}
+    onStageFile={() => {}}
+    showStageControls={!compact}
+  />
+);
 
 afterEach(async () => {
   if (root) {

@@ -5,7 +5,7 @@ import { encode } from "uqr";
  * its width in modules. Pure: the pairing panel draws it, and the browser
  * proof reads the path on screen back against the offer's own link.
  */
-export function qrModules(text: string): { d: string; size: number } {
+export const qrModules = (text: string): { d: string; size: number } => {
   const { data } = encode(text, { ecc: "M", border: 0 });
   let d = "";
   data.forEach((row, y) => {
@@ -16,4 +16,4 @@ export function qrModules(text: string): { d: string; size: number } {
     });
   });
   return { d, size: data.length };
-}
+};

@@ -187,8 +187,8 @@ export const ReviewAgentJobDetailPanel: React.FC<IDockviewPanelProps> = (
           <StatusDot status={job.status} />
           <ProviderPill
             provider={job.provider}
-            {...(job.engine !== undefined ? { engine: job.engine } : {})}
-            {...(job.model !== undefined ? { model: job.model } : {})}
+            {...(job.engine === undefined ? {} : { engine: job.engine })}
+            {...(job.model === undefined ? {} : { model: job.model })}
           />
           <span className="text-foreground truncate text-sm font-medium">
             {job.label}

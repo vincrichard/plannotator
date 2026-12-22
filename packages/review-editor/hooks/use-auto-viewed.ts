@@ -70,7 +70,7 @@ export interface UseAutoViewedResult {
   handleFileScrolledPast: (filePath: string) => void;
 }
 
-export function useAutoViewed({
+export const useAutoViewed = ({
   enabled,
   suspended,
   viewedFiles,
@@ -82,12 +82,12 @@ export function useAutoViewed({
   snapshotKey,
   syncBatchMs,
   dwellMs,
-}: UseAutoViewedOptions): UseAutoViewedResult {
+}: UseAutoViewedOptions): UseAutoViewedResult => {
   const trackerRef = useRef<AutoViewedTracker | null>(null);
   if (trackerRef.current === null) {
     trackerRef.current = new AutoViewedTracker({
       enabled,
-      ...(dwellMs !== undefined ? { dwellMs } : {}),
+      ...(dwellMs === undefined ? {} : { dwellMs }),
     });
   }
   const tracker = trackerRef.current;
@@ -262,4 +262,4 @@ export function useAutoViewed({
     () => ({ handleReadingFileChange, handleFileScrolledPast }),
     [handleReadingFileChange, handleFileScrolledPast]
   );
-}
+};

@@ -11,7 +11,7 @@ const hasDom = typeof document !== "undefined";
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-function Harness({ onCopy }: { onCopy: () => void }) {
+const Harness = ({ onCopy }: { onCopy: () => void }) => {
   const [showViewed, setShowViewed] = useState(true);
   const [showStage, setShowStage] = useState(true);
   const [hideViewed, setHideViewed] = useState(true);
@@ -36,7 +36,7 @@ function Harness({ onCopy }: { onCopy: () => void }) {
       }}
     />
   );
-}
+};
 
 afterEach(async () => {
   if (root) {

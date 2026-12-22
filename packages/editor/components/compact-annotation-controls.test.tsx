@@ -70,7 +70,9 @@ describe("CompactAnnotationControls", () => {
       expect(
         host.querySelector("[data-pn-compact-annotate-choices]")
       ).toBeNull();
-      await act!(async () => root.unmount());
+      await act!(async () => {
+        root.unmount();
+      });
     }
   );
 });

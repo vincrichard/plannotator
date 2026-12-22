@@ -19,15 +19,15 @@ interface FileCommentBannerProps {
 }
 
 /** First non-empty line of the comment, used as the collapsed one-line preview. */
-function firstLine(text: string): string {
+const firstLine = (text: string): string => {
   for (const line of text.split("\n")) {
     const trimmed = line.trim();
     if (trimmed) {
-      return trimmed.replace(/^#+\s*/, "").replaceAll(/[*_`>]/g, "");
+      return trimmed.replace(/^#+\s*/u, "").replaceAll(/[*_`>]/gu, "");
     }
   }
   return text.trim();
-}
+};
 
 /**
  * A single file-scoped comment card. Exported so the all-files view can render
@@ -232,7 +232,7 @@ export const FileCommentBanner: React.FC<FileCommentBannerProps> = ({
           onSelect={onSelect}
           onEdit={onEdit}
           onDelete={onDelete}
-          {...(onHeightChange !== undefined ? { onHeightChange } : {})}
+          {...(onHeightChange === undefined ? {} : { onHeightChange })}
         />
       ))}
     </div>

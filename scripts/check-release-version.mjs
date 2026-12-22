@@ -13,9 +13,9 @@ const JSON_VERSION_PATHS = [
 ];
 const OPENPACKAGE_PATH = "openpackage.yml";
 const VERSION_PATTERN =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/u;
 
-function parseArguments(argv) {
+const parseArguments = (argv) => {
   let root = process.cwd();
   let tag;
 
@@ -37,9 +37,9 @@ function parseArguments(argv) {
   }
 
   return { root, tag };
-}
+};
 
-function readJsonVersion(root, relativePath) {
+const readJsonVersion = (root, relativePath) => {
   const parsed = JSON.parse(readFileSync(resolve(root, relativePath), "utf-8"));
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error(`${relativePath} must contain a JSON object`);
@@ -50,20 +50,22 @@ function readJsonVersion(root, relativePath) {
     throw new TypeError(`${relativePath} must contain a string version field`);
   }
   return version;
-}
+};
 
-function readOpenpackageVersion(root) {
+const readOpenpackageVersion = (root) => {
   const contents = readFileSync(resolve(root, OPENPACKAGE_PATH), "utf-8");
-  const matches = [...contents.matchAll(/^version:\s*([^\s#]+)\s*(?:#.*)?$/gm)];
+  const matches = [
+    ...contents.matchAll(/^version:\s*([^\s#]+)\s*(?:#.*)?$/gmu),
+  ];
   if (matches.length !== 1 || !matches[0]?.[1]) {
     throw new Error(
       `${OPENPACKAGE_PATH} must contain exactly one top-level version field`
     );
   }
   return matches[0][1];
-}
+};
 
-function checkReleaseVersion({ root, tag }) {
+const checkReleaseVersion = ({ root, tag }) => {
   const versions = [
     ...JSON_VERSION_PATHS.map((relativePath) => ({
       relativePath,
@@ -99,7 +101,7 @@ function checkReleaseVersion({ root, tag }) {
   }
 
   return expectedVersion;
-}
+};
 
 try {
   const version = checkReleaseVersion(parseArguments(process.argv.slice(2)));

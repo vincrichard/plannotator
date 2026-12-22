@@ -57,8 +57,8 @@ class SilentEventSource {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function planFetch(plan: Record<string, unknown>): typeof fetch {
-  return Object.assign(
+const planFetch = (plan: Record<string, unknown>): typeof fetch =>
+  Object.assign(
     async (input: Parameters<typeof fetch>[0]) => {
       const rawUrl = input instanceof Request ? input.url : String(input);
       if (rawUrl.startsWith("https://api.github.com/")) {
@@ -78,15 +78,16 @@ function planFetch(plan: Record<string, unknown>): typeof fetch {
     },
     { preconnect: originalFetch.preconnect }
   );
-}
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-async function mount(plan: Record<string, unknown>): Promise<void> {
+const mount = async (plan: Record<string, unknown>): Promise<void> => {
   globalThis.fetch = planFetch(plan);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
   globalThis.EventSource = SilentEventSource;
@@ -103,11 +104,10 @@ async function mount(plan: Record<string, unknown>): Promise<void> {
   ) {
     await settle();
   }
-}
+};
 
-function diagramBlock(): HTMLElement | null {
-  return document.querySelector<HTMLElement>("[data-diagram-block]");
-}
+const diagramBlock = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>("[data-diagram-block]");
 
 const describeDom = hasDom ? describe : describe.skip;
 

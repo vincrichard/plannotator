@@ -60,8 +60,8 @@ const envKeys = [
   "PLANNOTATOR_AI",
 ] as const;
 
-async function finished(url: string, id: string) {
-  for (let i = 0; i < 300; i++) {
+const finished = async (url: string, id: string) => {
+  for (let i = 0; i < 300; i += 1) {
     const body = await (await fetch(`${url}/api/agents/jobs`)).json();
     const job = body.jobs.find((job: { id: string }) => job.id === id);
     if (job && !["starting", "running"].includes(job.status)) {
@@ -70,9 +70,9 @@ async function finished(url: string, id: string) {
     await Bun.sleep(20);
   }
   throw new Error("Guide job did not settle");
-}
+};
 
-function snapshot(html: string) {
+const snapshot = (html: string) => {
   const match = new RegExp(
     `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`
   ).exec(html);
@@ -82,7 +82,7 @@ function snapshot(html: string) {
     throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
   }
   return parsed.value;
-}
+};
 
 for (const [host, start] of [
   ["Bun", startBun],

@@ -11,7 +11,7 @@ export type CallFlowFindShortcutSurface = "dock" | "lens";
  * Dock surface or the Popover open state for a Lens surface. An open Lens wins
  * over the Dock because it is the foreground interaction surface.
  */
-export function useCallFlowFindShortcut({
+export const useCallFlowFindShortcut = ({
   active,
   surface,
   searchOpen,
@@ -23,7 +23,7 @@ export function useCallFlowFindShortcut({
   readonly searchOpen: boolean;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly openSearch: () => void;
-}): void {
+}): void => {
   useEffect(() => {
     if (!active) {
       return;
@@ -61,4 +61,4 @@ export function useCallFlowFindShortcut({
       window.removeEventListener("keydown", onFind, { capture: true });
     };
   }, [active, inputRef, openSearch, searchOpen, surface]);
-}
+};

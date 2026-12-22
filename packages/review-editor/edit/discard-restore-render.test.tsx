@@ -128,7 +128,7 @@ const PRISTINE_MARKER = "return a + b;";
 const EDITED_MARKER = "edited-marker";
 
 /** All text content including shadow roots (Pierre renders into shadow DOM). */
-function shadowText(host: HTMLElement): string {
+const shadowText = (host: HTMLElement): string => {
   let out = host.textContent ?? "";
   const visit = (root: ParentNode) => {
     for (const el of root.querySelectorAll("*")) {
@@ -141,15 +141,18 @@ function shadowText(host: HTMLElement): string {
   };
   visit(host);
   return out;
-}
+};
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
-async function waitFor(
+const waitFor = async (
   predicate: () => boolean,
   timeoutMs: number,
   stepMs = 25
-): Promise<boolean> {
+): Promise<boolean> => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) {
@@ -160,7 +163,7 @@ async function waitFor(
     });
   }
   return predicate();
-}
+};
 
 describe.if(hasDom)(
   "edit-mode Discard repaints the pristine diff (DOM)",
@@ -205,7 +208,7 @@ describe.if(hasDom)(
       let handle: CodeViewHandle<DiffAnnotationMetadata> | null = null;
       const fileSetKeyRef = { current: "gen-1" };
 
-      function Harness() {
+      const Harness = () => {
         const viewerRef = useRef<CodeViewHandle<DiffAnnotationMetadata> | null>(
           null
         );
@@ -259,7 +262,7 @@ describe.if(hasDom)(
             />
           </EditProvider>
         );
-      }
+      };
 
       host = document.createElement("div");
       document.body.append(host);

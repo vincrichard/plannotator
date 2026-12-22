@@ -9,11 +9,11 @@ const elapsed = (ms: number) => {
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 };
 
-export function ReviewDiscussionThread({
+export const ReviewDiscussionThread = ({
   thread,
 }: {
   thread: ReviewDiscussion;
-}) {
+}) => {
   const discussions = useReviewDiscussions()!;
   const expanded = discussions.expandedThreads[thread.id] ?? false;
   const [pending, setPending] = useState(false);
@@ -318,9 +318,9 @@ export function ReviewDiscussionThread({
       )}
     </section>
   );
-}
+};
 
-export function ReviewDiscussionsTab({
+export const ReviewDiscussionsTab = ({
   onNavigate,
 }: {
   onNavigate?: (
@@ -330,7 +330,7 @@ export function ReviewDiscussionsTab({
     side: "old" | "new",
     fileOccurrence?: number
   ) => void;
-}) {
+}) => {
   const discussions = useReviewDiscussions()!;
   const [showResolved, setShowResolved] = useState(false);
   const [sending, setSending] = useState(false);
@@ -446,4 +446,4 @@ export function ReviewDiscussionsTab({
       ))}
     </div>
   );
-}
+};

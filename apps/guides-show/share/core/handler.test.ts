@@ -30,16 +30,16 @@ const MANIFEST = {
   cssIntegrity: "sha384-bundledcss",
 };
 
-function context(
+const context = (
   overrides: Partial<GuideShareContext> = {}
-): GuideShareContext & { store: MemoryGuideStore } {
+): GuideShareContext & { store: MemoryGuideStore } => {
   const store = new MemoryGuideStore();
   return {
     store,
     viewerManifest: MANIFEST,
     ...overrides,
   } as GuideShareContext & { store: MemoryGuideStore };
-}
+};
 
 const call = (ctx: GuideShareContext, path: string, init?: RequestInit) =>
   handleGuideShareRequest(new Request(`${ORIGIN}${path}`, init), ctx);
@@ -62,10 +62,10 @@ interface Created {
   expiresAt?: string;
 }
 
-async function createPlain(
+const createPlain = async (
   ctx: GuideShareContext,
   extra: Record<string, unknown> = {}
-): Promise<Created> {
+): Promise<Created> => {
   const res = await post(ctx, {
     mode: "plain",
     data: JSON.stringify(FIXTURE_V1_LOCAL),
@@ -73,12 +73,12 @@ async function createPlain(
   });
   expect(res.status).toBe(201);
   return (await res.json()) as Created;
-}
+};
 
-async function createEncrypted(
+const createEncrypted = async (
   ctx: GuideShareContext,
   extra: Record<string, unknown> = {}
-): Promise<Created & { key: string }> {
+): Promise<Created & { key: string }> => {
   const { ciphertext, key } = await encrypt(await compress(FIXTURE_V1_PR));
   const res = await post(ctx, {
     mode: "encrypted",
@@ -87,15 +87,15 @@ async function createEncrypted(
   });
   expect(res.status).toBe(201);
   return { ...((await res.json()) as Created), key };
-}
+};
 
 describe("share handler: create", () => {
   test("plain: 201 with a 22-char id, the hosted url on the request origin, a one-time delete token; body is served back as JSON", async () => {
     const ctx = context();
     const created = await createPlain(ctx);
-    expect(created.id).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(created.id).toMatch(/^[A-Za-z0-9_-]{22}$/u);
     expect(created.url).toBe(`${ORIGIN}/g/${created.id}`);
-    expect(created.deleteToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(created.deleteToken).toMatch(/^[A-Za-z0-9_-]{22}$/u);
     expect(created.expiresAt).toBeUndefined();
 
     const body = await call(ctx, `/api/g/${created.id}`);

@@ -38,7 +38,7 @@ export interface UIPreferences {
   planWidth: PlanWidth;
 }
 
-export function getUIPreferences(): UIPreferences {
+export const getUIPreferences = (): UIPreferences => {
   const width = storage.getItem(STORAGE_KEY_PLAN_WIDTH);
   return {
     tocEnabled: storage.getItem(STORAGE_KEY_TOC) !== "false",
@@ -49,13 +49,13 @@ export function getUIPreferences(): UIPreferences {
         ? width
         : "compact",
   };
-}
+};
 
-export function saveUIPreferences(prefs: UIPreferences): void {
+export const saveUIPreferences = (prefs: UIPreferences): void => {
   storage.setItem(STORAGE_KEY_TOC, String(prefs.tocEnabled));
   storage.setItem(
     STORAGE_KEY_STICKY_ACTIONS,
     String(prefs.stickyActionsEnabled)
   );
   storage.setItem(STORAGE_KEY_PLAN_WIDTH, prefs.planWidth);
-}
+};

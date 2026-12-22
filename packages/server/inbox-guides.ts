@@ -133,14 +133,14 @@ export type InboxGuideCheck =
  * project root, where `buildAuthoredGuideSnapshot` reads provenance (origin,
  * branch, head) for a guide that does not name its `source`.
  */
-export function checkInboxGuide(
+export const checkInboxGuide = (
   input: {
     snapshot?: unknown;
     guide?: unknown;
     patch?: string | undefined;
   },
   cwd: string
-): InboxGuideCheck {
+): InboxGuideCheck => {
   const hasSnapshot = input.snapshot !== undefined;
   if (
     hasSnapshot === (input.guide !== undefined || input.patch !== undefined)
@@ -200,18 +200,18 @@ export function checkInboxGuide(
   return built.ok
     ? { ok: true, snapshot: built.snapshot }
     : { ok: false, error: built.error };
-}
+};
 
 /**
  * The hash of what the agent sent, as given: the snapshot, or the guide and
  * the patch. A retry is the same input; the built snapshot is not, because
  * `buildAuthoredGuideSnapshot` stamps the time it ran.
  */
-export function inboxGuideInputHash(input: {
+export const inboxGuideInputHash = (input: {
   snapshot?: unknown;
   guide?: unknown;
   patch?: string | undefined;
-}): string {
+}): string => {
   const text = (value: unknown) =>
     typeof value === "string" ? value : JSON.stringify(value ?? null);
   const sent =
@@ -219,13 +219,13 @@ export function inboxGuideInputHash(input: {
       ? ["guide", text(input.guide), input.patch ?? ""]
       : ["snapshot", text(input.snapshot)];
   return createHash("sha256").update(sent.join("\0")).digest("hex");
-}
+};
 
 /** A checked snapshot as it will be stored (`text`, the blob) and the record the message carries. */
-export function describeInboxGuide(
+export const describeInboxGuide = (
   snapshot: GuideSnapshot,
   inputSha256: string
-): { text: string; ref: InboxGuideRef } {
+): { text: string; ref: InboxGuideRef } => {
   const text = JSON.stringify(snapshot);
   const files = parseDiffToFiles(snapshot.review.rawPatch);
   const ref: InboxGuideRef = {
@@ -239,7 +239,7 @@ export function describeInboxGuide(
     deletions: files.reduce((n, f) => n + f.deletions, 0),
   };
   return { text, ref };
-}
+};
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -256,16 +256,16 @@ const JSON_HEADERS = {
  *    server has already run the same-origin check on every POST; the stale-tab
  *    `serverSession` check runs here, as on the other writing routes.
  */
-export async function inboxGuideRoute(
+export const inboxGuideRoute = async (
   req: Request,
   path: string,
   store: InboxStore,
   serverSession: string
-): Promise<Response | null> {
+): Promise<Response | null> => {
   const answer = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
   const reviewedMatch =
-    /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide\/reviewed$/.exec(path);
+    /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide\/reviewed$/u.exec(path);
   if (reviewedMatch) {
     if (req.method !== "POST") {
       return answer({ error: "Use POST." }, 405);
@@ -305,7 +305,7 @@ export async function inboxGuideRoute(
       );
     }
   }
-  const match = /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide$/.exec(path);
+  const match = /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide$/u.exec(path);
   if (!match) {
     return null;
   }
@@ -350,13 +350,13 @@ export async function inboxGuideRoute(
     `{"message_id":${JSON.stringify(message.id)},"guide":${JSON.stringify(message.guide)},"snapshot":${text}}`,
     { headers: JSON_HEADERS }
   );
-}
+};
 
 /** get_guide_brief and submit_guide, on the Inbox's MCP server. */
-export function registerInboxGuideTools(
+export const registerInboxGuideTools = (
   server: McpServer,
   context: InboxMcpContext
-): void {
+): void => {
   server.registerTool(
     "get_guide_brief",
     {
@@ -471,4 +471,4 @@ export function registerInboxGuideTools(
         );
       })
   );
-}
+};

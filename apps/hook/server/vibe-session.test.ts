@@ -33,20 +33,20 @@ afterEach(() => {
   }
 });
 
-function makeVibeHome(): string {
+const makeVibeHome = (): string => {
   const home = mkdtempSync(join(tmpdir(), "vibe-home-"));
   tempDirs.push(home);
   mkdirSync(join(home, "logs", "session"), { recursive: true });
   return home;
-}
+};
 
-function writeSession(
+const writeSession = (
   home: string,
   dirName: string,
   messages: string,
   mtimeSec?: number,
   cwd?: string
-): string {
+): string => {
   const sessionDir = join(home, "logs", "session", dirName);
   mkdirSync(sessionDir, { recursive: true });
   const messagesPath = join(sessionDir, "messages.jsonl");
@@ -64,16 +64,15 @@ function writeSession(
     utimesSync(messagesPath, mtimeSec, mtimeSec);
   }
   return messagesPath;
-}
+};
 
-function vibeLine(role: string, content: string, messageId: string): string {
-  return JSON.stringify({
+const vibeLine = (role: string, content: string, messageId: string): string =>
+  JSON.stringify({
     role,
     content,
     message_id: messageId,
     injected: false,
   });
-}
 
 describe("resolveVibeSessionLogForCwd", () => {
   test("picks the newest session whose cwd matches via the index", () => {

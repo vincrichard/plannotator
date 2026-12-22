@@ -53,9 +53,8 @@ import type {
 } from "./review-draft";
 
 /** Stable draft key for a local file, by absolute path. */
-export function annotateFileDraftKey(absolutePath: string): string {
-  return `file-${contentHash(`v1|file|${absolutePath}`)}`;
-}
+export const annotateFileDraftKey = (absolutePath: string): string =>
+  `file-${contentHash(`v1|file|${absolutePath}`)}`;
 
 /** Most documents one write may carry. */
 export const MAX_DRAFT_DOCUMENTS_PER_WRITE = 500;
@@ -96,10 +95,10 @@ interface DocumentWrite {
   globalAttachments: unknown[];
 }
 
-function generationOf(value: unknown): number | null {
+const generationOf = (value: unknown): number | null => {
   const g = (value as { draftGeneration?: unknown } | null)?.draftGeneration;
   return typeof g === "number" && Number.isInteger(g) && g >= 0 ? g : null;
-}
+};
 
 /** Fields a document write owns; everything else on a stored copy is kept. */
 const DOCUMENT_OWNED_FIELDS = new Set([
@@ -112,13 +111,12 @@ const DOCUMENT_OWNED_FIELDS = new Set([
 /** Fields that are bookkeeping, not reviewer content. */
 const BOOKKEEPING_FIELDS = new Set(["patchKeys"]);
 
-function hasOtherContent(stored: Record<string, unknown>): boolean {
-  return Object.keys(stored).some(
+const hasOtherContent = (stored: Record<string, unknown>): boolean =>
+  Object.keys(stored).some(
     (k) => !DOCUMENT_OWNED_FIELDS.has(k) && !BOOKKEEPING_FIELDS.has(k)
   );
-}
 
-function parseDocumentWrites(body: unknown): DocumentWrite[] | string {
+const parseDocumentWrites = (body: unknown): DocumentWrite[] | string => {
   const list = (body as { documents?: unknown } | null)?.documents;
   if (!Array.isArray(list)) {
     return "documents must be an array";
@@ -149,15 +147,15 @@ function parseDocumentWrites(body: unknown): DocumentWrite[] | string {
     });
   }
   return writes;
-}
+};
 
 /**
  * One annotate server's draft bookkeeping. Every call is synchronous file
  * I/O through draft.ts; HTTP shaping is left to the two runtimes.
  */
-export function createAnnotateDraftSession(
+export const createAnnotateDraftSession = (
   options: AnnotateDraftSessionOptions
-) {
+) => {
   const keys: ReviewDraftKeys = {
     patchKey: options.contentKey,
     targetKey: options.filePath ? annotateFileDraftKey(options.filePath) : null,
@@ -405,7 +403,7 @@ export function createAnnotateDraftSession(
         const draftGeneration = (getDraftGeneration(key) ?? 0) + 1;
         if (empty && stored && !hasOtherContent(stored)) {
           deleteDraft(key, draftGeneration);
-          written++;
+          written += 1;
           continue;
         }
         // Keep what a single-file session stored beside the comments (direct
@@ -428,7 +426,7 @@ export function createAnnotateDraftSession(
             ts: Date.now(),
           })
         ) {
-          written++;
+          written += 1;
         }
       }
       return {
@@ -441,7 +439,7 @@ export function createAnnotateDraftSession(
       };
     },
   };
-}
+};
 
 export type AnnotateDraftSession = ReturnType<
   typeof createAnnotateDraftSession
@@ -473,16 +471,16 @@ export function canonicalDocumentPath(path: string): string | null {
  * resolved spelling when the file cannot be canonicalized (gone since the
  * CLI read it).
  */
-export function annotateDraftFilePath(input: {
+export const annotateDraftFilePath = (input: {
   mode: string;
   filePath: string;
-}): string | null {
+}): string | null => {
   if (input.mode !== "annotate") {
     return null;
   }
-  if (!input.filePath || /^https?:\/\//i.test(input.filePath)) {
+  if (!input.filePath || /^https?:\/\//iu.test(input.filePath)) {
     return null;
   }
   const resolved = resolvePath(input.filePath);
   return canonicalDocumentPath(resolved) ?? resolved;
-}
+};

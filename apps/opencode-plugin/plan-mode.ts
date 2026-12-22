@@ -12,18 +12,18 @@
  * This function converts a string action to `{ "*": action }` (equivalent
  * wildcard object) so the caller can safely spread it and add overrides.
  */
-export function normalizeEditPermission(
+export const normalizeEditPermission = (
   edit: string | Record<string, string> | undefined
-): Record<string, string> {
+): Record<string, string> => {
   if (typeof edit === "string") {
     return { "*": edit };
   }
   return edit ?? {};
-}
+};
 
 // ── Prompt stripping ──────────────────────────────────────────────────────
 
-function shouldStripPlanModeLine(line: string): boolean {
+const shouldStripPlanModeLine = (line: string): boolean => {
   const normalized = line.trim().toLowerCase();
   return (
     normalized.includes("strictly forbidden: any file edits") ||
@@ -34,21 +34,20 @@ function shouldStripPlanModeLine(line: string): boolean {
     (normalized.includes("agent's conversation") &&
       normalized.includes("not on disk"))
   );
-}
+};
 
-function cleanupSystemEntry(entry: string): string {
-  return entry
+const cleanupSystemEntry = (entry: string): string =>
+  entry
     .split("\n")
-    .map((line) => line.replaceAll(/[ \t]+$/g, ""))
+    .map((line) => line.replaceAll(/[ \t]+$/gu, ""))
     .join("\n")
-    .replaceAll(/\n{3,}/g, "\n\n")
+    .replaceAll(/\n{3,}/gu, "\n\n")
     .trim();
-}
 
-export function stripConflictingPlanModeRules(
+export const stripConflictingPlanModeRules = (
   systemEntries: string[]
-): string[] {
-  return systemEntries
+): string[] =>
+  systemEntries
     .map((entry) =>
       cleanupSystemEntry(
         entry
@@ -58,17 +57,14 @@ export function stripConflictingPlanModeRules(
       )
     )
     .filter(Boolean);
-}
 
-export function composeSystemPrompt(
+export const composeSystemPrompt = (
   system: string[],
   additions: string[]
-): string[] {
-  return [
-    system
-      .concat(additions)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .join("\n\n"),
-  ];
-}
+): string[] => [
+  system
+    .concat(additions)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .join("\n\n"),
+];

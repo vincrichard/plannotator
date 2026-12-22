@@ -43,9 +43,9 @@ export interface ReviewOpenState {
   error?: string;
 }
 
-export function resolveReviewOpenState(
+export const resolveReviewOpenState = (
   input: ReviewOpenStateInput
-): ReviewOpenState {
+): ReviewOpenState => {
   const { base } = input.parsed;
   const { diffType } = input.parsed;
   if (base === undefined && diffType === undefined) {
@@ -140,7 +140,7 @@ export function resolveReviewOpenState(
     ...(requestedDiffType !== undefined && { requestedDiffType }),
     notices,
   };
-}
+};
 
 function fail(error: string): ReviewOpenState {
   return { notices: [], error };
@@ -215,10 +215,10 @@ function boundedEditDistance(
     return undefined;
   }
   let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
+  for (let i = 1; i <= a.length; i += 1) {
     const current = [i];
     let rowMin = i;
-    for (let j = 1; j <= b.length; j++) {
+    for (let j = 1; j <= b.length; j += 1) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       const value = Math.min(
         (previous[j] ?? max + 1) + 1,

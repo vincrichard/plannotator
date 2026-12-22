@@ -60,10 +60,10 @@ type Open =
   | { kind: "attachment"; message: SurfaceOpenAttachment; seq: number }
   | { kind: "guide"; message: SurfaceOpenGuide; seq: number };
 
-function upsert(
+const upsert = (
   records: readonly InboxAnnotationRecord[],
   record: InboxAnnotationRecord
-): InboxAnnotationRecord[] {
+): InboxAnnotationRecord[] => {
   const at = records.findIndex((r) => r.id === record.id);
   if (at === -1) {
     return [...records, record];
@@ -71,9 +71,9 @@ function upsert(
   const next = [...records];
   next[at] = record;
   return next;
-}
+};
 
-function Surface() {
+const Surface = () => {
   const { setMode } = useTheme();
   const [open, setOpen] = useState<Open | null>(null);
   const [records, setRecords] = useState<InboxAnnotationRecord[]>([]);
@@ -194,7 +194,7 @@ function Surface() {
         return;
       }
       event.preventDefault();
-      if (/^(https?|mailto):/i.test(href)) {
+      if (/^(https?|mailto):/iu.test(href)) {
         postToShell({ type: "link", href });
       }
     };
@@ -234,14 +234,12 @@ function Surface() {
     );
   }
   return null;
-}
+};
 
-export function SurfaceApp() {
-  return (
-    <ThemeProvider defaultTheme="system">
-      <div className="pn-surface">
-        <Surface />
-      </div>
-    </ThemeProvider>
-  );
-}
+export const SurfaceApp = () => (
+  <ThemeProvider defaultTheme="system">
+    <div className="pn-surface">
+      <Surface />
+    </div>
+  </ThemeProvider>
+);

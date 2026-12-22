@@ -16,7 +16,7 @@ let viewed: Set<string>;
 let suppressed: Set<string>;
 const restoreMocks: (() => void)[] = [];
 
-function Harness({ id }: { id: string }) {
+const Harness = ({ id }: { id: string }) => {
   const [files, setViewedFiles] = useState(new Set<string>());
   const [suppressedFiles, setSuppressedFiles] = useState(new Set<string>());
   viewed = files;
@@ -29,7 +29,7 @@ function Harness({ id }: { id: string }) {
     setSuppressedFiles,
   });
   return null;
-}
+};
 
 async function render(id: string) {
   if (!host) {
@@ -102,9 +102,9 @@ describe.if(hasDom)("durable review progress binding", () => {
     originalFetch = globalThis.fetch;
     const loads = new Map<string, (response: Response) => void>();
     globalThis.fetch = (async (url: string) =>
-      await new Promise<Response>((resolve) =>
-        loads.set(url, resolve)
-      )) as typeof fetch;
+      await new Promise<Response>((resolve) => {
+        loads.set(url, resolve);
+      })) as typeof fetch;
     await render("one");
     await render("two");
     await act(async () => {
@@ -231,7 +231,9 @@ describe.if(hasDom)("durable review progress binding", () => {
         controllers.push(controller);
         return controller.signal;
       });
-      restoreMocks.push(() => timeout.mockRestore());
+      restoreMocks.push(() => {
+        timeout.mockRestore();
+      });
       let stalled = false;
       globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
         if (!stalled) {
@@ -291,7 +293,9 @@ describe.if(hasDom)("durable review progress binding", () => {
       }
       return realSetTimeout(callback, delay, ...args);
     }) as typeof setTimeout);
-    restoreMocks.push(() => timer.mockRestore());
+    restoreMocks.push(() => {
+      timer.mockRestore();
+    });
     let abortRequest: (() => void) | undefined;
     const timeout = spyOn(AbortSignal, "timeout").mockImplementation(() => {
       const controller = new AbortController();
@@ -300,7 +304,9 @@ describe.if(hasDom)("durable review progress binding", () => {
       };
       return controller.signal;
     });
-    restoreMocks.push(() => timeout.mockRestore());
+    restoreMocks.push(() => {
+      timeout.mockRestore();
+    });
     let stalled = true;
     const writes: boolean[] = [];
     globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
@@ -372,7 +378,7 @@ describe.if(hasDom)("durable review progress binding", () => {
       if (options?.method !== "POST") {
         return Response.json(payload());
       }
-      posts++;
+      posts += 1;
       return Response.json(
         { error: "Invalid viewed-file update" },
         { status: 400 }
@@ -394,8 +400,10 @@ describe.if(hasDom)("durable review progress binding", () => {
   test("a failure after a later success warns again", async () => {
     originalFetch = globalThis.fetch;
     const { toast } = await import("sonner");
-    const errors = spyOn(toast, "error").mockImplementation(() => 0 as never);
-    restoreMocks.push(() => errors.mockRestore());
+    const errors = spyOn(toast, "error").mockImplementation(() => 0);
+    restoreMocks.push(() => {
+      errors.mockRestore();
+    });
     const outcomes = [500, 200, 500];
     globalThis.fetch = (async (_url: unknown, options?: RequestInit) => {
       if (options?.method !== "POST") {
@@ -410,7 +418,9 @@ describe.if(hasDom)("durable review progress binding", () => {
         await Promise.resolve();
       });
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
       });
     }
     expect(errors).toHaveBeenCalledTimes(2);

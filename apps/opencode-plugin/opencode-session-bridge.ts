@@ -78,7 +78,7 @@ const FALLBACK_ATTEMPTS = 40;
  */
 const planReviewPending = new Map<string, number>();
 
-export function markPlanReviewPending(sessionID: string): () => void {
+export const markPlanReviewPending = (sessionID: string): (() => void) => {
   planReviewPending.set(sessionID, (planReviewPending.get(sessionID) ?? 0) + 1);
   let released = false;
   return () => {
@@ -93,11 +93,10 @@ export function markPlanReviewPending(sessionID: string): () => void {
       planReviewPending.set(sessionID, count);
     }
   };
-}
+};
 
-export function isPlanReviewPending(sessionID: string): boolean {
-  return planReviewPending.has(sessionID);
-}
+export const isPlanReviewPending = (sessionID: string): boolean =>
+  planReviewPending.has(sessionID);
 
 const ID_CHARS =
   "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -105,15 +104,15 @@ let lastIdTimestamp = 0;
 let idCounter = 0;
 
 /** A message id in OpenCode's own ascending format (`Identifier.ascending`). */
-export function createOpenCodeMessageId(timestamp = Date.now()): string {
+export const createOpenCodeMessageId = (timestamp = Date.now()): string => {
   if (timestamp !== lastIdTimestamp) {
     lastIdTimestamp = timestamp;
     idCounter = 0;
   }
-  idCounter++;
+  idCounter += 1;
   const value = BigInt(timestamp) * 0x10_00n + BigInt(idCounter);
   let time = "";
-  for (let index = 0; index < 6; index++) {
+  for (let index = 0; index < 6; index += 1) {
     time += Number((value >> BigInt(40 - 8 * index)) & 0xffn)
       .toString(16)
       .padStart(2, "0");
@@ -124,7 +123,7 @@ export function createOpenCodeMessageId(timestamp = Date.now()): string {
     random += ID_CHARS[byte % 62];
   }
   return `msg_${time}${random}`;
-}
+};
 
 export interface OpenCodeSessionBridgeOptions {
   ctx: V2ContextLike;
@@ -178,30 +177,28 @@ export const TAKEN_OVER_INTERRUPT_TEXT =
 /** Inbox row kinds remembered per session (`session.inbox.enqueued`), bounded. */
 const MAX_REMEMBERED_ROWS = 256;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object";
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object";
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
-function isNotFound(error: unknown): boolean {
+const isNotFound = (error: unknown): boolean => {
   if (!isRecord(error)) {
     return false;
   }
   const tag = Reflect.get(error, "_tag");
-  if (typeof tag === "string" && /NotFound/i.test(tag)) {
+  if (typeof tag === "string" && /NotFound/iu.test(tag)) {
     return true;
   }
-  return /not ?found/i.test(errorText(error));
-}
+  return /not ?found/iu.test(errorText(error));
+};
 
 /** The text of the assistant messages that follow `messageID` in a `session.context` result. */
-export function readAnswerAfter(
+export const readAnswerAfter = (
   context: unknown,
   messageID: string
-): string | undefined {
+): string | undefined => {
   if (!Array.isArray(context)) {
     return undefined;
   }
@@ -234,11 +231,11 @@ export function readAnswerAfter(
     }
   }
   return texts.join("\n\n");
-}
+};
 
-export function createOpenCodeSessionBridge(
+export const createOpenCodeSessionBridge = (
   options: OpenCodeSessionBridgeOptions
-): OpenCodeSessionBridge {
+): OpenCodeSessionBridge => {
   const { ctx, sessionID } = options;
   const modes = options.modes ?? { turn: true, transient: true };
   const deliveryWatchdogMs = options.deliveryWatchdogMs ?? DELIVERY_WATCHDOG_MS;
@@ -406,7 +403,7 @@ export function createOpenCodeSessionBridge(
    * so an answer that is not there yet is re-checked a bounded number of times.
    */
   const settleWithoutEvents = async (turn: ActiveTurn): Promise<void> => {
-    for (let attempt = 0; !turn.finished; attempt++) {
+    for (let attempt = 0; !turn.finished; attempt += 1) {
       try {
         await session?.wait?.({ sessionID });
       } catch {
@@ -444,7 +441,9 @@ export function createOpenCodeSessionBridge(
         });
         return;
       }
-      await new Promise((resolve) => setTimeout(resolve, fallbackPollMs));
+      await new Promise((resolve) => {
+        setTimeout(resolve, fallbackPollMs);
+      });
     }
   };
 
@@ -860,4 +859,4 @@ export function createOpenCodeSessionBridge(
       }
     },
   };
-}
+};

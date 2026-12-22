@@ -13,15 +13,12 @@ import {
 import { Icon } from "../icons";
 
 /** A fresh annotation id. */
-function newId(): string {
-  return typeof crypto.randomUUID === "function"
+const newId = (): string =>
+  typeof crypto.randomUUID === "function"
     ? `ann-img-${crypto.randomUUID()}`
     : `ann-img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
 
-function stem(name: string): string {
-  return name.replace(/\.[^.]+$/, "") || name;
-}
+const stem = (name: string): string => name.replace(/\.[^.]+$/u, "") || name;
 
 /**
  * An image attachment in the pane: the image on a quiet stage (fit to the
@@ -37,7 +34,7 @@ function stem(name: string): string {
  * keeps the arrow keys (`data-claims-arrows`); a horizontal swipe on the
  * image shown fitted steps (`onSwipe`), nowhere else.
  */
-export function ImageAttachmentView({
+export const ImageAttachmentView = ({
   attachment,
   version,
   annotations,
@@ -61,7 +58,7 @@ export function ImageAttachmentView({
   onFitChange?: (fit: "fit" | "actual") => void;
   /** A swipe across the fitted image: 1 next file, -1 previous. */
   onSwipe?: (dir: 1 | -1) => void;
-}) {
+}) => {
   const [fit, setFit] = useState<"fit" | "actual">(initialFit ?? "fit");
   // The pane remembers the size per file: told after each change, never from inside a state update.
   const reportedFit = useRef(fit);
@@ -394,4 +391,4 @@ export function ImageAttachmentView({
       />
     </div>
   );
-}
+};

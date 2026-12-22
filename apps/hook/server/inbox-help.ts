@@ -195,38 +195,39 @@ const SECTION_LABEL = (id: InboxSectionId): string =>
   INBOX_SECTIONS.find((section) => section.id === id)?.label ?? id;
 
 /** "Claude Code", "Pi", "OpenCode": the hosts that carry the agent tool, by their harness labels. */
-function hostLabel(host: string): string {
-  return HARNESSES.find((harness) => harness.id === host)?.label ?? host;
-}
+const hostLabel = (host: string): string =>
+  HARNESSES.find((harness) => harness.id === host)?.label ?? host;
 
 function code(text: string): string {
   return `\`${text}\``;
 }
 
 /** One line of JSON (the window shows it pretty-printed); anything else unchanged. */
-function oneLine(text: string): string {
+const oneLine = (text: string): string => {
   try {
     return JSON.stringify(JSON.parse(text));
   } catch {
-    return text.replaceAll(/\s*\n\s*/g, " ");
+    return text.replaceAll(/\s*\n\s*/gu, " ");
   }
-}
+};
 
-function where(label: string): string {
-  return /[/\\.]/.test(label) ? code(label) : label;
-}
+const where = (label: string): string =>
+  /[/\\.]/u.test(label) ? code(label) : label;
 
-function sentence(text: string): string {
+const sentence = (text: string): string => {
   const trimmed = text.trim();
-  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
-}
+  return /[.!?]$/u.test(trimmed) ? trimmed : `${trimmed}.`;
+};
 
 /**
  * One harness as one bullet: what to run or paste, in a form an agent can use
  * from a terminal. An install link (Cursor, VS Code, Goose) gives way to the
  * panel's "Another way", which is a command or a file.
  */
-export function harnessHelpLine(harness: Harness, ctx: ConnectContext): string {
+export const harnessHelpLine = (
+  harness: Harness,
+  ctx: ConnectContext
+): string => {
   const panel = harnessPanel(harness.id, ctx);
   const codes = panel.artefacts.filter((artefact) => artefact.kind === "code");
   if (codes.length > 0) {
@@ -245,7 +246,7 @@ export function harnessHelpLine(harness: Harness, ctx: ConnectContext): string {
   }
   const link = panel.artefacts.find((artefact) => artefact.kind === "link");
   return `- **${harness.label}**: ${link?.kind === "link" ? `${link.label}: ${link.href}` : "see the Inbox window"}`;
-}
+};
 
 export interface InboxHelpOptions {
   /** The argv that runs this CLI (`selfCommand()`): the absolute binary, or bun plus the entry script. */
@@ -257,26 +258,21 @@ export interface InboxHelpOptions {
   agentEnvironment?: AgentEnvironment;
 }
 
-export function inboxHelpPlatform(
+export const inboxHelpPlatform = (
   platform: NodeJS.Platform = process.platform
-): ConnectContext["platform"] {
-  return platform === "win32"
-    ? "windows"
-    : platform === "darwin"
-      ? "mac"
-      : "linux";
-}
+): ConnectContext["platform"] =>
+  platform === "win32" ? "windows" : platform === "darwin" ? "mac" : "linux";
 
-function toolBlock(name: InboxMcpToolName): string[] {
+const toolBlock = (name: InboxMcpToolName): string[] => {
   const guide = TOOL_GUIDE[name];
   const args =
     guide.args.length > 0
       ? [`Arguments: ${guide.args.map(code).join(", ")}.`, ""]
       : [];
   return [`### ${name}`, "", ...args, ...guide.lines, ""];
-}
+};
 
-export function formatInboxHelp(options: InboxHelpOptions): string {
+export const formatInboxHelp = (options: InboxHelpOptions): string => {
   const mcpCommand = [...options.command, "inbox", "mcp"];
   const mcp = shellLine(mcpCommand);
   const self = shellLine(options.command);
@@ -438,4 +434,4 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
     "- Never run uninstall, delete threads or projects, or edit these files for the person.",
     "",
   ].join("\n");
-}
+};

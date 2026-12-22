@@ -28,7 +28,7 @@ afterEach(() => {
   }
 });
 
-async function render(element: React.ReactElement): Promise<HTMLElement> {
+const render = async (element: React.ReactElement): Promise<HTMLElement> => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -36,7 +36,7 @@ async function render(element: React.ReactElement): Promise<HTMLElement> {
     root.render(element);
   });
   return host;
-}
+};
 
 describe("InlineMarkdown resolveLinkedDoc", () => {
   test.skipIf(!hasDom)(
@@ -53,7 +53,8 @@ describe("InlineMarkdown resolveLinkedDoc", () => {
       expect(anchor?.textContent).toBe("My Doc");
       expect(anchor?.getAttribute("href")).toBe("doc_01XYZ.md");
       expect(anchor?.getAttribute("title")).toBe("Open: doc_01XYZ");
-      expect(anchor?.querySelector("svg")).not.toBeNull(); // link icon present
+      // link icon present
+      expect(anchor?.querySelector("svg")).not.toBeNull();
     }
   );
 

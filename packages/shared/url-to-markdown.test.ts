@@ -19,8 +19,8 @@ afterEach(() => {
  * When Accept includes text/markdown, returns markdown with the right content-type.
  * Otherwise returns HTML.
  */
-function mockFetchWithMarkdownSupport(markdown: string) {
-  return mock((url: string | URL | Request, init?: RequestInit) => {
+const mockFetchWithMarkdownSupport = (markdown: string) =>
+  mock((url: string | URL | Request, init?: RequestInit) => {
     const headers = init?.headers as Record<string, string> | undefined;
     fetchCalls.push({ url: String(url), headers: headers ?? {} });
 
@@ -43,11 +43,12 @@ function mockFetchWithMarkdownSupport(markdown: string) {
       })
     );
   });
-}
 
 /** Mock fetch that only returns HTML (no markdown support). */
-function mockFetchHtmlOnly(html = "<html><body><p>Fallback</p></body></html>") {
-  return mock((url: string | URL | Request, init?: RequestInit) => {
+const mockFetchHtmlOnly = (
+  html = "<html><body><p>Fallback</p></body></html>"
+) =>
+  mock((url: string | URL | Request, init?: RequestInit) => {
     const headers = init?.headers as Record<string, string> | undefined;
     fetchCalls.push({ url: String(url), headers: headers ?? {} });
     return Promise.resolve(
@@ -57,7 +58,6 @@ function mockFetchHtmlOnly(html = "<html><body><p>Fallback</p></body></html>") {
       })
     );
   });
-}
 
 test("content negotiation: uses markdown when server supports it", async () => {
   const md = "# Hello\n\nThis is markdown from the server.";
@@ -80,7 +80,7 @@ test("content negotiation: falls through to Jina when server returns HTML", asyn
   globalThis.fetch = mock((url: string | URL | Request, init?: RequestInit) => {
     const headers = init?.headers as Record<string, string> | undefined;
     fetchCalls.push({ url: String(url), headers: headers ?? {} });
-    callCount++;
+    callCount += 1;
 
     if (callCount === 1) {
       // Content negotiation attempt — server doesn't support it
@@ -117,7 +117,7 @@ test("content negotiation: skipped for local URLs", async () => {
     (_url: string | URL | Request, init?: RequestInit) => {
       const headers = init?.headers as Record<string, string> | undefined;
       fetchCalls.push({ url: String(_url), headers: headers ?? {} });
-      callCount++;
+      callCount += 1;
       return Promise.resolve(
         new Response("<html><body>Local</body></html>", {
           status: 200,
@@ -147,7 +147,7 @@ test("content negotiation: handles server error gracefully", async () => {
     (_url: string | URL | Request, init?: RequestInit) => {
       const headers = init?.headers as Record<string, string> | undefined;
       fetchCalls.push({ url: String(_url), headers: headers ?? {} });
-      callCount++;
+      callCount += 1;
 
       if (callCount === 1) {
         // Content negotiation — server error

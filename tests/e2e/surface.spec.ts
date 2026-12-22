@@ -196,19 +196,19 @@ let world: World;
 
 // ─── The shell ───
 
-async function send(message: Record<string, unknown>): Promise<void> {
+const send = async (message: Record<string, unknown>): Promise<void> => {
   await world.page.evaluate(
     (m) => (window as any).plannotatorSurface.receive(m),
     { v: 1, ...message }
   );
-}
+};
 
 /** The next main-frame message of `type` after `from` (an index into the shell's inbox). */
-async function next(
+const next = async (
   type: string,
   from: number,
   timeout = 15_000
-): Promise<Record<string, any>> {
+): Promise<Record<string, any>> => {
   let found: ShellMessage | undefined;
   await expect
     .poll(
@@ -220,14 +220,14 @@ async function next(
     )
     .toBeTruthy();
   return found!.message;
-}
+};
 
 const mark = () => world.inbox.length;
 
-async function inboxJson(
+const inboxJson = async (
   path: string,
   init?: { method: string; body: unknown }
-): Promise<any> {
+): Promise<any> => {
   const response = await fetch(
     new URL(path, world.url),
     init
@@ -240,19 +240,19 @@ async function inboxJson(
   );
   expect(response.ok, `${path}: ${response.status}`).toBe(true);
   return await response.json();
-}
+};
 
 /** What the shell does to open a file: read its view through the door (here, the window's route) and hand it over. */
-async function openAttachment(
+const openAttachment = async (
   attachment: any,
   focus: string | null = null
-): Promise<void> {
+): Promise<void> => {
   const view = await inboxJson(`/api/inbox/attachments/${attachment.id}/view`);
   const html =
     view.html === null
       ? null
       : String(view.html).replace(
-          /<base href="\/api\/html-assets\/([^"/]+)\//,
+          /<base href="\/api\/html-assets\/([^"/]+)\//u,
           '<base href="plannotator-asset://inbox/api/html-assets/$1/'
         );
   const thread = await inboxJson(
@@ -269,14 +269,14 @@ async function openAttachment(
     ),
     focus,
   });
-}
+};
 
 /** The shell's comment sheet: the person's words into the draft, saved through the door, committed back. */
-async function saveDraft(
+const saveDraft = async (
   draft: Record<string, unknown>,
   attachmentId: string,
   words: string
-): Promise<any> {
+): Promise<any> => {
   const saved = await inboxJson("/api/inbox/annotations", {
     method: "POST",
     body: {
@@ -287,16 +287,16 @@ async function saveDraft(
   });
   await send({ type: "commit_annotation", annotation: saved.annotation });
   return saved.annotation;
-}
+};
 
-async function appearance(
+const appearance = async (
   theme: "light" | "dark",
   textScale = 1
-): Promise<void> {
+): Promise<void> => {
   await send({ type: "set_appearance", theme, text_scale: textScale });
-}
+};
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   for (const theme of ["light", "dark"] as const) {
     await appearance(theme);
     // Theme colours transition; the picture waits for them to settle.
@@ -306,14 +306,13 @@ async function shot(name: string): Promise<void> {
     });
   }
   await appearance("light");
-}
+};
 
-function ticketFrame(): FrameLocator {
-  return world.page.frameLocator("[data-surface-attachment] iframe").first();
-}
+const ticketFrame = (): FrameLocator =>
+  world.page.frameLocator("[data-surface-attachment] iframe").first();
 
 /** Wait for the frame's bridge to arm pins (1) or stand down (0); a failure says what the frame and the page reported. */
-async function armed(frame: FrameLocator, count: 0 | 1): Promise<void> {
+const armed = async (frame: FrameLocator, count: 0 | 1): Promise<void> => {
   try {
     await expect(
       frame.locator("body[data-plannotator-pinpoint-cursor]")
@@ -343,7 +342,7 @@ async function armed(frame: FrameLocator, count: 0 | 1): Promise<void> {
       { cause: error }
     );
   }
-}
+};
 
 function htmlFrame(): Frame {
   const frame = world.page.frames().find((f) => f !== world.page.mainFrame());
@@ -352,7 +351,7 @@ function htmlFrame(): Frame {
 }
 
 /** Drag-select `text` inside the open document with the real mouse. */
-async function selectText(text: string): Promise<void> {
+const selectText = async (text: string): Promise<void> => {
   const box = await world.page.evaluate((needle) => {
     const root = document.querySelector(
       '[data-surface-attachment] [data-print-region="article"]'
@@ -394,7 +393,7 @@ async function selectText(text: string): Promise<void> {
   );
   await world.page.mouse.move(box!.x2, box!.y2, { steps: 6 });
   await world.page.mouse.up();
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -490,7 +489,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   page.on("console", (message) => {
     if (
       message.type() === "error" &&
-      !/Content Security Policy|Refused to/.test(message.text())
+      !/Content Security Policy|Refused to/u.test(message.text())
     ) {
       errors.push(message.text());
     }
@@ -554,7 +553,7 @@ test.afterAll(async () => {
       ...new Set(
         readdirSync(proofDir)
           .filter((f) => f.endsWith("-light.png"))
-          .map((f) => f.replace(/-light\.png$/, ""))
+          .map((f) => f.replace(/-light\.png$/u, ""))
       ),
     ].sort();
     writeFileSync(
@@ -661,7 +660,7 @@ test("markdown: a selection becomes a draft with its quote; saved, it is drawn; 
     )
     .first();
   await expect(markEl).toBeVisible();
-  await expect(markEl).toHaveClass(/comment/);
+  await expect(markEl).toHaveClass(/comment/u);
   // A tap on the saved mark tells the shell which one (Edit and Remove are its).
   from = mark();
   await markEl.click();
@@ -679,7 +678,7 @@ test("markdown: a selection becomes a draft with its quote; saved, it is drawn; 
   expect(draft.draft.originalText).toContain(
     "Stripe answers 409 when a request"
   );
-  expect(draft.target.label).toMatch(/^Stripe answers 409/);
+  expect(draft.target.label).toMatch(/^Stripe answers 409/u);
   // The sheet's Cancel: the pending highlight goes, the saved one stays.
   await send({ type: "remove_annotation", id: draft.draft.id });
   await expect(
@@ -998,11 +997,11 @@ test("theme and text size apply as the shell sends them", async () => {
     hasText: "Stripe answers 409",
   });
   await appearance("light", 1);
-  await expect(page.locator("html")).toHaveClass(/light/);
+  await expect(page.locator("html")).toHaveClass(/light/u);
   const base = (await paragraph.boundingBox())!;
   await appearance("dark", 1.6);
   // Plannotator's palettes are dark unless the root says light.
-  await expect(page.locator("html")).not.toHaveClass(/light/);
+  await expect(page.locator("html")).not.toHaveClass(/light/u);
   const bigger = (await paragraph.boundingBox())!;
   // Larger text reflows the same paragraph onto more, taller lines.
   expect(bigger.height).toBeGreaterThan(base.height * 1.5);

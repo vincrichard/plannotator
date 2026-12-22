@@ -8,7 +8,7 @@
  *
  * An unterminated quote keeps what it opened (the rest of the line is one word).
  */
-export function splitShellWords(input: string): string[] {
+export const splitShellWords = (input: string): string[] => {
   const words: string[] = [];
   let word = "";
   let inWord = false;
@@ -55,7 +55,7 @@ export function splitShellWords(input: string): string[] {
       continue;
     }
 
-    if (/\s/.test(char)) {
+    if (/\s/u.test(char)) {
       if (inWord) {
         words.push(word);
         word = "";
@@ -72,4 +72,4 @@ export function splitShellWords(input: string): string[] {
     words.push(word);
   }
   return words;
-}
+};

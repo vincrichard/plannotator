@@ -11,8 +11,8 @@
  * `window.location.origin` so the agent gets the correct base URL whether the
  * server is running on a random local port or the fixed remote port (19432).
  */
-export function buildPlanAgentInstructions(origin: string): string {
-  return `# Plannotator — External Annotations
+export const buildPlanAgentInstructions = (origin: string): string =>
+  `# Plannotator — External Annotations
 
 You can submit review feedback on the user's current plan-review session by POSTing annotations to a small HTTP API. The user will see them immediately — inline highlights on the plan and entries in a sidebar — and can accept, edit, or delete them.
 
@@ -134,4 +134,3 @@ This is why \`source\` matters. Pick a stable identifier and stick with it.
 - No idempotency. Posting the same annotation twice creates two entries.
 - This API is local to the user's machine. Treat it as a UI surface, not a public service.
 `;
-}

@@ -40,18 +40,16 @@ export interface UseFileBrowserReturn {
   setActiveFile: (path: string | null) => void;
 }
 
-function isPermanentFileBrowserFetchError(status: number): boolean {
-  return status >= 400 && status < 500;
-}
+const isPermanentFileBrowserFetchError = (status: number): boolean =>
+  status >= 400 && status < 500;
 
-function normalizeRoot(path: string): string {
-  return path.replaceAll("\\", "/").replace(/\/+$/, "");
-}
+const normalizeRoot = (path: string): string =>
+  path.replaceAll("\\", "/").replace(/\/+$/u, "");
 
-function remapWorkspaceStatusForDir(
+const remapWorkspaceStatusForDir = (
   status: WorkspaceStatusPayload | undefined,
   dirPath: string
-): WorkspaceStatusPayload | undefined {
+): WorkspaceStatusPayload | undefined => {
   if (!status?.rootPath) {
     return status;
   }
@@ -80,7 +78,7 @@ function remapWorkspaceStatusForDir(
     files[nextPath] = {
       ...change,
       path: nextPath,
-      ...(nextOldPath !== undefined ? { oldPath: nextOldPath } : {}),
+      ...(nextOldPath === undefined ? {} : { oldPath: nextOldPath }),
     };
   }
 
@@ -89,7 +87,7 @@ function remapWorkspaceStatusForDir(
     rootPath: dirPath,
     files,
   };
-}
+};
 
 /**
  * File-tree backend. Defaults to Plannotator's HTTP endpoints (generic files,
@@ -208,16 +206,16 @@ const defaultFileTreeBackend: FileTreeBackend = {
 let fileTreeBackend: FileTreeBackend = defaultFileTreeBackend;
 
 /** Override the file-tree backend. Call once at app startup. */
-export function setFileTreeBackend(b: FileTreeBackend): void {
+export const setFileTreeBackend = (b: FileTreeBackend): void => {
   fileTreeBackend = b;
-}
+};
 
 /** Reset to the default (HTTP endpoint) backend. Mainly for tests. */
-export function resetFileTreeBackend(): void {
+export const resetFileTreeBackend = (): void => {
   fileTreeBackend = defaultFileTreeBackend;
-}
+};
 
-export function useFileBrowser(): UseFileBrowserReturn {
+export const useFileBrowser = (): UseFileBrowserReturn => {
   const [dirs, setDirs] = useState<DirState[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
     new Set()
@@ -288,9 +286,9 @@ export function useFileBrowser(): UseFileBrowserReturn {
               return {
                 ...rest,
                 tree: options.quiet ? [] : d.tree,
-                ...(nextStatus !== undefined
-                  ? { workspaceStatus: nextStatus }
-                  : {}),
+                ...(nextStatus === undefined
+                  ? {}
+                  : { workspaceStatus: nextStatus }),
                 isLoading: false,
                 hasLoadedTree: false,
                 error,
@@ -313,7 +311,7 @@ export function useFileBrowser(): UseFileBrowserReturn {
             return {
               ...rest,
               tree: data.tree,
-              ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
+              ...(workspaceStatus === undefined ? {} : { workspaceStatus }),
               isLoading: false,
               hasLoadedTree: true,
               error: null,
@@ -506,4 +504,4 @@ export function useFileBrowser(): UseFileBrowserReturn {
       : null,
     setActiveFile,
   };
-}
+};

@@ -44,11 +44,9 @@ const APPROVED_PLAINTEXT_MARKER = "The user approved.";
  * plaintext launch also writes) except `--hook`, whose protocol has no message
  * on approval.
  */
-export function supportsAnnotateApprovalNotes(
+export const supportsAnnotateApprovalNotes = (
   options: AnnotateApprovalCapabilityOptions
-): boolean {
-  return options.gate && !options.hook;
-}
+): boolean => options.gate && !options.hook;
 
 /**
  * Local direct structured annotate gates (`--gate --json`, not `--hook`, not
@@ -57,11 +55,10 @@ export function supportsAnnotateApprovalNotes(
  * structured decision and no other protocol (hook JSON, plaintext) depends on
  * the exact timing of the response.
  */
-export function supportsAnnotateClientLease(
+export const supportsAnnotateClientLease = (
   options: AnnotateClientLeaseCapabilityOptions
-): boolean {
-  return options.gate && options.json && !options.hook && !options.isRemote;
-}
+): boolean =>
+  options.gate && options.json && !options.hook && !options.isRemote;
 
 /**
  * Per-session facts a `--json` record adds. `target` is what the session
@@ -74,12 +71,12 @@ export interface AnnotateOutcomeExtra {
   target?: string | readonly string[];
 }
 
-export function formatAnnotateOutcome(
+export const formatAnnotateOutcome = (
   result: AnnotateOutcome,
   options: AnnotateOutputOptions,
   /** The approval-notes framing (plaintext) and the session's target (`--json`). */
   extra: AnnotateApprovalNotesContext & AnnotateOutcomeExtra = {}
-): string | null {
+): string | null => {
   if (options.hook) {
     if (result.approved || result.exit) {
       return null;
@@ -144,18 +141,18 @@ export function formatAnnotateOutcome(
     });
   }
   return result.feedback || null;
-}
+};
 
-export function createAnnotateOutcomeEmitter(
-  options: AnnotateOutputOptions
-): (
-  result: AnnotateOutcome,
-  extra?: AnnotateApprovalNotesContext & AnnotateOutcomeExtra
-) => void {
-  return (result, extra) => {
+export const createAnnotateOutcomeEmitter =
+  (
+    options: AnnotateOutputOptions
+  ): ((
+    result: AnnotateOutcome,
+    extra?: AnnotateApprovalNotesContext & AnnotateOutcomeExtra
+  ) => void) =>
+  (result, extra) => {
     const output = formatAnnotateOutcome(result, options, extra);
     if (output !== null) {
       console.log(output);
     }
   };
-}

@@ -43,8 +43,8 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
     }
   });
 
-  function startFakeApp() {
-    return Bun.serve({
+  const startFakeApp = () =>
+    Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
       fetch: () =>
@@ -55,10 +55,9 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
           }
         ),
     });
-  }
 
-  async function startLiveServer(targetUrl: string) {
-    return await startAnnotateServer({
+  const startLiveServer = async (targetUrl: string) =>
+    await startAnnotateServer({
       markdown: "",
       filePath: targetUrl,
       htmlContent: MINIMAL_HTML,
@@ -72,7 +71,6 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
         annotationCss: ".pn-live {}",
       },
     });
-  }
 
   test("/api/plan returns the live payload and the proxy serves the composed bridge", async () => {
     const app = startFakeApp();
@@ -87,13 +85,13 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
       expect(plan.origin).toBe("pi");
       expect(plan.filePath).toBe(targetUrl);
       expect(plan.targetUrl).toBe(targetUrl);
-      expect(plan.liveToken).toMatch(/^[0-9a-f]{32}$/);
+      expect(plan.liveToken).toMatch(/^[0-9a-f]{32}$/u);
       expect(plan.sharingEnabled).toBe(false);
       expect(plan.convertHtml).toBe(false);
       // appUrl is the live loopback proxy under its LOCALHOST spelling (so
       // the framed app is same-site with the editor and shares the dev
       // app's host-only localhost cookies), never an advertised-host URL.
-      expect(plan.appUrl).toMatch(/^http:\/\/localhost:\d+\/$/);
+      expect(plan.appUrl).toMatch(/^http:\/\/localhost:\d+\/$/u);
       // No srcdoc payloads, no version fields.
       expect(plan.rawHtml).toBeUndefined();
       expect(plan.renderAs).toBeUndefined();
@@ -142,7 +140,7 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
         appUrl: string;
       };
       expect(plan.appUrl).toMatch(
-        /^http:\/\/localhost:\d+\/admin\/settings\?tab=2$/
+        /^http:\/\/localhost:\d+\/admin\/settings\?tab=2$/u
       );
       // The advertised page is reachable through the proxy under the
       // localhost Host spelling.
@@ -232,28 +230,28 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
       rmSync(draftDataDir, { recursive: true, force: true });
     });
 
-    async function saveDraft(
+    const saveDraft = async (
       server: { url: string },
       feedback: string
-    ): Promise<void> {
+    ): Promise<void> => {
       const res = await fetch(`${server.url}/api/draft`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ feedback, annotations: [] }),
       });
       expect(res.status).toBe(200);
-    }
+    };
 
-    async function loadDraft(server: {
+    const loadDraft = async (server: {
       url: string;
-    }): Promise<{ feedback?: string } | null> {
+    }): Promise<{ feedback?: string } | null> => {
       const res = await fetch(`${server.url}/api/draft`);
       if (res.status === 404) {
         return null;
       }
       expect(res.status).toBe(200);
       return (await res.json()) as { feedback?: string };
-    }
+    };
 
     test("two live sessions on different targets keep independent drafts", async () => {
       const appX = startFakeApp();

@@ -299,7 +299,7 @@ const AGENT_TERMINAL_SIDE_OPTIONS: {
   { value: "hidden", label: "Hidden" },
 ];
 
-function SegmentedControl<T extends string>({
+const SegmentedControl = <T extends string>({
   options,
   value,
   onChange,
@@ -310,41 +310,39 @@ function SegmentedControl<T extends string>({
   onChange: (v: T) => void;
   /** Visible but inert, for a control whose axis does not apply right now. */
   disabled?: boolean;
-}) {
-  return (
-    <div
-      className={[
-        "flex items-center gap-1 bg-muted/50 rounded-lg p-0.5",
-        disabled && "opacity-50",
-      ]
-        .filter(Boolean)
-        .join(" ")}
-    >
-      {options.map((opt) => (
-        <button
-          key={opt.value}
-          {...(disabled ? { disabled: true } : {})}
-          onClick={() => {
-            onChange(opt.value);
-          }}
-          className={[
-            "flex-1 px-3 py-1.5 text-xs rounded-md transition-colors",
-            disabled && "cursor-not-allowed",
-            value === opt.value
-              ? "bg-background text-foreground shadow-sm font-medium"
-              : "text-muted-foreground hover:text-foreground",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  );
-}
+}) => (
+  <div
+    className={[
+      "flex items-center gap-1 bg-muted/50 rounded-lg p-0.5",
+      disabled && "opacity-50",
+    ]
+      .filter(Boolean)
+      .join(" ")}
+  >
+    {options.map((opt) => (
+      <button
+        key={opt.value}
+        {...(disabled ? { disabled: true } : {})}
+        onClick={() => {
+          onChange(opt.value);
+        }}
+        className={[
+          "flex-1 px-3 py-1.5 text-xs rounded-md transition-colors",
+          disabled && "cursor-not-allowed",
+          value === opt.value
+            ? "bg-background text-foreground shadow-sm font-medium"
+            : "text-muted-foreground hover:text-foreground",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {opt.label}
+      </button>
+    ))}
+  </div>
+);
 
-function ToggleSwitch({
+const ToggleSwitch = ({
   checked,
   onChange,
   label,
@@ -356,44 +354,42 @@ function ToggleSwitch({
   label: string;
   description?: string;
   disabled?: boolean;
-}) {
-  return (
-    <div
-      className={`flex items-center justify-between gap-4 ${disabled ? "opacity-50" : ""}`}
-    >
-      <div>
-        <div className="text-sm font-medium">{label}</div>
-        {description && (
-          <div className="text-muted-foreground text-xs">{description}</div>
-        )}
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-label={label}
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={() => {
-          onChange(!checked);
-        }}
-        className="relative inline-flex h-11 w-11 shrink-0 items-center disabled:cursor-not-allowed"
-      >
-        <span
-          aria-hidden="true"
-          className={`absolute inset-x-0 top-2.5 h-6 rounded-full transition-colors ${
-            checked ? "bg-primary" : "bg-muted"
-          }`}
-        />
-        <span
-          aria-hidden="true"
-          className={`absolute top-3.5 inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-            checked ? "translate-x-6" : "translate-x-1"
-          }`}
-        />
-      </button>
+}) => (
+  <div
+    className={`flex items-center justify-between gap-4 ${disabled ? "opacity-50" : ""}`}
+  >
+    <div>
+      <div className="text-sm font-medium">{label}</div>
+      {description && (
+        <div className="text-muted-foreground text-xs">{description}</div>
+      )}
     </div>
-  );
-}
+    <button
+      type="button"
+      role="switch"
+      aria-label={label}
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => {
+        onChange(!checked);
+      }}
+      className="relative inline-flex h-11 w-11 shrink-0 items-center disabled:cursor-not-allowed"
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute inset-x-0 top-2.5 h-6 rounded-full transition-colors ${
+          checked ? "bg-primary" : "bg-muted"
+        }`}
+      />
+      <span
+        aria-hidden="true"
+        className={`absolute top-3.5 inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+          checked ? "translate-x-6" : "translate-x-1"
+        }`}
+      />
+    </button>
+  </div>
+);
 
 /**
  * The `plannotator` agent tool switch. The value is the one the NEXT session
@@ -401,13 +397,13 @@ function ToggleSwitch({
  * never changes it). Writes go straight to POST /api/config and wait for the
  * answer, so a failed save is reported and the switch stays where it was.
  */
-function AgentToolSettingRow({
+const AgentToolSettingRow = ({
   setting,
   onChange,
 }: {
   readonly setting: AgentToolSetting;
   readonly onChange: (enabled: boolean) => Promise<void>;
-}) {
+}) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const locked = setting.env !== undefined;
@@ -453,7 +449,7 @@ function AgentToolSettingRow({
       )}
     </div>
   );
-}
+};
 
 interface VimSettingsTabProps {
   readonly vimModeEnabled: boolean;
@@ -465,84 +461,80 @@ interface VimSettingsTabProps {
 }
 
 /** First-class Vim configuration, separate from the shortcut reference. */
-function VimSettingsTab({
+const VimSettingsTab = ({
   vimModeEnabled,
   vimHudEnabled,
   vimHudKeyPanelEnabled,
   onVimModeChange,
   onVimHudChange,
   onVimHudKeyPanelChange,
-}: VimSettingsTabProps) {
-  return (
-    <div className="space-y-5">
-      <div>
-        <div className="text-sm font-semibold">Vim mode</div>
-        <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-          Navigate, select, and annotate the rendered document without reaching
-          for the mouse.
-        </p>
-      </div>
+}: VimSettingsTabProps) => (
+  <div className="space-y-5">
+    <div>
+      <div className="text-sm font-semibold">Vim mode</div>
+      <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+        Navigate, select, and annotate the rendered document without reaching
+        for the mouse.
+      </p>
+    </div>
 
-      <div className="border-border bg-muted/20 space-y-4 rounded-xl border p-4">
-        <ToggleSwitch
-          checked={vimModeEnabled}
-          onChange={onVimModeChange}
-          label="Vim controls"
-          description="Use Vim-style keys for document navigation and annotation. Off by default."
-        />
-        <div className="border-border border-t" />
-        <ToggleSwitch
-          checked={vimModeEnabled && vimHudEnabled}
-          onChange={onVimHudChange}
-          label="Vim HUD"
-          description={
-            vimModeEnabled
-              ? "Show the four-corner target reticle and navigation context."
-              : "Enable Vim controls first to use the target reticle."
-          }
-          disabled={!vimModeEnabled}
-        />
-        <div className="border-border border-t" />
-        <ToggleSwitch
-          checked={vimModeEnabled && vimHudEnabled && vimHudKeyPanelEnabled}
-          onChange={onVimHudKeyPanelChange}
-          label="Key panel"
-          description={
-            vimModeEnabled && vimHudEnabled
-              ? "Show the bottom-right live keypress legend and command panel."
-              : "Enable the Vim HUD first to use the live keypress legend."
-          }
-          disabled={!vimModeEnabled || !vimHudEnabled}
-        />
-      </div>
+    <div className="border-border bg-muted/20 space-y-4 rounded-xl border p-4">
+      <ToggleSwitch
+        checked={vimModeEnabled}
+        onChange={onVimModeChange}
+        label="Vim controls"
+        description="Use Vim-style keys for document navigation and annotation. Off by default."
+      />
+      <div className="border-border border-t" />
+      <ToggleSwitch
+        checked={vimModeEnabled && vimHudEnabled}
+        onChange={onVimHudChange}
+        label="Vim HUD"
+        description={
+          vimModeEnabled
+            ? "Show the four-corner target reticle and navigation context."
+            : "Enable Vim controls first to use the target reticle."
+        }
+        disabled={!vimModeEnabled}
+      />
+      <div className="border-border border-t" />
+      <ToggleSwitch
+        checked={vimModeEnabled && vimHudEnabled && vimHudKeyPanelEnabled}
+        onChange={onVimHudKeyPanelChange}
+        label="Key panel"
+        description={
+          vimModeEnabled && vimHudEnabled
+            ? "Show the bottom-right live keypress legend and command panel."
+            : "Enable the Vim HUD first to use the live keypress legend."
+        }
+        disabled={!vimModeEnabled || !vimHudEnabled}
+      />
+    </div>
 
-      <div className="border-primary/20 bg-primary/[0.05] rounded-xl border p-4">
-        <div className="flex items-start gap-3">
-          <span className="bg-primary/15 text-primary grid h-7 w-7 shrink-0 place-items-center rounded-md font-mono text-xs font-bold">
-            ?
-          </span>
-          <div>
-            <div className="text-xs font-semibold">
-              Learn while you navigate
-            </div>
-            <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-              Vim takes focus automatically when the page is ready. From other
-              app controls, press{" "}
-              <span className="text-foreground font-mono">Esc</span> to return
-              to the document, then use{" "}
-              <span className="text-foreground font-mono">j</span> and{" "}
-              <span className="text-foreground font-mono">k</span> to move by
-              block. Press <span className="text-foreground font-mono">?</span>{" "}
-              for the complete key map, even when the Key panel is hidden.
-            </p>
-          </div>
+    <div className="border-primary/20 bg-primary/[0.05] rounded-xl border p-4">
+      <div className="flex items-start gap-3">
+        <span className="bg-primary/15 text-primary grid h-7 w-7 shrink-0 place-items-center rounded-md font-mono text-xs font-bold">
+          ?
+        </span>
+        <div>
+          <div className="text-xs font-semibold">Learn while you navigate</div>
+          <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+            Vim takes focus automatically when the page is ready. From other app
+            controls, press{" "}
+            <span className="text-foreground font-mono">Esc</span> to return to
+            the document, then use{" "}
+            <span className="text-foreground font-mono">j</span> and{" "}
+            <span className="text-foreground font-mono">k</span> to move by
+            block. Press <span className="text-foreground font-mono">?</span>{" "}
+            for the complete key map, even when the Key panel is hidden.
+          </p>
         </div>
       </div>
     </div>
-  );
-}
+  </div>
+);
 
-function ReviewAnalysisTab() {
+const ReviewAnalysisTab = () => {
   const semanticDiffEnabled = useConfigValue("semanticDiffEnabled");
   const callFlowEnabled = useConfigValue("callFlowEnabled");
   return (
@@ -611,7 +603,7 @@ function ReviewAnalysisTab() {
       </div>
     </div>
   );
-}
+};
 
 const GitTab: React.FC<{ sinceBaseUnavailable?: boolean }> = ({
   sinceBaseUnavailable,
@@ -1039,7 +1031,8 @@ const ReviewDisplayTab: React.FC<{ isCompactTouchLayout?: boolean }> = ({
 interface CCLabelConfig {
   label: string;
   display: string;
-  blocking: boolean; // true = show toggle in picker, false = no decoration
+  // true = show toggle in picker, false = no decoration
+  blocking: boolean;
 }
 
 const DEFAULT_CC_LABELS: CCLabelConfig[] = [
@@ -1054,7 +1047,7 @@ const DEFAULT_CC_LABELS: CCLabelConfig[] = [
   { label: "chore", display: "chore", blocking: true },
 ];
 
-function parseCCLabels(json: string | null): CCLabelConfig[] {
+const parseCCLabels = (json: string | null): CCLabelConfig[] => {
   if (!json) {
     return DEFAULT_CC_LABELS;
   }
@@ -1071,7 +1064,7 @@ function parseCCLabels(json: string | null): CCLabelConfig[] {
   } catch {
     return DEFAULT_CC_LABELS;
   }
-}
+};
 
 const CommentsTab: React.FC = () => {
   const conventionalComments = useConfigValue("conventionalComments");
@@ -2220,9 +2213,9 @@ export const Settings: React.FC<SettingsProps> = ({
                     {/* === GIT TAB === */}
                     {activeTab === "git" && mode === "review" && (
                       <GitTab
-                        {...(sinceBaseUnavailable !== undefined
-                          ? { sinceBaseUnavailable }
-                          : {})}
+                        {...(sinceBaseUnavailable === undefined
+                          ? {}
+                          : { sinceBaseUnavailable })}
                       />
                     )}
 
@@ -3108,7 +3101,7 @@ export const Settings: React.FC<SettingsProps> = ({
                                       ampm: h24 >= 12 ? "pm" : "am",
                                     };
                                     let preview = `${fmt.replaceAll(
-                                      /\{(\w+)\}/g,
+                                      /\{(\w+)\}/gu,
                                       (m, k) => vars[k] ?? m
                                     )}.md`;
                                     if (obsidian.filenameSeparator === "dash") {

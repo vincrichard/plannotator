@@ -102,7 +102,7 @@ export const DIAGRAM_ADDITIONAL_TARGETS_KEY = "diagramAdditionalTargets";
 /** Two targets name the same part: same kind and the same id, or the same
  * from and to. The family is not compared: a foreign family with the same
  * id grammar would match by construction, and the render decides. */
-export function sameTarget(a: DiagramTarget, b: DiagramTarget): boolean {
+export const sameTarget = (a: DiagramTarget, b: DiagramTarget): boolean => {
   if (a.kind !== b.kind) {
     return false;
   }
@@ -113,10 +113,10 @@ export function sameTarget(a: DiagramTarget, b: DiagramTarget): boolean {
     return a.id === b.id;
   }
   return a.from === b.from && a.to === b.to;
-}
+};
 
 /** The comment's context line: the node label, else the edge's ends. */
-export function diagramTargetText(target: DiagramTarget): string {
+export const diagramTargetText = (target: DiagramTarget): string => {
   if (target.label !== "") {
     return target.label;
   }
@@ -124,10 +124,10 @@ export function diagramTargetText(target: DiagramTarget): string {
     return `${target.from} → ${target.to}`;
   }
   return target.id ?? "";
-}
+};
 
 /** The short part name for chips and the composer ("node C", "edge B → C"). */
-export function diagramTargetName(target: DiagramTarget): string {
+export const diagramTargetName = (target: DiagramTarget): string => {
   if (target.kind === "diagram") {
     return "whole diagram";
   }
@@ -137,14 +137,14 @@ export function diagramTargetName(target: DiagramTarget): string {
       : `edge ${target.id ?? ""}`;
   }
   return `${target.kind} ${target.id ?? ""}`;
-}
+};
 
 /**
  * The one-line location an export prints under a diagram comment:
  * `Diagram node Approve? (D), line 4`. Edges name both ends, a part with no
  * label falls back to its id, and a null `sourceLine` prints no line.
  */
-export function diagramAnchorLocationLine(anchor: DiagramAnchor): string {
+export const diagramAnchorLocationLine = (anchor: DiagramAnchor): string => {
   if (anchor.kind === "diagram") {
     // The whole diagram: `Diagram (flowchart), lines 7–12`.
     let whole = `Diagram (${anchor.family})`;
@@ -170,13 +170,13 @@ export function diagramAnchorLocationLine(anchor: DiagramAnchor): string {
     line += last > first ? `, lines ${first}–${last}` : `, line ${first}`;
   }
   return line;
-}
+};
 
 /** A word character for token matching: the `\w` class, spelled out so the
  * match below stays plain string work. A node id built from any other
  * character (a dot, a dash) ends the token, which is what the source text
  * does too. */
-function isWordChar(ch: string | undefined): boolean {
+const isWordChar = (ch: string | undefined): boolean => {
   if (ch === undefined) {
     return false;
   }
@@ -186,7 +186,7 @@ function isWordChar(ch: string | undefined): boolean {
     (ch >= "0" && ch <= "9") ||
     ch === "_"
   );
-}
+};
 
 /**
  * `line` names `token` as a WHOLE token (D does not match DR). Plain string
@@ -194,7 +194,7 @@ function isWordChar(ch: string | undefined): boolean {
  * rendered svg and a `.` or `(` in it would otherwise compile into the
  * pattern.
  */
-export function lineMentions(line: string, token: string): boolean {
+export const lineMentions = (line: string, token: string): boolean => {
   if (token === "") {
     return false;
   }
@@ -210,7 +210,7 @@ export function lineMentions(line: string, token: string): boolean {
     }
   }
   return false;
-}
+};
 
 /**
  * The 1-based line range that declares the part in the source text: the
@@ -229,11 +229,11 @@ const SEQUENCE_NOTE = /^\s*note\s+(?:left\s+of|right\s+of|over)\b/iu;
 const SEQUENCE_FRAME = /^\s*(?:loop|alt|opt|par|critical|break|rect)\b/iu;
 
 /** The n-th (1-based) line that matches, as a line range. */
-function nthMatchingLine(
+const nthMatchingLine = (
   lines: readonly string[],
   pattern: RegExp,
   n: number
-): readonly [number, number] | null {
+): readonly [number, number] | null => {
   let seen = 0;
   for (let i = 0; i < lines.length; i += 1) {
     if (!pattern.test(lines[i] ?? "")) {
@@ -245,13 +245,13 @@ function nthMatchingLine(
     }
   }
   return null;
-}
+};
 
 /** The whole source as a line range (leading and trailing blank lines
  * excluded); null for an empty source. */
-export function diagramWholeSourceLines(
+export const diagramWholeSourceLines = (
   source: string
-): readonly [number, number] | null {
+): readonly [number, number] | null => {
   const lines = source.split("\n");
   let last = lines.length;
   while (last > 0 && (lines[last - 1] ?? "").trim() === "") {
@@ -262,10 +262,10 @@ export function diagramWholeSourceLines(
     first += 1;
   }
   return last === 0 || first > last ? null : [first, last];
-}
+};
 
 /** The diagram's first non-blank source line: the whole-diagram label. */
-export function diagramFirstSourceLine(source: string): string {
+export const diagramFirstSourceLine = (source: string): string => {
   for (const line of source.split("\n")) {
     const trimmed = line.trim();
     if (trimmed !== "") {
@@ -273,12 +273,12 @@ export function diagramFirstSourceLine(source: string): string {
     }
   }
   return "";
-}
+};
 
-export function diagramSourceLine(
+export const diagramSourceLine = (
   source: string,
   target: DiagramTarget
-): readonly [number, number] | null {
+): readonly [number, number] | null => {
   if (target.kind === "diagram") {
     return diagramWholeSourceLines(source);
   }
@@ -314,36 +314,32 @@ export function diagramSourceLine(
   };
   const index = lines.findIndex(matches);
   return index === -1 ? null : [index + 1, index + 1];
-}
+};
 
 /** The wire shape of one target (no `sourceLine`, no version). */
-function targetWire(target: DiagramTarget): Record<string, unknown> {
-  return {
-    family: target.family,
-    kind: target.kind,
-    ...(target.id === undefined ? {} : { id: target.id }),
-    ...(target.from === undefined ? {} : { from: target.from }),
-    ...(target.to === undefined ? {} : { to: target.to }),
-    label: target.label,
-  };
-}
+const targetWire = (target: DiagramTarget): Record<string, unknown> => ({
+  family: target.family,
+  kind: target.kind,
+  ...(target.id === undefined ? {} : { id: target.id }),
+  ...(target.from === undefined ? {} : { from: target.from }),
+  ...(target.to === undefined ? {} : { to: target.to }),
+  label: target.label,
+});
 
 /** The anchor value itself, as `Annotation.diagramAnchor` carries it. */
-export function buildDiagramAnchorValue(
+export const buildDiagramAnchorValue = (
   primary: DiagramTarget,
   sourceLine: readonly [number, number] | null
-): DiagramAnchor {
-  return {
-    v: 1,
-    family: primary.family,
-    kind: primary.kind,
-    ...(primary.id === undefined ? {} : { id: primary.id }),
-    ...(primary.from === undefined ? {} : { from: primary.from }),
-    ...(primary.to === undefined ? {} : { to: primary.to }),
-    label: primary.label,
-    sourceLine: sourceLine === null ? null : [sourceLine[0], sourceLine[1]],
-  };
-}
+): DiagramAnchor => ({
+  v: 1,
+  family: primary.family,
+  kind: primary.kind,
+  ...(primary.id === undefined ? {} : { id: primary.id }),
+  ...(primary.from === undefined ? {} : { from: primary.from }),
+  ...(primary.to === undefined ? {} : { to: primary.to }),
+  label: primary.label,
+  sourceLine: sourceLine === null ? null : [sourceLine[0], sourceLine[1]],
+});
 
 /**
  * The opaque-blob wire shape a host that stores every anchor kind in one
@@ -351,31 +347,29 @@ export function buildDiagramAnchorValue(
  * comments panel's context line reads the same as a markdown or html
  * comment). Plannotator does not use this shape itself.
  */
-export function buildDiagramAnchor(
+export const buildDiagramAnchor = (
   primary: DiagramTarget,
   sourceLine: readonly [number, number] | null,
   additional: readonly DiagramTarget[]
-): Record<string, unknown> {
-  return {
-    originalText: diagramTargetText(primary),
-    [DIAGRAM_ANCHOR_KEY]: buildDiagramAnchorValue(primary, sourceLine),
-    ...(additional.length > 0
-      ? { [DIAGRAM_ADDITIONAL_TARGETS_KEY]: additional.map(targetWire) }
-      : {}),
-  };
-}
+): Record<string, unknown> => ({
+  originalText: diagramTargetText(primary),
+  [DIAGRAM_ANCHOR_KEY]: buildDiagramAnchorValue(primary, sourceLine),
+  ...(additional.length > 0
+    ? { [DIAGRAM_ADDITIONAL_TARGETS_KEY]: additional.map(targetWire) }
+    : {}),
+});
 
-function boundedString(value: unknown): string | undefined {
+const boundedString = (value: unknown): string | undefined => {
   if (typeof value !== "string") {
     return undefined;
   }
   return value.length > MAX_DIAGRAM_ANCHOR_STRING_LENGTH
     ? value.slice(0, MAX_DIAGRAM_ANCHOR_STRING_LENGTH)
     : value;
-}
+};
 
 /** Read one target tolerantly: a foreign or partial value is null. */
-export function parseDiagramTarget(value: unknown): DiagramTarget | null {
+export const parseDiagramTarget = (value: unknown): DiagramTarget | null => {
   if (typeof value !== "object" || value === null) {
     return null;
   }
@@ -407,12 +401,12 @@ export function parseDiagramTarget(value: unknown): DiagramTarget | null {
     ...(to === undefined ? {} : { to }),
     label,
   };
-}
+};
 
 /** Read an anchor tolerantly: a foreign, partial or unversioned value is
  * null, never a throw (the comment then lists as unanchored, the standing
  * rule). A malformed `sourceLine` drops to null while the target survives. */
-export function parseDiagramAnchor(value: unknown): DiagramAnchor | null {
+export const parseDiagramAnchor = (value: unknown): DiagramAnchor | null => {
   const target = parseDiagramTarget(value);
   if (target === null) {
     return null;
@@ -429,14 +423,14 @@ export function parseDiagramAnchor(value: unknown): DiagramAnchor | null {
       ? ([line[0] as number, line[1] as number] as const)
       : null;
   return { ...target, v: 1, sourceLine };
-}
+};
 
 /** Read additional targets, capped at `max` entries; junk entries are
  * dropped, never thrown. */
-export function parseDiagramAdditionalTargets(
+export const parseDiagramAdditionalTargets = (
   value: unknown,
   max: number
-): DiagramTarget[] {
+): DiagramTarget[] => {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -451,4 +445,4 @@ export function parseDiagramAdditionalTargets(
     }
   }
   return targets;
-}
+};

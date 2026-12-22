@@ -8,7 +8,7 @@ import type {
 import { T3_TERMINAL, pause } from "./t3-client";
 import type { T3Thread, T3ThreadRead } from "./t3-client";
 
-function snapshotStatus(snapshot: T3ThreadRead): SessionBridgeStatus {
+const snapshotStatus = (snapshot: T3ThreadRead): SessionBridgeStatus => {
   if (snapshot.thread.archived) {
     return "gone";
   }
@@ -23,7 +23,7 @@ function snapshotStatus(snapshot: T3ThreadRead): SessionBridgeStatus {
     return "busy";
   }
   return "ready";
-}
+};
 
 export class T3SessionBridge implements SessionBridge {
   readonly host = "t3" as const;

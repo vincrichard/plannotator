@@ -37,25 +37,24 @@ export const REVIEW_CODE_NAV_PANEL_ID = "review-code-nav";
 export const REVIEW_SEMANTIC_DIFF_PANEL_ID = "review-semantic-diff";
 export const REVIEW_CALL_FLOW_PANEL_ID = "review-call-flow";
 
-export function isReviewDiffPanelId(panelId: string): boolean {
-  return panelId === REVIEW_DIFF_PANEL_ID;
-}
+export const isReviewDiffPanelId = (panelId: string): boolean =>
+  panelId === REVIEW_DIFF_PANEL_ID;
 
-export function getReviewDiffPanelFilePath(params: unknown): string | null {
+export const getReviewDiffPanelFilePath = (params: unknown): string | null => {
   if (!params || typeof params !== "object") {
     return null;
   }
   const { filePath } = params as { filePath?: unknown };
   return typeof filePath === "string" ? filePath : null;
-}
+};
 
 /** The diff a panel's params name. */
-export function findReviewDiffPanelFile(
+export const findReviewDiffPanelFile = (
   files: readonly DiffFile[],
   params: unknown
-): DiffFile | undefined {
+): DiffFile | undefined => {
   const filePath = getReviewDiffPanelFilePath(params);
   return filePath === null
     ? undefined
     : fileAt(files, filePath, (params as ReviewDiffPanelParams).fileOccurrence);
-}
+};

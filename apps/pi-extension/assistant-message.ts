@@ -31,7 +31,7 @@ export interface RecentAssistantMessage {
 // Pi's SDK currently types `SessionEntryBase.timestamp` as `string`, but the
 // picker contract everywhere else is ISO and we don't want a silent drift if
 // that ever changes. Accept string/number(ms)/Date; drop anything else.
-function normalizeTimestamp(value: unknown): string | undefined {
+const normalizeTimestamp = (value: unknown): string | undefined => {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
   }
@@ -44,28 +44,25 @@ function normalizeTimestamp(value: unknown): string | undefined {
     return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
   }
   return undefined;
-}
+};
 
-function isAssistantMessage(
+const isAssistantMessage = (
   message: AssistantMessageLike
-): message is { role: "assistant"; content: AssistantTextBlock[] } {
-  return message.role === "assistant" && Array.isArray(message.content);
-}
+): message is { role: "assistant"; content: AssistantTextBlock[] } =>
+  message.role === "assistant" && Array.isArray(message.content);
 
-function getTextContent(message: { content: AssistantTextBlock[] }): string {
-  return message.content
+const getTextContent = (message: { content: AssistantTextBlock[] }): string =>
+  message.content
     .filter(
       (block): block is { type: "text"; text: string } => block.type === "text"
     )
     .map((block) => block.text)
     .join("\n");
-}
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
-export function getAssistantMessageText(message: unknown): string | null {
+export const getAssistantMessageText = (message: unknown): string | null => {
   if (!isRecord(message)) {
     return null;
   }
@@ -75,11 +72,10 @@ export function getAssistantMessageText(message: unknown): string | null {
   }
   const text = getTextContent(candidate);
   return text.trim() ? text : null;
-}
+};
 
-function getCurrentBranch(ctx: ExtensionContext): SessionEntryLike[] {
-  return ctx.sessionManager.getBranch();
-}
+const getCurrentBranch = (ctx: ExtensionContext): SessionEntryLike[] =>
+  ctx.sessionManager.getBranch();
 
 /**
  * True for the assistant message that holds the tool call `toolCallId`. Pi
@@ -88,10 +84,10 @@ function getCurrentBranch(ctx: ExtensionContext): SessionEntryLike[] {
  * one calling it ("Opening it in Plannotator now."), not the answer the user
  * means; the tool skips it.
  */
-export function isAssistantEntryForToolCall(
+export const isAssistantEntryForToolCall = (
   entry: { message?: unknown },
   toolCallId: string
-): boolean {
+): boolean => {
   const { message } = entry;
   if (
     !isRecord(message) ||
@@ -104,7 +100,7 @@ export function isAssistantEntryForToolCall(
     (block: unknown) =>
       isRecord(block) && block.type === "toolCall" && block.id === toolCallId
   );
-}
+};
 
 /** Entries the last-message lookups skip (see `isAssistantEntryForToolCall`). */
 export type AssistantEntryFilter = (entry: {
@@ -112,14 +108,14 @@ export type AssistantEntryFilter = (entry: {
   message?: unknown;
 }) => boolean;
 
-export function getLastAssistantMessageSnapshot(
+export const getLastAssistantMessageSnapshot = (
   ctx: ExtensionContext,
   skip?: AssistantEntryFilter
-): LastAssistantMessageSnapshot | null {
+): LastAssistantMessageSnapshot | null => {
   // "Last" means the active conversation branch, not the newest message anywhere
   // in the append-only session file.
   const branch = getCurrentBranch(ctx);
-  for (let i = branch.length - 1; i >= 0; i--) {
+  for (let i = branch.length - 1; i >= 0; i -= 1) {
     const entry = branch[i];
     if (!entry || skip?.(entry)) {
       continue;
@@ -132,18 +128,16 @@ export function getLastAssistantMessageSnapshot(
     }
   }
   return null;
-}
+};
 
-export function getLastAssistantMessageText(
+export const getLastAssistantMessageText = (
   ctx: ExtensionContext
-): string | null {
-  return getLastAssistantMessageSnapshot(ctx)?.text ?? null;
-}
+): string | null => getLastAssistantMessageSnapshot(ctx)?.text ?? null;
 
-export function findAssistantMessageByEntryId(
+export const findAssistantMessageByEntryId = (
   ctx: ExtensionContext,
   entryId: string
-): LastAssistantMessageSnapshot | null {
+): LastAssistantMessageSnapshot | null => {
   const branch = getCurrentBranch(ctx);
   for (const entry of branch) {
     if (entry.id !== entryId || entry.type !== "message" || !entry.message) {
@@ -155,16 +149,16 @@ export function findAssistantMessageByEntryId(
     }
   }
   return null;
-}
+};
 
-export function getRecentAssistantMessages(
+export const getRecentAssistantMessages = (
   ctx: ExtensionContext,
   limit: number,
   skip?: AssistantEntryFilter
-): RecentAssistantMessage[] {
+): RecentAssistantMessage[] => {
   const branch = getCurrentBranch(ctx);
   const out: RecentAssistantMessage[] = [];
-  for (let i = branch.length - 1; i >= 0 && out.length < limit; i--) {
+  for (let i = branch.length - 1; i >= 0 && out.length < limit; i -= 1) {
     const entry = branch[i];
     if (!entry || entry.type !== "message" || !entry.message) {
       continue;
@@ -180,16 +174,16 @@ export function getRecentAssistantMessages(
     out.push({
       messageId: entry.id,
       text,
-      ...(timestamp !== undefined ? { timestamp } : {}),
+      ...(timestamp === undefined ? {} : { timestamp }),
     });
   }
   return out;
-}
+};
 
-export function hasSessionMovedPastEntry(
+export const hasSessionMovedPastEntry = (
   ctx: ExtensionContext,
   entryId: string
-): boolean {
+): boolean => {
   if (!ctx.isIdle()) {
     return true;
   }
@@ -201,4 +195,4 @@ export function hasSessionMovedPastEntry(
   }
 
   return branch.slice(index + 1).some((entry) => entry.type === "message");
-}
+};

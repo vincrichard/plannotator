@@ -87,7 +87,7 @@ export type AnnotateResolutionResult =
  * 127.0.0.1.evil.example would satisfy). Re-exported for the tests. */
 export { isLoopbackHostname };
 
-export async function resolveAnnotateTarget(options: {
+export const resolveAnnotateTarget = async (options: {
   rawFilePath: string;
   projectRoot: string;
   noJina: boolean;
@@ -103,7 +103,7 @@ export async function resolveAnnotateTarget(options: {
   /** --static: force the classic conversion pipeline on loopback URLs. */
   forceStatic?: boolean;
   log?: (line: string) => void;
-}): Promise<AnnotateResolutionResult> {
+}): Promise<AnnotateResolutionResult> => {
   const {
     rawFilePath,
     projectRoot,
@@ -131,7 +131,7 @@ export async function resolveAnnotateTarget(options: {
   }
 
   // --- URL annotation ---
-  const isUrl = /^https?:\/\//i.test(filePath);
+  const isUrl = /^https?:\/\//iu.test(filePath);
 
   // --app is contracted to fail loudly whenever it cannot apply; a file or
   // folder target silently swallowing it would hide the flag's typo'd use.
@@ -224,9 +224,11 @@ export async function resolveAnnotateTarget(options: {
     return {
       ok: true,
       markdown,
-      absolutePath: filePath, // Use URL as the "path" for display
+      // Use URL as the "path" for display
+      absolutePath: filePath,
       annotateMode: "annotate",
-      sourceInfo: filePath, // Full URL for source attribution
+      // Full URL for source attribution
+      sourceInfo: filePath,
       sourceConverted,
       isUrl,
     };
@@ -272,7 +274,7 @@ export async function resolveAnnotateTarget(options: {
   // HTML check with the same literal-@ fallback semantics.
   const htmlCandidate = resolveAtReference(rawFilePath, (c) => {
     const abs = resolveUserPath(c, projectRoot);
-    return /\.html?$/i.test(abs) && existsSync(abs);
+    return /\.html?$/iu.test(abs) && existsSync(abs);
   });
 
   if (htmlCandidate !== null) {
@@ -294,7 +296,7 @@ export async function resolveAnnotateTarget(options: {
     return {
       ok: true,
       markdown,
-      ...(rawHtml !== undefined ? { rawHtml } : {}),
+      ...(rawHtml === undefined ? {} : { rawHtml }),
       absolutePath: resolvedArg,
       annotateMode: "annotate",
       sourceInfo: path.basename(resolvedArg),
@@ -365,4 +367,4 @@ export async function resolveAnnotateTarget(options: {
     sourceConverted: false,
     isUrl,
   };
-}
+};

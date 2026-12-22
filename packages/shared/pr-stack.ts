@@ -18,25 +18,20 @@ export type {
   PRStackNode,
 } from "./pr-types";
 
-function branchNameIsSafe(branch: string): boolean {
-  return (
-    branch.trim().length > 0 &&
-    !branch.startsWith("-") &&
-    !branch.includes("\0")
-  );
-}
+const branchNameIsSafe = (branch: string): boolean =>
+  branch.trim().length > 0 && !branch.startsWith("-") && !branch.includes("\0");
 
-function diffFailureMessage(error: unknown): string {
+const diffFailureMessage = (error: unknown): string => {
   const message = error instanceof Error ? error.message : String(error);
   const failedAt = message.indexOf(" failed: ");
   return failedAt === -1
     ? message
     : message.slice(failedAt + " failed: ".length);
-}
+};
 
-export function getPRStackInfo(
+export const getPRStackInfo = (
   metadata: PRMetadata | undefined
-): PRStackInfo | null {
+): PRStackInfo | null => {
   if (!metadata?.defaultBranch) {
     return null;
   }
@@ -51,13 +46,13 @@ export function getPRStackInfo(
     label: `${metadata.headBranch} stacked on ${metadata.baseBranch}`,
     source: "branch-inferred",
   };
-}
+};
 
-export function resolveStackInfo(
+export const resolveStackInfo = (
   metadata: PRMetadata,
   stackTree: PRStackTree | null,
   existing?: PRStackInfo | null
-): PRStackInfo | null {
+): PRStackInfo | null => {
   if (existing) {
     return existing;
   }
@@ -76,12 +71,12 @@ export function resolveStackInfo(
       source: "tree-discovered",
     }
   );
-}
+};
 
-export function getPRDiffScopeOptions(
+export const getPRDiffScopeOptions = (
   metadata: PRMetadata | undefined,
   hasLocalCheckout: boolean
-): PRDiffScopeOption[] {
+): PRDiffScopeOption[] => {
   const stackInfo = getPRStackInfo(metadata);
 
   return [
@@ -102,13 +97,13 @@ export function getPRDiffScopeOptions(
       enabled: Boolean(stackInfo && hasLocalCheckout),
     },
   ];
-}
+};
 
-export async function resolvePRFullStackBaseRef(
+export const resolvePRFullStackBaseRef = async (
   runtime: ReviewGitRuntime,
   defaultBranch: string,
   cwd?: string
-): Promise<string | null> {
+): Promise<string | null> => {
   const remoteRef = `origin/${defaultBranch}`;
   const remote = await runtime.runGit(
     ["show-ref", "--verify", "--quiet", `refs/remotes/${remoteRef}`],
@@ -127,13 +122,13 @@ export async function resolvePRFullStackBaseRef(
   }
 
   return null;
-}
+};
 
-export async function runPRFullStackDiff(
+export const runPRFullStackDiff = async (
   runtime: ReviewGitRuntime,
   metadata: PRMetadata,
   cwd?: string
-): Promise<DiffResult> {
+): Promise<DiffResult> => {
   const { defaultBranch } = metadata;
   if (!defaultBranch || !branchNameIsSafe(defaultBranch)) {
     return {
@@ -177,9 +172,9 @@ export async function runPRFullStackDiff(
     patch,
     label: `Full stack diff vs ${baseRef}`,
   };
-}
+};
 
-const FULL_SHA_RE = /^[0-9a-f]{40,64}$/i;
+const FULL_SHA_RE = /^[0-9a-f]{40,64}$/iu;
 
 /**
  * Recompute the PR's LAYER diff locally — the same merge-base..head diff the
@@ -192,11 +187,11 @@ const FULL_SHA_RE = /^[0-9a-f]{40,64}$/i;
  * three-dot diff against baseSha. Diffs explicit SHAs, not HEAD — agent jobs
  * may move HEAD in the checkout.
  */
-export async function runPRLayerLocalDiff(
+export const runPRLayerLocalDiff = async (
   runtime: ReviewGitRuntime,
   metadata: PRMetadata,
   cwd: string
-): Promise<DiffResult> {
+): Promise<DiffResult> => {
   const unavailable = (error: string): DiffResult => ({
     patch: "",
     label: "PR diff unavailable",
@@ -266,7 +261,7 @@ export async function runPRLayerLocalDiff(
   }
 
   return { patch, label: "PR diff (recomputed locally)" };
-}
+};
 
 /**
  * Staleness fingerprint for the full-stack diff above. The diff is three-dot
@@ -278,11 +273,11 @@ export async function runPRLayerLocalDiff(
  * crying stale on every ordinary `origin/<default>` fetch. `null` = cannot
  * fingerprint (treated as always-fresh).
  */
-export async function getPRFullStackFingerprint(
+export const getPRFullStackFingerprint = async (
   runtime: ReviewGitRuntime,
   metadata: PRMetadata,
   cwd?: string
-): Promise<string | null> {
+): Promise<string | null> => {
   const { defaultBranch } = metadata;
   if (!defaultBranch || !branchNameIsSafe(defaultBranch)) {
     return null;
@@ -309,17 +304,17 @@ export async function getPRFullStackFingerprint(
     return null;
   }
   return `pr-full-stack:${mergeBase.stdout.trim()}:${head.stdout.trim()}`;
-}
+};
 
 /**
  * Fetch and checkout a PR/MR head in a local worktree.
  * Returns true if the checkout succeeded, false otherwise.
  */
-export async function checkoutPRHead(
+export const checkoutPRHead = async (
   runtime: ReviewGitRuntime,
   metadata: PRMetadata,
   cwd: string
-): Promise<boolean> {
+): Promise<boolean> => {
   let head: { remote: string | null; ref: string };
   try {
     head = getPRHeadFetchSpec(metadata);
@@ -337,16 +332,16 @@ export async function checkoutPRHead(
 
   const checkout = await runtime.runGit(["checkout", "FETCH_HEAD"], { cwd });
   return checkout.exitCode === 0;
-}
+};
 
 /**
  * Build a minimal stack tree from existing metadata (no API calls).
  * Used as a fallback when the full stack tree hasn't loaded yet.
  */
-export function buildMinimalStackTree(
+export const buildMinimalStackTree = (
   metadata: PRMetadata,
   stackInfo: PRStackInfo
-): PRStackTree {
+): PRStackTree => {
   const nodes: PRStackNode[] = [];
 
   if (stackInfo.defaultBranch) {
@@ -375,4 +370,4 @@ export function buildMinimalStackTree(
   });
 
   return { nodes };
-}
+};

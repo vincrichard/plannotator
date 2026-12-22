@@ -9,17 +9,17 @@ import type { AIQuestion } from "@plannotator/ui/types";
  * agent reads: a converted HTML/URL source renders converted markdown, whose
  * lines do not exist in the original, so it sends none (#1731).
  */
-export function askScopeFromContext(
+export const askScopeFromContext = (
   context: CommentAskAIContext | undefined,
   options: { documentPath: string; sourceConverted: boolean }
-): AIQuestion["scope"] {
+): AIQuestion["scope"] => {
   if (!context) {
     return undefined;
   }
   return {
     kind: context.kind,
-    ...(context.label !== undefined ? { label: context.label } : {}),
-    ...(context.text !== undefined ? { text: context.text } : {}),
+    ...(context.label === undefined ? {} : { label: context.label }),
+    ...(context.text === undefined ? {} : { text: context.text }),
     sourcePath: context.sourcePath ?? options.documentPath,
     ...(context.detail ? { detail: context.detail } : {}),
     ...(context.lineStart != null && !options.sourceConverted
@@ -29,4 +29,4 @@ export function askScopeFromContext(
         }
       : {}),
   };
-}
+};

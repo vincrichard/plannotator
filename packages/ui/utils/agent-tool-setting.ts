@@ -25,19 +25,16 @@ export interface AgentToolSetting {
   readonly env?: boolean;
 }
 
-function isAgentToolHost(value: unknown): value is AgentToolHost {
-  return (
-    value === "claude-code" ||
-    value === "pi" ||
-    value === "oh-my-pi" ||
-    value === "opencode"
-  );
-}
+const isAgentToolHost = (value: unknown): value is AgentToolHost =>
+  value === "claude-code" ||
+  value === "pi" ||
+  value === "oh-my-pi" ||
+  value === "opencode";
 
 /** Reads the agent tool fields out of a `serverConfig` payload, or undefined when the server reports no tool host. */
-export function parseAgentToolSetting(
+export const parseAgentToolSetting = (
   serverConfig: unknown
-): AgentToolSetting | undefined {
+): AgentToolSetting | undefined => {
   if (typeof serverConfig !== "object" || serverConfig === null) {
     return undefined;
   }
@@ -54,15 +51,17 @@ export function parseAgentToolSetting(
     configured: sc.agentToolConfigured === true,
     ...(typeof sc.agentToolEnv === "boolean" ? { env: sc.agentToolEnv } : {}),
   };
-}
+};
 
 /** The setting after a successful write of `value` (an env override still decides). */
-export function withSavedAgentTool(
+export const withSavedAgentTool = (
   setting: AgentToolSetting,
   value: boolean
-): AgentToolSetting {
-  return { ...setting, enabled: setting.env ?? value, configured: true };
-}
+): AgentToolSetting => ({
+  ...setting,
+  enabled: setting.env ?? value,
+  configured: true,
+});
 
 /**
  * Writes `{ agentTool }` to config.json through POST /api/config. Resolves
@@ -71,10 +70,10 @@ export function withSavedAgentTool(
  * Not debounced and not best-effort like the settings registry's write-back:
  * the offer and the switch must know whether it worked.
  */
-export async function saveAgentToolSetting(
+export const saveAgentToolSetting = async (
   value: boolean,
   fetchImpl: typeof fetch = fetch
-): Promise<void> {
+): Promise<void> => {
   let response: Response;
   try {
     response = await fetchImpl("/api/config", {
@@ -100,7 +99,7 @@ export async function saveAgentToolSetting(
   throw new Error(
     detail || `Plannotator answered ${response.status}. Nothing was changed.`
   );
-}
+};
 
 const HOST_NAMES: Record<AgentToolHost, string> = {
   "claude-code": "Claude Code",
@@ -109,9 +108,8 @@ const HOST_NAMES: Record<AgentToolHost, string> = {
   opencode: "OpenCode",
 };
 
-export function agentToolHostName(host: AgentToolHost): string {
-  return HOST_NAMES[host];
-}
+export const agentToolHostName = (host: AgentToolHost): string =>
+  HOST_NAMES[host];
 
 /**
  * When a change takes effect on this host: the tool list is part of the
@@ -120,11 +118,10 @@ export function agentToolHostName(host: AgentToolHost): string {
  * process (when the module or plugin loads), so those take a restart, and so
  * does Oh My Pi, which may keep the extension loaded across its sessions.
  */
-export function agentToolAppliesWhen(host: AgentToolHost): string {
-  return host === "pi"
+export const agentToolAppliesWhen = (host: AgentToolHost): string =>
+  host === "pi"
     ? "the next Pi session"
     : `the next time ${HOST_NAMES[host]} starts`;
-}
 
 /**
  * What the tool costs in context. Pi and OpenCode send its full definition
@@ -133,7 +130,7 @@ export function agentToolAppliesWhen(host: AgentToolHost): string {
  * system prompt (about 210 characters, measured on OMP 18.10) and loads the
  * schema only when the model reads it.
  */
-export function agentToolCostNote(host: AgentToolHost): string {
+export const agentToolCostNote = (host: AgentToolHost): string => {
   if (host === "claude-code") {
     return "Claude Code loads it only when needed.";
   }
@@ -141,4 +138,4 @@ export function agentToolCostNote(host: AgentToolHost): string {
     return "Oh My Pi lists it in one short line (about 50 tokens) and loads the rest only when needed.";
   }
   return "Adds about 780 tokens to every request.";
-}
+};

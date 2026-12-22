@@ -20,10 +20,10 @@ export const OMP_EXTENSION_INSTALL_COMMAND =
  * origin without a bridge either has no way to get one or is already covered,
  * so it gets no note. A session that has a bridge never shows it.
  */
-export function askSessionSetupHint(
+export const askSessionSetupHint = (
   origin: Origin | null | undefined,
   providers: readonly Pick<AIProviderOption, "name" | "sessionBridge">[]
-): string | null {
+): string | null => {
   if (origin !== "oh-my-pi") {
     return null;
   }
@@ -31,4 +31,4 @@ export function askSessionSetupHint(
     return null;
   }
   return `To ask your Oh My Pi session instead, install the Plannotator extension (${OMP_EXTENSION_INSTALL_COMMAND}) and open reviews with its /plannotator-* commands.`;
-}
+};

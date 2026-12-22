@@ -20,11 +20,11 @@ import { openFileInApp } from "./open-in";
 // used so the realpath-based symlink containment (isWithinDirectory) actually runs.
 
 const tempDirs: string[] = [];
-function makeDir(): string {
+const makeDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "open-in-test-"));
   tempDirs.push(dir);
   return dir;
-}
+};
 afterAll(() => {
   for (const dir of tempDirs) {
     try {
@@ -72,7 +72,8 @@ describe("resolveOpenInTarget — /api/open-in containment", () => {
     try {
       symlinkSync(join(outside, "secret.txt"), join(root, "link.txt"));
     } catch {
-      return; // platform without symlink permission (e.g. Windows CI) — skip
+      // platform without symlink permission (e.g. Windows CI) — skip
+      return;
     }
     expect(resolveOpenInTarget("link.txt", null, () => root)).toBeNull();
   });
@@ -118,20 +119,23 @@ const launcherShimName = process.platform === "darwin" ? "open" : "code";
 const launchTest = process.platform === "win32" ? test.skip : test;
 
 /** Write the executable launcher shim into `dir`. */
-function writeShim(dir: string, script: string): void {
+const writeShim = (dir: string, script: string): void => {
   const shim = join(dir, launcherShimName);
   writeFileSync(shim, script);
   chmodSync(shim, 0o755);
-}
+};
 
-function pgidOf(pid: number): number {
+const pgidOf = (pid: number): number => {
   const out = spawnSync("ps", ["-o", "pgid=", "-p", String(pid)], {
     encoding: "utf-8",
   });
   return Number.parseInt(out.stdout.trim(), 10);
-}
+};
 
-async function waitForPidFile(path: string, timeoutMs = 5000): Promise<number> {
+const waitForPidFile = async (
+  path: string,
+  timeoutMs = 5000
+): Promise<number> => {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     try {
@@ -145,7 +149,7 @@ async function waitForPidFile(path: string, timeoutMs = 5000): Promise<number> {
     await Bun.sleep(25);
   }
   throw new Error(`timed out waiting for ${path}`);
-}
+};
 
 describe("openFileInApp launch semantics", () => {
   launchTest(

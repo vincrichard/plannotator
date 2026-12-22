@@ -48,34 +48,32 @@ afterEach(() => {
 const M1 = "msg_01K7M1MMMMMMMMMMMMMMMMMMMM";
 const M2 = "msg_01K7M2MMMMMMMMMMMMMMMMMMMM";
 
-function file(
+const file = (
   id: string,
   name: string,
   kind: string,
   messageId: string,
   extra: Partial<InboxAttachmentState> = {}
-): InboxAttachmentState {
-  return {
-    id,
-    name,
-    path: `/work/shop/${name}`,
-    kind: kind as InboxAttachmentState["kind"],
-    named_path: null,
-    sent_sha256: "a".repeat(64),
+): InboxAttachmentState => ({
+  id,
+  name,
+  path: `/work/shop/${name}`,
+  kind: kind as InboxAttachmentState["kind"],
+  named_path: null,
+  sent_sha256: "a".repeat(64),
+  size: 1000,
+  sent_at: "2026-10-10T10:42:00.000Z",
+  sent_mtime: "2026-10-10T10:42:00.000Z",
+  message_id: messageId,
+  changed_since_sent: false,
+  unavailable: null,
+  current: {
+    sha256: "a".repeat(64),
     size: 1000,
-    sent_at: "2026-10-10T10:42:00.000Z",
-    sent_mtime: "2026-10-10T10:42:00.000Z",
-    message_id: messageId,
-    changed_since_sent: false,
-    unavailable: null,
-    current: {
-      sha256: "a".repeat(64),
-      size: 1000,
-      mtime: "2026-10-10T10:42:00.000Z",
-    },
-    ...extra,
-  };
-}
+    mtime: "2026-10-10T10:42:00.000Z",
+  },
+  ...extra,
+});
 
 const shotA = file(
   "att_01K7AAAAAAAAAAAAAAAAAAAAAA",
@@ -100,8 +98,8 @@ const shotB = file(
 );
 const zip = file("att_01K7DDDDDDDDDDDDDDDDDDDDDD", "fixtures.zip", "file", M2);
 
-function message(id: string, createdAt: string): InboxMessageWire {
-  return {
+const message = (id: string, createdAt: string): InboxMessageWire =>
+  ({
     id,
     created_at: createdAt,
     author: {
@@ -110,8 +108,7 @@ function message(id: string, createdAt: string): InboxMessageWire {
       session: "ses_a",
       name: "Claude",
     },
-  } as unknown as InboxMessageWire;
-}
+  }) as unknown as InboxMessageWire;
 
 // The model lists files in any order; the thread's order is message by message.
 const STEPS: AttachmentStep[] = attachmentSequence(
@@ -147,10 +144,10 @@ test("the sequence is every attachment in thread order: message by message, tile
 
 test("a step announces position, name, kind, a change, and the message it came in", () => {
   expect(stepAnnouncement(STEPS, 2)).toMatch(
-    /^3 of 4, checkout-mobile\.png, PNG image, changed since it was sent, from Claude's (?:[A-Z][a-z]{2} \d{1,2}, (?:\d{4}, )?)?\d{1,2}:\d{2} [AP]M message$/
+    /^3 of 4, checkout-mobile\.png, PNG image, changed since it was sent, from Claude's (?:[A-Z][a-z]{2} \d{1,2}, (?:\d{4}, )?)?\d{1,2}:\d{2} [AP]M message$/u
   );
   expect(stepAnnouncement(STEPS, 1)).toMatch(
-    /^2 of 4, refund-policy\.pdf, PDF, from Claude's /
+    /^2 of 4, refund-policy\.pdf, PDF, from Claude's /u
   );
 });
 
@@ -161,7 +158,7 @@ interface Harness {
 }
 
 /** The pane as the thread drives it: a step opens the next file in place. */
-function Pane({
+const Pane = ({
   start,
   full = true,
   harness,
@@ -173,7 +170,7 @@ function Pane({
   harness: Harness;
   steps?: AttachmentStep[];
   phone?: boolean;
-}) {
+}) => {
   const [open, setOpen] = useState(start);
   const noop = () => {};
   const all = steps.map((s) => s.attachment);
@@ -204,7 +201,7 @@ function Pane({
       }}
     />
   );
-}
+};
 
 async function render(node: React.ReactNode) {
   host = document.createElement("div");
@@ -220,10 +217,10 @@ const openId = () => pane().getAttribute("data-attachment-pane");
 const harnessOf = (): Harness => ({ steps: [], closed: 0, saved: [] });
 
 /** A keydown as the browser sends it, from `target`. */
-async function key(
+const key = async (
   target: EventTarget,
   init: KeyboardEventInit
-): Promise<KeyboardEvent> {
+): Promise<KeyboardEvent> => {
   const event = new KeyboardEvent("keydown", {
     bubbles: true,
     cancelable: true,
@@ -233,13 +230,15 @@ async function key(
     target.dispatchEvent(event);
   });
   return event;
-}
+};
 
-async function settle() {
+const settle = async () => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 60);
+    });
   });
-}
+};
 
 test.skipIf(!hasDom)(
   "] and [ step through the thread in order and stop at the ends with a note; the live region says where you are",
@@ -270,7 +269,7 @@ test.skipIf(!hasDom)(
     // Across messages: the message it came in is announced.
     await settle();
     expect(host!.querySelector("[data-step-live]")!.textContent).toMatch(
-      /^4 of 4, fixtures\.zip, ZIP file, from Claude's /
+      /^4 of 4, fixtures\.zip, ZIP file, from Claude's /u
     );
     expect(pane().getAttribute("aria-label")).toBe(
       "fixtures.zip, attachment 4 of 4"

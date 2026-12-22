@@ -30,7 +30,7 @@ const tempDirs: string[] = [];
 let savedDataDir: string | undefined;
 let dataDirSaved = false;
 
-function useTempDataDir(): void {
+const useTempDataDir = (): void => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-review-platform-"));
   tempDirs.push(dir);
   if (!dataDirSaved) {
@@ -38,7 +38,7 @@ function useTempDataDir(): void {
     dataDirSaved = true;
   }
   process.env.PLANNOTATOR_DATA_DIR = dir;
-}
+};
 
 afterEach(() => {
   if (dataDirSaved) {
@@ -83,10 +83,10 @@ const runtimes: { name: string; start: () => Promise<RunningReview> }[] = [
   },
 ];
 
-async function decide(
+const decide = async (
   runtime: (typeof runtimes)[number],
   body: Record<string, unknown>
-) {
+) => {
   useTempDataDir();
   const server = await runtime.start();
   try {
@@ -101,7 +101,7 @@ async function decide(
   } finally {
     server.stop();
   }
-}
+};
 
 for (const runtime of runtimes) {
   describe(`platform status flag (${runtime.name})`, () => {

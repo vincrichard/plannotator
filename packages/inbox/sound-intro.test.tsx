@@ -34,7 +34,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function calls() {
+const calls = () => {
   const seen: string[] = [];
   const props: SoundIntroDialogProps = {
     line: "on",
@@ -45,7 +45,7 @@ function calls() {
     onTurnOff: () => seen.push("off"),
   };
   return { seen, props };
-}
+};
 
 function render(props: SoundIntroDialogProps) {
   host = document.createElement("div");
@@ -69,13 +69,13 @@ const button = (dialog: HTMLElement, name: string) =>
 const playButton = (dialog: HTMLElement) =>
   dialog.querySelector("[data-sound-play]") as HTMLButtonElement;
 
-function key(target: Element, init: KeyboardEventInit) {
+const key = (target: Element, init: KeyboardEventInit) => {
   act(() => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })
     );
   });
-}
+};
 
 describe.if(hasDom)("the sound dialog", () => {
   test("notifications on: the title with Play, the one sentence, no notification line, Turn it off · Keep it on", () => {

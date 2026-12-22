@@ -61,12 +61,12 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function seedAnnouncementsSeen(): void {
+const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-look-feel-announcement-seen", "2");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
-}
+};
 
 /** External annotations delivered as the stream's opening snapshot, so a test
  *  can seed the session with pre-existing feedback without driving the DOM
@@ -126,19 +126,17 @@ let failFeedbackPosts = 0;
 
 const MARKDOWN = "# Notes\n\nSome body text.\n";
 
-function annotatePlan(extra: Record<string, unknown> = {}) {
-  return {
-    plan: MARKDOWN,
-    origin: "codex",
-    mode: "annotate",
-    filePath: "/tmp/notes.md",
-    sharingEnabled: false,
-    serverConfig: {},
-    ...extra,
-  };
-}
+const annotatePlan = (extra: Record<string, unknown> = {}) => ({
+  plan: MARKDOWN,
+  origin: "codex",
+  mode: "annotate",
+  filePath: "/tmp/notes.md",
+  sharingEnabled: false,
+  serverConfig: {},
+  ...extra,
+});
 
-function makeFetch(plan: unknown): typeof fetch {
+const makeFetch = (plan: unknown): typeof fetch => {
   // SAFETY: the app only ever calls fetch(input, init); the double implements
   // that call signature and not `fetch.preconnect`.
   const impl = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -192,38 +190,34 @@ function makeFetch(plan: unknown): typeof fetch {
     return Response.json({});
   };
   return impl as unknown as typeof fetch;
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function primaryButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>("[data-decision-primary]");
-}
+const primaryButton = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>("[data-decision-primary]");
 
-function caretButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>("[data-decision-caret]");
-}
+const caretButton = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>("[data-decision-caret]");
 
-function noteInput(): HTMLTextAreaElement | null {
-  return document.querySelector<HTMLTextAreaElement>(
-    "[data-decision-note-input]"
+const noteInput = (): HTMLTextAreaElement | null =>
+  document.querySelector<HTMLTextAreaElement>("[data-decision-note-input]");
+
+const menuItem = (labelPart: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+    (el) => el.textContent?.includes(labelPart)
   );
-}
 
-function menuItem(labelPart: string): HTMLButtonElement | undefined {
-  return [
-    ...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-  ].find((el) => el.textContent?.includes(labelPart));
-}
-
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-async function mount(plan: unknown, waitFor: () => unknown): Promise<void> {
+const mount = async (plan: unknown, waitFor: () => unknown): Promise<void> => {
   globalThis.fetch = makeFetch(plan);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
   globalThis.EventSource = StubEventSource;
@@ -239,12 +233,12 @@ async function mount(plan: unknown, waitFor: () => unknown): Promise<void> {
   if (!waitFor()) {
     throw new Error("app did not finish mounting");
   }
-}
+};
 
 const mountAnnotate = (extra: Record<string, unknown> = {}) =>
   mount(annotatePlan(extra), () => caretButton());
 
-async function openComposer(labelPart: string): Promise<void> {
+const openComposer = async (labelPart: string): Promise<void> => {
   await act(async () => {
     caretButton()!.click();
   });
@@ -257,9 +251,9 @@ async function openComposer(labelPart: string): Promise<void> {
     item.click();
   });
   await settle();
-}
+};
 
-async function typeNote(text: string): Promise<void> {
+const typeNote = async (text: string): Promise<void> => {
   const input = noteInput();
   if (!input) {
     throw new Error("note field is not open");
@@ -272,12 +266,12 @@ async function typeNote(text: string): Promise<void> {
     setter.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
-async function pressNoteKey(
+const pressNoteKey = async (
   key: string,
   init: KeyboardEventInit = {}
-): Promise<void> {
+): Promise<void> => {
   const input = noteInput();
   if (!input) {
     throw new Error("note field is not open");
@@ -293,11 +287,10 @@ async function pressNoteKey(
     );
   });
   await settle();
-}
+};
 
-function globalComments(body: SubmittedBody) {
-  return (body.annotations ?? []).filter((a) => a.type === "GLOBAL_COMMENT");
-}
+const globalComments = (body: SubmittedBody) =>
+  (body.annotations ?? []).filter((a) => a.type === "GLOBAL_COMMENT");
 
 afterEach(async () => {
   if (root) {
@@ -340,7 +333,8 @@ describe.if(hasDom)("annotate decision control", () => {
 
     expect(submissions).toHaveLength(1);
     const body = must(submissions[0], "submission");
-    expect(body.endpoint).toBe("feedback"); // NEVER /api/approve (spec §5.3)
+    // NEVER /api/approve (spec §5.3)
+    expect(body.endpoint).toBe("feedback");
     expect(body.feedback).toBe(ANNOTATE_NO_FEEDBACK_SENTENCE);
     expect(body.annotations).toEqual([]);
     expect(body.codeAnnotations).toEqual([]);
@@ -502,7 +496,8 @@ describe.if(hasDom)("annotate decision control", () => {
     if (!confirm) {
       throw new Error("discard confirm did not open");
     }
-    expect(submissions).toHaveLength(0); // nothing sent before the confirm
+    // nothing sent before the confirm
+    expect(submissions).toHaveLength(0);
     await act(async () => {
       confirm.click();
     });
@@ -557,7 +552,8 @@ describe.if(hasDom)("annotate decision control", () => {
     expect(submissions[0]?.endpoint).toBe("feedback");
     expect(submissions[0]?.feedback).toContain("hold the line");
     const primary = primaryButton();
-    expect(primary).not.toBeNull(); // still reviewable, not submitted
+    // still reviewable, not submitted
+    expect(primary).not.toBeNull();
 
     // Retry via the primary: the armed decision replays with the SAME single
     // note — never a re-commit, never a dropped note.
@@ -604,7 +600,8 @@ describe.if(hasDom)("annotate decision control", () => {
       document.body.dispatchEvent(whileOpen);
     });
     await settle();
-    expect(whileOpen.defaultPrevented).toBe(true); // the popover's rung
+    // the popover's rung
+    expect(whileOpen.defaultPrevented).toBe(true);
     expect(document.querySelector("[data-decision-popover]")).toBeNull();
 
     const whileClosed = new KeyboardEvent("keydown", {
@@ -671,26 +668,19 @@ describe.if(hasDom)("annotate decision control", () => {
 });
 
 /** A file row in the folder session's sidebar tree (labelled without `.md`). */
-function fileButton(name: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+const fileButton = (name: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
     (button) => button.textContent?.trim() === name
   );
-}
 
 /** The completion overlay's state attribute, or null while no overlay shows. */
-function completionState(): string | null {
-  return (
-    document
-      .querySelector("[data-completion-state]")
-      ?.getAttribute("data-completion-state") ?? null
-  );
-}
+const completionState = (): string | null =>
+  document
+    .querySelector("[data-completion-state]")
+    ?.getAttribute("data-completion-state") ?? null;
 
-function completionTitle(): string | null {
-  return (
-    document.querySelector("[data-completion-state] h2")?.textContent ?? null
-  );
-}
+const completionTitle = (): string | null =>
+  document.querySelector("[data-completion-state] h2")?.textContent ?? null;
 
 /**
  * The completion screen must say what actually happened. A Done with nothing
@@ -711,28 +701,27 @@ describe.if(hasDom)("annotate completion screen", () => {
     delete (window as GlimpseWindow).glimpse;
   });
 
-  function useImmediateHostClose(): void {
+  const useImmediateHostClose = (): void => {
     memory.set("plannotator-auto-close", "0");
     (window as GlimpseWindow).glimpse = { close: () => {} };
-  }
+  };
 
-  async function clickPrimary(): Promise<void> {
+  const clickPrimary = async (): Promise<void> => {
     await act(async () => {
       primaryButton()!.click();
     });
     await settle();
-  }
+  };
 
-  function completionText(): string {
-    return document.querySelector("[data-completion-state]")?.textContent ?? "";
-  }
+  const completionText = (): string =>
+    document.querySelector("[data-completion-state]")?.textContent ?? "";
 
-  function expectNoSentClaim(): void {
+  const expectNoSentClaim = (): void => {
     const text = completionText();
     expect(text).not.toContain("Feedback Sent");
     expect(text).not.toContain("address your feedback");
     expect(text).not.toContain("has been sent");
-  }
+  };
 
   test("Done with nothing to send shows the Done screen, not Feedback Sent", async () => {
     setStorageBackend(memoryBackend);
@@ -830,16 +819,17 @@ describe.if(hasDom)("annotate completion screen", () => {
       () => fileButton("alpha")
     );
 
-    async function openFile(name: string): Promise<void> {
+    const openFile = async (name: string): Promise<void> => {
       await act(async () => {
         fileButton(name)!.click();
       });
       for (let attempt = 0; attempt < 20; attempt += 1) {
         await settle();
       }
-    }
+    };
     await openFile("alpha");
-    await openFile("beta"); // the comment now lives on a document that is not open
+    // the comment now lives on a document that is not open
+    await openFile("beta");
 
     await clickPrimary();
 

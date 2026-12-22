@@ -18,9 +18,9 @@ export interface ParsedUninstallOptions {
 /**
  * Parse the deliberately small, non-overlapping uninstall flag surface.
  */
-export function parseUninstallOptions(
+export const parseUninstallOptions = (
   args: readonly string[]
-): ParsedUninstallOptions {
+): ParsedUninstallOptions => {
   let purge = false;
   let yes = false;
   let dryRun = false;
@@ -47,25 +47,25 @@ export function parseUninstallOptions(
   }
 
   return { purge, yes, dryRun };
-}
+};
 
 /**
  * Normal uninstall accepts y/yes. Purge intentionally requires an exact,
  * explicit word so an accidental return key cannot destroy local data.
  */
-export function isUninstallConfirmationAccepted(
+export const isUninstallConfirmationAccepted = (
   answer: string,
   purge: boolean
-): boolean {
+): boolean => {
   const normalized = answer.trim().toLowerCase();
   return purge
     ? normalized === "purge"
     : normalized === "y" || normalized === "yes";
-}
+};
 
-export function parseStrictAnnotateOptions(
+export const parseStrictAnnotateOptions = (
   args: string[]
-): ParsedStrictAnnotateOptions {
+): ParsedStrictAnnotateOptions => {
   let requireApproval = false;
   let resultFile: string | undefined;
   const remainingArgs: string[] = [];
@@ -118,45 +118,39 @@ export function parseStrictAnnotateOptions(
 
   return {
     requireApproval,
-    ...(resultFile !== undefined ? { resultFile } : {}),
+    ...(resultFile === undefined ? {} : { resultFile }),
     remainingArgs,
   };
-}
+};
 
 /** True when any token is a help flag (`--help` / `-h`). */
-export function hasHelpFlag(args: string[]): boolean {
-  return args.some((arg) => HELP_FLAGS.has(arg));
-}
+export const hasHelpFlag = (args: string[]): boolean =>
+  args.some((arg) => HELP_FLAGS.has(arg));
 
-export function isTopLevelHelpInvocation(args: string[]): boolean {
+export const isTopLevelHelpInvocation = (args: string[]): boolean => {
   const first = args[0];
   return first !== undefined && HELP_FLAGS.has(first);
-}
+};
 
-export function isVersionInvocation(args: string[]): boolean {
-  return args[0] === "--version" || args[0] === "-v";
-}
+export const isVersionInvocation = (args: string[]): boolean =>
+  args[0] === "--version" || args[0] === "-v";
 
 declare const __CLI_VERSION__: string;
 
 /** The release version baked in at compile time; undefined for dev/source runs. */
-export function getCliVersion(): string | undefined {
-  return typeof __CLI_VERSION__ === "undefined" ? undefined : __CLI_VERSION__;
-}
+export const getCliVersion = (): string | undefined =>
+  typeof __CLI_VERSION__ === "undefined" ? undefined : __CLI_VERSION__;
 
-export function formatVersion(): string {
-  return `plannotator ${typeof __CLI_VERSION__ === "undefined" ? "dev" : __CLI_VERSION__}`;
-}
+export const formatVersion = (): string =>
+  `plannotator ${typeof __CLI_VERSION__ === "undefined" ? "dev" : __CLI_VERSION__}`;
 
-export function isInteractiveNoArgInvocation(
+export const isInteractiveNoArgInvocation = (
   args: string[],
   stdinIsTTY: boolean | undefined
-): boolean {
-  return args.length === 0 && stdinIsTTY === true;
-}
+): boolean => args.length === 0 && stdinIsTTY === true;
 
-export function formatTopLevelHelp(): string {
-  return [
+export const formatTopLevelHelp = (): string =>
+  [
     "Usage:",
     "  plannotator --help",
     "  plannotator --version, -v",
@@ -186,7 +180,6 @@ export function formatTopLevelHelp(): string {
     "Note:",
     "  running 'plannotator' without arguments is for hook integration and expects JSON on stdin",
   ].join("\n");
-}
 
 /**
  * Subcommands that work but are not released yet. They keep their
@@ -451,7 +444,7 @@ export const SUBCOMMAND_HELP_ALIASES: Record<string, string> = {
  * invocation for a user-facing subcommand, or null otherwise. Lets the CLI
  * print usage and exit before a subcommand branch can launch the UI.
  */
-export function isSubcommandHelpInvocation(args: string[]): string | null {
+export const isSubcommandHelpInvocation = (args: string[]): string | null => {
   const sub = args[0];
   if (!sub) {
     return null;
@@ -461,15 +454,14 @@ export function isSubcommandHelpInvocation(args: string[]): string | null {
     return null;
   }
   return hasHelpFlag(args.slice(1)) ? canonical : null;
-}
+};
 
 /** Usage text for a canonical subcommand (falls back to top-level help). */
-export function formatSubcommandHelp(subcommand: string): string {
-  return SUBCOMMAND_HELP[subcommand] ?? formatTopLevelHelp();
-}
+export const formatSubcommandHelp = (subcommand: string): string =>
+  SUBCOMMAND_HELP[subcommand] ?? formatTopLevelHelp();
 
-export function formatInteractiveNoArgClarification(): string {
-  return [
+export const formatInteractiveNoArgClarification = (): string =>
+  [
     "plannotator (without arguments) is usually launched automatically by Claude Code hooks.",
     "It expects hook JSON on stdin.",
     "",
@@ -486,4 +478,3 @@ export function formatInteractiveNoArgClarification(): string {
     "",
     "Run 'plannotator --help' for top-level usage.",
   ].join("\n");
-}

@@ -16,21 +16,20 @@ export interface CallFlowAnnotationPlacement {
   readonly targets: readonly CallFlowAnnotationTarget[];
 }
 
-function hasSourceRange(
+const hasSourceRange = (
   target: CallFlowAnnotationTarget
 ): target is CallFlowAnnotationTarget & {
   filePath: string;
   lineStart: number;
   lineEnd: number;
-} {
-  return Boolean(
+} =>
+  Boolean(
     target.filePath &&
     Number.isInteger(target.lineStart) &&
     Number.isInteger(target.lineEnd) &&
     (target.lineStart ?? 0) >= 1 &&
     (target.lineEnd ?? 0) >= (target.lineStart ?? 0)
   );
-}
 
 /**
  * Resolve a Call Flow selection onto the strongest native review anchor.
@@ -39,10 +38,10 @@ function hasSourceRange(
  * first located step becomes a file comment; a fully structural selection is
  * review-scoped. Every selected target is retained in all three cases.
  */
-export function resolveCallFlowAnnotationPlacement(
+export const resolveCallFlowAnnotationPlacement = (
   targets: readonly CallFlowAnnotationTarget[],
   files: readonly DiffFile[]
-): CallFlowAnnotationPlacement | null {
+): CallFlowAnnotationPlacement | null => {
   if (targets.length === 0) {
     return null;
   }
@@ -107,4 +106,4 @@ export function resolveCallFlowAnnotationPlacement(
     side: normalizedTargets[0]?.side ?? "new",
     targets: normalizedTargets,
   };
-}
+};

@@ -27,21 +27,20 @@ const BANNER = "[data-server-session-replaced]";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(onReload: () => void) {
+const mount = async (onReload: () => void) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<ServerSessionReplacedBanner onReload={onReload} />);
   });
-}
+};
 
-function conflict(code: string): Response {
-  return new Response(JSON.stringify({ code, error: "x" }), {
+const conflict = (code: string): Response =>
+  new Response(JSON.stringify({ code, error: "x" }), {
     status: 409,
     headers: { "Content-Type": "application/json" },
   });
-}
 
 describe("ServerSessionReplacedBanner", () => {
   afterEach(async () => {

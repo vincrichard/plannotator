@@ -56,22 +56,18 @@ interface World {
 let world: World;
 const curves: Record<string, [number, number][]> = {};
 
-function registry(): { pid: number } {
-  return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
-  );
-}
+const registry = (): { pid: number } =>
+  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
 
-function side(page: Page) {
-  return page.getByRole("complementary", { name: "Inbox navigation" });
-}
+const side = (page: Page) =>
+  page.getByRole("complementary", { name: "Inbox navigation" });
 
 /** The in-flow spacer's width every animation frame for `ms`, while `act` runs. */
-async function sampleWidth(
+const sampleWidth = async (
   page: Page,
   act: () => Promise<void>,
   ms = 900
-): Promise<[number, number][]> {
+): Promise<[number, number][]> => {
   const sampling = page.evaluate(
     (ms) =>
       new Promise<[number, number][]>((done) => {
@@ -97,14 +93,13 @@ async function sampleWidth(
   await page.waitForTimeout(32);
   await act();
   return await sampling;
-}
+};
 
 /** The widths strictly between the ends: the frames the spring drew. */
-function travel(samples: [number, number][], end: number): number[] {
-  return samples.map(([, w]) => w).filter((w) => w > 0.5 && w < end - 0.5);
-}
+const travel = (samples: [number, number][], end: number): number[] =>
+  samples.map(([, w]) => w).filter((w) => w > 0.5 && w < end - 0.5);
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -115,11 +110,10 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
-async function cookie(page: Page, name: string): Promise<string | undefined> {
-  return (await page.context().cookies()).find((c) => c.name === name)?.value;
-}
+const cookie = async (page: Page, name: string): Promise<string | undefined> =>
+  (await page.context().cookies()).find((c) => c.name === name)?.value;
 
 test.describe.configure({ mode: "serial" });
 
@@ -229,7 +223,7 @@ test("the toggle closes and opens the sidebar on the spring, and the list takes 
   expect(closing.at(-1)?.[1]).toBe(0);
   // A spring, not a jump: many frames between the ends, never growing on the way down.
   expect(travel(closing, WIDTH).length).toBeGreaterThanOrEqual(10);
-  for (let i = 1; i < closing.length; i++) {
+  for (let i = 1; i < closing.length; i += 1) {
     const curr = closing[i];
     const prev = closing[i - 1];
     if (curr && prev) {

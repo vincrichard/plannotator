@@ -41,7 +41,7 @@ interface IndexedRawSection extends CallFlowRawSection {
 }
 
 /** Searchable, annotatable raw CallDiff output shared by the Dock and file Lens. */
-export function CallFlowRawView({
+export const CallFlowRawView = ({
   sections,
   onAnnotateTargets,
   onAnnotationDraftChange,
@@ -60,7 +60,7 @@ export function CallFlowRawView({
   readonly findShortcutActive?: boolean;
   /** Distinguishes a foreground Lens from a retained Dockview portal. */
   readonly findShortcutSurface?: CallFlowFindShortcutSurface;
-}) {
+}) => {
   const indexedSections = useMemo<IndexedRawSection[]>(() => {
     let lineIndex = 0;
     return sections.map((section) => {
@@ -448,4 +448,4 @@ export function CallFlowRawView({
       </span>
     </section>
   );
-}
+};

@@ -113,18 +113,18 @@ async function world() {
   return { server, client, repo, call, post, thread, base };
 }
 
-function structured<T>(result: unknown): T {
+const structured = <T>(result: unknown): T => {
   const value = (result as { structuredContent?: unknown }).structuredContent;
   if (!value) {
     throw new Error(`no structuredContent: ${JSON.stringify(result)}`);
   }
   return value as T;
-}
+};
 
-function errorText(result: unknown): string {
+const errorText = (result: unknown): string => {
   expect((result as { isError?: boolean }).isError).toBe(true);
   return (result as { content: { text: string }[] }).content[0].text;
-}
+};
 
 const WORKER = [
   ":::question",

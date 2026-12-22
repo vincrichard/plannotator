@@ -12,10 +12,10 @@ let browserModulePromise: Promise<PlannotatorBrowserModule> | undefined;
 let planHtmlContent: string | undefined;
 let reviewHtmlContent: string | undefined;
 
-function hasReadableAsset(
+const hasReadableAsset = (
   path: string,
   cachedContent: string | undefined
-): boolean {
+): boolean => {
   if (cachedContent) {
     return true;
   }
@@ -25,12 +25,12 @@ function hasReadableAsset(
   } catch {
     return false;
   }
-}
+};
 
-function readBrowserAsset(
+const readBrowserAsset = (
   path: string,
   cachedContent: string | undefined
-): string {
+): string => {
   if (cachedContent !== undefined) {
     return cachedContent;
   }
@@ -39,40 +39,37 @@ function readBrowserAsset(
   } catch {
     return "";
   }
-}
+};
 
 /** Return whether the built plan/annotation/archive UI is available without reading it into memory. */
-export function hasPlanBrowserHtml(): boolean {
-  return hasReadableAsset(planHtmlPath, planHtmlContent);
-}
+export const hasPlanBrowserHtml = (): boolean =>
+  hasReadableAsset(planHtmlPath, planHtmlContent);
 
 /** Return whether the built code-review UI is available without reading it into memory. */
-export function hasReviewBrowserHtml(): boolean {
-  return hasReadableAsset(reviewHtmlPath, reviewHtmlContent);
-}
+export const hasReviewBrowserHtml = (): boolean =>
+  hasReadableAsset(reviewHtmlPath, reviewHtmlContent);
 
 /** Read and cache the built plan/annotation/archive UI on first use. */
-export function getPlanBrowserHtml(): string {
+export const getPlanBrowserHtml = (): string => {
   const content = readBrowserAsset(planHtmlPath, planHtmlContent);
   if (content) {
     planHtmlContent = content;
   }
   return content;
-}
+};
 
 /** Read and cache the built code-review UI on first use. */
-export function getReviewBrowserHtml(): string {
+export const getReviewBrowserHtml = (): string => {
   const content = readBrowserAsset(reviewHtmlPath, reviewHtmlContent);
   if (content) {
     reviewHtmlContent = content;
   }
   return content;
-}
+};
 
 /** Convert a startup failure into the stable user-facing message used by Pi commands and events. */
-export function getStartupErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Unknown error";
-}
+export const getStartupErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : "Unknown error";
 
 /**
  * Load the browser/server graph on first use.
@@ -80,7 +77,7 @@ export function getStartupErrorMessage(error: unknown): string {
  * Concurrent callers share one import, while a failed import is cleared so a
  * later invocation can retry instead of retaining a permanently rejected promise.
  */
-export function loadPlannotatorBrowser(): Promise<PlannotatorBrowserModule> {
+export const loadPlannotatorBrowser = (): Promise<PlannotatorBrowserModule> => {
   if (!browserModulePromise) {
     browserModulePromise = import("./plannotator-browser.ts").catch(
       (error: unknown) => {
@@ -90,4 +87,4 @@ export function loadPlannotatorBrowser(): Promise<PlannotatorBrowserModule> {
     );
   }
   return browserModulePromise;
-}
+};

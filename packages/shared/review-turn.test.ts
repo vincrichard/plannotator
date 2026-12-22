@@ -26,7 +26,7 @@ afterEach(() => {
 const session = "12345678-1234-1234-1234-123456789abc";
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf-8" }).trim();
-function repo() {
+const repo = () => {
   const cwd = mkdtempSync(join(tmpdir(), "plannotator-turn-test-"));
   dirs.push(cwd);
   git(cwd, "init", "-q");
@@ -36,7 +36,7 @@ function repo() {
   git(cwd, "add", ".");
   git(cwd, "commit", "-qm", "initial");
   return cwd;
-}
+};
 
 test("last nonempty turn excludes earlier dirty work and survives question-only turns", async () => {
   const cwd = repo();
@@ -72,7 +72,8 @@ test("review during a turn captures its edits; stop updates it and later edits c
   writeFileSync(join(cwd, "file.txt"), "first edit\n");
   await captureReviewTurn("review", cwd, session);
   const first = await readReviewTurn(cwd, session);
-  await captureReviewTurn("start", cwd, session, "turn"); // duplicate hook keeps the original baseline
+  // duplicate hook keeps the original baseline
+  await captureReviewTurn("start", cwd, session, "turn");
   writeFileSync(join(cwd, "file.txt"), "second edit\n");
   await captureReviewTurn("stop", cwd, session, "stale-turn");
   expect(await readReviewTurn(cwd, session)).toBe(first);
@@ -121,18 +122,16 @@ test("reverting a previewed turn restores the previous nonempty turn", async () 
   expect(await readReviewTurn(cwd, session)).toBe(first);
 });
 
-function turnContext(cwd: string, sha: string): GitContext {
-  return {
-    cwd,
-    root: cwd,
-    vcsType: "git",
-    currentBranch: "main",
-    defaultBranch: "main",
-    diffOptions: [{ id: `commit:${sha}`, label: "Last turn changes" }],
-    worktrees: [],
-    availableBranches: { local: [], remote: [] },
-  };
-}
+const turnContext = (cwd: string, sha: string): GitContext => ({
+  cwd,
+  root: cwd,
+  vcsType: "git",
+  currentBranch: "main",
+  defaultBranch: "main",
+  diffOptions: [{ id: `commit:${sha}`, label: "Last turn changes" }],
+  worktrees: [],
+  availableBranches: { local: [], remote: [] },
+});
 
 test("completed turns retain only the current and rollback snapshots while open reviews pin older turns", async () => {
   const cwd = repo();
@@ -140,7 +139,7 @@ test("completed turns retain only the current and rollback snapshots while open 
   const otherReview = createReviewTurnPins();
   let first = "";
   try {
-    for (let turn = 0; turn < 6; turn++) {
+    for (let turn = 0; turn < 6; turn += 1) {
       await captureReviewTurn("start", cwd, session, `turn-${turn}`);
       writeFileSync(join(cwd, "file.txt"), `turn ${turn}\n`);
       await captureReviewTurn("stop", cwd, session, `turn-${turn}`);
@@ -228,7 +227,7 @@ for (const chained of [false, true]) {
       : first;
     git(cwd, "update-ref", latestRef, legacy);
     git(cwd, "update-ref", "-d", latestRef.replace("/latest", "/bounded"));
-    for (let turn = 0; turn < 4; turn++) {
+    for (let turn = 0; turn < 4; turn += 1) {
       await captureReviewTurn("start", cwd, session, `new-${turn}`);
       writeFileSync(join(cwd, "file.txt"), `new ${turn}\n`);
       await captureReviewTurn("stop", cwd, session, `new-${turn}`);

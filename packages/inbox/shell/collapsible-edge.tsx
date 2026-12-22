@@ -34,7 +34,7 @@ const KEYBOARD_STEP = 10;
  * thread, which has nothing to collapse to) the edge only resizes: Enter and
  * Space do nothing and the tooltip says "Drag to resize".
  */
-export function CollapsibleEdge({
+export const CollapsibleEdge = ({
   onCollapse,
   label,
   controls,
@@ -51,7 +51,7 @@ export function CollapsibleEdge({
   isDragging: boolean;
   resize: EdgeKeyboardResize;
   children: ReactNode;
-}) {
+}) => {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (onCollapse && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
@@ -115,22 +115,20 @@ export function CollapsibleEdge({
       </Tooltip.Root>
     </Tooltip.Provider>
   );
-}
+};
 
 /**
  * The sidebar's drag handle: a zero-width boundary with a 16px invisible hit
  * area centered on it. The track stays invisible until keyboard focus
  * (`.ib-edge:focus-visible [data-resize-track]` in inbox.css).
  */
-export function ResizeHandle({ onPointerDown, style }: ResizeHandleProps) {
-  return (
-    <div className="ib-handle">
-      <div data-resize-track="left" className="ib-handle-track" />
-      <div
-        className="ib-handle-hit"
-        style={style}
-        onPointerDown={onPointerDown}
-      />
-    </div>
-  );
-}
+export const ResizeHandle = ({ onPointerDown, style }: ResizeHandleProps) => (
+  <div className="ib-handle">
+    <div data-resize-track="left" className="ib-handle-track" />
+    <div
+      className="ib-handle-hit"
+      style={style}
+      onPointerDown={onPointerDown}
+    />
+  </div>
+);

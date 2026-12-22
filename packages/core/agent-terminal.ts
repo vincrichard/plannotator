@@ -1,6 +1,6 @@
 export const AGENT_TERMINAL_WS_BASE_PATH = "/api/agent-terminal/pty";
 
-export function buildAgentTerminalWsPath(token: string): string {
+export const buildAgentTerminalWsPath = (token: string): string => {
   if (
     !token ||
     token.includes("/") ||
@@ -12,14 +12,11 @@ export function buildAgentTerminalWsPath(token: string): string {
     );
   }
   return `${AGENT_TERMINAL_WS_BASE_PATH}/${encodeURIComponent(token)}`;
-}
+};
 
-export function isAgentTerminalWsRoute(pathname: string): boolean {
-  return (
-    pathname === AGENT_TERMINAL_WS_BASE_PATH ||
-    pathname.startsWith(`${AGENT_TERMINAL_WS_BASE_PATH}/`)
-  );
-}
+export const isAgentTerminalWsRoute = (pathname: string): boolean =>
+  pathname === AGENT_TERMINAL_WS_BASE_PATH ||
+  pathname.startsWith(`${AGENT_TERMINAL_WS_BASE_PATH}/`);
 
 export type AgentTerminalDisabledReason =
   | "not-annotate-mode"
@@ -56,15 +53,12 @@ export type AnnotateAgentTerminalMode =
   | string
   | undefined;
 
-export function supportsAnnotateAgentTerminalMode(
+export const supportsAnnotateAgentTerminalMode = (
   mode: AnnotateAgentTerminalMode
-): boolean {
-  return (
-    mode === "annotate" ||
-    mode === "annotate-folder" ||
-    mode === "annotate-bundle"
-  );
-}
+): boolean =>
+  mode === "annotate" ||
+  mode === "annotate-folder" ||
+  mode === "annotate-bundle";
 
 /**
  * The user's durable placement preference for the annotate-mode Agent TUI:
@@ -90,30 +84,26 @@ export const ANNOTATE_AGENT_TERMINAL_SIDES = [
   "hidden",
 ] as const satisfies readonly AnnotateAgentTerminalSide[];
 
-export function isAnnotateAgentTerminalSide(
+export const isAnnotateAgentTerminalSide = (
   value: unknown
-): value is AnnotateAgentTerminalSide {
-  return value === "left" || value === "right" || value === "hidden";
-}
+): value is AnnotateAgentTerminalSide =>
+  value === "left" || value === "right" || value === "hidden";
 
 /**
  * Coerce a stored or server-supplied value to a side. Anything unrecognized
  * (including an older release's value, or a hand-edited config.json) falls
  * back to `left`, which is where the panel docked before it was configurable.
  */
-export function resolveAnnotateAgentTerminalSide(
+export const resolveAnnotateAgentTerminalSide = (
   value: unknown
-): AnnotateAgentTerminalSide {
-  return isAnnotateAgentTerminalSide(value) ? value : "left";
-}
+): AnnotateAgentTerminalSide =>
+  isAnnotateAgentTerminalSide(value) ? value : "left";
 
 /**
  * Which edge to dock against when the panel is on screen. A `hidden`
  * preference has no edge of its own, so an explicit session open lands on the
  * historic left placement rather than nowhere.
  */
-export function resolveAnnotateAgentTerminalPlacement(
+export const resolveAnnotateAgentTerminalPlacement = (
   side: AnnotateAgentTerminalSide
-): AnnotateAgentTerminalPlacement {
-  return side === "right" ? "right" : "left";
-}
+): AnnotateAgentTerminalPlacement => (side === "right" ? "right" : "left");

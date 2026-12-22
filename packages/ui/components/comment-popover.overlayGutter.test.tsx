@@ -49,7 +49,7 @@ const catalog: SkillCatalogEntry[] = [
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mountPopover() {
+const mountPopover = async () => {
   const { CommentPopover } = must(popoverMod, "popoverMod");
   const el = document.createElement("div");
   host = el;
@@ -68,8 +68,9 @@ async function mountPopover() {
       />
     );
   });
-  await act(async () => {}); // flush the catalog fetch effect
-}
+  // flush the catalog fetch effect
+  await act(async () => {});
+};
 
 beforeEach(() => {
   if (!hasDom) {
@@ -96,7 +97,7 @@ afterEach(async () => {
   resetSkillCatalogTransport();
 });
 
-function textarea(): HTMLTextAreaElement {
+const textarea = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
@@ -104,18 +105,22 @@ function textarea(): HTMLTextAreaElement {
     throw new Error("CommentPopover textarea did not render");
   }
   return el;
-}
+};
 
-function overlay(): HTMLElement {
+const overlay = (): HTMLElement => {
   const el = document.querySelector<HTMLElement>("[data-skill-ref-overlay]");
   if (!el) {
     throw new Error("composer overlay did not render");
   }
   return el;
-}
+};
 
 /** Give the layout-less textarea a content box, with `scrollbar` px eaten. */
-function stubBox(el: HTMLTextAreaElement, scrollbar: number, border = 0): void {
+const stubBox = (
+  el: HTMLTextAreaElement,
+  scrollbar: number,
+  border = 0
+): void => {
   const width = 320;
   Object.defineProperty(el, "offsetWidth", {
     value: width,
@@ -125,13 +130,14 @@ function stubBox(el: HTMLTextAreaElement, scrollbar: number, border = 0): void {
     value: width - scrollbar - border * 2,
     configurable: true,
   });
-  el.style.paddingRight = "4px"; // stands in for the composer's `px-1`
+  // stands in for the composer's `px-1`
+  el.style.paddingRight = "4px";
   if (border) {
     el.style.border = `${border}px solid black`;
   }
-}
+};
 
-async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
+const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(el),
     "value"
@@ -145,7 +151,7 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
     el.selectionStart = el.selectionEnd = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
 describe("composer overlay gutter", () => {
   test.skipIf(!hasDom)(
@@ -165,7 +171,8 @@ describe("composer overlay gutter", () => {
     async () => {
       await mountPopover();
       const el = textarea();
-      stubBox(el, 12, 1); // offsetWidth - clientWidth === 14 here
+      // offsetWidth - clientWidth === 14 here
+      stubBox(el, 12, 1);
       await type(el, "a long enough comment to wrap");
       expect(overlay().style.paddingRight).toBe("16px");
     }
@@ -218,7 +225,7 @@ describe("composer overlay gutter", () => {
         observe() {}
         unobserve() {}
         disconnect() {
-          disconnected++;
+          disconnected += 1;
         }
       }
       globalThis.ResizeObserver = FakeResizeObserver;

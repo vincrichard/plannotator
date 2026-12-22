@@ -83,7 +83,7 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
 }) => {
   const isRow = layout === "row";
   const isHorizontal = layout !== "column";
-  const canOpenInApp = !!openInAppPath && !/^https?:\/\//i.test(openInAppPath);
+  const canOpenInApp = !!openInAppPath && !/^https?:\/\//iu.test(openInAppPath);
   const openInButton = canOpenInApp ? (
     <OpenInAppButton filePath={openInAppPath} base={null} />
   ) : null;
@@ -161,7 +161,7 @@ export const DocBadges: React.FC<DocBadgesProps> = ({
             className="bg-muted/30 max-w-[200px] truncate rounded px-1.5 py-0.5"
             title={sourceInfo}
           >
-            {/^https?:\/\//i.test(sourceInfo)
+            {/^https?:\/\//iu.test(sourceInfo)
               ? hostnameOrFallback(sourceInfo)
               : sourceInfo}
           </span>

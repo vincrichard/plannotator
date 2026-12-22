@@ -24,32 +24,26 @@ const DEFAULT_REMOTE_PORT = 19_432;
 const LOOPBACK_HOST = "127.0.0.1";
 const NOOP_BROWSER_VALUES = new Set(["true", "false", "none", ":", "0", "1"]);
 
-function isAddressInUseError(err: unknown): boolean {
-  return (
-    err instanceof Error &&
-    ((err as NodeJS.ErrnoException).code === "EADDRINUSE" ||
-      err.message.includes("EADDRINUSE"))
-  );
-}
+const isAddressInUseError = (err: unknown): boolean =>
+  err instanceof Error &&
+  ((err as NodeJS.ErrnoException).code === "EADDRINUSE" ||
+    err.message.includes("EADDRINUSE"));
 
-export function isNoOpBrowserSentinel(value: string | undefined): boolean {
+export const isNoOpBrowserSentinel = (value: string | undefined): boolean => {
   if (!value) {
     return false;
   }
   return NOOP_BROWSER_VALUES.has(value.trim().toLowerCase());
-}
+};
 
 /**
  * True for a value that must be handed to cmd.exe under WSL: a Windows-style
  * path (C:\..., C:/...) or a /mnt/<drive> mount of one, or a `.exe` name.
  */
-function isWindowsBrowserTarget(value: string): boolean {
-  return (
-    /^[A-Za-z]:[\\/]/.test(value) ||
-    value.startsWith("/mnt/") ||
-    value.toLowerCase().endsWith(".exe")
-  );
-}
+const isWindowsBrowserTarget = (value: string): boolean =>
+  /^[A-Za-z]:[\\/]/u.test(value) ||
+  value.startsWith("/mnt/") ||
+  value.toLowerCase().endsWith(".exe");
 
 /**
  * True when PLANNOTATOR_BROWSER names something the Linux side can execute
@@ -57,7 +51,7 @@ function isWindowsBrowserTarget(value: string): boolean {
  * executable on the Linux PATH. Under WSL those must NOT go through cmd.exe,
  * which cannot resolve them (#1472).
  */
-export function isPosixBrowserTarget(value: string): boolean {
+export const isPosixBrowserTarget = (value: string): boolean => {
   if (isWindowsBrowserTarget(value)) {
     return false;
   }
@@ -82,13 +76,13 @@ export function isPosixBrowserTarget(value: string): boolean {
     }
   }
   return false;
-}
+};
 
 /**
  * Check if running in a remote session (SSH, devcontainer, etc.)
  * Honors PLANNOTATOR_REMOTE as a tri-state override, or detects SSH_TTY/SSH_CONNECTION.
  */
-function getRemoteOverride(): boolean | null {
+const getRemoteOverride = (): boolean | null => {
   const remote = process.env.PLANNOTATOR_REMOTE;
   if (remote === undefined) {
     return null;
@@ -103,9 +97,9 @@ function getRemoteOverride(): boolean | null {
   }
 
   return null;
-}
+};
 
-export function isRemoteSession(): boolean {
+export const isRemoteSession = (): boolean => {
   const remoteOverride = getRemoteOverride();
   if (remoteOverride !== null) {
     return remoteOverride;
@@ -115,7 +109,7 @@ export function isRemoteSession(): boolean {
     return true;
   }
   return false;
-}
+};
 
 /**
  * Get the server ports to try, in order.
@@ -123,16 +117,16 @@ export function isRemoteSession(): boolean {
  * - Remote sessions default to 19432 (for port forwarding)
  * - Local sessions use a random port
  */
-export function getServerPorts(): {
+export const getServerPorts = (): {
   ports: number[];
   portSource: "env" | "remote-default" | "random";
-} {
+} => {
   const configuration = getServerPortConfiguration();
   return {
     ports: configuration.ports,
     portSource: configuration.portSource,
   };
-}
+};
 
 function getServerPortConfiguration(): {
   ports: number[];
@@ -161,20 +155,19 @@ function getServerPortConfiguration(): {
   return { ports: [0], portSource: "random", isRange: false };
 }
 
-export function getServerPort(): {
+export const getServerPort = (): {
   port: number;
   portSource: "env" | "remote-default" | "random";
-} {
+} => {
   const { ports, portSource } = getServerPorts();
   return { port: ports[0] ?? 0, portSource };
-}
+};
 
-export function getServerHostname(): string {
-  return isRemoteSession() ? "0.0.0.0" : LOOPBACK_HOST;
-}
+export const getServerHostname = (): string =>
+  isRemoteSession() ? "0.0.0.0" : LOOPBACK_HOST;
 
 /** True when the advertised-URL host is overridden away from localhost. */
-export function isUrlHostOverridden(): boolean {
+export const isUrlHostOverridden = (): boolean => {
   const host = resolveUrlHost(loadConfig());
   if (host === undefined) {
     return false;
@@ -183,7 +176,7 @@ export function isUrlHostOverridden(): boolean {
     return isRemoteSession() && resolveAutoHostCached() !== undefined;
   }
   return true;
-}
+};
 
 let warnedLocalUrlHost = false;
 
@@ -199,7 +192,7 @@ let warnedLocalUrlHost = false;
  * tailnet-only hostname can't break local agent jobs.
  * Mirrors packages/server/remote.ts — keep the two behaviorally identical.
  */
-export function buildAdvertisedUrl(port: number): string {
+export const buildAdvertisedUrl = (port: number): string => {
   const host = resolveUrlHost(loadConfig());
   if (host === undefined) {
     return `http://localhost:${port}`;
@@ -218,14 +211,17 @@ export function buildAdvertisedUrl(port: number): string {
     return `http://localhost:${port}`;
   }
   return `http://${resolved}:${port}`;
-}
+};
 
 const MAX_RETRIES = 5;
 const RETRY_DELAY_MS = 500;
 
-export async function listenOnPort(
+export const listenOnPort = async (
   server: Server
-): Promise<{ port: number; portSource: "env" | "remote-default" | "random" }> {
+): Promise<{
+  port: number;
+  portSource: "env" | "remote-default" | "random";
+}> => {
   const { ports, portSource, isRange } = getServerPortConfiguration();
   const portsToTry = isRange ? ports : Array(MAX_RETRIES).fill(ports[0]);
 
@@ -260,7 +256,9 @@ export async function listenOnPort(
       const isAddressInUse = isAddressInUseError(error);
       if (isAddressInUse && index < portsToTry.length - 1) {
         if (!isRange) {
-          await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+          await new Promise((r) => {
+            setTimeout(r, RETRY_DELAY_MS);
+          });
         }
         continue;
       }
@@ -289,14 +287,14 @@ export async function listenOnPort(
 
   // Unreachable, but satisfies TypeScript
   throw new Error("Failed to bind port");
-}
+};
 
 /**
  * Open URL in system browser (Node-compatible, no Bun $ dependency).
  * Honors PLANNOTATOR_BROWSER and BROWSER env vars.
  * Returns { opened: true } if browser was opened, { opened: false, isRemote: true, url } if remote session.
  */
-function findCommandOnPath(command: string): string | null {
+const findCommandOnPath = (command: string): string | null => {
   const extensions =
     process.platform === "win32" ? [".cmd", ".exe", ".bat", ""] : [""];
   for (const dir of (process.env.PATH || "").split(delimiter)) {
@@ -311,9 +309,9 @@ function findCommandOnPath(command: string): string | null {
     }
   }
   return null;
-}
+};
 
-function buildGlimpseHtml(url: string): string {
+const buildGlimpseHtml = (url: string): string => {
   const encodedUrl = JSON.stringify(url);
   return `<!doctype html>
 <html>
@@ -331,9 +329,9 @@ function buildGlimpseHtml(url: string): string {
 		</script>
 	</body>
 </html>`;
-}
+};
 
-async function openGlimpse(url: string): Promise<boolean> {
+const openGlimpse = async (url: string): Promise<boolean> => {
   const glimpseCli = findCommandOnPath("glimpseui");
   if (!glimpseCli) {
     return false;
@@ -384,13 +382,15 @@ async function openGlimpse(url: string): Promise<boolean> {
     });
     child.stdin.end(html);
   });
-}
+};
 
-export async function openBrowser(url: string): Promise<{
+export const openBrowser = async (
+  url: string
+): Promise<{
   opened: boolean;
   isRemote?: boolean;
   url?: string;
-}> {
+}> => {
   const rawPlannotatorBrowser = process.env.PLANNOTATOR_BROWSER;
   const rawBrowser = process.env.BROWSER;
   const plannotatorBrowser = isNoOpBrowserSentinel(rawPlannotatorBrowser)
@@ -478,4 +478,4 @@ export async function openBrowser(url: string): Promise<{
   } catch {
     return { opened: false };
   }
-}
+};

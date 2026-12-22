@@ -19,28 +19,26 @@ const originalFetch = globalThis.fetch;
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-function advert(
+const advert = (
   languageIds: CallFlowLanguageId[],
   overrides: Partial<CallFlowAdvert> = {}
-): CallFlowAdvert {
-  return {
-    enabled: true,
-    available: languageIds[0] !== "javascript-typescript",
-    state:
-      languageIds[0] === "javascript-typescript" ? "unavailable" : "available",
-    provider: "calldiff",
-    installable: true,
-    installPlan: {
-      languageIds,
-      labels: languageIds,
-      changedFiles: 1,
-      installSizeBytes: languageIds.length * 1024 * 1024,
-    },
-    ...overrides,
-  };
-}
+): CallFlowAdvert => ({
+  enabled: true,
+  available: languageIds[0] !== "javascript-typescript",
+  state:
+    languageIds[0] === "javascript-typescript" ? "unavailable" : "available",
+  provider: "calldiff",
+  installable: true,
+  installPlan: {
+    languageIds,
+    labels: languageIds,
+    changedFiles: 1,
+    installSizeBytes: languageIds.length * 1024 * 1024,
+  },
+  ...overrides,
+});
 
-function Harness({
+const Harness = ({
   enabled,
   consentAcknowledged,
   capability,
@@ -50,7 +48,7 @@ function Harness({
   consentAcknowledged: boolean;
   capability: CallFlowAdvert;
   onInstalled: () => Promise<void>;
-}) {
+}) => {
   const install = useCallFlowInstall(onInstalled, 10);
   useCallFlowAutoInstall(enabled, consentAcknowledged, capability, install);
   return (
@@ -70,7 +68,7 @@ function Harness({
       </button>
     </div>
   );
-}
+};
 
 async function render(
   enabled: boolean,
@@ -96,8 +94,8 @@ async function render(
   });
 }
 
-async function waitFor(predicate: () => boolean, label: string) {
-  for (let attempt = 0; attempt < 300; attempt++) {
+const waitFor = async (predicate: () => boolean, label: string) => {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     if (predicate()) {
       return;
     }
@@ -106,14 +104,13 @@ async function waitFor(predicate: () => boolean, label: string) {
     });
   }
   throw new Error(`Timed out waiting for ${label}`);
-}
+};
 
-function jsonResponse(payload: CallFlowInstallStatus): Response {
-  return new Response(JSON.stringify(payload), {
+const jsonResponse = (payload: CallFlowInstallStatus): Response =>
+  new Response(JSON.stringify(payload), {
     status: 200,
     headers: { "content-type": "application/json" },
   });
-}
 
 afterEach(async () => {
   globalThis.fetch = originalFetch;
@@ -206,7 +203,7 @@ describe("useCallFlowAutoInstall", () => {
         return jsonResponse({ state: "done", languageIds: body.languageIds });
       });
       const onInstalled = async () => {
-        reconciliations++;
+        reconciliations += 1;
       };
 
       await render(true, advert(["python"]), onInstalled);
@@ -229,7 +226,7 @@ describe("useCallFlowAutoInstall", () => {
     async () => {
       let posts = 0;
       globalThis.fetch = stubFetchFn(async () => {
-        posts++;
+        posts += 1;
         return jsonResponse({
           state: "error",
           error: "offline",
@@ -377,7 +374,7 @@ describe("useCallFlowAutoInstall", () => {
     async () => {
       let posts = 0;
       globalThis.fetch = stubFetchFn(async () => {
-        posts++;
+        posts += 1;
         return jsonResponse({ state: "done", languageIds: ["python"] });
       });
       await render(

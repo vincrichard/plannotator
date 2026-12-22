@@ -27,28 +27,26 @@ export type {
  * the server round-trip through ~/.plannotator/config.json is what makes these
  * choices durable. Same seam identity.ts uses for `displayName`.
  */
-export function getSavedAnnotateAgentId(): string | null {
-  return configStore.get("agentTerminalDefaultAgent") || null;
-}
+export const getSavedAnnotateAgentId = (): string | null =>
+  configStore.get("agentTerminalDefaultAgent") || null;
 
-export function saveAnnotateAgentId(agentId: string): void {
+export const saveAnnotateAgentId = (agentId: string): void => {
   configStore.set("agentTerminalDefaultAgent", agentId);
-}
+};
 
-export function getSavedAnnotateAgentTerminalSide(): AnnotateAgentTerminalSide {
-  return configStore.get("agentTerminalSide");
-}
+export const getSavedAnnotateAgentTerminalSide =
+  (): AnnotateAgentTerminalSide => configStore.get("agentTerminalSide");
 
-export function saveAnnotateAgentTerminalSide(
+export const saveAnnotateAgentTerminalSide = (
   side: AnnotateAgentTerminalSide
-): void {
+): void => {
   configStore.set("agentTerminalSide", side);
-}
+};
 
-export function resolveAnnotateAgentId(
+export const resolveAnnotateAgentId = (
   agents: AgentTerminalAgent[],
   savedAgentId: string | null
-): string {
+): string => {
   const availableAgents = agents.filter((agent) => agent.available);
   if (
     savedAgentId &&
@@ -57,10 +55,10 @@ export function resolveAnnotateAgentId(
     return savedAgentId;
   }
   return availableAgents[0]?.id ?? "";
-}
+};
 
-export function resolveAgentTerminalWebSocketUrl(path: string): string {
+export const resolveAgentTerminalWebSocketUrl = (path: string): string => {
   const url = new URL(path, window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.toString();
-}
+};

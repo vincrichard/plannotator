@@ -17,10 +17,10 @@ const PICKER_WIDTH = 192;
 const GAP = 6;
 const VIEWPORT_PADDING = 12;
 
-function computePosition(
+const computePosition = (
   anchorEl: HTMLElement,
   cursorHint?: { x: number; y: number }
-): { top: number; left: number; flipAbove: boolean } {
+): { top: number; left: number; flipAbove: boolean } => {
   const rect = anchorEl.getBoundingClientRect();
 
   // Vertical: use anchor rect for above/below decision + placement
@@ -46,7 +46,7 @@ function computePosition(
   );
 
   return { top, left, flipAbove };
-}
+};
 
 export const FloatingQuickLabelPicker: React.FC<
   FloatingQuickLabelPickerProps

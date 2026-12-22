@@ -46,7 +46,7 @@ let host: HTMLElement | null = null;
 let edits: [string, string][] = [];
 let deletes: string[] = [];
 
-async function render(annotations: CodeAnnotation[]): Promise<void> {
+const render = async (annotations: CodeAnnotation[]): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -66,9 +66,9 @@ async function render(annotations: CodeAnnotation[]): Promise<void> {
       />
     );
   });
-}
+};
 
-function card(text: string): HTMLElement {
+const card = (text: string): HTMLElement => {
   const el = [...document.querySelectorAll<HTMLElement>("div.group")].find(
     (d) => d.textContent?.includes(text)
   );
@@ -76,11 +76,10 @@ function card(text: string): HTMLElement {
     throw new Error(`no card for ${text}`);
   }
   return el;
-}
+};
 
-function button(scope: HTMLElement, title: string): HTMLButtonElement | null {
-  return scope.querySelector<HTMLButtonElement>(`button[title="${title}"]`);
-}
+const button = (scope: HTMLElement, title: string): HTMLButtonElement | null =>
+  scope.querySelector<HTMLButtonElement>(`button[title="${title}"]`);
 
 afterEach(async () => {
   if (root) {

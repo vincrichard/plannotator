@@ -28,10 +28,10 @@ export interface AttachmentStep {
  * each message in the order of its tiles. A file whose message is not in the
  * thread (it should not happen) goes last, so the count always matches.
  */
-export function attachmentSequence(
+export const attachmentSequence = (
   messages: readonly InboxMessageWire[],
   attachments: readonly InboxAttachmentState[]
-): AttachmentStep[] {
+): AttachmentStep[] => {
   const steps: AttachmentStep[] = [];
   const placed = new Set<string>();
   for (const message of messages) {
@@ -60,16 +60,16 @@ export function attachmentSequence(
     });
   }
   return steps;
-}
+};
 
 export const LAST_NOTE = "Last attachment in this thread";
 export const FIRST_NOTE = "First attachment in this thread";
 
 /** "4 of 5, checkout-mobile.png, PNG image, from Claude's 11:06 AM message": what a step says to a screen reader. */
-export function stepAnnouncement(
+export const stepAnnouncement = (
   steps: readonly AttachmentStep[],
   index: number
-): string {
+): string => {
   const step = steps[index];
   if (!step) {
     return "";
@@ -87,10 +87,10 @@ export function stepAnnouncement(
     ? `, from ${step.sender}'s ${step.sentAt} message`
     : `, from ${step.sender}`;
   return `${index + 1} of ${steps.length}, ${attachment.name}, ${kind}${changed}${from}`;
-}
+};
 
 /** Where focus is a place to type: `[` `]` and the arrows are text there. */
-export function isEditableTarget(target: EventTarget | null): boolean {
+export const isEditableTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof Element)) {
     return false;
   }
@@ -119,14 +119,14 @@ export function isEditableTarget(target: EventTarget | null): boolean {
     ].includes((el as HTMLInputElement).type);
   }
   return false;
-}
+};
 
 /** Elements that use the arrow keys themselves (the diagram canvas pans, a zoomed image scrolls, menus move). */
 const ARROW_OWNERS =
   '[data-claims-arrows="true"], [data-diagram-canvas], [role="menu"], [role="menubar"], [role="listbox"], [role="tablist"], [role="radiogroup"], [role="slider"], [role="tree"], [role="grid"]';
 
 /** Whether the key's path (through shadow roots) passes an element that scrolls horizontally. */
-function scrollsSideways(event: KeyboardEvent): boolean {
+const scrollsSideways = (event: KeyboardEvent): boolean => {
   const path =
     typeof event.composedPath === "function" ? event.composedPath() : [];
   for (const node of path) {
@@ -146,7 +146,7 @@ function scrollsSideways(event: KeyboardEvent): boolean {
     }
   }
   return false;
-}
+};
 
 export interface StepKeyContext {
   /** The pane is full screen (keys work from anywhere in the window). */
@@ -167,10 +167,10 @@ export interface StepKeyContext {
  * exists, and not when a handler already used the
  * key. Beside the thread, only when focus is in the file.
  */
-export function stepKeyIntent(
+export const stepKeyIntent = (
   event: KeyboardEvent,
   context: StepKeyContext
-): 1 | -1 | null {
+): 1 | -1 | null => {
   const { key } = event;
   const bracket = key === "]" || key === "[";
   const arrow = key === "ArrowRight" || key === "ArrowLeft";
@@ -234,4 +234,4 @@ export function stepKeyIntent(
     }
   }
   return key === "]" || key === "ArrowRight" ? 1 : -1;
-}
+};

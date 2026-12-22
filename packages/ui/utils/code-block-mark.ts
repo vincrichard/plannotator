@@ -15,15 +15,14 @@
  */
 import { AnnotationType } from "../types";
 
-export function codeBlockMarkClassName(type: AnnotationType): string {
-  return `annotation-highlight ${
+export const codeBlockMarkClassName = (type: AnnotationType): string =>
+  `annotation-highlight ${
     type === AnnotationType.DELETION
       ? "deletion"
       : type === AnnotationType.COMMENT
         ? "comment"
         : ""
   }`.trim();
-}
 
 /**
  * Wrap everything inside `codeEl` in a single annotation mark and return it.
@@ -32,11 +31,11 @@ export function codeBlockMarkClassName(type: AnnotationType): string {
  * annotation on the same block replaces the first (what has always happened)
  * instead of nesting inside it.
  */
-export function paintCodeBlockMark(
+export const paintCodeBlockMark = (
   codeEl: Element,
   id: string,
   type: AnnotationType
-): HTMLElement {
+): HTMLElement => {
   codeEl.querySelectorAll("mark[data-bind-id]").forEach((existing) => {
     const parent = existing.parentNode;
     if (!parent) {
@@ -57,4 +56,4 @@ export function paintCodeBlockMark(
   }
   codeEl.replaceChildren(wrapper);
   return wrapper;
-}
+};

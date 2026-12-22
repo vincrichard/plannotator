@@ -71,7 +71,9 @@ describe("browser URL notification", () => {
         () => new Promise<never>(() => {})
       );
 
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
       session.stop();
 
       expect(notifications).toEqual(["[Plannotator] http://localhost:4321"]);
@@ -212,11 +214,13 @@ describe("browser session cleanup", () => {
     );
     // Date.now() has millisecond resolution; make the stale session strictly
     // older than the failing start.
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 5);
+    });
 
     let attempts = 0;
     const result = await startServerWithSelfPreemption(async () => {
-      attempts++;
+      attempts += 1;
       if (attempts === 1) {
         // A concurrent sibling command binds while this start is failing;
         // its fresh session must survive the sweep.
@@ -246,7 +250,7 @@ describe("browser session cleanup", () => {
     let attempts = 0;
     await expect(
       startServerWithSelfPreemption(async () => {
-        attempts++;
+        attempts += 1;
         startBrowserDecisionSession(
           { url: "http://localhost:1", stop: () => freshStops++ },
           ctx,

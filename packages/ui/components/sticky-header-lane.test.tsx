@@ -127,7 +127,7 @@ interface TestLaneProps {
   hideQuickLabel?: boolean;
 }
 
-function ControlledLane(props: TestLaneProps) {
+const ControlledLane = (props: TestLaneProps) => {
   const [inputMethod, setInputMethod] = useState<InputMethod>("drag");
   const [mode, setMode] = useState<EditorMode>("selection");
 
@@ -140,35 +140,32 @@ function ControlledLane(props: TestLaneProps) {
       {...props}
     />
   );
-}
+};
 
-function laneWrapper(): HTMLElement {
+const laneWrapper = (): HTMLElement => {
   const element = host?.querySelector<HTMLElement>("[data-sticky-header-lane]");
   if (!element) {
     throw new Error("Expected StickyHeaderLane wrapper to render");
   }
   return element;
-}
+};
 
-function laneBar(): HTMLElement {
+const laneBar = (): HTMLElement => {
   const element = laneWrapper().firstElementChild;
   if (!(element instanceof HTMLElement)) {
     throw new TypeError("Expected StickyHeaderLane bar to render");
   }
   return element;
-}
+};
 
-function buttonFor(label: string): HTMLButtonElement | null {
-  return (
-    [...laneBar().querySelectorAll<HTMLButtonElement>("button")].find(
-      (button) =>
-        button.querySelector<HTMLSpanElement>("span:not([aria-hidden])")
-          ?.textContent === label
-    ) ?? null
-  );
-}
+const buttonFor = (label: string): HTMLButtonElement | null =>
+  [...laneBar().querySelectorAll<HTMLButtonElement>("button")].find(
+    (button) =>
+      button.querySelector<HTMLSpanElement>("span:not([aria-hidden])")
+        ?.textContent === label
+  ) ?? null;
 
-function labelFor(label: string): HTMLSpanElement {
+const labelFor = (label: string): HTMLSpanElement => {
   const element = buttonFor(label)?.querySelector<HTMLSpanElement>(
     "span:not([aria-hidden])"
   );
@@ -176,9 +173,9 @@ function labelFor(label: string): HTMLSpanElement {
     throw new Error(`Expected ${label} label to render`);
   }
   return element;
-}
+};
 
-async function mount(props: TestLaneProps = {}): Promise<void> {
+const mount = async (props: TestLaneProps = {}): Promise<void> => {
   viewport = document.createElement("div");
   actions = document.createElement("div");
   actions.setAttribute("data-sticky-actions", "");
@@ -193,21 +190,21 @@ async function mount(props: TestLaneProps = {}): Promise<void> {
       </ScrollViewportProvider>
     );
   });
-}
+};
 
-function expectNoChrome(element: HTMLElement): void {
+const expectNoChrome = (element: HTMLElement): void => {
   expect(element.classList.contains("bg-card/95")).toBe(false);
   expect(element.classList.contains("backdrop-blur-sm")).toBe(false);
   expect(element.classList.contains("shadow-sm")).toBe(false);
   expect(element.classList.contains("border")).toBe(false);
-}
+};
 
-function expectChrome(element: HTMLElement): void {
+const expectChrome = (element: HTMLElement): void => {
   expect(element.classList.contains("bg-card/95")).toBe(true);
   expect(element.classList.contains("backdrop-blur-sm")).toBe(true);
   expect(element.classList.contains("shadow-sm")).toBe(true);
   expect(element.classList.contains("border")).toBe(true);
-}
+};
 
 beforeEach(() => {
   FakeResizeObserver.instances.length = 0;

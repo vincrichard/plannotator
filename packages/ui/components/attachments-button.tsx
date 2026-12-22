@@ -12,11 +12,11 @@ import { ImageAnnotator } from "./ImageAnnotator";
  * "Login Mockup.png" → "login-mockup"
  * "annotated.png" or generic names → "image-N"
  */
-export function deriveImageName(
+export const deriveImageName = (
   originalName: string,
   existingNames: string[]
-): string {
-  const base = originalName.replace(/\.[^.]+$/, "");
+): string => {
+  const base = originalName.replace(/\.[^.]+$/u, "");
   const generic = [
     "annotated",
     "image",
@@ -29,22 +29,22 @@ export function deriveImageName(
   if (generic.includes(base.toLowerCase())) {
     let n = 1;
     while (existingNames.includes(`image-${n}`)) {
-      n++;
+      n += 1;
     }
     return `image-${n}`;
   }
 
   let name = base
     .toLowerCase()
-    .replaceAll(/[_\s]+/g, "-")
-    .replaceAll(/[^a-z0-9-]/g, "")
-    .replaceAll(/-+/g, "-")
-    .replaceAll(/^-|-$/g, "");
+    .replaceAll(/[_\s]+/gu, "-")
+    .replaceAll(/[^a-z0-9-]/gu, "")
+    .replaceAll(/-+/gu, "-")
+    .replaceAll(/^-|-$/gu, "");
 
   if (!name) {
     let n = 1;
     while (existingNames.includes(`image-${n}`)) {
-      n++;
+      n += 1;
     }
     return `image-${n}`;
   }
@@ -52,13 +52,13 @@ export function deriveImageName(
   if (existingNames.includes(name)) {
     let n = 2;
     while (existingNames.includes(`${name}-${n}`)) {
-      n++;
+      n += 1;
     }
     name = `${name}-${n}`;
   }
 
   return name;
-}
+};
 
 interface AttachmentsButtonProps {
   images: ImageAttachment[];
@@ -102,7 +102,8 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
       const rect = buttonRef.current.getBoundingClientRect();
       setPosition({
         top: rect.bottom + 8,
-        left: Math.max(8, rect.left - 100), // Center-ish, but keep on screen
+        // Center-ish, but keep on screen
+        left: Math.max(8, rect.left - 100),
       });
     }
   }, [isOpen]);
@@ -158,7 +159,8 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
     );
     const blobUrl = URL.createObjectURL(file);
     setAnnotatorImage({ file, blobUrl, initialName });
-    setIsOpen(false); // Close popover when annotator opens
+    // Close popover when annotator opens
+    setIsOpen(false);
   };
 
   const handleAnnotatorAccept = async (
@@ -215,7 +217,8 @@ export const AttachmentsButton: React.FC<AttachmentsButtonProps> = ({
     if (file) {
       handleFileSelect(file);
     }
-    e.target.value = ""; // Reset for re-selection
+    // Reset for re-selection
+    e.target.value = "";
   };
 
   const handleDrop = (e: React.DragEvent) => {

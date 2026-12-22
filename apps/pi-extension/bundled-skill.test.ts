@@ -24,7 +24,7 @@ let root: string;
 let bundled: string;
 let agentsCopy: string;
 
-function writeSkill(dir: string): string {
+const writeSkill = (dir: string): string => {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, "SKILL.md");
   writeFileSync(
@@ -32,7 +32,7 @@ function writeSkill(dir: string): string {
     `---\nname: ${BUNDLED_SKILL_NAME}\ndescription: test\n---\n`
   );
   return file;
-}
+};
 
 const skillCommand = (path: string) => ({
   name: `skill:${BUNDLED_SKILL_NAME}`,

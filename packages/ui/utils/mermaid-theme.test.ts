@@ -49,7 +49,7 @@ import {
 } from "./mermaid-theme";
 import type { MermaidThemeMode, MermaidThemeTokens } from "./mermaid-theme";
 
-const HEX = /^#[0-9a-f]{6}$/;
+const HEX = /^#[0-9a-f]{6}$/u;
 
 /**
  * Every shipped palette, both modes. Reads the tokens straight out of the CSS
@@ -63,12 +63,12 @@ const themeFiles = readdirSync(themesDir)
 expect(themeFiles.length).toBeGreaterThan(30);
 
 /** First rule whose selector list names `selector` (some files write `.theme-x,\n.theme-x.light {`). */
-function tokensFromCss(
+const tokensFromCss = (
   css: string,
   selector: string
-): MermaidThemeTokens | undefined {
-  const stripped = css.replaceAll(/\/\*[\s\S]*?\*\//g, "");
-  for (const rule of stripped.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+): MermaidThemeTokens | undefined => {
+  const stripped = css.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
+  for (const rule of stripped.matchAll(/([^{}]+)\{([^}]*)\}/gu)) {
     const selectors = at(rule, 1)
       .split(",")
       .map((sel) => sel.trim());
@@ -76,13 +76,13 @@ function tokensFromCss(
       continue;
     }
     const tokens: Record<string, string> = {};
-    for (const m of at(rule, 2).matchAll(/--([a-z-]+)\s*:\s*([^;]+);/g)) {
+    for (const m of at(rule, 2).matchAll(/--([a-z-]+)\s*:\s*([^;]+);/gu)) {
       tokens[at(m, 1)] = at(m, 2).trim();
     }
     return tokens;
   }
   return undefined;
-}
+};
 
 /** The Plannotator base palette, as `themes/plannotator.css` writes it. */
 const PLANNOTATOR_DARK: MermaidThemeTokens = {
@@ -322,15 +322,14 @@ const NESTED_VARIABLES = {
   ],
 } as const;
 
-function rgb(value: unknown): RgbColor {
+const rgb = (value: unknown): RgbColor => {
   expect(typeof value).toBe("string");
   expect(value as string).toMatch(HEX);
   return must(parseCssColor(value as string), `color ${String(value)}`);
-}
+};
 
-function ratio(vars: Record<string, unknown>, a: string, b: string): number {
-  return contrastRatio(rgb(vars[a]), rgb(vars[b]));
-}
+const ratio = (vars: Record<string, unknown>, a: string, b: string): number =>
+  contrastRatio(rgb(vars[a]), rgb(vars[b]));
 
 describe("buildMermaidThemeVariables", () => {
   test("sets every documented variable of every family as an opaque hex colour", () => {
@@ -472,8 +471,10 @@ describe("contrast guard", () => {
       background: "#202020",
       foreground: "#e0e0e0",
       card: "#242424",
-      "card-foreground": "#2a2a2a", // deliberately unreadable on the card
-      "muted-foreground": "#303030", // deliberately invisible on the page
+      // deliberately unreadable on the card
+      "card-foreground": "#2a2a2a",
+      // deliberately invisible on the page
+      "muted-foreground": "#303030",
       border: "#212121",
     };
     const vars = must(
@@ -543,7 +544,7 @@ describe("contrast guard", () => {
 
   for (const file of themeFiles) {
     const css = readFileSync(join(themesDir, file), "utf-8");
-    const id = file.replace(/\.css$/, "");
+    const id = file.replace(/\.css$/u, "");
     for (const mode of ["dark", "light"] as MermaidThemeMode[]) {
       const selector = mode === "dark" ? `.theme-${id}` : `.theme-${id}.light`;
       const tokens = tokensFromCss(css, selector);
@@ -579,7 +580,7 @@ describe("contrast guard", () => {
 });
 
 describe("applyMermaidTheme", () => {
-  function fakeRuntime() {
+  const fakeRuntime = () => {
     const calls: unknown[] = [];
     return {
       calls,
@@ -587,7 +588,7 @@ describe("applyMermaidTheme", () => {
         calls.push(config);
       },
     };
-  }
+  };
 
   test("without theme tokens it never re-initializes a fresh runtime (host fallback contract)", () => {
     __resetMermaidThemeForTests();
@@ -640,7 +641,7 @@ describe("applyMermaidTheme", () => {
  */
 describe("node shadow", () => {
   /** The `rgba(r, g, b, a)` inside a `drop-shadow(x y blur rgba(...))`. */
-  function shadowColor(filter: string): { color: RgbColor; alpha: number } {
+  const shadowColor = (filter: string): { color: RgbColor; alpha: number } => {
     const m = /rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/u.exec(filter);
     if (!m) {
       throw new Error(`no rgba in ${filter}`);
@@ -654,7 +655,7 @@ describe("node shadow", () => {
       },
       alpha: Number(m[4]),
     };
-  }
+  };
 
   test("the setting scale and the mapping amount are the same number", () => {
     expect(DEFAULT_DIAGRAM_SHADOW / 100).toBe(DEFAULT_MERMAID_SHADOW_AMOUNT);
@@ -751,7 +752,7 @@ describe("node shadow", () => {
   /** Every shipped palette, both modes: a shadow at the default, in the direction that reads. */
   for (const file of themeFiles) {
     const css = readFileSync(join(themesDir, file), "utf-8");
-    const id = file.replace(/\.css$/, "");
+    const id = file.replace(/\.css$/u, "");
     for (const mode of ["dark", "light"] as MermaidThemeMode[]) {
       const selector = mode === "dark" ? `.theme-${id}` : `.theme-${id}.light`;
       const tokens = tokensFromCss(css, selector);

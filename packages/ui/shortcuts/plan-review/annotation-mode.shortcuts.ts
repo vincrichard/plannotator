@@ -59,7 +59,7 @@ let typeToCommentCaptures = 0;
  * Held by AnnotationToolbar for the lifetime of its type-to-comment keydown
  * listener. Returns a release function; releasing more than once is safe.
  */
-export function acquireTypeToCommentCapture(): () => void {
+export const acquireTypeToCommentCapture = (): (() => void) => {
   typeToCommentCaptures += 1;
   let released = false;
   return () => {
@@ -69,7 +69,7 @@ export function acquireTypeToCommentCapture(): () => void {
     released = true;
     typeToCommentCaptures -= 1;
   };
-}
+};
 
 type AnnotationModeScope = typeof annotationModeShortcuts;
 type AnnotationModeOptions = Omit<
@@ -77,9 +77,9 @@ type AnnotationModeOptions = Omit<
   "scope"
 >;
 
-export function useAnnotationModeShortcuts(
+export const useAnnotationModeShortcuts = (
   options: AnnotationModeOptions
-): void {
+): void => {
   const guarded: ShortcutHandlers<AnnotationModeScope> = {};
   for (const actionId of Object.keys(
     options.handlers
@@ -102,4 +102,4 @@ export function useAnnotationModeShortcuts(
     ...options,
     handlers: guarded,
   });
-}
+};

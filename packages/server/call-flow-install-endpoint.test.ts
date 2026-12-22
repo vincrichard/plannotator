@@ -54,7 +54,7 @@ const recordedInstall = (
   target: string,
   onStage: (stage: CallFlowInstallStage) => void = () => {}
 ) => {
-  installCalls++;
+  installCalls += 1;
   installedTargets.push(target);
   return installImpl(onStage);
 };
@@ -108,13 +108,13 @@ try {
 const { CALLDIFF_COMMIT, CALLDIFF_VERSION, getCallFlowManagedRuntimeDir } =
   actualShared;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-async function reservePort(): Promise<number> {
+const reservePort = async (): Promise<number> => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -124,21 +124,24 @@ async function reservePort(): Promise<number> {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   return port;
-}
+};
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+const deferred = <T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} => {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((resolvePromise) => {
     resolve = resolvePromise;
   });
   return { promise, resolve };
-}
+};
 
 interface InstallStatusBody {
   state: string;
@@ -149,17 +152,18 @@ interface InstallStatusBody {
   reason?: string;
 }
 
-async function getInstallStatus(serverUrl: string): Promise<InstallStatusBody> {
-  return await fetch(`${serverUrl}/api/call-flow/install-status`).then(
+const getInstallStatus = async (
+  serverUrl: string
+): Promise<InstallStatusBody> =>
+  await fetch(`${serverUrl}/api/call-flow/install-status`).then(
     (response) => response.json() as Promise<InstallStatusBody>
   );
-}
 
-async function waitForInstallState(
+const waitForInstallState = async (
   serverUrl: string,
   state: string
-): Promise<InstallStatusBody> {
-  for (let attempt = 0; attempt < 300; attempt++) {
+): Promise<InstallStatusBody> => {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
     const status = await getInstallStatus(serverUrl);
     if (status.state === state) {
       return status;
@@ -167,10 +171,10 @@ async function waitForInstallState(
     await Bun.sleep(10);
   }
   throw new Error(`Timed out waiting for install state ${state}`);
-}
+};
 
 /** Write a runtime layout the REAL resolveCallFlowRuntime accepts as installed. */
-function materializeFakeRuntime(): void {
+const materializeFakeRuntime = (): void => {
   const runtimeDir = getCallFlowManagedRuntimeDir();
   const packageRoot = join(runtimeDir, "node_modules", "calldiff");
   mkdirSync(join(packageRoot, "dist"), { recursive: true });
@@ -206,16 +210,16 @@ function materializeFakeRuntime(): void {
       JSON.stringify({ name, version })
     );
   }
-}
+};
 
 /** Put a fake `node` that reports v24.0.0 first on PATH (POSIX only). */
-function installFakeNode(): void {
+const installFakeNode = (): void => {
   const binDir = makeTempDir("plannotator-call-flow-fake-node-");
   const nodePath = join(binDir, "node");
   writeFileSync(nodePath, "#!/usr/bin/env bash\necho v24.0.0\n", "utf-8");
   chmodSync(nodePath, 0o755);
   process.env.PATH = `${binDir}:${originalPath ?? ""}`;
-}
+};
 
 afterEach(() => {
   // Restore every process-global this file's tests touched (delete when a

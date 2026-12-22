@@ -6,7 +6,7 @@
  */
 export const isMac =
   typeof navigator !== "undefined" &&
-  /Mac|iPhone|iPad/.test(navigator.platform);
+  /Mac|iPhone|iPad/u.test(navigator.platform);
 export const modKey = isMac ? "⌘" : "Ctrl";
 export const altKey = isMac ? "⌥" : "Alt";
 export const submitHint = isMac ? "⌘↵" : "Ctrl+Enter";
@@ -23,11 +23,9 @@ export const modKeyWord = isMac ? "Cmd" : "Ctrl";
  */
 export const modEventKey = isMac ? "Meta" : "Control";
 /** Whether the primary modifier is down for this event, on this platform. */
-export function isModKeyHeld(event: {
+export const isModKeyHeld = (event: {
   metaKey: boolean;
   ctrlKey: boolean;
-}): boolean {
-  return isMac ? event.metaKey : event.ctrlKey;
-}
+}): boolean => (isMac ? event.metaKey : event.ctrlKey);
 export const isWindows =
   typeof navigator !== "undefined" && navigator.platform.startsWith("Win");

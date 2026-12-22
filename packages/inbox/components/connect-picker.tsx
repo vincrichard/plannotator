@@ -10,7 +10,7 @@ import type {
 } from "../harnesses";
 import { Icon, TabGlyph } from "../icons";
 
-export function CopyButton({ text }: { text: string }) {
+export const CopyButton = ({ text }: { text: string }) => {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -28,22 +28,20 @@ export function CopyButton({ text }: { text: string }) {
       {copied ? "Copied" : "Copy"}
     </button>
   );
-}
+};
 
 /** A code box with Copy, under its file path when it has one. */
-export function CodeBox({ text, label }: { text: string; label?: string }) {
-  return (
-    <>
-      {label && <div className="ib-clab">{label}</div>}
-      <div className="ib-cbox">
-        <pre>{text}</pre>
-        <CopyButton text={text} />
-      </div>
-    </>
-  );
-}
+export const CodeBox = ({ text, label }: { text: string; label?: string }) => (
+  <>
+    {label && <div className="ib-clab">{label}</div>}
+    <div className="ib-cbox">
+      <pre>{text}</pre>
+      <CopyButton text={text} />
+    </div>
+  </>
+);
 
-function ArtefactView({ artefact }: { artefact: Artefact }) {
+const ArtefactView = ({ artefact }: { artefact: Artefact }) => {
   if (artefact.kind === "link") {
     return (
       <div>
@@ -61,12 +59,12 @@ function ArtefactView({ artefact }: { artefact: Artefact }) {
   return (
     <CodeBox
       text={artefact.text}
-      {...(artefact.label !== undefined ? { label: artefact.label } : {})}
+      {...(artefact.label === undefined ? {} : { label: artefact.label })}
     />
   );
-}
+};
 
-function Another({ summary, body }: { summary: string; body?: Artefact }) {
+const Another = ({ summary, body }: { summary: string; body?: Artefact }) => {
   const [open, setOpen] = useState(false);
   if (!body) {
     return (
@@ -96,7 +94,7 @@ function Another({ summary, body }: { summary: string; body?: Artefact }) {
       )}
     </div>
   );
-}
+};
 
 export interface ConnectPickerProps {
   harnesses: readonly Harness[];
@@ -107,13 +105,13 @@ export interface ConnectPickerProps {
 }
 
 /** Tabs per harness, then the one verified way to add the Inbox there and one note (Workspaces' ConnectAgentSheet shape). */
-export function ConnectPicker({
+export const ConnectPicker = ({
   harnesses,
   initial,
   context,
   compact,
   icons,
-}: ConnectPickerProps) {
+}: ConnectPickerProps) => {
   const [selected, setSelected] = useState<HarnessId>(initial);
   const harness = harnesses.find((h) => h.id === selected) ?? harnesses[0];
   if (!harness) {
@@ -147,12 +145,12 @@ export function ConnectPicker({
         {panel.another && (
           <Another
             summary={panel.another.summary}
-            {...(panel.another.body !== undefined
-              ? { body: panel.another.body }
-              : {})}
+            {...(panel.another.body === undefined
+              ? {}
+              : { body: panel.another.body })}
           />
         )}
       </div>
     </div>
   );
-}
+};

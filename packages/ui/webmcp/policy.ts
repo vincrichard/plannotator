@@ -32,7 +32,7 @@ const defaultPolicy: ResolvedWebMcpPolicy = {
 let policy: ResolvedWebMcpPolicy = defaultPolicy;
 
 /** Override the provider policy. Call once at app startup. */
-export function setWebMcpPolicy(next: WebMcpPolicy): void {
+export const setWebMcpPolicy = (next: WebMcpPolicy): void => {
   policy = {
     enabled: next.enabled ?? defaultPolicy.enabled,
     namePrefix:
@@ -40,14 +40,12 @@ export function setWebMcpPolicy(next: WebMcpPolicy): void {
         ? next.namePrefix
         : defaultPolicy.namePrefix,
   };
-}
+};
 
 /** Reset to Plannotator's default policy. Mainly for tests. */
-export function resetWebMcpPolicy(): void {
+export const resetWebMcpPolicy = (): void => {
   policy = defaultPolicy;
-}
+};
 
 /** Read the active policy at call time (so a late override is honored). */
-export function getWebMcpPolicy(): ResolvedWebMcpPolicy {
-  return policy;
-}
+export const getWebMcpPolicy = (): ResolvedWebMcpPolicy => policy;

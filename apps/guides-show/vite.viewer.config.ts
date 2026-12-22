@@ -71,7 +71,7 @@ export default defineConfig({
           if (name.endsWith(".css")) {
             return "viewer.[hash].css";
           }
-          if (/\.(woff2?|ttf|otf)$/.test(name)) {
+          if (/\.(woff2?|ttf|otf)$/u.test(name)) {
             return "fonts/[name].[hash][extname]";
           }
           return "assets/[name].[hash][extname]";

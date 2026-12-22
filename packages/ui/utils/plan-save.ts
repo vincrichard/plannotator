@@ -20,30 +20,32 @@ export interface PlanSaveSettings {
 
 const DEFAULT_SETTINGS: PlanSaveSettings = {
   enabled: true,
-  customPath: null, // null means use default ~/.plannotator/plans/
+  // null means use default ~/.plannotator/plans/
+  customPath: null,
 };
 
 /**
  * Get current plan save settings from storage
  */
-export function getPlanSaveSettings(): PlanSaveSettings {
+export const getPlanSaveSettings = (): PlanSaveSettings => {
   const enabled = storage.getItem(STORAGE_KEY_ENABLED);
   const customPath = storage.getItem(STORAGE_KEY_PATH);
 
   return {
-    enabled: enabled !== "false", // default to true
+    // default to true
+    enabled: enabled !== "false",
     customPath: customPath || null,
   };
-}
+};
 
 /**
  * Save plan save settings to storage
  */
-export function savePlanSaveSettings(settings: PlanSaveSettings): void {
+export const savePlanSaveSettings = (settings: PlanSaveSettings): void => {
   storage.setItem(STORAGE_KEY_ENABLED, String(settings.enabled));
   if (settings.customPath) {
     storage.setItem(STORAGE_KEY_PATH, settings.customPath);
   } else {
     storage.removeItem(STORAGE_KEY_PATH);
   }
-}
+};

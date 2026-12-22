@@ -17,7 +17,7 @@ interface ArchiveBrowserProps {
   isLoading: boolean;
 }
 
-function relativeTime(dateStr: string): string {
+const relativeTime = (dateStr: string): string => {
   if (!dateStr) {
     return "";
   }
@@ -38,7 +38,7 @@ function relativeTime(dateStr: string): string {
     return `${Math.floor(diff / 604_800_000)}w ago`;
   }
   return dateStr;
-}
+};
 
 export const ArchiveBrowser: React.FC<ArchiveBrowserProps> = ({
   plans,

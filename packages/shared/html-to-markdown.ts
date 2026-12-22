@@ -27,6 +27,4 @@ td.remove(["style", "script", "noscript"]);
  * Uses a module-level TurndownService singleton (stateless, safe to reuse).
  * GFM tables, strikethrough, and task lists are supported via turndown-plugin-gfm.
  */
-export function htmlToMarkdown(html: string): string {
-  return td.turndown(html);
-}
+export const htmlToMarkdown = (html: string): string => td.turndown(html);

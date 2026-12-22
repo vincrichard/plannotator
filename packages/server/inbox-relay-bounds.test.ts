@@ -8,7 +8,7 @@ import { expect, test } from "bun:test";
 import { RELAY_BODY_LIMIT, readRelayBody } from "./inbox-relay";
 
 /** A stream of `chunks` chunks of `size` bytes that counts what was pulled and whether it was cancelled. */
-function counted(chunks: number, size: number) {
+const counted = (chunks: number, size: number) => {
   const seen = { pulled: 0, cancelled: false };
   const stream = new ReadableStream<Uint8Array>({
     pull(controller) {
@@ -24,7 +24,7 @@ function counted(chunks: number, size: number) {
     },
   });
   return { stream, seen };
-}
+};
 
 test("the bound is 3/4 of Cloudflare's 32 MiB message (base64 grows a body by 4/3)", () => {
   expect(RELAY_BODY_LIMIT).toBe(24 * 1024 * 1024);

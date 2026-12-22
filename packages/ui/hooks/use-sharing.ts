@@ -97,14 +97,14 @@ type ShortShareUrlLifecycle =
 // ("café", "中文-notes"), or raw HTML ids ("MySection") — miss at least one
 // of those signals. So: run share parsing only when the hash looks like a
 // share payload. Everything else is left for Viewer to scroll to (or ignore).
-function looksLikeSharePayload(rawHash: string): boolean {
-  const hash = rawHash.replace(/^#/, "").split("?")[0] ?? "";
+const looksLikeSharePayload = (rawHash: string): boolean => {
+  const hash = rawHash.replace(/^#/u, "").split("?")[0] ?? "";
   return (
-    hash.length >= 30 && /^[A-Za-z0-9_-]+$/.test(hash) && /[A-Z]/.test(hash)
+    hash.length >= 30 && /^[A-Za-z0-9_-]+$/u.test(hash) && /[A-Z]/u.test(hash)
   );
-}
+};
 
-export function useSharing(
+export const useSharing = (
   markdown: string,
   annotations: Annotation[],
   globalAttachments: ImageAttachment[],
@@ -120,7 +120,7 @@ export function useSharing(
   setShareHtml?: (h: string) => void,
   setRenderAs?: (m: "markdown" | "html") => void,
   contentRevision = 0
-): UseSharingResult {
+): UseSharingResult => {
   const [isSharedSession, setIsSharedSession] = useState(false);
   const [isLoadingShared, setIsLoadingShared] = useState(true);
   const [shareUrl, setShareUrl] = useState("");
@@ -172,7 +172,7 @@ export function useSharing(
   const loadFromHash = useCallback(async () => {
     try {
       // Check for short URL path pattern: /p/<id>
-      const pathMatch = /^\/p\/([A-Za-z0-9]{6,16})$/.exec(
+      const pathMatch = /^\/p\/([A-Za-z0-9]{6,16})$/u.exec(
         window.location.pathname
       );
       if (pathMatch && pathMatch[1] !== undefined) {
@@ -232,7 +232,7 @@ export function useSharing(
           // Remove the /p/<id> path from browser history so a refresh doesn't
           // attempt a network fetch. The plan is now held in memory.
           const basePath =
-            window.location.pathname.replace(/\/p\/[A-Za-z0-9]+$/, "") || "/";
+            window.location.pathname.replace(/\/p\/[A-Za-z0-9]+$/u, "") || "/";
           window.history.replaceState({}, "", basePath);
 
           return true;
@@ -326,7 +326,8 @@ export function useSharing(
     loadFromHash().finally(() => {
       setIsLoadingShared(false);
     });
-  }, []); // Only run on mount
+    // Only run on mount
+  }, []);
 
   // Listen for hash changes (when user pastes a new share URL)
   useEffect(() => {
@@ -449,8 +450,8 @@ export function useSharing(
         annotations,
         globalAttachments,
         {
-          ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
-          ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
+          ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
+          ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
         },
         htmlForShare
       );
@@ -504,7 +505,7 @@ export function useSharing(
         let payload: SharePayload | undefined;
 
         // Check for short URL pattern: /p/<id> with optional #key=<key> fragment
-        const shortMatch = /\/p\/([A-Za-z0-9]{6,16})(?:#(.*))?(?:\?|$)/.exec(
+        const shortMatch = /\/p\/([A-Za-z0-9]{6,16})(?:#(.*))?(?:\?|$)/u.exec(
           url
         );
         if (shortMatch && shortMatch[1] !== undefined) {
@@ -561,10 +562,10 @@ export function useSharing(
             .split("\n")
             .find((l) => l.startsWith("#"));
           if (titleLine) {
-            planTitle = titleLine.replace(/^#+\s*/, "").trim();
+            planTitle = titleLine.replace(/^#+\s*/u, "").trim();
           }
         } else if (payload.h) {
-          const titleMatch = /<title[^>]*>([^<]+)<\/title>/i.exec(payload.h);
+          const titleMatch = /<title[^>]*>([^<]+)<\/title>/iu.exec(payload.h);
           if (titleMatch && titleMatch[1] !== undefined) {
             planTitle = titleMatch[1].trim();
           }
@@ -670,4 +671,4 @@ export function useSharing(
     shareLoadError,
     clearShareLoadError,
   };
-}
+};

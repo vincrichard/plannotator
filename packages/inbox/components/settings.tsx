@@ -93,7 +93,7 @@ const PERMISSION_LABEL: Record<NotificationPermission | "unsupported", string> =
   };
 
 /** A row's switch, named by its visible title. */
-function Switch({
+const Switch = ({
   on,
   labelledBy,
   label,
@@ -105,20 +105,18 @@ function Switch({
   label?: string;
   disabled?: boolean;
   onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      className="ib-sw"
-      aria-checked={on}
-      aria-labelledby={labelledBy}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-    />
-  );
-}
+}) => (
+  <button
+    type="button"
+    role="switch"
+    className="ib-sw"
+    aria-checked={on}
+    aria-labelledby={labelledBy}
+    aria-label={label}
+    disabled={disabled}
+    onClick={onClick}
+  />
+);
 
 /**
  * The question sound (design of record: .product/approved/inbox-sound/): one
@@ -127,7 +125,7 @@ function Switch({
  * the slider plays the sound once at the new level. Before the first click in
  * the tab, one line says Chrome needs it.
  */
-function SoundRow({ sound }: { sound: InboxSound }) {
+const SoundRow = ({ sound }: { sound: InboxSound }) => {
   const { enabled, volume } = sound.settings;
   const [live, setLive] = useState(volume);
   const slider = useRef<HTMLInputElement>(null);
@@ -209,7 +207,7 @@ function SoundRow({ sound }: { sound: InboxSound }) {
       )}
     </>
   );
-}
+};
 
 const THEME_CHOICES = [
   { id: "light", label: "Light", icon: "sun" },
@@ -223,7 +221,7 @@ const THEME_CHOICES = [
  * preference, so plan review follows it too), and how the Inbox gets your
  * attention when an agent asks: desktop notifications and the sound.
  */
-function GeneralSection({
+const GeneralSection = ({
   settings,
   permission,
   onToggleNotifications,
@@ -233,7 +231,7 @@ function GeneralSection({
   permission: NotificationPermission | "unsupported";
   onToggleNotifications: (next: boolean) => void;
   sound?: InboxSound;
-}) {
+}) => {
   const { mode, shown, choose } = useInboxTheme();
   const notificationsOn =
     settings.notifications.enabled && permission === "granted";
@@ -338,7 +336,7 @@ function GeneralSection({
       </section>
     </>
   );
-}
+};
 
 /**
  * Agents (the approved "inbox-agent-awareness" design, 08-09): one group per
@@ -346,7 +344,7 @@ function GeneralSection({
  * Until the agents are read (or on an Inbox that cannot list them), the
  * tool switches and the harness picker as before.
  */
-function AgentsSection({
+const AgentsSection = ({
   settings,
   context,
   onToggleTool,
@@ -358,7 +356,7 @@ function AgentsSection({
   onToggleTool: (host: AgentToolHost, next: boolean) => void;
   agents?: InboxAgentsModel | null;
   onAgents?: (next: InboxAgentsModel) => void;
-}) {
+}) => {
   if (agents && onAgents) {
     return (
       <section className="ib-sgroup" aria-label="Agents">
@@ -435,14 +433,14 @@ function AgentsSection({
       </section>
     </>
   );
-}
+};
 
 /**
  * Delete thread / Delete project (record 7.1): a first click asks "Delete?
  * Click again" for a few seconds, a second one deletes. Nothing is undone
  * once deleted, so one stray click never removes a project.
  */
-function DeleteLink({
+const DeleteLink = ({
   label,
   what,
   onDelete,
@@ -450,7 +448,7 @@ function DeleteLink({
   label: string;
   what: string;
   onDelete: () => Promise<void>;
-}) {
+}) => {
   const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
   useEffect(() => {
     if (state !== "confirm") {
@@ -490,9 +488,9 @@ function DeleteLink({
       {state === "confirm" ? "Delete? Click again" : label}
     </button>
   );
-}
+};
 
-function StoreTable({
+const StoreTable = ({
   store,
   onDeleteThread,
   onDeleteProject,
@@ -500,7 +498,7 @@ function StoreTable({
   store: SettingsModel["store"];
   onDeleteThread: (threadId: string) => Promise<void>;
   onDeleteProject: (projectId: string) => Promise<void>;
-}) {
+}) => {
   const [open, setOpen] = useState<string | null>(
     store.projects[0]?.id ?? null
   );
@@ -592,7 +590,7 @@ function StoreTable({
       </tbody>
     </table>
   );
-}
+};
 
 const LEDE: Record<SettingsSection, string> = {
   general: "How the Inbox looks, and how it gets your attention.",
@@ -612,7 +610,7 @@ const LEDE: Record<SettingsSection, string> = {
  * Storage, About) and one section per page at `#settings/<section>`. On a
  * phone, a list of the sections, then one section with "‹ Settings".
  */
-export function SettingsPage(props: SettingsPageProps) {
+export const SettingsPage = (props: SettingsPageProps) => {
   const {
     settings,
     context,
@@ -772,7 +770,7 @@ export function SettingsPage(props: SettingsPageProps) {
             settings={settings}
             permission={permission}
             onToggleNotifications={onToggleNotifications}
-            {...(sound !== undefined ? { sound } : {})}
+            {...(sound === undefined ? {} : { sound })}
           />
         );
         break;
@@ -783,10 +781,10 @@ export function SettingsPage(props: SettingsPageProps) {
             settings={settings}
             context={context}
             onToggleTool={onToggleTool}
-            {...(props.agents !== undefined ? { agents: props.agents } : {})}
-            {...(props.onAgents !== undefined
-              ? { onAgents: props.onAgents }
-              : {})}
+            {...(props.agents === undefined ? {} : { agents: props.agents })}
+            {...(props.onAgents === undefined
+              ? {}
+              : { onAgents: props.onAgents })}
           />
         );
         break;
@@ -900,7 +898,7 @@ export function SettingsPage(props: SettingsPageProps) {
         {loadFailed && (
           <LoadError
             error={error}
-            {...(onRetry !== undefined ? { onRetry } : {})}
+            {...(onRetry === undefined ? {} : { onRetry })}
           />
         )}
       </div>
@@ -920,7 +918,7 @@ export function SettingsPage(props: SettingsPageProps) {
           <>
             <LoadError
               error={error}
-              {...(onRetry !== undefined ? { onRetry } : {})}
+              {...(onRetry === undefined ? {} : { onRetry })}
             />
             <div className="ib-skel" aria-hidden="true" />
             <div className="ib-skel" aria-hidden="true" />
@@ -991,7 +989,7 @@ export function SettingsPage(props: SettingsPageProps) {
       </div>
     </div>
   );
-}
+};
 
 function LoadError({
   error,

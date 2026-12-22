@@ -93,12 +93,12 @@ const TAKEOVER_ORIGINS: ReadonlySet<string> = new Set([
 const PERSON_ORIGINS: ReadonlySet<string> = new Set(["composer", "bridge"]);
 
 /** The turn a prompt would take over, or null. */
-function takeoverTurn(prompt: Omit<EnteredPrompt, "text">): string | null {
+const takeoverTurn = (prompt: Omit<EnteredPrompt, "text">): string | null => {
   if (prompt.fromUs || !prompt.turnId || !prompt.originKind) {
     return null;
   }
   return TAKEOVER_ORIGINS.has(prompt.originKind) ? prompt.turnId : null;
-}
+};
 
 interface ActiveAsk {
   askId: string;
@@ -447,7 +447,7 @@ export class TurnTracker {
 }
 
 /** The engine's frame around a plugin's prompt at turn.start. */
-const PLUGIN_FRAME = /^The [^\n]{1,200}? plugin sent a message:\s*/;
+const PLUGIN_FRAME = /^The [^\n]{1,200}? plugin sent a message:\s*/u;
 
 /**
  * Whether a turn's text is our question. The engine may wrap a plugin's

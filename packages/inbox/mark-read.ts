@@ -17,16 +17,13 @@ import { agentName, plural } from "./format";
 export const MARK_READ_UNDO_MS = 7000;
 
 /** Something here waits on the person: a question, or news they have not looked at. */
-export function waitsOnPerson(
+export const waitsOnPerson = (
   row: Pick<InboxListRow, "section" | "unseen" | "answered_not_sent">
-): boolean {
-  return (
-    row.section === "stopped" ||
-    row.section === "holding" ||
-    row.section === "waiting" ||
-    (row.section === "new" && (row.unseen > 0 || row.answered_not_sent))
-  );
-}
+): boolean =>
+  row.section === "stopped" ||
+  row.section === "holding" ||
+  row.section === "waiting" ||
+  (row.section === "new" && (row.unseen > 0 || row.answered_not_sent));
 
 /**
  * The thread can be marked read now, or is marked read (the pressed button
@@ -34,7 +31,7 @@ export function waitsOnPerson(
  * after the archive (`agent_after_archive`): Mark read handles that, and the
  * thread goes back to the archive.
  */
-export function canToggleRead(
+export const canToggleRead = (
   row: Pick<
     InboxListRow,
     | "section"
@@ -44,15 +41,15 @@ export function canToggleRead(
     | "read_at"
     | "agent_after_archive"
   >
-): boolean {
+): boolean => {
   if (row.resolved_at !== null && row.agent_after_archive !== true) {
     return false;
   }
   return (row.read_at ?? null) !== null || waitsOnPerson(row);
-}
+};
 
 /** The list row's quiet hover action: on rows that wait on the person, never on Sent or Quiet. */
-export function offersRowMarkRead(
+export const offersRowMarkRead = (
   row: Pick<
     InboxListRow,
     | "section"
@@ -61,12 +58,9 @@ export function offersRowMarkRead(
     | "resolved_at"
     | "back_from_archive"
   >
-): boolean {
-  return (
-    (row.resolved_at === null || row.back_from_archive === true) &&
-    waitsOnPerson(row)
-  );
-}
+): boolean =>
+  (row.resolved_at === null || row.back_from_archive === true) &&
+  waitsOnPerson(row);
 
 export interface MarkReadToast {
   text: string;
@@ -83,13 +77,13 @@ export interface MarkReadToast {
  * the list holds still and the row moves to Quiet when the list next settles
  * (settle.ts); the toast must not say it already moved.
  */
-export function markReadToast(
+export const markReadToast = (
   before: Pick<InboxListRow, "subject" | "author" | "questions"> & {
     resolved_at?: string | null;
   },
   closed: number,
   deferred = false
-): MarkReadToast {
+): MarkReadToast => {
   const agent = agentName(before.author);
   const subject = `“${before.subject ?? "(no subject)"}”`;
   // A thread that came back from the archive goes back there; any other goes to Quiet. With a thread
@@ -129,4 +123,4 @@ export function markReadToast(
     sub: `It comes back when ${agent} writes again.${told ? ` ${told}` : ""}`,
     warn: false,
   };
-}
+};

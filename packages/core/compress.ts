@@ -6,7 +6,7 @@
  * @plannotator/ui import from here — single source of truth.
  */
 
-export async function compress(data: unknown): Promise<string> {
+export const compress = async (data: unknown): Promise<string> => {
   const json = JSON.stringify(data);
   const byteArray = new TextEncoder().encode(json);
 
@@ -26,9 +26,9 @@ export async function compress(data: unknown): Promise<string> {
   }
   const base64 = btoa(binary);
   return base64.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-}
+};
 
-export async function decompress(b64: string): Promise<unknown> {
+export const decompress = async (b64: string): Promise<unknown> => {
   const base64 = b64.replaceAll("-", "+").replaceAll("_", "/");
 
   const binary = atob(base64);
@@ -43,4 +43,4 @@ export async function decompress(b64: string): Promise<unknown> {
   const json = new TextDecoder().decode(buffer);
 
   return JSON.parse(json);
-}
+};

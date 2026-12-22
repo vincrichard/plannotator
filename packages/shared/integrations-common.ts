@@ -7,8 +7,10 @@ export interface ObsidianConfig {
   vaultPath: string;
   folder: string;
   plan: string;
-  filenameFormat?: string; // Custom format string, e.g. '{YYYY}-{MM}-{DD} - {title}'
-  filenameSeparator?: "space" | "dash" | "underscore"; // Replace spaces in filename
+  // Custom format string, e.g. '{YYYY}-{MM}-{DD} - {title}'
+  filenameFormat?: string;
+  // Replace spaces in filename
+  filenameSeparator?: "space" | "dash" | "underscore";
 }
 
 export interface BearConfig {
@@ -33,7 +35,7 @@ export interface IntegrationResult {
  * Detect Obsidian vaults by reading Obsidian's config file
  * Returns array of vault paths found on the system
  */
-export function detectObsidianVaults(): string[] {
+export const detectObsidianVaults = (): string[] => {
   try {
     const home = process.env.HOME || process.env.USERPROFILE || "";
     let configPath: string;
@@ -76,14 +78,14 @@ export function detectObsidianVaults(): string[] {
   } catch {
     return [];
   }
-}
+};
 
 // --- Frontmatter and Filename Generation ---
 
 /**
  * Generate frontmatter for the note
  */
-export function generateFrontmatter(tags: string[]): string {
+export const generateFrontmatter = (tags: string[]): string => {
   const now = new Date().toISOString();
   const tagList = tags.map((t) => t.toLowerCase()).join(", ");
   return `---
@@ -91,26 +93,32 @@ created: ${now}
 source: plannotator
 tags: [${tagList}]
 ---`;
-}
+};
 
 /**
  * Extract title from markdown (first H1 heading)
  */
-export function extractTitle(markdown: string): string {
-  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
+export const extractTitle = (markdown: string): string => {
+  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/imu.exec(
     markdown
   );
   if (h1Match?.[1]) {
     // Clean up the title for use as filename
-    return h1Match[1]
-      .trim()
-      .replaceAll(/[<>:"/\\|?*(){}\[\]#~`]/g, "") // Remove invalid/problematic filename chars
-      .replaceAll(/\s+/g, " ") // Normalize whitespace
-      .trim() // Re-trim after stripping
-      .slice(0, 50); // Limit length
+    return (
+      h1Match[1]
+        .trim()
+        // Remove invalid/problematic filename chars
+        .replaceAll(/[<>:"/\\|?*(){}\[\]#~`]/gu, "")
+        // Normalize whitespace
+        .replaceAll(/\s+/gu, " ")
+        // Re-trim after stripping
+        .trim()
+        // Limit length
+        .slice(0, 50)
+    );
   }
   return "Plan";
-}
+};
 
 /** Default filename format matching original behavior */
 export const DEFAULT_FILENAME_FORMAT =
@@ -136,11 +144,11 @@ export const DEFAULT_FILENAME_FORMAT =
  * Default format: '{title} - {Mon} {D}, {YYYY} {h}-{mm}{ampm}'
  * Example output: 'User Authentication - Jan 2, 2026 2-30pm.md'
  */
-export function generateFilename(
+export const generateFilename = (
   markdown: string,
   format?: string,
   separator?: "space" | "dash" | "underscore"
-): string {
+): string => {
   const title = extractTitle(markdown);
   const now = new Date();
 
@@ -180,14 +188,14 @@ export function generateFilename(
 
   const template = format?.trim() || DEFAULT_FILENAME_FORMAT;
   const result = template.replaceAll(
-    /\{(\w+)\}/g,
+    /\{(\w+)\}/gu,
     (match, key) => vars[key] ?? match
   );
 
   // Sanitize: remove characters invalid in filenames
   let sanitized = result
-    .replaceAll(/[<>:"/\\|?*]/g, "")
-    .replaceAll(/\s+/g, " ")
+    .replaceAll(/[<>:"/\\|?*]/gu, "")
+    .replaceAll(/\s+/gu, " ")
     .trim();
 
   // Apply separator preference (replace spaces with dash or underscore)
@@ -198,18 +206,17 @@ export function generateFilename(
   }
 
   return sanitized.endsWith(".md") ? sanitized : `${sanitized}.md`;
-}
+};
 
 // --- Bear Integration ---
 
-export function stripH1(plan: string): string {
-  return plan.replace(/^#\s+.+\n?/m, "").trimStart();
-}
+export const stripH1 = (plan: string): string =>
+  plan.replace(/^#\s+.+\n?/mu, "").trimStart();
 
-export function buildHashtags(
+export const buildHashtags = (
   customTags: string | undefined,
   autoTags: string[]
-): string {
+): string => {
   if (customTags?.trim()) {
     return customTags
       .split(",")
@@ -218,17 +225,16 @@ export function buildHashtags(
       .join(" ");
   }
   return autoTags.map((t) => `#${t}`).join(" ");
-}
+};
 
-export function buildBearContent(
+export const buildBearContent = (
   body: string,
   hashtags: string,
   tagPosition: "prepend" | "append"
-): string {
-  return tagPosition === "prepend"
+): string =>
+  tagPosition === "prepend"
     ? `${hashtags}\n\n${body}`
     : `${body}\n\n${hashtags}`;
-}
 
 // --- Octarine Integration ---
 
@@ -236,8 +242,9 @@ export function buildBearContent(
  * Generate YAML frontmatter for an Octarine note.
  * Uses Octarine's property format (list-style tags, Status, Author, Last Edited).
  */
-export function generateOctarineFrontmatter(tags: string[]): string {
-  const now = new Date().toISOString().slice(0, 16); // YYYY-MM-DDTHH:MM
+export const generateOctarineFrontmatter = (tags: string[]): string => {
+  // YYYY-MM-DDTHH:MM
+  const now = new Date().toISOString().slice(0, 16);
   const tagLines = tags.map((t) => `  - ${t.toLowerCase()}`).join("\n");
   return `---\ntags:\n${tagLines}\nStatus: Draft\nAuthor: plannotator\nLast Edited: ${now}\n---`;
-}
+};

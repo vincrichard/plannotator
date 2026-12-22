@@ -14,11 +14,11 @@
  * domain and shows the URL as a transcript notice instead (`notifyUrl` in
  * `v2-client.ts`); on that client the toast call below is a no-op.
  */
-export function announceSessionUrl(
+export const announceSessionUrl = (
   client: any,
   label: string,
   url: string
-): void {
+): void => {
   const message = `Open ${label}: ${url}`;
   try {
     void client?.app?.log?.({
@@ -41,4 +41,4 @@ export function announceSessionUrl(
   } catch {
     // Toast delivery is best-effort.
   }
-}
+};

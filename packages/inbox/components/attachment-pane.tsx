@@ -152,10 +152,10 @@ export interface AttachmentPaneHandle {
  * existing comment being edited whose words differ from the saved ones: its
  * textarea. `savedText` answers an annotation's saved words by id.
  */
-export function unsavedComposer(
+export const unsavedComposer = (
   pane: HTMLElement | null,
   savedText: (id: string) => string | undefined = () => {}
-): HTMLTextAreaElement | null {
+): HTMLTextAreaElement | null => {
   const typed = (area: HTMLTextAreaElement) => area.value.trim() !== "";
   // Plannotator's comment popover (text, HTML pinpoint, code lines) draws in a portal on the page.
   for (const area of document.querySelectorAll<HTMLTextAreaElement>(
@@ -208,10 +208,10 @@ export function unsavedComposer(
     }
   }
   return null;
-}
+};
 
 /** The element that scrolls the open file (a document, code, or an image at its own size). */
-function scrollerOf(pane: HTMLElement | null): HTMLElement | null {
+const scrollerOf = (pane: HTMLElement | null): HTMLElement | null => {
   if (!pane) {
     return null;
   }
@@ -226,7 +226,7 @@ function scrollerOf(pane: HTMLElement | null): HTMLElement | null {
     return code;
   }
   return pane.querySelector<HTMLElement>(".ib-imgstage");
-}
+};
 
 /** What the pane keeps per file until it closes: the version chosen, where it was read to, and the image's size. */
 interface FileMemory {
@@ -561,7 +561,9 @@ export const AttachmentPane = forwardRef<
     );
     setGuardSaving(true);
     // The composer submits and React draws its answer before the save is read.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
     const started = saves.current.count > before ? saves.current.last : null;
     const ok = started ? await started : false;
     setGuardSaving(false);
@@ -1037,7 +1039,7 @@ export const AttachmentPane = forwardRef<
                     : undefined
                 }
                 onOpenLink={(href) => {
-                  if (/^https?:\/\//i.test(href)) {
+                  if (/^https?:\/\//iu.test(href)) {
                     window.open(href, "_blank", "noopener,noreferrer");
                   }
                 }}
@@ -1078,7 +1080,7 @@ export const AttachmentPane = forwardRef<
                   readOnly={props.readOnly}
                   onSave={save}
                   onError={setError}
-                  {...(initialFit !== undefined ? { initialFit } : {})}
+                  {...(initialFit === undefined ? {} : { initialFit })}
                   onFitChange={(fit) => remember(attachment.id, { fit })}
                   {...(multi
                     ? {
@@ -1153,9 +1155,9 @@ export const AttachmentPane = forwardRef<
                       onEditAnnotation: (id, updates) => {
                         edit(
                           id,
-                          updates.text !== undefined
-                            ? { text: updates.text }
-                            : {}
+                          updates.text === undefined
+                            ? {}
+                            : { text: updates.text }
                         );
                       },
                       onDeleteAnnotation: (id) => void remove(id),

@@ -55,7 +55,7 @@ afterEach(() => {
   }
 });
 
-function setEnv(name: string, value: string | undefined): void {
+const setEnv = (name: string, value: string | undefined): void => {
   const previous = process.env[name];
   if (value === undefined) {
     delete process.env[name];
@@ -69,10 +69,10 @@ function setEnv(name: string, value: string | undefined): void {
       process.env[name] = previous;
     }
   });
-}
+};
 
 /** A temp root holding the data dir, which loadConfig() reads too. */
-function world(): { root: string; dataDir: string } {
+const world = (): { root: string; dataDir: string } => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-data-gone-"))
   );
@@ -82,7 +82,7 @@ function world(): { root: string; dataDir: string } {
   setEnv("PLANNOTATOR_DATA_DIR", dataDir);
   setEnv("PLANNOTATOR_INBOX_TAILSCALE", undefined);
   return { root, dataDir };
-}
+};
 
 /** `tailscale` as a script: the owner, serve status, serve on and off. */
 const fakeTailscale: TailscaleRunner = (args) => {
@@ -98,16 +98,16 @@ const fakeTailscale: TailscaleRunner = (args) => {
   if (args[1] === "status") {
     return ok("{}");
   }
-  const port = /--https=(\d+)/.exec(args.join(" "))?.[1];
+  const port = /--https=(\d+)/u.exec(args.join(" "))?.[1];
   return ok(
     args.includes("off") ? "" : `https://box.tail0000.ts.net:${port}/\n`
   );
 };
 
-async function start(
+const start = async (
   dataDir: string,
   options: Parameters<typeof startInboxServer>[0] = {}
-): Promise<{ server: InboxServer; gone: Promise<string> }> {
+): Promise<{ server: InboxServer; gone: Promise<string> }> => {
   let report!: (reason: string) => void;
   const gone = new Promise<string>((resolve) => (report = resolve));
   const server = await startInboxServer({
@@ -120,18 +120,17 @@ async function start(
   });
   servers.push(server);
   return { server, gone };
-}
+};
 
-function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
-  return Promise.race([
+const within = <T>(promise: Promise<T>, ms: number, what: string): Promise<T> =>
+  Promise.race([
     promise,
     Bun.sleep(ms).then(() => {
       throw new Error(`${what} did not happen within ${ms} ms`);
     }),
   ]);
-}
 
-async function listening(server: InboxServer): Promise<boolean> {
+const listening = async (server: InboxServer): Promise<boolean> => {
   try {
     await fetch(`http://127.0.0.1:${server.port}/api/inbox/health`, {
       signal: AbortSignal.timeout(1000),
@@ -140,7 +139,7 @@ async function listening(server: InboxServer): Promise<boolean> {
   } catch {
     return false;
   }
-}
+};
 
 describe("an Inbox whose data folder is gone", () => {
   test("the data folder removed: it stops and reports why, and never makes the folder again", async () => {
@@ -187,7 +186,8 @@ describe("an Inbox whose data folder is gone", () => {
   test("inbox.json unreadable (EACCES) or not parsing for several checks: it cannot tell, so it keeps running", async () => {
     if (process.getuid?.() === 0) {
       return;
-    } // root reads a 000 file
+      // root reads a 000 file
+    }
     const { dataDir } = world();
     const { server, gone } = await start(dataDir);
     const file = join(dataDir, "inbox", "inbox.json");

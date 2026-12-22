@@ -55,7 +55,7 @@ export type AgentFileRead =
   | { kind: "refused"; path: string; target: string; reason: string };
 
 /** Where `path` leads: its target when it is a symlink (followed as far as it exists), else itself. */
-export function resolveAgentFileTarget(path: string): string {
+export const resolveAgentFileTarget = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {
@@ -70,10 +70,10 @@ export function resolveAgentFileTarget(path: string): string {
     }
     return path;
   }
-}
+};
 
 /** Read an agent's file under the rules above. */
-export function readAgentFile(path: string): AgentFileRead {
+export const readAgentFile = (path: string): AgentFileRead => {
   const target = resolveAgentFileTarget(path);
   let linked = false;
   try {
@@ -132,36 +132,35 @@ export function readAgentFile(path: string): AgentFileRead {
     bom,
     linked,
   };
-}
+};
 
 /** More CRLF than lone LF line endings. */
 export function dominantCrlf(text: string): boolean {
-  const crlf = (text.match(/\r\n/g) ?? []).length;
-  const lf = (text.match(/\n/g) ?? []).length - crlf;
+  const crlf = (text.match(/\r\n/gu) ?? []).length;
+  const lf = (text.match(/\n/gu) ?? []).length - crlf;
   return crlf > lf;
 }
 
 /** `text` in a file that read as `read`: its BOM back. */
-export function withBom(text: string, bom: boolean): string {
-  return bom ? `﻿${text}` : text;
-}
+export const withBom = (text: string, bom: boolean): string =>
+  bom ? `﻿${text}` : text;
 
 /** `text` with LF line endings turned into the file's own (CRLF stays CRLF). */
-export function withLineEndings(text: string, crlf: boolean): string {
+export const withLineEndings = (text: string, crlf: boolean): string => {
   const lf = text.replaceAll("\r\n", "\n");
   return crlf ? lf.replaceAll("\n", "\r\n") : lf;
-}
+};
 
 /**
  * Write `text` to `target` atomically: a temp file beside it, then a rename,
  * keeping `mode`. Creates the folder when missing (`mkdirParents`).
  */
-export function writeAgentFileAtomic(
+export const writeAgentFileAtomic = (
   target: string,
   text: string,
   mode: number,
   mkdirParents = true
-): void {
+): void => {
   const dir = dirname(target);
   if (mkdirParents) {
     mkdirSync(dir, { recursive: true });
@@ -175,7 +174,7 @@ export function writeAgentFileAtomic(
     rmSync(temp, { force: true });
     throw error;
   }
-}
+};
 
 /** A short, plain reason for a file-system error. */
 export function describeFsError(error: unknown): string {
@@ -199,13 +198,13 @@ export function describeFsError(error: unknown): string {
 }
 
 /** The indentation a JSON file uses (its first indented line), two spaces by default. */
-export function jsonIndentOf(text: string): string | number {
-  const match = /\n([ \t]+)["}\]]/.exec(text.replaceAll("\r\n", "\n"));
+export const jsonIndentOf = (text: string): string | number => {
+  const match = /\n([ \t]+)["}\]]/u.exec(text.replaceAll("\r\n", "\n"));
   if (!match?.[1]) {
     return 2;
   }
   return match[1].includes("\t") ? "\t" : match[1].length;
-}
+};
 
 /**
  * JSON with comments and trailing commas (Gemini's settings, OpenCode's
@@ -213,7 +212,7 @@ export function jsonIndentOf(text: string): string | number {
  * Plannotator never writes such a file itself (the agent's own `mcp add`
  * does). Strings are kept as they are.
  */
-export function stripJsonComments(text: string): string {
+export const stripJsonComments = (text: string): string => {
   let out = "";
   let i = 0;
   while (i < text.length) {
@@ -241,5 +240,5 @@ export function stripJsonComments(text: string): string {
     out += ch;
     i += 1;
   }
-  return out.replaceAll(/,(\s*[}\]])/g, "$1");
-}
+  return out.replaceAll(/,(\s*[}\]])/gu, "$1");
+};

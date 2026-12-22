@@ -11,18 +11,16 @@ import { AnnotationType } from "../../types";
 import type { Annotation } from "../../types";
 import { isTextlessPageAnnotation, mergeUnanchoredIds } from "./unanchored";
 
-function row(id: string, overrides: Partial<Annotation> = {}): Annotation {
-  return {
-    id,
-    blockId: "",
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.COMMENT,
-    originalText: "quoted",
-    createdA: 1,
-    ...overrides,
-  };
-}
+const row = (id: string, overrides: Partial<Annotation> = {}): Annotation => ({
+  id,
+  blockId: "",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.COMMENT,
+  originalText: "quoted",
+  createdA: 1,
+  ...overrides,
+});
 
 describe("isTextlessPageAnnotation", () => {
   test("a page row with nothing to restore by is textless; anchored, quoted, and global rows are not", () => {

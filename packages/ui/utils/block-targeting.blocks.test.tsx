@@ -65,7 +65,7 @@ afterEach(async () => {
   host = null;
 });
 
-async function mount(doc = DOC): Promise<HTMLDivElement> {
+const mount = async (doc = DOC): Promise<HTMLDivElement> => {
   const blocks = parseMarkdownToBlocks(doc);
   const index = indexQuestionBlocks(blocks);
   const el = document.createElement("div");
@@ -92,15 +92,15 @@ async function mount(doc = DOC): Promise<HTMLDivElement> {
     );
   });
   return el;
-}
+};
 
-function blockOf(container: HTMLElement, selector: string): HTMLElement {
+const blockOf = (container: HTMLElement, selector: string): HTMLElement => {
   const el = container.querySelector<HTMLElement>(selector);
   if (!el) {
     throw new Error(`missing ${selector}`);
   }
   return must(el.closest<HTMLElement>("[data-block-id]"), "closest block");
-}
+};
 
 describe.if(hasDom)("semantic target graph over rendered blocks", () => {
   test("a real list item still targets its text, not its marker", async () => {

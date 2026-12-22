@@ -67,22 +67,19 @@ interface World {
 
 let world: World;
 
-function registry(): {
+const registry = (): {
   pid: number;
   port: number;
   serverSession: string;
   url: string;
-} {
-  return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
-  );
-}
+} =>
+  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
 
 /**
  * One PNG per proved state, light then dark, at 1440 by 900. Taken under
  * reduced motion, so the Tater mark sits on its first frame as the record draws it.
  */
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -93,9 +90,9 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
-async function agent(name: string, host: string): Promise<SimAgent> {
+const agent = async (name: string, host: string): Promise<SimAgent> => {
   const sim = await SimAgent.connect({
     binary: world.binary,
     env: world.env,
@@ -104,21 +101,19 @@ async function agent(name: string, host: string): Promise<SimAgent> {
   });
   world.agents.push(sim);
   return sim;
-}
+};
 
 /** The sidebar: Inbox, the project folders, Settings. */
-function side(page: Page) {
-  return page.getByRole("complementary", { name: "Inbox navigation" });
-}
+const side = (page: Page) =>
+  page.getByRole("complementary", { name: "Inbox navigation" });
 
 /** The thread ids of the list's rows, top to bottom. */
-async function rowOrder(page: Page): Promise<string[]> {
-  return await page
+const rowOrder = async (page: Page): Promise<string[]> =>
+  await page
     .locator(".ib-lbody [data-thread-id]")
     .evaluateAll((rows) =>
       rows.map((row) => row.getAttribute("data-thread-id") ?? "")
     );
-}
 
 test.describe.configure({ mode: "serial" });
 
@@ -161,7 +156,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   });
   expect(started.status, started.stderr).toBe(0);
   const url = started.stdout.trim();
-  expect(url).toMatch(/^http:\/\/localhost:\d+\/$/);
+  expect(url).toMatch(/^http:\/\/localhost:\d+\/$/u);
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
     colorScheme: "light",
@@ -212,7 +207,7 @@ function writeContactSheet(): void {
     ...new Set(
       readdirSync(proofDir)
         .filter((f) => f.endsWith("-light.png"))
-        .map((f) => f.replace(/-light\.png$/, ""))
+        .map((f) => f.replace(/-light\.png$/u, ""))
     ),
   ].sort();
   const rows = names
@@ -228,7 +223,7 @@ function writeContactSheet(): void {
 }
 
 /** Every visible code box shows its whole text: wrapped, never clipped or scrolled under Copy. */
-async function expectCodeUnclipped(page: Page): Promise<void> {
+const expectCodeUnclipped = async (page: Page): Promise<void> => {
   const boxes = await page.locator(".ib-cbox pre:visible").evaluateAll((els) =>
     els.map((el) => ({
       text: el.textContent ?? "",
@@ -240,15 +235,14 @@ async function expectCodeUnclipped(page: Page): Promise<void> {
   for (const box of boxes) {
     expect(box.scroll, `clipped: ${box.text}`).toBeLessThanOrEqual(box.client);
   }
-}
+};
 
 /** Every heading and label the first run shows: headings, host names, tabs, buttons, links, file paths. */
-async function firstRunLabels(page: Page): Promise<string[]> {
-  return await page
+const firstRunLabels = async (page: Page): Promise<string[]> =>
+  await page
     .locator("[data-inbox-empty]")
     .locator('h1, h2, h3, [role="tab"], button, a, .ib-clab')
     .evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
-}
 
 test("first run: Try it, the harness picker folded behind Connect another agent by hand, Copy copies the command", async () => {
   const { page, url } = world;
@@ -464,28 +458,28 @@ test("agents write three threads in two projects; the rows land in the six secti
   );
   await expect(namedRow.locator(".ib-key")).toHaveText("refund-webhooks");
   await expect(page.locator(".ib-band")).toHaveText([
-    /^Stopped on you\s*1$/,
-    /^Holding up work\s*1$/,
-    /^Waiting on you\s*1$/,
+    /^Stopped on you\s*1$/u,
+    /^Holding up work\s*1$/u,
+    /^Waiting on you\s*1$/u,
   ]);
   await expect(
-    side(page).getByRole("button", { name: /^Inbox/ })
+    side(page).getByRole("button", { name: /^Inbox/u })
   ).toContainText("3");
   await expect(
-    side(page).getByRole("button", { name: /^billing-svc/ })
+    side(page).getByRole("button", { name: /^billing-svc/u })
   ).toContainText("2");
   await expect(
-    side(page).getByRole("button", { name: /^docs-site/ })
+    side(page).getByRole("button", { name: /^docs-site/u })
   ).toContainText("1");
   await shot("1.1-list");
 });
 
 /** A row cell's left edge, in px. */
-async function leftOf(page: Page, selector: string): Promise<number> {
+const leftOf = async (page: Page, selector: string): Promise<number> => {
   const box = await page.locator(selector).first().boundingBox();
   expect(box, `no box for ${selector}`).not.toBeNull();
   return Math.round(box!.x);
-}
+};
 
 test("a project folder filters the list and the sections still apply", async () => {
   const { page } = world;
@@ -499,24 +493,24 @@ test("a project folder filters the list and the sections still apply", async () 
   );
 
   await side(page)
-    .getByRole("button", { name: /^docs-site/ })
+    .getByRole("button", { name: /^docs-site/u })
     .click();
   await expect(
     page.getByRole("heading", { level: 1, name: "docs-site" })
   ).toBeVisible();
   await expect(page.locator(".ib-path")).toHaveText(new RegExp(`docs-site$`));
   await expect(page.locator(".ib-lbody [data-thread-id]")).toHaveCount(1);
-  await expect(page.locator(".ib-band")).toHaveText([/^Holding up work\s*1$/]);
+  await expect(page.locator(".ib-band")).toHaveText([/^Holding up work\s*1$/u]);
 
   await side(page)
-    .getByRole("button", { name: /^billing-svc/ })
+    .getByRole("button", { name: /^billing-svc/u })
     .click();
   await expect(
     page.getByRole("heading", { level: 1, name: "billing-svc" })
   ).toBeVisible();
   await expect(page.locator(".ib-band")).toHaveText([
-    /^Stopped on you\s*1$/,
-    /^Waiting on you\s*1$/,
+    /^Stopped on you\s*1$/u,
+    /^Waiting on you\s*1$/u,
   ]);
   // One project: no project column at all, and no empty block where it was. The
   // agent mark starts where the project label did; a badge, when a row has one,
@@ -532,7 +526,7 @@ test("a project folder filters the list and the sections still apply", async () 
   );
   await shot("1.2-project-filter");
   await side(page)
-    .getByRole("button", { name: /^Inbox/ })
+    .getByRole("button", { name: /^Inbox/u })
     .click();
   await expect(page.locator(".ib-lbody [data-thread-id]")).toHaveCount(3);
 });
@@ -605,7 +599,7 @@ test("a pick is saved at once and the agent reads it through read_thread", async
     .getByText("Retry with the same idempotency key", { exact: true })
     .click();
   await expect(
-    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/)
+    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/u)
   ).toBeVisible();
   await expect
     .poll(async () => {
@@ -616,7 +610,7 @@ test("a pick is saved at once and the agent reads it through read_thread", async
     .toBe("picked:Retry with the same idempotency key");
 
   await pane.getByText("Yes", { exact: true }).click();
-  await expect(pane.getByText(/^Picked .*, not sent$/)).toHaveCount(2);
+  await expect(pane.getByText(/^Picked .*, not sent$/u)).toHaveCount(2);
   await expect(page.locator(".ib-pfoot .ib-st")).toHaveText("Not sent");
   await expect(
     page.locator(".ib-pfoot").getByRole("button", { name: "Send" })
@@ -657,8 +651,8 @@ test("a pick is saved at once and the agent reads it through read_thread", async
       };
     });
   for (const [folder, narrowShape] of [
-    [/^Inbox/, "ib-nrow"],
-    [/^billing-svc/, "ib-row"],
+    [/^Inbox/u, "ib-nrow"],
+    [/^billing-svc/u, "ib-row"],
   ] as const) {
     await side(page).getByRole("button", { name: folder }).click();
     for (const width of [1440, 1000, 820]) {
@@ -696,7 +690,7 @@ test("a pick is saved at once and the agent reads it through read_thread", async
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await side(page)
-    .getByRole("button", { name: /^Inbox/ })
+    .getByRole("button", { name: /^Inbox/u })
     .click();
   await wide.click();
   await expect(
@@ -744,9 +738,9 @@ test("Send carries the picks and the words, wait_for_reply returns them, and the
     "delivered"
   );
   await expect(pane.locator(".ib-delivered")).toHaveText(
-    /^Delivered to Claude Code, \d{1,2}:\d{2} [AP]M$/
+    /^Delivered to Claude Code, \d{1,2}:\d{2} [AP]M$/u
   );
-  await expect(pane.getByText(/^Sent \d{1,2}:\d{2} [AP]M$/)).toHaveCount(2);
+  await expect(pane.getByText(/^Sent \d{1,2}:\d{2} [AP]M$/u)).toHaveCount(2);
   await expect(
     page
       .locator(".ib-pfoot")
@@ -804,7 +798,7 @@ test("a Sent row follows the agent's read in place, without an action: its state
   const pane = page.locator("section.ib-pane");
   await pane.getByText("Trust the webhook", { exact: true }).click();
   await expect(
-    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/)
+    pane.getByText(/^Picked \d{1,2}:\d{2} [AP]M, not sent$/u)
   ).toBeVisible();
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   const row = page.locator(
@@ -851,7 +845,7 @@ test("Settings: in sections; Settings → Agents switches apply to the next sess
     "About",
   ]);
   await nav.getByRole("link", { name: "Agents" }).click();
-  await expect(page).toHaveURL(/#settings\/agents$/);
+  await expect(page).toHaveURL(/#settings\/agents$/u);
   await expect(nav.getByRole("link", { name: "Agents" })).toHaveAttribute(
     "aria-current",
     "page"
@@ -881,7 +875,7 @@ test("Settings: in sections; Settings → Agents switches apply to the next sess
 
   const binary = realpathSync(world.binary);
   await page
-    .getByRole("button", { name: /^Not found on this computer/ })
+    .getByRole("button", { name: /^Not found on this computer/u })
     .click();
   await page.getByRole("tab", { name: "Other MCP client" }).click();
   const other = page.getByRole("tabpanel", { name: "Other MCP client" });
@@ -902,7 +896,7 @@ test("Settings: in sections; Settings → Agents switches apply to the next sess
   );
   // Delete thread and delete project are live since step 2 (proved in inbox-attachments.spec.ts).
   await expect(
-    store.getByRole("button", { name: /Delete project/ }).first()
+    store.getByRole("button", { name: /Delete project/u }).first()
   ).toBeEnabled();
 
   await nav.getByRole("link", { name: "Agents" }).click();
@@ -925,7 +919,7 @@ test("Settings: in sections; Settings → Agents switches apply to the next sess
   await shot("7.2-settings-storage");
   // The sidebar slid away for Settings; "← Inbox" is the way back.
   await page.locator("[data-settings-back]").click();
-  await expect(page).not.toHaveURL(/#settings/);
+  await expect(page).not.toHaveURL(/#settings/u);
 });
 
 // Before the restart, whose gap (the old Inbox gone, the new one not yet up)

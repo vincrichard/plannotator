@@ -31,11 +31,11 @@ afterEach(() => {
   }
 });
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 interface FakeReview {
   plan: string;
@@ -47,7 +47,7 @@ interface FakeReview {
   claimed: boolean;
 }
 
-function createHarness(cwd: string) {
+const createHarness = (cwd: string) => {
   const tools = new Map<
     string,
     { execute: (...args: unknown[]) => Promise<any> }
@@ -234,21 +234,23 @@ function createHarness(cwd: string) {
     },
     async settle(until: () => boolean) {
       for (let i = 0; i < 50 && !until(); i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 5);
+        });
       }
     },
   };
-}
+};
 
 const PLAN = "# Plan\n\n- [ ] Implement the change\n";
 
-async function plannedSession() {
+const plannedSession = async () => {
   const cwd = makeTempDir("plannotator-nonblocking-");
   writeFileSync(join(cwd, "PLAN.md"), PLAN);
   const harness = createHarness(cwd);
   await harness.start();
   return { cwd, harness };
-}
+};
 
 describe("non-blocking plan review", () => {
   test("submit returns while the review is open and planning restrictions stay on", async () => {
@@ -417,7 +419,9 @@ describe("non-blocking plan review", () => {
     expect(harness.lastPhase()).toBe("idle");
 
     harness.reviews[0].decide({ approved: true });
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
     expect(harness.sentUserMessages).toEqual([]);
     expect(harness.lastPhase()).toBe("idle");
   });

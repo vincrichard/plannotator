@@ -11,11 +11,11 @@ import type { DiffFile } from "./types";
 
 let latestCodeViewProps: Record<string, unknown>[] = [];
 /** Stand-in diff renderer: records the props the guide chain hands it. */
-function FakeDiffRenderer(props: Record<string, unknown>) {
+const FakeDiffRenderer = (props: Record<string, unknown>) => {
   latestCodeViewProps.push(props);
   const files = props.files as DiffFile[];
   return <div data-testid="file-code-view" data-file={files[0]?.path} />;
-}
+};
 import { GuideView, resolveGuideSectionFiles } from "./guide-view";
 
 const hasDom = typeof document !== "undefined";
@@ -54,31 +54,27 @@ class FakeIntersectionObserver {
   }
 }
 
-function makeGuide(overrides: Partial<CodeGuideData> = {}): CodeGuideData {
-  return {
-    title: "Persisted guide",
-    intent: "Test intent.",
-    sections: [
-      {
-        title: "Core",
-        overview: "The heart.",
-        diffs: [{ file: "a.ts", summary: "Changes A." }],
-      },
-    ],
-    reviewed: [false],
-    ...overrides,
-  };
-}
+const makeGuide = (overrides: Partial<CodeGuideData> = {}): CodeGuideData => ({
+  title: "Persisted guide",
+  intent: "Test intent.",
+  sections: [
+    {
+      title: "Core",
+      overview: "The heart.",
+      diffs: [{ file: "a.ts", summary: "Changes A." }],
+    },
+  ],
+  reviewed: [false],
+  ...overrides,
+});
 
-function makeFile(path: string): DiffFile {
-  return {
-    path,
-    patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new`,
-    additions: 1,
-    deletions: 1,
-    status: "modified",
-  };
-}
+const makeFile = (path: string): DiffFile => ({
+  path,
+  patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new`,
+  additions: 1,
+  deletions: 1,
+  status: "modified",
+});
 
 interface HostOverrides {
   files?: DiffFile[];
@@ -94,7 +90,7 @@ interface HostOverrides {
 }
 
 /** Build a GuideHost value: known host fields map onto the contract, anything else is forwarded to the renderer. */
-function makeState(overrides: HostOverrides = {}): GuideHostValue {
+const makeState = (overrides: HostOverrides = {}): GuideHostValue => {
   const {
     files = [],
     guideRevealFile = null,
@@ -114,7 +110,7 @@ function makeState(overrides: HostOverrides = {}): GuideHostValue {
     onRevealFile: onGuideRevealFile,
     activeSearchMatch: allFilesActiveSearchMatch,
   };
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -132,14 +128,14 @@ afterEach(async () => {
   }
 });
 
-async function renderView(
+const renderView = async (
   guide: CodeGuideData,
   options: {
     onRegenerate?: () => void;
     state?: GuideHostValue;
     onFocusFile?: (path: string) => void;
   } = {}
-) {
+) => {
   const Harness = () => {
     const [focusedFile, setFocusedFile] = React.useState<string | null>(null);
     const handleFocusFile = React.useCallback(
@@ -174,7 +170,7 @@ async function renderView(
     root = createRoot(host!);
     root.render(<Harness />);
   });
-}
+};
 
 describe("resolveGuideSectionFiles", () => {
   test("preserves chapter order, separates unplaced files, and ignores stale or duplicate refs", () => {
@@ -638,7 +634,9 @@ describe("GuideView per-file windowing", () => {
 
         await act(async () => {
           window.dispatchEvent(new Event("scroll"));
-          await new Promise((resolve) => setTimeout(resolve, 25));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 25);
+          });
         });
 
         expect(
@@ -695,7 +693,9 @@ describe("GuideView per-file windowing", () => {
               isIntersecting: index < 8,
             }))
           );
-          await new Promise((resolve) => setTimeout(resolve, 25));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 25);
+          });
         });
 
         const focusedBefore = host!.querySelector<HTMLElement>(
@@ -720,7 +720,9 @@ describe("GuideView per-file windowing", () => {
         // Let the old 1.5s force-mount lease expire; only the focus pin may keep
         // file 0 alive when the observer moves the near window away.
         await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 1550));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 1550);
+          });
         });
         await act(async () => {
           observer!.trigger(
@@ -729,7 +731,9 @@ describe("GuideView per-file windowing", () => {
               isIntersecting: index >= 8 && index < 16,
             }))
           );
-          await new Promise((resolve) => setTimeout(resolve, 25));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 25);
+          });
         });
 
         expect(
@@ -753,7 +757,9 @@ describe("GuideView per-file windowing", () => {
               isIntersecting: index === 1 || (index >= 8 && index < 15),
             }))
           );
-          await new Promise((resolve) => setTimeout(resolve, 25));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 25);
+          });
         });
 
         const remountedFileOneProps = [...latestCodeViewProps]
@@ -805,20 +811,18 @@ describe("GuideView per-file windowing", () => {
 });
 
 describe("Focused guide blocks", () => {
-  function addedFile(): DiffFile {
-    return {
-      path: "large.ts",
-      status: "added",
-      additions: 900,
-      deletions: 0,
-      patch: `diff --git a/large.ts b/large.ts\nnew file mode 100644\n--- /dev/null\n+++ b/large.ts\n@@ -0,0 +1,900 @@\n${Array.from(
-        { length: 900 },
-        (_, i) => `+line ${i + 1}`
-      ).join("\n")}\n`,
-    };
-  }
-  function focusedGuide(): CodeGuideData {
-    return makeGuide({
+  const addedFile = (): DiffFile => ({
+    path: "large.ts",
+    status: "added",
+    additions: 900,
+    deletions: 0,
+    patch: `diff --git a/large.ts b/large.ts\nnew file mode 100644\n--- /dev/null\n+++ b/large.ts\n@@ -0,0 +1,900 @@\n${Array.from(
+      { length: 900 },
+      (_, i) => `+line ${i + 1}`
+    ).join("\n")}\n`,
+  });
+  const focusedGuide = (): CodeGuideData =>
+    makeGuide({
       focused: true,
       sections: [
         {
@@ -834,7 +838,6 @@ describe("Focused guide blocks", () => {
       ],
       reviewed: [false],
     });
-  }
 
   test("resolves repeated paths into individual source-coordinate blocks without global deduplication", () => {
     const guide = focusedGuide();

@@ -64,12 +64,12 @@ afterEach(async () => {
   host = null;
 });
 
-function Harness(
+const Harness = (
   props: Partial<DiffFileTreeProps> & {
     initial?: string | null;
     onSelectSpy?: (p: string) => void;
   }
-) {
+) => {
   const [selected, setSelected] = useState<string | null>(
     props.initial ?? null
   );
@@ -81,14 +81,14 @@ function Harness(
         props.onSelectSpy?.(p);
         setSelected(p);
       }}
-      {...(props.defaultExpanded !== undefined
-        ? { defaultExpanded: props.defaultExpanded }
-        : {})}
+      {...(props.defaultExpanded === undefined
+        ? {}
+        : { defaultExpanded: props.defaultExpanded })}
     />
   );
-}
+};
 
-async function mount(element: React.ReactElement): Promise<void> {
+const mount = async (element: React.ReactElement): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -97,7 +97,7 @@ async function mount(element: React.ReactElement): Promise<void> {
   await act(async () => {
     r.render(element);
   });
-}
+};
 
 const tree = () =>
   must(document.querySelector<HTMLElement>('[role="tree"]'), "tree");
@@ -111,16 +111,16 @@ const selectedPath = () =>
     .querySelector('[role="treeitem"][aria-selected="true"]')
     ?.getAttribute("data-path") ?? null;
 
-async function key(
+const key = async (
   k: string,
   target: EventTarget = document.activeElement ?? tree()
-): Promise<void> {
+): Promise<void> => {
   await act(async () => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })
     );
   });
-}
+};
 
 describe.if(hasDom)("DiffFileTree", () => {
   test("renders merged folders with ARIA levels and reports clicks by path", async () => {
@@ -154,7 +154,8 @@ describe.if(hasDom)("DiffFileTree", () => {
     expect(selectedPath()).toBe(ORDER[1]);
     await key("End");
     expect(selectedPath()).toBe(ORDER[3]);
-    await key("ArrowDown"); // already last: stays
+    // already last: stays
+    await key("ArrowDown");
     expect(selectedPath()).toBe(ORDER[3]);
     await key("Home");
     expect(selectedPath()).toBe(ORDER[0]);
@@ -215,11 +216,11 @@ describe.if(hasDom)("DiffFileTree", () => {
 
   test("an equal file list keeps folder state; a different one resets it", async () => {
     let setFiles: ((files: DiffFileTreeFile[]) => void) | null = null;
-    function Rerender() {
+    const Rerender = () => {
       const [files, set] = useState(FILES);
       setFiles = set;
       return <Harness files={files} />;
-    }
+    };
     await mount(<Rerender />);
     await act(async () => {
       mustRow("src").click();

@@ -74,10 +74,10 @@ export class GuideShareError extends Error {
 }
 
 /** Reachable host, HTTP error → a message the CLI and the UI can show as-is. */
-async function describeHttpError(
+const describeHttpError = async (
   res: Response,
   verb: string
-): Promise<GuideShareError> {
+): Promise<GuideShareError> => {
   let body: Record<string, unknown> = {};
   try {
     const parsed: unknown = await res.json();
@@ -107,7 +107,7 @@ async function describeHttpError(
     `Could not ${verb} the guide: ${detail}`,
     res.status
   );
-}
+};
 
 /**
  * Upper bound on one round trip to the guide host. Uploads carry the whole
@@ -117,13 +117,13 @@ async function describeHttpError(
  */
 export const GUIDE_SHARE_REQUEST_TIMEOUT_MS = 60_000;
 
-async function callService(
+const callService = async (
   doFetch: typeof fetch,
   serviceUrl: string,
   path: string,
   init: RequestInit,
   verb: string
-): Promise<Response> {
+): Promise<Response> => {
   const target = `${serviceUrl}${path}`;
   try {
     return await doFetch(target, {
@@ -142,22 +142,21 @@ async function callService(
       `Guide share service unreachable at ${serviceUrl}: ${reason}`
     );
   }
-}
+};
 
 /** UTF-8 byte length without relying on Node's Buffer (works in every producer runtime). */
-function utf8Bytes(text: string): number {
-  return new TextEncoder().encode(text).byteLength;
-}
+const utf8Bytes = (text: string): number =>
+  new TextEncoder().encode(text).byteLength;
 
 /**
  * Upload a guide snapshot. Encrypted by default: the host stores ciphertext,
  * the returned `url` carries the key in its fragment. Throws `GuideShareError`
  * on any failure — never returns a half result.
  */
-export async function shareGuide(
+export const shareGuide = async (
   snapshot: GuideSnapshot,
   opts: ShareGuideOptions
-): Promise<ShareGuideResult> {
+): Promise<ShareGuideResult> => {
   // shortcut: the hosted viewer does not support focused blocks yet; remove when that viewer is deployed.
   if (snapshot.guide.focused) {
     throw new GuideShareError(
@@ -226,7 +225,7 @@ export async function shareGuide(
       : {}),
     bytes: utf8Bytes(data),
   };
-}
+};
 
 export interface UnshareGuideOptions {
   readonly serviceUrl: string;
@@ -239,11 +238,11 @@ export interface UnshareGuideOptions {
  * removed or expired), 401 when the token is wrong, or without a status when
  * the host is unreachable.
  */
-export async function unshareGuide(
+export const unshareGuide = async (
   id: string,
   deleteToken: string,
   opts: UnshareGuideOptions
-): Promise<void> {
+): Promise<void> => {
   const doFetch = opts.fetch ?? fetch;
   const res = await callService(
     doFetch,
@@ -268,7 +267,7 @@ export async function unshareGuide(
     );
   }
   throw await describeHttpError(res, "remove");
-}
+};
 
 /**
  * Remove a saved guide's link right before the guide itself is deleted — the
@@ -277,19 +276,19 @@ export async function unshareGuide(
  * failure is logged with the manual `unshare` command instead of blocking
  * the delete.
  */
-export async function unshareBeforeDelete(
+export const unshareBeforeDelete = async (
   share:
     | { id: string; url: string; deleteToken: string; serviceUrl: string }
     | undefined,
   doFetch?: typeof fetch
-): Promise<void> {
+): Promise<void> => {
   if (!share) {
     return;
   }
   try {
     await unshareGuide(share.id, share.deleteToken, {
       serviceUrl: share.serviceUrl,
-      ...(doFetch !== undefined ? { fetch: doFetch } : {}),
+      ...(doFetch === undefined ? {} : { fetch: doFetch }),
     });
   } catch (error) {
     if (error instanceof GuideShareError && error.status === 404) {
@@ -300,4 +299,4 @@ export async function unshareBeforeDelete(
       `[guide] Could not remove the share link ${share.url} (${reason}). Remove it with: plannotator guide unshare ${share.id} --token ${share.deleteToken}`
     );
   }
-}
+};

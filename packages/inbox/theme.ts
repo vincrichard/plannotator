@@ -42,9 +42,9 @@ let chosenHere = false;
  * only from the first settings read, and never over a choice made in this
  * page before that read answered.
  */
-export function adoptSavedTheme(
+export const adoptSavedTheme = (
   theme: InboxThemeConfig | null | undefined
-): void {
+): void => {
   if (adopted) {
     return;
   }
@@ -52,20 +52,20 @@ export function adoptSavedTheme(
   if (theme && !chosenHere) {
     configStore.init({ theme });
   }
-}
+};
 
 /** Tests only: forget the first settings read and any choice, as a fresh page would. */
-export function resetInboxThemeForTests(): void {
+export const resetInboxThemeForTests = (): void => {
   adopted = false;
   chosenHere = false;
-}
+};
 
 /**
  * Under reduced motion the switch lands in one frame: the global colour
  * crossfade (theme.css's 150 ms `*` transition) is held off until the new
  * colours are painted. Otherwise it crossfades, as plan review does.
  */
-function landInstantlyIfReducedMotion(): void {
+const landInstantlyIfReducedMotion = (): void => {
   if (
     typeof window === "undefined" ||
     !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -79,7 +79,7 @@ function landInstantlyIfReducedMotion(): void {
       root.classList.remove("ib-theme-instant");
     })
   );
-}
+};
 
 export interface InboxTheme {
   /** The stored choice: light, dark, or system (follow this computer). */
@@ -91,7 +91,7 @@ export interface InboxTheme {
   flip: () => void;
 }
 
-export function useInboxTheme(): InboxTheme {
+export const useInboxTheme = (): InboxTheme => {
   const { mode, resolvedMode, setMode } = useTheme();
   const choose = useCallback(
     (next: Mode) => {
@@ -105,4 +105,4 @@ export function useInboxTheme(): InboxTheme {
     choose(resolvedMode === "dark" ? "light" : "dark");
   }, [choose, resolvedMode]);
   return { mode, shown: resolvedMode, choose, flip };
-}
+};

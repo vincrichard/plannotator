@@ -29,11 +29,11 @@ interface PngStats {
   opaquePixels: number;
 }
 
-function paethPredictor(
+const paethPredictor = (
   left: number,
   above: number,
   upperLeft: number
-): number {
+): number => {
   const prediction = left + above - upperLeft;
   const leftDistance = Math.abs(prediction - left);
   const aboveDistance = Math.abs(prediction - above);
@@ -43,9 +43,9 @@ function paethPredictor(
     return left;
   }
   return aboveDistance <= upperLeftDistance ? above : upperLeft;
-}
+};
 
-function inspectRgbaPng(bytes: Uint8Array): PngStats {
+const inspectRgbaPng = (bytes: Uint8Array): PngStats => {
   const buffer = Buffer.from(bytes);
   expect([...buffer.subarray(0, 8)]).toEqual([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -118,11 +118,10 @@ function inspectRgbaPng(bytes: Uint8Array): PngStats {
   }
 
   return { width, height, transparentPixels, partialAlphaPixels, opaquePixels };
-}
+};
 
-async function readRepoFile(path: string): Promise<Buffer> {
-  return await readFile(new URL(`../${path}`, import.meta.url));
-}
+const readRepoFile = async (path: string): Promise<Buffer> =>
+  await readFile(new URL(`../${path}`, import.meta.url));
 
 describe("favicon surfaces", () => {
   test("every product HTML entry point references the expected favicon", async () => {

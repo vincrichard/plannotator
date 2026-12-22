@@ -10,29 +10,24 @@ export class OpenCodePromptDeliveryError extends Error {
   }
 }
 
-export function isOpenCodePromptDeliveryError(
+export const isOpenCodePromptDeliveryError = (
   error: unknown
-): error is OpenCodePromptDeliveryError {
-  return (
-    error instanceof OpenCodePromptDeliveryError ||
-    (error instanceof Error &&
-      (error as Error & { code?: string }).code ===
-        OPENCODE_PROMPT_DELIVERY_ERROR_CODE)
-  );
-}
+): error is OpenCodePromptDeliveryError =>
+  error instanceof OpenCodePromptDeliveryError ||
+  (error instanceof Error &&
+    (error as Error & { code?: string }).code ===
+      OPENCODE_PROMPT_DELIVERY_ERROR_CODE);
 
-export function shouldFallbackAfterEmbeddedError(
+export const shouldFallbackAfterEmbeddedError = (
   runtime: string,
   error: unknown
-): boolean {
-  return runtime !== "embedded" && !isOpenCodePromptDeliveryError(error);
-}
+): boolean => runtime !== "embedded" && !isOpenCodePromptDeliveryError(error);
 
-export async function deliverOpenCodePrompt(input: {
+export const deliverOpenCodePrompt = async (input: {
   client: any;
   prompt: unknown;
   failureMessage: string;
-}): Promise<void> {
+}): Promise<void> => {
   try {
     if (typeof input.client.session?.prompt !== "function") {
       throw new TypeError("OpenCode session prompt API is unavailable.");
@@ -51,4 +46,4 @@ export async function deliverOpenCodePrompt(input: {
       cause: error,
     });
   }
-}
+};

@@ -29,13 +29,14 @@ describe("AutoViewedTracker", () => {
     let now = 0;
     const marked: string[] = [];
     tracker.readingFileChanged(files[0], now);
-    for (let i = 1; i < files.length; i++) {
+    for (let i = 1; i < files.length; i += 1) {
       const cur = files[i];
       const prev = files[i - 1];
       if (!cur || !prev) {
         continue;
       }
-      now += 60; // one frame-ish per file — a flick, not a read
+      // one frame-ish per file — a flick, not a read
+      now += 60;
       tracker.readingFileChanged(cur, now);
       if (tracker.filePassed(prev, now) === "marked") {
         marked.push(prev);
@@ -74,7 +75,8 @@ describe("AutoViewedTracker", () => {
     tracker.readingFileChanged("b.ts", 600);
     expect(tracker.filePassed("a.ts", 600)).toBe("dwell");
     tracker.readingFileChanged("a.ts", 900);
-    tracker.readingFileChanged("b.ts", 1600); // a.ts: 600 + 700 = 1300ms total
+    // a.ts: 600 + 700 = 1300ms total
+    tracker.readingFileChanged("b.ts", 1600);
     expect(tracker.filePassed("a.ts", 1600)).toBe("marked");
   });
 
@@ -109,7 +111,8 @@ describe("AutoViewedTracker", () => {
     // with it deliberately disabled.
     const tracker = new AutoViewedTracker({ enabled: false });
     tracker.readingFileChanged("a.ts", 0);
-    tracker.tick(AUTO_VIEW_DWELL_MS + 500); // a full dwell's worth, while off
+    // a full dwell's worth, while off
+    tracker.tick(AUTO_VIEW_DWELL_MS + 500);
     expect(tracker.dwellFor("a.ts")).toBe(0);
 
     tracker.setEnabled(true, AUTO_VIEW_DWELL_MS + 500);
@@ -175,7 +178,8 @@ describe("AutoViewedTracker", () => {
     // moving on after the dwell floor does.
     const tracker = new AutoViewedTracker();
     tracker.readingFileChanged("a.ts", 0);
-    expect(tracker.fileNavigatedAway("a.ts", 400)).toBe("dwell"); // glanced and left
+    // glanced and left
+    expect(tracker.fileNavigatedAway("a.ts", 400)).toBe("dwell");
     tracker.readingFileChanged("a.ts", 400);
     tracker.readingFileChanged("b.ts", 400 + AUTO_VIEW_DWELL_MS);
     expect(tracker.fileNavigatedAway("a.ts", 400 + AUTO_VIEW_DWELL_MS)).toBe(
@@ -197,7 +201,9 @@ describe("createViewedSyncBatcher", () => {
     batcher.add(["b.ts"]);
     batcher.add(["c.ts"]);
     expect(sent).toEqual([]);
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 60);
+    });
     expect(sent).toEqual([["a.ts", "b.ts", "c.ts"]]);
     batcher.dispose();
   });
@@ -220,8 +226,10 @@ describe("resolveContentChangedUnviews (Rule 5)", () => {
     { path: "b.ts", patch: "PATCH-B-V1" },
   ];
   const nextFiles = [
-    { path: "a.ts", patch: "PATCH-A-V2" }, // rewritten
-    { path: "b.ts", patch: "PATCH-B-V1" }, // untouched
+    // rewritten
+    { path: "a.ts", patch: "PATCH-A-V2" },
+    // untouched
+    { path: "b.ts", patch: "PATCH-B-V1" },
   ];
 
   test("only the file whose patch changed loses its checkmark", () => {
@@ -270,7 +278,7 @@ describe("resolveDiffSwitchUnviews (Rule 5 call-site scope)", () => {
   // delta. These pin which transitions qualify. The delta logic itself is
   // covered above; here the content always changed, so a non-empty result
   // means "this transition was allowed to un-view".
-  const isCommitDiffType = (diffType: string) => /(^|:)commit:/.test(diffType);
+  const isCommitDiffType = (diffType: string) => /(^|:)commit:/u.test(diffType);
   const previousFiles = [
     { path: "a.ts", patch: "PATCH-A-V1" },
     { path: "b.ts", patch: "PATCH-B-V1" },

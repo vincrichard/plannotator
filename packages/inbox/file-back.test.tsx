@@ -85,12 +85,12 @@ let savedFetch: typeof fetch;
 let savedEventSource: unknown;
 
 /** One request to the real Inbox over loopback (happy-dom's own fetch would resolve against its page). */
-function loopback(
+const loopback = (
   path: string,
   method = "GET",
   body?: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((done, fail) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((done, fail) => {
     const req = request(
       {
         host: "127.0.0.1",
@@ -119,7 +119,6 @@ function loopback(
     }
     req.end();
   });
-}
 
 const TESTS = 4;
 
@@ -222,28 +221,32 @@ afterEach(() => {
   (globalThis as Record<string, unknown>).EventSource = savedEventSource;
 });
 
-async function settle(ms = 40) {
-  for (let i = 0; i < 6; i++) {
+const settle = async (ms = 40) => {
+  for (let i = 0; i < 6; i += 1) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, ms));
+      await new Promise((r) => {
+        setTimeout(r, ms);
+      });
     });
   }
-}
+};
 
 /** Act until `check` holds (the window's reads go to another process), or fail after 5 s. */
-async function until(check: () => boolean | Promise<boolean>, what: string) {
-  for (let i = 0; i < 100; i++) {
+const until = async (check: () => boolean | Promise<boolean>, what: string) => {
+  for (let i = 0; i < 100; i += 1) {
     if (await check()) {
       return;
     }
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => {
+        setTimeout(r, 50);
+      });
     });
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
-async function renderApp(hash = "") {
+const renderApp = async (hash = "") => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
@@ -253,7 +256,7 @@ async function renderApp(hash = "") {
   });
   await settle();
   return host;
-}
+};
 
 const back = (el: ParentNode) =>
   el.querySelector<HTMLButtonElement>(
@@ -330,7 +333,7 @@ test.skipIf(!hasDom)(
     );
     await until(() => back(el) !== null, "the way back");
     const name = back(el)!.textContent?.trim() ?? "";
-    expect(name).toMatch(/^billing-\d+$/);
+    expect(name).toMatch(/^billing-\d+$/u);
     expect(back(el)!.getAttribute("aria-label")).toBe(`Back to ${name}`);
     await act(async () => {
       back(el)!.click();

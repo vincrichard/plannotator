@@ -28,7 +28,7 @@ interface Navigation {
 
 const empty: Navigation = { entries: [], index: -1 };
 
-function append(history: Navigation, visit: Visit): Navigation {
+const append = (history: Navigation, visit: Visit): Navigation => {
   const current = history.entries[history.index];
   const a = current?.target;
   const b = visit.target;
@@ -49,9 +49,9 @@ function append(history: Navigation, visit: Visit): Navigation {
   }
   const entries = [...history.entries.slice(0, history.index + 1), visit];
   return { entries, index: entries.length - 1 };
-}
+};
 
-export function useCodeNav(snapshotId?: string) {
+export const useCodeNav = (snapshotId?: string) => {
   const [history, setHistory] = useState<Navigation>(empty);
   const [pendingSymbol, setPendingSymbol] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -169,4 +169,4 @@ export function useCodeNav(snapshotId?: string) {
     go,
     clear,
   };
-}
+};

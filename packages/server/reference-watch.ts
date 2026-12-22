@@ -23,9 +23,8 @@ import { getGitMetadataWatchPaths } from "@plannotator/shared/workspace-status";
 const HEARTBEAT_MS = 30_000;
 const encoder = new TextEncoder();
 
-function serialize(event: FileBrowserChangeEvent): Uint8Array {
-  return encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
-}
+const serialize = (event: FileBrowserChangeEvent): Uint8Array =>
+  encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
 
 const registry: FileBrowserWatchRegistry<ReadableStreamDefaultController> =
   createFileBrowserWatchRegistry<ReadableStreamDefaultController>({
@@ -43,9 +42,9 @@ const registry: FileBrowserWatchRegistry<ReadableStreamDefaultController> =
 export { createExactFileWatchListener };
 
 /** Immediate teardown of every live watcher. Server stop and tests. */
-export function closeAllFileBrowserWatchers(): void {
+export const closeAllFileBrowserWatchers = (): void => {
   registry.closeAll();
-}
+};
 
 /** Tests only. See FileBrowserWatchRegistry.diagnostics/configureForTests. */
 export const __fileBrowserWatchTestHooks = {
@@ -59,26 +58,26 @@ export const __fileBrowserWatchTestHooks = {
   },
 };
 
-export function isFileBrowserWatchIgnoredPath(
+export const isFileBrowserWatchIgnoredPath = (
   path: string,
   root: string
-): boolean {
+): boolean => {
   const rel = relative(root, path).replaceAll("\\", "/");
   if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
     return false;
   }
   return isFileBrowserExcludedPath(rel);
-}
+};
 
-function isValidDirectory(dirPath: string): boolean {
+const isValidDirectory = (dirPath: string): boolean => {
   try {
     return existsSync(dirPath) && statSync(dirPath).isDirectory();
   } catch {
     return false;
   }
-}
+};
 
-function isValidFileTarget(filePath: string): boolean {
+const isValidFileTarget = (filePath: string): boolean => {
   if (!filePath) {
     return false;
   }
@@ -90,12 +89,12 @@ function isValidFileTarget(filePath: string): boolean {
   } catch {
     return false;
   }
-}
+};
 
-export function handleFileBrowserFilesStream(
+export const handleFileBrowserFilesStream = (
   req: Request,
   options?: { disableIdleTimeout?: () => void }
-): Response {
+): Response => {
   const url = new URL(req.url);
   const rawDirPaths = url.searchParams.getAll("dirPath");
   const rawFilePaths = url.searchParams.getAll("filePath");
@@ -207,4 +206,4 @@ export function handleFileBrowserFilesStream(
       Connection: "keep-alive",
     },
   });
-}
+};

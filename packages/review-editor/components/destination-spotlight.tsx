@@ -23,13 +23,13 @@ const PAD = 6;
  * plus an anchored card explaining the Agent / platform toggle. Clicking
  * anywhere (or "Got it") dismisses; the caller persists the seen-flag.
  */
-export function DestinationSpotlight({
+export const DestinationSpotlight = ({
   targetRef,
   platformLabel,
   mrLabel,
   compactTouchLayout = false,
   onDismiss,
-}: DestinationSpotlightProps) {
+}: DestinationSpotlightProps) => {
   const [rect, setRect] = useState<DOMRect | null>(null);
 
   // Measure the target after layout; re-measure on resize AND on a short
@@ -155,8 +155,8 @@ export function DestinationSpotlight({
             Where should your review go?
           </div>
           <p className="text-muted-foreground mt-1.5 text-xs leading-relaxed">
-            You're reviewing {/^[AEIOUM]/.test(mrLabel) ? "an" : "a"} {mrLabel},
-            so your feedback can go two ways: post review comments straight to{" "}
+            You're reviewing {/^[AEIOUM]/u.test(mrLabel) ? "an" : "a"} {mrLabel}
+            , so your feedback can go two ways: post review comments straight to{" "}
             {platformLabel}, or send them to your agent session. Use this
             switcher to change the destination at any point — per review, no
             setup.
@@ -178,4 +178,4 @@ export function DestinationSpotlight({
     </div>,
     document.body
   );
-}
+};

@@ -9,7 +9,7 @@
 
 import type { SessionInfo } from "@plannotator/server/sessions";
 
-function ageText(startedAt: string, now: number): string {
+const ageText = (startedAt: string, now: number): string => {
   const minutes = Math.max(
     0,
     Math.round((now - new Date(startedAt).getTime()) / 60_000)
@@ -17,13 +17,13 @@ function ageText(startedAt: string, now: number): string {
   return minutes < 60
     ? `${minutes}m`
     : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
+};
 
 /** The human table, one line per session, newest first (the registry's order). */
-export function formatSessionsTable(
+export const formatSessionsTable = (
   sessions: readonly SessionInfo[],
   now: number = Date.now()
-): string {
+): string => {
   const lines = ["Active Plannotator sessions:", ""];
   sessions.forEach((session, index) => {
     const cells = [
@@ -39,11 +39,11 @@ export function formatSessionsTable(
   });
   lines.push("", "Reopen with: plannotator sessions --open [N]");
   return lines.join("\n");
-}
+};
 
 /** `--json`: the sessions as one JSON array; `index` is the N `--open` takes. */
-export function formatSessionsJson(sessions: readonly SessionInfo[]): string {
-  return JSON.stringify(
+export const formatSessionsJson = (sessions: readonly SessionInfo[]): string =>
+  JSON.stringify(
     sessions.map((session, index) => ({
       index: index + 1,
       mode: session.mode,
@@ -58,4 +58,3 @@ export function formatSessionsJson(sessions: readonly SessionInfo[]): string {
       ...(session.hostSession ? { hostSession: session.hostSession } : {}),
     }))
   );
-}

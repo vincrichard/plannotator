@@ -12,12 +12,12 @@ interface ResolveLineSelectionBehaviorOptions {
  * Desktop retains its incumbent selection-to-composer flow, while the
  * contextual gutter action always represents an explicit writing intent.
  */
-export function resolveLineSelectionBehavior({
+export const resolveLineSelectionBehavior = ({
   source,
   compactTouchLayout,
-}: ResolveLineSelectionBehaviorOptions): LineSelectionBehavior {
+}: ResolveLineSelectionBehaviorOptions): LineSelectionBehavior => {
   if (compactTouchLayout && source === "range-gesture") {
     return "preserve-selection";
   }
   return "open-composer";
-}
+};

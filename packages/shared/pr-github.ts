@@ -37,27 +37,27 @@ interface GhPRRef {
 }
 
 /** Build the --repo flag value: HOST/OWNER/REPO for GHE, OWNER/REPO for github.com */
-function repoFlag(ref: GhPRRef): string {
+const repoFlag = (ref: GhPRRef): string => {
   if (ref.host !== "github.com") {
     return `${ref.host}/${ref.owner}/${ref.repo}`;
   }
   return `${ref.owner}/${ref.repo}`;
-}
+};
 
 /** Append --hostname to args for gh api / gh auth on GHE */
-function hostnameArgs(host: string, args: string[]): string[] {
+const hostnameArgs = (host: string, args: string[]): string[] => {
   if (host !== "github.com") {
     return [...args, "--hostname", host];
   }
   return args;
-}
+};
 
 // --- Auth ---
 
-export async function checkGhAuth(
+export const checkGhAuth = async (
   runtime: PRRuntime,
   host: string
-): Promise<void> {
+): Promise<void> => {
   const result = await runtime.runCommand(
     "gh",
     hostnameArgs(host, ["auth", "status"])
@@ -69,12 +69,12 @@ export async function checkGhAuth(
       `GitHub CLI not authenticated. Run \`gh auth login${hostHint}\` first.\n${stderr}`
     );
   }
-}
+};
 
-export async function getGhUser(
+export const getGhUser = async (
   runtime: PRRuntime,
   host: string
-): Promise<string | null> {
+): Promise<string | null> => {
   try {
     const result = await runtime.runCommand(
       "gh",
@@ -87,7 +87,7 @@ export async function getGhUser(
   } catch {
     return null;
   }
-}
+};
 
 // --- Fetch PR ---
 
@@ -110,16 +110,13 @@ export interface GitHubFileEntry {
 // bare spaces stay raw. Downstream parsers (our diff-paths regex branch,
 // Pierre's filename regexes, code-nav's extractChangedFiles) expect git's
 // exact shape; over-quoting makes them misparse or silently drop files.
-function needsGitQuoting(p: string): boolean {
-  return /["\\\u0000-\u001F]/.test(p);
-}
-function headerPathToken(side: "a" | "b", p: string): string {
+const needsGitQuoting = (p: string): boolean => /["\\\u0000-\u001F]/u.test(p);
+const headerPathToken = (side: "a" | "b", p: string): string => {
   const full = `${side}/${p}`;
   return needsGitQuoting(p) ? JSON.stringify(full) : full;
-}
-function metadataPathToken(p: string): string {
-  return needsGitQuoting(p) ? JSON.stringify(p) : p;
-}
+};
+const metadataPathToken = (p: string): string =>
+  needsGitQuoting(p) ? JSON.stringify(p) : p;
 
 /**
  * Reconstruct a unified patch from GitHub's pulls files API response.
@@ -131,7 +128,7 @@ function metadataPathToken(p: string): string {
  * limit) become header-only sections — the UI still lists them and loads full
  * contents through the contents API on demand.
  */
-export function reconstructGhPatch(files: GitHubFileEntry[]): string {
+export const reconstructGhPatch = (files: GitHubFileEntry[]): string => {
   const parts: string[] = [];
 
   for (const f of files) {
@@ -172,7 +169,7 @@ export function reconstructGhPatch(files: GitHubFileEntry[]): string {
   }
 
   return parts.join("");
-}
+};
 
 /**
  * True when a files-API entry should carry a patch but doesn't. Patch-less
@@ -186,23 +183,20 @@ export function reconstructGhPatch(files: GitHubFileEntry[]): string {
  * always have withheld non-rename entries too, so the flag (and the local
  * recompute that fixes everything) still triggers.
  */
-function entryMissingContent(f: GitHubFileEntry): boolean {
-  return (
-    !f.patch &&
-    f.status !== "renamed" &&
-    f.status !== "copied" &&
-    f.status !== "unchanged"
-  );
-}
+const entryMissingContent = (f: GitHubFileEntry): boolean =>
+  !f.patch &&
+  f.status !== "renamed" &&
+  f.status !== "copied" &&
+  f.status !== "unchanged";
 
-export async function fetchGhPR(
+export const fetchGhPR = async (
   runtime: PRRuntime,
   ref: GhPRRef
 ): Promise<{
   metadata: PRMetadata;
   rawPatch: string;
   patchIncomplete?: boolean;
-}> {
+}> => {
   const repo = repoFlag(ref);
 
   // Fetch diff, metadata, and repository defaults in parallel.
@@ -351,15 +345,15 @@ export async function fetchGhPR(
     author: raw.author.login,
     baseBranch: raw.baseRefName,
     headBranch: raw.headRefName,
-    ...(defaultBranch !== undefined ? { defaultBranch } : {}),
+    ...(defaultBranch === undefined ? {} : { defaultBranch }),
     baseSha: raw.baseRefOid,
     headSha: raw.headRefOid,
-    ...(mergeBaseSha !== undefined ? { mergeBaseSha } : {}),
+    ...(mergeBaseSha === undefined ? {} : { mergeBaseSha }),
     url: raw.url,
   };
 
   return { metadata, rawPatch, ...(patchIncomplete && { patchIncomplete }) };
-}
+};
 
 // --- PR Context ---
 
@@ -377,7 +371,7 @@ const GH_CONTEXT_FIELDS = [
   "closingIssuesReferences",
 ].join(",");
 
-function parseGhPRContext(raw: Record<string, unknown>): PRContext {
+const parseGhPRContext = (raw: Record<string, unknown>): PRContext => {
   const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
   const str = (v: unknown): string => (typeof v === "string" ? v : "");
   const login = (v: unknown): string =>
@@ -411,7 +405,8 @@ function parseGhPRContext(raw: Record<string, unknown>): PRContext {
       submittedAt: str(r?.submittedAt),
       ...(r?.url ? { url: str(r.url) } : {}),
     })),
-    reviewThreads: [], // populated via GraphQL after initial fetch
+    // populated via GraphQL after initial fetch
+    reviewThreads: [],
     checks: arr(raw.statusCheckRollup).map((c: any) => ({
       name: str(c?.name),
       status: str(c?.status),
@@ -427,12 +422,12 @@ function parseGhPRContext(raw: Record<string, unknown>): PRContext {
         : "",
     })),
   };
-}
+};
 
-export async function fetchGhPRContext(
+export const fetchGhPRContext = async (
   runtime: PRRuntime,
   ref: GhPRRef
-): Promise<PRContext> {
+): Promise<PRContext> => {
   const repo = repoFlag(ref);
 
   const result = await runtime.runCommand("gh", [
@@ -487,7 +482,7 @@ export async function fetchGhPRContext(
   }
 
   return context;
-}
+};
 
 // --- Review Threads + bot detection (GraphQL) ---
 
@@ -625,12 +620,12 @@ async function fetchGhThreadsAndBots(
 
 // --- File Content ---
 
-export async function fetchGhPRFileContent(
+export const fetchGhPRFileContent = async (
   runtime: PRRuntime,
   ref: GhPRRef,
   sha: string,
   filePath: string
-): Promise<string | null> {
+): Promise<string | null> => {
   const result = await runtime.runCommand(
     "gh",
     hostnameArgs(ref.host, [
@@ -657,7 +652,7 @@ export async function fetchGhPRFileContent(
   } catch {
     return null;
   }
-}
+};
 
 /**
  * One file at one commit as raw bytes (image preview). The contents API
@@ -665,13 +660,13 @@ export async function fetchGhPRFileContent(
  * and the blobs API (base64, up to 100 MB) serves them — but only after the
  * reported size passed the cap, so an oversized file costs no second call.
  */
-export async function fetchGhPRFileBytes(
+export const fetchGhPRFileBytes = async (
   runtime: PRRuntime,
   ref: GhPRRef,
   sha: string,
   filePath: string,
   maxBytes: number
-): Promise<PRFileBytesResult> {
+): Promise<PRFileBytesResult> => {
   const contents = await runtime.runCommand(
     "gh",
     hostnameArgs(ref.host, [
@@ -710,7 +705,7 @@ export async function fetchGhPRFileBytes(
       ...(etag ? { etag } : {}),
     };
   }
-  if (!meta.sha || !/^[0-9a-f]{40,64}$/i.test(meta.sha)) {
+  if (!meta.sha || !/^[0-9a-f]{40,64}$/iu.test(meta.sha)) {
     return { kind: "missing" };
   }
 
@@ -747,7 +742,7 @@ export async function fetchGhPRFileBytes(
     bytes: decodeBase64Bytes(body.content),
     ...(etag ? { etag } : {}),
   };
-}
+};
 
 // --- Viewed Files ---
 
@@ -757,10 +752,10 @@ export async function fetchGhPRFileBytes(
  * VIEWED or DISMISSED states (i.e., the file was reviewed but may need
  * re-review after new commits).
  */
-export async function fetchGhPRViewedFiles(
+export const fetchGhPRViewedFiles = async (
   runtime: PRRuntime,
   ref: GhPRRef
-): Promise<Record<string, boolean>> {
+): Promise<Record<string, boolean>> => {
   const query = `
     query($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
       repository(owner: $owner, name: $repo) {
@@ -843,20 +838,20 @@ export async function fetchGhPRViewedFiles(
   } while (cursor !== null);
 
   return result;
-}
+};
 
 /**
  * Mark or unmark a set of files as viewed in a GitHub PR via GraphQL mutations.
  * Uses Promise.allSettled so a single file failure doesn't block the rest.
  * Throws only if ALL mutations fail.
  */
-export async function markGhFilesViewed(
+export const markGhFilesViewed = async (
   runtime: PRRuntime,
   ref: GhPRRef,
   prNodeId: string,
   filePaths: string[],
   viewed: boolean
-): Promise<void> {
+): Promise<void> => {
   if (filePaths.length === 0) {
     return;
   }
@@ -898,7 +893,7 @@ export async function markGhFilesViewed(
       `Failed to ${mutationName} all files: ${failures[0].reason}`
     );
   }
-}
+};
 
 // --- Submit PR Review ---
 
@@ -907,14 +902,13 @@ export async function markGhFilesViewed(
  * the shape every file-scoped comment took before #1599. Used for GitLab and
  * for any GitHub file-level thread that could not be created.
  */
-export function foldFileLevelComments(
+export const foldFileLevelComments = (
   body: string,
   comments: PRReviewFileLevelComment[]
-): string {
-  return [body, ...comments.map((c) => `**${c.path}:** ${c.body}`)]
+): string =>
+  [body, ...comments.map((c) => `**${c.path}:** ${c.body}`)]
     .filter((part) => part.trim().length > 0)
     .join("\n\n");
-}
 
 const ADD_FILE_THREAD_MUTATION = `mutation($reviewId: ID!, $path: String!, $body: String!) {
   addPullRequestReviewThread(input: { pullRequestReviewId: $reviewId, path: $path, body: $body, subjectType: FILE }) {
@@ -937,7 +931,7 @@ const MAX_ERROR_DETAIL = 300;
  * the generic status line ("Unprocessable Entity (HTTP 422)") on stderr.
  * Returns undefined when stdout is not a GitHub error body.
  */
-export function githubErrorDetail(stdout: string): string | undefined {
+export const githubErrorDetail = (stdout: string): string | undefined => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -979,10 +973,10 @@ export function githubErrorDetail(stdout: string): string | undefined {
   return detail.length > MAX_ERROR_DETAIL
     ? `${detail.slice(0, MAX_ERROR_DETAIL - 1)}…`
     : detail;
-}
+};
 
 /** Short, human-readable failure text for a `gh` call; never raw JSON. */
-function commandError(result: CommandResult): string {
+const commandError = (result: CommandResult): string => {
   const stderr = result.stderr.trim();
   const stdout = result.stdout.trim();
   const detail = githubErrorDetail(stdout);
@@ -1002,7 +996,7 @@ function commandError(result: CommandResult): string {
       : stdout;
   }
   return `exit code ${result.exitCode}`;
-}
+};
 
 /**
  * Submit a GitHub review.
@@ -1018,7 +1012,7 @@ function commandError(result: CommandResult): string {
  * into the submitted body, so it is never lost. A pending review is visible
  * only to its author, so nothing is public until the submit succeeds.
  */
-export async function submitGhPRReview(
+export const submitGhPRReview = async (
   runtime: PRRuntime,
   ref: GhPRRef,
   headSha: string,
@@ -1026,7 +1020,7 @@ export async function submitGhPRReview(
   body: string,
   fileComments: PRReviewFileComment[],
   fileLevelComments: PRReviewFileLevelComment[] = []
-): Promise<PRReviewSubmissionResult> {
+): Promise<PRReviewSubmissionResult> => {
   if (!runtime.runCommandWithInput) {
     throw new Error(
       "Runtime does not support stdin input; cannot submit PR review"
@@ -1193,7 +1187,7 @@ export async function submitGhPRReview(
     throw new Error(`Failed to submit PR review: ${message}`);
   }
   return { status: "complete" };
-}
+};
 
 // --- Stack Tree (GraphQL) ---
 
@@ -1206,7 +1200,7 @@ interface StackPRNode {
   state: string;
 }
 
-function stackPRQuery(kind: "head" | "base"): string {
+const stackPRQuery = (kind: "head" | "base"): string => {
   const varName = kind === "head" ? "headRefName" : "baseRefName";
   const first = kind === "head" ? 5 : 10;
   return `
@@ -1217,14 +1211,14 @@ query($owner: String!, $repo: String!, $${varName}: String!) {
     }
   }
 }`;
-}
+};
 
-async function queryPRsByRef(
+const queryPRsByRef = async (
   runtime: PRRuntime,
   ref: GhPRRef,
   kind: "head" | "base",
   refName: string
-): Promise<StackPRNode[]> {
+): Promise<StackPRNode[]> => {
   const varName = kind === "head" ? "headRefName" : "baseRefName";
   const result = await runtime.runCommand(
     "gh",
@@ -1247,7 +1241,7 @@ async function queryPRsByRef(
   const data = JSON.parse(result.stdout);
   const prs = data?.data?.repository?.pullRequests?.nodes;
   return Array.isArray(prs) ? prs : [];
-}
+};
 
 /**
  * Walk up and down the PR stack from the current PR, resolving
@@ -1256,11 +1250,11 @@ async function queryPRsByRef(
  * Up: walk from currentPR.baseBranch → defaultBranch (ancestors)
  * Down: walk from currentPR.headBranch → leaf PRs (descendants)
  */
-export async function fetchGhPRStack(
+export const fetchGhPRStack = async (
   runtime: PRRuntime,
   ref: GhPRRef,
   metadata: PRMetadata
-): Promise<PRStackTree | null> {
+): Promise<PRStackTree | null> => {
   if (metadata.platform !== "github") {
     return null;
   }
@@ -1283,7 +1277,7 @@ export async function fetchGhPRStack(
   let nextHead = metadata.baseBranch;
   const maxDepth = 10;
 
-  for (let i = 0; i < maxDepth; i++) {
+  for (let i = 0; i < maxDepth; i += 1) {
     if (nextHead === defaultBranch) {
       break;
     }
@@ -1320,7 +1314,7 @@ export async function fetchGhPRStack(
   const descendants: PRStackNode[] = [];
   let nextBase = metadata.headBranch;
 
-  for (let i = 0; i < maxDepth; i++) {
+  for (let i = 0; i < maxDepth; i += 1) {
     const prs = await queryPRsByRef(runtime, ref, "base", nextBase);
     const [pr] = prs;
     if (!pr) {
@@ -1353,14 +1347,14 @@ export async function fetchGhPRStack(
   ];
 
   return { nodes };
-}
+};
 
 // --- PR List ---
 
-export async function fetchGhPRList(
+export const fetchGhPRList = async (
   runtime: PRRuntime,
   ref: GhPRRef
-): Promise<PRListItem[]> {
+): Promise<PRListItem[]> => {
   const result = await runtime.runCommand("gh", [
     "pr",
     "list",
@@ -1401,4 +1395,4 @@ export async function fetchGhPRList(
           ? "merged"
           : "closed",
   }));
-}
+};

@@ -24,7 +24,7 @@ import { canonicalizeJjCommitDiffType } from "./jj-core";
 import type { GitCommandResult, ReviewGitRuntime } from "./review-core";
 import { createGitProvider, createJjProvider, createVcsApi } from "./vcs-core";
 
-function hasJj(): boolean {
+const hasJj = (): boolean => {
   try {
     return (
       Bun.spawnSync(["jj", "--version"], { stdout: "pipe", stderr: "pipe" })
@@ -33,7 +33,7 @@ function hasJj(): boolean {
   } catch {
     return false;
   }
-}
+};
 
 const jjRuntime: ReviewJjRuntime = {
   async runJj(args, options): Promise<GitCommandResult> {
@@ -74,7 +74,7 @@ const vcs = createVcsApi([
 
 let workspace = "";
 
-function jj(args: string[]): string {
+const jj = (args: string[]): string => {
   const result = Bun.spawnSync(["jj", ...args], {
     cwd: workspace,
     stdout: "pipe",
@@ -84,7 +84,7 @@ function jj(args: string[]): string {
     throw new Error(result.stderr.toString() || `jj ${args.join(" ")} failed`);
   }
   return result.stdout.toString().trim();
-}
+};
 
 const idOf = (revset: string) =>
   jj(["log", "--no-graph", "-r", revset, "-T", "commit_id"]);
@@ -98,10 +98,10 @@ const idOf = (revset: string) =>
  * `merge`'s FIRST parent is `two`, so the first-parent rail from @ is
  * merge, two, one, base — never `side`.
  */
-function initWorkspace(): Record<
+const initWorkspace = (): Record<
   "base" | "one" | "two" | "side" | "merge",
   string
-> {
+> => {
   workspace = mkdtempSync(join(tmpdir(), "plannotator-jj-commits-"));
   jj(["git", "init", "--no-colocate", "."]);
   jj(["config", "set", "--repo", "user.name", "Rail Test"]);
@@ -129,7 +129,7 @@ function initWorkspace(): Record<
   jj(["new"]);
   const merge = idOf("@-");
   return { base, one, two, side, merge };
-}
+};
 
 afterEach(() => {
   if (workspace) {
@@ -302,7 +302,7 @@ describe("jj Commits rail against a real repository", () => {
         author: "Rail Test",
         authorEmail: "rail-test@example.invalid",
       });
-      expect(info!.shortSha).toMatch(/^[k-z]{8}$/);
+      expect(info!.shortSha).toMatch(/^[k-z]{8}$/u);
       expect(
         await getJjCommitDiffInfo(jjRuntime, `${"0".repeat(39)}1`, workspace)
       ).toBeNull();

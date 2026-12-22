@@ -96,25 +96,23 @@ export interface GuideHostValue<P extends object = Record<string, unknown>> {
 // The context erases the renderer's extra-prop generic; hosts recover typing at the provider site.
 const GuideHostContext = createContext<GuideHostValue<any> | null>(null);
 
-export function GuideHostProvider<P extends object>({
+export const GuideHostProvider = <P extends object>({
   value,
   children,
 }: {
   value: GuideHostValue<P>;
   children: React.ReactNode;
-}) {
-  return (
-    <GuideHostContext.Provider value={value}>
-      {children}
-    </GuideHostContext.Provider>
-  );
-}
+}) => (
+  <GuideHostContext.Provider value={value}>
+    {children}
+  </GuideHostContext.Provider>
+);
 
 /** Throws when no host is mounted — rendering the guide chain without one is always a wiring bug. */
-export function useGuideHost(): GuideHostValue {
+export const useGuideHost = (): GuideHostValue => {
   const value = useContext(GuideHostContext);
   if (!value) {
     throw new Error("GuideHostProvider is missing above the guide chain");
   }
   return value;
-}
+};

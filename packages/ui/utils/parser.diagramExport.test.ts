@@ -32,9 +32,7 @@ const MARKDOWN = [
   "More prose.",
 ].join("\n");
 
-function blocks(): Block[] {
-  return parseMarkdownToBlocks(MARKDOWN);
-}
+const blocks = (): Block[] => parseMarkdownToBlocks(MARKDOWN);
 
 describe("exportAnnotations: diagram anchors", () => {
   test("a diagram comment prints the location line under its heading", () => {

@@ -26,7 +26,7 @@ interface FakeContext extends ModelContextLike {
   call(name: string, input?: unknown): Promise<unknown>;
 }
 
-function fakeContext(): FakeContext {
+const fakeContext = (): FakeContext => {
   const tools = new Map<string, ModelContextToolDescriptor>();
   const ctx: FakeContext = {
     tools,
@@ -63,7 +63,7 @@ function fakeContext(): FakeContext {
     },
   };
   return ctx;
-}
+};
 
 const quietHooks: ToolsetHooks = { buildNudges: () => [] };
 
@@ -182,7 +182,9 @@ describe("createToolRegistry", () => {
       warn: (m) => warnings.push(m),
     });
     expect(() => registry.attach("doc", [echo], quietHooks)).not.toThrow();
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => {
+      setTimeout(r, 0);
+    });
     expect(warnings.some((w) => w.includes("p.echo"))).toBe(true);
   });
 });

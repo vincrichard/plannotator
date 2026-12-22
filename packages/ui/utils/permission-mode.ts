@@ -24,7 +24,8 @@ export type PermissionMode =
 
 export interface PermissionModeSettings {
   mode: PermissionMode;
-  configured: boolean; // Whether user has explicitly set this
+  // Whether user has explicitly set this
+  configured: boolean;
 }
 
 export const PERMISSION_MODE_OPTIONS: {
@@ -61,7 +62,7 @@ const DEFAULT_MODE: PermissionMode = "acceptEdits";
 /**
  * Get current permission mode settings from storage
  */
-export function getPermissionModeSettings(): PermissionModeSettings {
+export const getPermissionModeSettings = (): PermissionModeSettings => {
   const mode = storage.getItem(STORAGE_KEY_MODE) as PermissionMode | null;
   const configured = storage.getItem(STORAGE_KEY_CONFIGURED) === "true";
 
@@ -69,19 +70,18 @@ export function getPermissionModeSettings(): PermissionModeSettings {
     mode: mode || DEFAULT_MODE,
     configured,
   };
-}
+};
 
 /**
  * Save permission mode settings to storage
  */
-export function savePermissionModeSettings(mode: PermissionMode): void {
+export const savePermissionModeSettings = (mode: PermissionMode): void => {
   storage.setItem(STORAGE_KEY_MODE, mode);
   storage.setItem(STORAGE_KEY_CONFIGURED, "true");
-}
+};
 
 /**
  * Check if the user needs to configure their permission mode preference
  */
-export function needsPermissionModeSetup(): boolean {
-  return storage.getItem(STORAGE_KEY_CONFIGURED) !== "true";
-}
+export const needsPermissionModeSetup = (): boolean =>
+  storage.getItem(STORAGE_KEY_CONFIGURED) !== "true";

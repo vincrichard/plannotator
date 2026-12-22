@@ -50,7 +50,7 @@ beforeEach(() => {
   dataDir = mkdtempSync(join(tmpdir(), "plannotator-update-notes-"));
   seen = [];
   answer = (path) => {
-    const m = /\/tags\/v(\d+\.\d+\.\d+)$/.exec(path);
+    const m = /\/tags\/v(\d+\.\d+\.\d+)$/u.exec(path);
     return m
       ? Response.json({
           tag_name: `v${m[1]}`,
@@ -96,7 +96,7 @@ const fetchNotes = (
 describe("the tag URL", () => {
   test("GitHub's releases/tags/vX by default, and beside an override's latest", () => {
     expect(releaseTagApiUrl("0.28.19", {})).toBe(
-      DEFAULT_RELEASE_API_URL.replace(/latest$/, "tags/v0.28.19")
+      DEFAULT_RELEASE_API_URL.replace(/latest$/u, "tags/v0.28.19")
     );
     expect(
       releaseTagApiUrl("v0.28.19", {

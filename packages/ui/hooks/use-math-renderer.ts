@@ -17,7 +17,7 @@ import type { MathRenderer } from "../utils/math";
  * re-renders the caller once the renderer lands. A rejected load is left to
  * the loader's retry contract; the caller keeps showing the TeX placeholder.
  */
-export function useMathRenderer(): MathRenderer | null {
+export const useMathRenderer = (): MathRenderer | null => {
   const renderer = useSyncExternalStore(
     subscribeMathRenderer,
     getMathRenderer,
@@ -34,4 +34,4 @@ export function useMathRenderer(): MathRenderer | null {
   }, [renderer]);
 
   return renderer;
-}
+};

@@ -26,14 +26,14 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function resolve(
+const resolve = (
   rawFilePath: string,
   overrides: {
     renderMarkdown?: boolean;
     extraMarkdownExtensions?: readonly string[];
   } = {}
-) {
-  return resolveAnnotateTarget({
+) =>
+  resolveAnnotateTarget({
     rawFilePath,
     projectRoot: root,
     noJina: true,
@@ -41,7 +41,6 @@ function resolve(
     extraMarkdownExtensions: overrides.extraMarkdownExtensions ?? [],
     log: () => {},
   });
-}
 
 describe("resolveAnnotateTarget", () => {
   test("resolves a markdown file and reads its content", async () => {

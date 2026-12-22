@@ -1,9 +1,9 @@
 import type { DiffFile } from "../types";
 
 /** The place of each diff among those of the same file, in patch order; only files that several commits change are in it. */
-export function fileOccurrences(
+export const fileOccurrences = (
   files: readonly DiffFile[]
-): Map<DiffFile, number> {
+): Map<DiffFile, number> => {
   const byPath = new Map<string, DiffFile[]>();
   for (const file of files) {
     const same = byPath.get(file.path);
@@ -18,43 +18,36 @@ export function fileOccurrences(
       .filter((same) => same.length > 1)
       .flatMap((same) => same.map((file, i) => [file, i] as const))
   );
-}
+};
 
 /** Names one diff in the key of an unsent comment: its file, and which of the file's diffs it is when there are several. */
-export function diffKey(path: string, occurrence: number | undefined): string {
-  return occurrence === undefined ? path : `${path}:${occurrence}`;
-}
+export const diffKey = (path: string, occurrence: number | undefined): string =>
+  occurrence === undefined ? path : `${path}:${occurrence}`;
 
 /** The diff of `path` that `occurrence` names, else the first one. */
-export function fileAt(
+export const fileAt = (
   files: readonly DiffFile[],
   path: string,
   occurrence?: number
-): DiffFile | undefined {
+): DiffFile | undefined => {
   const same = files.filter((file) => file.path === path);
   return same[occurrence ?? 0] ?? same[0];
-}
+};
 
 /** The diff a path leads to: one of its own, else the one of the file that had that name before. */
-export function fileNamed(
+export const fileNamed = (
   files: readonly DiffFile[],
   path: string,
   occurrence?: number
-): DiffFile | undefined {
-  return (
-    fileAt(files, path, occurrence) ??
-    files.find((file) => file.oldPath === path)
-  );
-}
+): DiffFile | undefined =>
+  fileAt(files, path, occurrence) ??
+  files.find((file) => file.oldPath === path);
 
 /** Whether a comment on this path belongs on the diff at `occurrence`. One that names no diff belongs on each. */
-export function isOnDiff(
+export const isOnDiff = (
   comment: { fileOccurrence?: number },
   occurrence: number | undefined
-): boolean {
-  return (
-    comment.fileOccurrence === undefined ||
-    occurrence === undefined ||
-    comment.fileOccurrence === occurrence
-  );
-}
+): boolean =>
+  comment.fileOccurrence === undefined ||
+  occurrence === undefined ||
+  comment.fileOccurrence === occurrence;

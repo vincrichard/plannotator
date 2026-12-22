@@ -69,9 +69,8 @@ const JSON_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
-}
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 
 /** Headers every byte answer carries: never sniffed, never run, never read by another site. */
 const BYTE_GUARD_HEADERS = {
@@ -80,22 +79,22 @@ const BYTE_GUARD_HEADERS = {
 };
 
 /** `filename` (an ASCII fallback) and `filename*` (the real name, percent-encoded) for Content-Disposition. */
-export function contentDisposition(
+export const contentDisposition = (
   type: "inline" | "attachment",
   name: string
-): string {
+): string => {
   const ascii =
-    name.replaceAll(/[^\u0020-\u007E]/g, "_").replaceAll(/["\\]/g, "_") ||
+    name.replaceAll(/[^\u0020-\u007E]/gu, "_").replaceAll(/["\\]/gu, "_") ||
     "file";
   const encoded = encodeURIComponent(name).replaceAll(
-    /['()*]/g,
+    /['()*]/gu,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
   );
   return `${type}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
-}
+};
 
 /** A file handle as a response body, read in 1 MiB chunks and closed at its end or when the reader goes away. */
-function handleStream(handle: FileHandle): ReadableStream<Uint8Array> {
+const handleStream = (handle: FileHandle): ReadableStream<Uint8Array> => {
   let position = 0;
   let closed = false;
   const close = () => {
@@ -131,7 +130,7 @@ function handleStream(handle: FileHandle): ReadableStream<Uint8Array> {
       close();
     },
   });
-}
+};
 
 /**
  * The asset paths the Inbox never serves from an attached HTML page's folder
@@ -145,22 +144,21 @@ export const inboxRefusesAssetPath = refusesHiddenHtmlAssetPath;
 export const INBOX_HTML_DOCUMENT_CSP = `${HTML_ASSET_DOCUMENT_CSP}; connect-src 'none'`;
 
 /** A request another site (or another localhost port) made: refused before anything is read. */
-function crossSite(req: Request): boolean {
+const crossSite = (req: Request): boolean => {
   const site = req.headers.get("sec-fetch-site");
   return site === "cross-site" || site === "same-site";
-}
+};
 
 const CROSS_SITE_BODY = {
   error: "Cross-origin requests are not accepted.",
   code: "cross_origin",
 };
 
-function notText(attachment: InboxAttachment): InboxError {
-  return new InboxError(
+const notText = (attachment: InboxAttachment): InboxError =>
+  new InboxError(
     "attachment_not_text",
     `${attachment.name} is not a text file; it opens from its image or download route.`
   );
-}
 
 export interface InboxAttachmentRoutesContext {
   store: InboxStore;
@@ -170,7 +168,7 @@ export interface InboxAttachmentRoutesContext {
 
 type Version = "current" | "sent";
 
-function versionOf(url: URL): Version {
+const versionOf = (url: URL): Version => {
   const value = url.searchParams.get("version");
   if (value === null || value === "" || value === "current") {
     return "current";
@@ -181,24 +179,24 @@ function versionOf(url: URL): Version {
   throw new InboxError("validation_error", 'version: "current" or "sent".', {
     field: "version",
   });
-}
+};
 
 /** One version's whole text (a text kind), or the reason it cannot be read: missing, changed, or too large to read whole (413). */
-async function readVersion(
+const readVersion = async (
   store: InboxStore,
   attachment: InboxAttachment,
   version: Version
-): Promise<Buffer> {
+): Promise<Buffer> => {
   const read = await readInboxAttachmentText(store.dir, attachment, version);
   if (!read.ok) {
     throw new InboxError(read.code, read.message);
   }
   return read.bytes;
-}
+};
 
-export function createInboxAttachmentRoutes(
+export const createInboxAttachmentRoutes = (
   context: InboxAttachmentRoutesContext
-) {
+) => {
   const { store, serverSession } = context;
   const htmlAssets = createHtmlAssetRegistry({
     refuseAssetPath: inboxRefusesAssetPath,
@@ -239,7 +237,7 @@ export function createInboxAttachmentRoutes(
     }
 
     const threadAttachments =
-      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/attachments$/.exec(path);
+      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/attachments$/u.exec(path);
     if (threadAttachments?.[1]) {
       if (req.method !== "GET") {
         return json({ error: "Use GET." }, 405);
@@ -265,7 +263,7 @@ export function createInboxAttachmentRoutes(
       });
     }
 
-    const view = /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)\/view$/.exec(
+    const view = /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)\/view$/u.exec(
       path
     );
     if (view?.[1]) {
@@ -299,7 +297,7 @@ export function createInboxAttachmentRoutes(
       });
     }
 
-    const raw = /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)$/.exec(path);
+    const raw = /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)$/u.exec(path);
     if (raw?.[1]) {
       if (req.method !== "GET" && req.method !== "HEAD") {
         return json({ error: "Use GET." }, 405);
@@ -332,7 +330,7 @@ export function createInboxAttachmentRoutes(
     }
 
     const bytesRoute =
-      /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)\/(image|download)$/.exec(
+      /^\/api\/inbox\/attachments\/(att_[A-Za-z0-9]+)\/(image|download)$/u.exec(
         path
       );
     if (bytesRoute?.[1] && bytesRoute[2]) {
@@ -446,7 +444,7 @@ export function createInboxAttachmentRoutes(
       });
     }
     const markupFile =
-      /^\/api\/inbox\/markups\/([0-9a-f]{64}\.(?:png|jpg|webp))$/.exec(path);
+      /^\/api\/inbox\/markups\/([0-9a-f]{64}\.(?:png|jpg|webp))$/u.exec(path);
     if (markupFile?.[1]) {
       if (req.method !== "GET" && req.method !== "HEAD") {
         return json({ error: "Use GET." }, 405);
@@ -496,7 +494,7 @@ export function createInboxAttachmentRoutes(
     // app's line comment, kept with the attachments' annotations (removed by
     // the same remove route, sent with the reply the same way).
     const guideAnnotation =
-      /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide\/annotations$/.exec(
+      /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/guide\/annotations$/u.exec(
         path
       );
     if (guideAnnotation?.[1]) {
@@ -516,7 +514,7 @@ export function createInboxAttachmentRoutes(
     }
 
     const remove =
-      /^\/api\/inbox\/annotations\/([A-Za-z0-9_.:-]+)\/remove$/.exec(path);
+      /^\/api\/inbox\/annotations\/([A-Za-z0-9_.:-]+)\/remove$/u.exec(path);
     if (remove?.[1]) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
@@ -529,7 +527,7 @@ export function createInboxAttachmentRoutes(
     }
 
     const deleteThread =
-      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/delete$/.exec(path);
+      /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/delete$/u.exec(path);
     if (deleteThread?.[1]) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
@@ -543,7 +541,7 @@ export function createInboxAttachmentRoutes(
     }
 
     const deleteProject =
-      /^\/api\/inbox\/projects\/(prj_[A-Za-z0-9]+)\/delete$/.exec(path);
+      /^\/api\/inbox\/projects\/(prj_[A-Za-z0-9]+)\/delete$/u.exec(path);
     if (deleteProject?.[1]) {
       if (req.method !== "POST") {
         return json({ error: "Use POST." }, 405);
@@ -558,4 +556,4 @@ export function createInboxAttachmentRoutes(
 
     return null;
   };
-}
+};

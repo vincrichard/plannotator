@@ -37,14 +37,14 @@ export interface UseFileContentsResult {
  * request. A failure (or a server without the file) leaves `fileContents`
  * null: callers fall back to the patch alone.
  */
-export function useFileContents({
+export const useFileContents = ({
   filePath,
   oldPath,
   reviewBase,
   reviewSnapshotId,
   enabled,
   reloadToken,
-}: UseFileContentsOptions): UseFileContentsResult {
+}: UseFileContentsOptions): UseFileContentsResult => {
   const [fileContents, setFileContents] = useState<ReviewFileContents | null>(
     null
   );
@@ -94,7 +94,8 @@ export function useFileContents({
           }
         }
       )
-      .catch(() => {}) // Silent fallback — no expansion in demo mode
+      // Silent fallback — no expansion in demo mode
+      .catch(() => {})
       .finally(() => {
         if (!controller.signal.aborted) {
           setLoading(false);
@@ -106,4 +107,4 @@ export function useFileContents({
   }, [filePath, oldPath, reviewBase, reviewSnapshotId, enabled, reloadToken]);
 
   return { fileContents, loading, stale };
-}
+};

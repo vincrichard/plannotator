@@ -40,23 +40,23 @@ const BATCH_MS = 400;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function Harness({
+const Harness = ({
   opts,
   out,
 }: {
   opts: UseAutoViewedOptions;
   out: { current: UseAutoViewedResult | null };
-}) {
+}) => {
   out.current = useAutoViewed(opts);
   return null;
-}
+};
 
 interface Session {
   api: { current: UseAutoViewedResult | null };
   rerender: (opts: UseAutoViewedOptions) => Promise<void>;
 }
 
-async function mount(opts: UseAutoViewedOptions): Promise<Session> {
+const mount = async (opts: UseAutoViewedOptions): Promise<Session> => {
   host = document.createElement("div");
   document.body.append(host);
   const out: { current: UseAutoViewedResult | null } = { current: null };
@@ -74,29 +74,29 @@ async function mount(opts: UseAutoViewedOptions): Promise<Session> {
       });
     },
   };
-}
+};
 
 const wait = (ms: number) =>
   act(async () => {
-    await new Promise((r) => setTimeout(r, ms));
+    await new Promise((r) => {
+      setTimeout(r, ms);
+    });
   });
 
-function baseOptions(
+const baseOptions = (
   over: Partial<UseAutoViewedOptions> = {}
-): UseAutoViewedOptions {
-  return {
-    enabled: true,
-    suspended: false,
-    viewedFiles: new Set<string>(),
-    suppressedFiles: new Set<string>(),
-    onMark: () => {},
-    singleFileReadingFile: null,
-    snapshotKey: "snap-1",
-    dwellMs: DWELL_MS,
-    syncBatchMs: BATCH_MS,
-    ...over,
-  };
-}
+): UseAutoViewedOptions => ({
+  enabled: true,
+  suspended: false,
+  viewedFiles: new Set<string>(),
+  suppressedFiles: new Set<string>(),
+  onMark: () => {},
+  singleFileReadingFile: null,
+  snapshotKey: "snap-1",
+  dwellMs: DWELL_MS,
+  syncBatchMs: BATCH_MS,
+  ...over,
+});
 
 afterEach(async () => {
   if (root) {

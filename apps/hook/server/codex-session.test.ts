@@ -31,37 +31,33 @@ import {
 
 // --- Fixture Helpers ---
 
-function rolloutLine(type: string, payload: Record<string, unknown>): string {
-  return JSON.stringify({
+const rolloutLine = (type: string, payload: Record<string, unknown>): string =>
+  JSON.stringify({
     timestamp: new Date().toISOString(),
     type,
     payload,
   });
-}
 
-function assistantMessage(text: string): string {
-  return rolloutLine("response_item", {
+const assistantMessage = (text: string): string =>
+  rolloutLine("response_item", {
     type: "message",
     role: "assistant",
     content: [{ type: "output_text", text }],
   });
-}
 
-function userMessage(text: string): string {
-  return rolloutLine("response_item", {
+const userMessage = (text: string): string =>
+  rolloutLine("response_item", {
     type: "message",
     role: "user",
     content: [{ type: "input_text", text }],
   });
-}
 
-function developerMessage(text: string): string {
-  return rolloutLine("response_item", {
+const developerMessage = (text: string): string =>
+  rolloutLine("response_item", {
     type: "message",
     role: "developer",
     content: [{ type: "input_text", text }],
   });
-}
 
 function functionCall(name: string, args: string): string {
   return rolloutLine("response_item", {
@@ -72,40 +68,36 @@ function functionCall(name: string, args: string): string {
   });
 }
 
-function functionOutput(callId: string, output: string): string {
-  return rolloutLine("response_item", {
+const functionOutput = (callId: string, output: string): string =>
+  rolloutLine("response_item", {
     type: "function_call_output",
     call_id: callId,
     output,
   });
-}
 
-function sessionMeta(): string {
-  return rolloutLine("session_meta", {
+const sessionMeta = (): string =>
+  rolloutLine("session_meta", {
     id: crypto.randomUUID(),
     cwd: "/tmp/test",
     model_provider: "openai",
   });
-}
 
-function turnContext(turnId?: string): string {
-  return rolloutLine("turn_context", {
+const turnContext = (turnId?: string): string =>
+  rolloutLine("turn_context", {
     cwd: "/tmp/test",
     model: "o3",
     ...(turnId && { turn_id: turnId }),
   });
-}
 
-function eventMsg(type: string): string {
-  return JSON.stringify({
+const eventMsg = (type: string): string =>
+  JSON.stringify({
     timestamp: new Date().toISOString(),
     type: "event_msg",
     payload: { type },
   });
-}
 
-function turnStarted(turnId: string): string {
-  return JSON.stringify({
+const turnStarted = (turnId: string): string =>
+  JSON.stringify({
     timestamp: new Date().toISOString(),
     type: "event_msg",
     payload: {
@@ -113,10 +105,9 @@ function turnStarted(turnId: string): string {
       turn_id: turnId,
     },
   });
-}
 
-function turnCompleted(turnId: string): string {
-  return JSON.stringify({
+const turnCompleted = (turnId: string): string =>
+  JSON.stringify({
     timestamp: new Date().toISOString(),
     type: "event_msg",
     payload: {
@@ -124,10 +115,9 @@ function turnCompleted(turnId: string): string {
       turn_id: turnId,
     },
   });
-}
 
-function completedPlanItem(text: string, turnId: string): string {
-  return JSON.stringify({
+const completedPlanItem = (text: string, turnId: string): string =>
+  JSON.stringify({
     timestamp: new Date().toISOString(),
     type: "event_msg",
     payload: {
@@ -140,18 +130,16 @@ function completedPlanItem(text: string, turnId: string): string {
       },
     },
   });
-}
 
-function compacted(message: string): string {
-  return rolloutLine("compacted", {
+const compacted = (message: string): string =>
+  rolloutLine("compacted", {
     message,
     window_number: 2,
     window_id: crypto.randomUUID(),
   });
-}
 
-function hookPrompt(text: string): string {
-  return rolloutLine("response_item", {
+const hookPrompt = (text: string): string =>
+  rolloutLine("response_item", {
     type: "message",
     role: "user",
     content: [
@@ -161,23 +149,20 @@ function hookPrompt(text: string): string {
       },
     ],
   });
-}
 
-function buildRollout(...lines: string[]): string {
-  return lines.join("\n");
-}
+const buildRollout = (...lines: string[]): string => lines.join("\n");
 
 // --- Temp file helpers ---
 
 const tempFiles: string[] = [];
 
-function writeTempRollout(content: string): string {
+const writeTempRollout = (content: string): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-codex-test-"));
   const path = join(dir, "rollout.jsonl");
   writeFileSync(path, content);
   tempFiles.push(dir);
   return path;
-}
+};
 
 afterEach(() => {
   for (const dir of tempFiles.splice(0)) {
@@ -229,7 +214,7 @@ describe("findCodexRolloutByThreadId", () => {
 describe("multi-rollout threads (#1367)", () => {
   const THREAD_ID = "0196f8a2-1111-2222-3333-1234567890ab";
 
-  function withCodexHome<T>(home: string, fn: () => T): T {
+  const withCodexHome = <T>(home: string, fn: () => T): T => {
     const prev = process.env.CODEX_HOME;
     process.env.CODEX_HOME = home;
     try {
@@ -241,27 +226,27 @@ describe("multi-rollout threads (#1367)", () => {
         process.env.CODEX_HOME = prev;
       }
     }
-  }
+  };
 
-  function sessionsHome(): string {
+  const sessionsHome = (): string => {
     const home = mkdtempSync(join(tmpdir(), "plannotator-codex-home-"));
     tempFiles.push(home);
     return home;
-  }
+  };
 
   /**
    * Write a rollout segment into <home>/sessions/<date>/ with an exact mtime.
    * Segmented threads use issue-realistic `_<segment>`-suffixed filenames:
    *   rollout-<timestamp>-<thread-id>_<segment>.jsonl (#1367)
    */
-  function writeSegment(
+  const writeSegment = (
     home: string,
     date: { year: string; month: string; day: string },
     stamp: string,
     content: string,
     mtimeIso: string,
     segment?: number
-  ): string {
+  ): string => {
     const dayDir = join(home, "sessions", date.year, date.month, date.day);
     mkdirSync(dayDir, { recursive: true });
     const suffix = segment === undefined ? "" : `_${segment}`;
@@ -270,11 +255,11 @@ describe("multi-rollout threads (#1367)", () => {
     const mtime = new Date(mtimeIso);
     utimesSync(path, mtime, mtime);
     return path;
-  }
+  };
 
   /** Mirrors the annotate-last selection in index.ts. */
-  function resolveLastMessage(home: string): string | null {
-    return withCodexHome(home, () => {
+  const resolveLastMessage = (home: string): string | null =>
+    withCodexHome(home, () => {
       for (const rollout of findCodexRolloutsByThreadId(THREAD_ID)) {
         const recent = getRecentCodexMessages(rollout, 25, {
           beforeActiveTurn: true,
@@ -286,7 +271,6 @@ describe("multi-rollout threads (#1367)", () => {
       }
       return null;
     });
-  }
 
   /**
    * Mirrors the Stop-hook plan selection in index.ts: the Stop hook asks a
@@ -295,11 +279,11 @@ describe("multi-rollout threads (#1367)", () => {
    * fallback across segments (a fallback file's plan is stale by
    * construction and would reopen already-decided plan reviews).
    */
-  function resolvePlan(
+  const resolvePlan = (
     home: string,
     options: { turnId?: string; stopHookActive?: boolean } = {}
-  ): string | null {
-    return withCodexHome(home, () => {
+  ): string | null =>
+    withCodexHome(home, () => {
       const rollout =
         findCodexRolloutsByThreadId(THREAD_ID).find((path) =>
           existsSync(path)
@@ -308,12 +292,11 @@ describe("multi-rollout threads (#1367)", () => {
         return null;
       }
       const plan = getLatestCodexPlan(rollout, {
-        ...(options.turnId !== undefined ? { turnId: options.turnId } : {}),
+        ...(options.turnId === undefined ? {} : { turnId: options.turnId }),
         stopHookActive: !!options.stopHookActive,
       });
       return plan?.text ?? null;
     });
-  }
 
   test("same day: falls back to an older segment when the newest is empty", () => {
     const home = sessionsHome();

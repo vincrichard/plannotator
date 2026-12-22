@@ -87,10 +87,10 @@ export interface ParseAnnotateArgsOptions {
   liveFlags?: boolean;
 }
 
-export function parseAnnotateArgs(
+export const parseAnnotateArgs = (
   raw: string,
   opts?: ParseAnnotateArgsOptions
-): ParsedAnnotateArgs {
+): ParsedAnnotateArgs => {
   const s = (raw ?? "").trim();
   const flags = {
     gate: false,
@@ -108,10 +108,10 @@ export function parseAnnotateArgs(
 
   const segments: Segment[] = [];
   for (let i = 0; i < s.length;) {
-    const isWs = /\s/.test(s.charAt(i));
+    const isWs = /\s/u.test(s.charAt(i));
     const start = i;
-    while (i < s.length && /\s/.test(s.charAt(i)) === isWs) {
-      i++;
+    while (i < s.length && /\s/u.test(s.charAt(i)) === isWs) {
+      i += 1;
     }
     segments.push({ type: isWs ? "ws" : "tok", text: s.slice(start, i) });
   }
@@ -156,7 +156,7 @@ export function parseAnnotateArgs(
   }
 
   return { filePath: stripAtPrefix(rawFilePath), rawFilePath, ...flags };
-}
+};
 
 /**
  * The target words of a slash command's raw annotate arguments (the text
@@ -175,19 +175,19 @@ export function parseAnnotateArgs(
  * Read from the raw text rather than `rawFilePath`, whose wrapping-quote strip
  * turns `"a b.md" "c d.md"` into `a b.md" "c d.md`.
  */
-export function annotateTargetWords(
+export const annotateTargetWords = (
   raw: string,
   opts?: ParseAnnotateArgsOptions
-): string[] {
+): string[] => {
   const text = (raw ?? "").trim();
   const scanned = scanAnnotateWords(text);
-  const words = scanned.unterminated ? text.split(/\s+/) : scanned.words;
+  const words = scanned.unterminated ? text.split(/\s+/u) : scanned.words;
   const flags = new Set<string>([
     ...Object.keys(FLAG_MAP),
     ...(opts?.liveFlags ? Object.keys(LIVE_FLAG_MAP) : []),
   ]);
   return words.filter((word) => word && !flags.has(word));
-}
+};
 
 function scanAnnotateWords(text: string): {
   words: string[];
@@ -197,8 +197,8 @@ function scanAnnotateWords(text: string): {
   let current = "";
   let quote: "'" | '"' | undefined;
   const isSpace = (char: string | undefined) =>
-    char === undefined || /\s/.test(char);
-  for (let i = 0; i < text.length; i++) {
+    char === undefined || /\s/u.test(char);
+  for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
     if (char === undefined) {
       continue;
@@ -219,7 +219,7 @@ function scanAnnotateWords(text: string): {
       quote = char;
       continue;
     }
-    if (/\s/.test(char)) {
+    if (/\s/u.test(char)) {
       if (current) {
         words.push(current);
       }

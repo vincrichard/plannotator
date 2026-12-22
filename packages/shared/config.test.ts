@@ -175,7 +175,8 @@ describe("isValidUrlHost", () => {
       "my-machine?x=1",
       "my-machine#frag",
       "my machine",
-      "fd7a::1", // unbracketed IPv6 reads as ":" outside brackets
+      // unbracketed IPv6 reads as ":" outside brackets
+      "fd7a::1",
       "-leading-hyphen",
       ".leading.dot",
       "trailing-hyphen-",
@@ -275,13 +276,13 @@ describe("resolveUrlHost", () => {
 const ENV = "PLANNOTATOR_CURSOR_SANDBOX";
 const originalEnv = process.env[ENV];
 
-function restoreEnv() {
+const restoreEnv = () => {
   if (originalEnv === undefined) {
     delete process.env[ENV];
   } else {
     process.env[ENV] = originalEnv;
   }
-}
+};
 
 describe("resolveCursorSandbox", () => {
   beforeEach(() => {
@@ -908,7 +909,7 @@ saveConfig({ prompts: { [key]: "v" } } as never);
 });
 
 async function waitForFile(path: string): Promise<void> {
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 400; i += 1) {
     if (existsSync(path)) {
       return;
     }

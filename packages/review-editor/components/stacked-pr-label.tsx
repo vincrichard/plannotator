@@ -24,7 +24,7 @@ interface StackedPRLabelProps {
   onNavigatePR?: (url: string) => void;
 }
 
-function nodeLabel(node: PRStackNode): string {
+const nodeLabel = (node: PRStackNode): string => {
   if (node.isDefaultBranch) {
     return node.branch;
   }
@@ -35,9 +35,9 @@ function nodeLabel(node: PRStackNode): string {
     return `#${node.number}`;
   }
   return node.branch;
-}
+};
 
-function shortNodeLabel(node: PRStackNode): string {
+const shortNodeLabel = (node: PRStackNode): string => {
   if (node.isDefaultBranch) {
     return node.branch;
   }
@@ -45,14 +45,14 @@ function shortNodeLabel(node: PRStackNode): string {
     return `#${node.number}`;
   }
   return node.branch;
-}
+};
 
 type NodeAction =
   | { kind: "full-stack" }
   | { kind: "current" }
   | { kind: "navigate"; url: string };
 
-function classifyNode(node: PRStackNode): NodeAction {
+const classifyNode = (node: PRStackNode): NodeAction => {
   if (node.isCurrent) {
     return { kind: "current" };
   }
@@ -60,11 +60,11 @@ function classifyNode(node: PRStackNode): NodeAction {
     return { kind: "full-stack" };
   }
   return { kind: "navigate", url: node.url ?? "" };
-}
+};
 
 const HIDE_MERGED_KEY = "plannotator-stack-hide-merged";
 
-export function StackedPRLabel({
+export const StackedPRLabel = ({
   metadata,
   mrNumberLabel,
   stackInfo,
@@ -74,17 +74,17 @@ export function StackedPRLabel({
   isSwitchingScope,
   onSelectScope,
   onNavigatePR,
-}: StackedPRLabelProps) {
+}: StackedPRLabelProps) => {
   const [open, setOpen] = useState(false);
 
   const [hideMerged, setHideMerged] = useState(
     () => getItem(HIDE_MERGED_KEY) === "true"
   );
-  function toggleHideMerged() {
+  const toggleHideMerged = () => {
     const next = !hideMerged;
     setHideMerged(next);
     setItem(HIDE_MERGED_KEY, String(next));
-  }
+  };
 
   const hasStack = !!(
     stackInfo ||
@@ -118,9 +118,8 @@ export function StackedPRLabel({
         )
       : tree.nodes;
 
-  function isMergedNode(node: PRStackNode): boolean {
-    return !node.isCurrent && !node.isDefaultBranch && node.state === "merged";
-  }
+  const isMergedNode = (node: PRStackNode): boolean =>
+    !node.isCurrent && !node.isDefaultBranch && node.state === "merged";
 
   const layerTarget = parentNode
     ? shortNodeLabel(parentNode)
@@ -134,16 +133,16 @@ export function StackedPRLabel({
   const layerOption = scopeOptions.find((o) => o.id === "layer");
   const fullStackOption = scopeOptions.find((o) => o.id === "full-stack");
 
-  function handleSelect(nextScope: PRDiffScope) {
+  const handleSelect = (nextScope: PRDiffScope) => {
     if (nextScope === scope) {
       setOpen(false);
       return;
     }
     onSelectScope(nextScope);
     setOpen(false);
-  }
+  };
 
-  function isNodeDisabled(node: PRStackNode): boolean {
+  const isNodeDisabled = (node: PRStackNode): boolean => {
     if (isMergedNode(node)) {
       return true;
     }
@@ -158,9 +157,9 @@ export function StackedPRLabel({
       return !action.url || isSwitchingScope || !onNavigatePR;
     }
     return false;
-  }
+  };
 
-  function nodeTooltip(node: PRStackNode): string | undefined {
+  const nodeTooltip = (node: PRStackNode): string | undefined => {
     const action = classifyNode(node);
     switch (action.kind) {
       case "current": {
@@ -175,9 +174,9 @@ export function StackedPRLabel({
         return action.url ? `Review ${shortNodeLabel(node)}` : undefined;
       }
     }
-  }
+  };
 
-  function handleNodeClick(node: PRStackNode) {
+  const handleNodeClick = (node: PRStackNode) => {
     const action = classifyNode(node);
     switch (action.kind) {
       case "current": {
@@ -196,7 +195,7 @@ export function StackedPRLabel({
         return;
       }
     }
-  }
+  };
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -475,4 +474,4 @@ export function StackedPRLabel({
       </Popover.Portal>
     </Popover.Root>
   );
-}
+};

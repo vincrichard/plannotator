@@ -17,10 +17,10 @@
 export const OWN_CHILD_MARK = "inbox-guard: own child";
 
 /** `text` with every comment replaced by spaces (newlines kept), strings left alone. */
-export function stripComments(text: string): string {
+export const stripComments = (text: string): string => {
   let out = "";
   let quote: string | null = null;
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
     if (quote) {
       out += c;
@@ -34,7 +34,7 @@ export function stripComments(text: string): string {
     if (c === "/" && text[i + 1] === "/") {
       while (i < text.length && text[i] !== "\n") {
         out += " ";
-        i++;
+        i += 1;
       }
       if (i < text.length) {
         out += "\n";
@@ -44,7 +44,7 @@ export function stripComments(text: string): string {
     if (c === "/" && text[i + 1] === "*") {
       const end = text.indexOf("*/", i + 2);
       const stop = end === -1 ? text.length : end + 2;
-      out += text.slice(i, stop).replaceAll(/[^\n]/g, " ");
+      out += text.slice(i, stop).replaceAll(/[^\n]/gu, " ");
       i = stop - 1;
       continue;
     }
@@ -54,19 +54,19 @@ export function stripComments(text: string): string {
     out += c;
   }
   return out;
-}
+};
 
 /** The argument list of the call whose `(` is at `open`, split at top-level commas. Comments must already be stripped. */
-export function callArgs(text: string, open: number): string[] {
+export const callArgs = (text: string, open: number): string[] => {
   const args: string[] = [];
   let depth = 0;
   let start = open + 1;
   let quote: string | null = null;
-  for (let i = open; i < text.length; i++) {
+  for (let i = open; i < text.length; i += 1) {
     const c = text[i];
     if (quote) {
       if (c === "\\") {
-        i++;
+        i += 1;
       } else if (c === quote) {
         quote = null;
       }
@@ -75,9 +75,9 @@ export function callArgs(text: string, open: number): string[] {
     if (c === '"' || c === "'" || c === "`") {
       quote = c;
     } else if (c === "(" || c === "[" || c === "{") {
-      depth++;
+      depth += 1;
     } else if (c === ")" || c === "]" || c === "}") {
-      depth--;
+      depth -= 1;
       if (depth === 0) {
         args.push(text.slice(start, i).trim());
         return args.filter((a) => a.length > 0);
@@ -88,28 +88,25 @@ export function callArgs(text: string, open: number): string[] {
     }
   }
   return args;
-}
+};
 
 const lineOf = (text: string, index: number) =>
   text.slice(0, index).split("\n").length;
 
 /** A file that handles Inbox processes or their registries. */
 export const HANDLES_INBOX =
-  /inbox\.json|readInboxRegistry|inboxEntryOf|InboxRegistry|startInbox|inbox-world|inbox-scratch|["']inbox["'],\s*["']--background["']|\/api\/inbox\//;
+  /inbox\.json|readInboxRegistry|inboxEntryOf|InboxRegistry|startInbox|inbox-world|inbox-scratch|["']inbox["'],\s*["']--background["']|\/api\/inbox\//u;
 
 /** The raw line, or the one above it, carries the own-child mark. */
-function ownChild(raw: string[], line: number): boolean {
-  return [raw[line - 1], raw[line - 2]].some((l) =>
-    l?.includes(OWN_CHILD_MARK)
-  );
-}
+const ownChild = (raw: string[], line: number): boolean =>
+  [raw[line - 1], raw[line - 2]].some((l) => l?.includes(OWN_CHILD_MARK));
 
 /**
  * Signals in a file that handles Inbox processes: `process.kill` with any
  * signal but 0, a `kill`/`pkill`/`killall` run through spawn/exec or written
  * as a shell command in a string, and `kill` taken off `process`.
  */
-export function signalFindings(source: string): string[] {
+export const signalFindings = (source: string): string[] => {
   if (!HANDLES_INBOX.test(source)) {
     return [];
   }
@@ -122,33 +119,34 @@ export function signalFindings(source: string): string[] {
       found.push(`${line}: ${what}`);
     }
   };
-  for (const m of text.matchAll(/\bprocess\.kill\s*\(/g)) {
+  for (const m of text.matchAll(/\bprocess\.kill\s*\(/gu)) {
     const args = callArgs(text, m.index + m[0].length - 1);
     if (args[1] === "0") {
       continue;
-    } // An existence probe sends nothing.
+      // An existence probe sends nothing.
+    }
     add(m.index, `process.kill(${args.join(", ")})`);
   }
   // A shell command in a string or template literal, or an argv list: "kill -9 …", `kill ${pid}`, ["kill", …].
   for (const m of text.matchAll(
-    /["'`]\s*(?:kill|pkill|killall)(?:\s|["'`])/g
+    /["'`]\s*(?:kill|pkill|killall)(?:\s|["'`])/gu
   )) {
     add(m.index, `${m[0].trim()}…`);
   }
   // spawn("kill", …) / execSync("pkill …") and friends.
   for (const m of text.matchAll(
-    /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*["'`]\s*(?:kill|pkill|killall)\b/g
+    /\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*["'`]\s*(?:kill|pkill|killall)\b/gu
   )) {
     add(m.index, m[0]);
   }
   // const { kill } = process; const kill = process.kill; process.kill.bind(…)
   for (const m of text.matchAll(
-    /\{[^{}]*\bkill\b[^{}]*\}\s*=\s*(?:globalThis\.)?process\b|=\s*(?:globalThis\.)?process\.kill\b(?!\s*\()|\bprocess\.kill\.(?:bind|call|apply)\b/g
+    /\{[^{}]*\bkill\b[^{}]*\}\s*=\s*(?:globalThis\.)?process\b|=\s*(?:globalThis\.)?process\.kill\b(?!\s*\()|\bprocess\.kill\.(?:bind|call|apply)\b/gu
   )) {
     add(m.index, m[0]);
   }
   return [...new Set(found)];
-}
+};
 
 const HOME_EXPR = String.raw`(?:(?:os\.)?homedir\(\)|(?:os\.)?userInfo\(\)\.homedir|process\.env\.HOME!?|Bun\.env\.HOME!?)`;
 const DOT_PLANNOTATOR = String.raw`\.plannotator(?![\w.-])`;
@@ -159,12 +157,12 @@ const DOT_PLANNOTATOR = String.raw`\.plannotator(?![\w.-])`;
  * `homedir()` (or $HOME), or the literal "~/.plannotator" where it is used as
  * a path (a data dir, an fs or path call; a UI string that shows it is fine).
  */
-export function homePathFindings(source: string): string[] {
+export const homePathFindings = (source: string): string[] => {
   const text = stripComments(source);
   const found: string[] = [];
   const add = (index: number, what: string) =>
     found.push(
-      `${lineOf(text, index)}: ${what.replaceAll(/\s+/g, " ").trim()}`
+      `${lineOf(text, index)}: ${what.replaceAll(/\s+/gu, " ").trim()}`
     );
   const sameLine = new RegExp(
     `${HOME_EXPR}[^\\n]*?["'\`/\\\\]${DOT_PLANNOTATOR}`,
@@ -220,7 +218,7 @@ export function homePathFindings(source: string): string[] {
     }
   }
   return [...byLine.values()];
-}
+};
 
 /** The agents' own folders the Inbox writes to (packages/server/inbox-agents.ts, its notes). */
 const AGENT_DIR = String.raw`(?:\.claude|\.codex|\.gemini|\.cursor|\.kiro|\.pi|\.vibe|\.copilot|\.config["'\`]?\s*,\s*["'\`](?:opencode|amp|devin|Claude)|\.config[/\\](?:opencode|amp|devin|Claude)|Library[/\\]Application Support[/\\]Claude|Library["'\`]\s*,\s*["'\`]Application Support)(?![\w.-])`;
@@ -232,12 +230,12 @@ const AGENT_DIR = String.raw`(?:\.claude|\.codex|\.gemini|\.cursor|\.kiro|\.pi|\
  * multi-line `join(`, a variable assigned from `homedir()`, or the literal
  * `~/.codex` used as a path.
  */
-export function agentHomeFindings(source: string): string[] {
+export const agentHomeFindings = (source: string): string[] => {
   const text = stripComments(source);
   const found: string[] = [];
   const add = (index: number, what: string) =>
     found.push(
-      `${lineOf(text, index)}: ${what.replaceAll(/\s+/g, " ").trim()}`
+      `${lineOf(text, index)}: ${what.replaceAll(/\s+/gu, " ").trim()}`
     );
   for (const m of text.matchAll(
     new RegExp(`${HOME_EXPR}[^\\n]*?["'\`/\\\\]${AGENT_DIR}`, "g")
@@ -279,14 +277,14 @@ export function agentHomeFindings(source: string): string[] {
     }
   }
   return [...byLine.values()];
-}
+};
 
 /**
  * Connecting agents (`connectInboxAgents`, an Inbox's `connectAgents`, the
  * `/api/inbox/control/connect` route) in a file that never gives an agent
  * environment: it would run the real agent CLIs against the real home.
  */
-export function agentConnectFindings(source: string): string[] {
+export const agentConnectFindings = (source: string): string[] => {
   const text = stripComments(source);
   if (
     /\b(?:agentEnvironment|environment)\s*:|createAgentEnvironmentFor\b|PLANNOTATOR_INBOX_CONNECT["'\`]?\s*:\s*["'\`]0/.test(
@@ -297,12 +295,12 @@ export function agentConnectFindings(source: string): string[] {
   }
   const found: string[] = [];
   for (const m of text.matchAll(
-    /\bconnectInboxAgents\s*\(|\.connectAgents\s*\(|\/api\/inbox\/control\/connect/g
+    /\bconnectInboxAgents\s*\(|\.connectAgents\s*\(|\/api\/inbox\/control\/connect/gu
   )) {
     found.push(`${lineOf(text, m.index)}: ${m[0]} with no agent environment`);
   }
   return found;
-}
+};
 
 /**
  * `startInboxServer` calls that do not name `dataDir`. In a standalone script
@@ -311,19 +309,19 @@ export function agentConnectFindings(source: string): string[] {
  * reads and writes config.json through getPlannotatorDataDir() even when it is
  * given dataDir.
  */
-export function inboxServerFindings(
+export const inboxServerFindings = (
   source: string,
   isStandaloneScript: boolean
-): string[] {
+): string[] => {
   const text = stripComments(source);
   const found: string[] = [];
-  for (const m of text.matchAll(/\bstartInboxServer\s*\(/g)) {
+  for (const m of text.matchAll(/\bstartInboxServer\s*\(/gu)) {
     const args = callArgs(text, m.index + m[0].length - 1);
-    if (!/\bdataDir\b/.test(args[0] ?? "")) {
+    if (!/\bdataDir\b/u.test(args[0] ?? "")) {
       found.push(`${lineOf(text, m.index)}: startInboxServer without dataDir`);
     } else if (
       isStandaloneScript &&
-      !/process\.env\.PLANNOTATOR_DATA_DIR\s*=[^=]|\bdataDir\s*:\s*getPlannotatorDataDir\(\)|=\s*getPlannotatorDataDir\(\)/.test(
+      !/process\.env\.PLANNOTATOR_DATA_DIR\s*=[^=]|\bdataDir\s*:\s*getPlannotatorDataDir\(\)|=\s*getPlannotatorDataDir\(\)/u.test(
         text
       )
     ) {
@@ -333,4 +331,4 @@ export function inboxServerFindings(
     }
   }
   return found;
-}
+};

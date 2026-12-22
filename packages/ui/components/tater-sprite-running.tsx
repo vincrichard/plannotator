@@ -9,9 +9,11 @@ const NATIVE_WIDTH = 176;
 const NATIVE_HEIGHT = 96;
 const DISPLAY_HEIGHT = 64;
 const SCALE = DISPLAY_HEIGHT / NATIVE_HEIGHT;
-const DISPLAY_WIDTH = NATIVE_WIDTH * SCALE; // ~117px
+// ~117px
+const DISPLAY_WIDTH = NATIVE_WIDTH * SCALE;
 const FRAMES = 24;
-const FRAME_DURATION = 5; // seconds for full run cycle
+// seconds for full run cycle
+const FRAME_DURATION = 5;
 const TOTAL_SPRITE_WIDTH = NATIVE_WIDTH * FRAMES * SCALE;
 
 // Screen traverse: character runs across in ~12 seconds
@@ -23,10 +25,12 @@ export const TaterSpriteRunning: React.FC = () => (
     className="pointer-events-none fixed hidden md:block"
     style={{
       bottom: 0,
-      right: -DISPLAY_WIDTH, // Start off-screen right
+      // Start off-screen right
+      right: -DISPLAY_WIDTH,
       width: DISPLAY_WIDTH,
       height: DISPLAY_HEIGHT,
-      zIndex: 5, // Above sidebars (z-auto) but below plan document (z-10)
+      // Above sidebars (z-auto) but below plan document (z-10)
+      zIndex: 5,
       backgroundImage: `url(${spriteSheet})`,
       backgroundSize: `${TOTAL_SPRITE_WIDTH}px ${DISPLAY_HEIGHT}px`,
       backgroundPosition: "left center",

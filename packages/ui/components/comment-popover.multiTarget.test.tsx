@@ -42,7 +42,7 @@ afterEach(async () => {
 
 type PopoverProps = Partial<React.ComponentProps<typeof CommentPopover>>;
 
-async function mountPopover(props: PopoverProps = {}) {
+const mountPopover = async (props: PopoverProps = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   const r = createRoot(host);
@@ -59,9 +59,9 @@ async function mountPopover(props: PopoverProps = {}) {
       />
     );
   });
-}
+};
 
-async function remount(props: PopoverProps) {
+const remount = async (props: PopoverProps) => {
   await act(async () => {
     root?.render(
       <CommentPopover
@@ -74,17 +74,17 @@ async function remount(props: PopoverProps) {
       />
     );
   });
-}
+};
 
-function popoverEl(): HTMLElement {
+const popoverEl = (): HTMLElement => {
   const el = document.querySelector<HTMLElement>("[data-comment-popover]");
   if (!el) {
     throw new Error("popover missing");
   }
   return el;
-}
+};
 
-function textarea(): HTMLTextAreaElement {
+const textarea = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
@@ -92,7 +92,7 @@ function textarea(): HTMLTextAreaElement {
     throw new Error("textarea missing");
   }
   return el;
-}
+};
 
 const CHIPS: CommentTargetChip[] = [
   { key: "t1", label: "Paragraph", excerpt: "Primary text" },
@@ -214,11 +214,11 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
     expect(stray.defaultPrevented).toBe(true);
     expect(el.value).toBe("heXld");
     await act(async () => {
-      await new Promise((r) =>
+      await new Promise((r) => {
         requestAnimationFrame(() => {
           r(null);
-        })
-      );
+        });
+      });
     });
     expect(el.selectionStart).toBe(3);
   });
@@ -259,11 +259,11 @@ describe.if(hasDom)("CommentPopover multi-target seams", () => {
       thumbs.click();
     });
     await act(async () => {
-      await new Promise((r) =>
+      await new Promise((r) => {
         requestAnimationFrame(() => {
           r(null);
-        })
-      );
+        });
+      });
     });
     expect(document.activeElement).toBe(opener);
   });

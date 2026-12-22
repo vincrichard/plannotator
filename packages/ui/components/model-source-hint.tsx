@@ -15,9 +15,9 @@ const TOOL_NAME: Record<ModelSourceTool, string> = {
 };
 
 /** The hint tool for an Ask AI provider type (`claude-agent-sdk`, `codex-sdk`); null for the rest. */
-export function modelSourceToolForProvider(
+export const modelSourceToolForProvider = (
   providerType: string | null | undefined
-): ModelSourceTool | null {
+): ModelSourceTool | null => {
   if (providerType === "claude-agent-sdk") {
     return "claude";
   }
@@ -25,16 +25,16 @@ export function modelSourceToolForProvider(
     return "codex";
   }
   return null;
-}
+};
 
 /**
  * Where the model list under a picker came from. Only when the server reports
  * the tool's version: a host that does not send it gets no hint.
  */
-export function modelSourceHint(
+export const modelSourceHint = (
   tool: ModelSourceTool | null | undefined,
   info: ModelSourceInfo | null | undefined
-): string | null {
+): string | null => {
   if (!tool || !info?.toolVersion) {
     return null;
   }
@@ -46,7 +46,7 @@ export function modelSourceHint(
     return `Using the built-in list — update or sign in to ${name} to see its latest models`;
   }
   return null;
-}
+};
 
 /** A muted line under a model picker; renders nothing when there is no hint. */
 export const ModelSourceHint: React.FC<{

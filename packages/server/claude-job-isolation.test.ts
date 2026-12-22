@@ -35,10 +35,10 @@ const builders: [string, (opts?: ClaudeJobCommandOptions) => string[]][] = [
   ],
 ];
 
-function valueOf(command: string[], flag: string): string | undefined {
+const valueOf = (command: string[], flag: string): string | undefined => {
   const i = command.indexOf(flag);
   return i === -1 ? undefined : command[i + 1];
-}
+};
 
 describe.each(builders)("%s job isolation (#1627)", (_name, build) => {
   test("passes --strict-mcp-config with no --mcp-config, so no MCP servers load", () => {
@@ -231,7 +231,7 @@ describe("Claude job allowlist vs the commands the prompts instruct", () => {
   // Backticked git/jj commands in a prompt, with the prompt's placeholders
   // filled by literal values the model would substitute.
   const promptCommands = (text: string): string[] =>
-    [...text.matchAll(/`((?:git|jj) [^`]+)`/g)].map((m) =>
+    [...text.matchAll(/`((?:git|jj) [^`]+)`/gu)].map((m) =>
       m[1]
         .replace("<merge-base>", "8ce0d729")
         .replace("<upstream>", "origin/main")
@@ -276,7 +276,7 @@ describe("Claude job allowlist vs the commands the prompts instruct", () => {
       { hasLocalAccess: true },
       pr
     );
-    const diffCmd = /git diff origin\/\S+/.exec(text)?.[0];
+    const diffCmd = /git diff origin\/\S+/u.exec(text)?.[0];
     expect(diffCmd).toBeDefined();
     for (const cmd of [
       diffCmd!,

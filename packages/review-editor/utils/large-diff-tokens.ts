@@ -5,10 +5,10 @@ import { MAX_HIGHLIGHT_LINES } from "./highlight-worker";
 // Pierre emits one data-char span for a whole plain-text line. Give visible
 // identifiers their own hit targets so Cmd-click doesn't search for the entire
 // line. Keep the original word-diff spans, offsets and text selection intact.
-export function decorateLargeDiffTokens(
+export const decorateLargeDiffTokens = (
   host: HTMLElement,
   diff: FileDiffMetadata
-) {
+) => {
   if (
     Math.max(diff.additionLines.length, diff.deletionLines.length) <=
     MAX_HIGHLIGHT_LINES
@@ -23,7 +23,7 @@ export function decorateLargeDiffTokens(
     '[data-line] > [data-char="0"]:only-child'
   )) {
     const text = line.textContent ?? "";
-    if (text.length > 1000 || !text || /^[\w$]+$/.test(text)) {
+    if (text.length > 1000 || !text || /^[\w$]+$/u.test(text)) {
       continue;
     }
     line.removeAttribute("data-char");
@@ -37,7 +37,7 @@ export function decorateLargeDiffTokens(
       const value = node.data;
       let start = 0;
       const fragment = document.createDocumentFragment();
-      for (const match of value.matchAll(/[A-Za-z_$][\w$]*/g)) {
+      for (const match of value.matchAll(/[A-Za-z_$][\w$]*/gu)) {
         const token = document.createElement("span");
         token.dataset.char = String(offset + match.index);
         token.textContent = match[0];
@@ -50,4 +50,4 @@ export function decorateLargeDiffTokens(
       offset += value.length;
     }
   }
-}
+};

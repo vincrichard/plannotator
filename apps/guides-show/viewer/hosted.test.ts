@@ -26,13 +26,13 @@ import type { ViewerDocumentLike } from "./hosted";
 
 const PAYLOAD_URL = "https://guides.example/api/g/abc";
 
-function fakeFetch(body: string | null, status = 200): typeof fetch {
+const fakeFetch = (body: string | null, status = 200): typeof fetch => {
   const impl = async () =>
     body === null
       ? new Response('{"error":"not found"}', { status: 404 })
       : new Response(body, { status });
   return impl as unknown as typeof fetch;
-}
+};
 
 describe("readShareKey", () => {
   test("reads key= from the fragment and nothing else", () => {
@@ -63,7 +63,7 @@ describe("loadHostedEncryptedSnapshot", () => {
   test("a link without its fragment is missing-key and never fetches", async () => {
     let calls = 0;
     const counting = (async () => {
-      calls++;
+      calls += 1;
       return new Response("x");
     }) as unknown as typeof fetch;
     const result = await loadHostedEncryptedSnapshot(PAYLOAD_URL, "", counting);
@@ -120,9 +120,9 @@ describe("readViewerAssetsFromDocument + buildPortableGuideFile", () => {
   const SCRIPT_URL = "https://guides.show/v1/viewer.abc123.js";
 
   /** A DOM-free stand-in: elements are attribute bags, selectors are matched by tag + rel/type. */
-  function hostedDocument(
+  const hostedDocument = (
     overrides: { cssHref?: string } = {}
-  ): ViewerDocumentLike {
+  ): ViewerDocumentLike => {
     const el = (attrs: Record<string, string>) => ({
       getAttribute: (name: string) => attrs[name] ?? null,
     });
@@ -145,7 +145,7 @@ describe("readViewerAssetsFromDocument + buildPortableGuideFile", () => {
             ? [script]
             : [],
     };
-  }
+  };
 
   test("rebuilds the pin from the stylesheet and module script this page loaded", () => {
     const viewer = readViewerAssetsFromDocument(hostedDocument(), SCRIPT_URL);
@@ -185,7 +185,7 @@ describe("readViewerAssetsFromDocument + buildPortableGuideFile", () => {
     expect(file.html).not.toContain(GUIDE_HOSTED_META_NAME);
     expect(file.html).not.toContain(GUIDE_PAYLOAD_META_NAME);
     const embedded =
-      /<script id="plannotator-guided-review" type="application\/json">([\s\S]*?)<\/script>/.exec(
+      /<script id="plannotator-guided-review" type="application\/json">([\s\S]*?)<\/script>/u.exec(
         file.html
       );
     const parsed = readEmbeddedGuideSnapshot({

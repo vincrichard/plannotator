@@ -32,7 +32,7 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
   let roots: Root[] = [];
   let hosts: HTMLElement[] = [];
 
-  async function render(node: React.ReactElement): Promise<HTMLElement> {
+  const render = async (node: React.ReactElement): Promise<HTMLElement> => {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
@@ -42,7 +42,7 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
       root.render(node);
     });
     return host;
-  }
+  };
 
   afterEach(async () => {
     for (const root of roots) {
@@ -148,7 +148,7 @@ describe.if(hasDom)("PlanCleanDiffView seams (DOM)", () => {
       "hide button"
     );
     expect(hide.getAttribute("aria-expanded")).toBe("true");
-    expect(hide.textContent).toMatch(/^Hide \d+ unchanged sections$/);
+    expect(hide.textContent).toMatch(/^Hide \d+ unchanged sections$/u);
 
     await act(async () => {
       hide.click();

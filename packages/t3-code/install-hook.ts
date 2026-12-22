@@ -16,17 +16,18 @@ import {
   t3HookCommand,
 } from "@plannotator/shared/t3-hook-command";
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
-}
 
-function readSettings(file: string): {
+const readSettings = (
+  file: string
+): {
   settings: Record<string, unknown>;
   original?: string;
   mode: number;
-} {
+} => {
   if (!existsSync(file)) {
     return { settings: {}, mode: 0o600 };
   }
@@ -40,23 +41,23 @@ function readSettings(file: string): {
     throw new Error(`Claude settings must contain a JSON object: ${file}`);
   }
   return { settings, original, mode: stat.mode & 0o777 };
-}
+};
 
-function ownedHook(value: unknown): boolean {
+const ownedHook = (value: unknown): boolean => {
   const hook = record(value);
   return (
     hook?.type === "command" &&
     typeof hook.command === "string" &&
     parseT3HookCommand(hook.command) !== undefined
   );
-}
+};
 
-export function configureT3Hook(
+export const configureT3Hook = (
   file: string,
   executable: string,
   dataDir: string,
   enabled: boolean
-): boolean {
+): boolean => {
   const { settings, original, mode } = readSettings(file);
   const hooks = settings.hooks === undefined ? {} : record(settings.hooks);
   if (!hooks) {
@@ -156,9 +157,9 @@ export function configureT3Hook(
     rmSync(temporary, { force: true });
   }
   return true;
-}
+};
 
-export function hasPlanHookOverlap(file: string): boolean {
+export const hasPlanHookOverlap = (file: string): boolean => {
   const { settings } = readSettings(file);
   const hooks = record(settings.hooks);
   if (!hooks) {
@@ -184,7 +185,7 @@ export function hasPlanHookOverlap(file: string): boolean {
           return (
             hook?.type === "command" &&
             typeof hook.command === "string" &&
-            /\bplannotator(?:\.exe)?\b/.test(hook.command)
+            /\bplannotator(?:\.exe)?\b/u.test(hook.command)
           );
         })
       ) {
@@ -193,4 +194,4 @@ export function hasPlanHookOverlap(file: string): boolean {
     }
   }
   return false;
-}
+};

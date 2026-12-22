@@ -18,10 +18,10 @@ export { detectPiTodos, resolveTodoDir } from "./pi-todos.ts";
  * upstream opens it up, an omp provider drops in here behind the same
  * interface with no caller changes.
  */
-export function resolveTodoProvider(
+export const resolveTodoProvider = (
   config: PlannotatorConfig,
   env: TodoProviderEnv
-): TodoProvider | undefined {
+): TodoProvider | undefined => {
   if (!resolveTodoProviderEnabled(config)) {
     return undefined;
   }
@@ -29,4 +29,4 @@ export function resolveTodoProvider(
     return undefined;
   }
   return createPiTodosProvider(env);
-}
+};

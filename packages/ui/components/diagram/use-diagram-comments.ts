@@ -73,7 +73,7 @@ export interface DiagramComposerDraft {
   readonly sourceLine: readonly [number, number] | null;
 }
 
-export function useDiagramComments({
+export const useDiagramComments = ({
   finder,
   svgRoot,
   renderId,
@@ -134,7 +134,7 @@ export function useDiagramComments({
   readonly pickTarget: (candidates: readonly Element[]) => Element | null;
   readonly submit: (body: string) => Promise<void>;
   readonly cancel: () => void;
-} {
+} => {
   const [hover, setHover] = useState<DiagramHover | null>(null);
   const [composer, setComposer] = useState<DiagramComposerDraft | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -420,4 +420,4 @@ export function useDiagramComments({
     submit,
     cancel,
   };
-}
+};

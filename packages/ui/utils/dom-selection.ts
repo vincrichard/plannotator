@@ -32,7 +32,7 @@ const DOCUMENT_KEYBOARD_CONTROL_SELECTOR = [
  * Existing highlight wrappers remain eligible so Vim selections can overlap
  * annotations just like pointer selections.
  */
-export function getAnnotatableTextNodes(element: Element): Text[] {
+export const getAnnotatableTextNodes = (element: Element): Text[] => {
   const nodes: Text[] = [];
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
@@ -54,13 +54,15 @@ export function getAnnotatableTextNodes(element: Element): Text[] {
     node = walker.nextNode();
   }
   return nodes;
-}
+};
 
 /**
  * Return whether a keyboard event originated in an editable or interactive
  * control that must retain ownership of ordinary typing keys.
  */
-export function isDocumentKeyboardControl(target: EventTarget | null): boolean {
+export const isDocumentKeyboardControl = (
+  target: EventTarget | null
+): boolean => {
   if (!(target instanceof Element)) {
     return false;
   }
@@ -69,14 +71,14 @@ export function isDocumentKeyboardControl(target: EventTarget | null): boolean {
     target.closest(DOCUMENT_KEYBOARD_CONTROL_SELECTOR) !== null ||
     (target instanceof HTMLElement && target.isContentEditable)
   );
-}
+};
 
 /**
  * Create a text-node-anchored range spanning an element's annotatable text.
  * Web-highlighter cannot paint element-node endpoints, so callers share this
  * conversion instead of synthesizing subtly different ranges.
  */
-export function createTextRange(element: HTMLElement): Range | null {
+export const createTextRange = (element: HTMLElement): Range | null => {
   const nodes = getAnnotatableTextNodes(element);
   const firstNode = nodes[0];
   const lastNode = nodes[nodes.length - 1];
@@ -89,4 +91,4 @@ export function createTextRange(element: HTMLElement): Range | null {
   range.setStart(firstNode, 0);
   range.setEnd(lastNode, lastNode.length);
   return range;
-}
+};

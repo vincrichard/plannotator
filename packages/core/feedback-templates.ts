@@ -55,7 +55,7 @@ export const applyFeedbackTemplate = (
   template: string,
   vars: Record<string, string | undefined>
 ): string =>
-  template.replaceAll(/\{\{(\w+)\}\}/g, (match, key) => {
+  template.replaceAll(/\{\{(\w+)\}\}/gu, (match, key) => {
     const val = vars[key];
     return val === undefined ? match : val;
   });
@@ -105,9 +105,9 @@ export const wrapFeedbackForClipboard = (
     }
     return annotateFileFeedback(feedback, {
       filePath: context.filePath,
-      ...(context.fileHeader !== undefined
-        ? { fileHeader: context.fileHeader }
-        : {}),
+      ...(context.fileHeader === undefined
+        ? {}
+        : { fileHeader: context.fileHeader }),
     });
   }
   if (context.mode === "annotate-message") {

@@ -93,15 +93,15 @@ export interface CliCommandRequest {
  * "Ask this session" for a native command: a bridge to the invoking session,
  * or undefined on a host whose plugin API cannot prompt the session.
  */
-export function createNativeCommandSessionBridge(
+export const createNativeCommandSessionBridge = (
   ctx: V2ContextLike,
   sessionID: string
-): DisposableSessionBridge | undefined {
+): DisposableSessionBridge | undefined => {
   if (!sessionID || typeof ctx.session?.prompt !== "function") {
     return undefined;
   }
   return createOpenCodeSessionBridge({ ctx, sessionID });
-}
+};
 
 export interface NativeCommandDeps {
   ctx: V2ContextLike;
@@ -124,10 +124,10 @@ export interface NativeCommandDeps {
 }
 
 /** Resolve the invocation's working directory, session location first. */
-async function resolveDirectory(
+const resolveDirectory = async (
   ctx: V2ContextLike,
   sessionID: string
-): Promise<string> {
+): Promise<string> => {
   try {
     const session = await ctx.session?.get?.({ sessionID });
     const directory = session?.location?.directory;
@@ -138,9 +138,9 @@ async function resolveDirectory(
     // Fall through to the plugin location, then the process cwd.
   }
   return ctx.location?.directory || process.cwd();
-}
+};
 
-export async function runNativeCommand(
+export const runNativeCommand = async (
   command: string,
   invocation: V2CommandInvocation,
   deps: NativeCommandDeps,
@@ -152,7 +152,7 @@ export async function runNativeCommand(
     /** Where and while the tool's session-URL notice may be posted. */
     notice?: { sessionID: string; open: () => boolean };
   }
-): Promise<void> {
+): Promise<void> => {
   const { sessionID } = invocation;
   // The raw argument tail, exactly as OpenCode 1 forwards it. The CLI's own
   // tolerant argument resolution takes it from here: nothing is parsed or
@@ -216,15 +216,14 @@ export async function runNativeCommand(
     // watch on its own, so the invocation closes it. Disposing twice is a no-op.
     client.dispose();
   }
-}
+};
 
-function defaultWait(ms: number): Promise<void> {
-  return new Promise((resolve) => {
+const defaultWait = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
     const timer = setTimeout(resolve, ms);
     // Never hold the host process open for a background reconciliation.
     (timer as { unref?: () => void }).unref?.();
   });
-}
 
 /**
  * Do our definitions currently own all three names?
@@ -234,7 +233,7 @@ function defaultWait(ms: number): Promise<void> {
  * ConfigCommandPlugin, replaying the installed markdown stubs) added the name
  * after us and won.
  */
-async function ownsNativeCommands(ctx: V2ContextLike): Promise<boolean> {
+const ownsNativeCommands = async (ctx: V2ContextLike): Promise<boolean> => {
   const list = await ctx.command?.list?.();
   const commands = readListPayload(list);
   return NATIVE_COMMANDS.every((command) =>
@@ -243,7 +242,7 @@ async function ownsNativeCommands(ctx: V2ContextLike): Promise<boolean> {
         entry.name === command.name && entry.description === command.description
     )
   );
-}
+};
 
 /**
  * Take the three names back from the config-loaded markdown stubs.
@@ -281,12 +280,12 @@ async function ownsNativeCommands(ctx: V2ContextLike): Promise<boolean> {
  * the three commands still work through their model-mediated fallback bodies.
  * Degraded, never broken.
  */
-export async function reclaimNativeCommands(input: {
+export const reclaimNativeCommands = async (input: {
   ctx: V2ContextLike;
   apply: () => Promise<void>;
   isSupported: () => boolean;
   wait?: (ms: number) => Promise<void>;
-}): Promise<void> {
+}): Promise<void> => {
   const wait = input.wait ?? defaultWait;
   const list = input.ctx.command?.list;
   const reload = input.ctx.command?.reload;
@@ -330,7 +329,7 @@ export async function reclaimNativeCommands(input: {
       return;
     }
   }
-}
+};
 
 /**
  * Register the three Plannotator commands when the host's draft supports it.
@@ -340,9 +339,9 @@ export async function reclaimNativeCommands(input: {
  * into one batched reload, so the honest answer arrives a tick later. The
  * reclaim loop re-reads the same flag rather than trusting this snapshot.
  */
-export async function registerNativeCommands(
+export const registerNativeCommands = async (
   deps: NativeCommandDeps
-): Promise<boolean> {
+): Promise<boolean> => {
   const transform = deps.ctx.command?.transform;
   if (typeof transform !== "function") {
     return false;
@@ -387,8 +386,8 @@ export async function registerNativeCommands(
     ctx: deps.ctx,
     apply,
     isSupported: () => supported,
-    ...(deps.wait !== undefined ? { wait: deps.wait } : {}),
+    ...(deps.wait === undefined ? {} : { wait: deps.wait }),
   });
 
   return supported;
-}
+};

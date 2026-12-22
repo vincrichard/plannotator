@@ -20,7 +20,11 @@ interface HarnessProps {
   onArticleAttach?: (article: HTMLElement) => void;
 }
 
-function Harness({ enabled, contentVersion, onArticleAttach }: HarnessProps) {
+const Harness = ({
+  enabled,
+  contentVersion,
+  onArticleAttach,
+}: HarnessProps) => {
   if (!hookModule) {
     throw new Error("DOM test environment is not registered");
   }
@@ -50,24 +54,24 @@ function Harness({ enabled, contentVersion, onArticleAttach }: HarnessProps) {
       <p data-block-id="intro">Inside the viewer</p>
     </article>
   );
-}
+};
 
-function selectContents(node: Node): void {
+const selectContents = (node: Node): void => {
   const range = document.createRange();
   range.selectNodeContents(node);
   const selection = window.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
-}
+};
 
-function selectedText(): string {
-  return window.getSelection()?.toString() ?? "";
-}
+const selectedText = (): string => window.getSelection()?.toString() ?? "";
 
-function mount(props: HarnessProps): {
+const mount = (
+  props: HarnessProps
+): {
   root: Root;
   render: (next: HarnessProps) => void;
-} {
+} => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -78,7 +82,7 @@ function mount(props: HarnessProps): {
   };
   render(props);
   return { root, render };
-}
+};
 
 afterEach(() => {
   if (hasDom) {

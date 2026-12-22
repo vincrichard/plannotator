@@ -13,20 +13,18 @@ let host: HTMLElement | null = null;
 let root: Root | null = null;
 let originalMatchMedia: typeof window.matchMedia | undefined;
 
-function coarseMatchMedia(query: string): MediaQueryList {
-  return {
-    matches: query.includes("pointer: coarse"),
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => true,
-  };
-}
+const coarseMatchMedia = (query: string): MediaQueryList => ({
+  matches: query.includes("pointer: coarse"),
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
+});
 
-async function mount(ui: React.ReactElement): Promise<void> {
+const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -34,14 +32,16 @@ async function mount(ui: React.ReactElement): Promise<void> {
     root?.render(ui);
   });
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-async function enterText(
+const enterText = async (
   textarea: HTMLTextAreaElement,
   value: string
-): Promise<void> {
+): Promise<void> => {
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(textarea),
     "value"
@@ -54,7 +54,7 @@ async function enterText(
     }
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
 beforeEach(() => {
   if (!hasDom) {
@@ -158,7 +158,7 @@ describe("CommentPopover mobile composition", () => {
     "preserves a non-empty draft across backdrop dismissal and restores its trigger",
     async () => {
       const { CommentPopover } = must(popoverModule, "popoverModule");
-      function Harness() {
+      const Harness = () => {
         const triggerRef = useRef<HTMLButtonElement>(null);
         const [open, setOpen] = useState(false);
         return (
@@ -185,7 +185,7 @@ describe("CommentPopover mobile composition", () => {
             )}
           </>
         );
-      }
+      };
 
       await mount(<Harness />);
       const trigger = must(
@@ -213,11 +213,11 @@ describe("CommentPopover mobile composition", () => {
         backdrop.click();
       });
       await act(async () => {
-        await new Promise<void>((resolve) =>
+        await new Promise<void>((resolve) => {
           requestAnimationFrame(() => {
             resolve();
-          })
-        );
+          });
+        });
       });
       expect(document.querySelector("[data-comment-popover]")).toBeNull();
       expect(document.activeElement).toBe(trigger);
@@ -294,11 +294,11 @@ describe("CommentPopover mobile composition", () => {
         nextTarget?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
       await act(async () => {
-        await new Promise<void>((resolve) =>
+        await new Promise<void>((resolve) => {
           requestAnimationFrame(() => {
             resolve();
-          })
-        );
+          });
+        });
       });
 
       expect(document.querySelector("[data-comment-popover]")).toBeNull();

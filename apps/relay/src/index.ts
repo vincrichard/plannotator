@@ -33,7 +33,7 @@ export { Mailbox };
  */
 const CREATE_PERIOD_SECONDS = 60;
 
-const MAILBOX_ID = /^mbx_[A-Za-z0-9_-]{22}$/;
+const MAILBOX_ID = /^mbx_[A-Za-z0-9_-]{22}$/u;
 
 /**
  * The brake on mailbox creation, the anonymous write, as guides.show brakes
@@ -41,10 +41,10 @@ const MAILBOX_ID = /^mbx_[A-Za-z0-9_-]{22}$/;
  * IP, open wherever it cannot resolve (no binding, no CF-Connecting-IP, a
  * limiter that throws). Nothing else is braked.
  */
-async function braked(
+const braked = async (
   req: Request,
   limiter: RateLimit | undefined
-): Promise<Response | null> {
+): Promise<Response | null> => {
   if (!limiter) {
     return null;
   }
@@ -66,16 +66,16 @@ async function braked(
   return json({ error: "too many requests", code: "too_many_requests" }, 429, {
     "Retry-After": String(CREATE_PERIOD_SECONDS),
   });
-}
+};
 
-function mailboxId(): string {
+const mailboxId = (): string => {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   let binary = "";
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
   }
-  return `mbx_${btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "")}`;
-}
+  return `mbx_${btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "")}`;
+};
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -105,7 +105,7 @@ export default {
       }
       return json({ mailbox_id: id }, 201);
     }
-    const match = /^\/v1\/mailboxes\/([^/]+)(\/.+)$/.exec(url.pathname);
+    const match = /^\/v1\/mailboxes\/([^/]+)(\/.+)$/u.exec(url.pathname);
     if (!match?.[1] || !match[2]) {
       return refuse(404, "not_found");
     }
@@ -121,7 +121,7 @@ export default {
     return await stub.fetch(`https://mailbox${match[2]}${url.search}`, {
       method: req.method,
       headers: req.headers,
-      ...(body !== undefined ? { body } : {}),
+      ...(body === undefined ? {} : { body }),
     });
   },
 } satisfies ExportedHandler<Env>;

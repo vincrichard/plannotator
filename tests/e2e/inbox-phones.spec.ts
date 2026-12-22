@@ -76,13 +76,10 @@ interface World {
 
 let world: World;
 
-function registry() {
-  return JSON.parse(
-    readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8")
-  );
-}
+const registry = () =>
+  JSON.parse(readFileSync(join(world.dataDir, "inbox", "inbox.json"), "utf-8"));
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -94,24 +91,24 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 /** The first `name` on PATH, or null. */
-function onPath(name: string): string | null {
+const onPath = (name: string): string | null => {
   for (const dir of (process.env.PATH ?? "").split(":")) {
     if (dir && existsSync(join(dir, name))) {
       return join(dir, name);
     }
   }
   return null;
-}
+};
 
 /** The phone: a request through the device door, as the app sends it (no Origin). */
-function door(
+const door = (
   path: string,
   init: { token?: string; method?: string; body?: unknown; base?: string } = {}
-): Promise<Response> {
-  return fetch(
+): Promise<Response> =>
+  fetch(
     `${init.base ?? `http://127.0.0.1:${registry().port}`}/api/inbox/device/${path}`,
     {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
@@ -124,7 +121,6 @@ function door(
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     }
   );
-}
 
 /** The tailnet's door listener, where the scripted serve points (a phone over Tailscale lands there). */
 const tailnetDoor = () => `http://127.0.0.1:${registry().tailnet.door_port}`;
@@ -189,7 +185,7 @@ test("Pair a phone: step 1 first; no code until a way is on; the QR is the offer
   await shot("settings-phones-empty");
 
   await block.getByRole("button", { name: "Pair a phone" }).click();
-  await expect(page).toHaveURL(/#settings\/devices\/pair$/);
+  await expect(page).toHaveURL(/#settings\/devices\/pair$/u);
   const flow = block.locator("[data-pair-flow]");
   await expect(
     flow.getByRole("heading", {
@@ -258,7 +254,7 @@ test("Pair a phone: step 1 first; no code until a way is on; the QR is the offer
     qrModules(offer.link).d
   );
   await expect(panel.locator("[data-pair-left]")).toHaveText(
-    /expires in (10:00|9:\d\d)$/
+    /expires in (10:00|9:\d\d)$/u
   );
   await expect(panel.locator('[data-pair-address="tailscale"]')).toContainText(
     `${MAGIC}:8443`
@@ -302,16 +298,16 @@ test("Pair a phone: step 1 first; no code until a way is on; the QR is the offer
   );
   await shot("settings-phones-pair-3-paired");
   await flow.getByRole("button", { name: "Done" }).click();
-  await expect(page).toHaveURL(/#settings\/devices$/);
+  await expect(page).toHaveURL(/#settings\/devices$/u);
   await expect(
     block.getByRole("button", { name: "Pair a phone" })
   ).toBeFocused();
   await expect(block.locator("[data-paired]")).toHaveText(
-    /Paired with iPhone 15\./
+    /Paired with iPhone 15\./u
   );
   const row = block.locator(`[data-device="${device.id}"]`);
   await expect(row).toContainText("iPhone 15");
-  await expect(row).toContainText(/iPhone · last seen \d{1,2}:\d{2} [AP]M/);
+  await expect(row).toContainText(/iPhone · last seen \d{1,2}:\d{2} [AP]M/u);
   expect((await door("health", { token })).status).toBe(200);
   await shot("settings-phones-paired");
 
@@ -388,7 +384,7 @@ test("a code closed by five wrong tries, and the Tailscale switch's two error st
   await showCode(page).click();
   const offer = (await (await made).json()) as { offer: { code: string } };
   const wrong = offer.offer.code === "000000" ? "000001" : "000000";
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 5; i += 1) {
     expect(
       (
         await door("pair", {
@@ -507,8 +503,8 @@ test("This Wi-Fi: turned on in step 1, the code carries the address and the cert
     addresses: { lan: string; fingerprint: string; tailnet: string | null };
   };
   const { lan, fingerprint } = offer.addresses;
-  expect(lan).toMatch(/^\d{1,3}(\.\d{1,3}){3}:\d+$/);
-  expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);
+  expect(lan).toMatch(/^\d{1,3}(\.\d{1,3}){3}:\d+$/u);
+  expect(fingerprint).toMatch(/^[0-9a-f]{64}$/u);
   expect(offer.addresses.tailnet).toBeNull();
   expect(offer.link).toContain(
     `lan=${encodeURIComponent(lan)}&fp=${fingerprint}&`
@@ -573,7 +569,7 @@ test("This Wi-Fi: turned on in step 1, the code carries the address and the cert
   );
   await expect(page.locator("[data-lan-fingerprint] .ib-sfp")).toHaveAttribute(
     "title",
-    fingerprint.match(/.{4}/g)!.join(" ")
+    fingerprint.match(/.{4}/gu)!.join(" ")
   );
   const bonjour =
     process.platform === "darwin" || onPath("avahi-publish") !== null;
@@ -583,7 +579,7 @@ test("This Wi-Fi: turned on in step 1, the code carries the address and the cert
   // A phone holding another fingerprint refuses the connection itself.
   await expect(
     pinnedRequest(lan, "0".repeat(64), { path: "/api/inbox/device/health" })
-  ).rejects.toThrow(/does not match the pinned fingerprint/);
+  ).rejects.toThrow(/does not match the pinned fingerprint/u);
 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -735,7 +731,7 @@ test("Tailscale for phones: the door answers at the MagicDNS name on 8443, nothi
   const address = (await page
     .locator("[data-tailnet-address]")
     .getAttribute("data-tailnet-address"))!;
-  expect(address).toMatch(/\.ts\.net:8443$/);
+  expect(address).toMatch(/\.ts\.net:8443$/u);
   try {
     const made = (await (
       await fetch(`${base}api/inbox/pairing`, {

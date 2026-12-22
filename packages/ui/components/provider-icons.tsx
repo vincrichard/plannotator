@@ -117,13 +117,13 @@ export const PROVIDER_META: Record<
  * Get provider metadata, with fallback for unknown providers. A server-sent
  * `label` (e.g. "Ask this session · Pi") overrides the name lookup.
  */
-export function getProviderMeta(
+export const getProviderMeta = (
   providerName: string,
   label?: string
-): { label: string; icon: React.FC<{ className?: string }> } {
+): { label: string; icon: React.FC<{ className?: string }> } => {
   const meta = PROVIDER_META[providerName] ?? {
     label: providerName,
     icon: GenericProviderIcon,
   };
   return label ? { ...meta, label } : meta;
-}
+};

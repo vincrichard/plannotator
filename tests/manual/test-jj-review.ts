@@ -61,23 +61,24 @@ const seedRepo = path.join(sandbox, "seed-git-repo");
 const originRepo = path.join(sandbox, "origin.git");
 const jjRepo = path.join(sandbox, "jj-workspace");
 
-function lines(values: string[]): string {
-  return `${values.join("\n")}\n`;
-}
+const lines = (values: string[]): string => `${values.join("\n")}\n`;
 
-async function write(relativePath: string, content: string): Promise<void> {
+const write = async (relativePath: string, content: string): Promise<void> => {
   const fullPath = path.join(jjRepo, relativePath);
   await mkdir(path.dirname(fullPath), { recursive: true });
   await Bun.write(fullPath, content);
-}
+};
 
-async function writeSeed(relativePath: string, content: string): Promise<void> {
+const writeSeed = async (
+  relativePath: string,
+  content: string
+): Promise<void> => {
   const fullPath = path.join(seedRepo, relativePath);
   await mkdir(path.dirname(fullPath), { recursive: true });
   await Bun.write(fullPath, content);
-}
+};
 
-async function createSeedGitRemote(): Promise<void> {
+const createSeedGitRemote = async (): Promise<void> => {
   await mkdir(seedRepo, { recursive: true });
   await $`git init -q -b main`.cwd(seedRepo);
   await $`git config user.email "plannotator@example.com"`.cwd(seedRepo);
@@ -361,9 +362,9 @@ async function createSeedGitRemote(): Promise<void> {
   await $`git init -q --bare ${originRepo}`;
   await $`git remote add origin ${originRepo}`.cwd(seedRepo);
   await $`git push -q -u origin main`.cwd(seedRepo);
-}
+};
 
-async function createJjWorkspace(): Promise<void> {
+const createJjWorkspace = async (): Promise<void> => {
   await $`jj git clone --colocate ${originRepo} ${jjRepo}`.quiet();
   await $`jj config set --repo user.name ${JSON.stringify("Plannotator Test User")}`
     .cwd(jjRepo)
@@ -812,7 +813,7 @@ async function createJjWorkspace(): Promise<void> {
 
   // Force JJ to snapshot the current working-copy change before Plannotator reads it.
   await $`jj status`.cwd(jjRepo).quiet();
-}
+};
 
 /**
  * Amend the current working-copy change several times to create a realistic
@@ -820,7 +821,7 @@ async function createJjWorkspace(): Promise<void> {
  * fixing issues you spotted, then responding to review feedback, then a
  * final polish. After this, `jj evolog -r @` will show 5 entries.
  */
-async function createEvologHistory(): Promise<void> {
+const createEvologHistory = async (): Promise<void> => {
   // Amendment 1: noticed the audit log service is missing a metadata field
   // that other services expect. Quick fix while the change is still fresh.
   await write(
@@ -1037,7 +1038,7 @@ async function createEvologHistory(): Promise<void> {
     .cwd(jjRepo)
     .quiet();
   await $`jj status`.cwd(jjRepo).quiet();
-}
+};
 
 /**
  * Write a standalone shell script into the sandbox that creates evolog
@@ -1045,7 +1046,7 @@ async function createEvologHistory(): Promise<void> {
  * verify the base modes work, then run the script and refresh to see the
  * Evolution diff mode appear.
  */
-async function writeEvologHelperScript(): Promise<void> {
+const writeEvologHelperScript = async (): Promise<void> => {
   const script = `#!/usr/bin/env bash
 set -euo pipefail
 
@@ -1247,9 +1248,9 @@ echo "Refresh the Plannotator review UI to see the Evolution diff mode."
   const scriptPath = path.join(sandbox, "create-evolog.sh");
   await Bun.write(scriptPath, script);
   await $`chmod +x ${scriptPath}`.quiet();
-}
+};
 
-async function printSandboxSummary(): Promise<void> {
+const printSandboxSummary = async (): Promise<void> => {
   const log =
     await $`jj log --no-graph -T 'change_id.short() ++ " " ++ commit_id.short() ++ " " ++ bookmarks ++ " " ++ remote_bookmarks ++ " " ++ description.first_line() ++ "\n"'`
       .cwd(jjRepo)
@@ -1283,7 +1284,7 @@ async function printSandboxSummary(): Promise<void> {
     "  (Amends @ twice to create evolution history, then refresh the UI)"
   );
   console.error("");
-}
+};
 
 if (!(await $`command -v jj`.quiet().nothrow()).stdout.length) {
   console.error(
@@ -1350,7 +1351,7 @@ console.error("");
 const server = await startReviewServer({
   rawPatch: diffResult.patch,
   gitRef: diffResult.label,
-  ...(diffResult.error !== undefined ? { error: diffResult.error } : {}),
+  ...(diffResult.error === undefined ? {} : { error: diffResult.error }),
   origin: "claude-code",
   diffType: initialDiffType,
   gitContext,

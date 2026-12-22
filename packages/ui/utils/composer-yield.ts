@@ -17,24 +17,24 @@ export const COMPOSER_YIELD_NEAR_EXIT_PX = 96;
 export const COMPOSER_YIELD_OVER_EXIT_PX = 48;
 
 /** Shortest distance from a point to a rect's edge; <= 0 means inside. */
-export function distanceToRect(
+export const distanceToRect = (
   x: number,
   y: number,
   rect: { left: number; top: number; right: number; bottom: number }
-): number {
+): number => {
   const dx = Math.max(rect.left - x, 0, x - rect.right);
   const dy = Math.max(rect.top - y, 0, y - rect.bottom);
   if (dx === 0 && dy === 0) {
     return 0;
   }
   return Math.hypot(dx, dy);
-}
+};
 
 /** Next yield state for a pointer at `distance` px from the composer rect. */
-export function computeComposerYield(
+export const computeComposerYield = (
   previous: ComposerYieldState,
   distance: number
-): ComposerYieldState {
+): ComposerYieldState => {
   if (distance <= 0) {
     return "over";
   }
@@ -48,4 +48,4 @@ export function computeComposerYield(
     return distance <= COMPOSER_YIELD_NEAR_EXIT_PX ? "near" : "none";
   }
   return distance <= COMPOSER_YIELD_NEAR_ENTER_PX ? "near" : "none";
-}
+};

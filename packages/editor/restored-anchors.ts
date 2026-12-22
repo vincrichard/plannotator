@@ -19,10 +19,10 @@ import { annotationOwnsHighlight } from "@plannotator/ui/utils/annotation-owns-h
  * the SAME array when nothing changes, so an unchanged document causes no
  * state update (and no draft save).
  */
-export function applyRestoredAnchors(
+export const applyRestoredAnchors = (
   annotations: Annotation[],
   moved: readonly RestoredAnchor[] | undefined
-): Annotation[] {
+): Annotation[] => {
   if (!moved || moved.length === 0) {
     return annotations;
   }
@@ -59,4 +59,4 @@ export function applyRestoredAnchors(
     return updated;
   });
   return changed ? next : annotations;
-}
+};

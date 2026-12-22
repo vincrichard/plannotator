@@ -32,10 +32,10 @@ const RESTORE: Record<AgentClosedSurface, string> = {
   changes: "Reopening a review of the same changes brings it back.",
 };
 
-export function agentClosedSubtitle(
+export const agentClosedSubtitle = (
   unsentAnnotations: number,
   surface: AgentClosedSurface = "document"
-): string {
+): string => {
   if (unsentAnnotations <= 0) {
     return "The agent closed this review.";
   }
@@ -44,7 +44,7 @@ export function agentClosedSubtitle(
       ? "Your comment is"
       : `Your ${unsentAnnotations} comments are`;
   return `The agent closed this review. ${comments} saved as a draft. ${RESTORE[surface]}`;
-}
+};
 
 /**
  * Copy for a plan review closed because plan mode or the agent session ended
@@ -54,7 +54,7 @@ export function agentClosedSubtitle(
  */
 export const SESSION_CLOSED_TITLE = "Review Closed";
 
-export function sessionClosedSubtitle(unsentAnnotations: number): string {
+export const sessionClosedSubtitle = (unsentAnnotations: number): string => {
   const ended = "The agent session that opened this plan review ended.";
   if (unsentAnnotations <= 0) {
     return ended;
@@ -64,13 +64,13 @@ export function sessionClosedSubtitle(unsentAnnotations: number): string {
       ? "Your comment is"
       : `Your ${unsentAnnotations} comments are`;
   return `${ended} ${comments} saved.`;
-}
+};
 
 /** Title and subtitle for a closed review, by who closed it. */
-export function closedReviewCopy(
+export const closedReviewCopy = (
   closed: { unsentAnnotations: number; by?: "agent" | "session" },
   surface: AgentClosedSurface = "document"
-): { title: string; subtitle: string } {
+): { title: string; subtitle: string } => {
   if (closed.by === "session") {
     return {
       title: SESSION_CLOSED_TITLE,
@@ -81,4 +81,4 @@ export function closedReviewCopy(
     title: AGENT_CLOSED_TITLE,
     subtitle: agentClosedSubtitle(closed.unsentAnnotations, surface),
   };
-}
+};

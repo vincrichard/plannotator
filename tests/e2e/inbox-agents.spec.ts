@@ -51,11 +51,11 @@ const shots = resolve(
 const DESKTOP = { width: 1280, height: 800 };
 const NARROW = { width: 375, height: 820 };
 
-async function shot(
+const shot = async (
   page: Page,
   name: string,
   sizes: ("desktop" | "narrow")[] = ["desktop"]
-): Promise<void> {
+): Promise<void> => {
   mkdirSync(shots, { recursive: true });
   for (const size of sizes) {
     await page.setViewportSize(size === "desktop" ? DESKTOP : NARROW);
@@ -79,27 +79,25 @@ async function shot(
   }
   await page.setViewportSize(DESKTOP);
   await page.emulateMedia({ colorScheme: "dark" });
-}
+};
 
-function envFor(
+const envFor = (
   fake: FakeAgents,
   root: string,
   extra: Record<string, string> = {}
-): Record<string, string> {
-  return {
-    ...fake.env,
-    PLANNOTATOR_DATA_DIR: join(root, "data"),
-    PLANNOTATOR_BROWSER: "none",
-    PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
-    PLANNOTATOR_INBOX_CONNECT: "1",
-    PLANNOTATOR_INBOX_PHONES: "0",
-    PLANNOTATOR_UPDATE_CHECK: "0",
-    PLANNOTATOR_RELAY_URL: "http://127.0.0.1:9",
-    PLANNOTATOR_UPDATE_API_URL: "http://127.0.0.1:9/releases/latest",
-    PLANNOTATOR_INSTALL_SCRIPT_URL: "http://127.0.0.1:9/install.sh",
-    ...extra,
-  };
-}
+): Record<string, string> => ({
+  ...fake.env,
+  PLANNOTATOR_DATA_DIR: join(root, "data"),
+  PLANNOTATOR_BROWSER: "none",
+  PLANNOTATOR_SKIP_BROWSER_OPEN: "1",
+  PLANNOTATOR_INBOX_CONNECT: "1",
+  PLANNOTATOR_INBOX_PHONES: "0",
+  PLANNOTATOR_UPDATE_CHECK: "0",
+  PLANNOTATOR_RELAY_URL: "http://127.0.0.1:9",
+  PLANNOTATOR_UPDATE_API_URL: "http://127.0.0.1:9/releases/latest",
+  PLANNOTATOR_INSTALL_SCRIPT_URL: "http://127.0.0.1:9/install.sh",
+  ...extra,
+});
 
 const dialogOf = (page: Page) =>
   page.locator('dialog[data-dialog="agent-note"]');
@@ -108,12 +106,12 @@ const config = (root: string) =>
   JSON.parse(readFileSync(join(root, "data", "config.json"), "utf-8"));
 
 /** No note dialog on this load: the page has loaded the list and settled its one-time dialogs. */
-async function expectNoDialog(page: Page): Promise<void> {
+const expectNoDialog = async (page: Page): Promise<void> => {
   await expect(page.locator(".ib-main h1").first()).toBeVisible();
   // The window reads the agents again 2.5 s after load before it decides.
   await page.waitForTimeout(4000);
   await expect(dialogOf(page)).toHaveCount(0);
-}
+};
 
 async function newContext(browser: Browser) {
   return await browser.newContext({
@@ -281,7 +279,7 @@ test("plannotator inbox connects the agents found; the note is asked once per ag
     await expect(dialog).toHaveCount(0);
     expect(
       readFileSync(join(fake.home, ".codex", "AGENTS.md"), "utf-8")
-    ).toMatch(/^# My rules\n\nBe brief\.\n\n<!-- plannotator-inbox:start v1 /);
+    ).toMatch(/^# My rules\n\nBe brief\.\n\n<!-- plannotator-inbox:start v1 /u);
     expect(
       readFileSync(join(fake.home, ".gemini", "GEMINI.md"), "utf-8")
     ).toContain("## Plannotator Inbox");

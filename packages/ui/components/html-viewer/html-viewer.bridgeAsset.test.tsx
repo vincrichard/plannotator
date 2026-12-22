@@ -51,7 +51,7 @@ interface MountProps {
 const DEFAULT_HTML =
   "<html><head><title>t</title></head><body><p>Target</p></body></html>";
 
-async function mount(props: MountProps) {
+const mount = async (props: MountProps) => {
   if (!htmlViewerModule) {
     throw new Error("DOM test environment is not registered");
   }
@@ -78,18 +78,18 @@ async function mount(props: MountProps) {
           selectedAnnotationId={null}
           mode="selection"
           inputMethod="pinpoint"
-          {...(next.bridgeScriptUrl !== undefined
-            ? { bridgeScriptUrl: next.bridgeScriptUrl }
-            : {})}
-          {...(next.bridgeReadyTimeoutMs !== undefined
-            ? { bridgeReadyTimeoutMs: next.bridgeReadyTimeoutMs }
-            : {})}
-          {...(next.onBridgeUnavailable !== undefined
-            ? { onBridgeUnavailable: next.onBridgeUnavailable }
-            : {})}
-          {...(next.bridgeErrorDisplay !== undefined
-            ? { bridgeErrorDisplay: next.bridgeErrorDisplay }
-            : {})}
+          {...(next.bridgeScriptUrl === undefined
+            ? {}
+            : { bridgeScriptUrl: next.bridgeScriptUrl })}
+          {...(next.bridgeReadyTimeoutMs === undefined
+            ? {}
+            : { bridgeReadyTimeoutMs: next.bridgeReadyTimeoutMs })}
+          {...(next.onBridgeUnavailable === undefined
+            ? {}
+            : { onBridgeUnavailable: next.onBridgeUnavailable })}
+          {...(next.bridgeErrorDisplay === undefined
+            ? {}
+            : { bridgeErrorDisplay: next.bridgeErrorDisplay })}
         />
       );
     });
@@ -120,17 +120,20 @@ async function mount(props: MountProps) {
   };
   const banner = () => host.querySelector<HTMLElement>("[data-bridge-error]");
   return { host, iframe, postReady, postedToIframe, banner, rerender };
-}
+};
 
-function captureWarnings(): string[] {
+const captureWarnings = (): string[] => {
   const warnings: string[] = [];
   console.warn = (...args: unknown[]) => {
     warnings.push(args.map(String).join(" "));
   };
   return warnings;
-}
+};
 
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const wait = (ms: number) =>
+  new Promise<void>((r) => {
+    setTimeout(r, ms);
+  });
 
 describe.if(hasDom)("HtmlViewer bridgeScriptUrl", () => {
   test("the srcdoc loads the bridge by URL instead of inlining it", async () => {

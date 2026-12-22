@@ -95,7 +95,7 @@ interface AskSessionAnnouncementDialogProps {
  * The footage. Muted, looping, inline; autoplays unless the reader asked for
  * reduced motion, in which case the poster waits behind a play button.
  */
-function DemoPlayer({ reducedMotion }: { readonly reducedMotion: boolean }) {
+const DemoPlayer = ({ reducedMotion }: { readonly reducedMotion: boolean }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(!reducedMotion);
   const [failed, setFailed] = useState(false);
@@ -187,14 +187,14 @@ function DemoPlayer({ reducedMotion }: { readonly reducedMotion: boolean }) {
       )}
     </div>
   );
-}
+};
 
-export function AskSessionAnnouncementDialog({
+export const AskSessionAnnouncementDialog = ({
   isOpen,
   agent,
   onDismiss,
   reducedMotion,
-}: AskSessionAnnouncementDialogProps) {
+}: AskSessionAnnouncementDialogProps) => {
   const dismissRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onDismissRef = useRef(onDismiss);
@@ -373,4 +373,4 @@ export function AskSessionAnnouncementDialog({
     </div>,
     document.body
   );
-}
+};

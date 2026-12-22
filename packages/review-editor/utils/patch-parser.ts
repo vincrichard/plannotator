@@ -3,13 +3,13 @@ import { parsePatchHunks } from "@plannotator/shared/patch-hunks";
 /**
  * Extract line content from a unified diff patch by line number range and side.
  */
-export function extractLinesFromPatch(
+export const extractLinesFromPatch = (
   patch: string,
   lineStart: number,
   lineEnd: number,
   side: "old" | "new"
-): string {
-  return parsePatchHunks(patch)
+): string =>
+  parsePatchHunks(patch)
     .flatMap((hunk) => {
       const start = side === "old" ? hunk.oldStart : hunk.newStart;
       return hunk[side].slice(
@@ -18,7 +18,6 @@ export function extractLinesFromPatch(
       );
     })
     .join("\n");
-}
 
 // Shared with the Plannotator Inbox store, which refuses a guided-review comment outside its patch.
 export { isLineRangeInPatch } from "@plannotator/shared/diff-files";

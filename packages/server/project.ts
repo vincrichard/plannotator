@@ -25,9 +25,9 @@ export {
  * 2. Current directory name (fallback)
  * 3. null (if nothing useful found)
  */
-export async function detectProjectName(
+export const detectProjectName = async (
   cwd = process.cwd()
-): Promise<string | null> {
+): Promise<string | null> => {
   // Try git repo name first
   try {
     const result = await $`git rev-parse --show-toplevel`
@@ -55,4 +55,4 @@ export async function detectProjectName(
   }
 
   return null;
-}
+};

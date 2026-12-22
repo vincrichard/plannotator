@@ -11,31 +11,30 @@ import { dirname, join } from "node:path";
 import { getPlannotatorDataDir } from "./data-dir";
 import { GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS } from "./guide";
 
-function instructionsPath(): string {
-  return join(getPlannotatorDataDir(), "guide-instructions.md");
-}
+const instructionsPath = (): string =>
+  join(getPlannotatorDataDir(), "guide-instructions.md");
 
-function bound(value: string): string {
+const bound = (value: string): string => {
   const trimmed = value.trim();
   return trimmed.length > GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS
     ? trimmed.slice(0, GUIDE_EXTRA_INSTRUCTIONS_MAX_CHARS)
     : trimmed;
-}
+};
 
 /** Stored standing instructions, or "" when none are set or unreadable. */
-export function readGuideInstructions(): string {
+export const readGuideInstructions = (): string => {
   try {
     return bound(readFileSync(instructionsPath(), "utf-8"));
   } catch {
     return "";
   }
-}
+};
 
 /**
  * Persist the instructions (trimmed, bounded) and return what was stored.
  * Blank input deletes the file entirely rather than persisting whitespace.
  */
-export function writeGuideInstructions(value: string): string {
+export const writeGuideInstructions = (value: string): string => {
   const bounded = bound(value);
   const path = instructionsPath();
   if (bounded === "") {
@@ -49,7 +48,7 @@ export function writeGuideInstructions(value: string): string {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${bounded}\n`, "utf-8");
   return bounded;
-}
+};
 
 /**
  * The instructions a guide launch should use: explicit launch-body text wins
@@ -58,12 +57,12 @@ export function writeGuideInstructions(value: string): string {
  * instructions. Undefined when neither yields text, keeping instruction-less
  * launches byte-identical to pre-feature prompts.
  */
-export function resolveGuideLaunchInstructions(
+export const resolveGuideLaunchInstructions = (
   explicit?: unknown
-): string | undefined {
+): string | undefined => {
   if (typeof explicit === "string" && explicit.trim() !== "") {
     return explicit;
   }
   const stored = readGuideInstructions();
   return stored === "" ? undefined : stored;
-}
+};

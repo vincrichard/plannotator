@@ -104,7 +104,7 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 /** Tailscale's nine dots, in the current colour (the phone path's mark). */
-export function TailscaleMark({ size = 16 }: { size?: number }) {
+export const TailscaleMark = ({ size = 16 }: { size?: number }) => {
   const dots: [number, number, number][] = [
     [4, 4, 0.3],
     [12, 4, 0.3],
@@ -137,9 +137,9 @@ export function TailscaleMark({ size = 16 }: { size?: number }) {
       ))}
     </svg>
   );
-}
+};
 
-export function Icon({
+export const Icon = ({
   name,
   size,
   className,
@@ -147,7 +147,7 @@ export function Icon({
   name: IconName;
   size?: number;
   className?: string;
-}) {
+}) => {
   const style = size
     ? ({ width: size, height: size } as React.CSSProperties)
     : undefined;
@@ -162,7 +162,7 @@ export function Icon({
       <path d={PATHS[name]} />
     </svg>
   );
-}
+};
 
 /** Monochrome tab glyphs for the harness picker (the record's, in the muted colour). */
 const TAB_GLYPHS: Partial<Record<string, string>> = {
@@ -175,7 +175,7 @@ const TAB_GLYPHS: Partial<Record<string, string>> = {
   zed: "M4 4h16v16H4Z M8 8.5h8l-8 7h8",
 };
 
-export function TabGlyph({ harness }: { harness: string }) {
+export const TabGlyph = ({ harness }: { harness: string }) => {
   if (harness === "codex") {
     return <CodexIcon className="ib-tglyph ib-img" />;
   }
@@ -193,16 +193,16 @@ export function TabGlyph({ harness }: { harness: string }) {
       <path d={d} />
     </svg>
   );
-}
+};
 
 /** The mark for an agent host: the real brand marks for the hosts ui carries, a neutral glyph otherwise. */
-export function HostMark({
+export const HostMark = ({
   host,
   big,
 }: {
   host: string | null | undefined;
   big?: boolean;
-}) {
+}) => {
   let mark: React.ReactNode;
   switch (host) {
     case "claude-code":
@@ -247,33 +247,29 @@ export function HostMark({
     }
   }
   return <span className={`ib-mk${big ? " ib-big" : ""}`}>{mark}</span>;
-}
+};
 
-export function AuthorMark({
+export const AuthorMark = ({
   author,
   big,
 }: {
   author: InboxAuthor | null | undefined;
   big?: boolean;
-}) {
-  return (
-    <HostMark
-      host={author?.kind === "agent" ? author.host : null}
-      {...(big !== undefined ? { big } : {})}
-    />
-  );
-}
+}) => (
+  <HostMark
+    host={author?.kind === "agent" ? author.host : null}
+    {...(big === undefined ? {} : { big })}
+  />
+);
 
 /** The record's decision diamond (16-unit box), as the Decisions page and the card draw it. */
-export function DecisionDiamond({ className }: { className?: string }) {
-  return (
-    <svg
-      className={`ib-dm${className ? ` ${className}` : ""}`}
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M8 1.8 14.2 8 8 14.2 1.8 8Z" />
-    </svg>
-  );
-}
+export const DecisionDiamond = ({ className }: { className?: string }) => (
+  <svg
+    className={`ib-dm${className ? ` ${className}` : ""}`}
+    viewBox="0 0 16 16"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d="M8 1.8 14.2 8 8 14.2 1.8 8Z" />
+  </svg>
+);

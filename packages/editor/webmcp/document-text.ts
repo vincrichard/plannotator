@@ -22,35 +22,38 @@ export const CONTEXT_RADIUS = 120;
 export const ANNOTATION_TEXT_MAX = 1000;
 export const MAX_ANNOTATIONS_IN_RESPONSE = 200;
 
-export function slugifyHeading(title: string): string {
+export const slugifyHeading = (title: string): string => {
   const slug = title
     .toLowerCase()
-    .replaceAll(/[`*_~[\]()]/g, "")
-    .replaceAll(/[^a-z0-9\s-]/g, "")
+    .replaceAll(/[`*_~[\]()]/gu, "")
+    .replaceAll(/[^a-z0-9\s-]/gu, "")
     .trim()
-    .replaceAll(/\s+/g, "-")
-    .replaceAll(/-+/g, "-");
+    .replaceAll(/\s+/gu, "-")
+    .replaceAll(/-+/gu, "-");
   return slug || "section";
-}
+};
 
 /** Index of the nearest heading block at or before `blockIndex`, or -1. */
-function headingIndexFor(blocks: readonly Block[], blockIndex: number): number {
-  for (let i = blockIndex; i >= 0; i--) {
+const headingIndexFor = (
+  blocks: readonly Block[],
+  blockIndex: number
+): number => {
+  for (let i = blockIndex; i >= 0; i -= 1) {
     if (blocks[i]?.type === "heading") {
       return i;
     }
   }
   return -1;
-}
+};
 
 /** Block index range `[start, end)` of the section headed by block `headingIndex`. */
-export function sectionRangeAt(
+export const sectionRangeAt = (
   blocks: readonly Block[],
   headingIndex: number
-): { start: number; end: number } {
+): { start: number; end: number } => {
   const level = blocks[headingIndex]?.level ?? 1;
   let end = blocks.length;
-  for (let i = headingIndex + 1; i < blocks.length; i++) {
+  for (let i = headingIndex + 1; i < blocks.length; i += 1) {
     const block = blocks[i];
     if (block && block.type === "heading" && (block.level ?? 1) <= level) {
       end = i;
@@ -58,12 +61,12 @@ export function sectionRangeAt(
     }
   }
   return { start: headingIndex, end };
-}
+};
 
-export function buildOutline(
+export const buildOutline = (
   blocks: readonly Block[],
   annotations: readonly Annotation[]
-): OutlineEntry[] {
+): OutlineEntry[] => {
   const seen = new Map<string, number>();
   const entries: OutlineEntry[] = [];
   blocks.forEach((block, index) => {
@@ -90,12 +93,12 @@ export function buildOutline(
     });
   });
   return entries;
-}
+};
 
-export function findSection(
+export const findSection = (
   outline: readonly OutlineEntry[],
   sectionId: string
-): OutlineEntry | null {
+): OutlineEntry | null => {
   const wanted = sectionId.trim();
   return (
     outline.find((entry) => entry.id === wanted || entry.blockId === wanted) ??
@@ -104,14 +107,14 @@ export function findSection(
     ) ??
     null
   );
-}
+};
 
 /** The section (from the outline) containing `blockId`, or null for unanchored / document-level. */
-export function sectionForBlock(
+export const sectionForBlock = (
   blocks: readonly Block[],
   outline: readonly OutlineEntry[],
   blockId: string | undefined
-): OutlineEntry | null {
+): OutlineEntry | null => {
   if (!blockId) {
     return null;
   }
@@ -129,32 +132,36 @@ export function sectionForBlock(
   }
   const headingId = headingBlock.id;
   return outline.find((entry) => entry.blockId === headingId) ?? null;
-}
+};
 
 /** Character offset at which each 1-based line starts. */
-export function lineStartOffsets(text: string): number[] {
+export const lineStartOffsets = (text: string): number[] => {
   const offsets = [0];
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i < text.length; i += 1) {
     if (text.charCodeAt(i) === 10) {
       offsets.push(i + 1);
     }
   }
   return offsets;
-}
+};
 
-function offsetOfLine(offsets: number[], line: number, total: number): number {
+const offsetOfLine = (
+  offsets: number[],
+  line: number,
+  total: number
+): number => {
   if (line <= 1) {
     return 0;
   }
   return offsets[line - 1] ?? total;
-}
+};
 
 /** The text of one section as a slice of the full document, with its absolute offset. */
-export function sectionSlice(
+export const sectionSlice = (
   text: string,
   blocks: readonly Block[],
   section: OutlineEntry
-): { text: string; offset: number } {
+): { text: string; offset: number } => {
   const headingIndex = blocks.findIndex((b) => b.id === section.blockId);
   if (headingIndex === -1) {
     return { text: "", offset: 0 };
@@ -171,7 +178,7 @@ export function sectionSlice(
     ? offsetOfLine(offsets, endBlock.startLine, text.length)
     : text.length;
   return { text: text.slice(start, end), offset: start };
-}
+};
 
 export interface TextWindow {
   text: string;
@@ -188,13 +195,13 @@ export interface TextWindow {
  * block boundary (a block's first character) inside the budget when one
  * exists past the start, else hard-cutting.
  */
-export function windowText(
+export const windowText = (
   text: string,
   blocks: readonly Block[],
   offset: number,
   maxChars: number,
   base = 0
-): TextWindow {
+): TextWindow => {
   const total = text.length;
   const start = Math.max(0, Math.min(offset, total));
   if (total - start <= maxChars) {
@@ -229,7 +236,7 @@ export function windowText(
     truncated: true,
     nextOffset: cut,
   };
-}
+};
 
 export interface QuoteMatch {
   blockId: string;
@@ -258,19 +265,18 @@ const SEARCHABLE: ReadonlySet<Block["type"]> = new Set([
   "math",
 ]);
 
-function escapeRegex(value: string): string {
-  return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+const escapeRegex = (value: string): string =>
+  value.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
-function findInContent(
+const findInContent = (
   content: string,
   quote: string
-): { start: number; end: number } | null {
+): { start: number; end: number } | null => {
   const exact = content.indexOf(quote);
   if (exact !== -1) {
     return { start: exact, end: exact + quote.length };
   }
-  const tokens = quote.trim().split(/\s+/).filter(Boolean);
+  const tokens = quote.trim().split(/\s+/u).filter(Boolean);
   if (tokens.length === 0) {
     return null;
   }
@@ -280,31 +286,31 @@ function findInContent(
     return null;
   }
   return { start: loose.index, end: loose.index + loose[0].length };
-}
+};
 
-export function contextAround(
+export const contextAround = (
   content: string,
   start: number,
   end: number,
   radius = CONTEXT_RADIUS
-): string {
+): string => {
   const from = Math.max(0, start - radius);
   const to = Math.min(content.length, end + radius);
   const before = from > 0 ? "…" : "";
   const after = to < content.length ? "…" : "";
-  return `${before}${content.slice(from, to).replaceAll(/\s+/g, " ")}${after}`;
-}
+  return `${before}${content.slice(from, to).replaceAll(/\s+/gu, " ")}${after}`;
+};
 
 /**
  * Anchor a quote on the blocks: exact substring first, then a whitespace-
  * tolerant match. Two blocks matching without a section is `ambiguous`
  * with both contexts as candidates; `section` restricts the search.
  */
-export function resolveQuote(
+export const resolveQuote = (
   blocks: readonly Block[],
   quote: string,
   section?: { blockId: string } | null
-): QuoteResolution {
+): QuoteResolution => {
   const trimmed = quote.trim();
   if (!trimmed) {
     return { status: "not_found" };
@@ -320,7 +326,7 @@ export function resolveQuote(
     }
   }
   const matches: QuoteMatch[] = [];
-  for (let i = start; i < end; i++) {
+  for (let i = start; i < end; i += 1) {
     const block = blocks[i];
     if (!block || !SEARCHABLE.has(block.type)) {
       continue;
@@ -346,48 +352,47 @@ export function resolveQuote(
     return { status: "found", match: onlyMatch };
   }
   return { status: "ambiguous", candidates: matches };
-}
+};
 
 /** Context for an existing annotation: the block text around its quote, or the quote itself. */
-export function contextForAnnotation(
+export const contextForAnnotation = (
   blocks: readonly Block[],
   annotation: Annotation
-): string {
+): string => {
   const block = blocks.find((b) => b.id === annotation.blockId);
   const quote = annotation.originalText ?? "";
   if (!block || !quote) {
-    return quote.replaceAll(/\s+/g, " ");
+    return quote.replaceAll(/\s+/gu, " ");
   }
   const hit = findInContent(block.content, quote.trim());
   if (!hit) {
-    return quote.replaceAll(/\s+/g, " ");
+    return quote.replaceAll(/\s+/gu, " ");
   }
   return contextAround(block.content, hit.start, hit.end);
-}
+};
 
-export function capText(
+export const capText = (
   text: string | undefined,
   max = ANNOTATION_TEXT_MAX
-): { text: string; truncated: boolean } {
+): { text: string; truncated: boolean } => {
   const value = text ?? "";
   if (value.length <= max) {
     return { text: value, truncated: false };
   }
   return { text: value.slice(0, max), truncated: true };
-}
+};
 
 /** Plain text of an HTML document, for quote verification on raw-HTML surfaces. */
-export function htmlToPlainText(html: string): string {
-  return html
-    .replaceAll(/<script[\s\S]*?<\/script>/gi, " ")
-    .replaceAll(/<style[\s\S]*?<\/style>/gi, " ")
-    .replaceAll(/<[^>]+>/g, " ")
+export const htmlToPlainText = (html: string): string =>
+  html
+    .replaceAll(/<script[\s\S]*?<\/script>/giu, " ")
+    .replaceAll(/<style[\s\S]*?<\/style>/giu, " ")
+    .replaceAll(/<[^>]+>/gu, " ")
     .replaceAll("&nbsp;", " ")
     .replaceAll("&amp;", "&")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')
     .replaceAll("&#39;", "'")
-    .replaceAll(/\s+/g, " ")
+    .replaceAll(/\s+/gu, " ")
     .trim();
-}

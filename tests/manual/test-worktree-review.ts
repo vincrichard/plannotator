@@ -1161,7 +1161,7 @@ console.error("");
 const server = await startReviewServer({
   rawPatch,
   gitRef,
-  ...(diffError !== undefined ? { error: diffError } : {}),
+  ...(diffError === undefined ? {} : { error: diffError }),
   origin: "claude-code",
   diffType: "uncommitted",
   gitContext,

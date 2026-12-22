@@ -53,7 +53,7 @@ const CARDS: Annotation[] = [
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(ui: React.ReactElement) {
+const mount = async (ui: React.ReactElement) => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -63,7 +63,7 @@ async function mount(ui: React.ReactElement) {
     r.render(ui);
   });
   await act(async () => {});
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -95,11 +95,9 @@ const stamp = (a: Annotation) => (
   </button>
 );
 
-function slots(): HTMLElement[] {
-  return [
-    ...document.querySelectorAll<HTMLElement>("[data-annotation-card-header]"),
-  ];
-}
+const slots = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>("[data-annotation-card-header]"),
+];
 
 describe.if(hasDom)("AnnotationPanel renderCardHeader", () => {
   test("absent: no header-slot wrapper exists on any card", async () => {

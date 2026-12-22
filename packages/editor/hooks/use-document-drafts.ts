@@ -67,9 +67,9 @@ export interface UseDocumentDraftsResult {
   flushPendingWrite: () => void;
 }
 
-export function useDocumentDrafts(
+export const useDocumentDrafts = (
   options: UseDocumentDraftsOptions
-): UseDocumentDraftsResult {
+): UseDocumentDraftsResult => {
   const { enabled, submitted, activePath, rootPath, getFeedbackDocuments } =
     options;
   const latest = useRef(options);
@@ -181,7 +181,8 @@ export function useDocumentDrafts(
         }
         if (!res.ok) {
           return;
-        } // retried the next time the document opens
+          // retried the next time the document opens
+        }
         const body = (await res.json().catch(() => null)) as {
           annotations?: unknown;
           globalAttachments?: unknown;
@@ -314,4 +315,4 @@ export function useDocumentDrafts(
   }, [writeNow]);
 
   return { unbackedPaths, flushPendingWrite };
-}
+};

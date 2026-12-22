@@ -39,7 +39,7 @@ import { isAbsolute, join, resolve } from "node:path";
  * $XDG_DATA_HOME/plannotator when XDG_DATA_HOME holds an absolute
  * path; failing that, ~/.plannotator.
  */
-export function getPlannotatorDataDir(): string {
+export const getPlannotatorDataDir = (): string => {
   const home = homedir();
 
   const envDir = process.env.PLANNOTATOR_DATA_DIR?.trim();
@@ -55,7 +55,7 @@ export function getPlannotatorDataDir(): string {
   }
 
   return getDefaultPlannotatorDataDir(home);
-}
+};
 
 /**
  * The data directory Plannotator uses when PLANNOTATOR_DATA_DIR is unset:

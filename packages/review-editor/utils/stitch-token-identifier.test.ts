@@ -18,7 +18,7 @@ const hasDom = typeof document !== "undefined";
  * token, `data-char` = the token's column within the line, whitespace in its
  * own span, no wrappers in between.
  */
-function line(...tokens: string[]): HTMLElement[] {
+const line = (...tokens: string[]): HTMLElement[] => {
   const host = document.createElement("div");
   let column = 0;
   const spans: HTMLElement[] = [];
@@ -31,7 +31,7 @@ function line(...tokens: string[]): HTMLElement[] {
     column += token.length;
   }
   return spans;
-}
+};
 
 describe.skipIf(!hasDom)("stitchTokenIdentifier", () => {
   test("joins adjacent fragments of one identifier", () => {

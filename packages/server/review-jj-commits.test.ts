@@ -30,30 +30,30 @@ const RUNTIMES = [
   ["Pi", startPiReviewServer],
 ] as const;
 
-function hasJj(): boolean {
+const hasJj = (): boolean => {
   try {
     return spawnSync("jj", ["--version"], { encoding: "utf-8" }).status === 0;
   } catch {
     return false;
   }
-}
+};
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function jj(cwd: string, args: string[]): string {
+const jj = (cwd: string, args: string[]): string => {
   const result = spawnSync("jj", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `jj ${args.join(" ")} failed`);
   }
   return result.stdout.trim();
-}
+};
 
 /** base -> one -> two -> @ (blank), pure jj. */
-function initJjRepo(): { repoDir: string; one: string; two: string } {
+const initJjRepo = (): { repoDir: string; one: string; two: string } => {
   const repoDir = makeTempDir("plannotator-jj-commits-repo-");
   jj(repoDir, ["git", "init", "--no-colocate", "."]);
   jj(repoDir, ["config", "set", "--repo", "user.name", "Rail Test"]);
@@ -73,9 +73,9 @@ function initJjRepo(): { repoDir: string; one: string; two: string } {
   jj(repoDir, ["commit", "-m", "feature two"]);
   const two = jj(repoDir, ["log", "--no-graph", "-r", "@-", "-T", "commit_id"]);
   return { repoDir, one, two };
-}
+};
 
-async function reservePort(): Promise<number> {
+const reservePort = async (): Promise<number> => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -85,13 +85,13 @@ async function reservePort(): Promise<number> {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   return port;
-}
+};
 
 afterEach(() => {
   if (originalDataDir === undefined) {

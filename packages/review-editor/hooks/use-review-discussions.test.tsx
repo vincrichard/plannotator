@@ -32,7 +32,7 @@ const anchor = {
   lineEnd: 14,
   side: "old" as const,
 };
-function Harness({ snapshot }: { snapshot: string }) {
+const Harness = ({ snapshot }: { snapshot: string }) => {
   discussions = useReviewDiscussionState(snapshot);
   return (
     <ReviewDiscussionsProvider
@@ -46,7 +46,7 @@ function Harness({ snapshot }: { snapshot: string }) {
       </div>
     </ReviewDiscussionsProvider>
   );
-}
+};
 async function render(
   handler: (url: string, options?: RequestInit) => Promise<Response>
 ) {
@@ -151,13 +151,13 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     const addAnnotations = (recovered: CodeAnnotation[]) => {
       annotations.current = [...annotations.current, ...recovered];
     };
-    function Recovery({
+    const Recovery = ({
       ready,
       threads,
     }: {
       ready: boolean;
       threads: ReviewDiscussion[];
-    }) {
+    }) => {
       useDiscussionCommentRecovery({
         ready,
         threads,
@@ -165,7 +165,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
         addAnnotations,
       });
       return null;
-    }
+    };
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -337,11 +337,11 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
     await act(async () => {
       discussions.setDraft("existing-thread", "Unsent follow-up");
     });
-    await act(async () =>
+    await act(async () => {
       expect(await discussions.create(anchor, "Unsent initial question")).toBe(
         false
-      )
-    );
+      );
+    });
     expect(discussions.ended).toBe(true);
     expect(discussions.error).toContain("This review has ended");
     expect(Object.values(discussions.failedQuestions)[0]).toMatchObject({
@@ -368,9 +368,11 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       }
       return Response.json({ supported: true, available: true, threads: [] });
     });
-    await act(async () =>
-      expect(await discussions.create(anchor, "Keep this question")).toBe(false)
-    );
+    await act(async () => {
+      expect(await discussions.create(anchor, "Keep this question")).toBe(
+        false
+      );
+    });
     expect(discussions.ended).toBe(false);
     expect(discussions.connectionError).toContain("Cannot reach this review");
     expect(Object.values(discussions.failedQuestions)[0]?.text).toBe(
@@ -559,7 +561,7 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       }
       return Response.json({ ok: true });
     });
-    await act(async () =>
+    await act(async () => {
       expect(
         await discussions.create(
           anchor,
@@ -567,10 +569,10 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
           "12 - | -old",
           "Section: Shutdown"
         )
-      ).toBe(false)
-    );
+      ).toBe(false);
+    });
     const pending = must(Object.values(discussions.failedQuestions)[0]);
-    await act(async () =>
+    await act(async () => {
       expect(
         await discussions.create(
           pending.anchor,
@@ -579,8 +581,8 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
           pending.guideContext,
           pending
         )
-      ).toBe(true)
-    );
+      ).toBe(true);
+    });
     expect(bodies[1]?.id).toBe(bodies[0]?.id);
     expect(bodies[1]?.guideContext).toBe("Section: Shutdown");
     expect(bodies[1]?.codeContext).toBe("12 - | -old");
@@ -667,9 +669,9 @@ describe.if(typeof document !== "undefined")("review discussions", () => {
       }
       return Response.json({ supported: true, available: true, threads: [] });
     });
-    await act(async () =>
-      expect(await discussions.create(anchor, "Question")).toBe(true)
-    );
+    await act(async () => {
+      expect(await discussions.create(anchor, "Question")).toBe(true);
+    });
     expect(Object.keys(discussions.failedQuestions)).toHaveLength(0);
     const id = must(Object.keys(discussions.expandedThreads)[0]);
     expect(discussions.expandedThreads[id]).toBe(false);

@@ -63,19 +63,17 @@ const GUIDE: CodeGuideOutput = {
   ],
 };
 
-function envelope(
+const envelope = (
   overrides: Partial<SavedGuideEnvelope> = {}
-): SavedGuideEnvelope {
-  return {
-    version: 1,
-    savedAt: 1000,
-    label: "feature/x",
-    title: GUIDE.title,
-    guide: GUIDE,
-    reviewed: [false, false],
-    ...overrides,
-  };
-}
+): SavedGuideEnvelope => ({
+  version: 1,
+  savedAt: 1000,
+  label: "feature/x",
+  title: GUIDE.title,
+  guide: GUIDE,
+  reviewed: [false, false],
+  ...overrides,
+});
 
 interface RunningServer {
   readonly url: string;
@@ -134,11 +132,11 @@ afterAll(() => {
 });
 
 // Fresh data dir per test so seeded guides never leak across cases.
-function useTempDataDir() {
+const useTempDataDir = () => {
   dataDir = mkdtempSync(join(tmpdir(), "plannotator-guide-endpoints-"));
   previousDataDir = process.env.PLANNOTATOR_DATA_DIR;
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
-}
+};
 
 afterEach(() => {
   if (previousDataDir === undefined) {
@@ -169,7 +167,8 @@ for (const serverCase of serverCases) {
         expect(list[0].label).toBe("feature/x");
         expect(list[0].title).toBe(GUIDE.title);
         expect(list[0].progress).toEqual({ reviewed: 0, total: 2 });
-        expect(list[0].moved).toBe(false); // no headSha stored → never flagged
+        // no headSha stored → never flagged
+        expect(list[0].moved).toBe(false);
 
         // GET /api/guide/saved:{id} — full guide + reviewed + saved/moved.
         const getRes = await fetch(
@@ -288,7 +287,7 @@ for (const serverCase of serverCases) {
         const html = await res.text();
         // Pins the viewer this build ships (script + integrity) — never inlines it.
         expect(html).toMatch(
-          /<script type="module" src="https:\/\/guides\.show\/v1\/viewer\.[A-Za-z0-9_-]+\.js" integrity="sha384-/
+          /<script type="module" src="https:\/\/guides\.show\/v1\/viewer\.[A-Za-z0-9_-]+\.js" integrity="sha384-/u
         );
         expect(html.length).toBeLessThan(20_000);
         // The embedded snapshot is exactly the saved guide + the retained diff + provenance.
@@ -397,7 +396,7 @@ for (const serverCase of serverCases) {
               { status: 201 }
             );
           }
-          const m = /^\/api\/g\/([^/]+)$/.exec(u.pathname);
+          const m = /^\/api\/g\/([^/]+)$/u.exec(u.pathname);
           if (m && req.method === "DELETE") {
             deletes.push({ id: m[1], auth: req.headers.get("authorization") });
             return new Response(null, { status: deleteStatus });
@@ -639,7 +638,7 @@ for (const serverCase of serverCases) {
           port: 0,
           hostname: "127.0.0.1",
           fetch(req) {
-            const m = /^\/api\/g\/([^/]+)$/.exec(new URL(req.url).pathname);
+            const m = /^\/api\/g\/([^/]+)$/u.exec(new URL(req.url).pathname);
             if (m && req.method === "DELETE") {
               otherDeletes.push(m[1]);
               return new Response(null, { status: 204 });

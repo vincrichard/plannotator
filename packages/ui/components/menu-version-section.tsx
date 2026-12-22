@@ -7,14 +7,14 @@ import { isWindows } from "../utils/platform";
 import { requestUpdateNow } from "../utils/update-notice";
 
 /** The command when the server sent none (an advert always carries one). */
-function fallbackCommand(origin?: Origin | null, isWSL = false): string {
+const fallbackCommand = (origin?: Origin | null, isWSL = false): string => {
   if (origin === "pi") {
     return "pi update --extensions";
   }
   return isWindows && !isWSL
     ? "irm https://plannotator.ai/install.ps1 | iex"
     : "curl -fsSL https://plannotator.ai/install.sh | bash";
-}
+};
 
 interface MenuVersionSectionProps {
   appVersion: string;

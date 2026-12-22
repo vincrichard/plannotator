@@ -9,10 +9,10 @@ describe("planEmbedInsert - the own-paragraph guarantee", () => {
   const EMBED_LINE = "[Report](report.html#embed)";
 
   /** Apply a splice plan the way CodeMirror would. */
-  function applied(body: string, from: number, to: number): string {
+  const applied = (body: string, from: number, to: number): string => {
     const plan = planEmbedInsert(body, from, to, EMBED_LINE);
     return body.slice(0, plan.from) + plan.insert + body.slice(plan.to);
-  }
+  };
 
   it("keeps an embed typed on the only line terminated and puts the caret on the fresh last line", () => {
     const body = "/embed rep";

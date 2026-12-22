@@ -43,7 +43,7 @@ describe("Decision: when answered", () => {
     ]) {
       const q = parseQuestionBlock("question", BODY(line, "end"))!;
       expect(q.decisionOnAnswer).toBe(true);
-      expect(q.context).not.toMatch(/when answered/i);
+      expect(q.context).not.toMatch(/when answered/iu);
     }
   });
 
@@ -129,30 +129,38 @@ describe("Decision: [statement](url)", () => {
 
 describe("findQuestionBlocks", () => {
   const DOC = [
-    "# Plan", //                                   1
+    //                                   1
+    "# Plan",
     "",
-    ":::question", //                              3
+    //                              3
+    ":::question",
     "Where should losing versions be kept?",
     "",
     "- [ ] Local",
     "- [ ] Server",
-    ":::", //                                      8
+    //                                      8
+    ":::",
     "",
-    "```markdown", //                              10
+    //                              10
+    "```markdown",
     ":::question",
     "Not a question, it is in a fence?",
     ":::",
     "```",
     "",
-    ":::question-text", //                         16
+    //                         16
+    ":::question-text",
     "Where should losing versions be kept?",
-    ":::", //                                      18
+    //                                      18
+    ":::",
     "",
-    ":::question", //                              20
+    //                              20
+    ":::question",
     "Where should losing versions be kept?",
     "",
     "- [ ] Local",
-    ":::", //                                      24
+    //                                      24
+    ":::",
   ].join("\n");
 
   test("locates each block by its opening and closing lines with its exact text", () => {

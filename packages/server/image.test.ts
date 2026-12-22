@@ -44,7 +44,8 @@ describe("validateImagePath", () => {
 
   test("resolves path", () => {
     const result = validateImagePath("relative/image.png");
-    expect(result.resolved).toMatch(/^\//); // absolute on POSIX
+    // absolute on POSIX
+    expect(result.resolved).toMatch(/^\//u);
   });
 });
 

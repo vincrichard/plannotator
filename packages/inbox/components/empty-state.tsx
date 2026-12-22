@@ -14,7 +14,7 @@ import { ConnectPicker } from "./connect-picker";
  * The three "Nothing to install" cards it replaces were not true for Pi and
  * OpenCode, whose tool is off until turned on.
  */
-export function EmptyState({ context }: { context: ConnectContext | null }) {
+export const EmptyState = ({ context }: { context: ConnectContext | null }) => {
   const [byHand, setByHand] = useState(false);
   return (
     <section className="ib-listcol" aria-label="Inbox">
@@ -62,4 +62,4 @@ export function EmptyState({ context }: { context: ConnectContext | null }) {
       </div>
     </section>
   );
-}
+};

@@ -21,7 +21,7 @@ const f = (
 });
 
 /** Compact "depth:type:name" outline so a shape regression shows as one diff. */
-function outline(nodes: DiffFileTreeNode[], out: string[] = []): string[] {
+const outline = (nodes: DiffFileTreeNode[], out: string[] = []): string[] => {
   for (const n of nodes) {
     out.push(`${n.depth}:${n.type === "folder" ? "d" : "f"}:${n.name}`);
     if (n.children) {
@@ -29,7 +29,7 @@ function outline(nodes: DiffFileTreeNode[], out: string[] = []): string[] {
     }
   }
   return out;
-}
+};
 
 describe("buildDiffFileTree", () => {
   test("merges single-child folder chains at every level and fixes depths", () => {

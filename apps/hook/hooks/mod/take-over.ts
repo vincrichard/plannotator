@@ -22,15 +22,15 @@ import type { PlannotatorToolInput } from "./tool";
 export const SHELL_TOOL = "Bash";
 
 /** The tool input a main-loop Bash call's command stands for; null runs it as written. */
-export function shellTakeOver(
+export const shellTakeOver = (
   command: unknown,
   fromSubagent: boolean
-): PlannotatorToolInput | null {
+): PlannotatorToolInput | null => {
   if (fromSubagent || typeof command !== "string") {
     return null;
   }
   return plannotatorCommandToToolInput(command);
-}
+};
 
 /** The Bash tool's result record, carrying the tool's text as the command's output. */
 export interface ShellResult {
@@ -40,14 +40,14 @@ export interface ShellResult {
 }
 
 /** Open through the tool's launch; the tool's text becomes the Bash result, its error a deny. */
-export async function answerShellCall(
+export const answerShellCall = async (
   mod: {
     runTool(input: unknown): Promise<{ text: string } | { deny: string }>;
   },
   input: PlannotatorToolInput
-): Promise<{ result: ShellResult } | { deny: string }> {
+): Promise<{ result: ShellResult } | { deny: string }> => {
   const answer = await mod.runTool(input);
   return "deny" in answer
     ? { deny: answer.deny }
     : { result: { stdout: answer.text, stderr: "", interrupted: false } };
-}
+};

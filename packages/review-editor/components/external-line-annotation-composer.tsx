@@ -34,7 +34,7 @@ interface ExternalLineAnnotationComposerProps {
  * non-diff surface. The resulting annotation follows the exact same draft,
  * sidebar, feedback-export, and hosted-review path as a Pierre line selection.
  */
-export function ExternalLineAnnotationComposer({
+export const ExternalLineAnnotationComposer = ({
   request,
   file,
   onLineSelection,
@@ -45,7 +45,7 @@ export function ExternalLineAnnotationComposer({
   isAILoading,
   onViewAIResponse,
   aiHistoryMessages,
-}: ExternalLineAnnotationComposerProps) {
+}: ExternalLineAnnotationComposerProps) => {
   const toolbarRef = useRef<ToolbarHostHandle>(null);
 
   useEffect(() => {
@@ -97,4 +97,4 @@ export function ExternalLineAnnotationComposer({
       aiHistoryMessages={aiHistoryMessages}
     />
   );
-}
+};

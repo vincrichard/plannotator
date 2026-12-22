@@ -18,7 +18,7 @@ interface EditorAnnotation {
   createdAt: number;
 }
 
-export function createEditorAnnotationHandler() {
+export const createEditorAnnotationHandler = () => {
   const annotations: EditorAnnotation[] = [];
 
   return {
@@ -85,4 +85,4 @@ export function createEditorAnnotationHandler() {
       return false;
     },
   };
-}
+};

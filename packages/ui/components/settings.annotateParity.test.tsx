@@ -18,7 +18,7 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 
 /** Flip the Obsidian integration switch (the first switch on its tab). */
-async function setObsidianEnabled(enabled: boolean) {
+const setObsidianEnabled = async (enabled: boolean) => {
   const toggle = document.querySelector<HTMLButtonElement>(
     'button[role="switch"]'
   );
@@ -27,15 +27,14 @@ async function setObsidianEnabled(enabled: boolean) {
       toggle.click();
     });
   }
-}
+};
 
-function sidebarTabs(): string[] {
-  return [
-    ...document.querySelectorAll<HTMLButtonElement>("nav.hidden button"),
-  ].map((b) => b.textContent?.trim() ?? "");
-}
+const sidebarTabs = (): string[] =>
+  [...document.querySelectorAll<HTMLButtonElement>("nav.hidden button")].map(
+    (b) => b.textContent?.trim() ?? ""
+  );
 
-async function openTab(label: string) {
+const openTab = async (label: string) => {
   const tab = [
     ...document.querySelectorAll<HTMLButtonElement>("nav.hidden button"),
   ].find((b) => b.textContent?.trim() === label);
@@ -45,14 +44,14 @@ async function openTab(label: string) {
   await act(async () => {
     tab.click();
   });
-}
+};
 
-async function mountSettings(
+const mountSettings = async (
   mode: "plan" | "annotate",
   origin: "claude-code" | "opencode" = "claude-code",
   // Plannotator's annotate app always passes annotateParity; a host omits it.
   annotateParity = mode === "annotate"
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -68,7 +67,7 @@ async function mountSettings(
       />
     );
   });
-}
+};
 
 describe("Settings annotate/plan parity", () => {
   afterEach(async () => {

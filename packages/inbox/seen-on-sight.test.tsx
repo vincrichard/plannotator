@@ -63,29 +63,27 @@ const AGENT: InboxAuthor = {
 const PERSON: InboxAuthor = { kind: "person" };
 const ROOT = "msg_A1";
 
-function message(
+const message = (
   id: string,
   author: InboxAuthor,
   seq: number,
   body: string,
   extra: Partial<InboxMessageWire> = {}
-): InboxMessageWire {
-  return {
-    id,
-    project_id: PROJECT.id,
-    thread_id: ROOT,
-    reply_to: id === ROOT ? null : ROOT,
-    author,
-    subject: id === ROOT ? "Refund events" : null,
-    body,
-    created_at: `2026-10-12T17:${String(30 + seq).padStart(2, "0")}:00.000Z`,
-    resolved_at: null,
-    idempotency_key: null,
-    seq,
-    ...(author.kind === "person" ? { sent_annotations: 0 } : {}),
-    ...extra,
-  };
-}
+): InboxMessageWire => ({
+  id,
+  project_id: PROJECT.id,
+  thread_id: ROOT,
+  reply_to: id === ROOT ? null : ROOT,
+  author,
+  subject: id === ROOT ? "Refund events" : null,
+  body,
+  created_at: `2026-10-12T17:${String(30 + seq).padStart(2, "0")}:00.000Z`,
+  resolved_at: null,
+  idempotency_key: null,
+  seq,
+  ...(author.kind === "person" ? { sent_annotations: 0 } : {}),
+  ...extra,
+});
 
 /** The thread as it was when the person opened it: the agent's message, their reply. The look covered seq 2. */
 const OPENED: InboxMessageWire[] = [
@@ -126,11 +124,11 @@ let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 const restore: (() => void)[] = [];
 
-function stub<T extends object>(
+const stub = <T extends object>(
   target: T,
   key: string,
   descriptor: PropertyDescriptor
-) {
+) => {
   const saved = Object.getOwnPropertyDescriptor(target, key);
   Object.defineProperty(target, key, { configurable: true, ...descriptor });
   restore.push(() =>
@@ -138,7 +136,7 @@ function stub<T extends object>(
       ? Object.defineProperty(target, key, saved)
       : delete (target as Record<string, unknown>)[key]
   );
-}
+};
 
 const rect = (top: number, height: number) => ({
   top,
@@ -153,7 +151,10 @@ const rect = (top: number, height: number) => ({
 });
 
 /** One turn of the event loop that the fake timers leave alone (they fake `setTimeout`, not `setImmediate`): fetch replies and effects settle. */
-const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+const settle = () =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
 
 beforeEach(() => {
   if (!hasDom) {
@@ -282,13 +283,13 @@ afterEach(() => {
  * never fire it, and bun's per-test timeout cannot fire under fake timers
  * either, so the test would hang until the job's timeout-minutes.
  */
-async function wait(ms: number) {
+const wait = async (ms: number) => {
   await act(async () => {
     await settle();
     jest.advanceTimersByTime(ms);
     await settle();
   });
-}
+};
 
 interface PaneProps {
   thread: InboxThread;
@@ -306,7 +307,7 @@ interface PaneProps {
   seenThrough?: number;
 }
 
-function pane({
+const pane = ({
   thread,
   onSeen,
   file = null,
@@ -314,35 +315,33 @@ function pane({
   covered = false,
   lookSeq = 2,
   seenThrough = 2,
-}: PaneProps) {
-  return (
-    <div className="pn-inbox">
-      <ThreadPane
-        thread={thread}
-        sent={null}
-        onQuestions={() => {}}
-        onChanged={async () => {}}
-        onClose={() => {}}
-        decisions={[]}
-        onOpenDecisionPage={() => {}}
-        file={file}
-        onOpenFile={() => {}}
-        onOpenGuide={() => {}}
-        lookSeq={lookSeq}
-        seenThrough={seenThrough}
-        onSeen={onSeen}
-        phone={phone}
-        covered={covered}
-      />
-    </div>
-  );
-}
+}: PaneProps) => (
+  <div className="pn-inbox">
+    <ThreadPane
+      thread={thread}
+      sent={null}
+      onQuestions={() => {}}
+      onChanged={async () => {}}
+      onClose={() => {}}
+      decisions={[]}
+      onOpenDecisionPage={() => {}}
+      file={file}
+      onOpenFile={() => {}}
+      onOpenGuide={() => {}}
+      lookSeq={lookSeq}
+      seenThrough={seenThrough}
+      onSeen={onSeen}
+      phone={phone}
+      covered={covered}
+    />
+  </div>
+);
 
 /** Open the thread as it was, then let `arrivals` land in it (the event stream's re-read). */
-async function openThenArrive(
+const openThenArrive = async (
   props: Omit<PaneProps, "thread">,
   ...arrivals: InboxMessageWire[]
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
@@ -357,7 +356,7 @@ async function openThenArrive(
   });
   await wait(0);
   return host;
-}
+};
 
 const rerender = (props: PaneProps) => {
   act(() => {

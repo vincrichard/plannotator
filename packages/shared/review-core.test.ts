@@ -96,74 +96,70 @@ describe("splitPorcelainRename", () => {
 
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function git(cwd: string, args: string[]): string {
+const git = (cwd: string, args: string[]): string => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
   return result.stdout.trim();
-}
+};
 
-function makeRuntime(baseCwd: string): ReviewGitRuntime {
-  return {
-    async runGit(args: string[], options?: { cwd?: string; stdin?: string }) {
-      const result = spawnSync("git", args, {
-        cwd: options?.cwd ?? baseCwd,
-        encoding: "utf-8",
-        maxBuffer: MAX_REVIEW_FILE_CONTENT_BYTES * 4,
-        input: options?.stdin,
-      });
+const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
+  async runGit(args: string[], options?: { cwd?: string; stdin?: string }) {
+    const result = spawnSync("git", args, {
+      cwd: options?.cwd ?? baseCwd,
+      encoding: "utf-8",
+      maxBuffer: MAX_REVIEW_FILE_CONTENT_BYTES * 4,
+      input: options?.stdin,
+    });
 
+    return {
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+      exitCode: result.status ?? (result.error ? 1 : 0),
+    };
+  },
+
+  async readTextFile(path: string) {
+    try {
+      const fullPath = path.startsWith("/") ? path : resolvePath(baseCwd, path);
+      return readFileSync(fullPath, "utf-8");
+    } catch {
+      return null;
+    }
+  },
+
+  async getFileInfo(basePath, path) {
+    const fullPath = resolvePath(basePath ?? baseCwd, path);
+    try {
+      const fileStat = lstatSync(fullPath);
       return {
-        stdout: result.stdout ?? "",
-        stderr: result.stderr ?? "",
-        exitCode: result.status ?? (result.error ? 1 : 0),
+        path: fullPath,
+        size: fileStat.size,
+        mtimeMs: fileStat.mtimeMs,
+        isFile: fileStat.isFile(),
+        isSymbolicLink: fileStat.isSymbolicLink(),
+        isExecutable: (fileStat.mode & 0o111) !== 0,
       };
-    },
+    } catch {
+      return null;
+    }
+  },
 
-    async readTextFile(path: string) {
-      try {
-        const fullPath = path.startsWith("/")
-          ? path
-          : resolvePath(baseCwd, path);
-        return readFileSync(fullPath, "utf-8");
-      } catch {
-        return null;
-      }
-    },
-
-    async getFileInfo(basePath, path) {
-      const fullPath = resolvePath(basePath ?? baseCwd, path);
-      try {
-        const fileStat = lstatSync(fullPath);
-        return {
-          path: fullPath,
-          size: fileStat.size,
-          mtimeMs: fileStat.mtimeMs,
-          isFile: fileStat.isFile(),
-          isSymbolicLink: fileStat.isSymbolicLink(),
-          isExecutable: (fileStat.mode & 0o111) !== 0,
-        };
-      } catch {
-        return null;
-      }
-    },
-
-    async readLink(path: string) {
-      try {
-        return readlinkSync(path);
-      } catch {
-        return null;
-      }
-    },
-  };
-}
+  async readLink(path: string) {
+    try {
+      return readlinkSync(path);
+    } catch {
+      return null;
+    }
+  },
+});
 
 /**
  * Like `makeRuntime`, but routes every command through `prepareGitCommand`
@@ -172,10 +168,10 @@ function makeRuntime(baseCwd: string): ReviewGitRuntime {
  * reaches the spawned process. `intercept` lets a test sabotage individual
  * commands (e.g. force the cat-file size probe to fail).
  */
-function makeConfigForwardingRuntime(
+const makeConfigForwardingRuntime = (
   baseCwd: string,
   intercept?: (args: string[]) => GitCommandResult | null
-): ReviewGitRuntime {
+): ReviewGitRuntime => {
   const base = makeRuntime(baseCwd);
   return {
     ...base,
@@ -199,9 +195,9 @@ function makeConfigForwardingRuntime(
       };
     },
   };
-}
+};
 
-function initRepo(initialBranch = "main"): string {
+const initRepo = (initialBranch = "main"): string => {
   const repoDir = makeTempDir("plannotator-review-core-");
   git(repoDir, ["init"]);
   git(repoDir, ["branch", "-M", initialBranch]);
@@ -213,7 +209,7 @@ function initRepo(initialBranch = "main"): string {
   git(repoDir, ["commit", "-m", "initial"]);
 
   return repoDir;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -502,9 +498,9 @@ describe("review-core", () => {
 
     expect(visible.patch).toContain("Binary files");
     expect(visible.patch).not.toContain("GIT binary patch");
-    expect(materialization?.match(/GIT binary patch/g)).toHaveLength(2);
+    expect(materialization?.match(/GIT binary patch/gu)).toHaveLength(2);
     expect(materialization).toMatch(
-      /^index [0-9a-f]{40,64}\.\.[0-9a-f]{40,64}/m
+      /^index [0-9a-f]{40,64}\.\.[0-9a-f]{40,64}/mu
     );
   });
 
@@ -892,7 +888,7 @@ describe("review-core", () => {
       ...baseRuntime,
       async runGit(args, options) {
         if (args[0] === "--no-optional-locks" && args[1] === "hash-object") {
-          hashObjectCalls++;
+          hashObjectCalls += 1;
         }
         return await baseRuntime.runGit(args, options);
       },
@@ -934,7 +930,7 @@ describe("review-core", () => {
           };
         }
         if (args[0] === "cat-file" && args[1] === "-s") {
-          individualSizeCalls++;
+          individualSizeCalls += 1;
           return {
             stdout: `${MAX_REVIEW_FILE_CONTENT_BYTES + 1}\n`,
             stderr: "",
@@ -945,7 +941,7 @@ describe("review-core", () => {
           args[0] === "cat-file" &&
           args.some((arg) => arg.startsWith("--batch-check"))
         ) {
-          batchCalls++;
+          batchCalls += 1;
           const input = options?.stdin ?? "";
           return {
             stdout: input
@@ -1412,7 +1408,7 @@ describe("review-core", () => {
   test("untracked diff collection caps concurrent git processes", async () => {
     const repoDir = initRepo();
     const baseRuntime = makeRuntime(repoDir);
-    for (let index = 0; index < 12; index++) {
+    for (let index = 0; index < 12; index += 1) {
       writeFileSync(join(repoDir, `untracked-${index}.txt`), `${index}\n`);
     }
     let active = 0;
@@ -1423,13 +1419,15 @@ describe("review-core", () => {
         if (!args.includes("--no-index")) {
           return await baseRuntime.runGit(args, options);
         }
-        active++;
+        active += 1;
         peak = Math.max(peak, active);
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 10);
+        });
         try {
           return await baseRuntime.runGit(args, options);
         } finally {
-          active--;
+          active -= 1;
         }
       },
     };
@@ -2001,7 +1999,7 @@ describe("review-core", () => {
     expect(commits[1].subject).toBe("second commit");
     expect(commits[2].subject).toBe("initial");
     for (const c of commits) {
-      expect(c.sha).toMatch(/^[0-9a-f]{40}$/);
+      expect(c.sha).toMatch(/^[0-9a-f]{40}$/u);
       expect(c.shortSha.length).toBeGreaterThanOrEqual(7);
       expect(c.sha.startsWith(c.shortSha)).toBe(true);
       expect(c.author).toBe("Review Core");
@@ -2155,7 +2153,7 @@ describe("commit diff mode", () => {
     );
 
     expect(result.error).toBeUndefined();
-    expect(result.label).toMatch(/^Commit [0-9a-f]+ — second commit$/);
+    expect(result.label).toMatch(/^Commit [0-9a-f]+ — second commit$/u);
     expect(result.patch).toContain("diff --git a/tracked.txt b/tracked.txt");
     expect(result.patch).toContain("+second");
     expect(result.patch).not.toContain("third.txt");
@@ -2248,7 +2246,7 @@ describe("nextRemoteBaseCheckInterval", () => {
   test("doubles on failure, from the base interval up to the cap", () => {
     const seen: number[] = [];
     let interval = REMOTE_BASE_CHECK_INTERVAL_MS;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 8; i += 1) {
       interval = nextRemoteBaseCheckInterval(interval, false);
       seen.push(interval);
     }

@@ -9,7 +9,7 @@ const MermaidBlock = lazy(async () => ({
     .MermaidBlock,
 }));
 
-function renderCodeBlock(block: Block) {
+const renderCodeBlock = (block: Block) => {
   if (block.language === "mermaid") {
     return (
       <Suspense
@@ -36,27 +36,23 @@ function renderCodeBlock(block: Block) {
       </div>
     );
   }
-}
+};
 
-export function DiscussionMarkdown({ text }: { text: string }) {
-  return (
-    <RenderedMarkdown
-      markdown={text}
-      renderCodeBlock={renderCodeBlock}
-      className="review-comment-body ai-markdown md-compact min-w-0"
-    />
-  );
-}
+export const DiscussionMarkdown = ({ text }: { text: string }) => (
+  <RenderedMarkdown
+    markdown={text}
+    renderCodeBlock={renderCodeBlock}
+    className="review-comment-body ai-markdown md-compact min-w-0"
+  />
+);
 
 /** Draft fences copy their contents; the response button copies the original Markdown. */
-export function DiscussionResponse({ text }: { text: string }) {
-  return (
-    <>
-      <div className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
-        <span>Agent</span>
-        <CopyButton text={text} variant="inline" label="Copy response" />
-      </div>
-      <DiscussionMarkdown text={text} />
-    </>
-  );
-}
+export const DiscussionResponse = ({ text }: { text: string }) => (
+  <>
+    <div className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
+      <span>Agent</span>
+      <CopyButton text={text} variant="inline" label="Copy response" />
+    </div>
+    <DiscussionMarkdown text={text} />
+  </>
+);

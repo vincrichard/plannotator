@@ -42,10 +42,10 @@ afterAll(() => {
   }
 });
 
-async function waitFor<T>(
+const waitFor = async <T>(
   read: () => T | null | undefined,
   ms = 20_000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -57,13 +57,13 @@ async function waitFor<T>(
     }
     await Bun.sleep(25);
   }
-}
+};
 
-function start(
+const start = (
   args: string[],
   setup: (root: string) => void,
   env: Record<string, string> = {}
-) {
+) => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-annotate-host-result-"))
   );
@@ -113,20 +113,20 @@ function start(
     };
   };
   return { root, base, finish };
-}
+};
 
 const note = (root: string) => {
   writeFileSync(join(root, "notes.md"), "# Notes\n\nHello.\n");
 };
 
-async function post(base: string, path: string, body: unknown) {
+const post = async (base: string, path: string, body: unknown) => {
   const res = await fetch(`${base}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
   expect(res.status).toBe(200);
-}
+};
 
 // What the editor posts for Done with nothing to send.
 const EMPTY_DONE = {
@@ -168,7 +168,7 @@ describe("annotate Done with nothing to send", () => {
       annotationCount: 0,
       target: expect.any(String),
     });
-    expect(printed.target).toMatch(/\/notes\.md$/);
+    expect(printed.target).toMatch(/\/notes\.md$/u);
     expect(record.noop).toBe(true);
     expect(record.target).toBe(printed.target);
   }, 30_000);

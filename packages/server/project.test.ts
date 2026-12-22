@@ -105,7 +105,7 @@ describe("detectProjectName", () => {
   test("result is sanitized if not null", async () => {
     const result = await detectProjectName();
     if (result) {
-      expect(result).toMatch(/^[a-z0-9-]+$/);
+      expect(result).toMatch(/^[a-z0-9-]+$/u);
       expect(result.length).toBeGreaterThanOrEqual(2);
       expect(result.length).toBeLessThanOrEqual(30);
     }

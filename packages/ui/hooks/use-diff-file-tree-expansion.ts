@@ -10,10 +10,10 @@ import type {
  * an explicit list of folder paths (`DiffFileTreeNode.path`). */
 export type DiffFileTreeDefaultExpanded = "all" | "none" | readonly string[];
 
-function initialSet(
+const initialSet = (
   allFolderPaths: string[],
   defaultExpanded: DiffFileTreeDefaultExpanded
-): Set<string> {
+): Set<string> => {
   if (defaultExpanded === "all") {
     return new Set(allFolderPaths);
   }
@@ -21,7 +21,7 @@ function initialSet(
     return new Set();
   }
   return new Set(defaultExpanded);
-}
+};
 
 /**
  * Folder open/closed state for a diff file tree, shared by the review's
@@ -31,11 +31,11 @@ function initialSet(
  * - keeps every ancestor of `activePath` open, so moving the selection always
  *   reveals the selected file.
  */
-export function useDiffFileTreeExpansion<F extends DiffFileTreeFile>(
+export const useDiffFileTreeExpansion = <F extends DiffFileTreeFile>(
   tree: DiffFileTreeNode<F>[],
   activePath: string | null | undefined,
   defaultExpanded: DiffFileTreeDefaultExpanded = "all"
-) {
+) => {
   const allFolderPaths = useMemo(() => getAllFolderPaths(tree), [tree]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() =>
     initialSet(allFolderPaths, defaultExpanded)
@@ -111,4 +111,4 @@ export function useDiffFileTreeExpansion<F extends DiffFileTreeFile>(
     setFolderExpanded,
     toggleAllFolders,
   };
-}
+};

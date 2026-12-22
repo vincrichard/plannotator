@@ -640,13 +640,13 @@ export const FileTree: React.FC<FileTreeProps> = ({
 
 // --- Search result components ---
 
-function highlightQuery(text: string, query: string) {
+const highlightQuery = (text: string, query: string) => {
   const trimmed = query.trim();
   if (!trimmed) {
     return text;
   }
   const regex = new RegExp(
-    `(${trimmed.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&")})`,
+    `(${trimmed.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")})`,
     "gi"
   );
   const parts = text.split(regex);
@@ -660,7 +660,7 @@ function highlightQuery(text: string, query: string) {
       part
     )
   );
-}
+};
 
 export const SearchFileGroup: React.FC<{
   group: ReviewSearchFileGroup;

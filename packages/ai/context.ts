@@ -21,7 +21,7 @@ import type { AIContext } from "./types.ts";
  * - Any annotations the user has already made
  * - That it's operating inside Plannotator (not a general coding session)
  */
-export function buildSystemPrompt(ctx: AIContext): string {
+export const buildSystemPrompt = (ctx: AIContext): string => {
   switch (ctx.mode) {
     case "plan-review": {
       return buildPlanReviewPrompt(ctx);
@@ -33,7 +33,7 @@ export function buildSystemPrompt(ctx: AIContext): string {
       return buildAnnotatePrompt(ctx);
     }
   }
-}
+};
 
 /**
  * Build a compact context summary suitable for injecting into a fork prompt.
@@ -42,7 +42,7 @@ export function buildSystemPrompt(ctx: AIContext): string {
  * (the parent's history already provides context). Instead, we inject a
  * short "you are now in Plannotator" preamble with the relevant content.
  */
-export function buildForkPreamble(ctx: AIContext): string {
+export const buildForkPreamble = (ctx: AIContext): string => {
   const lines: string[] = [
     "The user is now reviewing your work in Plannotator and has a question.",
     "Answer the user's message directly and concisely based on the conversation " +
@@ -128,23 +128,23 @@ export function buildForkPreamble(ctx: AIContext): string {
   }
 
   return lines.join("\n");
-}
+};
 
 /**
  * Build the effective prompt for a query, prepending a preamble on the first
  * message. Used by providers that inject context via the prompt itself (Codex,
  * Pi) rather than a separate system-prompt channel (Claude).
  */
-export function buildEffectivePrompt(
+export const buildEffectivePrompt = (
   userPrompt: string,
   preamble: string | null,
   firstQuerySent: boolean
-): string {
+): string => {
   if (!firstQuerySent && preamble) {
     return `${preamble}\n\n---\n\nUser question: ${userPrompt}`;
   }
   return userPrompt;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Internals

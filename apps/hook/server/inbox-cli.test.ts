@@ -97,12 +97,12 @@ afterEach(async () => {
 });
 
 /** Remember the Inbox the sandbox's registry names now, for the teardown. */
-function track(box: Sandbox): void {
+const track = (box: Sandbox): void => {
   const entry = inboxEntryOf(box.dataDir);
   if (entry) {
     started.push({ entry, root: box.root });
   }
-}
+};
 
 interface Sandbox {
   root: string;
@@ -112,7 +112,7 @@ interface Sandbox {
   env: Record<string, string>;
 }
 
-function sandbox(): Sandbox {
+const sandbox = (): Sandbox => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-cli-"))
   );
@@ -146,20 +146,20 @@ function sandbox(): Sandbox {
       PLANNOTATOR_INBOX_CONNECT: "0",
     },
   };
-}
+};
 
-function gitProject(box: Sandbox): string {
+const gitProject = (box: Sandbox): string => {
   const dir = join(box.root, "projects", "billing");
   mkdirSync(join(dir, "worker"), { recursive: true });
   Bun.spawnSync(["git", "init", "-q"], { cwd: dir, env: box.env });
   return dir;
-}
+};
 
-async function cli(
+const cli = async (
   box: Sandbox,
   args: string[],
   cwd = box.root
-): Promise<{ code: number; stdout: string; stderr: string; pid: number }> {
+): Promise<{ code: number; stdout: string; stderr: string; pid: number }> => {
   const proc = Bun.spawn([process.execPath, "run", entry, ...args], {
     cwd,
     env: box.env,
@@ -173,21 +173,21 @@ async function cli(
     proc.exited,
   ]);
   return { code, stdout, stderr, pid: proc.pid };
-}
+};
 
-async function background(box: Sandbox) {
+const background = async (box: Sandbox) => {
   const result = await cli(box, ["inbox", "--background"]);
   const registry = readInboxRegistry(box.dataDir);
   track(box);
   return { ...result, registry };
-}
+};
 
-async function waitDead(pid: number): Promise<void> {
+const waitDead = async (pid: number): Promise<void> => {
   const deadline = Date.now() + 5000;
   while (isPidAlive(pid) && Date.now() < deadline) {
     await Bun.sleep(25);
   }
-}
+};
 
 describe("plannotator inbox --background", () => {
   test("starts a detached, loopback-only Inbox without a browser and without a sessions/ entry", async () => {
@@ -401,7 +401,7 @@ describe("plannotator inbox mcp (the stdio shim)", () => {
       await fetch(`${base}/api/inbox/threads/${sent.thread_id}`)
     ).json();
     const question = thread.messages[0].questions[0] as InboxQuestion;
-    expect(question.asked_by_agent_id).toMatch(/^ses_[0-9A-Z]{26}$/);
+    expect(question.asked_by_agent_id).toMatch(/^ses_[0-9A-Z]{26}$/u);
     const waiting = client.callTool({
       name: "wait_for_reply",
       arguments: { thread_id: sent.thread_id, timeout_seconds: 30 },
@@ -465,11 +465,11 @@ describe("plannotator inbox mcp (the stdio shim)", () => {
 describe("plannotator inbox mcp inside an agent session", () => {
   const CLAUDE_SESSION = "0f3c2a51-7d4e-4b8a-9e21-5c6d7e8f9a0b";
 
-  async function shim(
+  const shim = async (
     box: Sandbox,
     cwd: string,
     extraEnv: Record<string, string>
-  ): Promise<Client> {
+  ): Promise<Client> => {
     const client = new Client({ name: "shim-session", version: "1.0.0" });
     await client.connect(
       new StdioClientTransport({
@@ -482,7 +482,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
     );
     cleanups.push(() => client.close());
     return client;
-  }
+  };
 
   async function author(port: number, threadId: string, index: number) {
     const { thread } = await (
@@ -506,15 +506,15 @@ describe("plannotator inbox mcp inside an agent session", () => {
       resolve(import.meta.dir, "../../pi-extension/inbox.ts"),
       "utf-8"
     );
-    const piHost = /export const PI_INBOX_HOST = "([^"]+)";/.exec(
+    const piHost = /export const PI_INBOX_HOST = "([^"]+)";/u.exec(
       piSource
     )?.[1];
-    const piName = /export const PI_INBOX_AGENT_NAME = "([^"]+)";/.exec(
+    const piName = /export const PI_INBOX_AGENT_NAME = "([^"]+)";/u.exec(
       piSource
     )?.[1];
     expect(piHost).toBe("pi");
     expect(piName).toBeDefined();
-    expect(INBOX_SESSION_HOST_NAMES[piHost!]).toBe(piName!);
+    expect(INBOX_SESSION_HOST_NAMES[piHost!]).toBe(piName);
     expect(Object.keys(INBOX_SESSION_HOST_NAMES).sort()).toEqual([
       "claude-code",
       "opencode",
@@ -805,7 +805,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
       thread_id: string;
     };
     const freshAuthor = await author(registry.port, fresh.thread_id, 0);
-    expect(freshAuthor.session).toMatch(/^ses_[0-9A-Z]{26}$/);
+    expect(freshAuthor.session).toMatch(/^ses_[0-9A-Z]{26}$/u);
     expect(freshAuthor.host).toBeNull();
     expect(fresh.thread_id).not.toBe(explicit.thread_id);
 
@@ -959,7 +959,7 @@ describe("plannotator inbox mcp: large messages", () => {
       };
       expect(reply.id).toBe(7);
       expect(reply.error?.message).toMatch(
-        /Payload Too Large|at most \d+ bytes/
+        /Payload Too Large|at most \d+ bytes/u
       );
     }
   });
@@ -975,7 +975,9 @@ describe("plannotator inbox (a person)", () => {
       stderr: "pipe",
       stdin: "ignore",
     });
-    cleanups.push(() => proc.kill("SIGKILL"));
+    cleanups.push(() => {
+      proc.kill("SIGKILL");
+    });
     const deadline = Date.now() + 20_000;
     while (!existsSync(box.browserMarker) && Date.now() < deadline) {
       await Bun.sleep(50);

@@ -24,14 +24,14 @@ interface MessagesBrowserProps {
 // Hard cap for browsers where line-clamp is unavailable, and to avoid huge sidebar text nodes.
 const PREVIEW_MAX_CHARS = 140;
 
-function previewText(text: string): string {
-  const normalized = text.replaceAll(/\s+/g, " ").trim();
+const previewText = (text: string): string => {
+  const normalized = text.replaceAll(/\s+/gu, " ").trim();
   return normalized.length > PREVIEW_MAX_CHARS
     ? `${normalized.slice(0, PREVIEW_MAX_CHARS).trimEnd()}…`
     : normalized;
-}
+};
 
-function formatTimestamp(ts?: string): string | null {
+const formatTimestamp = (ts?: string): string | null => {
   if (!ts) {
     return null;
   }
@@ -45,7 +45,7 @@ function formatTimestamp(ts?: string): string | null {
     month: "short",
     day: "numeric",
   });
-}
+};
 
 export const MessagesBrowser: React.FC<MessagesBrowserProps> = ({
   messages,

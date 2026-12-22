@@ -115,7 +115,7 @@ export class OpenCodeLaunchRegistry {
 
   /** A fresh `pn-` id, unique among the open launches of every session. */
   private nextId(): string {
-    for (let attempt = 0; attempt < 64; attempt++) {
+    for (let attempt = 0; attempt < 64; attempt += 1) {
       const id = plannotatorSessionId(this.randomHex());
       if (!this.launches.has(id)) {
         return id;
@@ -246,20 +246,20 @@ function portFromUrl(url: string): number | undefined {
   }
 }
 
-function baseName(value: string): string {
-  const trimmed = value.replace(/[\\/]+$/, "");
+const baseName = (value: string): string => {
+  const trimmed = value.replace(/[\\/]+$/u, "");
   return path.basename(trimmed) || trimmed;
-}
+};
 
 const PR_URL =
-  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(\d+)\b/i;
+  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(\d+)\b/iu;
 
 /** What a review shows, from its target words (directory or PR URL). */
-function reviewSubject(words: readonly string[]): string {
+const reviewSubject = (words: readonly string[]): string => {
   for (const word of words) {
     const match = PR_URL.exec(word);
     if (match) {
-      return /merge_requests/i.test(word)
+      return /merge_requests/iu.test(word)
         ? `MR !${match[1]}`
         : `PR #${match[1]}`;
     }
@@ -268,7 +268,7 @@ function reviewSubject(words: readonly string[]): string {
   return directory
     ? `changes in ${baseName(directory)}`
     : LOCAL_CHANGES_SUBJECT;
-}
+};
 
 /** A review of the session's own working tree, opened with no target words. */
 const LOCAL_CHANGES_SUBJECT = "local changes";
@@ -295,33 +295,33 @@ export function subjectFromServerTarget(
 }
 
 /** What an annotate session shows, from its target words. */
-function annotateSubject(words: readonly string[]): string {
+const annotateSubject = (words: readonly string[]): string => {
   const target =
-    words.find((word) => /^https?:\/\//i.test(word) || /[./\\]/.test(word)) ??
+    words.find((word) => /^https?:\/\//iu.test(word) || /[./\\]/u.test(word)) ??
     words[0];
   if (!target) {
     return "document";
   }
-  if (/^https?:\/\//i.test(target)) {
+  if (/^https?:\/\//iu.test(target)) {
     try {
       return new URL(target).host;
     } catch {
       return target;
     }
   }
-  return baseName(target.replace(/^@/, ""));
-}
+  return baseName(target.replace(/^@/u, ""));
+};
 
 const LAST_SUBJECT = "your last message";
 
 /** The subject a slash command's launch is listed and headed under. */
-export function commandSubject(
+export const commandSubject = (
   command: string,
   rawArgs: string
-): { kind: LaunchKind; subject: string } | null {
+): { kind: LaunchKind; subject: string } | null => {
   const words = rawArgs
     .trim()
-    .split(/\s+/)
+    .split(/\s+/u)
     .filter((word) => word && !word.startsWith("-"));
   switch (command) {
     case "plannotator-annotate": {
@@ -337,15 +337,15 @@ export function commandSubject(
     }
     case "plannotator-review": {
       // `--base <ref>` / `--diff-type <id>` take a value that is not a target.
-      const all = rawArgs.trim().split(/\s+/).filter(Boolean);
+      const all = rawArgs.trim().split(/\s+/u).filter(Boolean);
       const targets: string[] = [];
-      for (let index = 0; index < all.length; index++) {
+      for (let index = 0; index < all.length; index += 1) {
         const word = all[index];
         if (word === undefined) {
           continue;
         }
         if (word === "--base" || word === "--diff-type") {
-          index++;
+          index += 1;
           continue;
         }
         if (!word.startsWith("-")) {
@@ -361,10 +361,10 @@ export function commandSubject(
       return null;
     }
   }
-}
+};
 
 /** The subject of a tool call's launch. */
-export function toolSubject(call: PlannotatorToolInput): string {
+export const toolSubject = (call: PlannotatorToolInput): string => {
   const targets = plannotatorToolTargets(call);
   switch (call.action) {
     case "annotate": {
@@ -380,7 +380,7 @@ export function toolSubject(call: PlannotatorToolInput): string {
       return LAST_SUBJECT;
     }
   }
-}
+};
 
 /**
  * One word for `parseReviewArgs`'s string form, which splits on whitespace and
@@ -388,8 +388,8 @@ export function toolSubject(call: PlannotatorToolInput): string {
  * control characters (the contract refuses them); a word holding both quote
  * kinds and whitespace cannot be written and is refused.
  */
-export function quoteReviewWord(word: string): string | null {
-  if (!/[\s"']/.test(word)) {
+export const quoteReviewWord = (word: string): string | null => {
+  if (!/[\s"']/u.test(word)) {
     return word;
   }
   if (!word.includes('"')) {
@@ -399,10 +399,12 @@ export function quoteReviewWord(word: string): string | null {
     return `'${word}'`;
   }
   return null;
-}
+};
 
 /** The arguments one tool call's launch runs with. */
-export function toolLaunchRequest(call: PlannotatorToolInput):
+export const toolLaunchRequest = (
+  call: PlannotatorToolInput
+):
   | {
       ok: true;
       command: string;
@@ -410,7 +412,7 @@ export function toolLaunchRequest(call: PlannotatorToolInput):
       annotateArgs?: ParsedAnnotateArgs;
       annotateBundle?: string[];
     }
-  | { ok: false; error: string } {
+  | { ok: false; error: string } => {
   switch (call.action) {
     case "annotate": {
       const targets = plannotatorToolTargets(call);
@@ -430,7 +432,7 @@ export function toolLaunchRequest(call: PlannotatorToolInput):
         ...(targets.length > 1 ? { annotateBundle: targets } : {}),
         // One argument whatever it holds: never re-split.
         annotateArgs: {
-          filePath: target.replace(/^@/, ""),
+          filePath: target.replace(/^@/u, ""),
           rawFilePath: target,
           gate: call.gate === true,
           json: false,
@@ -465,7 +467,7 @@ export function toolLaunchRequest(call: PlannotatorToolInput):
       return { ok: true, command: "plannotator-last", rawArgs: "" };
     }
   }
-}
+};
 
 /** `last` from a subagent: it reads the main session's messages, which the subagent did not write (the mod's wording). */
 export const PLANNOTATOR_TOOL_SUBAGENT_LAST_TEXT =
@@ -475,18 +477,17 @@ export const PLANNOTATOR_TOOL_SUBAGENT_LAST_TEXT =
  * The message a launch that answered "starting" sends once its CLI fails
  * after all: the agent was told to wait for a decision that will never come.
  */
-export function plannotatorLateFailureText(
+export const plannotatorLateFailureText = (
   subject: string,
   sessionId: string,
   message: string
-): string {
-  return [
+): string =>
+  [
     plannotatorDecisionHeading(subject, sessionId, "Did not open"),
     "",
     `Plannotator could not start: ${message}`,
     `Nothing more arrives for ${sessionId}; do not wait for it.`,
   ].join("\n");
-}
 
 /** The session a call's reviews belong to: the root session, and whether the caller is a subagent below it. */
 export interface ToolSessionOwner {
@@ -552,11 +553,11 @@ const HOST_REQUEST_TIMEOUT_MS = 5000;
  * Always resolves with the text the model reads (an invalid call, a refusal
  * and a startup error included).
  */
-export async function runPlannotatorTool(
+export const runPlannotatorTool = async (
   input: unknown,
   context: { sessionID: string },
   deps: PlannotatorToolDeps
-): Promise<string> {
+): Promise<string> => {
   const parsed = parsePlannotatorToolInput(input);
   if (!parsed.ok) {
     return parsed.error;
@@ -690,14 +691,14 @@ export async function runPlannotatorTool(
       return "Plannotator could not start: it exited before opening the page.";
     }
   }
-}
+};
 
-async function hostRequest(
+const hostRequest = async (
   launch: TrackedLaunch,
   pathname: string,
   init: RequestInit,
   deps: PlannotatorToolDeps
-): Promise<HostHttpAnswer | null> {
+): Promise<HostHttpAnswer | null> => {
   if (!launch.port) {
     return null;
   }
@@ -720,7 +721,7 @@ async function hostRequest(
   } catch {
     return null;
   }
-}
+};
 
 async function listText(
   sessionID: string,

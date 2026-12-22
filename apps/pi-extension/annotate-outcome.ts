@@ -15,9 +15,9 @@ export interface ClassifiedAnnotateOutcome {
   promptKind: "approved-with-notes" | "feedback" | null;
 }
 
-export function classifyAnnotateOutcome(
+export const classifyAnnotateOutcome = (
   result: PiAnnotateDecision
-): ClassifiedAnnotateOutcome {
+): ClassifiedAnnotateOutcome => {
   if (result.exit) {
     return { feedback: null, notification: "closed", promptKind: null };
   }
@@ -36,4 +36,4 @@ export function classifyAnnotateOutcome(
     notification: null,
     promptKind: feedback ? "feedback" : null,
   };
-}
+};

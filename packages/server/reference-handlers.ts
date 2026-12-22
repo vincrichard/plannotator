@@ -140,9 +140,8 @@ interface HandleDocExistsOptions {
 // Re-exported for the annotate version endpoints, which import it from here.
 export { resolveAllowedDocPath, type ResolveAllowedDocPathResult };
 
-function errorResponse(payload: DocErrorPayload): Response {
-  return Response.json(payload.body, { status: payload.status });
-}
+const errorResponse = (payload: DocErrorPayload): Response =>
+  Response.json(payload.body, { status: payload.status });
 
 type DocOptionsResult<T> = T & {
   sourceSave?: SourceSaveCapability;
@@ -150,11 +149,11 @@ type DocOptionsResult<T> = T & {
   versionInfo?: AnnotateHistoryResult["versionInfo"];
 };
 
-function applyDocOptions<T extends Record<string, unknown>>(
+const applyDocOptions = <T extends Record<string, unknown>>(
   data: T,
   options: HandleDocOptions = {},
   sourceSnapshot?: SourceFileSnapshot
-): DocOptionsResult<T> {
+): DocOptionsResult<T> => {
   const next: Record<string, unknown> = { ...data };
   // Root-document version diff (see HandleDocOptions.rootHtmlVersionDiff):
   // computed on the raw bytes, before the asset rewrite below, because the
@@ -271,28 +270,26 @@ function applyDocOptions<T extends Record<string, unknown>>(
     ...next,
     sourceSave,
   } as DocOptionsResult<T>;
-}
+};
 
-function docJson(
+const docJson = (
   data: Record<string, unknown>,
   options?: HandleDocOptions,
   sourceSnapshot?: SourceFileSnapshot
-): Response {
-  return Response.json(applyDocOptions(data, options, sourceSnapshot));
-}
+): Response => Response.json(applyDocOptions(data, options, sourceSnapshot));
 
 /** The render decision is a pure function of resolved path plus `?convert=1`. */
-async function readDocument(
+const readDocument = async (
   path: string,
   convert: boolean,
   options: HandleDocOptions
-): Promise<Response> {
+): Promise<Response> => {
   if (Bun.file(path).size > MAX_ANNOTATABLE_FILE_BYTES) {
     return errorResponse(DOC_TOO_LARGE);
   }
   try {
     const snapshot = readSourceFileSnapshot(path);
-    if (/\.html?$/i.test(path)) {
+    if (/\.html?$/iu.test(path)) {
       return convert
         ? docJson(
             {
@@ -324,13 +321,13 @@ async function readDocument(
   } catch {
     return Response.json({ error: "Failed to read file" }, { status: 500 });
   }
-}
+};
 
-async function readCodeFile(
+const readCodeFile = async (
   path: string,
   input: string,
   parsed: ParsedCodePath
-): Promise<Response> {
+): Promise<Response> => {
   try {
     const file = Bun.file(path);
     if (file.size > MAX_ANNOTATABLE_FILE_BYTES) {
@@ -362,13 +359,13 @@ async function readCodeFile(
       { status: 404 }
     );
   }
-}
+};
 
 /** Serve a linked markdown document. Resolves absolute, relative, or bare filename paths. */
-export async function handleDoc(
+export const handleDoc = async (
   req: Request,
   options: HandleDocOptions = {}
-): Promise<Response> {
+): Promise<Response> => {
   const url = new URL(req.url);
   const requestedPath = url.searchParams.get("path");
   if (!requestedPath) {
@@ -427,17 +424,17 @@ export async function handleDoc(
   return resolution.render === "code"
     ? await readCodeFile(resolution.path, requestedPath, resolution.code)
     : await readDocument(resolution.path, convert, options);
-}
+};
 
 /**
  * Batch existence check for code-file paths the renderer wants to linkify.
  * POST /api/doc/exists with { paths: string[] } returns { results: { [path]: ValidationEntry } }.
  * Reads from the warm file-list cache populated at plan/annotate load.
  */
-export async function handleDocExists(
+export const handleDocExists = async (
   req: Request,
   options?: HandleDocExistsOptions
-): Promise<Response> {
+): Promise<Response> => {
   let body: unknown;
   try {
     body = await req.json();
@@ -498,16 +495,16 @@ export async function handleDocExists(
   );
 
   return Response.json({ results });
-}
+};
 
 /** Detect available Obsidian vaults. */
-export function handleObsidianVaults(): Response {
+export const handleObsidianVaults = (): Response => {
   const vaults = detectObsidianVaults();
   return Response.json({ vaults });
-}
+};
 
 /** List Obsidian vault files as a nested tree. */
-export async function handleObsidianFiles(req: Request): Promise<Response> {
+export const handleObsidianFiles = async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
   const vaultPath = url.searchParams.get("vaultPath");
   if (!vaultPath) {
@@ -544,10 +541,10 @@ export async function handleObsidianFiles(req: Request): Promise<Response> {
       { status: 500 }
     );
   }
-}
+};
 
 /** Read an Obsidian vault document. Supports direct path and bare filename search. */
-export async function handleObsidianDoc(req: Request): Promise<Response> {
+export const handleObsidianDoc = async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
   const vaultPath = url.searchParams.get("vaultPath");
   const filePath = url.searchParams.get("path");
@@ -557,7 +554,7 @@ export async function handleObsidianDoc(req: Request): Promise<Response> {
       { status: 400 }
     );
   }
-  if (!/\.mdx?$/i.test(filePath)) {
+  if (!/\.mdx?$/iu.test(filePath)) {
     return Response.json(
       { error: "Only markdown files are supported" },
       { status: 400 }
@@ -618,22 +615,19 @@ export async function handleObsidianDoc(req: Request): Promise<Response> {
   } catch {
     return Response.json({ error: "Failed to read file" }, { status: 500 });
   }
-}
+};
 
 // --- File Browser ---
 
 // Resolved per call, not captured at module load: the accepted set includes
 // the user's configured extra markdown extensions (#1307), which the shared
 // resolver reads from config.json on first use.
-function includeWorkspaceFile(
+const includeWorkspaceFile = (
   relativePath: string,
   _change: WorkspaceFileChange
-): boolean {
-  return (
-    getAnnotatableDocRegex().test(relativePath) &&
-    !isFileBrowserExcludedPath(relativePath)
-  );
-}
+): boolean =>
+  getAnnotatableDocRegex().test(relativePath) &&
+  !isFileBrowserExcludedPath(relativePath);
 
 interface FileBrowserWalkState {
   files: Set<string>;
@@ -641,10 +635,10 @@ interface FileBrowserWalkState {
   truncated: boolean;
 }
 
-function addFileBrowserFile(
+const addFileBrowserFile = (
   state: FileBrowserWalkState,
   relativePath: string
-): void {
+): void => {
   if (state.files.has(relativePath)) {
     return;
   }
@@ -653,13 +647,13 @@ function addFileBrowserFile(
     return;
   }
   state.files.add(relativePath);
-}
+};
 
-async function walkFileBrowserFiles(
+const walkFileBrowserFiles = async (
   dir: string,
   root: string,
   state: FileBrowserWalkState
-): Promise<void> {
+): Promise<void> => {
   if (state.truncated) {
     return;
   }
@@ -688,10 +682,12 @@ async function walkFileBrowserFiles(
       addFileBrowserFile(state, relativePath);
     }
   }
-}
+};
 
 /** List markdown files in a directory as a nested tree. */
-export async function handleFileBrowserFiles(req: Request): Promise<Response> {
+export const handleFileBrowserFiles = async (
+  req: Request
+): Promise<Response> => {
   const url = new URL(req.url);
   const dirPath = url.searchParams.get("dirPath");
   if (!dirPath) {
@@ -747,4 +743,4 @@ export async function handleFileBrowserFiles(req: Request): Promise<Response> {
       { status: 500 }
     );
   }
-}
+};

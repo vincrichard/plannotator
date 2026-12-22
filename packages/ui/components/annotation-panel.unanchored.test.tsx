@@ -18,24 +18,22 @@ import { AnnotationPanel } from "./annotation-panel";
 
 const hasDom = typeof document !== "undefined";
 
-function row(id: string, overrides: Partial<Annotation> = {}): Annotation {
-  return {
-    id,
-    blockId: "b1",
-    startOffset: 0,
-    endOffset: 5,
-    type: AnnotationType.COMMENT,
-    text: `note ${id}`,
-    originalText: "hello",
-    createdA: Number(id.replaceAll(/\D/g, "")) || 1,
-    ...overrides,
-  };
-}
+const row = (id: string, overrides: Partial<Annotation> = {}): Annotation => ({
+  id,
+  blockId: "b1",
+  startOffset: 0,
+  endOffset: 5,
+  type: AnnotationType.COMMENT,
+  text: `note ${id}`,
+  originalText: "hello",
+  createdA: Number(id.replaceAll(/\D/gu, "")) || 1,
+  ...overrides,
+});
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(ui: React.ReactElement): Promise<HTMLElement> {
+const mount = async (ui: React.ReactElement): Promise<HTMLElement> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -45,7 +43,7 @@ async function mount(ui: React.ReactElement): Promise<HTMLElement> {
     r.render(ui);
   });
   return el;
-}
+};
 
 afterEach(async () => {
   if (root) {

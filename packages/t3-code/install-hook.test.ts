@@ -26,7 +26,7 @@ afterEach(() => {
   }
 });
 
-function fixture() {
+const fixture = () => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-t3-hook-settings-"));
   roots.push(root);
   const profile = join(root, "Claude's profile");
@@ -36,7 +36,7 @@ function fixture() {
     executable: join(root, "bin", "plannotator"),
     dataDir: join(root, "Review data's home"),
   };
-}
+};
 
 test("install updates only the T3 hook, preserving shared settings and mixed Bash hooks", () => {
   const { file, executable, dataDir } = fixture();

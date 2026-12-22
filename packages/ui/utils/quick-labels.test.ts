@@ -81,7 +81,7 @@ describe("moveQuickLabel", () => {
 });
 
 test("shortcut digits: positions 0..9 map to 1..9, 0 and back; later positions have none", () => {
-  for (let index = 0; index < 10; index++) {
+  for (let index = 0; index < 10; index += 1) {
     const digit = quickLabelShortcutDigit(index);
     expect(digit).not.toBeNull();
     expect(quickLabelIndexForDigit(Number(digit))).toBe(index);

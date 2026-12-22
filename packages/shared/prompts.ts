@@ -3,15 +3,14 @@ import type { PlannotatorConfig, PromptRuntime } from "./config";
 
 // ─── Template engine ─────────────────────────────────────────────────────────
 
-export function resolveTemplate(
+export const resolveTemplate = (
   template: string,
   vars: Record<string, string | undefined>
-): string {
-  return template.replaceAll(/\{\{(\w+)\}\}/g, (match, key) => {
+): string =>
+  template.replaceAll(/\{\{(\w+)\}\}/gu, (match, key) => {
     const val = vars[key];
     return val === undefined ? match : val;
   });
-}
 
 // ─── Tool name map ───────────────────────────────────────────────────────────
 
@@ -29,19 +28,18 @@ export const PLAN_TOOL_NAMES: Record<PromptRuntime, string> = {
   "mistral-vibe": "exit_plan_mode",
 };
 
-export function getPlanToolName(runtime?: PromptRuntime | null): string {
-  return (runtime && PLAN_TOOL_NAMES[runtime]) || "ExitPlanMode";
-}
+export const getPlanToolName = (runtime?: PromptRuntime | null): string =>
+  (runtime && PLAN_TOOL_NAMES[runtime]) || "ExitPlanMode";
 
-export function buildPlanFileRule(
+export const buildPlanFileRule = (
   toolName: string,
   planFilePath?: string
-): string {
+): string => {
   if (!planFilePath) {
     return "";
   }
   return `- Your plan is saved at: ${planFilePath}\n  You can edit this file to make targeted changes, then pass its path to ${toolName}.\n`;
-}
+};
 
 // ─── Default constants ───────────────────────────────────────────────────────
 
@@ -109,14 +107,14 @@ interface PromptLookupOptions {
   runtimeFallbacks?: Partial<Record<PromptRuntime, string>> | undefined;
 }
 
-function normalizePrompt(prompt: unknown): string | undefined {
+const normalizePrompt = (prompt: unknown): string | undefined => {
   if (typeof prompt !== "string") {
     return undefined;
   }
   return prompt.trim() ? prompt : undefined;
-}
+};
 
-export function getConfiguredPrompt(options: PromptLookupOptions): string {
+export const getConfiguredPrompt = (options: PromptLookupOptions): string => {
   const resolvedConfig = options.config ?? loadConfig();
   const section = resolvedConfig.prompts?.[options.section];
   const runtimePrompt = options.runtime
@@ -128,24 +126,23 @@ export function getConfiguredPrompt(options: PromptLookupOptions): string {
     : undefined;
 
   return runtimePrompt ?? genericPrompt ?? runtimeFallback ?? options.fallback;
-}
+};
 
 type FeedbackVars = Record<string, string | undefined>;
 
 // ─── Review wrappers ─────────────────────────────────────────────────────────
 
-export function getReviewApprovedPrompt(
+export const getReviewApprovedPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig
-): string {
-  return getConfiguredPrompt({
+): string =>
+  getConfiguredPrompt({
     section: "review",
     key: "approved",
     runtime,
     config,
     fallback: DEFAULT_REVIEW_APPROVED_PROMPT,
   });
-}
 
 /**
  * The exact placeholder every pre-PR5 review client sent on approve
@@ -158,11 +155,11 @@ export function getReviewApprovedPrompt(
 export const LEGACY_REVIEW_APPROVAL_PLACEHOLDER =
   "LGTM - no changes requested.";
 
-export function getReviewApprovedWithNotesPrompt(
+export const getReviewApprovedWithNotesPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig,
   vars?: FeedbackVars
-): string {
+): string => {
   const template = getConfiguredPrompt({
     section: "review",
     key: "approvedWithNotes",
@@ -171,7 +168,7 @@ export function getReviewApprovedWithNotesPrompt(
     fallback: DEFAULT_REVIEW_APPROVED_WITH_NOTES_PROMPT,
   });
   return vars ? resolveTemplate(template, vars) : template;
-}
+};
 
 /**
  * PR5 approve-with-notes delivery (decision-control spec §6.4): the one
@@ -186,42 +183,41 @@ export function getReviewApprovedWithNotesPrompt(
  * contradiction — the agent either starts fixing post-approval or discards
  * the guidance. The framing states the notes are non-blocking.
  */
-export function composeReviewApprovedMessage(
+export const composeReviewApprovedMessage = (
   runtime?: PromptRuntime | null,
   feedback?: string | null,
   config?: PlannotatorConfig
-): string {
+): string => {
   const note = typeof feedback === "string" ? feedback.trim() : "";
   if (!note || note === LEGACY_REVIEW_APPROVAL_PLACEHOLDER) {
     return getReviewApprovedPrompt(runtime, config);
   }
   return getReviewApprovedWithNotesPrompt(runtime, config, { feedback: note });
-}
+};
 
-export function getReviewDeniedSuffix(
+export const getReviewDeniedSuffix = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig
-): string {
+): string =>
   // Intentionally no per-runtime defaults: every agent gets the same
   // verification-only instruction so none of them start coding off raw review
   // feedback. Per-runtime customization stays available via config
   // (prompts.review.runtimes.<runtime>.denied).
-  return getConfiguredPrompt({
+  getConfiguredPrompt({
     section: "review",
     key: "denied",
     runtime,
     config,
     fallback: DEFAULT_REVIEW_DENIED_SUFFIX,
   });
-}
 
 // ─── Plan wrappers ───────────────────────────────────────────────────────────
 
-export function getPlanDeniedPrompt(
+export const getPlanDeniedPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig,
   vars?: FeedbackVars
-): string {
+): string => {
   const template = getConfiguredPrompt({
     section: "plan",
     key: "denied",
@@ -230,13 +226,13 @@ export function getPlanDeniedPrompt(
     fallback: DEFAULT_PLAN_DENIED_PROMPT,
   });
   return resolveTemplate(template, vars ?? {});
-}
+};
 
-export function getPlanAnsweredPrompt(
+export const getPlanAnsweredPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig,
   vars?: FeedbackVars
-): string {
+): string => {
   const template = getConfiguredPrompt({
     section: "plan",
     key: "answered",
@@ -245,7 +241,7 @@ export function getPlanAnsweredPrompt(
     fallback: DEFAULT_PLAN_ANSWERED_PROMPT,
   });
   return resolveTemplate(template, vars ?? {});
-}
+};
 
 /**
  * The message for a plan decision that did not approve. Every plan deny
@@ -255,26 +251,25 @@ export function getPlanAnsweredPrompt(
  * plan's questions) selects `plan.answered`; anything else is the denied
  * prompt, byte-identical to before.
  */
-export function composePlanDeniedMessage(
+export const composePlanDeniedMessage = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig,
   vars?: FeedbackVars,
   options?: { answersOnly?: boolean }
-): string {
-  return options?.answersOnly === true
+): string =>
+  options?.answersOnly === true
     ? getPlanAnsweredPrompt(runtime, config, vars)
     : getPlanDeniedPrompt(runtime, config, vars);
-}
 
 const PLAN_APPROVED_RUNTIME_DEFAULTS: Partial<Record<PromptRuntime, string>> = {
   opencode: "Plan approved!{{doneMsg}}",
 };
 
-export function getPlanApprovedPrompt(
+export const getPlanApprovedPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig,
   vars?: FeedbackVars
-): string {
+): string => {
   const template = getConfiguredPrompt({
     section: "plan",
     key: "approved",
@@ -284,7 +279,7 @@ export function getPlanApprovedPrompt(
     runtimeFallbacks: PLAN_APPROVED_RUNTIME_DEFAULTS,
   });
   return resolveTemplate(template, vars ?? {});
-}
+};
 
 const PLAN_APPROVED_WITH_NOTES_RUNTIME_DEFAULTS: Partial<
   Record<PromptRuntime, string>
@@ -293,11 +288,11 @@ const PLAN_APPROVED_WITH_NOTES_RUNTIME_DEFAULTS: Partial<
     "Plan approved with notes!\n{{doneMsg}}\n\n## Implementation Notes\n\nThe user approved your plan but added the following notes to consider during implementation:\n\n{{feedback}}{{proceedSuffix}}",
 };
 
-export function getPlanApprovedWithNotesPrompt(
+export const getPlanApprovedWithNotesPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig,
   vars?: FeedbackVars
-): string {
+): string => {
   const template = getConfiguredPrompt({
     section: "plan",
     key: "approvedWithNotes",
@@ -307,20 +302,19 @@ export function getPlanApprovedWithNotesPrompt(
     runtimeFallbacks: PLAN_APPROVED_WITH_NOTES_RUNTIME_DEFAULTS,
   });
   return resolveTemplate(template, { proceedSuffix: "", ...vars });
-}
+};
 
-export function getPlanAutoApprovedPrompt(
+export const getPlanAutoApprovedPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig
-): string {
-  return getConfiguredPrompt({
+): string =>
+  getConfiguredPrompt({
     section: "plan",
     key: "autoApproved",
     runtime,
     config,
     fallback: DEFAULT_PLAN_AUTO_APPROVED_PROMPT,
   });
-}
 
 // ─── Annotate wrappers ──────────────────────────────────────────────────────
 
@@ -330,73 +324,65 @@ export function getPlanAutoApprovedPrompt(
  * annotate /api/plan payload so clipboard Copy can produce the same wrap as
  * Send Feedback, including user-customized prompts.annotate.fileFeedback.
  */
-export function getAnnotateFileFeedbackTemplate(
+export const getAnnotateFileFeedbackTemplate = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig
-): string {
-  return getConfiguredPrompt({
+): string =>
+  getConfiguredPrompt({
     section: "annotate",
     key: "fileFeedback",
     runtime,
     config,
     fallback: DEFAULT_ANNOTATE_FILE_FEEDBACK_PROMPT,
   });
-}
 
 /** Message-annotate counterpart of getAnnotateFileFeedbackTemplate(). */
-export function getAnnotateMessageFeedbackTemplate(
+export const getAnnotateMessageFeedbackTemplate = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig
-): string {
-  return getConfiguredPrompt({
+): string =>
+  getConfiguredPrompt({
     section: "annotate",
     key: "messageFeedback",
     runtime,
     config,
     fallback: DEFAULT_ANNOTATE_MESSAGE_FEEDBACK_PROMPT,
   });
-}
 
-export function getAnnotateFileFeedbackPrompt(
+export const getAnnotateFileFeedbackPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig,
   vars?: FeedbackVars
-): string {
-  return resolveTemplate(
-    getAnnotateFileFeedbackTemplate(runtime, config),
-    vars ?? {}
-  );
-}
+): string =>
+  resolveTemplate(getAnnotateFileFeedbackTemplate(runtime, config), vars ?? {});
 
-export function getAnnotateMessageFeedbackPrompt(
+export const getAnnotateMessageFeedbackPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig,
   vars?: FeedbackVars
-): string {
-  return resolveTemplate(
+): string =>
+  resolveTemplate(
     getAnnotateMessageFeedbackTemplate(runtime, config),
     vars ?? {}
   );
-}
 
-export function getAnnotateApprovedPrompt(
+export const getAnnotateApprovedPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig
-): string {
-  return getConfiguredPrompt({
+): string =>
+  getConfiguredPrompt({
     section: "annotate",
     key: "approved",
     runtime,
     config,
     fallback: DEFAULT_ANNOTATE_APPROVED_PROMPT,
   });
-}
 
-export function getAnnotateApprovedWithNotesPrompt(
+export const getAnnotateApprovedWithNotesPrompt = (
   runtime?: PromptRuntime | null,
   config?: PlannotatorConfig,
   vars?: FeedbackVars
-): string {
+): string => {
   const template = getConfiguredPrompt({
     section: "annotate",
     key: "approvedWithNotes",
@@ -413,4 +399,4 @@ export function getAnnotateApprovedWithNotesPrompt(
     contextBlock:
       vars?.contextBlock ?? (vars?.context ? `${vars.context}\n\n` : ""),
   });
-}
+};

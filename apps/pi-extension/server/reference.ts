@@ -138,9 +138,9 @@ interface HandleDocExistsOptions {
 // Re-exported for the annotate version endpoints, which import it from here.
 export { resolveAllowedDocPath, type ResolveAllowedDocPathResult };
 
-function sendDocError(res: Res, payload: DocErrorPayload): void {
+const sendDocError = (res: Res, payload: DocErrorPayload): void => {
   json(res, payload.body, payload.status);
-}
+};
 
 type DocOptionsResult<T> = T & {
   sourceSave?: SourceSaveCapability;
@@ -148,11 +148,11 @@ type DocOptionsResult<T> = T & {
   versionInfo?: AnnotateHistoryResult["versionInfo"];
 };
 
-function applyDocOptions<T extends Record<string, unknown>>(
+const applyDocOptions = <T extends Record<string, unknown>>(
   data: T,
   options: HandleDocOptions = {},
   sourceSnapshot?: SourceFileSnapshot
-): DocOptionsResult<T> {
+): DocOptionsResult<T> => {
   const next: Record<string, unknown> = { ...data };
   // Root-document version diff (see HandleDocOptions.rootHtmlVersionDiff):
   // computed on the raw bytes, before the asset rewrite below, because the
@@ -269,29 +269,29 @@ function applyDocOptions<T extends Record<string, unknown>>(
     ...next,
     sourceSave,
   } as DocOptionsResult<T>;
-}
+};
 
-function jsonDoc(
+const jsonDoc = (
   res: Res,
   data: Record<string, unknown>,
   options?: HandleDocOptions,
   status?: number,
   sourceSnapshot?: SourceFileSnapshot
-): void {
+): void => {
   json(res, applyDocOptions(data, options, sourceSnapshot), status);
-}
+};
 
 /**
  * Recursively walk a directory collecting files by extension, skipping ignored
  * dirs. The default matcher is resolved per call, not captured at module load:
  * it includes the user's configured extra markdown extensions (#1307).
  */
-function walkMarkdownFiles(
+const walkMarkdownFiles = (
   dir: string,
   root: string,
   results: string[],
   extensions: RegExp = getAnnotatableDocRegex()
-): void {
+): void => {
   let entries: Dirent[];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -314,32 +314,29 @@ function walkMarkdownFiles(
       results.push(relative);
     }
   }
-}
+};
 
-function includeWorkspaceFile(
+const includeWorkspaceFile = (
   relativePath: string,
   _change: WorkspaceFileChange
-): boolean {
-  return (
-    getAnnotatableDocRegex().test(relativePath) &&
-    !isFileBrowserExcludedPath(relativePath)
-  );
-}
+): boolean =>
+  getAnnotatableDocRegex().test(relativePath) &&
+  !isFileBrowserExcludedPath(relativePath);
 
 /** The render decision is a pure function of resolved path plus `?convert=1`. */
-function readDocument(
+const readDocument = (
   res: Res,
   path: string,
   convert: boolean,
   options: HandleDocOptions
-): void {
+): void => {
   try {
     if (statSync(path).size > MAX_ANNOTATABLE_FILE_BYTES) {
       sendDocError(res, DOC_TOO_LARGE);
       return;
     }
     const snapshot = readSourceFileSnapshot(path);
-    if (/\.html?$/i.test(path)) {
+    if (/\.html?$/iu.test(path)) {
       if (convert) {
         jsonDoc(
           res,
@@ -378,14 +375,14 @@ function readDocument(
   } catch {
     json(res, { error: "Failed to read file" }, 500);
   }
-}
+};
 
-async function readCodeFile(
+const readCodeFile = async (
   res: Res,
   path: string,
   input: string,
   parsed: ParsedCodePath
-): Promise<void> {
+): Promise<void> => {
   try {
     if (statSync(path).size > MAX_ANNOTATABLE_FILE_BYTES) {
       sendDocError(res, DOC_TOO_LARGE);
@@ -414,14 +411,14 @@ async function readCodeFile(
   } catch {
     json(res, { error: `File not found: ${input}` }, 404);
   }
-}
+};
 
 /** Uses the shared doc resolver for parity with the Bun server. */
-export async function handleDocRequest(
+export const handleDocRequest = async (
   res: Res,
   url: URL,
   options: HandleDocOptions = {}
-): Promise<void> {
+): Promise<void> => {
   const requestedPath = url.searchParams.get("path");
   if (!requestedPath) {
     json(res, { error: "Missing path parameter" }, 400);
@@ -470,17 +467,17 @@ export async function handleDocRequest(
     return;
   }
   readDocument(res, resolution.path, convert, options);
-}
+};
 
 /**
  * Batch existence check for code-file paths the renderer wants to linkify.
  * POST /api/doc/exists with { paths: string[] }.
  */
-export async function handleDocExistsRequest(
+export const handleDocExistsRequest = async (
   res: Res,
   req: IncomingMessage,
   options?: HandleDocExistsOptions
-): Promise<void> {
+): Promise<void> => {
   const body = await parseBody(req);
   const { paths } = body as { paths?: unknown };
   if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string")) {
@@ -532,13 +529,13 @@ export async function handleDocExistsRequest(
   );
 
   json(res, { results });
-}
+};
 
-export function handleObsidianVaultsRequest(res: Res): void {
+export const handleObsidianVaultsRequest = (res: Res): void => {
   json(res, { vaults: detectObsidianVaults() });
-}
+};
 
-export function handleObsidianFilesRequest(res: Res, url: URL): void {
+export const handleObsidianFilesRequest = (res: Res, url: URL): void => {
   const vaultPath = url.searchParams.get("vaultPath");
   if (!vaultPath) {
     json(res, { error: "Missing vaultPath parameter" }, 400);
@@ -551,22 +548,22 @@ export function handleObsidianFilesRequest(res: Res, url: URL): void {
   }
   try {
     const files: string[] = [];
-    walkMarkdownFiles(resolvedVault, resolvedVault, files, /\.mdx?$/i);
+    walkMarkdownFiles(resolvedVault, resolvedVault, files, /\.mdx?$/iu);
     files.sort();
     json(res, { tree: buildFileTree(files) });
   } catch {
     json(res, { error: "Failed to list vault files" }, 500);
   }
-}
+};
 
-export function handleObsidianDocRequest(res: Res, url: URL): void {
+export const handleObsidianDocRequest = (res: Res, url: URL): void => {
   const vaultPath = url.searchParams.get("vaultPath");
   const filePath = url.searchParams.get("path");
   if (!vaultPath || !filePath) {
     json(res, { error: "Missing vaultPath or path parameter" }, 400);
     return;
   }
-  if (!/\.mdx?$/i.test(filePath)) {
+  if (!/\.mdx?$/iu.test(filePath)) {
     json(res, { error: "Only markdown files are supported" }, 400);
     return;
   }
@@ -576,7 +573,7 @@ export function handleObsidianDocRequest(res: Res, url: URL): void {
   // Bare filename search within vault
   if (!existsSync(resolvedFile) && !filePath.includes("/")) {
     const files: string[] = [];
-    walkMarkdownFiles(resolvedVault, resolvedVault, files, /\.mdx?$/i);
+    walkMarkdownFiles(resolvedVault, resolvedVault, files, /\.mdx?$/iu);
     const matches = files.filter(
       (f) => f.split("/").pop()!.toLowerCase() === filePath.toLowerCase()
     );
@@ -615,12 +612,12 @@ export function handleObsidianDocRequest(res: Res, url: URL): void {
   } catch {
     json(res, { error: "Failed to read file" }, 500);
   }
-}
+};
 
-export async function handleFileBrowserRequest(
+export const handleFileBrowserRequest = async (
   res: Res,
   url: URL
-): Promise<void> {
+): Promise<void> => {
   const dirPath = url.searchParams.get("dirPath");
   if (!dirPath) {
     json(res, { error: "Missing dirPath parameter" }, 400);
@@ -654,4 +651,4 @@ export async function handleFileBrowserRequest(
   } catch {
     json(res, { error: "Failed to list directory files" }, 500);
   }
-}
+};

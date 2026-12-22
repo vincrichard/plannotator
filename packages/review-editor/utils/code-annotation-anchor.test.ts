@@ -14,8 +14,8 @@ import {
 } from "./code-annotation-anchor";
 import { parseDiffToFiles } from "./diff-parser";
 
-function patch(file: string, header: string, body: string[]): string {
-  return [
+const patch = (file: string, header: string, body: string[]): string =>
+  [
     `diff --git a/${file} b/${file}`,
     `--- a/${file}`,
     `+++ b/${file}`,
@@ -23,7 +23,6 @@ function patch(file: string, header: string, body: string[]): string {
     ...body,
     "",
   ].join("\n");
-}
 
 const BEFORE_PUSH = [
   patch("src/a.ts", "@@ -10,4 +10,5 @@ function f() {", [
@@ -71,20 +70,18 @@ const LONG_AFTER = patch("src/long.ts", "@@ -10,7 +10,7 @@", [
   "+l16 v2",
 ]);
 
-function line(partial: Partial<CodeAnnotation>): CodeAnnotation {
-  return {
-    id: partial.id ?? "x",
-    type: "comment",
-    scope: "line",
-    filePath: "src/a.ts",
-    lineStart: 10,
-    lineEnd: 10,
-    side: "new",
-    text: "note",
-    createdAt: 1,
-    ...partial,
-  };
-}
+const line = (partial: Partial<CodeAnnotation>): CodeAnnotation => ({
+  id: partial.id ?? "x",
+  type: "comment",
+  scope: "line",
+  filePath: "src/a.ts",
+  lineStart: 10,
+  lineEnd: 10,
+  side: "new",
+  text: "note",
+  createdAt: 1,
+  ...partial,
+});
 
 describe("readPatchLines", () => {
   const a = must(parseDiffToFiles(BEFORE_PUSH)[0], "parsed diff file");
@@ -108,14 +105,14 @@ describe("restoring a PR draft against a changed patch", () => {
   const before = parseDiffToFiles(BEFORE_PUSH);
   const after = parseDiffToFiles(AFTER_PUSH);
 
-  function created(partial: Partial<CodeAnnotation>): CodeAnnotation {
+  const created = (partial: Partial<CodeAnnotation>): CodeAnnotation => {
     const ann = line(partial);
     return {
       ...ann,
       ...captureAnchor(ann, before),
       anchorSnapshot: "snap-before",
     };
-  }
+  };
 
   test("keeps comments whose lines and surroundings still read the same, marks changed/removed ones outdated, drops none", () => {
     const longBefore = parseDiffToFiles(LONG_BEFORE);
@@ -137,7 +134,8 @@ describe("restoring a PR draft against a changed patch", () => {
       lineStart: 1,
       lineEnd: 1,
     });
-    const legacy = line({ id: "legacy", lineStart: 10, lineEnd: 10 }); // no anchor fields (old draft)
+    // no anchor fields (old draft)
+    const legacy = line({ id: "legacy", lineStart: 10, lineEnd: 10 });
 
     const restored = markOutdatedCodeAnnotations(
       [unchanged, changed, removedFile, legacy],
@@ -153,7 +151,8 @@ describe("restoring a PR draft against a changed patch", () => {
       "legacy",
     ]);
     expect(restored[0]?.outdated).toBeUndefined();
-    expect(restored[0]?.anchorSnapshot).toBe("snap-after"); // re-stamped for the new diff
+    // re-stamped for the new diff
+    expect(restored[0]?.anchorSnapshot).toBe("snap-after");
     expect(restored.slice(1).map((a) => a.outdated)).toEqual([
       true,
       true,

@@ -74,45 +74,43 @@ const ENV_KEYS = [
 
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 /** Point the archive (and drafts) at a fresh temp data dir for this test. */
-function useTempDataDir(): string {
+const useTempDataDir = (): string => {
   const dir = makeTempDir("plannotator-feedback-wiring-");
   process.env.PLANNOTATOR_DATA_DIR = dir;
   return dir;
-}
+};
 
-function feedbackDir(dataDir: string): string {
-  return join(dataDir, "feedback");
-}
+const feedbackDir = (dataDir: string): string => join(dataDir, "feedback");
 
 /** The archive holds exactly one project dir per test; read its index. */
-function readOnlyIndex(dataDir: string): FeedbackRecord[] {
+const readOnlyIndex = (dataDir: string): FeedbackRecord[] => {
   const projects = readdirSync(feedbackDir(dataDir));
   expect(projects.length).toBe(1);
   const indexPath = join(feedbackDir(dataDir), projects[0], "index.jsonl");
   return parseFeedbackIndex(readFileSync(indexPath, "utf-8"));
-}
+};
 
 /** The single project bucket the archive created in this test. */
-function archivedProject(dataDir: string): string {
+const archivedProject = (dataDir: string): string => {
   const projects = readdirSync(feedbackDir(dataDir));
   expect(projects.length).toBe(1);
   return projects[0];
-}
+};
 
-function sidecarBody(dataDir: string, record: FeedbackRecord): string {
+const sidecarBody = (dataDir: string, record: FeedbackRecord): string => {
   const projects = readdirSync(feedbackDir(dataDir));
   return readFileSync(
     join(feedbackDir(dataDir), projects[0], record.recordFile!),
     "utf-8"
   );
-}
+};
 
 beforeEach(() => {
   for (const key of ENV_KEYS) {
@@ -154,12 +152,12 @@ afterAll(() => {
 });
 
 describe("code review submissions are archived", () => {
-  async function startReview(
+  const startReview = async (
     options: Parameters<typeof startReviewServer>[0] extends infer T
       ? Partial<T>
       : never = {}
-  ) {
-    return await startReviewServer({
+  ) =>
+    await startReviewServer({
       rawPatch:
         "diff --git a/src/parse.ts b/src/parse.ts\n@@ -1 +1 @@\n-a\n+b\n",
       gitRef: "HEAD",
@@ -167,7 +165,6 @@ describe("code review submissions are archived", () => {
       origin: "claude-code",
       ...options,
     });
-  }
 
   test("feedback submit appends one parseable record with a sidecar, then deletes the draft", async () => {
     const dataDir = useTempDataDir();
@@ -402,7 +399,8 @@ describe("code review submissions are archived", () => {
 
   test("{ feedbackHistory: false } in config.json writes nothing", async () => {
     const dataDir = useTempDataDir();
-    delete process.env.PLANNOTATOR_FEEDBACK_HISTORY; // config must decide
+    // config must decide
+    delete process.env.PLANNOTATOR_FEEDBACK_HISTORY;
     writeFileSync(
       join(dataDir, "config.json"),
       JSON.stringify({ feedbackHistory: false }),

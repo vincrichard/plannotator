@@ -99,22 +99,22 @@ const PAINT_DELAY_MS = 50;
 /** How long `reveal { path }` waits for the navigated document to commit. */
 const NAVIGATION_COMMIT_TIMEOUT_MS = 5000;
 
-function firstHeading(blocks: readonly Block[]): string | null {
+const firstHeading = (blocks: readonly Block[]): string | null => {
   const heading = blocks.find((b) => b.type === "heading");
   return heading ? heading.content : null;
-}
+};
 
-function isComposerOpen(): boolean {
+const isComposerOpen = (): boolean => {
   if (typeof document === "undefined") {
     return false;
   }
   return !!document.querySelector('[data-comment-popover="true"]');
-}
+};
 
 /** Every file in a directory tree as an absolute path (the file browser's own `${dir}/${node.path}` rule). */
-export function flattenFileBrowserDirs(
+export const flattenFileBrowserDirs = (
   dirs: readonly DocumentWebMcpFileBrowserDir[]
-): { path: string; title?: string }[] {
+): { path: string; title?: string }[] => {
   const out: { path: string; title?: string }[] = [];
   const walk = (dirPath: string, nodes: readonly VaultNode[]) => {
     for (const node of nodes) {
@@ -132,7 +132,7 @@ export function flattenFileBrowserDirs(
     walk(dir.path, dir.tree);
   }
   return out;
-}
+};
 
 /**
  * Pending writes the tools made that React has not committed yet. The
@@ -146,10 +146,10 @@ interface OptimisticOverlay {
   removed: Set<string>;
 }
 
-export function applyOverlay(
+export const applyOverlay = (
   base: readonly Annotation[],
   overlay: OptimisticOverlay
-): Annotation[] {
+): Annotation[] => {
   const ids = new Set(base.map((a) => a.id));
   // Reconcile: anything the committed list already reflects is done.
   for (const id of overlay.added.keys()) {
@@ -189,12 +189,14 @@ export function applyOverlay(
     merged.push(added);
   }
   return merged;
-}
+};
 
-export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
+export const useDocumentWebMcp = (
+  inputs: DocumentWebMcpInputs
+): {
   available: boolean;
   registered: boolean;
-} {
+} => {
   const inputsRef = useRef(inputs);
   inputsRef.current = inputs;
   const state = useMemo(() => createDocumentToolState(), []);
@@ -593,4 +595,4 @@ export function useDocumentWebMcp(inputs: DocumentWebMcpInputs): {
   );
 
   return result;
-}
+};

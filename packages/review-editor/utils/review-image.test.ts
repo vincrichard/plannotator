@@ -21,14 +21,14 @@ const originalRevoke = URL.revokeObjectURL;
 let revoked: string[] = [];
 let urlCounter = 0;
 
-function serveBytes(size: number, gate?: Promise<void>) {
+const serveBytes = (size: number, gate?: Promise<void>) => {
   globalThis.fetch = (async () => {
     await gate;
     return new Response(new Uint8Array(size), {
       headers: { "content-type": "image/png" },
     });
   }) as unknown as typeof fetch;
-}
+};
 
 beforeEach(() => {
   revoked = [];
@@ -53,7 +53,7 @@ describe("review image cache", () => {
   test("total cached bytes stay under the byte cap", async () => {
     const size = 10 * 1024 * 1024;
     serveBytes(size);
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 20; i += 1) {
       const result = await fetchReviewImage(
         "snap",
         `img-${i}.png`,

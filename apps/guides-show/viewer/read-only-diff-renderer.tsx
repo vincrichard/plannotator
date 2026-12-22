@@ -24,7 +24,7 @@ const noop = () => {};
  */
 const NARROW_VIEWPORT = "(max-width: 1023px)";
 
-function useNarrowViewport(): boolean {
+const useNarrowViewport = (): boolean => {
   const [narrow, setNarrow] = React.useState<boolean>(
     () =>
       typeof window !== "undefined" &&
@@ -49,7 +49,7 @@ function useNarrowViewport(): boolean {
     };
   }, []);
   return narrow;
-}
+};
 
 export const ReadOnlyDiffRenderer: React.FC<GuideDiffRendererProps> = (
   props

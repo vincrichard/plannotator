@@ -59,7 +59,7 @@ Describe the manual test.
 :::
 `;
 
-function setup(text = PLAN) {
+const setup = (text = PLAN) => {
   const blocks = parseMarkdownToBlocks(text);
   const annotations: Annotation[] = [];
   const session: DocumentSessionView = {
@@ -116,7 +116,7 @@ function setup(text = PLAN) {
   });
   const call = (name: string, input: unknown = {}): Promise<ToolResponse> => {
     const spec = tools.find((t) => t.name === name)!;
-    return runTool(spec as ToolSpec, hooks, input, {
+    return runTool(spec, hooks, input, {
       signal: new AbortController().signal,
     });
   };
@@ -138,7 +138,7 @@ function setup(text = PLAN) {
     return ann;
   };
   return { annotations, call, answer, tools };
-}
+};
 
 const dataOf = (r: ToolResponse): any => {
   if (!r.ok) {
@@ -239,7 +239,7 @@ describe("read_document questions", () => {
 describe("answers are read-only to agents", () => {
   test("no tool name answers a question", () => {
     for (const tool of setup().tools) {
-      expect(tool.name).not.toMatch(/answer|question/i);
+      expect(tool.name).not.toMatch(/answer|question/iu);
     }
   });
 

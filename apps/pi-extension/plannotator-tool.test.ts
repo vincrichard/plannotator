@@ -124,14 +124,14 @@ let sessionCounter = 0;
 const freshSessionId = () =>
   `pi-session-${process.pid}-${(sessionCounter += 1)}`;
 
-function createHarness(
+const createHarness = (
   options: {
     sessionId?: string;
     hasUI?: boolean;
     branch?: BranchEntry[];
     deps?: PlannotatorExtensionDeps;
   } = {}
-) {
+) => {
   const cwd = mkdtempSync(join(tmpdir(), "plannotator-pi-tool-"));
   tempDirs.push(cwd);
   const sessionId = options.sessionId ?? freshSessionId();
@@ -367,13 +367,15 @@ function createHarness(
       return path;
     },
   };
-}
+};
 
-async function until(check: () => boolean): Promise<void> {
+const until = async (check: () => boolean): Promise<void> => {
   for (let i = 0; i < 200 && !check(); i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
   }
-}
+};
 
 const postJson = (url: string, body: unknown) =>
   fetch(url, {
@@ -383,7 +385,7 @@ const postJson = (url: string, body: unknown) =>
   });
 
 const sessionIdIn = (text: string) =>
-  /^Session: (pn-[0-9a-f]{6})$/m.exec(text)?.[1];
+  /^Session: (pn-[0-9a-f]{6})$/mu.exec(text)?.[1];
 const firstLine = (text: string) => text.split("\n")[0];
 
 const assistant = (id: string, content: unknown[]): BranchEntry => ({
@@ -700,7 +702,7 @@ describe("plannotator tool on Pi", () => {
     expect(listed).toContain("2 open Plannotator reviews");
     expect(listed).toContain("· plan · Plan v1 ·");
     expect(listed).toContain("· annotate · notes.md ·");
-    const planId = /(pn-[0-9a-f]{6}) · plan/.exec(listed)![1];
+    const planId = /(pn-[0-9a-f]{6}) · plan/u.exec(listed)![1];
 
     await expect(
       harness.call({ action: "close", session: planId })
@@ -709,7 +711,7 @@ describe("plannotator tool on Pi", () => {
       .content[0].text;
     expect(closedAll).toContain("Not closed: Plan v1");
     expect(closedAll).toMatch(
-      /Closed notes\.md \(pn-[0-9a-f]{6}\): no unsent comments\./
+      /Closed notes\.md \(pn-[0-9a-f]{6}\): no unsent comments\./u
     );
   });
 
@@ -720,7 +722,7 @@ describe("plannotator tool on Pi", () => {
     expect(launch.kind).toBe("review");
     expect(launch.sessionBridge).toBeDefined();
     const listed = (await harness.call({ action: "list" })).content[0].text;
-    const id = /(pn-[0-9a-f]{6}) · review · local changes/.exec(listed)?.[1];
+    const id = /(pn-[0-9a-f]{6}) · review · local changes/u.exec(listed)?.[1];
     expect(id).toBeDefined();
 
     await postJson(`${launch.url}/api/feedback`, {
@@ -818,7 +820,7 @@ describe("plannotator tool on Pi", () => {
     await delivering.command("plannotator-last", "");
     const launch = delivering.launches[0];
     expect(launch.text).toBe("Here is the answer.");
-    const id = /(pn-[0-9a-f]{6}) · last · your last message/.exec(
+    const id = /(pn-[0-9a-f]{6}) · last · your last message/u.exec(
       (await delivering.call({ action: "list" })).content[0].text
     )?.[1];
     expect(id).toBeDefined();

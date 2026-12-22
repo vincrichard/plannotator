@@ -56,7 +56,7 @@ interface ReconcileSourceDocumentsOptions {
   onEvent: (event: SourceDocumentReconcileEvent) => void;
 }
 
-export async function reconcileSourceDocuments({
+export const reconcileSourceDocuments = async ({
   changedDir,
   documents,
   sequenceByKey,
@@ -65,7 +65,7 @@ export async function reconcileSourceDocuments({
   markFileMissing,
   reconcileDiskSnapshot,
   onEvent,
-}: ReconcileSourceDocumentsOptions): Promise<boolean> {
+}: ReconcileSourceDocumentsOptions): Promise<boolean> => {
   const docs = documents.filter(
     (doc) => !changedDir || pathIsInsideDir(doc.sourceSave.path, changedDir)
   );
@@ -126,4 +126,4 @@ export async function reconcileSourceDocuments({
   }
 
   return changed;
-}
+};

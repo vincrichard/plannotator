@@ -23,18 +23,16 @@ afterEach(() => {
   host = null;
 });
 
-function entry(response: Partial<AIResponse>): AIChatEntry {
-  return {
-    question: { id: "q1", prompt: "why?", createdAt: 0 },
-    response: {
-      questionId: "q1",
-      text: "",
-      isStreaming: false,
-      createdAt: 0,
-      ...response,
-    },
-  };
-}
+const entry = (response: Partial<AIResponse>): AIChatEntry => ({
+  question: { id: "q1", prompt: "why?", createdAt: 0 },
+  response: {
+    questionId: "q1",
+    text: "",
+    isStreaming: false,
+    createdAt: 0,
+    ...response,
+  },
+});
 
 function render(props: Record<string, unknown>) {
   const { DocumentAIChatPanel } = panelModule!;
@@ -53,9 +51,8 @@ function render(props: Record<string, unknown>) {
   return host;
 }
 
-function buttonsIn(container: Element, selector: string): HTMLButtonElement[] {
-  return Array.from(container.querySelectorAll(`${selector} button`));
-}
+const buttonsIn = (container: Element, selector: string): HTMLButtonElement[] =>
+  Array.from(container.querySelectorAll(`${selector} button`));
 
 describe.if(hasDom)(
   "Ask this session notices in the document chat panel",

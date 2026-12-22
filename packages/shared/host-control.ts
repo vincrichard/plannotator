@@ -64,7 +64,7 @@ export interface HostControl {
  * browser agents, linters and other external tools) are not the reviewer's
  * and are not counted.
  */
-export function countUnsentDraftComments(draft: unknown): number {
+export const countUnsentDraftComments = (draft: unknown): number => {
   if (!draft || typeof draft !== "object") {
     return 0;
   }
@@ -85,10 +85,10 @@ export function countUnsentDraftComments(draft: unknown): number {
     count(value.descriptionAnnotations) +
     count(value.commentAnnotations)
   );
-}
+};
 
 /** Constant-time comparison of two short ASCII tokens. */
-function tokensEqual(a: string, b: string): boolean {
+const tokensEqual = (a: string, b: string): boolean => {
   if (a.length !== b.length) {
     return false;
   }
@@ -97,7 +97,7 @@ function tokensEqual(a: string, b: string): boolean {
     diff |= a.charCodeAt(index) ^ b.charCodeAt(index);
   }
   return diff === 0;
-}
+};
 
 export interface HostControlRequest {
   method: string;
@@ -120,18 +120,17 @@ export interface HostControlRoute {
 }
 
 /** True for the two host-control paths. */
-export function isHostControlPath(pathname: string): boolean {
-  return pathname === HOST_STATUS_PATH || pathname === HOST_CLOSE_PATH;
-}
+export const isHostControlPath = (pathname: string): boolean =>
+  pathname === HOST_STATUS_PATH || pathname === HOST_CLOSE_PATH;
 
 /**
  * Answer a host-control request, or null when the path is not one. Guards in
  * order: off (404), Host (403), Origin (403), token (401), then method (405).
  */
-export function handleHostControlRequest(
+export const handleHostControlRequest = (
   request: HostControlRequest,
   route: HostControlRoute
-): HostControlAnswer | null {
+): HostControlAnswer | null => {
   if (!isHostControlPath(request.pathname)) {
     return null;
   }
@@ -163,7 +162,7 @@ export function handleHostControlRequest(
       },
     };
   }
-  const match = /^Bearer\s+(\S+)$/i.exec((request.authorization ?? "").trim());
+  const match = /^Bearer\s+(\S+)$/iu.exec((request.authorization ?? "").trim());
   if (!match?.[1] || !tokensEqual(match[1], route.token)) {
     return {
       status: 401,
@@ -216,7 +215,7 @@ export function handleHostControlRequest(
     status: 200,
     body: { unsentAnnotations: outcome.unsentAnnotations },
   };
-}
+};
 
 /**
  * The external-annotation SSE event that tells open tabs the review was
@@ -229,12 +228,14 @@ export interface HostSessionClosedEvent {
   unsentAnnotations: number;
 }
 
-export function hostSessionClosedEvent(
+export const hostSessionClosedEvent = (
   unsentAnnotations: number,
   by: HostSessionClosedEvent["by"] = "agent"
-): HostSessionClosedEvent {
-  return { type: "session-closed", by, unsentAnnotations };
-}
+): HostSessionClosedEvent => ({
+  type: "session-closed",
+  by,
+  unsentAnnotations,
+});
 
 // --- Host side: reading the answers (a host that calls over HTTP) ------------
 
@@ -257,7 +258,7 @@ export type HostCloseAnswer =
   /** Nothing answered on the port. */
   | { kind: "unreachable" };
 
-function jsonObjectOf(text: string): Record<string, unknown> | null {
+const jsonObjectOf = (text: string): Record<string, unknown> | null => {
   try {
     const value = JSON.parse(text) as unknown;
     return value && typeof value === "object" && !Array.isArray(value)
@@ -266,7 +267,7 @@ function jsonObjectOf(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Read a close answer (null: nothing answered). Only a JSON body with a
@@ -277,9 +278,9 @@ function jsonObjectOf(text: string): Record<string, unknown> | null {
  * the same rule in `apps/hook/hooks/mod/controller.ts` (a hooks module imports
  * only its own folder).
  */
-export function classifyHostCloseAnswer(
+export const classifyHostCloseAnswer = (
   answer: HostHttpAnswer | null
-): HostCloseAnswer {
+): HostCloseAnswer => {
   if (!answer) {
     return { kind: "unreachable" };
   }
@@ -300,16 +301,16 @@ export function classifyHostCloseAnswer(
     }
     return { kind: "refused", status: answer.status };
   }
-  if (answer.status === 200 && /<html|<!doctype html/i.test(answer.text)) {
+  if (answer.status === 200 && /<html|<!doctype html/iu.test(answer.text)) {
     return { kind: "older" };
   }
   return { kind: "refused", status: answer.status };
-}
+};
 
 /** A status answer's counts, or null when the server cannot say (an older Plannotator, turned off, not answering). */
-export function readHostStatusAnswer(
+export const readHostStatusAnswer = (
   answer: HostHttpAnswer | null
-): { unsent: number; decided: boolean } | null {
+): { unsent: number; decided: boolean } | null => {
   if (!answer || answer.status < 200 || answer.status >= 300) {
     return null;
   }
@@ -318,4 +319,4 @@ export function readHostStatusAnswer(
     return null;
   }
   return { unsent: body.unsentAnnotations, decided: body.decided === true };
-}
+};

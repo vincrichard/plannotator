@@ -14,10 +14,10 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 let originalMatchMedia: typeof window.matchMedia | undefined;
 
-function Harness() {
+const Harness = () => {
   const compact = useCompactTouchLayout();
   return <output data-compact={compact ? "true" : "false"} />;
-}
+};
 
 afterEach(async () => {
   if (root) {

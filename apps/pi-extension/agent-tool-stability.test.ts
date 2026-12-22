@@ -47,13 +47,13 @@ const savedEnv = {
   agentTool: process.env.PLANNOTATOR_AGENT_TOOL,
   dataDir: process.env.PLANNOTATOR_DATA_DIR,
 };
-function restore(name: string, value: string | undefined): void {
+const restore = (name: string, value: string | undefined): void => {
   if (value === undefined) {
     delete process.env[name];
   } else {
     process.env[name] = value;
   }
-}
+};
 beforeEach(() => {
   // Off by default on Pi; the lifecycle tests are about the tool once on.
   process.env.PLANNOTATOR_AGENT_TOOL = "1";
@@ -69,11 +69,11 @@ afterEach(() => {
   }
 });
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 /** Pi's rule for which registered tools a (re)build activates. */
 type PiActivation = "pre-0.99" | "0.99+";
@@ -83,11 +83,11 @@ type ToolDefinition = Record<string, unknown> & {
   execute: (...args: unknown[]) => Promise<any>;
 };
 
-function createPi(options: {
+const createPi = (options: {
   activation: PiActivation;
   hasUI: boolean;
   ohMyPi?: boolean;
-}) {
+}) => {
   const cwd = makeTempDir("plannotator-tool-stability-");
   // Isolate Pi-side config lookup (never the developer's ~/.pi).
   const home = makeTempDir("plannotator-tool-stability-home-");
@@ -171,7 +171,7 @@ function createPi(options: {
   >();
 
   /** One extension instance, as Pi builds it on startup and on every /reload. */
-  function load(previousActive: string[] | null): void {
+  const load = (previousActive: string[] | null): void => {
     handlers = new Map();
     tools = new Map();
     commands = new Map();
@@ -233,7 +233,7 @@ function createPi(options: {
     state.activeTools = [
       ...new Set([...(previousActive ?? PI_DEFAULT_TOOLS), ...activated]),
     ];
-  }
+  };
 
   async function emit(
     event: string,
@@ -246,11 +246,13 @@ function createPi(options: {
     return results;
   }
 
-  async function settle(until: () => boolean): Promise<void> {
+  const settle = async (until: () => boolean): Promise<void> => {
     for (let i = 0; i < 50 && !until(); i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
     }
-  }
+  };
 
   return {
     state,
@@ -322,12 +324,12 @@ function createPi(options: {
       await emit("session_tree", {});
     },
   };
-}
+};
 
 type Harness = ReturnType<typeof createPi>;
 
 /** The whole plan-mode lifecycle, with a model request wherever a turn would run. */
-async function runLifecycle(pi: Harness): Promise<void> {
+const runLifecycle = async (pi: Harness): Promise<void> => {
   await pi.start();
   await pi.request("idle");
   await pi.togglePlanMode("plan mode on");
@@ -359,12 +361,11 @@ async function runLifecycle(pi: Harness): Promise<void> {
   await pi.request("after tree");
   await pi.reload();
   await pi.request("after reload");
-}
+};
 
 /** setActiveTools calls that added or removed `plannotator`. */
-function toolFlips(pi: Harness) {
-  return pi.setLog.filter((call) => call.before !== call.after);
-}
+const toolFlips = (pi: Harness) =>
+  pi.setLog.filter((call) => call.before !== call.after);
 
 describe("the plannotator tool stays put for the whole session", () => {
   for (const activation of ["pre-0.99", "0.99+"] as const) {

@@ -22,7 +22,7 @@ import type { ReviewJjRuntime } from "./jj-core";
 import type { GitCommandResult, ReviewGitRuntime } from "./review-core";
 import { createJjProvider, createVcsApi } from "./vcs-core";
 
-function hasJj(): boolean {
+const hasJj = (): boolean => {
   // Bun.spawnSync throws when the executable is missing entirely (ENOENT),
   // which is exactly the case this gate exists for on CI runners without jj.
   try {
@@ -33,7 +33,7 @@ function hasJj(): boolean {
   } catch {
     return false;
   }
-}
+};
 
 const gitRuntime: ReviewGitRuntime = {
   async runGit(args, options): Promise<GitCommandResult> {
@@ -80,7 +80,7 @@ const vcs = createVcsApi([createJjProvider(jjRuntime, gitRuntime)]);
 
 let workspace = "";
 
-function jj(args: string[]): string {
+const jj = (args: string[]): string => {
   const result = Bun.spawnSync(["jj", ...args], {
     cwd: workspace,
     stdout: "pipe",
@@ -90,7 +90,7 @@ function jj(args: string[]): string {
     throw new Error(result.stderr.toString() || `jj ${args.join(" ")} failed`);
   }
   return result.stdout.toString().trim();
-}
+};
 
 /**
  * A workspace whose WORKING COPY is a merge, which is the ordinary jj state
@@ -104,7 +104,7 @@ function jj(args: string[]): string {
  * parent's own parent to it, so one repository exercises both revset paths
  * with a merge in the way.
  */
-function initMergeWorkspace(): void {
+const initMergeWorkspace = (): void => {
   workspace = mkdtempSync(join(tmpdir(), "plannotator-jj-snapshot-"));
   jj(["git", "init", "."]);
   jj(["config", "set", "--repo", "user.name", "Snapshot Test"]);
@@ -136,9 +136,9 @@ function initMergeWorkspace(): void {
   writeFileSync(join(workspace, "merged.ts"), "export const merged = 1;\n");
   // Record the new file so `--ignore-working-copy` materialization can see it.
   jj(["status"]);
-}
+};
 
-function treeOf(snapshotCwd: string, commit: string): string[] {
+const treeOf = (snapshotCwd: string, commit: string): string[] => {
   const result = Bun.spawnSync(
     ["git", "ls-tree", "-r", "--name-only", commit],
     {
@@ -151,7 +151,7 @@ function treeOf(snapshotCwd: string, commit: string): string[] {
     throw new Error(result.stderr.toString());
   }
   return result.stdout.toString().split("\n").filter(Boolean).sort();
-}
+};
 
 afterEach(() => {
   if (workspace) {

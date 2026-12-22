@@ -28,9 +28,7 @@ import { getPlannotatorDataDir } from "./data-dir";
  * Resolved per call: PLANNOTATOR_DATA_DIR may be set after this module is
  * imported, so a module-scope capture would freeze the pre-switch path.
  */
-function hooksBaseDir(): string {
-  return join(getPlannotatorDataDir(), "hooks");
-}
+const hooksBaseDir = (): string => join(getPlannotatorDataDir(), "hooks");
 
 /** Maximum file size to read (50 KB) */
 const MAX_FILE_SIZE = 50 * 1024;
@@ -49,15 +47,15 @@ const KNOWN_HOOKS = {
 
 export type ImprovementHookName = keyof typeof KNOWN_HOOKS;
 
-export function getImprovementHookExpectedPath(
+export const getImprovementHookExpectedPath = (
   hookName: ImprovementHookName
-): string | null {
+): string | null => {
   const entry = KNOWN_HOOKS[hookName];
   if (!entry) {
     return null;
   }
   return join(hooksBaseDir(), entry.path);
-}
+};
 
 export interface ImprovementHookResult {
   content: string;
@@ -66,20 +64,20 @@ export interface ImprovementHookResult {
 }
 
 /** Check whether a path exists on disk (any file type). */
-function fileExists(path: string): boolean {
+const fileExists = (path: string): boolean => {
   try {
     statSync(path);
     return true;
   } catch {
     return false;
   }
-}
+};
 
 /** Validate and read a hook file. Returns the result, or null if invalid. */
-function tryReadHookFile(
+const tryReadHookFile = (
   filePath: string,
   hookName: ImprovementHookName
-): ImprovementHookResult | null {
+): ImprovementHookResult | null => {
   try {
     const stat = statSync(filePath);
     if (!stat.isFile() || stat.size === 0 || stat.size > MAX_FILE_SIZE) {
@@ -95,7 +93,7 @@ function tryReadHookFile(
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Read an improvement hook file by name.
@@ -105,9 +103,9 @@ function tryReadHookFile(
  * 2. If the new path exists but is invalid (empty, oversized, etc.), return null.
  * 3. Only if the new path does not exist, try the legacy path (data dir + legacyPath).
  */
-export function readImprovementHook(
+export const readImprovementHook = (
   hookName: ImprovementHookName
-): ImprovementHookResult | null {
+): ImprovementHookResult | null => {
   const entry = KNOWN_HOOKS[hookName];
   if (!entry) {
     return null;
@@ -123,4 +121,4 @@ export function readImprovementHook(
   // New path absent — fall back to legacy path (directly in the data dir)
   const legacyFilePath = join(getPlannotatorDataDir(), entry.legacyPath);
   return tryReadHookFile(legacyFilePath, hookName);
-}
+};

@@ -37,106 +37,102 @@ interface FactRowProps {
   readonly description: string;
 }
 
-function FactRow({ icon, title, description }: FactRowProps) {
-  return (
-    <div className="border-border bg-muted/25 flex items-start gap-3 rounded-xl border p-3.5">
-      <span
-        aria-hidden="true"
-        className="border-primary/25 bg-primary/10 text-primary mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
-      >
-        {icon}
+const FactRow = ({ icon, title, description }: FactRowProps) => (
+  <div className="border-border bg-muted/25 flex items-start gap-3 rounded-xl border p-3.5">
+    <span
+      aria-hidden="true"
+      className="border-primary/25 bg-primary/10 text-primary mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
+    >
+      {icon}
+    </span>
+    <span className="min-w-0 flex-1">
+      <span className="text-foreground block text-sm font-semibold">
+        {title}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="text-foreground block text-sm font-semibold">
-          {title}
-        </span>
-        <span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">
-          {description}
-        </span>
+      <span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">
+        {description}
       </span>
-    </div>
-  );
-}
+    </span>
+  </div>
+);
 
 /**
  * Static stand-in for the screen recording: a mock split of the all-files
  * diff mid-edit, with the resulting suggestion comment underneath. Replaced
  * wholesale by the <video> once EDIT_MODE_DEMO_VIDEO_SRC is set.
  */
-function EditModeDemoPlaceholder() {
-  return (
-    <div
-      data-edit-mode-demo-placeholder
-      className="border-border bg-muted/20 flex h-full min-h-[300px] flex-col overflow-hidden rounded-xl border"
-      aria-hidden="true"
-    >
-      {/* Mock file header with the Edit entry + session strip */}
-      <div className="border-border bg-muted/40 flex items-center gap-2 border-b px-3.5 py-2">
-        <span className="text-foreground/80 font-mono text-[11px] font-medium">
-          src/retry.ts
-        </span>
-        <span className="border-border bg-background/70 text-muted-foreground ml-auto inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium">
-          <Pencil className="h-2.5 w-2.5" />
-          Edit
-        </span>
-      </div>
-      <div className="border-warning/25 bg-warning/10 flex items-center gap-2 border-b px-3.5 py-1">
-        <span className="text-warning text-[10px] font-semibold">Editing</span>
-        <span className="border-border/60 text-muted-foreground/70 rounded border px-1 py-px text-[8px] font-medium tracking-wide uppercase">
-          Experimental
-        </span>
-        <span className="text-muted-foreground text-[10px]">1 change</span>
-      </div>
+const EditModeDemoPlaceholder = () => (
+  <div
+    data-edit-mode-demo-placeholder
+    className="border-border bg-muted/20 flex h-full min-h-[300px] flex-col overflow-hidden rounded-xl border"
+    aria-hidden="true"
+  >
+    {/* Mock file header with the Edit entry + session strip */}
+    <div className="border-border bg-muted/40 flex items-center gap-2 border-b px-3.5 py-2">
+      <span className="text-foreground/80 font-mono text-[11px] font-medium">
+        src/retry.ts
+      </span>
+      <span className="border-border bg-background/70 text-muted-foreground ml-auto inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium">
+        <Pencil className="h-2.5 w-2.5" />
+        Edit
+      </span>
+    </div>
+    <div className="border-warning/25 bg-warning/10 flex items-center gap-2 border-b px-3.5 py-1">
+      <span className="text-warning text-[10px] font-semibold">Editing</span>
+      <span className="border-border/60 text-muted-foreground/70 rounded border px-1 py-px text-[8px] font-medium tracking-wide uppercase">
+        Experimental
+      </span>
+      <span className="text-muted-foreground text-[10px]">1 change</span>
+    </div>
 
-      {/* Mock diff lines with an in-place edit */}
-      <div className="flex-1 space-y-px px-3.5 py-3 font-mono text-[11px] leading-5">
-        <div className="text-muted-foreground/70">
-          <span className="text-muted-foreground/40 mr-3 select-none">41</span>
-          {"export function retry(fn, attempts) {"}
-        </div>
-        <div className="bg-destructive/10 text-destructive/90 decoration-destructive/50 rounded line-through">
-          <span className="text-muted-foreground/40 mr-3 select-none">42</span>
-          {"  const delay = 1000;"}
-        </div>
-        <div className="bg-success/10 text-success rounded">
-          <span className="text-muted-foreground/40 mr-3 select-none">42</span>
-          {"  const delay = baseDelay * 2 ** attempt;"}
-          <span className="bg-foreground ml-0.5 inline-block h-3.5 w-px animate-pulse align-middle" />
-        </div>
-        <div className="text-muted-foreground/70">
-          <span className="text-muted-foreground/40 mr-3 select-none">43</span>
-          {"  return schedule(fn, delay);"}
-        </div>
+    {/* Mock diff lines with an in-place edit */}
+    <div className="flex-1 space-y-px px-3.5 py-3 font-mono text-[11px] leading-5">
+      <div className="text-muted-foreground/70">
+        <span className="text-muted-foreground/40 mr-3 select-none">41</span>
+        {"export function retry(fn, attempts) {"}
       </div>
+      <div className="bg-destructive/10 text-destructive/90 decoration-destructive/50 rounded line-through">
+        <span className="text-muted-foreground/40 mr-3 select-none">42</span>
+        {"  const delay = 1000;"}
+      </div>
+      <div className="bg-success/10 text-success rounded">
+        <span className="text-muted-foreground/40 mr-3 select-none">42</span>
+        {"  const delay = baseDelay * 2 ** attempt;"}
+        <span className="bg-foreground ml-0.5 inline-block h-3.5 w-px animate-pulse align-middle" />
+      </div>
+      <div className="text-muted-foreground/70">
+        <span className="text-muted-foreground/40 mr-3 select-none">43</span>
+        {"  return schedule(fn, delay);"}
+      </div>
+    </div>
 
-      {/* The resulting suggestion comment */}
-      <div className="border-border bg-background/60 border-t px-3.5 py-3">
-        <div className="border-primary/25 bg-primary/[0.06] rounded-lg border p-2.5">
-          <div className="text-primary flex items-center gap-1.5 text-[10px] font-semibold tracking-wide uppercase">
-            <MessageSquarePlus className="h-3 w-3" />
-            Suggestion
-          </div>
-          <div className="text-muted-foreground mt-1 font-mono text-[10px] leading-4">
-            <span className="text-destructive/80 block">
-              - const delay = 1000;
-            </span>
-            <span className="text-success block">
-              + const delay = baseDelay * 2 ** attempt;
-            </span>
-          </div>
+    {/* The resulting suggestion comment */}
+    <div className="border-border bg-background/60 border-t px-3.5 py-3">
+      <div className="border-primary/25 bg-primary/[0.06] rounded-lg border p-2.5">
+        <div className="text-primary flex items-center gap-1.5 text-[10px] font-semibold tracking-wide uppercase">
+          <MessageSquarePlus className="h-3 w-3" />
+          Suggestion
+        </div>
+        <div className="text-muted-foreground mt-1 font-mono text-[10px] leading-4">
+          <span className="text-destructive/80 block">
+            - const delay = 1000;
+          </span>
+          <span className="text-success block">
+            + const delay = baseDelay * 2 ** attempt;
+          </span>
         </div>
       </div>
     </div>
-  );
-}
+  </div>
+);
 
-export function EditModeAnnouncementDialog({
+export const EditModeAnnouncementDialog = ({
   isOpen,
   onEnable,
   onDismiss,
   demoVideoSrc = EDIT_MODE_DEMO_VIDEO_SRC,
   demoPosterSrc = EDIT_MODE_DEMO_POSTER_SRC,
-}: EditModeAnnouncementDialogProps) {
+}: EditModeAnnouncementDialogProps) => {
   const primaryActionRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onDismissRef = useRef(onDismiss);
@@ -338,4 +334,4 @@ export function EditModeAnnouncementDialog({
     </div>,
     document.body
   );
-}
+};

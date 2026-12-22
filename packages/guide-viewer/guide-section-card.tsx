@@ -16,29 +16,27 @@ import { useGuideHost } from "./host";
 import { renderMarkdownProse } from "./render-markdown-prose";
 import type { DiffFile } from "./types";
 
-function Checkbox({ checked }: { checked: boolean }) {
-  return (
-    <span
-      className={`flex h-[15px] w-[15px] flex-shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
-        checked ? "border-primary bg-primary" : "border-border bg-transparent"
-      }`}
-    >
-      {checked && (
-        <svg width="9" height="9" viewBox="0 0 12 12" fill="none">
-          <path
-            d="M2.5 6.25L4.75 8.5L9.5 3.5"
-            stroke="white"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      )}
-    </span>
-  );
-}
+const Checkbox = ({ checked }: { checked: boolean }) => (
+  <span
+    className={`flex h-[15px] w-[15px] flex-shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
+      checked ? "border-primary bg-primary" : "border-border bg-transparent"
+    }`}
+  >
+    {checked && (
+      <svg width="9" height="9" viewBox="0 0 12 12" fill="none">
+        <path
+          d="M2.5 6.25L4.75 8.5L9.5 3.5"
+          stroke="white"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    )}
+  </span>
+);
 
-function FileChip({
+const FileChip = ({
   filePath,
   summary,
   location,
@@ -52,7 +50,7 @@ function FileChip({
   file: DiffFile | undefined;
   active: boolean;
   onClick: () => void;
-}) {
+}) => {
   const { renderFileBadges } = useGuideHost();
   const slash = filePath.lastIndexOf("/");
   const name = slash === -1 ? filePath : filePath.slice(slash + 1);
@@ -102,7 +100,7 @@ function FileChip({
       )}
     </button>
   );
-}
+};
 
 interface GuideSectionCardProps {
   guideContext?: string;
@@ -381,10 +379,10 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                       <FileChip
                         key={ref.id ?? `${ref.file}:${refIndex}`}
                         filePath={ref.file}
-                        {...(ref.summary !== undefined
-                          ? { summary: ref.summary }
-                          : {})}
-                        {...(location !== undefined ? { location } : {})}
+                        {...(ref.summary === undefined
+                          ? {}
+                          : { summary: ref.summary })}
+                        {...(location === undefined ? {} : { location })}
                         file={
                           blocks
                             ? blocks.find((block) => block.ref === ref)?.file
@@ -475,13 +473,13 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                       key={block.id}
                       file={block.file}
                       blockId={block.id}
-                      {...(block.fullFile !== undefined
-                        ? { fullFile: block.fullFile }
-                        : {})}
+                      {...(block.fullFile === undefined
+                        ? {}
+                        : { fullFile: block.fullFile })}
                       contextOnly={block.ref.kind === "context"}
-                      {...(block.ref.summary !== undefined
-                        ? { summary: block.ref.summary }
-                        : {})}
+                      {...(block.ref.summary === undefined
+                        ? {}
+                        : { summary: block.ref.summary })}
                       focused={focusedBlock === block.id}
                       revealTarget={targetBelongsHere}
                       onActivate={onActivate}
@@ -494,9 +492,9 @@ export const GuideSectionCard: React.FC<GuideSectionCardProps> = ({
                         guideContext={`${guideContext ?? ""}\nSection: ${limitDiscussionContext(section.title, 200)}\n${limitDiscussionContext(section.overview ?? "", 1200)}`}
                         key={file.path}
                         file={file}
-                        {...(fileSummary !== undefined
-                          ? { summary: fileSummary }
-                          : {})}
+                        {...(fileSummary === undefined
+                          ? {}
+                          : { summary: fileSummary })}
                         focused={focusedFile === file.path}
                         revealTarget={targetBelongsHere}
                         onActivate={onActivate}

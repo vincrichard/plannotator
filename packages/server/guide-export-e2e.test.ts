@@ -117,11 +117,11 @@ afterEach(() => {
   dataDir = "";
 });
 
-async function waitForJob(
+const waitForJob = async (
   url: string,
   id: string
-): Promise<Record<string, unknown>> {
-  for (let i = 0; i < 200; i++) {
+): Promise<Record<string, unknown>> => {
+  for (let i = 0; i < 200; i += 1) {
     const res = await fetch(`${url}/api/agents/jobs`);
     const body = (await res.json()) as { jobs: Record<string, unknown>[] };
     const job = body.jobs.find((j) => j.id === id);
@@ -131,9 +131,9 @@ async function waitForJob(
     await Bun.sleep(25);
   }
   throw new Error("job did not finish");
-}
+};
 
-function embeddedSnapshot(html: string) {
+const embeddedSnapshot = (html: string) => {
   const m = new RegExp(
     `<script id="${GUIDE_SNAPSHOT_SCRIPT_ID}" type="application/json">([\\s\\S]*?)</script>`
   ).exec(html);
@@ -142,7 +142,7 @@ function embeddedSnapshot(html: string) {
     throw new Error(`${parsed.error.path}: ${parsed.error.message}`);
   }
   return parsed.value;
-}
+};
 
 describe("guide export end to end (Bun review server)", () => {
   test("live job → export carries the launch-time diff; after restart the saved guide exports the same", async () => {

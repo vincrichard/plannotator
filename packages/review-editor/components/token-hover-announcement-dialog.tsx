@@ -130,7 +130,7 @@ const EXAMPLE_REQUEST: CodeNavRequest = {
  * the hold-modifier option makes the try-it behave that way immediately, and "Off"
  * makes it do nothing, which is the honest preview of that choice.
  */
-function HoverCardTryIt({
+const HoverCardTryIt = ({
   mode,
   delayMs,
   enabled,
@@ -138,7 +138,7 @@ function HoverCardTryIt({
   mode: "hover" | "modifier";
   delayMs: number;
   enabled: boolean;
-}) {
+}) => {
   const tokenRef = useRef<HTMLSpanElement>(null);
 
   // No network, no LRU sharing with the app: this hook instance is its own.
@@ -248,12 +248,12 @@ function HoverCardTryIt({
       )}
     </div>
   );
-}
+};
 
-export function TokenHoverAnnouncementDialog({
+export const TokenHoverAnnouncementDialog = ({
   isOpen,
   onDismiss,
-}: TokenHoverAnnouncementDialogProps) {
+}: TokenHoverAnnouncementDialogProps) => {
   const trigger = useConfigValue("tokenHoverTrigger");
   const delayMs = useConfigValue("tokenHoverDelay");
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -477,4 +477,4 @@ export function TokenHoverAnnouncementDialog({
     </div>,
     document.body
   );
-}
+};

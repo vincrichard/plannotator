@@ -54,13 +54,13 @@ export interface LinkedDocLoadData {
  * discard that fact whenever `data` lacks the fields too (e.g. the
  * missing-on-disk openLoaded path, which never fetches /api/doc).
  */
-export function resolveDiffBaseline(
+export const resolveDiffBaseline = (
   cached: Pick<CachedDocState, "previousPlan" | "versionInfo"> | undefined,
   data: Pick<LinkedDocLoadData, "previousPlan" | "versionInfo">
 ): {
   previousPlan: string | null | undefined;
   versionInfo: VersionInfo | null | undefined;
-} {
+} => {
   if (cached && cached.versionInfo !== undefined) {
     return {
       previousPlan: cached.previousPlan,
@@ -68,7 +68,7 @@ export function resolveDiffBaseline(
     };
   }
   return { previousPlan: data.previousPlan, versionInfo: data.versionInfo };
-}
+};
 
 export interface UseLinkedDocOptions {
   markdown: string;
@@ -229,7 +229,9 @@ export interface UseLinkedDocReturn {
 
 const HIGHLIGHT_REAPPLY_DELAY = 100;
 
-export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
+export const useLinkedDoc = (
+  options: UseLinkedDocOptions
+): UseLinkedDocReturn => {
   const {
     markdown,
     annotations,
@@ -408,7 +410,8 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
         for (const [fp, cached] of docCache.current.entries()) {
           if (fp === data.filepath) {
             continue;
-          } // destination becomes active — don't double-count
+            // destination becomes active — don't double-count
+          }
           total += cached.annotations.length + cached.globalAttachments.length;
         }
         setDocAnnotationCount(total);
@@ -428,7 +431,8 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
         for (const [fp, cached] of docCache.current.entries()) {
           if (fp === data.filepath) {
             continue;
-          } // destination becomes active — don't double-count
+            // destination becomes active — don't double-count
+          }
           total += cached.annotations.length + cached.globalAttachments.length;
         }
         if (savedPlanState.current) {
@@ -829,4 +833,4 @@ export function useLinkedDoc(options: UseLinkedDocOptions): UseLinkedDocReturn {
     diffPreviousPlan: linkedDoc?.previousPlan ?? null,
     diffVersionInfo: linkedDoc?.versionInfo ?? null,
   };
-}
+};

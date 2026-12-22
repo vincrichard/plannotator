@@ -46,9 +46,9 @@ export interface AgentJobAnnotationContext {
 }
 
 /** Stamp completed review findings with the diff snapshot the agent reviewed. */
-export function getAgentJobAnnotationContext(
+export const getAgentJobAnnotationContext = (
   diffContext?: AgentJobDiffContext
-): AgentJobAnnotationContext {
+): AgentJobAnnotationContext => {
   if (!diffContext) {
     return {};
   }
@@ -72,7 +72,7 @@ export function getAgentJobAnnotationContext(
       ? { gitButlerSnapshotId: diffContext.snapshotId }
       : {}),
   };
-}
+};
 
 export interface AgentJobInfo {
   /** Unique job identifier (UUID). */
@@ -190,23 +190,19 @@ export const AGENT_HEARTBEAT_COMMENT = ":\n\n";
 export const AGENT_HEARTBEAT_INTERVAL_MS = 30_000;
 
 /** Encode an event as an SSE `data:` line. */
-export function serializeAgentSSEEvent(event: AgentJobEvent): string {
-  return `data: ${JSON.stringify(event)}\n\n`;
-}
+export const serializeAgentSSEEvent = (event: AgentJobEvent): string =>
+  `data: ${JSON.stringify(event)}\n\n`;
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 /** Check if a status is terminal (no further transitions). */
-export function isTerminalStatus(status: AgentJobStatus): boolean {
-  return status === "done" || status === "failed" || status === "killed";
-}
+export const isTerminalStatus = (status: AgentJobStatus): boolean =>
+  status === "done" || status === "failed" || status === "killed";
 
 /** Generate the source identifier for a job from its ID. */
-export function jobSource(id: string): string {
-  return `agent-${id.slice(0, 8)}`;
-}
+export const jobSource = (id: string): string => `agent-${id.slice(0, 8)}`;
 
 // ---------------------------------------------------------------------------
 // Review ingestion completion semantics
@@ -217,7 +213,7 @@ export const REVIEW_OUTPUT_FAILED =
   "Review finished but produced no usable findings.";
 
 /** Flip a job to failed with a calm one-liner (Code Tour precedent). */
-export function markJobReviewFailed(job: AgentJobInfo, error: string): void {
+export const markJobReviewFailed = (job: AgentJobInfo, error: string): void => {
   job.status = "failed";
   job.error = error;
-}
+};

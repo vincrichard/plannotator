@@ -47,12 +47,12 @@ interface MenuPlacement {
  * When neither side fits the whole list, the side with more room wins and the
  * list is clamped to it, so the menu never extends past a viewport edge.
  */
-function computeMenuPlacement(
+const computeMenuPlacement = (
   anchorRect: Pick<DOMRect, "top" | "bottom">,
   naturalListHeight: number,
   chromeHeight: number,
   viewportHeight: number
-): MenuPlacement {
+): MenuPlacement => {
   const spaceAbove =
     anchorRect.top - MENU_GAP - MENU_VIEWPORT_MARGIN - chromeHeight;
   const spaceBelow =
@@ -78,7 +78,7 @@ function computeMenuPlacement(
       Math.min(MAX_LIST_HEIGHT, Math.round(available))
     ),
   };
-}
+};
 
 /**
  * Dropdown for skill references inside a comment composer. Rendered adjacent

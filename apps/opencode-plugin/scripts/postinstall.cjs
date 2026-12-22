@@ -32,17 +32,16 @@ const path = require("node:path");
 const OVERRIDE_ENV = "PLANNOTATOR_OPENCODE_POSTINSTALL";
 
 /** True when a path has a `node_modules` segment (either separator). */
-function isInsideNodeModules(dir) {
-  return String(dir)
-    .split(/[\\/]+/)
+const isInsideNodeModules = (dir) =>
+  String(dir)
+    .split(/[\\/]+/u)
     .some((segment) => segment.toLowerCase() === "node_modules");
-}
 
 /**
  * Decide whether to copy. Returns { copy, reason }.
  * The override env wins; otherwise copy only for an installed package.
  */
-function shouldCopy(packageDir, env) {
+const shouldCopy = (packageDir, env) => {
   const value =
     env && typeof env[OVERRIDE_ENV] === "string"
       ? env[OVERRIDE_ENV].trim().toLowerCase()
@@ -57,29 +56,29 @@ function shouldCopy(packageDir, env) {
     return { copy: true, reason: "installed" };
   }
   return { copy: false, reason: "workspace" };
-}
+};
 
 /**
  * ${XDG_CONFIG_HOME:-$HOME/.config}/opencode, as the old shell script and
  * OpenCode itself resolve it (an empty XDG_CONFIG_HOME counts as unset).
  */
-function opencodeConfigDir(env, homedir) {
+const opencodeConfigDir = (env, homedir) => {
   const xdg = env && env.XDG_CONFIG_HOME;
   const base = xdg ? xdg : path.join(homedir, ".config");
   return path.join(base, "opencode");
-}
+};
 
-function attempt(fn) {
+const attempt = (fn) => {
   try {
     fn();
     return true;
   } catch {
     return false;
   }
-}
+};
 
 /** Copy the stubs and the skill. Never throws. Returns the files written. */
-function copyAssets(packageDir, configDir) {
+const copyAssets = (packageDir, configDir) => {
   const written = [];
 
   const commandsSrc = path.join(packageDir, "commands");
@@ -117,10 +116,10 @@ function copyAssets(packageDir, configDir) {
   }
 
   return written;
-}
+};
 
 /** Options are for tests: packageDir, env, homedir. Never throws. */
-function run(options) {
+const run = (options) => {
   const opts = options || {};
   const packageDir = opts.packageDir || path.resolve(__dirname, "..");
   const env = opts.env || process.env;
@@ -141,7 +140,7 @@ function run(options) {
     decision,
     written: copyAssets(packageDir, opencodeConfigDir(env, homedir)),
   };
-}
+};
 
 module.exports = {
   OVERRIDE_ENV,

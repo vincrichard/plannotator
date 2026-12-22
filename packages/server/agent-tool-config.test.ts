@@ -217,11 +217,11 @@ describe("the agent tool advert on the Bun servers", () => {
 
   // The CLI reads the launching host once per process from the pull-bridge
   // env the mod / OpenCode 2 plugin set, so each case runs in its own process.
-  async function launchingHost(
+  const launchingHost = async (
     env: Record<string, string>,
     discard = false,
     advert = false
-  ): Promise<string | null> {
+  ): Promise<string | null> => {
     const dir = mkdtempSync(join(tmpdir(), "plannotator-launching-host-"));
     try {
       const runner = join(dir, "runner.ts");
@@ -261,7 +261,7 @@ describe("the agent tool advert on the Bun servers", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }
+  };
 
   test("the launching host comes from the pull-bridge env; kept in remote mode and after a --tailscale discard", async () => {
     const mod = {

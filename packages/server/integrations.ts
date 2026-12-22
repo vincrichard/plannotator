@@ -42,7 +42,7 @@ export {
  * Extract tags from markdown content using simple heuristics
  * Includes project name detection (git repo or directory name)
  */
-export async function extractTags(markdown: string): Promise<string[]> {
+export const extractTags = async (markdown: string): Promise<string[]> => {
   const tags = new Set<string>(["plannotator"]);
 
   // Add project name tag (git repo name or directory fallback)
@@ -69,20 +69,20 @@ export async function extractTags(markdown: string): Promise<string[]> {
   ]);
 
   // Extract from first H1 title
-  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
+  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/imu.exec(
     markdown
   );
   if (h1Match?.[1]) {
     const titleWords = h1Match[1]
       .toLowerCase()
-      .replaceAll(/[^\w\s-]/g, " ")
-      .split(/\s+/)
+      .replaceAll(/[^\w\s-]/gu, " ")
+      .split(/\s+/u)
       .filter((word) => word.length > 2 && !stopWords.has(word));
     titleWords.slice(0, 3).forEach((word) => tags.add(word));
   }
 
   // Extract code fence languages
-  const langMatches = markdown.matchAll(/```(\w+)/g);
+  const langMatches = markdown.matchAll(/```(\w+)/gu);
   const seenLangs = new Set<string>();
   for (const [, lang] of langMatches) {
     if (!lang) {
@@ -101,16 +101,16 @@ export async function extractTags(markdown: string): Promise<string[]> {
   }
 
   return [...tags].slice(0, 7);
-}
+};
 
 // --- Obsidian Integration ---
 
 /**
  * Save plan to Obsidian vault with cross-platform path handling
  */
-export async function saveToObsidian(
+export const saveToObsidian = async (
   config: ObsidianConfig
-): Promise<IntegrationResult> {
+): Promise<IntegrationResult> => {
   try {
     const { vaultPath, folder, plan } = config;
 
@@ -166,14 +166,14 @@ export async function saveToObsidian(
     const message = error instanceof Error ? error.message : "Unknown error";
     return { success: false, error: message };
   }
-}
+};
 
 /**
  * Save plan to Bear using x-callback-url
  */
-export async function saveToBear(
+export const saveToBear = async (
   config: BearConfig
-): Promise<IntegrationResult> {
+): Promise<IntegrationResult> => {
   try {
     const { plan, customTags, tagPosition = "append" } = config;
 
@@ -194,14 +194,14 @@ export async function saveToBear(
     const message = error instanceof Error ? error.message : "Unknown error";
     return { success: false, error: message };
   }
-}
+};
 
 /**
  * Save plan to Octarine using octarine:// URI scheme
  */
-export async function saveToOctarine(
+export const saveToOctarine = async (
   config: OctarineConfig
-): Promise<IntegrationResult> {
+): Promise<IntegrationResult> => {
   try {
     const { plan } = config;
     const workspace = config.workspace.trim();
@@ -212,7 +212,7 @@ export async function saveToOctarine(
 
     const filename = generateFilename(plan);
     // Strip .md — Octarine auto-adds it
-    const basename = filename.replace(/\.md$/, "");
+    const basename = filename.replace(/\.md$/u, "");
     const path = folder ? `${folder}/${basename}` : basename;
 
     const tags = await extractTags(plan);
@@ -228,4 +228,4 @@ export async function saveToOctarine(
     const message = error instanceof Error ? error.message : "Unknown error";
     return { success: false, error: message };
   }
-}
+};

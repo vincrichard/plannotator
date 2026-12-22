@@ -39,7 +39,7 @@ export interface InboxEntry {
 }
 
 /** The entry an `inbox.json` holds, or null when it is missing or malformed. */
-export function readInboxEntry(file: string): InboxEntry | null {
+export const readInboxEntry = (file: string): InboxEntry | null => {
   try {
     const value = JSON.parse(
       readFileSync(file, "utf-8")
@@ -65,42 +65,42 @@ export function readInboxEntry(file: string): InboxEntry | null {
   } catch {
     return null;
   }
-}
+};
 
 /** The entry in `<dataDir>/inbox/inbox.json`. Refuses the real data directory outright. */
-export function inboxEntryOf(dataDir: string): InboxEntry | null {
+export const inboxEntryOf = (dataDir: string): InboxEntry | null => {
   if (!isScratchDataDir(dataDir)) {
     throw new Error(
       `refusing to read ${dataDir}: not a scratch data dir (it may be a real Inbox)`
     );
   }
   return readInboxEntry(join(dataDir, "inbox", "inbox.json"));
-}
+};
 
-export function isAlive(pid: number): boolean {
+export const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }
-}
+};
 
 /** The command line runs the Inbox server, never `inbox mcp`. */
-function runsInbox(pid: number): boolean {
+const runsInbox = (pid: number): boolean => {
   const args =
     spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf-8" })
       .stdout ?? "";
   return (
-    /(?:^|[\s/])(?:plannotator|index\.ts) inbox(?:\s|$)/.test(args) &&
-    !/ inbox mcp(?:\s|$)/.test(args)
+    /(?:^|[\s/])(?:plannotator|index\.ts) inbox(?:\s|$)/u.test(args) &&
+    !/ inbox mcp(?:\s|$)/u.test(args)
   );
-}
+};
 
 /** What the port says: the Inbox's own health answer, nothing (refused or no answer), or something else. */
-async function health(
+const health = async (
   port: number
-): Promise<{ pid: number; serverSession: string } | "nothing" | "other"> {
+): Promise<{ pid: number; serverSession: string } | "nothing" | "other"> => {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/inbox/health`, {
       signal: AbortSignal.timeout(2000),
@@ -117,12 +117,12 @@ async function health(
     // A refused connection or a timeout is "nothing answers"; a page that is not JSON is someone else.
     return error instanceof SyntaxError ? "other" : "nothing";
   }
-}
+};
 
 /** The process's working directory: /proc on Linux, `lsof` elsewhere; null when neither says. */
-function cwdOf(pid: number): string | null {
+const cwdOf = (pid: number): string | null => {
   try {
-    return readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, "");
+    return readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/u, "");
   } catch {
     // Not Linux, or gone.
   }
@@ -131,25 +131,25 @@ function cwdOf(pid: number): string | null {
       encoding: "utf-8",
     }).stdout ?? "";
   const line = out.split("\n").find((l) => l.startsWith("n"));
-  return line ? line.slice(1).replace(/ \(deleted\)$/, "") : null;
-}
+  return line ? line.slice(1).replace(/ \(deleted\)$/u, "") : null;
+};
 
-function realOrResolved(path: string): string {
+const realOrResolved = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {
     return resolve(path);
   }
-}
+};
 
 const inside = (path: string, root: string) =>
   path === root || path.startsWith(`${root}${sep}`);
 
 /** This entry's process is the Inbox the scratch folder `root` started (see the header). */
-export async function provenInbox(
+export const provenInbox = async (
   entry: InboxEntry,
   root: string
-): Promise<boolean> {
+): Promise<boolean> => {
   // The test's own folder: a scratch folder, never the person's data dir or a folder holding it.
   if (!isScratchDataDir(root)) {
     return false;
@@ -179,18 +179,18 @@ export async function provenInbox(
   }
   const realRoot = realOrResolved(root);
   return inside(cwd, realRoot) || inside(realOrResolved(cwd), realRoot);
-}
+};
 
 /**
  * Send `signal` to the entry's Inbox when it is proven for `root`. Returns
  * whether it was sent; a process that is already gone, or cannot be proven,
  * is left alone.
  */
-export async function signalProvenInbox(
+export const signalProvenInbox = async (
   entry: InboxEntry | null,
   root: string,
   signal: NodeJS.Signals
-): Promise<boolean> {
+): Promise<boolean> => {
   if (!entry || !(await provenInbox(entry, root))) {
     return false;
   }
@@ -200,14 +200,14 @@ export async function signalProvenInbox(
   } catch {
     return false;
   }
-}
+};
 
 /** Like `signalProvenInbox`, but a test that means to signal its own Inbox fails when it cannot. */
-export async function mustSignalInbox(
+export const mustSignalInbox = async (
   entry: InboxEntry | null,
   root: string,
   signal: NodeJS.Signals
-): Promise<InboxEntry> {
+): Promise<InboxEntry> => {
   if (!entry) {
     throw new Error(`no Inbox entry to ${signal}`);
   }
@@ -217,27 +217,32 @@ export async function mustSignalInbox(
     );
   }
   return entry;
-}
+};
 
-export async function waitGone(pids: number[], ms: number): Promise<number[]> {
+export const waitGone = async (
+  pids: number[],
+  ms: number
+): Promise<number[]> => {
   const deadline = Date.now() + ms;
   let left = pids.filter(isAlive);
   while (left.length > 0 && Date.now() < deadline) {
-    await new Promise((done) => setTimeout(done, 100));
+    await new Promise((done) => {
+      setTimeout(done, 100);
+    });
     left = left.filter(isAlive);
   }
   return left;
-}
+};
 
 /**
  * Stop every proven Inbox among `targets`: SIGTERM (the clean stop takes a
  * tailnet mapping down), then SIGKILL what is still the same proven process
  * after `graceMs`. Signal `SIGKILL` straight away with `{ signal: "SIGKILL" }`.
  */
-export async function stopProvenInboxes(
+export const stopProvenInboxes = async (
   targets: readonly { entry: InboxEntry; root: string }[],
   options: { graceMs?: number; signal?: "SIGTERM" | "SIGKILL" } = {}
-): Promise<void> {
+): Promise<void> => {
   const proven = new Map<number, { entry: InboxEntry; root: string }>();
   for (const target of targets) {
     if (
@@ -271,4 +276,4 @@ export async function stopProvenInboxes(
     }
   }
   await waitGone(pids, 2000);
-}
+};

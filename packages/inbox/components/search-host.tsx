@@ -14,7 +14,9 @@ const SearchPalette = lazy(() => import("#search-palette"));
 
 export type { SearchLanding } from "../search/search-palette";
 
-export function SearchHost(props: SearchPaletteProps & { mounted: boolean }) {
+export const SearchHost = (
+  props: SearchPaletteProps & { mounted: boolean }
+) => {
   const { mounted, ...palette } = props;
   if (!mounted) {
     return null;
@@ -24,4 +26,4 @@ export function SearchHost(props: SearchPaletteProps & { mounted: boolean }) {
       <SearchPalette {...palette} />
     </Suspense>
   );
-}
+};

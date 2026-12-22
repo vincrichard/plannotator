@@ -121,9 +121,9 @@ export interface InboxTailscaleContext {
 }
 
 /** The words for a route that exposes the window's own port, for Settings and stderr. */
-export function exposureWarning(
+export const exposureWarning = (
   exposed: readonly InboxTailnetExposure[]
-): string {
+): string => {
   const ports = exposed
     .map((e) => e.https_port)
     .filter((p): p is number => p !== null);
@@ -134,7 +134,7 @@ export function exposureWarning(
     `A tailscale serve mapping${where} points at the Inbox's own port. It exposes the whole Inbox, its agent tools (MCP) included, ` +
     "to everyone on your tailnet, so the Inbox refuses every request that comes through it. Replace it with the owner-only address."
   );
-}
+};
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -142,12 +142,12 @@ const JSON_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-function refusal(
+const refusal = (
   path: string,
   status: number,
   code: string,
   message: string
-): Response {
+): Response => {
   if (path.startsWith("/api/") || path === "/mcp") {
     return new Response(JSON.stringify({ error: message, code }), {
       status,
@@ -162,9 +162,9 @@ function refusal(
       "X-Content-Type-Options": "nosniff",
     },
   });
-}
+};
 
-export function createInboxTailscale(context: InboxTailscaleContext) {
+export const createInboxTailscale = (context: InboxTailscaleContext) => {
   const run = context.tailscale ?? runTailscale;
   let runFlag = context.flag === true;
   let listener: ReturnType<typeof Bun.serve> | null = null;
@@ -282,9 +282,9 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
       hostname: "127.0.0.1",
       port: 0,
       idleTimeout: 0,
-      ...(context.maxRequestBodySize !== undefined
-        ? { maxRequestBodySize: context.maxRequestBodySize }
-        : {}),
+      ...(context.maxRequestBodySize === undefined
+        ? {}
+        : { maxRequestBodySize: context.maxRequestBodySize }),
       fetch: listenerFetch,
     });
     return listener.port as number;
@@ -398,7 +398,7 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
     }
     const detail =
       error instanceof Error
-        ? error.message.replace(/^--tailscale:\s*/, "")
+        ? error.message.replace(/^--tailscale:\s*/u, "")
         : String(error);
     return `Tailscale could not publish the Inbox. ${detail}`;
   };
@@ -653,7 +653,7 @@ export function createInboxTailscale(context: InboxTailscaleContext) {
     /** The tailnet-only listener's port while published (tests). */
     listenerPort: () => (listener ? (listener.port as number) : null),
   };
-}
+};
 
 export type InboxTailscale = ReturnType<typeof createInboxTailscale>;
 
@@ -662,10 +662,10 @@ export type InboxTailscale = ReturnType<typeof createInboxTailscale>;
  * mapping a crashed run left, by the ports inbox.json kept. Nothing is
  * spawned when there is none.
  */
-export function takeDownInboxTailscale(
+export const takeDownInboxTailscale = (
   dataDir: string,
   run: TailscaleRunner = runTailscale
-): "removed" | "none" | "failed" {
+): "removed" | "none" | "failed" => {
   const kept = readInboxRegistry(dataDir)?.tailscale;
   if (!kept?.https_port || !kept.proxy_port) {
     return "none";
@@ -673,4 +673,4 @@ export function takeDownInboxTailscale(
   return takeDownOwnServeMapping(run, kept.https_port, [
     `http://127.0.0.1:${kept.proxy_port}`,
   ]);
-}
+};

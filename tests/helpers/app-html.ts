@@ -13,11 +13,11 @@ export interface RawResponse {
  * advertise its own Accept-Encoding and transparently decode, hiding exactly
  * what these tests check.
  */
-export function rawRequest(
+export const rawRequest = (
   url: string,
   options: { method?: string; headers?: Record<string, string> } = {}
-): Promise<RawResponse> {
-  return new Promise((resolve, reject) => {
+): Promise<RawResponse> =>
+  new Promise((resolve, reject) => {
     const req = request(
       url,
       { method: options.method ?? "GET", headers: options.headers ?? {} },
@@ -37,26 +37,25 @@ export function rawRequest(
     req.on("error", reject);
     req.end();
   });
-}
 
 /** A large, compressible, non-ASCII page so byte/char confusion would show. */
-export function makeAppHtml(tag: string): string {
+export const makeAppHtml = (tag: string): string => {
   const filler = Array.from(
     { length: 4000 },
     (_, i) => `<p data-i="${i}">plan · ${tag} ✓ ${i}</p>`
   ).join("");
   return `<!doctype html><html><head><title>${tag}</title></head><body>${filler}</body></html>`;
-}
+};
 
 /**
  * A local-only session serves the page exactly as before #1617, whatever the
  * browser advertises: the original bytes, `Content-Type` only, no encoding
  * and no `Vary`.
  */
-export async function expectUncompressedLocalPage(
+export const expectUncompressedLocalPage = async (
   pageUrl: string,
   html: string
-): Promise<void> {
+): Promise<void> => {
   const original = Buffer.from(html, "utf-8");
   for (const headers of [
     { "accept-encoding": "gzip, deflate, br, zstd" },
@@ -70,17 +69,17 @@ export async function expectUncompressedLocalPage(
     expect(res.headers["content-type"]).toBe("text/html");
     expect(res.body.equals(original)).toBe(true);
   }
-}
+};
 
 /**
  * The negotiation matrix every app-HTML route of a network-reachable session
  * (remote mode or --tailscale) must satisfy, against a live server. `pageUrl`
  * is any SPA route that falls through to the app page.
  */
-export async function expectAppHtmlNegotiation(
+export const expectAppHtmlNegotiation = async (
   pageUrl: string,
   html: string
-): Promise<void> {
+): Promise<void> => {
   const original = Buffer.from(html, "utf-8");
 
   const brotli = await rawRequest(pageUrl, {
@@ -133,4 +132,4 @@ export async function expectAppHtmlNegotiation(
   expect(head.status).toBe(200);
   expect(head.headers["content-type"]).toBe("text/html");
   expect(head.body.length).toBe(0);
-}
+};

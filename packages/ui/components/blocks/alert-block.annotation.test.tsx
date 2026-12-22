@@ -32,7 +32,7 @@ const alertMod = hasDom ? await import("./alert-block") : null;
 
 const BODY = "**Browser quirks**\n\nSafari drops the label when ALPHA happens.";
 
-function Harness({
+const Harness = ({
   resultRef,
   added,
   body,
@@ -42,7 +42,7 @@ function Harness({
   added: Annotation[];
   body: string;
   lead?: string | undefined;
-}) {
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { useAnnotationHighlighter } = must(hookMod, "hookMod");
   const { AlertBlock } = must(alertMod, "alertMod");
@@ -63,15 +63,15 @@ function Harness({
       <p data-block-id="p-1">Trailing paragraph BRAVO.</p>
     </div>
   );
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(
+const mount = async (
   added: Annotation[],
   options: { body?: string; lead?: string } = {}
-): Promise<{ readonly current: HookReturn }> {
+): Promise<{ readonly current: HookReturn }> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -93,11 +93,11 @@ async function mount(
       return must(resultRef.current, "hook");
     },
   };
-}
+};
 
 /** Whitespace-free comparison: the painted marks carry no separator between
  *  elements while the selection string does. */
-const compact = (value: string): string => value.replaceAll(/\s+/g, "");
+const compact = (value: string): string => value.replaceAll(/\s+/gu, "");
 
 /** Everything the highlighter painted, in document order. */
 const paintedText = (): string =>
@@ -149,7 +149,7 @@ afterEach(async () => {
 
 /** A drag that starts at the left edge of the title row (over the icon, where
  *  the hidden type word lives) and ends at the end of the title. */
-function titleRowRange(): Range {
+const titleRowRange = (): Range => {
   const srOnly = document.querySelector(".alert-title .sr-only");
   const titleText = [...document.querySelectorAll(".alert-title span")]
     .map((el) => el.lastChild)
@@ -167,7 +167,7 @@ function titleRowRange(): Range {
   range.setStart(srOnly.firstChild, 0);
   range.setEnd(titleText, must(titleText.textContent, "titleText").length);
   return range;
-}
+};
 
 describe("alert title annotations", () => {
   test.skipIf(!hasDom)(

@@ -16,8 +16,10 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function showable(overrides: Partial<TerminalToolsAnnouncementGateState> = {}) {
-  return terminalToolsAnnouncementCanShow({
+const showable = (
+  overrides: Partial<TerminalToolsAnnouncementGateState> = {}
+) =>
+  terminalToolsAnnouncementCanShow({
     announcementPending: true,
     isLoading: false,
     readOnlySession: false,
@@ -25,7 +27,6 @@ function showable(overrides: Partial<TerminalToolsAnnouncementGateState> = {}) {
     otherFirstRunDialogVisible: false,
     ...overrides,
   });
-}
 
 afterEach(() => {
   memory.clear();

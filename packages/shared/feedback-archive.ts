@@ -267,9 +267,9 @@ export interface FeedbackArchiveInput {
  * sanitizeTag'd, which is also what keeps a caller-derived name (the review
  * server reads it off the repo path) from ever escaping the archive directory.
  */
-export function normalizeFeedbackProject(
+export const normalizeFeedbackProject = (
   project: string | null | undefined
-): string {
+): string => {
   if (!project) {
     return "_unknown";
   }
@@ -277,7 +277,7 @@ export function normalizeFeedbackProject(
     return project;
   }
   return sanitizeTag(project) ?? "_unknown";
-}
+};
 
 /**
  * Best-effort project name for a server that has a working directory but no
@@ -285,35 +285,25 @@ export function normalizeFeedbackProject(
  * chain without shelling out to git: the review cwd is already the repo root
  * for every local VCS provider.
  */
-export function deriveFeedbackProject(cwd: string | undefined): string {
+export const deriveFeedbackProject = (cwd: string | undefined): string => {
   if (!cwd) {
     return "_unknown";
   }
   return extractDirName(cwd) ?? extractRepoName(cwd) ?? "_unknown";
-}
+};
 
-function feedbackProjectDir(project: string): string {
-  return join(
-    getPlannotatorDataDir(),
-    "feedback",
-    normalizeFeedbackProject(project)
-  );
-}
+const feedbackProjectDir = (project: string): string =>
+  join(getPlannotatorDataDir(), "feedback", normalizeFeedbackProject(project));
 
 /** Filesystem-safe ISO stamp, same convention as `saveAnnotateSubmission`. */
-function stamp(now: Date): string {
-  return now.toISOString().replaceAll(/[:.]/g, "-");
-}
+const stamp = (now: Date): string =>
+  now.toISOString().replaceAll(/[:.]/gu, "-");
 
-function asString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
+const asString = (value: unknown): string | undefined =>
+  typeof value === "string" && value.length > 0 ? value : undefined;
 
-function asNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? value
-    : undefined;
-}
+const asNumber = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 /**
  * Shallow-normalize one submitted annotation.
@@ -325,7 +315,7 @@ function asNumber(value: unknown): number | undefined {
  * the submitted feedback text already embeds them — but must stay
  * distinguishable from what the human wrote.
  */
-function normalizeAnnotation(raw: unknown): FeedbackAnnotationRecord {
+const normalizeAnnotation = (raw: unknown): FeedbackAnnotationRecord => {
   if (typeof raw !== "object" || raw === null) {
     return {};
   }
@@ -452,7 +442,7 @@ function normalizeAnnotation(raw: unknown): FeedbackAnnotationRecord {
     record.questionAnswer = questionAnswer;
   }
   return record;
-}
+};
 
 const SURFACE_TITLES: Record<FeedbackSurface, string> = {
   plan: "Plan review feedback",
@@ -469,7 +459,9 @@ const SURFACE_TITLES: Record<FeedbackSurface, string> = {
  * Render the human-readable sidecar: a short metadata header plus the exact
  * feedback text the agent received.
  */
-export function renderFeedbackRecordMarkdown(record: FeedbackRecord): string {
+export const renderFeedbackRecordMarkdown = (
+  record: FeedbackRecord
+): string => {
   const lines: string[] = [
     `# ${SURFACE_TITLES[record.surface] ?? "Feedback"}`,
     "",
@@ -533,7 +525,7 @@ export function renderFeedbackRecordMarkdown(record: FeedbackRecord): string {
   );
   lines.push("");
   return lines.join("\n");
-}
+};
 
 /**
  * Append one submitted-feedback record to the archive.
@@ -548,9 +540,9 @@ export function renderFeedbackRecordMarkdown(record: FeedbackRecord): string {
  * index line can never name a file that does not exist. An orphan sidecar
  * after a failed append is harmless; a dangling reference would not be.
  */
-export function appendFeedbackRecord(
+export const appendFeedbackRecord = (
   input: FeedbackArchiveInput
-): string | null {
+): string | null => {
   try {
     const now = input.now ?? new Date();
     const project = normalizeFeedbackProject(input.project);
@@ -595,7 +587,7 @@ export function appendFeedbackRecord(
       const base = `${stamp(now)}-${input.surface}-${input.decision}`;
       let name = `${base}.md`;
       const body = renderFeedbackRecordMarkdown(record);
-      for (let n = 2; ; n++) {
+      for (let n = 2; ; n += 1) {
         try {
           writeFileSync(join(recordsDir, name), body, {
             encoding: "utf-8",
@@ -646,7 +638,7 @@ export function appendFeedbackRecord(
     );
     return null;
   }
-}
+};
 
 /**
  * Read a project's archive, skipping unparsable lines.
@@ -661,7 +653,7 @@ export function appendFeedbackRecord(
  * SEMANTICS should filter `v <= 1` itself; fields are only ever added, never
  * repurposed, so a v2 would mean a real shape change rather than new keys.
  */
-export function parseFeedbackIndex(contents: string): FeedbackRecord[] {
+export const parseFeedbackIndex = (contents: string): FeedbackRecord[] => {
   const records: FeedbackRecord[] = [];
   for (const line of contents.split("\n")) {
     const trimmed = line.trim();
@@ -682,7 +674,7 @@ export function parseFeedbackIndex(contents: string): FeedbackRecord[] {
     }
   }
   return records;
-}
+};
 
 /**
  * Count the files a patch touches, for the record's `changedFiles` metadata.
@@ -693,12 +685,12 @@ export function parseFeedbackIndex(contents: string): FeedbackRecord[] {
  * The `diff --git` header always names a real path on both sides (deletions
  * do not put /dev/null there), so the b side alone is one entry per file.
  */
-export function countChangedFiles(patch: string | null | undefined): number {
+export const countChangedFiles = (patch: string | null | undefined): number => {
   if (!patch) {
     return 0;
   }
   const files = new Set<string>();
-  const re = /^diff --git a\/(.+?) b\/(.+)$/gm;
+  const re = /^diff --git a\/(.+?) b\/(.+)$/gmu;
   let match: RegExpExecArray | null;
   while ((match = re.exec(patch)) !== null) {
     if (match[2] !== undefined) {
@@ -706,9 +698,8 @@ export function countChangedFiles(patch: string | null | undefined): number {
     }
   }
   return files.size;
-}
+};
 
 /** Absolute path of a project's archive index (for callers that report it). */
-export function feedbackIndexPath(project: string): string {
-  return join(feedbackProjectDir(project), "index.jsonl");
-}
+export const feedbackIndexPath = (project: string): string =>
+  join(feedbackProjectDir(project), "index.jsonl");

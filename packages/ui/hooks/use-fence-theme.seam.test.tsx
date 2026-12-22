@@ -45,12 +45,12 @@ afterEach(() => {
   }
 });
 
-function renderFenceTheme(): string {
+const renderFenceTheme = (): string => {
   let seen = "";
-  function Probe() {
+  const Probe = () => {
     seen = useFenceTheme();
     return null;
-  }
+  };
   const host = document.createElement("div");
   document.body.append(host);
   const r = createRoot(host);
@@ -59,7 +59,7 @@ function renderFenceTheme(): string {
     r.render(<Probe />);
   });
   return seen;
-}
+};
 
 describe("fence theme seam", () => {
   test("without a resolver, resolution is the built-in map", () => {

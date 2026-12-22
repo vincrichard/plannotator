@@ -44,7 +44,7 @@ export interface ResizeHandleProps {
   style: React.CSSProperties;
 }
 
-export function useResizablePanel({
+export const useResizablePanel = ({
   storageKey,
   defaultWidth = 288,
   minWidth = 200,
@@ -56,7 +56,7 @@ export function useResizablePanel({
   apply,
   onClick,
   clickThreshold = 4,
-}: UseResizablePanelOptions) {
+}: UseResizablePanelOptions) => {
   const [width, setWidth] = useState(() => {
     const saved = storage.getItem(storageKey);
     if (saved) {
@@ -216,4 +216,4 @@ export function useResizablePanel({
       style: { touchAction: "none" },
     } as ResizeHandleProps,
   };
-}
+};

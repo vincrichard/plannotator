@@ -38,7 +38,7 @@ export interface AttachmentStepperProps {
 }
 
 /** Two lines: where the button goes, then its keys. */
-function StepTip({
+const StepTip = ({
   text,
   keys,
   children,
@@ -46,33 +46,31 @@ function StepTip({
   text: string;
   keys: string[];
   children: React.ReactElement;
-}) {
-  return (
-    <Tooltip
-      side="top"
-      wide
-      content={
-        <span className="flex flex-col gap-1">
-          <span>{text}</span>
-          {keys.length > 0 && (
-            <span className="text-muted-foreground flex items-center gap-1">
-              {keys.map((key, i) => (
-                <span key={key} className="flex items-center gap-1">
-                  {i > 0 && <span>or</span>}
-                  <kbd className="border-border/60 bg-muted text-foreground/80 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border px-1 font-mono text-[10px] leading-none">
-                    {key}
-                  </kbd>
-                </span>
-              ))}
-            </span>
-          )}
-        </span>
-      }
-    >
-      {children}
-    </Tooltip>
-  );
-}
+}) => (
+  <Tooltip
+    side="top"
+    wide
+    content={
+      <span className="flex flex-col gap-1">
+        <span>{text}</span>
+        {keys.length > 0 && (
+          <span className="text-muted-foreground flex items-center gap-1">
+            {keys.map((key, i) => (
+              <span key={key} className="flex items-center gap-1">
+                {i > 0 && <span>or</span>}
+                <kbd className="border-border/60 bg-muted text-foreground/80 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border px-1 font-mono text-[10px] leading-none">
+                  {key}
+                </kbd>
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+    }
+  >
+    {children}
+  </Tooltip>
+);
 
 /**
  * The stepper in the bar under the open file (design record
@@ -82,7 +80,7 @@ function StepTip({
  * the list of every file, grouped by message, upward from the bar. The words
  * follow the annotate bundle switcher ("2 of 3 · mock.html").
  */
-export function AttachmentStepper(props: AttachmentStepperProps) {
+export const AttachmentStepper = (props: AttachmentStepperProps) => {
   const { steps, index, phone, menuOpen } = props;
   const total = steps.length;
   const current = steps[index];
@@ -410,4 +408,4 @@ export function AttachmentStepper(props: AttachmentStepperProps) {
       {list}
     </nav>
   );
-}
+};

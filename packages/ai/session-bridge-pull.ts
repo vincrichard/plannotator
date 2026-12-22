@@ -150,14 +150,12 @@ const BRIDGE_HOSTS: ReadonlySet<string> = new Set([
   "t3",
 ]);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
 
 /** A poll answer: always advertises the protocol features this server knows. */
-function pollReply(body: Record<string, unknown>): Response {
-  return json({ ...body, features: SESSION_BRIDGE_POLL_FEATURES });
-}
+const pollReply = (body: Record<string, unknown>): Response =>
+  json({ ...body, features: SESSION_BRIDGE_POLL_FEATURES });
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -167,22 +165,24 @@ function json(body: unknown, status = 200): Response {
 }
 
 /** Constant-time string comparison (both sides are short ASCII tokens). */
-function tokensEqual(a: string, b: string): boolean {
+const tokensEqual = (a: string, b: string): boolean => {
   if (a.length !== b.length) {
     return false;
   }
   let diff = 0;
-  for (let i = 0; i < a.length; i++) {
+  for (let i = 0; i < a.length; i += 1) {
     diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
   return diff === 0;
-}
+};
 
 /** Parse `turn,transient` style mode lists. Unknown entries are ignored; empty means turn only. */
-export function parseSessionBridgeModes(value: string | undefined | null): {
+export const parseSessionBridgeModes = (
+  value: string | undefined | null
+): {
   turn: boolean;
   transient: boolean;
-} {
+} => {
   const parts = (value ?? "")
     .split(",")
     .map((part) => part.trim().toLowerCase())
@@ -193,16 +193,16 @@ export function parseSessionBridgeModes(value: string | undefined | null): {
     return { turn: true, transient: false };
   }
   return { turn, transient };
-}
+};
 
 /**
  * Read (and REMOVE) the pull-bridge config a host put in the environment, so
  * the token is not inherited by anything this process spawns later (agent
  * jobs, the agent terminal). Returns undefined when absent or malformed.
  */
-export function takePullSessionBridgeConfig(
+export const takePullSessionBridgeConfig = (
   env: Record<string, string | undefined>
-): PullSessionBridgeConfig | undefined {
+): PullSessionBridgeConfig | undefined => {
   const token = env[SESSION_BRIDGE_TOKEN_ENV]?.trim();
   const host = env[SESSION_BRIDGE_HOST_ENV]?.trim();
   const modes = env[SESSION_BRIDGE_MODES_ENV];
@@ -218,7 +218,7 @@ export function takePullSessionBridgeConfig(
     host: host as SessionBridgeHost,
     modes: parseSessionBridgeModes(modes),
   };
-}
+};
 
 interface ActiveAsk {
   askId: string;
@@ -248,9 +248,9 @@ interface OpenPoll {
   timer: ReturnType<typeof setTimeout>;
 }
 
-export function createPullSessionBridge(
+export const createPullSessionBridge = (
   options: PullSessionBridgeOptions
-): PullSessionBridge {
+): PullSessionBridge => {
   const now = options.now ?? (() => Date.now());
   const connectTimeoutMs = options.connectTimeoutMs ?? 30_000;
   const goneAfterMs = options.goneAfterMs ?? 30_000;
@@ -496,7 +496,7 @@ export function createPullSessionBridge(
       );
     }
     const header = req.headers.get("authorization") ?? "";
-    const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
+    const match = /^Bearer\s+(\S+)$/iu.exec(header.trim());
     if (!match?.[1] || !tokensEqual(match[1], options.token)) {
       return json(
         {
@@ -748,4 +748,4 @@ export function createPullSessionBridge(
       failForGone();
     },
   };
-}
+};

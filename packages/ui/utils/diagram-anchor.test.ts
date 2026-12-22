@@ -55,17 +55,17 @@ const FIXTURES = join(
 );
 const RENDER_ID = "diagram-fixture";
 
-function loadSvg(name: string): SVGSVGElement {
+const loadSvg = (name: string): SVGSVGElement => {
   const markup = readFileSync(join(FIXTURES, `${name}.svg`), "utf-8");
   const svg = parseInertSvg(markup);
   if (svg === null) {
     throw new Error(`fixture ${name} has no svg root`);
   }
   return svg;
-}
+};
 
 /** Every addressable part the codec describes in a fixture, by element id. */
-function describeAll(svg: Element): Map<string, DiagramTarget> {
+const describeAll = (svg: Element): Map<string, DiagramTarget> => {
   const out = new Map<string, DiagramTarget>();
   for (const el of [...svg.querySelectorAll(DIAGRAM_TARGET_SELECTOR)]) {
     const target = targetFromElement(svg, el, RENDER_ID);
@@ -74,7 +74,7 @@ function describeAll(svg: Element): Map<string, DiagramTarget> {
     }
   }
   return out;
-}
+};
 
 describe.if(hasDom)(
   "the flowchart family (06-flowchart-review-decision, 01-flowchart-td-subgraphs)",
@@ -561,7 +561,8 @@ describe.if(hasDom)("edge labels, duplicate labels, and the hit layer", () => {
     const svg = loadSvg("06-flowchart-review-decision");
     const dataIdBefore = svg.querySelectorAll('[data-id="L_D_M_0"]').length;
     widenEdgeHitAreas(svg);
-    widenEdgeHitAreas(svg); // idempotent
+    // idempotent
+    widenEdgeHitAreas(svg);
     const layers = svg.querySelectorAll("[data-diagram-hit-layer]");
     expect(layers.length).toBe(1);
     expect(svg.lastElementChild).toBe(at(layers, 0));

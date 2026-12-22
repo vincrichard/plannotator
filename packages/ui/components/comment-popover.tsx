@@ -156,11 +156,11 @@ const draftStore = createComposerDraftStore<{
 }>("popovers");
 
 /** Mirrors the latest text + images into `draftStore[draftKey]` so they outlive popover unmount. No-op without a key. */
-function useCommentDraftSync(
+const useCommentDraftSync = (
   draftKey: string | undefined,
   text: string,
   images: ImageAttachment[]
-) {
+) => {
   useEffect(() => {
     if (!draftKey) {
       return;
@@ -171,7 +171,7 @@ function useCommentDraftSync(
       draftStore.delete(draftKey);
     }
   }, [draftKey, text, images]);
-}
+};
 
 interface CommentPopoverPosition {
   top: number;
@@ -182,10 +182,10 @@ interface CommentPopoverPosition {
   requiresExpanded: boolean;
 }
 
-export function computeCommentPopoverPosition(
+export const computeCommentPopoverPosition = (
   anchorRect: Pick<DOMRect, "top" | "right" | "bottom" | "left" | "width">,
   bounds: VisibleViewportBounds
-): CommentPopoverPosition {
+): CommentPopoverPosition => {
   const spaceBelow = Math.max(0, bounds.bottom - anchorRect.bottom - GAP);
   const spaceAbove = Math.max(0, anchorRect.top - bounds.top - GAP);
   const flipAbove = spaceBelow < 280 && spaceAbove > spaceBelow;
@@ -205,7 +205,7 @@ export function computeCommentPopoverPosition(
     maxHeight,
     requiresExpanded: maxHeight < 280,
   };
-}
+};
 
 export const CommentPopover: React.FC<CommentPopoverProps> = ({
   anchorEl,
@@ -613,7 +613,7 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
     text,
     setText,
     textareaRef,
-    ...(mentionSource !== undefined ? { source: mentionSource } : {}),
+    ...(mentionSource === undefined ? {} : { source: mentionSource }),
   });
 
   // The mention half of the composer's highlight layer: present for the whole
@@ -626,9 +626,9 @@ export const CommentPopover: React.FC<CommentPopoverProps> = ({
       mentionSource
         ? {
             people: mentionChipPeople,
-            ...(mentionTokenClassName !== undefined
-              ? { tokenClassName: mentionTokenClassName }
-              : {}),
+            ...(mentionTokenClassName === undefined
+              ? {}
+              : { tokenClassName: mentionTokenClassName }),
           }
         : null,
     [mentionSource, mentionChipPeople, mentionTokenClassName]
@@ -1212,12 +1212,12 @@ const cssPx = (value: string): number => {
  * measured width is 0 — and then this writes NOTHING at all, leaving the
  * class-driven padding untouched exactly as before the fix.
  */
-function syncOverlayGutter(
+const syncOverlayGutter = (
   el: HTMLTextAreaElement,
   overlay: HTMLElement,
   state: OverlayGutterState,
   raw: number
-): void {
+): void => {
   // Nothing measurable changed since the last sync — the common case.
   if (overlay === state.overlay && raw === state.raw) {
     return;
@@ -1228,7 +1228,8 @@ function syncOverlayGutter(
   const clear = () => {
     if (state.applied === 0) {
       return;
-    } // never wrote anything; leave the DOM alone
+      // never wrote anything; leave the DOM alone
+    }
     overlay.style.removeProperty("padding-right");
     state.applied = 0;
   };
@@ -1248,12 +1249,13 @@ function syncOverlayGutter(
   // apart if COMPOSER_TEXT_CLASSES changes.
   const base = Number.parseFloat(style.paddingRight);
   if (!Number.isFinite(base)) {
-    clear(); // unmeasurable: fall back to the pre-fix behavior
+    // unmeasurable: fall back to the pre-fix behavior
+    clear();
     return;
   }
   overlay.style.paddingRight = `${base + scrollbar}px`;
   state.applied = scrollbar;
-}
+};
 
 /**
  * The default chip look: the theme's primary at a wash, one shade stronger
@@ -1277,11 +1279,11 @@ const MENTION_CHIP_CLASSES = "text-primary bg-primary/15 rounded-[3px]";
  * pill's breathing room is faked with a paint-only `box-shadow` ring in the
  * chip's own background color.
  */
-function renderTokenSpan(
+const renderTokenSpan = (
   range: ComposerTokenRange,
   text: string,
   mentionTokenClassName?: string
-): React.ReactNode {
+): React.ReactNode => {
   if (range.kind === "mention") {
     // `data-mention-token` / `data-mention-kind` are the host's styling hook;
     // `tokenClassName` is appended verbatim and is the host's to keep
@@ -1319,7 +1321,7 @@ function renderTokenSpan(
       {text}
     </span>
   );
-}
+};
 
 /** The mention half of the highlight layer. Null → no mention source at all. */
 export interface ComposerMentionChips {

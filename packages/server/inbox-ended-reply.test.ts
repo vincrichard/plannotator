@@ -57,7 +57,7 @@ afterEach(async () => {
   }
 });
 
-async function setup() {
+const setup = async () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-ended-"))
   );
@@ -77,7 +77,7 @@ async function setup() {
   );
   clients.push(client);
   return { server, client, project };
-}
+};
 
 const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
 
@@ -100,12 +100,12 @@ async function agentSends(
   return result.structuredContent as { message_id: string; thread_id: string };
 }
 
-function bridge(
+const bridge = (
   server: InboxServer,
   path: string,
   body: unknown
-): Promise<Response> {
-  return fetch(`${base(server)}${path}`, {
+): Promise<Response> =>
+  fetch(`${base(server)}${path}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -113,10 +113,9 @@ function bridge(
     },
     body: JSON.stringify(body),
   });
-}
 
 /** One poll from a connection working in the project: the session is live for 30 s after it. */
-async function poll(server: InboxServer, session: string, project: string) {
+const poll = async (server: InboxServer, session: string, project: string) => {
   const response = await bridge(server, INBOX_BRIDGE_POLL_PATH, {
     session,
     host: "claude-code",
@@ -125,30 +124,28 @@ async function poll(server: InboxServer, session: string, project: string) {
   });
   expect(response.status).toBe(200);
   return parseInboxBridgeCommands(await response.text());
-}
+};
 
-function reply(
+const reply = (
   server: InboxServer,
   messageId: string,
   body: Record<string, unknown>
-) {
-  return fetch(`${base(server)}/api/inbox/messages/${messageId}/reply`, {
+) =>
+  fetch(`${base(server)}/api/inbox/messages/${messageId}/reply`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ serverSession: server.serverSession, ...body }),
   });
-}
 
-async function thread(
+const thread = async (
   server: InboxServer,
   threadId: string
-): Promise<InboxThread> {
-  return (
+): Promise<InboxThread> =>
+  (
     (await (
       await fetch(`${base(server)}/api/inbox/threads/${threadId}`)
     ).json()) as { thread: InboxThread }
   ).thread;
-}
 
 const QUESTION = [
   "I'm stopped on the retry policy.",
@@ -590,7 +587,7 @@ describe("the Pi and OpenCode wake (agent-link) for a redirected reply", () => {
       for (
         let i = 0;
         i < 100 && !(await live()).some((s) => s.session === "ses-pi");
-        i++
+        i += 1
       ) {
         await Bun.sleep(50);
       }
@@ -603,7 +600,7 @@ describe("the Pi and OpenCode wake (agent-link) for a redirected reply", () => {
       const sent = (
         (await response.json()) as { reply: { id: string; body: string } }
       ).reply;
-      for (let i = 0; i < 200 && delivered.length === 0; i++) {
+      for (let i = 0; i < 200 && delivered.length === 0; i += 1) {
         await Bun.sleep(50);
       }
       expect(delivered).toHaveLength(1);
@@ -613,7 +610,7 @@ describe("the Pi and OpenCode wake (agent-link) for a redirected reply", () => {
       expect(lines[2]).toBe(inboxRedirectedLine("Claude Code", sent.id));
       expect(delivered[0].text.endsWith(`\n\n${sent.body}`)).toBe(true);
       let delivery: unknown = null;
-      for (let i = 0; i < 100 && !delivery; i++) {
+      for (let i = 0; i < 100 && !delivery; i += 1) {
         delivery =
           (await thread(server, asked.thread_id)).messages.find(
             (m) => m.id === sent.id

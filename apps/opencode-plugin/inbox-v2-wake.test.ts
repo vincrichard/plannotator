@@ -70,7 +70,7 @@ afterEach(async () => {
 });
 
 /** An OpenCode 2 event stream the test feeds, ending when the subscriber's signal aborts. */
-function eventStream() {
+const eventStream = () => {
   const queue: unknown[] = [];
   let wake: (() => void) | null = null;
   let subscribers = 0;
@@ -87,7 +87,7 @@ function eventStream() {
       return aborted;
     },
     subscribe({ signal }: { signal?: AbortSignal } = {}) {
-      subscribers++;
+      subscribers += 1;
       return (async function* subscribe() {
         while (!signal?.aborted) {
           if (queue.length > 0) {
@@ -105,11 +105,11 @@ function eventStream() {
             );
           });
         }
-        aborted++;
+        aborted += 1;
       })();
     },
   };
-}
+};
 
 describe.skipIf(process.platform === "win32")(
   "OpenCode 2's Inbox wake on a host that applies tool transforms lazily",

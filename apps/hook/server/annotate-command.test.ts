@@ -13,14 +13,14 @@ interface RunResult {
   legacy: AnnotateOutcome[];
 }
 
-async function runCompletion(
+const runCompletion = async (
   outcome: AnnotateOutcome,
   options: {
     requireApproval?: boolean;
     resultFile?: string;
     resultWriter?: (path: string, serialized: string) => Promise<void>;
   } = {}
-): Promise<RunResult> {
+): Promise<RunResult> => {
   const events: string[] = [];
   const stdout: string[] = [];
   const resultBytes: string[] = [];
@@ -38,9 +38,9 @@ async function runCompletion(
       events.push("stop");
     },
     requireApproval: options.requireApproval ?? false,
-    ...(options.resultFile !== undefined
-      ? { resultFile: options.resultFile }
-      : {}),
+    ...(options.resultFile === undefined
+      ? {}
+      : { resultFile: options.resultFile }),
     writeResultFile:
       options.resultWriter ??
       (async (_path, serialized) => {
@@ -61,7 +61,7 @@ async function runCompletion(
   });
 
   return { events, stdout, resultBytes, legacy };
-}
+};
 
 describe("completeAnnotateCommand", () => {
   test("publishes approved feedback to matching stdout and result bytes", async () => {

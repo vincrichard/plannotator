@@ -48,10 +48,10 @@ export interface SelectionAction {
  * would report `blockText.length`. A host gets 0 instead, since an offset
  * past the end of the block is worse than an admitted "unknown".
  */
-export function buildSelectionActionContext(
+export const buildSelectionActionContext = (
   element: HTMLElement,
   text: string
-): SelectionActionContext {
+): SelectionActionContext => {
   const blockEl = element.closest<HTMLElement>("[data-block-id]");
   const blockId = blockEl?.dataset.blockId ?? "";
   let startOffset = 0;
@@ -67,4 +67,4 @@ export function buildSelectionActionContext(
     endOffset: startOffset + text.length,
     element,
   };
-}
+};

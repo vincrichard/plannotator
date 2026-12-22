@@ -8,10 +8,10 @@
  * Shared by both review surfaces (AllFilesCodeView, DiffViewer) so their
  * cache keys are minted the same way.
  */
-export function hashString(value: string): string {
+export const hashString = (value: string): string => {
   let hash = 5381;
-  for (let i = 0; i < value.length; i++) {
+  for (let i = 0; i < value.length; i += 1) {
     hash = ((hash * 33) ^ value.charCodeAt(i)) >>> 0;
   }
   return hash.toString(36);
-}
+};

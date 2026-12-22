@@ -14,13 +14,13 @@ interface HooksStatus {
   composedLength: number | null;
 }
 
-function displayPath(filePath: string): string {
+const displayPath = (filePath: string): string => {
   const idx = filePath.indexOf("/.plannotator/");
   if (idx !== -1) {
     return `~${filePath.slice(idx)}`;
   }
   return filePath;
-}
+};
 
 const CopyPathButton: React.FC<{ filePath: string }> = ({ filePath }) => {
   const [copied, setCopied] = useState(false);

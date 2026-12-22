@@ -45,21 +45,23 @@ interface TestAnnotation {
 
 type HookResult = ReturnType<typeof useExternalAnnotations<TestAnnotation>>;
 
-function Harness({
+const Harness = ({
   resultRef,
   enabled = true,
 }: {
   resultRef: { current: HookResult | null };
   enabled?: boolean;
-}) {
+}) => {
   resultRef.current = useExternalAnnotations<TestAnnotation>({ enabled });
   return null;
-}
+};
 
-async function mountHook(enabled = true): Promise<{
+const mountHook = async (
+  enabled = true
+): Promise<{
   result: { current: HookResult | null };
   unmount: () => Promise<void>;
-}> {
+}> => {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: HookResult | null } = { current: null };
@@ -77,7 +79,7 @@ async function mountHook(enabled = true): Promise<{
       host.remove();
     },
   };
-}
+};
 
 describe("ExternalAnnotationTransport seam", () => {
   test.skipIf(!hasDom)(
@@ -201,14 +203,14 @@ describe("session-closed event", () => {
       });
       const closed: { unsent: number; by: string | undefined }[] = [];
       const resultRef: { current: HookResult | null } = { current: null };
-      function ClosingHarness() {
+      const ClosingHarness = () => {
         resultRef.current = useExternalAnnotations<TestAnnotation>({
           enabled: true,
           onSessionClosed: (event) =>
             closed.push({ unsent: event.unsentAnnotations, by: event.by }),
         });
         return null;
-      }
+      };
       const host = document.createElement("div");
       document.body.append(host);
       let root: Root;

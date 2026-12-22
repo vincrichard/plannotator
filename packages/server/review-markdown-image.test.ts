@@ -27,19 +27,19 @@ const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const tempDirs: string[] = [];
 const savedEnv: Record<string, string | undefined> = {};
 
-function saveEnv(key: string) {
+const saveEnv = (key: string) => {
   if (!(key in savedEnv)) {
     savedEnv[key] = process.env[key];
   }
-}
+};
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-async function reservePiPort() {
+const reservePiPort = async () => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -49,25 +49,25 @@ async function reservePiPort() {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   saveEnv("PLANNOTATOR_PORT");
   process.env.PLANNOTATOR_PORT = String(port);
-}
+};
 
-function git(cwd: string, args: string[]): string {
+const git = (cwd: string, args: string[]): string => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
   return result.stdout;
-}
+};
 
 /** A PNG header (real IHDR) followed by bytes a UTF-8 decode would mangle. */
-function png(width: number, height: number, seed: number): Uint8Array {
+const png = (width: number, height: number, seed: number): Uint8Array => {
   const out = new Uint8Array(33 + 64);
   out.set([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48,
@@ -76,11 +76,11 @@ function png(width: number, height: number, seed: number): Uint8Array {
   const view = new DataView(out.buffer);
   view.setUint32(16, width);
   view.setUint32(20, height);
-  for (let i = 33; i < 33 + 64; i++) {
+  for (let i = 33; i < 33 + 64; i += 1) {
     out[i] = (i * 37 + seed) & 0xff;
   }
   return out;
-}
+};
 
 interface Fixture {
   repo: string;
@@ -109,7 +109,7 @@ const GUIDE_NEW = [
   "",
 ].join("\n");
 
-function buildRepo(): Fixture {
+const buildRepo = (): Fixture => {
   const repo = makeTempDir("plannotator-review-md-image-repo-");
   git(repo, ["init", "-q"]);
   git(repo, ["branch", "-M", "main"]);
@@ -140,7 +140,7 @@ function buildRepo(): Fixture {
   rmSync(join(repo, "old.md"));
   rmSync(join(repo, "old.png"));
   return { repo, files };
-}
+};
 
 afterEach(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
@@ -161,7 +161,7 @@ for (const [runtime, startServer] of [
   ["Pi", startPiReviewServer],
 ] as const) {
   describe(`/api/review-markdown-image (${runtime})`, () => {
-    async function start(fixture: Fixture) {
+    const start = async (fixture: Fixture) => {
       saveEnv("PLANNOTATOR_DATA_DIR");
       process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
         "plannotator-review-md-image-data-"
@@ -190,7 +190,7 @@ for (const [runtime, startServer] of [
           `${server.url}/api/review-markdown-image?doc=${encodeURIComponent(doc)}&side=${side}&src=${encodeURIComponent(src)}&snapshot=${encodeURIComponent(payload.snapshotId)}`
         );
       return { server, payload, image };
-    }
+    };
 
     const bodyBytes = async (response: Response) =>
       new Uint8Array(await response.arrayBuffer());

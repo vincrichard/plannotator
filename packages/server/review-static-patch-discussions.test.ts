@@ -65,16 +65,16 @@ afterEach(() => {
   }
 });
 
-function tempDir(): string {
+const tempDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-patch-discussion-"));
   dirs.push(dir);
   return dir;
-}
+};
 
 /** A launching Claude session whose fork answers once and records its input. */
-function launchFromClaude(): {
+const launchFromClaude = (): {
   asked(): { prompt: string; cwd: string; args: string[] };
-} {
+} => {
   const root = tempDir();
   const record = join(root, "asked.json");
   mkdirSync(join(root, "bin"));
@@ -99,13 +99,15 @@ process.stdin.on('data', chunk => { prompt += chunk; }).on('end', () => {
   process.env.PLANNOTATOR_REMOTE = "0";
   delete process.env.PLANNOTATOR_AI;
   return { asked: () => JSON.parse(readFileSync(record, "utf-8")) };
-}
+};
 
 type Server = Awaited<ReturnType<typeof startReviewServer>>;
 type ServerOptions = Parameters<typeof startReviewServer>[0];
 
-function startPatchReview(extra: Partial<ServerOptions> = {}): Promise<Server> {
-  return startReviewServer({
+const startPatchReview = (
+  extra: Partial<ServerOptions> = {}
+): Promise<Server> =>
+  startReviewServer({
     rawPatch: PATCH,
     gitRef: "reading.diff",
     diffType: "static-patch",
@@ -113,13 +115,11 @@ function startPatchReview(extra: Partial<ServerOptions> = {}): Promise<Server> {
     htmlContent: "<html></html>",
     ...extra,
   });
-}
 
-async function discussionsOf(server: Server) {
-  return await (await fetch(`${server.url}/api/review-discussions`)).json();
-}
+const discussionsOf = async (server: Server) =>
+  await (await fetch(`${server.url}/api/review-discussions`)).json();
 
-async function ask(server: Server, body: Record<string, unknown> = {}) {
+const ask = async (server: Server, body: Record<string, unknown> = {}) => {
   const { serverSession, snapshotId } = await (
     await fetch(`${server.url}/api/diff`)
   ).json();
@@ -135,17 +135,19 @@ async function ask(server: Server, body: Record<string, unknown> = {}) {
       ...body,
     }),
   });
-  for (let attempt = 0; attempt < 200; attempt++) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
     const { threads } = await discussionsOf(server);
     if (threads[0] && threads[0].status !== "answering") {
       return { status: created.status, thread: threads[0] };
     }
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 25);
+    });
   }
   throw new Error(
     `No answer: ${created.status} ${JSON.stringify(await discussionsOf(server))}`
   );
-}
+};
 
 describe("static patch review discussions", () => {
   test("reports the same availability as a git review launched from the same session", async () => {

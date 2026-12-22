@@ -72,11 +72,11 @@ export interface ResizeHandleProps {
   style: React.CSSProperties;
 }
 
-function getStoredWidth(
+const getStoredWidth = (
   storageKey: string,
   minWidth: number,
   maxWidth: number
-) {
+) => {
   const saved = storage.getItem(storageKey);
   if (!saved) {
     return;
@@ -90,9 +90,9 @@ function getStoredWidth(
     return;
   }
   return Math.min(maxWidth, Math.max(minWidth, n));
-}
+};
 
-export function useResizablePanel({
+export const useResizablePanel = ({
   storageKey,
   defaultWidth = 288,
   minWidth = 200,
@@ -106,7 +106,7 @@ export function useResizablePanel({
   clickThreshold = 4,
   reserveViewport,
   container,
-}: UseResizablePanelOptions) {
+}: UseResizablePanelOptions) => {
   // The live maximum: static unless reserveViewport asks for the
   // main-content floor. Computed at call time (never memoized) so a drag
   // after a window resize clamps against the current viewport.
@@ -228,7 +228,8 @@ export function useResizablePanel({
       if (closedRef.current) {
         if (raw < closeThreshold) {
           return;
-        } // still below — stay closed
+          // still below — stay closed
+        }
         // Reversal: the held pointer crossed back — reopen and resume
         // tracking from the live raw target.
         closedRef.current = false;
@@ -352,4 +353,4 @@ export function useResizablePanel({
       style: { touchAction: "none" },
     } as ResizeHandleProps,
   };
-}
+};

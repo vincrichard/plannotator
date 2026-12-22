@@ -1,6 +1,6 @@
-function handler(event) {
-  var request = event.request;
-  var uri = request.uri;
+const handler = (event) => {
+  var { request } = event;
+  var { uri } = request;
   var normalizedUri =
     uri.length > 1 && uri.endsWith("/") ? uri.slice(0, -1) : uri;
 
@@ -96,4 +96,4 @@ function handler(event) {
   }
 
   return request;
-}
+};

@@ -68,18 +68,18 @@ export interface ParsedInboxQuestion {
   replaces: string[];
 }
 
-const STOPPED_RE = /^stopped\s*:\s*(.*)$/i;
-const HOLDS_UP_RE = /^holds up\s*:\s*(.*)$/i;
-const CLOSE_RE = /^\s*:::\s*$/;
+const STOPPED_RE = /^stopped\s*:\s*(.*)$/iu;
+const HOLDS_UP_RE = /^holds up\s*:\s*(.*)$/iu;
+const CLOSE_RE = /^\s*:::\s*$/u;
 
 /**
  * The question blocks of a message body, in block order. A body is read like
  * a comment: no frontmatter. A body with no block (or none that parses)
  * answers [].
  */
-export function parseInboxQuestionBlocks(
+export const parseInboxQuestionBlocks = (
   markdown: string
-): ParsedInboxQuestion[] {
+): ParsedInboxQuestion[] => {
   if (typeof markdown !== "string" || !markdown.includes(":::question")) {
     return [];
   }
@@ -92,7 +92,7 @@ export function parseInboxQuestionBlocks(
     const lines = resolved
       .slice(location.startLine - 1, location.endLine)
       .join("\n")
-      .replaceAll(/\r\n?/g, "\n")
+      .replaceAll(/\r\n?/gu, "\n")
       .split("\n");
     const inner = lines.slice(
       1,
@@ -129,7 +129,7 @@ export function parseInboxQuestionBlocks(
     });
   }
   return out;
-}
+};
 
 /**
  * A `Stopped:` value or `Holds up:` entry that is only a negative word: no,
@@ -143,12 +143,11 @@ export function parseInboxQuestionBlocks(
  * a negative word (an empty `Stopped:` is a claim with no why, still a stop).
  */
 const NEGATIVE_WAIT_RE =
-  /^(?:no|none|n\/a|na|nothing|false|nil|null|[-\u2013\u2014]+)[\s.,;:!?\-\u2013\u2014]*$/i;
+  /^(?:no|none|n\/a|na|nothing|false|nil|null|[-\u2013\u2014]+)[\s.,;:!?\-\u2013\u2014]*$/iu;
 
 /** Whether a `Stopped:` value or `Holds up:` entry is only a negative word. */
-export function isNegativeWaitValue(value: string): boolean {
-  return NEGATIVE_WAIT_RE.test(value.trim());
-}
+export const isNegativeWaitValue = (value: string): boolean =>
+  NEGATIVE_WAIT_RE.test(value.trim());
 
 /**
  * The `Stopped:` and `Holds up:` lines of a block's context; the first of each
@@ -194,13 +193,13 @@ function waitsOf(context: string): {
  * else closed when the thread is resolved or the person's Mark read closed
  * it (`set_aside`), else open / picked / sent.
  */
-export function inboxQuestionState(
+export const inboxQuestionState = (
   record: Pick<
     InboxQuestionRecord,
     "answer" | "revision" | "sent_revision" | "superseded_by" | "set_aside"
   >,
   threadResolved: boolean
-): InboxQuestionState {
+): InboxQuestionState => {
   if (record.superseded_by) {
     return "superseded";
   }
@@ -214,13 +213,13 @@ export function inboxQuestionState(
     return "sent";
   }
   return "picked";
-}
+};
 
 /** The choices with their older names, for `canonicalQuestionAnswer`. */
-function storedChoices(
+const storedChoices = (
   record: Pick<InboxQuestionRecord, "parsed">
-): QuestionChoice[] {
-  return record.parsed.choices.map((choice, index) => {
+): QuestionChoice[] =>
+  record.parsed.choices.map((choice, index) => {
     const aliases = record.parsed.aliases[index];
     return {
       label: choice.label,
@@ -232,67 +231,64 @@ function storedChoices(
       ...(aliases ? { aliases } : {}),
     };
   });
-}
 
 /** The question as the wire serves it. */
-export function toInboxQuestion(
+export const toInboxQuestion = (
   record: InboxQuestionRecord,
   threadResolved: boolean
-): InboxQuestion {
-  return {
-    key: record.key,
-    position: record.position,
-    kind: record.kind,
-    prompt: record.prompt,
-    context: record.parsed.context,
-    choices: record.parsed.choices.map((c) => ({ ...c })),
-    recommendation: record.parsed.recommendation,
-    suggested_text: record.parsed.suggested_text,
-    decision_on_answer: record.decision_on_answer,
-    stopped: record.stopped,
-    holds_up: [...record.holds_up],
-    asked_by_agent_id: record.asked_by_agent_id,
-    orphaned: false,
-    state: inboxQuestionState(record, threadResolved),
-    answer:
-      record.answer === null
-        ? null
-        : canonicalQuestionAnswer(
-            { choices: storedChoices(record) },
-            record.answer
-          ),
-    revision: record.revision,
-    sent_revision: record.sent_revision,
-    picked_by: record.picked_by,
-    picked_at: record.picked_at,
-    sent_reply_id: record.sent_reply_id,
-    decision_id: record.decision_id,
-    message_id: record.message_id,
-    decision_recording: inboxDecisionRecording(record),
-    decision_draft: record.decision_draft ?? null,
-    superseded_by: record.superseded_by
-      ? {
-          message_id: record.superseded_by.message_id,
-          key: record.superseded_by.key ?? null,
-        }
-      : null,
-    set_aside_at: record.set_aside?.at ?? null,
-  };
-}
+): InboxQuestion => ({
+  key: record.key,
+  position: record.position,
+  kind: record.kind,
+  prompt: record.prompt,
+  context: record.parsed.context,
+  choices: record.parsed.choices.map((c) => ({ ...c })),
+  recommendation: record.parsed.recommendation,
+  suggested_text: record.parsed.suggested_text,
+  decision_on_answer: record.decision_on_answer,
+  stopped: record.stopped,
+  holds_up: [...record.holds_up],
+  asked_by_agent_id: record.asked_by_agent_id,
+  orphaned: false,
+  state: inboxQuestionState(record, threadResolved),
+  answer:
+    record.answer === null
+      ? null
+      : canonicalQuestionAnswer(
+          { choices: storedChoices(record) },
+          record.answer
+        ),
+  revision: record.revision,
+  sent_revision: record.sent_revision,
+  picked_by: record.picked_by,
+  picked_at: record.picked_at,
+  sent_reply_id: record.sent_reply_id,
+  decision_id: record.decision_id,
+  message_id: record.message_id,
+  decision_recording: inboxDecisionRecording(record),
+  decision_draft: record.decision_draft ?? null,
+  superseded_by: record.superseded_by
+    ? {
+        message_id: record.superseded_by.message_id,
+        key: record.superseded_by.key ?? null,
+      }
+    : null,
+  set_aside_at: record.set_aside?.at ?? null,
+});
 
 // ─────────────────────────────── Superseding ───────────────────────────────
 
 const SUPERSEDE_REF_RE =
-  /^(msg_[0-9A-HJKMNP-TV-Z]{26})(?:\/(q-[0-9a-f]{8}(?:-\d{1,3})?))?$/;
+  /^(msg_[0-9A-HJKMNP-TV-Z]{26})(?:\/(q-[0-9a-f]{8}(?:-\d{1,3})?))?$/u;
 
 /**
  * One id an agent supersedes with (send_message's `supersedes`, or a token of
  * a `Replaces:` line): `<message id>` (every open question of that message)
  * or `<message id>/<key>` (one). Null when it is neither.
  */
-export function parseInboxSupersedeRef(
+export const parseInboxSupersedeRef = (
   value: unknown
-): { message_id: string; key: string | null } | null {
+): { message_id: string; key: string | null } | null => {
   if (typeof value !== "string") {
     return null;
   }
@@ -301,19 +297,17 @@ export function parseInboxSupersedeRef(
     return null;
   }
   return { message_id: match[1], key: match[2] ?? null };
-}
+};
 
 /** A question that can still be superseded: one the person has not answered and sent. */
-export function isInboxQuestionSupersedable(
+export const isInboxQuestionSupersedable = (
   state: InboxQuestionState
-): boolean {
-  return state === "open" || state === "picked";
-}
+): boolean => state === "open" || state === "picked";
 
 /** Workspaces' row summary over a thread's questions (open ones only for the badges). */
-export function summarizeInboxQuestions(
+export const summarizeInboxQuestions = (
   questions: readonly InboxQuestion[]
-): InboxQuestionSummary {
+): InboxQuestionSummary => {
   let open = 0;
   let picked = 0;
   let stopped = false;
@@ -343,7 +337,7 @@ export function summarizeInboxQuestions(
     }
   }
   return { open, picked, stopped, holds_up: holdsUp, prompt };
-}
+};
 
 // ─────────────────────────────── Picks ───────────────────────────────
 
@@ -367,13 +361,13 @@ export type InboxAnswerRefusal =
  * first, then key, kind and prompt, then every picked label (read through the
  * choice's older names first). Returns the canonical answer to store.
  */
-export function checkInboxAnswer(
+export const checkInboxAnswer = (
   record: Pick<InboxQuestionRecord, "key" | "kind" | "prompt" | "parsed">,
   raw: unknown,
   field: string
 ):
   | { ok: true; answer: QuestionAnswer }
-  | { ok: false; refusal: InboxAnswerRefusal } {
+  | { ok: false; refusal: InboxAnswerRefusal } => {
   const parsed = parseQuestionAnswer(raw);
   const invalid = (message: string) => ({
     ok: false as const,
@@ -412,14 +406,14 @@ export function checkInboxAnswer(
     }
   }
   return { ok: true, answer };
-}
+};
 
 // ─────────────────────────────── Send ───────────────────────────────
 
-function exportItem(
+const exportItem = (
   record: InboxQuestionRecord,
   number: number
-): QuestionExportItem {
+): QuestionExportItem => {
   const settled = record.parsed.choices
     .filter((c) => c.settled)
     .map((c) => c.label);
@@ -452,7 +446,7 @@ function exportItem(
         }
       : {}),
   };
-}
+};
 
 /**
  * The body a Send writes: "Answered N questions.", "Skipped N questions." or
@@ -463,7 +457,7 @@ function exportItem(
  * carries and earlier sent answers that still stand. Empty when there is
  * nothing to send.
  */
-export function composeInboxReplyBody(input: {
+export const composeInboxReplyBody = (input: {
   questions: readonly InboxQuestionRecord[];
   sent: readonly QuestionAnswer[];
   earlier: readonly QuestionAnswer[];
@@ -475,7 +469,7 @@ export function composeInboxReplyBody(input: {
    * later plain update still tell it that its questions stay open.
    */
   stillOpen?: readonly InboxQuestionRecord[];
-}): string {
+}): string => {
   // The same rule as the answers section's "x of y answered" line
   // (formatQuestionAnswersSection): a pick, Other or text answers; a note
   // alone answers only a settled question; a skip that answers nothing is a
@@ -521,7 +515,7 @@ export function composeInboxReplyBody(input: {
   return [sentence, words, stillOpen, section]
     .filter((part) => part !== "")
     .join("\n\n");
-}
+};
 
 /**
  * The line a reply that answers and skips nothing carries (approval
@@ -550,7 +544,7 @@ export function inboxStillOpenLine(
 
 /** Matches `inboxStillOpenLine`'s line (one line of a reply body). */
 export const INBOX_STILL_OPEN_LINE =
-  /^(?:No questions? answered yet|No new answers in this reply); .* still open\. Don't re-ask (?:it|them); the person will answer in the Inbox\.$/;
+  /^(?:No questions? answered yet|No new answers in this reply); .* still open\. Don't re-ask (?:it|them); the person will answer in the Inbox\.$/u;
 
 const questionsWord = (n: number): string =>
   `${n} question${n === 1 ? "" : "s"}`;
@@ -579,20 +573,18 @@ function replySentence(answered: number, skipped: number): string {
  * the agent can tell it from a Skip the person pressed), or a Mark read's for
  * a question it closed. Never records a decision (a skip decides nothing).
  */
-export function inboxSkipAnswer(
+export const inboxSkipAnswer = (
   record: Pick<InboxQuestionRecord, "key" | "kind" | "prompt">,
   options: { byReply: boolean }
-): QuestionAnswer {
-  return {
-    v: 1,
-    key: record.key,
-    kind: record.kind,
-    prompt: capQuestionPrompt(record.prompt),
-    selected: [],
-    skipped: true,
-    ...(options.byReply ? { by_reply: true } : {}),
-  };
-}
+): QuestionAnswer => ({
+  v: 1,
+  key: record.key,
+  kind: record.kind,
+  prompt: capQuestionPrompt(record.prompt),
+  selected: [],
+  skipped: true,
+  ...(options.byReply ? { by_reply: true } : {}),
+});
 
 /** The first line of a Mark read's note to the asking agent. */
 export const INBOX_SET_ASIDE_HEADING =
@@ -603,13 +595,13 @@ export const INBOX_SET_ASIDE_HEADING =
  * (approval 2026-10-11: "tells the asking agent once"): the heading, then
  * each question with its card number.
  */
-export function composeInboxSetAsideBody(
+export const composeInboxSetAsideBody = (
   questions: readonly Pick<InboxQuestionRecord, "position" | "prompt">[]
-): string {
+): string => {
   const lines = [...questions]
     .sort((a, b) => a.position - b.position)
     .map(
-      (q) => `- Q${q.position + 1}. ${q.prompt.replaceAll(/\s+/g, " ").trim()}`
+      (q) => `- Q${q.position + 1}. ${q.prompt.replaceAll(/\s+/gu, " ").trim()}`
     );
   return [
     INBOX_SET_ASIDE_HEADING,
@@ -618,7 +610,7 @@ export function composeInboxSetAsideBody(
     "",
     "The person closed them unanswered in the Inbox. Ask again if you still need an answer to go on.",
   ].join("\n");
-}
+};
 
 /** The first line of the note an Undo of Mark read sends once the agent was told. */
 export const INBOX_REOPENED_HEADING = "The person reopened these:";
@@ -628,13 +620,13 @@ export const INBOX_REOPENED_HEADING = "The person reopened these:";
  * not to wait on those questions: they are open again, and wait on the
  * person, so the agent must not go on as if they were set aside.
  */
-export function composeInboxReopenedBody(
+export const composeInboxReopenedBody = (
   questions: readonly Pick<InboxQuestionRecord, "position" | "prompt">[]
-): string {
+): string => {
   const lines = [...questions]
     .sort((a, b) => a.position - b.position)
     .map(
-      (q) => `- Q${q.position + 1}. ${q.prompt.replaceAll(/\s+/g, " ").trim()}`
+      (q) => `- Q${q.position + 1}. ${q.prompt.replaceAll(/\s+/gu, " ").trim()}`
     );
   return [
     INBOX_REOPENED_HEADING,
@@ -643,7 +635,7 @@ export function composeInboxReopenedBody(
     "",
     "They are open again in the Inbox; wait for the person's answer before you rely on them.",
   ].join("\n");
-}
+};
 
 // ─────────────────────────────── Subject ───────────────────────────────
 
@@ -653,25 +645,25 @@ const SUBJECT_MAX = 120;
  * A thread's subject when the agent gave none: the first open question's
  * prompt, else the first heading or non-empty line of the body, plain.
  */
-export function deriveInboxSubject(
+export const deriveInboxSubject = (
   body: string,
   questions: readonly Pick<ParsedInboxQuestion, "prompt">[]
-): string | null {
+): string | null => {
   const pick = questions[0]?.prompt ?? firstLine(body);
   if (!pick) {
     return null;
   }
   const plain = pick
-    .replace(/^#+\s*/, "")
-    .replaceAll(/[*_`]/g, "")
-    .replaceAll(/\s+/g, " ")
+    .replace(/^#+\s*/u, "")
+    .replaceAll(/[*_`]/gu, "")
+    .replaceAll(/\s+/gu, " ")
     .trim();
   if (!plain) {
     return null;
   }
   // Never inside a character: a cut mid-emoji drew "�…" (cutText keeps whole graphemes).
   return cutText(plain, SUBJECT_MAX);
-}
+};
 
 function firstLine(body: string): string | null {
   for (const raw of body.split("\n")) {
@@ -696,12 +688,12 @@ const oneDecisionLine = (value: string): string =>
   value.replaceAll(/\s+/gu, " ").trim();
 
 /** "A", "A and B", "A, B and C". */
-function joinWords(parts: readonly string[]): string {
+const joinWords = (parts: readonly string[]): string => {
   if (parts.length <= 1) {
     return parts.join("");
   }
   return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
-}
+};
 
 /**
  * The statement drafted from an answer: the chosen label(s) as a sentence
@@ -709,9 +701,9 @@ function joinWords(parts: readonly string[]): string {
  * "and", Other or a written answer as written. Null when the answer decides
  * nothing: a Skip, or nothing picked or written.
  */
-export function draftInboxDecisionText(
+export const draftInboxDecisionText = (
   answer: Pick<QuestionAnswer, "selected" | "other" | "text" | "skipped"> | null
-): string | null {
+): string | null => {
   if (!answer || answer.skipped) {
     return null;
   }
@@ -728,15 +720,14 @@ export function draftInboxDecisionText(
   const joined = joinWords(parts);
   const sentence = `${joined.charAt(0).toUpperCase()}${joined.slice(1)}`;
   return /[.!?…]$/u.test(sentence) ? sentence : `${sentence}.`;
-}
+};
 
 /** The Why line: "Asked by <agent>: <the question>". */
-export function draftInboxDecisionReason(
+export const draftInboxDecisionReason = (
   askerName: string,
   prompt: string
-): string {
-  return `Asked by ${oneDecisionLine(askerName) || "An agent"}: ${oneDecisionLine(prompt)}`;
-}
+): string =>
+  `Asked by ${oneDecisionLine(askerName) || "An agent"}: ${oneDecisionLine(prompt)}`;
 
 /**
  * Whether Send records this question's answer as a decision: the person's
@@ -754,7 +745,7 @@ export function inboxDecisionRecording(
  * person made them, the drafted words elsewhere. `text` is null when there
  * is nothing to record (a Skip, nothing picked, and no edited statement).
  */
-export function inboxDecisionWords(input: {
+export const inboxDecisionWords = (input: {
   answer: Pick<
     QuestionAnswer,
     "selected" | "other" | "text" | "skipped"
@@ -762,7 +753,7 @@ export function inboxDecisionWords(input: {
   prompt: string;
   askerName: string;
   draft: InboxDecisionDraft | null | undefined;
-}): { text: string | null; reason: string } {
+}): { text: string | null; reason: string } => {
   const edited = input.draft?.text?.trim() || null;
   return {
     text: input.answer?.skipped
@@ -772,4 +763,4 @@ export function inboxDecisionWords(input: {
       input.draft?.reason ??
       draftInboxDecisionReason(input.askerName, input.prompt),
   };
-}
+};

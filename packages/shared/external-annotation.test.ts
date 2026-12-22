@@ -12,13 +12,13 @@ import {
   validateAnnotationPatch,
 } from "./external-annotation";
 
-function ok(body: unknown) {
+const ok = (body: unknown) => {
   const r = transformReviewInput(body);
   if ("error" in r) {
     throw new Error(`expected ok, got error: ${r.error}`);
   }
   return r.annotations;
-}
+};
 
 describe("transformReviewInput — scope-aware location requirements", () => {
   test("general: accepted with no filePath and no line", () => {

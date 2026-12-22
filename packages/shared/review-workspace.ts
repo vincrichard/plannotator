@@ -139,24 +139,22 @@ const WORKSPACE_DIFF_TYPES = new Set<WorkspaceDiffType>([
   "workspace-last",
 ]);
 
-function isWorkspaceDiffType(
+const isWorkspaceDiffType = (
   value: string | undefined
-): value is WorkspaceDiffType {
-  return !!value && WORKSPACE_DIFF_TYPES.has(value as WorkspaceDiffType);
-}
+): value is WorkspaceDiffType =>
+  !!value && WORKSPACE_DIFF_TYPES.has(value as WorkspaceDiffType);
 
-function normalizeVcsType(
+const normalizeVcsType = (
   value: string | undefined
-): WorkspaceChildVcsType | undefined {
-  return value === "git" || value === "gitbutler" || value === "jj"
+): WorkspaceChildVcsType | undefined =>
+  value === "git" || value === "gitbutler" || value === "jj"
     ? value
     : undefined;
-}
 
-export function mapWorkspaceModeToRepoDiffType(
+export const mapWorkspaceModeToRepoDiffType = (
   workspaceDiffType: WorkspaceDiffType,
   vcsType: WorkspaceChildVcsType | undefined
-): DiffType | null {
+): DiffType | null => {
   if (vcsType === "jj") {
     switch (workspaceDiffType) {
       case "workspace-current": {
@@ -195,11 +193,11 @@ export function mapWorkspaceModeToRepoDiffType(
   }
 
   return null;
-}
+};
 
-export function mapRepoDiffTypeToWorkspaceMode(
+export const mapRepoDiffTypeToWorkspaceMode = (
   diffType: DiffType | WorkspaceDiffType | undefined
-): WorkspaceDiffType | undefined {
+): WorkspaceDiffType | undefined => {
   if (isWorkspaceDiffType(diffType)) {
     return diffType;
   }
@@ -223,13 +221,13 @@ export function mapRepoDiffTypeToWorkspaceMode(
       return undefined;
     }
   }
-}
+};
 
-export function resolveWorkspaceInitialDiffType(
+export const resolveWorkspaceInitialDiffType = (
   repos: WorkspaceRepoRuntimeState[],
   requested?: DiffType | WorkspaceDiffType,
   configured?: DiffType
-): WorkspaceDiffType {
+): WorkspaceDiffType => {
   for (const candidate of [
     mapRepoDiffTypeToWorkspaceMode(requested),
     mapRepoDiffTypeToWorkspaceMode(configured),
@@ -240,7 +238,7 @@ export function resolveWorkspaceInitialDiffType(
     }
   }
   return "workspace-current";
-}
+};
 
 export function workspaceModeAvailable(
   repos: WorkspaceRepoRuntimeState[],
@@ -259,9 +257,9 @@ export function workspaceModeAvailable(
   return true;
 }
 
-export function getWorkspaceDiffOptions(
+export const getWorkspaceDiffOptions = (
   repos: WorkspaceRepoRuntimeState[]
-): DiffOption[] {
+): DiffOption[] => {
   const options = [WORKSPACE_CURRENT];
   if (workspaceModeAvailable(repos, "workspace-staged")) {
     options.push(WORKSPACE_STAGED, WORKSPACE_UNSTAGED);
@@ -270,11 +268,11 @@ export function getWorkspaceDiffOptions(
     options.push(WORKSPACE_LAST);
   }
   return options;
-}
+};
 
-function aggregateRepos(
+const aggregateRepos = (
   repos: WorkspaceRepoRuntimeState[]
-): WorkspaceDiffSnapshot {
+): WorkspaceDiffSnapshot => {
   const aggregate = aggregateWorkspacePatch(repos);
   return {
     rawPatch: aggregate.rawPatch,
@@ -283,26 +281,23 @@ function aggregateRepos(
       ? { error: aggregate.errors.join("\n") }
       : {}),
   };
-}
+};
 
 // Guards a normalizeWorkspacePath(relative(...)) result: on Windows,
 // path.relative cannot relativize across drives and returns the target's
 // absolute path instead (after backslash normalization, e.g. "L:/other/..."),
 // which must be treated as escaping the repo the same as "..".
-export function isRepoRelative(rel: string): boolean {
-  return (
-    Boolean(rel) &&
-    !rel.startsWith("..") &&
-    !rel.startsWith("/") &&
-    !/^[A-Za-z]:/.test(rel)
-  );
-}
+export const isRepoRelative = (rel: string): boolean =>
+  Boolean(rel) &&
+  !rel.startsWith("..") &&
+  !rel.startsWith("/") &&
+  !/^[A-Za-z]:/u.test(rel);
 
-function normalizeAgentPath(
+const normalizeAgentPath = (
   root: string,
   repos: WorkspaceRepoRuntimeState[],
   filePath: string
-): string {
+): string => {
   const normalized = normalizeWorkspacePath(filePath);
   if (resolveWorkspaceFilePath(repos, normalized)) {
     return normalized;
@@ -341,7 +336,7 @@ function normalizeAgentPath(
     return rootRel;
   }
   return normalized;
-}
+};
 
 export class WorkspaceReviewSession implements WorkspaceReviewState {
   readonly mode = "workspace" as const;
@@ -392,7 +387,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
             label,
             cwd,
             selected: false,
-            ...(vcsType !== undefined ? { vcsType } : {}),
+            ...(vcsType === undefined ? {} : { vcsType }),
             gitContext,
             diffOptions: gitContext.diffOptions,
             rawPatch: "",
@@ -410,7 +405,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
             label,
             cwd,
             selected: false,
-            ...(vcsType !== undefined ? { vcsType } : {}),
+            ...(vcsType === undefined ? {} : { vcsType }),
             rawPatch: "",
             gitRef: "",
             error: error instanceof Error ? error.message : String(error),
@@ -488,7 +483,7 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
             diffType: repoDiffType,
             rawPatch: prefixWorkspacePatchPaths(diff.patch, repo.label),
             gitRef: diff.label,
-            ...(diff.error !== undefined ? { error: diff.error } : {}),
+            ...(diff.error === undefined ? {} : { error: diff.error }),
           };
         } catch (error) {
           return {
@@ -556,9 +551,9 @@ export class WorkspaceReviewSession implements WorkspaceReviewState {
           label: repo.label,
           cwd: repo.cwd,
           changed: repo.selected && !!repo.rawPatch.trim(),
-          ...(repo.vcsType !== undefined ? { vcsType: repo.vcsType } : {}),
+          ...(repo.vcsType === undefined ? {} : { vcsType: repo.vcsType }),
           gitRef: repo.gitRef,
-          ...(repo.error !== undefined ? { error: repo.error } : {}),
+          ...(repo.error === undefined ? {} : { error: repo.error }),
         })),
     };
   }

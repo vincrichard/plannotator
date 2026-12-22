@@ -37,9 +37,9 @@ export interface DecisionsProjectPickerProps {
 }
 
 /** "2 waiting · 5 settled", "No decisions yet", or null while unknown. */
-export function decisionCountWords(
+export const decisionCountWords = (
   counts: DecisionProjectCounts | undefined
-): string | null {
+): string | null => {
   if (!counts) {
     return null;
   }
@@ -51,16 +51,16 @@ export function decisionCountWords(
     parts.push(`${counts.settled} settled`);
   }
   return parts.length > 0 ? parts.join(" · ") : "No decisions yet";
-}
+};
 
 /**
  * The phone button's one count, whole (the button has no room for both, and
  * a number is never cut): "N waiting" when anything waits, else "N settled",
  * else nothing. The button's accessible name keeps every count.
  */
-export function decisionCountShort(
+export const decisionCountShort = (
   counts: DecisionProjectCounts | undefined
-): string | null {
+): string | null => {
   if (!counts) {
     return null;
   }
@@ -71,9 +71,13 @@ export function decisionCountShort(
     return `${counts.settled} settled`;
   }
   return null;
-}
+};
 
-function CountChips({ counts }: { counts: DecisionProjectCounts | undefined }) {
+const CountChips = ({
+  counts,
+}: {
+  counts: DecisionProjectCounts | undefined;
+}) => {
   if (!counts) {
     return null;
   }
@@ -94,11 +98,11 @@ function CountChips({ counts }: { counts: DecisionProjectCounts | undefined }) {
       )}
     </>
   );
-}
+};
 
 const TYPEAHEAD_MS = 600;
 
-export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
+export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
   const { projects, current, counts, home, phone } = props;
   const [open, setOpen] = useState(false);
   const base = `ib-ppick-${useId().replaceAll(":", "")}`;
@@ -251,7 +255,7 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
     const names = items.map((o) =>
       (o.getAttribute("data-project-name") ?? "").toLowerCase()
     );
-    for (let i = 0; i < items.length; i++) {
+    for (let i = 0; i < items.length; i += 1) {
       const j = (start + i) % items.length;
       if (names[j]?.startsWith(prefix)) {
         return items[j];
@@ -443,4 +447,4 @@ export function DecisionsProjectPicker(props: DecisionsProjectPickerProps) {
       {open && !phone && listbox}
     </div>
   );
-}
+};

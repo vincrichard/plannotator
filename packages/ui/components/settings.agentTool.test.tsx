@@ -26,7 +26,7 @@ const ROW = "[data-agent-tool-setting]";
 type Mode = "plan" | "annotate" | "review";
 
 /** Holds the setting like the Apps' useAgentToolSetting does. */
-function Harness({
+const Harness = ({
   mode,
   initial,
   save,
@@ -34,7 +34,7 @@ function Harness({
   readonly mode: Mode;
   readonly initial: AgentToolSetting | undefined;
   readonly save?: (enabled: boolean) => Promise<void>;
-}) {
+}) => {
   const [setting, setSetting] = useState(initial);
   return (
     <Settings
@@ -56,22 +56,19 @@ function Harness({
       }
     />
   );
-}
+};
 
-async function mount(props: React.ComponentProps<typeof Harness>) {
+const mount = async (props: React.ComponentProps<typeof Harness>) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness {...props} />);
   });
-}
+};
 
-function toggle(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>(
-    `${ROW} button[role="switch"]`
-  );
-}
+const toggle = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>(`${ROW} button[role="switch"]`);
 
 const PI_OFF: AgentToolSetting = {
   host: "pi",

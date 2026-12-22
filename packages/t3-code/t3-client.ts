@@ -5,7 +5,7 @@ import {
 } from "@modelcontextprotocol/client";
 import * as z from "zod";
 
-export function t3Endpoint(value: string): URL {
+export const t3Endpoint = (value: string): URL => {
   const url = new URL(value);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
@@ -25,7 +25,7 @@ export function t3Endpoint(value: string): URL {
     );
   }
   return url;
-}
+};
 
 const timelineItem = z
   .object({
@@ -96,7 +96,7 @@ export interface T3Rpc {
  * refused (401: revoked, expired, or replaced by a new login) or the server no
  * longer knows the MCP session (404). Safe to retry once on a fresh session.
  */
-function isSessionRefusal(error: unknown): boolean {
+const isSessionRefusal = (error: unknown): boolean => {
   if (error instanceof UnauthorizedError) {
     return true;
   }
@@ -108,13 +108,13 @@ function isSessionRefusal(error: unknown): boolean {
     return true;
   }
   const message = error instanceof Error ? error.message : "";
-  return /\b401\b|unauthorized|session not found/i.test(message);
-}
+  return /\b401\b|unauthorized|session not found/iu.test(message);
+};
 
-async function openClient(
+const openClient = async (
   url: URL,
   token: () => string | undefined
-): Promise<Client> {
+): Promise<Client> => {
   const client = new Client({ name: "plannotator-t3", version: "0.0.1" });
   try {
     // The token is read for every request, so a new `plannotator t3 login`
@@ -129,7 +129,7 @@ async function openClient(
     await client.close().catch(() => {});
     throw error;
   }
-}
+};
 
 export class T3Client implements T3Rpc {
   private constructor(
@@ -154,7 +154,7 @@ export class T3Client implements T3Rpc {
     try {
       result = await this.client.callTool(
         { name, arguments: args },
-        { ...(signal !== undefined ? { signal } : {}), timeout: 60_000 }
+        { ...(signal === undefined ? {} : { signal }), timeout: 60_000 }
       );
     } catch (error) {
       if (signal?.aborted || !isSessionRefusal(error)) {
@@ -166,7 +166,7 @@ export class T3Client implements T3Rpc {
       void previous.close().catch(() => {});
       result = await this.client.callTool(
         { name, arguments: args },
-        { ...(signal !== undefined ? { signal } : {}), timeout: 60_000 }
+        { ...(signal === undefined ? {} : { signal }), timeout: 60_000 }
       );
     }
     const text = result.content
@@ -196,7 +196,7 @@ export class T3Thread {
     readonly rpc: T3Rpc,
     readonly id: string
   ) {
-    if (!id.trim() || id.length > 256 || /[\s\u0000-\u001F]/.test(id)) {
+    if (!id.trim() || id.length > 256 || /[\s\u0000-\u001F]/u.test(id)) {
       throw new Error("An explicit T3 thread ID is required.");
     }
   }
@@ -286,7 +286,7 @@ export class T3Thread {
       signal
     );
     const result = { ...page, items: [...page.items] };
-    for (let count = 0; page.hasMore; count++) {
+    for (let count = 0; page.hasMore; count += 1) {
       if (count >= 100 || page.nextPosition === null) {
         throw new Error("T3 timeline pagination did not settle.");
       }
@@ -335,8 +335,8 @@ export const T3_TERMINAL = new Set([
   "rolled_back",
 ]);
 
-export function pause(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
+export const pause = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason);
       return;
@@ -353,4 +353,3 @@ export function pause(ms: number, signal?: AbortSignal): Promise<void> {
     }
     signal?.addEventListener("abort", abort, { once: true });
   });
-}

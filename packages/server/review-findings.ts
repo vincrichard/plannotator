@@ -19,8 +19,10 @@ export type ReviewSeverity = "important" | "nit" | "pre_existing";
 
 export interface ReviewFinding {
   severity: ReviewSeverity;
-  file?: string | null; // null for a general (review-level) comment
-  line?: number | null; // null for a whole-file or general comment
+  // null for a general (review-level) comment
+  file?: string | null;
+  // null for a whole-file or general comment
+  line?: number | null;
   end_line?: number | null;
   description: string;
   reasoning: string;
@@ -45,14 +47,14 @@ export interface ReviewAnnotationInput {
  * by what it carries — nothing is dropped: file+line → line comment; file only
  * → whole-file comment; neither → general (review-level) comment.
  */
-export function transformSeverityFindings(
+export const transformSeverityFindings = (
   findings: ReviewFinding[],
   source: string,
   author: string,
   cwd?: string,
   pathTransform?: (path: string) => string
-): ReviewAnnotationInput[] {
-  return findings.map((f) => {
+): ReviewAnnotationInput[] =>
+  findings.map((f) => {
     const rawFile = typeof f.file === "string" ? f.file : "";
     const filePath = rawFile
       ? pathTransform
@@ -74,4 +76,3 @@ export function transformSeverityFindings(
       author,
     };
   });
-}

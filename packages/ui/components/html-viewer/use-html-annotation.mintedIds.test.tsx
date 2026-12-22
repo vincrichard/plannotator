@@ -35,13 +35,13 @@ type HookResult = ReturnType<
   NonNullable<typeof hookModule>["useHtmlAnnotation"]
 >;
 
-function Harness({
+const Harness = ({
   onResult,
   onAdd,
 }: {
   onResult: (r: HookResult, iframe: HTMLIFrameElement) => void;
   onAdd: (a: Annotation) => void;
-}) {
+}) => {
   const iframeRef = React.useRef<HTMLIFrameElement>(null);
   if (!hookModule) {
     throw new Error("hookModule missing");
@@ -61,11 +61,11 @@ function Harness({
     }
   });
   return <iframe ref={iframeRef} title="t" />;
-}
+};
 
-function mount(
+const mount = (
   onAdd: (a: Annotation) => void
-): Promise<{ result: HookResult; iframe: HTMLIFrameElement }> {
+): Promise<{ result: HookResult; iframe: HTMLIFrameElement }> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -81,9 +81,9 @@ function mount(
       );
     });
   });
-}
+};
 
-function fireSelection(iframe: HTMLIFrameElement, text: string) {
+const fireSelection = (iframe: HTMLIFrameElement, text: string) => {
   act(() => {
     window.dispatchEvent(
       new MessageEvent("message", {
@@ -96,7 +96,7 @@ function fireSelection(iframe: HTMLIFrameElement, text: string) {
       })
     );
   });
-}
+};
 
 describe.if(hasDom)("useHtmlAnnotation minted ids", () => {
   test("ids minted by one instance do not leak into a later, unrelated instance", async () => {

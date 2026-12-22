@@ -96,10 +96,10 @@ export interface PromptConfig {
 
 const PROMPT_SECTIONS = ["review", "plan", "annotate"] as const;
 
-export function mergePromptConfig(
+export const mergePromptConfig = (
   current?: PromptConfig,
   partial?: PromptConfig
-): PromptConfig | undefined {
+): PromptConfig | undefined => {
   if (!current && !partial) {
     return undefined;
   }
@@ -122,7 +122,7 @@ export function mergePromptConfig(
   }
 
   return result as PromptConfig;
-}
+};
 
 export interface PlannotatorConfig {
   displayName?: string;
@@ -493,9 +493,9 @@ export interface PlannotatorConfig {
 }
 
 /** Parse the only server-writable call-review analysis flags. */
-export function parseReviewAnalysisConfig(
+export const parseReviewAnalysisConfig = (
   value: unknown
-): PlannotatorConfig["reviewAnalysis"] | undefined {
+): PlannotatorConfig["reviewAnalysis"] | undefined => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return undefined;
   }
@@ -514,24 +514,20 @@ export function parseReviewAnalysisConfig(
     result.callFlow = input.callFlow;
   }
   return result;
-}
+};
 
 // Resolved per call, not at module scope: tests sandbox the data dir by
 // setting PLANNOTATOR_DATA_DIR at runtime, and a module-scope constant would
 // freeze whatever the env held at first import (bun runs every test file in
 // one process).
-function getConfigDir(): string {
-  return getPlannotatorDataDir();
-}
-function getConfigPath(): string {
-  return join(getConfigDir(), "config.json");
-}
+const getConfigDir = (): string => getPlannotatorDataDir();
+const getConfigPath = (): string => join(getConfigDir(), "config.json");
 
 /**
  * Load config from ~/.plannotator/config.json.
  * Returns {} on missing file or malformed JSON.
  */
-export function loadConfig(): PlannotatorConfig {
+export const loadConfig = (): PlannotatorConfig => {
   try {
     const configPath = getConfigPath();
     if (!existsSync(configPath)) {
@@ -546,7 +542,7 @@ export function loadConfig(): PlannotatorConfig {
     );
     return {};
   }
-}
+};
 
 // --- config.json write serialization ----------------------------------------
 //
@@ -590,13 +586,13 @@ let configLockStaleMs = DEFAULT_CONFIG_LOCK_STALE_MS;
  * inside a synchronous function, which no test should do. Pass null to
  * restore the shipping values.
  */
-export function __setConfigLockTimingsForTest(
+export const __setConfigLockTimingsForTest = (
   timings: { waitBudgetMs?: number; staleMs?: number } | null
-): void {
+): void => {
   configLockWaitBudgetMs =
     timings?.waitBudgetMs ?? DEFAULT_CONFIG_LOCK_WAIT_BUDGET_MS;
   configLockStaleMs = timings?.staleMs ?? DEFAULT_CONFIG_LOCK_STALE_MS;
-}
+};
 
 /**
  * Test-only seam: runs inside the lock, after the config has been read and
@@ -605,20 +601,19 @@ export function __setConfigLockTimingsForTest(
  * rather than racing two writers and hoping the interleaving reproduces.
  */
 let configSaveMergeWindowHook: (() => void) | null = null;
-export function __setConfigSaveMergeWindowHookForTest(
+export const __setConfigSaveMergeWindowHookForTest = (
   hook: (() => void) | null
-): void {
+): void => {
   configSaveMergeWindowHook = hook;
-}
+};
 
-export function getConfigLockPath(): string {
-  return getConfigPath() + CONFIG_LOCK_SUFFIX;
-}
+export const getConfigLockPath = (): string =>
+  getConfigPath() + CONFIG_LOCK_SUFFIX;
 
 /** Block the calling thread without a timer: saveConfig is synchronous, so an
  * event-loop-based sleep would never run. Falls back to a spin when
  * SharedArrayBuffer/Atomics.wait is unavailable on the host runtime. */
-function sleepSync(ms: number): void {
+const sleepSync = (ms: number): void => {
   try {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   } catch {
@@ -627,13 +622,13 @@ function sleepSync(ms: number): void {
       /* spin */
     }
   }
-}
+};
 
 /**
  * Take the advisory config lock, or return false when the wait budget ran out
  * (the caller then writes unlocked rather than hanging).
  */
-function acquireConfigLock(lockPath: string): boolean {
+const acquireConfigLock = (lockPath: string): boolean => {
   const deadline = Date.now() + configLockWaitBudgetMs;
   for (;;) {
     try {
@@ -670,15 +665,15 @@ function acquireConfigLock(lockPath: string): boolean {
     }
     sleepSync(CONFIG_LOCK_POLL_MS);
   }
-}
+};
 
-function releaseConfigLock(lockPath: string): void {
+const releaseConfigLock = (lockPath: string): void => {
   try {
     unlinkSync(lockPath);
   } catch {
     /* already gone (stale takeover by another writer): nothing to do */
   }
-}
+};
 
 /**
  * Write config.json in one step so a concurrent reader never observes a
@@ -687,7 +682,7 @@ function releaseConfigLock(lockPath: string): void {
  * settings reset". Writes through an existing symlink rather than replacing
  * it, so a dotfile-managed config.json keeps its link.
  */
-function writeConfigAtomic(configPath: string, contents: string): void {
+const writeConfigAtomic = (configPath: string, contents: string): void => {
   let targetPath = configPath;
   try {
     if (existsSync(configPath)) {
@@ -720,7 +715,7 @@ function writeConfigAtomic(configPath: string, contents: string): void {
     // than a settings change that is lost to an exotic filesystem.
     writeFileSync(targetPath, contents, "utf-8");
   }
-}
+};
 
 /**
  * Save config by merging partial values into the existing file.
@@ -731,7 +726,7 @@ function writeConfigAtomic(configPath: string, contents: string): void {
  * other's keys. See the lock notes above for the failure mode: it degrades to
  * the old unlocked behavior with a warning, never to a hang.
  */
-export function saveConfig(partial: Partial<PlannotatorConfig>): void {
+export const saveConfig = (partial: Partial<PlannotatorConfig>): void => {
   let lockPath: string | null = null;
   let locked = false;
   try {
@@ -778,13 +773,13 @@ export function saveConfig(partial: Partial<PlannotatorConfig>): void {
       releaseConfigLock(lockPath);
     }
   }
-}
+};
 
 /**
  * Detect the git user name from `git config user.name`.
  * Returns null if git is unavailable, not in a repo, or user.name is not set.
  */
-export function detectGitUser(cwd?: string): string | null {
+export const detectGitUser = (cwd?: string): string | null => {
   try {
     const name = execSync("git config user.name", {
       cwd,
@@ -795,13 +790,13 @@ export function detectGitUser(cwd?: string): string | null {
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Build the serverConfig payload for API responses.
  * Reads config.json fresh each call so the response reflects the latest file on disk.
  */
-export function getServerConfig(
+export const getServerConfig = (
   gitUser: string | null,
   agentToolIntegration?: string | null
 ): {
@@ -824,7 +819,7 @@ export function getServerConfig(
   agentToolEnv?: boolean;
   agentToolHost?: AgentToolHost;
   agentToolEnabled?: boolean;
-} {
+} => {
   const cfg = loadConfig();
   const autoUpdateEnv = parseAutoUpdateEnv();
   const updateCheckEnv = parseUpdateCheckEnv();
@@ -867,7 +862,7 @@ export function getServerConfig(
     ...(updateCheckEnv !== undefined && { updateCheckEnv }),
     ...agentToolAdvert(cfg, agentToolEnv, agentToolHost),
   };
-}
+};
 
 /**
  * What a Settings toggle or a one-time "turn the tool on" offer needs about
@@ -935,9 +930,9 @@ export function isAgentTerminalSide(
  * 'since-base' (the composite "what would GitHub show" view). Users with an
  * explicit defaultDiffType keep their choice.
  */
-export function resolveDefaultDiffType(
+export const resolveDefaultDiffType = (
   cfg?: PlannotatorConfig
-): DefaultDiffType {
+): DefaultDiffType => {
   const v = cfg?.diffOptions?.defaultDiffType as string | undefined;
   if (v === "branch") {
     return "merge-base";
@@ -951,7 +946,7 @@ export function resolveDefaultDiffType(
     v === "all"
     ? v
     : "since-base";
-}
+};
 
 /**
  * Coerce a config.json value that should be a boolean. JSON parsing preserves
@@ -986,13 +981,13 @@ function parseConfigBoolean(value: unknown): boolean | undefined {
  * Priority (highest wins):
  *   PLANNOTATOR_GLIMPSE env var  →  config.glimpse  →  default true
  */
-export function resolveUseGlimpse(config: PlannotatorConfig): boolean {
+export const resolveUseGlimpse = (config: PlannotatorConfig): boolean => {
   const envVal = process.env.PLANNOTATOR_GLIMPSE;
   if (envVal !== undefined) {
     return envVal === "1" || envVal.toLowerCase() === "true";
   }
   return coerceConfigBoolean(config.glimpse, true);
-}
+};
 
 /**
  * Resolve whether to use Jina Reader for URL annotation.
@@ -1006,13 +1001,13 @@ export function resolveUseGlimpse(config: PlannotatorConfig): boolean {
  * Priority (highest wins):
  *   PLANNOTATOR_ANNOTATE_HISTORY env var  →  config.annotateHistory  →  default true
  */
-export function resolveAnnotateHistory(config: PlannotatorConfig): boolean {
+export const resolveAnnotateHistory = (config: PlannotatorConfig): boolean => {
   const envVal = process.env.PLANNOTATOR_ANNOTATE_HISTORY;
   if (envVal !== undefined) {
     return envVal === "1" || envVal.toLowerCase() === "true";
   }
   return coerceConfigBoolean(config.annotateHistory, true);
-}
+};
 
 /**
  * Resolve whether submitted feedback is archived under feedback/.
@@ -1025,13 +1020,13 @@ export function resolveAnnotateHistory(config: PlannotatorConfig): boolean {
  * SUBMISSIONS, and a code-review user must be able to control the second
  * without touching the first. Annotate surfaces honor both.
  */
-export function resolveFeedbackHistory(config: PlannotatorConfig): boolean {
+export const resolveFeedbackHistory = (config: PlannotatorConfig): boolean => {
   const envVal = process.env.PLANNOTATOR_FEEDBACK_HISTORY;
   if (envVal !== undefined) {
     return envVal === "1" || envVal.toLowerCase() === "true";
   }
   return coerceConfigBoolean(config.feedbackHistory, true);
-}
+};
 
 /**
  * Resolve whether successful Guided Reviews are persisted to disk.
@@ -1039,13 +1034,13 @@ export function resolveFeedbackHistory(config: PlannotatorConfig): boolean {
  * Priority (highest wins):
  *   PLANNOTATOR_GUIDE_HISTORY env var  →  config.guideHistory  →  default true
  */
-export function resolveGuideHistory(config: PlannotatorConfig): boolean {
+export const resolveGuideHistory = (config: PlannotatorConfig): boolean => {
   const envVal = process.env.PLANNOTATOR_GUIDE_HISTORY;
   if (envVal !== undefined) {
     return envVal === "1" || envVal.toLowerCase() === "true";
   }
   return coerceConfigBoolean(config.guideHistory, true);
-}
+};
 
 /**
  * Resolve whether code review persists viewed-file progress across sessions.
@@ -1057,10 +1052,10 @@ export function resolveGuideHistory(config: PlannotatorConfig): boolean {
  * turn it on; an empty (or unrecognized) value counts as unset, so the config
  * key still decides.
  */
-export function resolveReviewProgress(
+export const resolveReviewProgress = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env
-): boolean {
+): boolean => {
   const v = env.PLANNOTATOR_REVIEW_PROGRESS?.trim().toLowerCase();
   if (v === "0" || v === "false" || v === "off" || v === "disabled") {
     return false;
@@ -1069,7 +1064,7 @@ export function resolveReviewProgress(
     return true;
   }
   return coerceConfigBoolean(config.reviewProgress, true);
-}
+};
 
 /**
  * Resolve whether the compiled CLI keeps itself up to date in the background.
@@ -1080,16 +1075,16 @@ export function resolveReviewProgress(
  * Env `1` / `true` / `on` turn it on and `0` / `false` / `off` / `disabled`
  * turn it off; an empty or unrecognized value counts as unset.
  */
-export function resolveAutoUpdate(
+export const resolveAutoUpdate = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env
-): boolean {
+): boolean => {
   const fromEnv = parseAutoUpdateEnv(env);
   if (fromEnv !== undefined) {
     return fromEnv;
   }
   return coerceConfigBoolean(config.autoUpdate, false);
-}
+};
 
 /**
  * Resolve whether Plannotator checks for a newer release and shows update
@@ -1102,16 +1097,16 @@ export function resolveAutoUpdate(
  * Env `0` / `false` / `off` / `disabled` turn it off and `1` / `true` / `on`
  * turn it on; an empty or unrecognized value counts as unset.
  */
-export function resolveUpdateCheck(
+export const resolveUpdateCheck = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env
-): boolean {
+): boolean => {
   const fromEnv = parseUpdateCheckEnv(env);
   if (fromEnv !== undefined) {
     return fromEnv;
   }
   return coerceConfigBoolean(config.updateCheck, true);
-}
+};
 
 /** The PLANNOTATOR_UPDATE_CHECK override, or undefined when it does not decide. */
 export function parseUpdateCheckEnv(
@@ -1138,10 +1133,10 @@ export function parseUpdateCheckEnv(
  * hooks module that cannot import this file, so it carries a mirror
  * (`apps/hook/hooks/mod/enabled.ts`) that `enabled.test.ts` keeps in step.
  */
-export function resolveClaudeCodeMod(
+export const resolveClaudeCodeMod = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env
-): boolean {
+): boolean => {
   const v = env.PLANNOTATOR_CLAUDE_MOD?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") {
     return true;
@@ -1150,7 +1145,7 @@ export function resolveClaudeCodeMod(
     return false;
   }
   return coerceConfigBoolean(config.claudeCodeMod, true);
-}
+};
 
 /**
  * The hosts that register the `plannotator` agent tool. `oh-my-pi` is the Pi
@@ -1226,17 +1221,14 @@ export function parseAgentToolEnv(
  * part of the model's prompt, so changing it mid-session would change the
  * prompt prefix (and miss the cache). A change applies to the next session.
  */
-export function resolveAgentTool(
+export const resolveAgentTool = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv,
   host: AgentToolHost
-): boolean {
-  return (
-    parseAgentToolEnv(env) ??
-    parseConfigBoolean(config.agentTool) ??
-    AGENT_TOOL_DEFAULTS[host]
-  );
-}
+): boolean =>
+  parseAgentToolEnv(env) ??
+  parseConfigBoolean(config.agentTool) ??
+  AGENT_TOOL_DEFAULTS[host];
 
 /**
  * The hosts that register the Inbox's `plannotator_inbox` tool. The Pi
@@ -1264,9 +1256,9 @@ export const INBOX_TOOL_HOSTS: readonly InboxToolHost[] = [
 ];
 
 /** The PLANNOTATOR_INBOX_TOOL override, or undefined when it does not decide. */
-export function parseInboxToolEnv(
+export const parseInboxToolEnv = (
   env: NodeJS.ProcessEnv = process.env
-): boolean | undefined {
+): boolean | undefined => {
   const v = env.PLANNOTATOR_INBOX_TOOL?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") {
     return true;
@@ -1275,19 +1267,19 @@ export function parseInboxToolEnv(
     return false;
   }
   return undefined;
-}
+};
 
 /** config.inboxTool for one host: the shared boolean, the host's own entry, or undefined. */
-export function configuredInboxTool(
+export const configuredInboxTool = (
   config: PlannotatorConfig,
   host: InboxToolHost
-): boolean | undefined {
+): boolean | undefined => {
   const value = config.inboxTool;
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return parseConfigBoolean((value as Record<string, unknown>)[host]);
   }
   return parseConfigBoolean(value);
-}
+};
 
 /**
  * Resolve whether `host` registers the Inbox tool. Priority (highest wins):
@@ -1295,29 +1287,26 @@ export function configuredInboxTool(
  * INBOX_TOOL_DEFAULTS[host]. Hosts call it once per session start, like
  * resolveAgentTool, so a change applies to the next session.
  */
-export function resolveInboxTool(
+export const resolveInboxTool = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv,
   host: InboxToolHost
-): boolean {
-  return (
-    parseInboxToolEnv(env) ??
-    configuredInboxTool(config, host) ??
-    INBOX_TOOL_DEFAULTS[host]
-  );
-}
+): boolean =>
+  parseInboxToolEnv(env) ??
+  configuredInboxTool(config, host) ??
+  INBOX_TOOL_DEFAULTS[host];
 
 /** config.inboxReminder for one host: the shared boolean, the host's own entry, or undefined. */
-export function configuredInboxReminder(
+export const configuredInboxReminder = (
   config: PlannotatorConfig,
   host: InboxToolHost
-): boolean | undefined {
+): boolean | undefined => {
   const value = config.inboxReminder;
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return parseConfigBoolean((value as Record<string, unknown>)[host]);
   }
   return parseConfigBoolean(value);
-}
+};
 
 /**
  * Resolve whether a `host` session starts with the Inbox's one-line reminder
@@ -1326,16 +1315,13 @@ export function configuredInboxReminder(
  * default. No env var of its own: PLANNOTATOR_INBOX_TOOL decides it through
  * the tool. Hosts call it once per session start, with the tool.
  */
-export function resolveInboxReminder(
+export const resolveInboxReminder = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv,
   host: InboxToolHost
-): boolean {
-  return (
-    resolveInboxTool(config, env, host) &&
-    (configuredInboxReminder(config, host) ?? true)
-  );
-}
+): boolean =>
+  resolveInboxTool(config, env, host) &&
+  (configuredInboxReminder(config, host) ?? true);
 
 /**
  * Resolve whether the Plannotator Inbox serves phones (pairing, the device
@@ -1348,10 +1334,10 @@ export function resolveInboxReminder(
  * turn it off; an empty or unrecognized value counts as unset. Off until the
  * iPhone app ships: the Inbox then does nothing phone-related at all.
  */
-export function resolveInboxPhones(
+export const resolveInboxPhones = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env
-): boolean {
+): boolean => {
   const v = env.PLANNOTATOR_INBOX_PHONES?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") {
     return true;
@@ -1360,12 +1346,12 @@ export function resolveInboxPhones(
     return false;
   }
   return coerceConfigBoolean(config.inboxPhones, false);
-}
+};
 
 /** The PLANNOTATOR_INBOX_TAILSCALE override, or undefined when it does not decide. */
-export function parseInboxTailscaleEnv(
+export const parseInboxTailscaleEnv = (
   env: NodeJS.ProcessEnv = process.env
-): boolean | undefined {
+): boolean | undefined => {
   const v = env.PLANNOTATOR_INBOX_TAILSCALE?.trim().toLowerCase();
   if (v === "1" || v === "true" || v === "on") {
     return true;
@@ -1374,7 +1360,7 @@ export function parseInboxTailscaleEnv(
     return false;
   }
   return undefined;
-}
+};
 
 export type InboxTailscaleSource = "flag" | "env" | "config" | "default";
 
@@ -1389,11 +1375,11 @@ export type InboxTailscaleSource = "flag" | "env" | "config" | "default";
  * off even against the flag, `1` / `true` / `on` keeps it on; an empty or
  * unrecognized value counts as unset. The flag only turns it on.
  */
-export function resolveInboxTailscale(
+export const resolveInboxTailscale = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env,
   flag = false
-): { on: boolean; source: InboxTailscaleSource } {
+): { on: boolean; source: InboxTailscaleSource } => {
   const fromEnv = parseInboxTailscaleEnv(env);
   if (fromEnv !== undefined) {
     return { on: fromEnv, source: "env" };
@@ -1406,7 +1392,7 @@ export function resolveInboxTailscale(
     return { on: fromConfig, source: "config" };
   }
   return { on: false, source: "default" };
-}
+};
 
 /**
  * config.inboxTailscaleAllow, normalized: trimmed, lower-cased (logins are
@@ -1414,9 +1400,9 @@ export function resolveInboxTailscale(
  * are empty, or carry whitespace or control characters are dropped: a login
  * is one token.
  */
-export function resolveInboxTailscaleAllow(
+export const resolveInboxTailscaleAllow = (
   config: PlannotatorConfig
-): string[] {
+): string[] => {
   const value = config.inboxTailscaleAllow;
   if (!Array.isArray(value)) {
     return [];
@@ -1429,7 +1415,7 @@ export function resolveInboxTailscaleAllow(
     const login = entry.trim().toLowerCase();
     if (
       login === "" ||
-      /[\s\u0000-\u001F\u007F]/.test(login) ||
+      /[\s\u0000-\u001F\u007F]/u.test(login) ||
       out.includes(login)
     ) {
       continue;
@@ -1437,7 +1423,7 @@ export function resolveInboxTailscaleAllow(
     out.push(login);
   }
   return out;
-}
+};
 
 /**
  * After a POST /api/config saveConfig: whether an `agentTool` change did NOT
@@ -1446,12 +1432,14 @@ export function resolveInboxTailscaleAllow(
  * "turn the tool on" offer and the Settings switch then report that nothing
  * changed rather than promising the tool in the next session.
  */
-export function agentToolSaveFailed(toSave: { agentTool?: unknown }): boolean {
+export const agentToolSaveFailed = (toSave: {
+  agentTool?: unknown;
+}): boolean => {
   if (typeof toSave.agentTool !== "boolean") {
     return false;
   }
   return parseConfigBoolean(loadConfig().agentTool) !== toSave.agentTool;
-}
+};
 
 /** The PLANNOTATOR_AUTO_UPDATE override, or undefined when it does not decide. */
 export function parseAutoUpdateEnv(
@@ -1467,10 +1455,10 @@ export function parseAutoUpdateEnv(
   return undefined;
 }
 
-export function resolveUseJina(
+export const resolveUseJina = (
   cliNoJina: boolean,
   config: PlannotatorConfig
-): boolean {
+): boolean => {
   // CLI flag has highest priority
   if (cliNoJina) {
     return false;
@@ -1484,7 +1472,7 @@ export function resolveUseJina(
 
   // Config file (default: enabled)
   return coerceConfigBoolean(config.jina, true);
-}
+};
 
 /**
  * Resolve whether URL sharing is enabled.
@@ -1492,10 +1480,10 @@ export function resolveUseJina(
  * Priority (highest wins):
  *   PLANNOTATOR_SHARE env var  →  config.share  →  default true
  */
-export function resolveSharingEnabled(
+export const resolveSharingEnabled = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env
-): boolean {
+): boolean => {
   const envVal = env.PLANNOTATOR_SHARE;
   if (envVal !== undefined) {
     return envVal !== "disabled";
@@ -1504,7 +1492,7 @@ export function resolveSharingEnabled(
     return config.share !== "disabled";
   }
   return true;
-}
+};
 
 /** Where shared Guided Reviews are uploaded by default (guide share hosting contract, §7). */
 export const DEFAULT_GUIDE_SHARE_URL = "https://guides.show";
@@ -1514,7 +1502,7 @@ export const DEFAULT_GUIDE_SHARE_URL = "https://guides.show";
  * query and fragment dropped, trailing slashes trimmed so callers can append
  * `/api/g`. Null when the value must not be used.
  */
-export function normalizeGuideShareUrl(input: string): string | null {
+export const normalizeGuideShareUrl = (input: string): string | null => {
   let parsed: URL;
   try {
     parsed = new URL(input.trim());
@@ -1524,9 +1512,9 @@ export function normalizeGuideShareUrl(input: string): string | null {
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
     return null;
   }
-  const path = parsed.pathname.replace(/\/+$/, "");
+  const path = parsed.pathname.replace(/\/+$/u, "");
   return `${parsed.protocol}//${parsed.host}${path}`;
-}
+};
 
 const warnedInvalidGuideShareUrls = new Set<string>();
 
@@ -1541,10 +1529,10 @@ const warnedInvalidGuideShareUrls = new Set<string>();
  * setting must never break a server launch or a CLI run. Whether sharing is
  * allowed at all is a separate question (`resolveSharingEnabled`).
  */
-export function resolveGuideShareUrl(
+export const resolveGuideShareUrl = (
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env
-): string {
+): string => {
   const envVal = env.PLANNOTATOR_GUIDE_SHARE_URL;
   const raw =
     envVal !== undefined && envVal.trim() !== ""
@@ -1564,22 +1552,21 @@ export function resolveGuideShareUrl(
     );
   }
   return DEFAULT_GUIDE_SHARE_URL;
-}
+};
 
 // Bare hostname or IPv4: letters/digits/dots/hyphens, no leading/trailing
 // dot or hyphen. Covers MagicDNS names ("my-machine.tailnet.ts.net").
-const URL_HOST_HOSTNAME_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
+const URL_HOST_HOSTNAME_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/u;
 // Bracketed IPv6 literal, e.g. [fd7a::1]; dots allow IPv4-mapped forms.
-const URL_HOST_IPV6_RE = /^\[[0-9A-Fa-f:.]+\]$/;
+const URL_HOST_IPV6_RE = /^\[[0-9A-Fa-f:.]+\]$/u;
 
 /**
  * Validate a display host for advertised URLs. Host only: anything carrying a
  * scheme, path, query, credentials, whitespace, or a port (":" outside IPv6
  * brackets — the runtime-chosen port is always appended) is rejected.
  */
-export function isValidUrlHost(host: string): boolean {
-  return URL_HOST_HOSTNAME_RE.test(host) || URL_HOST_IPV6_RE.test(host);
-}
+export const isValidUrlHost = (host: string): boolean =>
+  URL_HOST_HOSTNAME_RE.test(host) || URL_HOST_IPV6_RE.test(host);
 
 const warnedInvalidUrlHosts = new Set<string>();
 
@@ -1601,7 +1588,9 @@ const warnedInvalidUrlHosts = new Set<string>();
  * the advertised-URL layer resolves it via Tailscale detection
  * (packages/server/remote.ts and the Pi network.ts mirror).
  */
-export function resolveUrlHost(config: PlannotatorConfig): string | undefined {
+export const resolveUrlHost = (
+  config: PlannotatorConfig
+): string | undefined => {
   const envVal = process.env.PLANNOTATOR_URL_HOST;
   const raw = envVal === undefined ? config.urlHost : envVal;
   if (typeof raw !== "string") {
@@ -1621,7 +1610,7 @@ export function resolveUrlHost(config: PlannotatorConfig): string | undefined {
     );
   }
   return undefined;
-}
+};
 
 /**
  * Resolve whether Plannotator-managed AI features are enabled.
@@ -1630,11 +1619,9 @@ export function resolveUrlHost(config: PlannotatorConfig): string | undefined {
  * hide the corresponding UI. External agents may still open Plannotator as a
  * review surface and submit annotations through the external annotation API.
  */
-export function resolveAIEnabled(
+export const resolveAIEnabled = (
   env: NodeJS.ProcessEnv = process.env
-): boolean {
-  return env.PLANNOTATOR_AI?.toLowerCase() !== "disabled";
-}
+): boolean => env.PLANNOTATOR_AI?.toLowerCase() !== "disabled";
 
 /**
  * Resolve whether Cursor review jobs pass `--sandbox enabled` to the `agent` CLI.
@@ -1646,14 +1633,14 @@ export function resolveAIEnabled(
  * from the argv, deferring to the user's own Cursor Agent configuration);
  * anything else — including `1` / `true` / `enabled` — keeps the default.
  */
-export function resolveCursorSandbox(config: PlannotatorConfig): boolean {
+export const resolveCursorSandbox = (config: PlannotatorConfig): boolean => {
   const envVal = process.env.PLANNOTATOR_CURSOR_SANDBOX;
   if (envVal !== undefined) {
     const v = envVal.toLowerCase();
     return v !== "0" && v !== "false" && v !== "disabled";
   }
   return coerceConfigBoolean(config.cursorSandbox, true);
-}
+};
 
 /**
  * Resolve whether Claude Code review jobs defer to the user's own Claude Code
@@ -1665,14 +1652,14 @@ export function resolveCursorSandbox(config: PlannotatorConfig): boolean {
  * Env values `0` / `false` / `disabled` turn it off; anything else keeps the
  * default. See `claudeSandbox` on PlannotatorConfig for why (#1627).
  */
-export function resolveClaudeSandbox(config: PlannotatorConfig): boolean {
+export const resolveClaudeSandbox = (config: PlannotatorConfig): boolean => {
   const envVal = process.env.PLANNOTATOR_CLAUDE_SANDBOX;
   if (envVal !== undefined) {
     const v = envVal.toLowerCase();
     return v !== "0" && v !== "false" && v !== "disabled";
   }
   return coerceConfigBoolean(config.claudeSandbox, true);
-}
+};
 
 /**
  * Resolve whether code review may query the git remote (issue #1553).
@@ -1689,11 +1676,11 @@ export function resolveClaudeSandbox(config: PlannotatorConfig): boolean {
  * carries). `POST /api/fetch-base` stays reachable on its own predicate: an
  * explicit Fetch is the user asking for the network.
  */
-export function resolveGitRemoteCheck(
+export const resolveGitRemoteCheck = (
   cliNoGitRemoteCheck: boolean,
   config: PlannotatorConfig,
   env: NodeJS.ProcessEnv = process.env
-): boolean {
+): boolean => {
   if (cliNoGitRemoteCheck) {
     return false;
   }
@@ -1703,7 +1690,7 @@ export function resolveGitRemoteCheck(
     return v !== "0" && v !== "false" && v !== "disabled";
   }
   return coerceConfigBoolean(config.gitRemoteCheck, true);
-}
+};
 
 /**
  * Resolve whether the approved plan checklist is mirrored into an editable todo
@@ -1717,7 +1704,9 @@ export function resolveGitRemoteCheck(
  * keeps it on. Enabled only means "sync when a provider is detected": with no
  * provider present, the progress widget is the whole experience either way.
  */
-export function resolveTodoProviderEnabled(config: PlannotatorConfig): boolean {
+export const resolveTodoProviderEnabled = (
+  config: PlannotatorConfig
+): boolean => {
   const envVal = process.env.PLANNOTATOR_TODO_PROVIDER;
   if (envVal !== undefined) {
     const v = envVal.toLowerCase();
@@ -1727,7 +1716,7 @@ export function resolveTodoProviderEnabled(config: PlannotatorConfig): boolean {
     return config.todoProvider !== "off";
   }
   return true;
-}
+};
 
 /** Default Bitbucket Cloud REST API base. */
 export const DEFAULT_BITBUCKET_API_URL = "https://api.bitbucket.org/2.0";
@@ -1750,10 +1739,10 @@ export interface BitbucketCredentials {
  * Bearer token into failing basic auth). Empty values count as unset.
  * Returns null when no token is configured.
  */
-export function resolveBitbucketCredentials(
+export const resolveBitbucketCredentials = (
   config: PlannotatorConfig,
   env: Record<string, string | undefined> = process.env
-): BitbucketCredentials | null {
+): BitbucketCredentials | null => {
   const clean = (v: unknown): string | undefined =>
     typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
   const envToken = clean(env.PLANNOTATOR_BITBUCKET_TOKEN);
@@ -1767,7 +1756,7 @@ export function resolveBitbucketCredentials(
     return { token: cfgToken, ...(email ? { email } : {}) };
   }
   return null;
-}
+};
 
 /**
  * Resolve the Bitbucket Cloud REST API base URL. PLANNOTATOR_BITBUCKET_API_URL
@@ -1775,9 +1764,9 @@ export function resolveBitbucketCredentials(
  * are sent to this URL, so anything that is not `https:` — or `http:` on a
  * loopback host — is refused with a warning and the default is used.
  */
-export function resolveBitbucketApiUrl(
+export const resolveBitbucketApiUrl = (
   env: Record<string, string | undefined> = process.env
-): string {
+): string => {
   const raw = env.PLANNOTATOR_BITBUCKET_API_URL?.trim();
   if (!raw) {
     return DEFAULT_BITBUCKET_API_URL;
@@ -1793,7 +1782,7 @@ export function resolveBitbucketApiUrl(
       !u.username &&
       !u.password
     ) {
-      return `${u.origin}${u.pathname.replace(/\/+$/, "")}`;
+      return `${u.origin}${u.pathname.replace(/\/+$/u, "")}`;
     }
   } catch {
     /* fall through */
@@ -1805,5 +1794,5 @@ export function resolveBitbucketApiUrl(
     );
   }
   return DEFAULT_BITBUCKET_API_URL;
-}
+};
 const warnedBitbucketApiUrls = new Set<string>();

@@ -21,7 +21,7 @@ interface Props {
   onSection: (section: number | null, sections: number) => void;
 }
 
-export function SurfaceGuide({ open, section, onSection }: Props) {
+export const SurfaceGuide = ({ open, section, onSection }: Props) => {
   const parsed = useMemo(
     () => parseGuideSnapshot(open.snapshot),
     [open.snapshot]
@@ -63,4 +63,4 @@ export function SurfaceGuide({ open, section, onSection }: Props) {
       </Suspense>
     </div>
   );
-}
+};

@@ -51,9 +51,9 @@ export interface BridgeProtocolVerdict {
  * older than the parent (or a page forging the message), which is exactly
  * the drift this check exists to name.
  */
-export function checkBridgeProtocolVersion(
+export const checkBridgeProtocolVersion = (
   data: unknown
-): BridgeProtocolVerdict {
+): BridgeProtocolVerdict => {
   const raw = isRecord(data) ? data.protocolVersion : undefined;
   const reported =
     typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
@@ -62,27 +62,26 @@ export function checkBridgeProtocolVersion(
     expected: BRIDGE_PROTOCOL_VERSION,
     reported,
   };
-}
+};
 
 /** The one console warning a mismatch produces; names both versions. */
-export function formatBridgeProtocolWarning(
+export const formatBridgeProtocolWarning = (
   verdict: BridgeProtocolVerdict,
   bridgeScriptUrl?: string
-): string {
+): string => {
   const reported =
     verdict.reported === undefined ? "none" : String(verdict.reported);
   const source = bridgeScriptUrl
     ? `the bridge script at ${bridgeScriptUrl}`
     : "the bridge script";
   return `[plannotator] HTML bridge protocol version mismatch: this viewer expects ${verdict.expected}, ${source} reported ${reported}. Serve the bridge-script asset from the same @plannotator/ui version as the viewer.`;
-}
+};
 
 // Collision-proof annotation ids. `Date.now()` alone repeats within a millisecond,
 // so two quick annotations could share a data-bind-id and clobber each other.
 let htmlAnnSeq = 0;
-function nextHtmlAnnId(): string {
-  return `html-ann-${Date.now().toString(36)}-${(htmlAnnSeq++).toString(36)}`;
-}
+const nextHtmlAnnId = (): string =>
+  `html-ann-${Date.now().toString(36)}-${(htmlAnnSeq++).toString(36)}`;
 
 // Ids minted for locally created annotations (create-mark) live per hook
 // instance (mintedIdsRef below), not per module: the unanchored union only
@@ -91,13 +90,12 @@ function nextHtmlAnnId(): string {
 // was not asked for), and a module-wide set leaked every id ever minted into
 // unrelated later instances of a long-lived host page.
 
-function htmlCommentDraftKey(
+const htmlCommentDraftKey = (
   text: string,
   anchor?: HtmlElementAnchor | null,
   targetKey?: string
-): string {
-  return `html-selection:${targetKey ?? JSON.stringify(anchor ?? null)}:${text}`;
-}
+): string =>
+  `html-selection:${targetKey ?? JSON.stringify(anchor ?? null)}:${text}`;
 
 interface BridgeSelectionMessage {
   type: `${typeof PREFIX}selection`;
@@ -165,15 +163,15 @@ export interface HtmlLiveSession {
 /** Cap for a link href relayed out of the framed document. */
 const MAX_LINK_HREF_LENGTH = 2048;
 /** Control characters never appear in a real href; they are how structure gets smuggled. */
-const LINK_CONTROL_CHARS = /[\u0000-\u001F\u007F]/;
+const LINK_CONTROL_CHARS = /[\u0000-\u001F\u007F]/u;
 
 /** True when a live-session message event fails the origin or token check.
  * Exported for protocol tests. */
-export function rejectsLiveMessage(
+export const rejectsLiveMessage = (
   live: HtmlLiveSession,
   origin: string,
   data: unknown
-): boolean {
+): boolean => {
   if (origin !== live.origin) {
     return true;
   }
@@ -181,7 +179,7 @@ export function rejectsLiveMessage(
     return true;
   }
   return false;
-}
+};
 
 /** Dependencies and callbacks for the sandboxed HTML annotation bridge. */
 export interface UseHtmlAnnotationOptions {
@@ -234,18 +232,20 @@ export interface UseHtmlAnnotationOptions {
 }
 
 /** Clamp a host cap into the package's bound; anything unusable is the default. */
-export function resolveMaxAdditionalTargets(value: number | undefined): number {
+export const resolveMaxAdditionalTargets = (
+  value: number | undefined
+): number => {
   if (value === undefined || !Number.isFinite(value)) {
     return MAX_ADDITIONAL_TARGETS;
   }
   return Math.max(0, Math.min(MAX_ADDITIONAL_TARGETS, Math.floor(value)));
-}
+};
 
-function postToIframe(
+const postToIframe = (
   iframe: HTMLIFrameElement | null,
   msg: Record<string, unknown>,
   live?: HtmlLiveSession | null
-) {
+) => {
   if (live) {
     // Live proxied-app sessions: token on every message, concrete targetOrigin.
     // Browsers silently DROP a post whose targetOrigin does not match the
@@ -262,16 +262,15 @@ function postToIframe(
     return;
   }
   iframe?.contentWindow?.postMessage(msg, "*");
-}
+};
 
-function parseEditorMode(value: unknown): EditorMode | undefined {
-  return value === "selection" ||
-    value === "comment" ||
-    value === "redline" ||
-    value === "quickLabel"
+const parseEditorMode = (value: unknown): EditorMode | undefined =>
+  value === "selection" ||
+  value === "comment" ||
+  value === "redline" ||
+  value === "quickLabel"
     ? value
     : undefined;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -298,7 +297,7 @@ export const MAX_SELECTION_TEXT_LENGTH = 10_000;
 
 /** Truncate to the cap without ever splitting a UTF-16 surrogate pair (a
  * lone high surrogate becomes U+FFFD once UTF-8-encoded downstream). */
-export function capSelectionText(text: string): string {
+export const capSelectionText = (text: string): string => {
   if (text.length <= MAX_SELECTION_TEXT_LENGTH) {
     return text;
   }
@@ -308,7 +307,7 @@ export function capSelectionText(text: string): string {
     cut -= 1;
   }
   return text.slice(0, cut);
-}
+};
 
 /**
  * Validate a bridge-posted normalized marker point. Fail-closed but additive:
@@ -316,9 +315,9 @@ export function capSelectionText(text: string): string {
  * default) without rejecting the anchor it rides on; finite values are
  * clamped into the normalized 0..1 range.
  */
-function parseAnchorPoint(
+const parseAnchorPoint = (
   value: unknown
-): { x: number; y: number } | undefined {
+): { x: number; y: number } | undefined => {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -335,12 +334,12 @@ function parseAnchorPoint(
     x: Math.min(1, Math.max(0, x)),
     y: Math.min(1, Math.max(0, y)),
   };
-}
+};
 
 /** Validate a bridge-posted element anchor. Exported for protocol tests. */
-export function parseHtmlElementAnchor(
+export const parseHtmlElementAnchor = (
   value: unknown
-): HtmlElementAnchor | null {
+): HtmlElementAnchor | null => {
   if (!isRecord(value)) {
     return null;
   }
@@ -363,31 +362,30 @@ export function parseHtmlElementAnchor(
     return null;
   }
   return { selector, tagName, text, ...(point ? { point } : {}) };
-}
+};
 
-function parseTargetKey(value: unknown): string | null {
-  return typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= MAX_TARGET_KEY_LENGTH
+const parseTargetKey = (value: unknown): string | null =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= MAX_TARGET_KEY_LENGTH
     ? value
     : null;
-}
 
-function parseTargetLabel(value: unknown): string | undefined {
+const parseTargetLabel = (value: unknown): string | undefined => {
   if (typeof value !== "string") {
     return undefined;
   }
   // Labels derive from page-controlled attributes (aria-label etc.), so a
   // hostile page can embed newlines that would become real markdown structure
   // in the exported feedback — collapse ALL whitespace at the trust boundary.
-  const collapsed = value.replaceAll(/\s+/g, " ").trim();
+  const collapsed = value.replaceAll(/\s+/gu, " ").trim();
   if (!collapsed) {
     return undefined;
   }
   return collapsed.length > MAX_TARGET_LABEL_LENGTH
     ? collapsed.slice(0, MAX_TARGET_LABEL_LENGTH)
     : collapsed;
-}
+};
 
 // Re-exported so `components/html-viewer` stays the one import site a host
 // needs for the parent trust boundary; the definitions live in
@@ -398,7 +396,7 @@ export {
   MAX_PAGE_URL_LENGTH,
 };
 
-function parseBridgeRect(value: unknown): BridgeRect | null {
+const parseBridgeRect = (value: unknown): BridgeRect | null => {
   if (!isRecord(value)) {
     return null;
   }
@@ -413,10 +411,10 @@ function parseBridgeRect(value: unknown): BridgeRect | null {
     Number.isFinite(height)
     ? { top, left, width, height }
     : null;
-}
+};
 
 /** Validate any bridge message. Exported for protocol tests. */
-export function parseBridgeMessage(value: unknown): BridgeMessage | null {
+export const parseBridgeMessage = (value: unknown): BridgeMessage | null => {
   if (!isRecord(value) || typeof value.type !== "string") {
     return null;
   }
@@ -436,12 +434,12 @@ export function parseBridgeMessage(value: unknown): BridgeMessage | null {
         type: value.type,
         text: capSelectionText(value.text),
         rect,
-        ...(modeOverride !== undefined ? { modeOverride } : {}),
-        ...(anchor !== null ? { anchor } : {}),
+        ...(modeOverride === undefined ? {} : { modeOverride }),
+        ...(anchor === null ? {} : { anchor }),
         pinpoint: value.pinpoint === true,
-        ...(targetKey !== null ? { targetKey } : {}),
-        ...(targetLabel !== undefined ? { targetLabel } : {}),
-        ...(context !== undefined ? { context } : {}),
+        ...(targetKey === null ? {} : { targetKey }),
+        ...(targetLabel === undefined ? {} : { targetLabel }),
+        ...(context === undefined ? {} : { context }),
       };
     }
     case `${PREFIX}multi-target-added`: {
@@ -455,10 +453,10 @@ export function parseBridgeMessage(value: unknown): BridgeMessage | null {
       return {
         type: value.type,
         key,
-        ...(label !== undefined ? { label } : {}),
+        ...(label === undefined ? {} : { label }),
         text: capSelectionText(value.text),
-        ...(anchor !== null ? { anchor } : {}),
-        ...(context !== undefined ? { context } : {}),
+        ...(anchor === null ? {} : { anchor }),
+        ...(context === undefined ? {} : { context }),
       };
     }
     case `${PREFIX}multi-target-removed`: {
@@ -547,7 +545,7 @@ export function parseBridgeMessage(value: unknown): BridgeMessage | null {
       return null;
     }
   }
-}
+};
 
 /**
  * Adapt source-validated iframe messages to the existing annotation UI.
@@ -555,7 +553,7 @@ export function parseBridgeMessage(value: unknown): BridgeMessage | null {
  * Malformed bridge payloads are ignored; annotations are posted back through
  * the iframe protocol and reported through the supplied callbacks.
  */
-export function useHtmlAnnotation({
+export const useHtmlAnnotation = ({
   iframeRef,
   enabled = true,
   onAddAnnotation,
@@ -590,7 +588,7 @@ export function useHtmlAnnotation({
    *  for the unanchored union: a minted id the host never listed is a
    *  swapped-out local mark, not a host row. Read-only, stable identity. */
   createdAnnotationIds: ReadonlySet<string>;
-} {
+} => {
   const [toolbarState, setToolbarState] = useState<ToolbarState | null>(null);
   const [commentPopover, setCommentPopover] =
     useState<CommentPopoverState | null>(null);
@@ -760,7 +758,7 @@ export function useHtmlAnnotation({
   // A layout effect, like HtmlViewer's own listener: listening from the
   // commit that inserts the iframe, before its document can post anything.
   useLayoutEffect(() => {
-    function handler(e: MessageEvent<unknown>) {
+    const handler = (e: MessageEvent<unknown>) => {
       if (e.source !== iframeRef.current?.contentWindow) {
         return;
       }
@@ -795,7 +793,8 @@ export function useHtmlAnnotation({
         pendingTextRef.current = message.text;
         pendingAnchorRef.current = message.anchor ?? null;
         pendingContextRef.current = message.context ?? null;
-        setDraftTargets([]); // a new selection always starts a fresh draft
+        // a new selection always starts a fresh draft
+        setDraftTargets([]);
         const reportDraft = onHostDraftRef.current;
         if (reportDraft) {
           // The host composes: HTML is comment-only, so every selection or
@@ -813,17 +812,17 @@ export function useHtmlAnnotation({
               originalText: message.text,
               author: getIdentity(),
               createdA: Date.now(),
-              ...(message.anchor !== undefined
-                ? { htmlAnchor: message.anchor }
-                : {}),
-              ...(message.context !== undefined
-                ? { elementContext: message.context }
-                : {}),
+              ...(message.anchor === undefined
+                ? {}
+                : { htmlAnchor: message.anchor }),
+              ...(message.context === undefined
+                ? {}
+                : { elementContext: message.context }),
             },
             intent: message.pinpoint ? "compose" : "selection",
-            ...(message.targetLabel !== undefined
-              ? { label: message.targetLabel }
-              : {}),
+            ...(message.targetLabel === undefined
+              ? {}
+              : { label: message.targetLabel }),
             cancel: () => {
               if (hostDraftIdRef.current !== id) {
                 return;
@@ -883,14 +882,14 @@ export function useHtmlAnnotation({
             setDraftTargets([
               {
                 key: message.targetKey,
-                ...(message.targetLabel !== undefined
-                  ? { label: message.targetLabel }
-                  : {}),
+                ...(message.targetLabel === undefined
+                  ? {}
+                  : { label: message.targetLabel }),
                 text: message.text,
                 anchor: message.anchor ?? null,
-                ...(message.context !== undefined
-                  ? { context: message.context }
-                  : {}),
+                ...(message.context === undefined
+                  ? {}
+                  : { context: message.context }),
               },
             ]);
             post({
@@ -923,12 +922,12 @@ export function useHtmlAnnotation({
             ...targets,
             {
               key: message.key,
-              ...(message.label !== undefined ? { label: message.label } : {}),
+              ...(message.label === undefined ? {} : { label: message.label }),
               text: message.text,
               anchor: message.anchor ?? null,
-              ...(message.context !== undefined
-                ? { context: message.context }
-                : {}),
+              ...(message.context === undefined
+                ? {}
+                : { context: message.context }),
             },
           ]);
           setComposerFocusToken((t) => t + 1);
@@ -1020,7 +1019,7 @@ export function useHtmlAnnotation({
       if (type === `${PREFIX}link-click`) {
         onLinkClickRef.current?.(message.href);
       }
-    }
+    };
 
     window.addEventListener("message", handler);
     return () => {
@@ -1093,12 +1092,12 @@ export function useHtmlAnnotation({
         originalText: text,
         author: getIdentity(),
         createdA: Date.now(),
-        ...(pendingAnchorRef.current !== null
-          ? { htmlAnchor: pendingAnchorRef.current }
-          : {}),
-        ...(pendingContextRef.current !== null
-          ? { elementContext: pendingContextRef.current }
-          : {}),
+        ...(pendingAnchorRef.current === null
+          ? {}
+          : { htmlAnchor: pendingAnchorRef.current }),
+        ...(pendingContextRef.current === null
+          ? {}
+          : { elementContext: pendingContextRef.current }),
       });
 
       setToolbarState(null);
@@ -1124,7 +1123,7 @@ export function useHtmlAnnotation({
         anchorEl: anchor,
         contextText: text,
         selectedText: text,
-        ...(initialChar !== undefined ? { initialText: initialChar } : {}),
+        ...(initialChar === undefined ? {} : { initialText: initialChar }),
         draftKey: htmlCommentDraftKey(text, pendingAnchorRef.current),
       });
     },
@@ -1160,9 +1159,9 @@ export function useHtmlAnnotation({
       const additionalTargets: HtmlAnnotationTarget[] | undefined =
         targets.length > 1
           ? targets.slice(1, 1 + maxTargetsRef.current).map((t) => ({
-              ...(t.label !== undefined ? { label: t.label } : {}),
+              ...(t.label === undefined ? {} : { label: t.label }),
               text: t.text,
-              ...(t.anchor !== null ? { anchor: t.anchor } : {}),
+              ...(t.anchor === null ? {} : { anchor: t.anchor }),
               ...(t.context ? { context: t.context } : {}),
             }))
           : undefined;
@@ -1180,15 +1179,15 @@ export function useHtmlAnnotation({
         author: getIdentity(),
         createdA: Date.now(),
         ...body,
-        ...(pendingAnchorRef.current !== null
-          ? { htmlAnchor: pendingAnchorRef.current }
-          : {}),
-        ...(pendingContextRef.current !== null
-          ? { elementContext: pendingContextRef.current }
-          : {}),
-        ...(additionalTargets !== undefined
-          ? { htmlAdditionalTargets: additionalTargets }
-          : {}),
+        ...(pendingAnchorRef.current === null
+          ? {}
+          : { htmlAnchor: pendingAnchorRef.current }),
+        ...(pendingContextRef.current === null
+          ? {}
+          : { elementContext: pendingContextRef.current }),
+        ...(additionalTargets === undefined
+          ? {}
+          : { htmlAdditionalTargets: additionalTargets }),
       });
 
       setCommentPopover(null);
@@ -1208,7 +1207,7 @@ export function useHtmlAnnotation({
     ) => {
       commitComposerDraft({
         text: comment,
-        ...(images !== undefined ? { images } : {}),
+        ...(images === undefined ? {} : { images }),
         // Host capability: present only when a mentionSource was supplied AND
         // a token survived, so a comment without one is unchanged.
         ...(mentions && mentions.length > 0 ? { mentions } : {}),
@@ -1226,9 +1225,9 @@ export function useHtmlAnnotation({
     commitComposerDraft({
       text: THUMBS_UP_LABEL.text,
       isQuickLabel: true,
-      ...(THUMBS_UP_LABEL.tip !== undefined
-        ? { quickLabelTip: THUMBS_UP_LABEL.tip }
-        : {}),
+      ...(THUMBS_UP_LABEL.tip === undefined
+        ? {}
+        : { quickLabelTip: THUMBS_UP_LABEL.tip }),
     });
   }, [commitComposerDraft]);
 
@@ -1287,15 +1286,15 @@ export function useHtmlAnnotation({
         text: label.text,
         originalText: text,
         isQuickLabel: true,
-        ...(label.tip !== undefined ? { quickLabelTip: label.tip } : {}),
+        ...(label.tip === undefined ? {} : { quickLabelTip: label.tip }),
         author: getIdentity(),
         createdA: Date.now(),
-        ...(pendingAnchorRef.current !== null
-          ? { htmlAnchor: pendingAnchorRef.current }
-          : {}),
-        ...(pendingContextRef.current !== null
-          ? { elementContext: pendingContextRef.current }
-          : {}),
+        ...(pendingAnchorRef.current === null
+          ? {}
+          : { htmlAnchor: pendingAnchorRef.current }),
+        ...(pendingContextRef.current === null
+          ? {}
+          : { elementContext: pendingContextRef.current }),
       });
       clearState();
       pendingTextRef.current = "";
@@ -1394,4 +1393,4 @@ export function useHtmlAnnotation({
     composerFocusToken,
     createdAnnotationIds: mintedIdsRef.current,
   };
-}
+};

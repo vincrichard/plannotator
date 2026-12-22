@@ -68,18 +68,15 @@ let stopObserving: (() => void) | null = null;
 let currentEnvironment: ViewportEnvironment | null = null;
 const environmentListeners = new Set<() => void>();
 
-function finiteOr(value: number, fallback: number): number {
-  return Number.isFinite(value) ? value : fallback;
-}
+const finiteOr = (value: number, fallback: number): number =>
+  Number.isFinite(value) ? value : fallback;
 
-function positiveOr(value: number, fallback: number): number {
+const positiveOr = (value: number, fallback: number): number => {
   const finite = finiteOr(value, fallback);
   return finite > 0 ? finite : fallback;
-}
+};
 
-function rounded(value: number): number {
-  return Math.round(value * 100) / 100;
-}
+const rounded = (value: number): number => Math.round(value * 100) / 100;
 
 /**
  * Converts the visual viewport into application-stage geometry. Pinch zoom is
@@ -87,11 +84,11 @@ function rounded(value: number): number {
  * zooms and pans would fight accessibility zoom. At the normal scale, browser
  * chrome and the software keyboard are allowed to reduce the usable stage.
  */
-export function calculateViewportEnvironment({
+export const calculateViewportEnvironment = ({
   layoutWidth,
   layoutHeight,
   visualViewport,
-}: ViewportEnvironmentInput): ViewportEnvironment {
+}: ViewportEnvironmentInput): ViewportEnvironment => {
   const safeLayoutWidth = Math.max(0, finiteOr(layoutWidth, 0));
   const safeLayoutHeight = Math.max(0, finiteOr(layoutHeight, 0));
 
@@ -137,18 +134,18 @@ export function calculateViewportEnvironment({
     offsetLeft: rounded(offsetLeft),
     keyboardInset: rounded(Math.max(0, safeLayoutHeight - offsetTop - height)),
   };
-}
+};
 
 /**
  * Converts the observed viewport into usable fixed-position bounds. Padding
  * and safe-area insets are inputs so positioning remains deterministic and
  * testable instead of reading CSS environment variables in every overlay.
  */
-export function calculateVisibleViewportBounds(
+export const calculateVisibleViewportBounds = (
   environment: ViewportEnvironment,
   edgePadding = 0,
   insets: Partial<ViewportEdgeInsets> = ZERO_INSETS
-): VisibleViewportBounds {
+): VisibleViewportBounds => {
   const padding = Math.max(0, finiteOr(edgePadding, 0));
   const safeInsets = {
     top: Math.max(0, finiteOr(insets.top ?? 0, 0)),
@@ -175,29 +172,27 @@ export function calculateVisibleViewportBounds(
     width: rounded(Math.max(0, right - left)),
     height: rounded(Math.max(0, bottom - top)),
   };
-}
+};
 
-export function shouldUseExpandedComposer({
+export const shouldUseExpandedComposer = ({
   bounds,
   coarsePointer,
 }: {
   bounds: VisibleViewportBounds;
   coarsePointer: boolean;
-}): boolean {
-  return coarsePointer || bounds.width < 640 || bounds.height < 420;
-}
+}): boolean => coarsePointer || bounds.width < 640 || bounds.height < 420;
 
 /** Returns whether the device's primary pointing input is coarse. */
-export function hasPrimaryCoarsePointer(targetWindow?: Window): boolean {
+export const hasPrimaryCoarsePointer = (targetWindow?: Window): boolean => {
   const resolvedWindow =
     targetWindow ?? (typeof window === "undefined" ? undefined : window);
   if (!resolvedWindow?.matchMedia) {
     return false;
   }
   return resolvedWindow.matchMedia("(pointer: coarse)").matches;
-}
+};
 
-function readViewportEnvironment(targetWindow: Window): ViewportEnvironment {
+const readViewportEnvironment = (targetWindow: Window): ViewportEnvironment => {
   const { visualViewport } = targetWindow;
   return calculateViewportEnvironment({
     layoutWidth: targetWindow.innerWidth,
@@ -212,23 +207,20 @@ function readViewportEnvironment(targetWindow: Window): ViewportEnvironment {
         }
       : null,
   });
-}
+};
 
-function environmentsEqual(
+const environmentsEqual = (
   left: ViewportEnvironment | null,
   right: ViewportEnvironment
-): boolean {
-  return (
-    !!left &&
-    left.width === right.width &&
-    left.height === right.height &&
-    left.offsetTop === right.offsetTop &&
-    left.offsetLeft === right.offsetLeft &&
-    left.keyboardInset === right.keyboardInset
-  );
-}
+): boolean =>
+  !!left &&
+  left.width === right.width &&
+  left.height === right.height &&
+  left.offsetTop === right.offsetTop &&
+  left.offsetLeft === right.offsetLeft &&
+  left.keyboardInset === right.keyboardInset;
 
-function getViewportEnvironmentSnapshot(): ViewportEnvironment {
+const getViewportEnvironmentSnapshot = (): ViewportEnvironment => {
   if (currentEnvironment) {
     return currentEnvironment;
   }
@@ -237,24 +229,22 @@ function getViewportEnvironmentSnapshot(): ViewportEnvironment {
   }
   currentEnvironment = readViewportEnvironment(window);
   return currentEnvironment;
-}
+};
 
-function cssValues(
+const cssValues = (
   environment: ViewportEnvironment
-): Record<ViewportProperty, string> {
-  return {
-    "--pn-viewport-width": `${environment.width}px`,
-    "--pn-viewport-height": `${environment.height}px`,
-    "--pn-viewport-offset-top": `${environment.offsetTop}px`,
-    "--pn-viewport-offset-left": `${environment.offsetLeft}px`,
-    "--pn-keyboard-inset": `${environment.keyboardInset}px`,
-  };
-}
+): Record<ViewportProperty, string> => ({
+  "--pn-viewport-width": `${environment.width}px`,
+  "--pn-viewport-height": `${environment.height}px`,
+  "--pn-viewport-offset-top": `${environment.offsetTop}px`,
+  "--pn-viewport-offset-left": `${environment.offsetLeft}px`,
+  "--pn-keyboard-inset": `${environment.keyboardInset}px`,
+});
 
-function startViewportEnvironmentObserver(
+const startViewportEnvironmentObserver = (
   targetWindow: Window,
   targetDocument: Document
-): () => void {
+): (() => void) => {
   const rootStyle = targetDocument.documentElement.style;
   const previousValues = new Map<ViewportProperty, string>();
   const writtenValues = new Map<ViewportProperty, string>();
@@ -321,9 +311,9 @@ function startViewportEnvironmentObserver(
       }
     }
   };
-}
+};
 
-function acquireViewportEnvironment(): () => void {
+const acquireViewportEnvironment = (): (() => void) => {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return () => {};
   }
@@ -347,33 +337,33 @@ function acquireViewportEnvironment(): () => void {
     stopObserving = null;
     currentEnvironment = null;
   };
-}
+};
 
-function subscribeViewportEnvironment(listener: () => void): () => void {
+const subscribeViewportEnvironment = (listener: () => void): (() => void) => {
   environmentListeners.add(listener);
   const release = acquireViewportEnvironment();
   return () => {
     environmentListeners.delete(listener);
     release();
   };
-}
+};
 
 /**
  * Keeps Plannotator's shared viewport CSS properties synchronized without
  * putting high-frequency browser geometry into React state.
  */
-export function useViewportEnvironment(): void {
+export const useViewportEnvironment = (): void => {
   useEffect(() => acquireViewportEnvironment(), []);
-}
+};
 
 /**
  * Reactive bounds for fixed overlays. It shares the root observer and its
  * animation-frame coalescing, so composer consumers do not add parallel
  * Visual Viewport listeners.
  */
-export function useVisibleViewportBounds(
+export const useVisibleViewportBounds = (
   edgePadding = 0
-): VisibleViewportBounds {
+): VisibleViewportBounds => {
   const environment = useSyncExternalStore(
     subscribeViewportEnvironment,
     getViewportEnvironmentSnapshot,
@@ -383,4 +373,4 @@ export function useVisibleViewportBounds(
     () => calculateVisibleViewportBounds(environment, edgePadding),
     [edgePadding, environment]
   );
-}
+};

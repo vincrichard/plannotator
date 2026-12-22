@@ -9,10 +9,10 @@ import type { ReviewPanelView } from "../components/panel-view-toggle";
  * merely unavailable for the active diff, light "Git status" over a rendered
  * tree).
  */
-export function resolvePanelView(
+export const resolvePanelView = (
   selected: ReviewPanelView,
   capabilities: { sectionsAvailable: boolean; commitsCapable: boolean }
-): ReviewPanelView {
+): ReviewPanelView => {
   if (selected === "sections") {
     return capabilities.sectionsAvailable ? "sections" : "tree";
   }
@@ -20,4 +20,4 @@ export function resolvePanelView(
     return capabilities.commitsCapable ? "commits" : "tree";
   }
   return "tree";
-}
+};

@@ -16,10 +16,9 @@ export type DefaultNotesApp =
   | "download"
   | "ask";
 
-export function getDefaultNotesApp(): DefaultNotesApp {
-  return (storage.getItem(STORAGE_KEY) as DefaultNotesApp) || "ask";
-}
+export const getDefaultNotesApp = (): DefaultNotesApp =>
+  (storage.getItem(STORAGE_KEY) as DefaultNotesApp) || "ask";
 
-export function saveDefaultNotesApp(app: DefaultNotesApp): void {
+export const saveDefaultNotesApp = (app: DefaultNotesApp): void => {
   storage.setItem(STORAGE_KEY, app);
-}
+};

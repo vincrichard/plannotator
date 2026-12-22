@@ -8,7 +8,7 @@ import {
 import { ConfigStoreForTest } from "./config-store";
 import { SETTINGS } from "./settings";
 
-function installStorage(seed: Record<string, string> = {}) {
+const installStorage = (seed: Record<string, string> = {}) => {
   const values = new Map<string, string>(Object.entries(seed));
   setStorageBackend({
     getItem: (key) => values.get(key) ?? null,
@@ -20,7 +20,7 @@ function installStorage(seed: Record<string, string> = {}) {
     },
   });
   return values;
-}
+};
 
 afterEach(() => {
   resetStorageBackend();
@@ -165,7 +165,9 @@ describe("config store seeding", () => {
       light: "rose-pine",
       dark: "vesper",
     });
-    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 350);
+    });
 
     expect(store.get("themePair")).toEqual({
       mode: "system",
@@ -215,7 +217,9 @@ describe("config store seeding", () => {
     store.init({
       theme: { mode: "system", light: "rose-pine", dark: "vesper" },
     });
-    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 350);
+    });
 
     // The theme write is gone; the untouched setting still syncs.
     const merged = Object.assign({}, ...synced) as Record<string, unknown>;

@@ -87,31 +87,27 @@ export const INBOX_INSTALL_TEXT =
 export const INBOX_STILL_MISSING_TEXT =
   "The Plannotator Inbox is not running (no plannotator command on PATH).";
 
-export function inboxRegistryFileOf(dataDir: string): string {
-  return join(dataDir, "inbox", "inbox.json");
-}
+export const inboxRegistryFileOf = (dataDir: string): string =>
+  join(dataDir, "inbox", "inbox.json");
 
-function rememberedToolsFileOf(dataDir: string): string {
-  return join(dataDir, "inbox", "connection-tools.json");
-}
+const rememberedToolsFileOf = (dataDir: string): string =>
+  join(dataDir, "inbox", "connection-tools.json");
 
-function claimDirOf(dataDir: string, replyId: string): string {
-  return join(dataDir, "inbox", "claims", replyId);
-}
+const claimDirOf = (dataDir: string, replyId: string): string =>
+  join(dataDir, "inbox", "claims", replyId);
 
 /** One session's lease on one host: which of its processes polls and delivers. */
-export function inboxLeaseFileOf(
+export const inboxLeaseFileOf = (
   dataDir: string,
   host: string,
   sessionId: string
-): string {
-  return join(
+): string =>
+  join(
     dataDir,
     "inbox",
     "leases",
-    `${host}-${sessionId.replaceAll(/[^A-Za-z0-9._-]/g, "_")}.json`
+    `${host}-${sessionId.replaceAll(/[^A-Za-z0-9._-]/gu, "_")}.json`
   );
-}
 
 interface InboxLease {
   owner: string | null;
@@ -119,7 +115,7 @@ interface InboxLease {
   touchedAt: number;
 }
 
-function parseLease(text: string | null): InboxLease | null {
+const parseLease = (text: string | null): InboxLease | null => {
   try {
     const value = JSON.parse(text ?? "") as Record<string, unknown>;
     if (typeof value.at !== "number") {
@@ -134,30 +130,28 @@ function parseLease(text: string | null): InboxLease | null {
   } catch {
     return null;
   }
-}
+};
 
-function readText(path: string): string | null {
+const readText = (path: string): string | null => {
   try {
     return readFileSync(path, "utf-8");
   } catch {
     return null;
   }
-}
+};
 
-function readRegistry(dataDir: string): InboxRegistryView | null {
-  return parseInboxRegistry(readText(inboxRegistryFileOf(dataDir)));
-}
+const readRegistry = (dataDir: string): InboxRegistryView | null =>
+  parseInboxRegistry(readText(inboxRegistryFileOf(dataDir)));
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
-async function mcpCall(
+const mcpCall = async (
   port: number,
   method: string,
   params: Record<string, unknown>,
   signal?: AbortSignal
-): Promise<{ result?: unknown; error?: { message?: string } } | null> {
+): Promise<{ result?: unknown; error?: { message?: string } } | null> => {
   const response = await fetch(`http://127.0.0.1:${port}/mcp`, {
     method: "POST",
     headers: {
@@ -168,17 +162,17 @@ async function mcpCall(
     ...(signal ? { signal } : {}),
   });
   return mcpAnswerOfResponse(response.status, await response.text());
-}
+};
 
 /**
  * The Inbox tools a session's `plannotator_inbox` tool carries, decided once
  * at session start; null: no tool (no registry, or nothing known about the
  * Inbox's tools).
  */
-export async function discoverInboxTools(
+export const discoverInboxTools = async (
   dataDir: string,
   options: { timeoutMs?: number } = {}
-): Promise<InboxToolInfo[] | null> {
+): Promise<InboxToolInfo[] | null> => {
   if (!existsSync(inboxRegistryFileOf(dataDir))) {
     return null;
   }
@@ -214,17 +208,17 @@ export async function discoverInboxTools(
   }
   const tools = parseInboxToolList(remembered);
   return tools.length > 0 ? tools : null;
-}
+};
 
 /** An agent's `project_path` as an existing folder's realpath (relative to `cwd` unless absolute), or null. */
-export function inboxProjectDir(cwd: string, given: string): string | null {
+export const inboxProjectDir = (cwd: string, given: string): string | null => {
   try {
     const real = realpathSync(isAbsolute(given) ? given : resolve(cwd, given));
     return statSync(real).isDirectory() ? real : null;
   } catch {
     return null;
   }
-}
+};
 
 export interface InboxAgentConnectionOptions {
   dataDir: string;
@@ -305,7 +299,7 @@ export class InboxAgentConnection {
     if (answer.error) {
       const message = answer.error.message ?? "unknown error";
       // An action this Inbox lost (a downgrade since session start).
-      if (/not found|unknown tool/i.test(message)) {
+      if (/not found|unknown tool/iu.test(message)) {
         return {
           text: `This Plannotator Inbox has no ${call.name}; update Plannotator. (${message})`,
           isError: true,
@@ -354,7 +348,7 @@ export class InboxAgentConnection {
     }
     if (started.exitCode !== 0) {
       const why = started.output.trim() || `exit ${started.exitCode}`;
-      if (/unknown command/i.test(why)) {
+      if (/unknown command/iu.test(why)) {
         return {
           error:
             "The plannotator on PATH has no Inbox (an older version); update Plannotator.",

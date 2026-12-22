@@ -54,13 +54,13 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-function send(
+const send = (
   url: string,
   path: string,
   headers: Record<string, string>,
   body: string
-): Promise<number> {
-  return new Promise((resolve, reject) => {
+): Promise<number> =>
+  new Promise((resolve, reject) => {
     const req = http.request(
       new URL(path, url),
       { method: "POST", headers: { "content-type": "text/plain", ...headers } },
@@ -74,7 +74,6 @@ function send(
     req.on("error", reject);
     req.end(body);
   });
-}
 
 /** The write endpoints, each with a body that never starts real work. */
 const WRITES: [string, string][] = [

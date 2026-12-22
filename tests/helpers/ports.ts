@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 
-function bindServer(server: Server, port: number): Promise<void> {
-  return new Promise((resolve, reject) => {
+const bindServer = (server: Server, port: number): Promise<void> =>
+  new Promise((resolve, reject) => {
     const cleanup = () => {
       server.removeListener("error", onError);
       server.removeListener("listening", onListening);
@@ -25,10 +25,9 @@ function bindServer(server: Server, port: number): Promise<void> {
       reject(error);
     }
   });
-}
 
 /** Close a listening test server, or resolve immediately if it is already closed. */
-export function closeServer(server: Server): Promise<void> {
+export const closeServer = (server: Server): Promise<void> => {
   if (!server.listening) {
     return Promise.resolve();
   }
@@ -37,21 +36,23 @@ export function closeServer(server: Server): Promise<void> {
       error ? reject(error) : resolve();
     });
   });
-}
+};
 
 /**
  * Reserve a contiguous loopback port range for network fallback tests.
  * Retries with new ephemeral starting ports when a neighboring port is busy.
  */
-export async function occupyConsecutivePorts(count: number): Promise<{
+export const occupyConsecutivePorts = async (
+  count: number
+): Promise<{
   start: number;
   servers: Server[];
-}> {
+}> => {
   if (!Number.isInteger(count) || count < 1) {
     throw new Error("Test port range length must be a positive integer");
   }
 
-  for (let attempt = 0; attempt < 25; attempt++) {
+  for (let attempt = 0; attempt < 25; attempt += 1) {
     const servers: Server[] = [];
     try {
       const first = createServer();
@@ -65,7 +66,7 @@ export async function occupyConsecutivePorts(count: number): Promise<{
         throw new Error("Ephemeral port is too close to the upper bound");
       }
 
-      for (let offset = 1; offset < count; offset++) {
+      for (let offset = 1; offset < count; offset += 1) {
         const server = createServer();
         servers.push(server);
         await bindServer(server, address.port + offset);
@@ -77,4 +78,4 @@ export async function occupyConsecutivePorts(count: number): Promise<{
   }
 
   throw new Error(`Unable to reserve ${count} consecutive test ports`);
-}
+};

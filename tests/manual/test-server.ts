@@ -17,9 +17,8 @@ import { startPlannotatorServer, handleServerReady } from "@plannotator/server";
 
 import html from "../../apps/hook/dist/index.html" with { type: "text" };
 
-function isOrigin(value: string): value is Origin {
-  return Object.hasOwn(AGENT_CONFIG, value);
-}
+const isOrigin = (value: string): value is Origin =>
+  Object.hasOwn(AGENT_CONFIG, value);
 
 const rawOrigin = process.argv[2] || "claude-code";
 const origin: Origin = isOrigin(rawOrigin) ? rawOrigin : "claude-code";

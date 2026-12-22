@@ -29,11 +29,11 @@ export interface UpdateAdvert {
 export const UPDATE_TOAST_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000;
 
 const TOAST_KEY = "plannotator-update-toast";
-const VERSION = /^\d{1,9}\.\d{1,9}\.\d{1,9}$/;
+const VERSION = /^\d{1,9}\.\d{1,9}\.\d{1,9}$/u;
 const ACTIONS: readonly UpdateAction[] = ["script", "copy", "pi", "opencode"];
 
 /** The server's advert, validated (anything malformed is no advert). */
-export function parseUpdateAdvert(value: unknown): UpdateAdvert | null {
+export const parseUpdateAdvert = (value: unknown): UpdateAdvert | null => {
   if (!value || typeof value !== "object") {
     return null;
   }
@@ -67,9 +67,9 @@ export function parseUpdateAdvert(value: unknown): UpdateAdvert | null {
     command: v.command,
     ...(typeof v.publishedAt === "string" && { publishedAt: v.publishedAt }),
   };
-}
+};
 
-function readToastRecord(): { version: string; at: number } | null {
+const readToastRecord = (): { version: string; at: number } | null => {
   const raw = getItem(TOAST_KEY);
   if (!raw) {
     return null;
@@ -80,14 +80,14 @@ function readToastRecord(): { version: string; at: number } | null {
   }
   const time = Number(raw.slice(at + 1));
   return Number.isFinite(time) ? { version: raw.slice(0, at), at: time } : null;
-}
+};
 
 /** Whether the toast for `version` may show now (pure, for tests; `claimUpdateToast` records it). */
-export function updateToastDue(
+export const updateToastDue = (
   version: string,
   now: number,
   record = readToastRecord()
-): boolean {
+): boolean => {
   if (!record) {
     return true;
   }
@@ -99,23 +99,25 @@ export function updateToastDue(
     return true;
   }
   return now - record.at >= UPDATE_TOAST_INTERVAL_MS;
-}
+};
 
 /** True the first time the toast may show for `version`; marks it shown. */
-export function claimUpdateToast(version: string, now: number): boolean {
+export const claimUpdateToast = (version: string, now: number): boolean => {
   if (!updateToastDue(version, now)) {
     return false;
   }
   setItem(TOAST_KEY, `${version}@${now}`);
   return true;
-}
+};
 
 /** The toast's words and its primary action, per host. */
-export function describeUpdateToast(advert: UpdateAdvert): {
+export const describeUpdateToast = (
+  advert: UpdateAdvert
+): {
   title: string;
   description: string;
   primary: "update" | "copy";
-} {
+} => {
   switch (advert.action) {
     case "script": {
       return {
@@ -147,12 +149,12 @@ export function describeUpdateToast(advert: UpdateAdvert): {
       };
     }
   }
-}
+};
 
 /** Ask the server to run the install script now (`script` only). */
-export async function requestUpdateNow(): Promise<
+export const requestUpdateNow = async (): Promise<
   { ok: true; version: string } | { ok: false; error: string }
-> {
+> => {
   try {
     const res = await fetch("/api/update", {
       method: "POST",
@@ -183,4 +185,4 @@ export async function requestUpdateNow(): Promise<
       error: "The update could not start: the session is not reachable.",
     };
   }
-}
+};

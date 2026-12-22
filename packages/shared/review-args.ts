@@ -58,7 +58,7 @@ export interface ParsedReviewArgs {
   errors: string[];
 }
 
-export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
+export const parseReviewArgs = (input: string | string[]): ParsedReviewArgs => {
   const tokens = Array.isArray(input)
     ? input.map((token) => stripWrappingQuotes(token.trim())).filter(Boolean)
     : tokenizeReviewArgs(input ?? "");
@@ -80,7 +80,7 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
   // Index-based so value-taking flags consume their value token before the
   // positional collector sees it — otherwise `--base main <PR_URL>` would put
   // "main" in positional[0] and lose the URL.
-  for (let i = 0; i < tokens.length; i++) {
+  for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i];
     if (token === undefined) {
       continue;
@@ -100,7 +100,7 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
           errors.push("--patch-file requires a path or -");
           break;
         }
-        i++;
+        i += 1;
         if (patchFile !== undefined) {
           errors.push("--patch-file may only be specified once");
           break;
@@ -128,7 +128,7 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
           errors.push("Missing value for --base");
           break;
         }
-        i++;
+        i += 1;
         if (base !== undefined) {
           errors.push("--base may only be specified once");
           break;
@@ -136,7 +136,7 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
         // Belt-and-braces before the ref ever reaches git (`--end-of-options`
         // on the rev-parse probe is the primary guard): no whitespace, no
         // range syntax.
-        if (/\s/.test(value) || value.includes("..")) {
+        if (/\s/u.test(value) || value.includes("..")) {
           errors.push(`Invalid base ref: ${value}`);
           break;
         }
@@ -149,7 +149,7 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
           errors.push("Missing value for --diff-type");
           break;
         }
-        i++;
+        i += 1;
         if (diffType !== undefined) {
           errors.push("--diff-type may only be specified once");
           break;
@@ -206,17 +206,17 @@ export function parseReviewArgs(input: string | string[]): ParsedReviewArgs {
     }
   }
   return {
-    ...(prUrl !== undefined ? { prUrl } : {}),
+    ...(prUrl === undefined ? {} : { prUrl }),
     ...(words.length === 0 ? {} : { words }),
-    ...(patchFile !== undefined ? { patchFile } : {}),
-    ...(vcsType !== undefined ? { vcsType } : {}),
+    ...(patchFile === undefined ? {} : { patchFile }),
+    ...(vcsType === undefined ? {} : { vcsType }),
     useLocal,
-    ...(base !== undefined ? { base } : {}),
-    ...(diffType !== undefined ? { diffType } : {}),
+    ...(base === undefined ? {} : { base }),
+    ...(diffType === undefined ? {} : { diffType }),
     ...(gitRemoteCheck === undefined ? {} : { gitRemoteCheck }),
     errors,
   };
-}
+};
 
 export interface ReviewTarget {
   /** Absolute directory the review opens in; undefined means the invoking cwd. */
@@ -226,9 +226,8 @@ export interface ReviewTarget {
 }
 
 /** Path-shaped words are directory candidates even inside prose. */
-function looksLikePath(word: string): boolean {
-  return /[\\/]/.test(word) || word.startsWith(".") || word.startsWith("~");
-}
+const looksLikePath = (word: string): boolean =>
+  /[\\/]/u.test(word) || word.startsWith(".") || word.startsWith("~");
 
 /**
  * Turn the parser's positional words into a review directory, before any VCS
@@ -246,10 +245,10 @@ function looksLikePath(word: string): boolean {
  *   invoking cwd exactly as before directory targets existed.
  * - Two targets (two directories, or a directory and a PR/MR URL) throw.
  */
-export function resolveReviewTarget(
+export const resolveReviewTarget = (
   parsed: Pick<ParsedReviewArgs, "prUrl" | "words" | "patchFile">,
   cwd: string
-): ReviewTarget {
+): ReviewTarget => {
   const words = parsed.words ?? [];
   const sole = words.length === 1 && parsed.prUrl === undefined;
   const directories: string[] = [];
@@ -297,26 +296,24 @@ export function resolveReviewTarget(
     ...(directories[0] === undefined ? {} : { directory: directories[0] }),
     ignored,
   };
-}
+};
 
 /** One-line notice for words `resolveReviewTarget` ignored, or undefined. */
-export function formatIgnoredReviewWords(
+export const formatIgnoredReviewWords = (
   target: ReviewTarget
-): string | undefined {
-  return target.ignored.length > 0
+): string | undefined =>
+  target.ignored.length > 0
     ? `Ignoring words that name no directory or PR/MR URL: ${target.ignored.join(" ")}`
     : undefined;
-}
 
 /** Feedback returns to the invoking agent, whose cwd may be a different repo. */
-export function withReviewDirectory(
+export const withReviewDirectory = (
   feedback: string,
   directory?: string
-): string {
-  return directory && feedback.trim()
+): string =>
+  directory && feedback.trim()
     ? `Review directory: ${directory}\n\n${feedback}`
     : feedback;
-}
 
 function isReviewUrl(value: string): boolean {
   return value.startsWith("http://") || value.startsWith("https://");
@@ -332,7 +329,7 @@ function tokenizeReviewArgs(input: string): string[] {
   let current = "";
   let quote: "'" | '"' | undefined;
 
-  for (let i = 0; i < raw.length; i++) {
+  for (let i = 0; i < raw.length; i += 1) {
     const char = raw[i];
     if (char === undefined) {
       continue;
@@ -351,7 +348,7 @@ function tokenizeReviewArgs(input: string): string[] {
       continue;
     }
 
-    if (/\s/.test(char)) {
+    if (/\s/u.test(char)) {
       if (current) {
         tokens.push(current);
         current = "";

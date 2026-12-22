@@ -53,18 +53,18 @@ const sidesFor = (status: DiffFileStatus): ReviewImageSide[] =>
       ? ["old"]
       : ["old", "new"];
 
-function initialState(
+const initialState = (
   snapshotId: string | undefined,
   path: string,
   side: ReviewImageSide
-): SideState {
+): SideState => {
   const cached = snapshotId
     ? peekReviewImage(snapshotId, path, side)
     : undefined;
   return cached ? { state: "ok", image: cached } : { state: "loading" };
-}
+};
 
-function describeError(error: ReviewImageError): string {
+const describeError = (error: ReviewImageError): string => {
   switch (error.reason) {
     case "lfs-pointer": {
       return "the file is stored in Git LFS";
@@ -94,7 +94,7 @@ function describeError(error: ReviewImageError): string {
       return "the file could not be loaded";
     }
   }
-}
+};
 
 const CHECKERBOARD: React.CSSProperties = {
   backgroundImage:
@@ -102,13 +102,11 @@ const CHECKERBOARD: React.CSSProperties = {
   backgroundSize: "16px 16px",
 };
 
-function signed(value: number, unit: string): string {
-  return `${value > 0 ? "+" : value < 0 ? "−" : "±"}${Math.abs(value)}${unit}`;
-}
+const signed = (value: number, unit: string): string =>
+  `${value > 0 ? "+" : value < 0 ? "−" : "±"}${Math.abs(value)}${unit}`;
 
-function signedBytes(delta: number): string {
-  return `${delta > 0 ? "+" : delta < 0 ? "−" : "±"}${formatImageBytes(Math.abs(delta))}`;
-}
+const signedBytes = (delta: number): string =>
+  `${delta > 0 ? "+" : delta < 0 ? "−" : "±"}${formatImageBytes(Math.abs(delta))}`;
 
 export const ImageDiffPreview: React.FC<ImageDiffPreviewProps> = ({
   filePath,

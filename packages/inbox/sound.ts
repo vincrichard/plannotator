@@ -51,7 +51,11 @@ export const DING_DONG_MS = 1100;
 
 const ATTACK = 0.005;
 
-function scheduleNote(ctx: AudioContext, master: GainNode, note: Note): void {
+const scheduleNote = (
+  ctx: AudioContext,
+  master: GainNode,
+  note: Note
+): void => {
   const now = ctx.currentTime + note.t;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -63,11 +67,11 @@ function scheduleNote(ctx: AudioContext, master: GainNode, note: Note): void {
   osc.connect(gain).connect(master);
   osc.start(now);
   osc.stop(now + note.dur + 0.02);
-}
+};
 
 type AudioContextCtor = new () => AudioContext;
 
-function audioContextCtor(): AudioContextCtor | null {
+const audioContextCtor = (): AudioContextCtor | null => {
   if (typeof window === "undefined") {
     return null;
   }
@@ -76,7 +80,7 @@ function audioContextCtor(): AudioContextCtor | null {
     webkitAudioContext?: AudioContextCtor;
   };
   return w.AudioContext ?? w.webkitAudioContext ?? null;
-}
+};
 
 /** One AudioContext for the page, made on the first gesture (or the first Play). */
 class InboxAudio {
@@ -149,7 +153,7 @@ export const QUIET_GATE: RingGate = { lastAt: null };
  *   from this question.
  * - Otherwise: ring, and a burst starts.
  */
-export function decideRing(
+export const decideRing = (
   gate: RingGate,
   input: {
     now: number;
@@ -157,7 +161,7 @@ export function decideRing(
     inFront: boolean;
     otherTabInFront: boolean;
   }
-): { ring: boolean; gate: RingGate } {
+): { ring: boolean; gate: RingGate } => {
   if (!input.enabled) {
     return { ring: false, gate };
   }
@@ -168,12 +172,12 @@ export function decideRing(
     return { ring: false, gate: { lastAt: input.now } };
   }
   return { ring: true, gate: { lastAt: input.now } };
-}
+};
 
 /** Another tab rang at `at`: this tab is in that burst too. */
-export function heardRing(gate: RingGate, at: number): RingGate {
-  return { lastAt: gate.lastAt === null ? at : Math.max(gate.lastAt, at) };
-}
+export const heardRing = (gate: RingGate, at: number): RingGate => ({
+  lastAt: gate.lastAt === null ? at : Math.max(gate.lastAt, at),
+});
 
 // ───────────────────────────── Several tabs ─────────────────────────────
 
@@ -191,9 +195,8 @@ type ChannelMessage =
   | { type: "rang"; id: string; at: number };
 
 /** The Inbox tab is in front: visible and focused (the same test notifications use). */
-export function pageInFront(): boolean {
-  return document.visibilityState === "visible" && document.hasFocus();
-}
+export const pageInFront = (): boolean =>
+  document.visibilityState === "visible" && document.hasFocus();
 
 const LOCK_KEY = `${SOUND_CHANNEL}-lock`;
 /** Lets go of the ring lock this tab holds, if any. */
@@ -203,7 +206,7 @@ let releaseHold: (() => void) | null = null;
  * The burst ended (an Inbox tab came to the front): let go of the ring lock
  * at once, so the next burst can ring even within RING_LOCK_MS.
  */
-function endRingHold(): void {
+const endRingHold = (): void => {
   releaseHold?.();
   releaseHold = null;
   try {
@@ -211,7 +214,7 @@ function endRingHold(): void {
   } catch {
     // No storage.
   }
-}
+};
 
 /**
  * Take the ring lock for RING_LOCK_MS (or until the burst ends) and run
@@ -219,7 +222,7 @@ function endRingHold(): void {
  * is one; else a timestamp in localStorage (the same origin as the channel),
  * which is close enough for a doorbell.
  */
-async function withRingLock(ring: () => void): Promise<boolean> {
+const withRingLock = async (ring: () => void): Promise<boolean> => {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
   if (locks?.request) {
     try {
@@ -258,7 +261,7 @@ async function withRingLock(ring: () => void): Promise<boolean> {
   }
   ring();
   return true;
-}
+};
 
 // ───────────────────────────── The hook ─────────────────────────────
 
@@ -292,14 +295,14 @@ const ARMING_EVENTS = [
  * so an AudioContext may start. Without `navigator.userActivation` (an older
  * browser), any gesture counts.
  */
-function userActivated(): boolean {
+const userActivated = (): boolean => {
   const activation =
     typeof navigator === "undefined" ? undefined : navigator.userActivation;
   if (!activation) {
     return true;
   }
   return activation.isActive || activation.hasBeenActive;
-}
+};
 
 const DEFAULT_SETTINGS: InboxSoundSettings = {
   enabled: true,
@@ -307,19 +310,19 @@ const DEFAULT_SETTINGS: InboxSoundSettings = {
   dialog_shown_for: null,
 };
 
-function tabId(): string {
+const tabId = (): string => {
   try {
     return crypto.randomUUID();
   } catch {
     return `${Date.now()}-${Math.random()}`;
   }
-}
+};
 
-export function useInboxSound(options: {
+export const useInboxSound = (options: {
   /** From GET /api/inbox/settings; null until read (or from an Inbox that predates the sound: on at 60). */
   settings: InboxSoundSettings | null | undefined;
   onSettings: (next: InboxSoundSettings) => void;
-}): InboxSound {
+}): InboxSound => {
   const settings = options.settings ?? DEFAULT_SETTINGS;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -544,4 +547,4 @@ export function useInboxSound(options: {
     setEnabled,
     setVolume,
   };
-}
+};

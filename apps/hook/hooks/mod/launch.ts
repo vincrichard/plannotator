@@ -61,9 +61,8 @@ export const LAUNCH_FILES = {
 export const SETTLED_DIR = "settled";
 export const SETTLED_BY = "settled/by";
 
-export function fileIn(dir: string, name: keyof typeof LAUNCH_FILES): string {
-  return `${dir}/${LAUNCH_FILES[name]}`;
-}
+export const fileIn = (dir: string, name: keyof typeof LAUNCH_FILES): string =>
+  `${dir}/${LAUNCH_FILES[name]}`;
 
 /** Polls for any of its arguments to exist, 100 ms apart, `$1` times. */
 export const WAIT_SCRIPT = [
@@ -78,31 +77,30 @@ export const WAIT_SCRIPT = [
 ].join("\n");
 
 /** `$.process.run` argv that waits for any of `paths` for up to `timeoutMs`. */
-export function waitArgv(
+export const waitArgv = (
   paths: readonly string[],
   timeoutMs: number
-): string[] {
-  return [
-    "/bin/sh",
-    "-c",
-    WAIT_SCRIPT,
-    "plannotator-wait",
-    String(Math.max(1, Math.ceil(timeoutMs / 100))),
-    ...paths,
-  ];
-}
+): string[] => [
+  "/bin/sh",
+  "-c",
+  WAIT_SCRIPT,
+  "plannotator-wait",
+  String(Math.max(1, Math.ceil(timeoutMs / 100))),
+  ...paths,
+];
 
 /** `$.process.run` argv for a detached launch of `cliArgv` in `dir`. */
-export function launchArgv(dir: string, cliArgv: readonly string[]): string[] {
-  return [
-    "/bin/sh",
-    "-c",
-    LAUNCH_SCRIPT,
-    "plannotator-launch",
-    dir,
-    ...cliArgv,
-  ];
-}
+export const launchArgv = (
+  dir: string,
+  cliArgv: readonly string[]
+): string[] => [
+  "/bin/sh",
+  "-c",
+  LAUNCH_SCRIPT,
+  "plannotator-launch",
+  dir,
+  ...cliArgv,
+];
 
 /**
  * The data directory, as the CLI resolves it (`getPlannotatorDataDir`):
@@ -111,13 +109,13 @@ export function launchArgv(dir: string, cliArgv: readonly string[]): string[] {
  * `~/.plannotator`. A relative `PLANNOTATOR_DATA_DIR` (resolved against the
  * CLI's cwd) is refused: the mod could not name the same directory.
  */
-export function dataDirOf(env: {
+export const dataDirOf = (env: {
   home?: string;
   dataDir?: string;
   xdgDataHome?: string;
   legacyExists?: boolean;
-}): string | null {
-  const home = env.home?.replace(/\/+$/, "");
+}): string | null => {
+  const home = env.home?.replace(/\/+$/u, "");
   const custom = env.dataDir?.trim();
   if (custom) {
     if (custom === "~") {
@@ -127,7 +125,7 @@ export function dataDirOf(env: {
       return home ? `${home}/${custom.slice(2)}` : null;
     }
     if (custom.startsWith("/")) {
-      return custom.replace(/\/+$/, "") || "/";
+      return custom.replace(/\/+$/u, "") || "/";
     }
     return null;
   }
@@ -140,10 +138,10 @@ export function dataDirOf(env: {
   }
   const xdg = env.xdgDataHome?.trim();
   if (xdg && xdg.startsWith("/")) {
-    return `${xdg.replace(/\/+$/, "")}/plannotator`;
+    return `${xdg.replace(/\/+$/u, "")}/plannotator`;
   }
   return legacy;
-}
+};
 
 /**
  * Creates a launch directory owner-only (0700, and any parent it has to
@@ -152,18 +150,16 @@ export function dataDirOf(env: {
  * working directory the CLI will run in (the session's), which the mod
  * resolves relative targets against.
  */
-export function privateDirArgv(dir: string): string[] {
-  return [
-    "/bin/sh",
-    "-c",
-    'umask 077 && mkdir -p "$1" && chmod 700 "$1" && pwd',
-    "plannotator-mkdir",
-    dir,
-  ];
-}
+export const privateDirArgv = (dir: string): string[] => [
+  "/bin/sh",
+  "-c",
+  'umask 077 && mkdir -p "$1" && chmod 700 "$1" && pwd',
+  "plannotator-mkdir",
+  dir,
+];
 
 /** `/a/b/../c/./d` → `/a/c/d` (no symlinks resolved: nothing is looked up). */
-function normalizeAbsolute(path: string): string {
+const normalizeAbsolute = (path: string): string => {
   const out: string[] = [];
   for (const segment of path.split("/")) {
     if (segment === "" || segment === ".") {
@@ -176,13 +172,13 @@ function normalizeAbsolute(path: string): string {
     }
   }
   return `/${out.join("/")}`;
-}
+};
 
 /** An absolute path word (`/a/b`, `@/a/b`), normalized; anything else (relative, `~`) is undefined. */
-function absoluteWord(word: string): string | undefined {
-  const path = word.replace(/^@/, "");
+const absoluteWord = (word: string): string | undefined => {
+  const path = word.replace(/^@/u, "");
   return path.startsWith("/") ? normalizeAbsolute(path) : undefined;
-}
+};
 
 /**
  * The mod's own idea of what a launch shows, only for a CLI that predates
@@ -195,11 +191,11 @@ function absoluteWord(word: string): string | undefined {
  * every other case there is no fallback and the message carries no Target
  * line from the mod.
  */
-export function modTargetFor(
+export const modTargetFor = (
   kind: SessionKind,
   args: string | readonly string[],
   cwd: string | undefined
-): string | string[] | undefined {
+): string | string[] | undefined => {
   const all = wordsOf(args);
   const words: string[] = [];
   for (let index = 0; index < all.length; index += 1) {
@@ -239,13 +235,13 @@ export function modTargetFor(
         return undefined;
       }
       const target = words[0] as string;
-      if (/^https?:\/\//i.test(target)) {
+      if (/^https?:\/\//iu.test(target)) {
         return target;
       }
       return absoluteWord(target);
     }
   }
-}
+};
 
 /**
  * Removes a settled launch's files, keeping `feedback.md` (Claude reads it
@@ -255,7 +251,7 @@ export function modTargetFor(
  * was settled. Files go first, `stdin` among them, so a claim made after this
  * started finds `stdin` gone and loses (`CLAIM_SCRIPT`).
  */
-export function cleanupArgv(dir: string): string[] {
+export const cleanupArgv = (dir: string): string[] => {
   const names = Object.entries(LAUNCH_FILES)
     .filter(([key]) => key !== "overflow")
     .map(([, name]) => name);
@@ -274,7 +270,7 @@ export function cleanupArgv(dir: string): string[] {
     "revision.json.ack",
     "exit.tmp",
   ];
-}
+};
 
 /** Exit codes of `CLAIM_SCRIPT`. */
 export const CLAIM_EXIT = { won: 0, lost: 3, failed: 4 } as const;
@@ -303,9 +299,14 @@ export const CLAIM_SCRIPT = [
   "exit 4",
 ].join("\n");
 
-export function claimArgv(dir: string, claimant: string): string[] {
-  return ["/bin/sh", "-c", CLAIM_SCRIPT, "plannotator-claim", dir, claimant];
-}
+export const claimArgv = (dir: string, claimant: string): string[] => [
+  "/bin/sh",
+  "-c",
+  CLAIM_SCRIPT,
+  "plannotator-claim",
+  dir,
+  claimant,
+];
 
 /**
  * Prints each launch directory whose stored record can go. Arguments are
@@ -347,24 +348,22 @@ export const PRUNE_SCRIPT = [
   "done",
 ].join("\n");
 
-export function pruneArgv(groups: {
+export const pruneArgv = (groups: {
   cleaned: readonly string[];
   dead: readonly string[];
   expired: readonly string[];
-}): string[] {
-  return [
-    "/bin/sh",
-    "-c",
-    PRUNE_SCRIPT,
-    "plannotator-prune",
-    "--cleaned",
-    ...groups.cleaned,
-    "--dead",
-    ...groups.dead,
-    "--expired",
-    ...groups.expired,
-  ];
-}
+}): string[] => [
+  "/bin/sh",
+  "-c",
+  PRUNE_SCRIPT,
+  "plannotator-prune",
+  "--cleaned",
+  ...groups.cleaned,
+  "--dead",
+  ...groups.dead,
+  "--expired",
+  ...groups.expired,
+];
 
 /** Above this the debug log is moved to `<file>.1` before the next append. */
 export const DEBUG_LOG_MAX_BYTES = 1_048_576;
@@ -393,20 +392,22 @@ export const DEBUG_APPEND_SCRIPT = [
   'cat >> "$f"',
 ].join("\n");
 
-export function debugAppendArgv(path: string): string[] {
-  return ["/bin/sh", "-c", DEBUG_APPEND_SCRIPT, "plannotator-debug", path];
-}
+export const debugAppendArgv = (path: string): string[] => [
+  "/bin/sh",
+  "-c",
+  DEBUG_APPEND_SCRIPT,
+  "plannotator-debug",
+  path,
+];
 
 /** Liveness probe through the shell's own `kill` (no /bin/kill on every system). */
-export function aliveArgv(pid: string): string[] {
-  return [
-    "/bin/sh",
-    "-c",
-    'kill -0 "$1" 2>/dev/null',
-    "plannotator-alive",
-    pid,
-  ];
-}
+export const aliveArgv = (pid: string): string[] => [
+  "/bin/sh",
+  "-c",
+  'kill -0 "$1" 2>/dev/null',
+  "plannotator-alive",
+  pid,
+];
 
 /** Exit codes of `STOP_SCRIPT`. */
 export const STOP_EXIT = {
@@ -436,28 +437,26 @@ export const STOP_SCRIPT = [
   'kill -TERM "$pid" 2>/dev/null || exit 5',
 ].join("\n");
 
-export function stopArgv(
+export const stopArgv = (
   pid: string,
   decidedFiles: readonly string[]
-): string[] {
-  return [
-    "/bin/sh",
-    "-c",
-    STOP_SCRIPT,
-    "plannotator-stop",
-    pid,
-    ...decidedFiles,
-  ];
-}
+): string[] => [
+  "/bin/sh",
+  "-c",
+  STOP_SCRIPT,
+  "plannotator-stop",
+  pid,
+  ...decidedFiles,
+];
 
-export function launchDirOf(
+export const launchDirOf = (
   dataDir: string,
   sessionId: string,
   launchId: string
-): string {
-  const safe = (value: string) => value.replaceAll(/[^A-Za-z0-9._-]/g, "_");
+): string => {
+  const safe = (value: string) => value.replaceAll(/[^A-Za-z0-9._-]/gu, "_");
   return `${dataDir}/claude-code-mod/${safe(sessionId)}/${safe(launchId)}`;
-}
+};
 
 export interface ReadyInfo {
   url: string;
@@ -467,7 +466,7 @@ export interface ReadyInfo {
   target?: string | string[];
 }
 
-function readyTargetOf(value: unknown): string | string[] | undefined {
+const readyTargetOf = (value: unknown): string | string[] | undefined => {
   if (typeof value === "string") {
     return value.trim() ? value : undefined;
   }
@@ -479,10 +478,10 @@ function readyTargetOf(value: unknown): string | string[] | undefined {
     return value as string[];
   }
   return undefined;
-}
+};
 
 /** The first well-formed line of the ready file. */
-export function parseReadyFile(text: string): ReadyInfo | null {
+export const parseReadyFile = (text: string): ReadyInfo | null => {
   for (const line of text.split("\n")) {
     if (!line.trim()) {
       continue;
@@ -503,7 +502,7 @@ export function parseReadyFile(text: string): ReadyInfo | null {
     }
   }
   return null;
-}
+};
 
 // --- Commands ---------------------------------------------------------------
 
@@ -534,9 +533,8 @@ export const COMMANDS = {
 
 export type CommandName = keyof typeof COMMANDS;
 
-export function isModCommand(name: string): name is CommandName {
-  return Object.hasOwn(COMMANDS, name);
-}
+export const isModCommand = (name: string): name is CommandName =>
+  Object.hasOwn(COMMANDS, name);
 
 /** A slash command's typed arguments split like its shell line, or words that are already split (a tool call). */
 export function wordsOf(args: string | readonly string[]): string[] {
@@ -544,10 +542,10 @@ export function wordsOf(args: string | readonly string[]): string[] {
 }
 
 /** The CLI argv for a command, with the user's words passed through unchanged. */
-export function cliArgvFor(
+export const cliArgvFor = (
   kind: Exclude<SessionKind, "plan">,
   args: string | readonly string[]
-): string[] {
+): string[] => {
   const words = wordsOf(args);
   switch (kind) {
     case "review": {
@@ -560,15 +558,15 @@ export function cliArgvFor(
       return ["plannotator", "annotate-last", "--stdin"];
     }
   }
-}
+};
 
 const PR_URL =
-  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(\d+)\b/i;
+  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(\d+)\b/iu;
 
-function baseName(path: string): string {
-  const trimmed = path.replace(/\/+$/, "");
+const baseName = (path: string): string => {
+  const trimmed = path.replace(/\/+$/u, "");
   return trimmed.slice(trimmed.lastIndexOf("/") + 1) || trimmed;
-}
+};
 
 /**
  * Whether annotate's words (flags ignored) are several file paths, i.e. a
@@ -590,11 +588,11 @@ export const LOCAL_CHANGES_SUBJECT = "local changes";
  * dropped words (a stray `.`, prose beside a file); plan and last keep theirs.
  * A review typed with no target stays "local changes".
  */
-export function subjectFromServerTarget(
+export const subjectFromServerTarget = (
   kind: SessionKind,
   typed: string,
   target: PlannotatorTarget | undefined
-): string | null {
+): string | null => {
   if (kind === "plan" || kind === "last") {
     return null;
   }
@@ -602,14 +600,14 @@ export function subjectFromServerTarget(
     return null;
   }
   return plannotatorTargetSubject(kind, target);
-}
+};
 
 /** How the status line, the command output and the plugin turn name a session. */
-export function subjectFor(
+export const subjectFor = (
   kind: SessionKind,
   args: string | readonly string[],
   version?: number
-): string {
+): string => {
   const words = wordsOf(args).filter((word) => !word.startsWith("-"));
   switch (kind) {
     case "plan": {
@@ -622,7 +620,7 @@ export function subjectFor(
       for (const word of words) {
         const match = PR_URL.exec(word);
         if (match) {
-          return /merge_requests/i.test(word)
+          return /merge_requests/iu.test(word)
             ? `MR !${match[1]}`
             : `PR #${match[1]}`;
         }
@@ -638,12 +636,13 @@ export function subjectFor(
         return plannotatorBundleSubject([...new Set(words)]);
       }
       const target =
-        words.find((word) => /^https?:\/\//i.test(word) || /[./]/.test(word)) ??
-        words[0];
+        words.find(
+          (word) => /^https?:\/\//iu.test(word) || /[./]/u.test(word)
+        ) ?? words[0];
       if (!target) {
         return "document";
       }
-      if (/^https?:\/\//i.test(target)) {
+      if (/^https?:\/\//iu.test(target)) {
         try {
           return new URL(target).host;
         } catch {
@@ -653,7 +652,7 @@ export function subjectFor(
       return baseName(target);
     }
   }
-}
+};
 
 /**
  * `last`'s subject when the reviewer can pick among several messages: the
@@ -680,10 +679,10 @@ export const PICKER_FILE_BUDGET_BYTES = MAX_PICKER_FILE_BYTES - 256 * 1024;
  * Consecutive assistant rows (no user row between them) are one response, so
  * their texts are joined, as the transcript path groups chunks by message id.
  */
-export function recentAssistantTexts(
+export const recentAssistantTexts = (
   messages: readonly { role: string; text: string }[],
   limit: number = RECENT_MESSAGES_LIMIT
-): string[] {
+): string[] => {
   const texts: string[] = [];
   let run: string[] = [];
   const flush = () => {
@@ -714,7 +713,7 @@ export function recentAssistantTexts(
     flush();
   }
   return texts;
-}
+};
 
 export interface PickerMessage {
   messageId: string;
@@ -735,11 +734,11 @@ export interface PickerFile {
  * it (or are over the CLI's per-message limit) are left out. When the newest
  * alone does not fit, the list is empty and the launch hands over stdin alone.
  */
-export async function pickerFile(
+export const pickerFile = async (
   texts: readonly string[],
   sha256: (text: string) => Promise<string>,
   budgetBytes: number = PICKER_FILE_BUDGET_BYTES
-): Promise<PickerFile> {
+): Promise<PickerFile> => {
   const encoder = new TextEncoder();
   const size = (text: string) => encoder.encode(text).length;
   const empty = { messages: [], json: JSON.stringify({ v: 1, messages: [] }) };
@@ -767,33 +766,33 @@ export async function pickerFile(
     picked.push(message);
   }
   return { messages: picked, json: JSON.stringify({ v: 1, messages: picked }) };
-}
+};
 
 /** The command's own output once the server is up. */
-export function openedText(
+export const openedText = (
   kind: SessionKind,
   subject: string,
   url: string,
   extra?: string
-): string {
+): string => {
   const detail = extra ? ` · ${extra}` : "";
   const second =
     kind === "review"
       ? "Take your time. Feedback comes back here when you send it."
       : "Your annotations come back here as a message when you send them.";
   return `Opened ${subject} in Plannotator${detail} · ${url}\n${second}`;
-}
+};
 
 /** Startup failure: what the CLI printed, trimmed for the transcript. */
-export function failedText(
+export const failedText = (
   subject: string,
   stderr: string,
   stdout: string,
   exitCode: number | null
-): string {
+): string => {
   const output = (stderr.trim() || stdout.trim()).slice(0, 4000);
   const code = exitCode === null ? "" : ` (exit ${exitCode})`;
   return output
     ? `Plannotator could not open ${subject}${code}:\n${output}`
     : `Plannotator could not open ${subject}${code}.`;
-}
+};

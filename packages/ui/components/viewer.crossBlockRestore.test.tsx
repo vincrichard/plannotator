@@ -61,7 +61,7 @@ interface ViewerHandle {
   applySharedAnnotations: (annotations: Annotation[]) => void;
 }
 
-async function mount(): Promise<{ readonly current: ViewerHandle }> {
+const mount = async (): Promise<{ readonly current: ViewerHandle }> => {
   const { Viewer } = must(viewerMod, "viewerMod");
   const el = document.createElement("div");
   host = el;
@@ -90,7 +90,7 @@ async function mount(): Promise<{ readonly current: ViewerHandle }> {
       return must(ref.current, "viewer handle");
     },
   };
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -143,11 +143,11 @@ const metaFor = (el: HTMLElement, textOffset: number) => ({
  * positions that resolve onto exactly those two elements, and the quote the
  * browser handed back, block break included.
  */
-function crossBlockDraft(
+const crossBlockDraft = (
   id: string,
   start: HTMLElement,
   end: HTMLElement
-): Annotation {
+): Annotation => {
   const startText = start.textContent ?? "";
   const endText = end.textContent ?? "";
   return {
@@ -164,7 +164,7 @@ function crossBlockDraft(
     startMeta: metaFor(start, 0),
     endMeta: metaFor(end, endText.length),
   };
-}
+};
 
 /** The same draft after an Edit Mode commit: `applyEditedDocument` strips the
  *  stored positions of every annotation whose quote is not contained in one

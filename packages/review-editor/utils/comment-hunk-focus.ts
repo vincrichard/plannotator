@@ -14,7 +14,7 @@
  * line is not found in it.
  */
 
-const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/;
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/u;
 
 export interface CommentHunkTarget {
   side: "LEFT" | "RIGHT" | null;
@@ -22,11 +22,11 @@ export interface CommentHunkTarget {
   startLine?: number | null;
 }
 
-export function focusCommentHunk(
+export const focusCommentHunk = (
   hunk: string,
   target: CommentHunkTarget,
   leading = 3
-): string {
+): string => {
   // CRLF hunks (GitHub keeps a file's line endings): match on the line
   // without its \r, and write the rewritten header back with one.
   const lines = hunk.split("\n");
@@ -67,10 +67,10 @@ export function focusCommentHunk(
       newAt: newNo,
     };
     if (kind !== "+") {
-      oldNo++;
+      oldNo += 1;
     }
     if (kind !== "-") {
-      newNo++;
+      newNo += 1;
     }
     return entry;
   });
@@ -83,7 +83,7 @@ export function focusCommentHunk(
     if (!entry || bare(entry.text) !== "") {
       break;
     }
-    lastIdx--;
+    lastIdx -= 1;
   }
   if (lastIdx < 0) {
     return hunk;
@@ -128,4 +128,4 @@ export function focusCommentHunk(
     newCount === 0 ? Math.max(0, firstKept.newAt - 1) : firstKept.newAt;
   const newHeader = `@@ -${oldStart},${oldCount} +${newStart},${newCount} @@${header[5]}${eol}`;
   return [...prefix, newHeader, ...kept.map((e) => e.text)].join("\n");
-}
+};

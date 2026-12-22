@@ -59,7 +59,7 @@ interface MountOptions {
 }
 
 /** A paragraph inside a data-block-id block, the markdown surface's shape. */
-async function mount(options: MountOptions = {}) {
+const mount = async (options: MountOptions = {}) => {
   block = document.createElement("div");
   block.dataset.blockId = "block-7";
   block.textContent = "lead in SELECTED tail";
@@ -91,35 +91,33 @@ async function mount(options: MountOptions = {}) {
     );
   });
   return anchor;
-}
+};
 
-function toolbar(): HTMLElement {
+const toolbar = (): HTMLElement => {
   const el = document.querySelector<HTMLElement>(".annotation-toolbar");
   if (!el) {
     throw new Error("annotation toolbar did not render");
   }
   return el;
-}
+};
 
-function buttonTitles(): string[] {
-  return [...toolbar().querySelectorAll<HTMLButtonElement>("button")].map(
+const buttonTitles = (): string[] =>
+  [...toolbar().querySelectorAll<HTMLButtonElement>("button")].map(
     (b) => b.title
   );
-}
 
-function wand(): HTMLButtonElement | null {
-  return toolbar().querySelector<HTMLButtonElement>("[data-selection-actions]");
-}
+const wand = (): HTMLButtonElement | null =>
+  toolbar().querySelector<HTMLButtonElement>("[data-selection-actions]");
 
-async function click(el: Element) {
+const click = async (el: Element) => {
   await act(async () => {
     el.dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true })
     );
   });
-}
+};
 
-async function press(key: string, init: KeyboardEventInit = {}) {
+const press = async (key: string, init: KeyboardEventInit = {}) => {
   await act(async () => {
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -130,7 +128,7 @@ async function press(key: string, init: KeyboardEventInit = {}) {
       })
     );
   });
-}
+};
 
 describe.if(hasDom)("AnnotationToolbar host seams", () => {
   test("with NEITHER prop the toolbar is what it always was: no wand, the Zap present, same order", async () => {
@@ -239,7 +237,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     let closed = 0;
     const anchor = await mount({
       onClose: () => {
-        closed++;
+        closed += 1;
       },
       selectionActions: [
         { id: "first", label: "Explain", detail: "Ask the agent" },
@@ -305,7 +303,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     let closed = 0;
     await mount({
       onClose: () => {
-        closed++;
+        closed += 1;
       },
       selectionActions: [{ id: "only", label: "Explain", onSelect: () => {} }],
     });
@@ -328,7 +326,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
     let closed = 0;
     const anchor = await mount({
       onClose: () => {
-        closed++;
+        closed += 1;
       },
       selectionActions: [{ id: "only", label: "Explain", onSelect: () => {} }],
     });
@@ -345,7 +343,7 @@ describe.if(hasDom)("AnnotationToolbar host seams", () => {
           positionMode="center-above"
           onAnnotate={() => {}}
           onClose={() => {
-            closed++;
+            closed += 1;
           }}
           onRequestComment={() => {}}
           onQuickLabel={() => {}}

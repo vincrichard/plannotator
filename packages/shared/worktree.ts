@@ -41,11 +41,11 @@ export interface RemoveWorktreeOptions {
  * Runs: `git fetch origin <ref>`
  * Throws on failure.
  */
-export async function fetchRef(
+export const fetchRef = async (
   runtime: ReviewGitRuntime,
   ref: string,
   options?: { cwd?: string; remote?: string }
-): Promise<void> {
+): Promise<void> => {
   const remote = options?.remote ?? "origin";
   const result = await runtime.runGit(["fetch", remote, "--", ref], {
     cwd: options?.cwd,
@@ -55,18 +55,18 @@ export async function fetchRef(
       `git fetch ${remote} ${ref} failed: ${result.stderr.trim() || `exit code ${result.exitCode}`}`
     );
   }
-}
+};
 
 /**
  * Ensure a git object (commit SHA) is available locally.
  * Checks with `git cat-file -t`, fetches from origin if missing.
  * Returns true if the object is available after the attempt.
  */
-export async function ensureObjectAvailable(
+export const ensureObjectAvailable = async (
   runtime: ReviewGitRuntime,
   sha: string,
   options?: { cwd?: string }
-): Promise<boolean> {
+): Promise<boolean> => {
   const check = await runtime.runGit(["cat-file", "-t", sha], {
     cwd: options?.cwd,
   });
@@ -87,17 +87,17 @@ export async function ensureObjectAvailable(
     cwd: options?.cwd,
   });
   return recheck.exitCode === 0;
-}
+};
 
 /**
  * Create a git worktree.
  * Runs: `git worktree add [--detach] <path> <ref>`
  * Throws on failure with a descriptive error.
  */
-export async function createWorktree(
+export const createWorktree = async (
   runtime: ReviewGitRuntime,
   options: CreateWorktreeOptions
-): Promise<{ worktreePath: string }> {
+): Promise<{ worktreePath: string }> => {
   const args = ["worktree", "add"];
   if (options.detach) {
     args.push("--detach");
@@ -112,17 +112,17 @@ export async function createWorktree(
   }
 
   return { worktreePath: options.path };
-}
+};
 
 /**
  * Remove a git worktree. Best-effort — logs errors but does not throw.
  * Runs: `git worktree remove [--force] <path>`
  */
-export async function removeWorktree(
+export const removeWorktree = async (
   runtime: ReviewGitRuntime,
   worktreePath: string,
   options?: RemoveWorktreeOptions
-): Promise<void> {
+): Promise<void> => {
   const args = ["worktree", "remove"];
   if (options?.force) {
     args.push("--force");
@@ -141,4 +141,4 @@ export async function removeWorktree(
       `Warning: worktree cleanup error: ${error instanceof Error ? error.message : String(error)}`
     );
   }
-}
+};

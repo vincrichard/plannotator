@@ -20,7 +20,7 @@ export interface UseTourDataReturn {
   retry: () => void;
 }
 
-export function useTourData(jobId: string): UseTourDataReturn {
+export const useTourData = (jobId: string): UseTourDataReturn => {
   const [tour, setTour] = useState<CodeTourData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -190,4 +190,4 @@ export function useTourData(jobId: string): UseTourDataReturn {
   }, []);
 
   return { tour, loading, error, checked, toggleChecked, retry };
-}
+};

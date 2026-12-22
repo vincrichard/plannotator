@@ -67,12 +67,10 @@ export type { AgentLaunchParams } from "../hooks/use-agent-jobs";
 // the same lists Ask AI shows); only the marker-engine fallbacks live here.
 
 /** Whether a model offers a fast tier (Codex's fast mode toggle). */
-export function modelSupportsFast(
+export const modelSupportsFast = (
   models: readonly CatalogModel[],
   modelId: string
-): boolean {
-  return models.find((m) => m.id === modelId)?.fastMode === true;
-}
+): boolean => models.find((m) => m.id === modelId)?.fastMode === true;
 
 // Fallback Cursor model catalog (just `auto`). The real, account-specific list
 // is discovered server-side via `agent models` and delivered on the cursor
@@ -187,7 +185,7 @@ interface AgentsTabProps {
 // review-editor) share this one implementation instead of keeping their own
 // copies in sync.
 
-export function formatDuration(ms: number): string {
+export const formatDuration = (ms: number): string => {
   const seconds = Math.floor(ms / 1000);
   if (seconds < 60) {
     return `${seconds}s`;
@@ -195,9 +193,9 @@ export function formatDuration(ms: number): string {
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
   return `${minutes}m ${remainingSeconds}s`;
-}
+};
 
-export function ElapsedTime({ startedAt }: { startedAt: number }) {
+export const ElapsedTime = ({ startedAt }: { startedAt: number }) => {
   const [, setTick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => {
@@ -208,7 +206,7 @@ export function ElapsedTime({ startedAt }: { startedAt: number }) {
     };
   }, []);
   return <>{formatDuration(Date.now() - startedAt)}</>;
-}
+};
 
 // --- Status square (colored tile + lucide glyph, matches the prototype) ---
 
@@ -234,37 +232,33 @@ const JOB_STATUS_ICON: Record<AgentJobInfo["status"], React.ReactNode> = {
   killed: <Skull className="text-orange-600 dark:text-orange-400" size={10} />,
 };
 
-function StatusSquare({ status }: { status: AgentJobInfo["status"] }) {
-  return (
-    <div
-      className={cn(
-        "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md",
-        JOB_STATUS_BG[status]
-      )}
-    >
-      {JOB_STATUS_ICON[status]}
-    </div>
-  );
-}
+const StatusSquare = ({ status }: { status: AgentJobInfo["status"] }) => (
+  <div
+    className={cn(
+      "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md",
+      JOB_STATUS_BG[status]
+    )}
+  >
+    {JOB_STATUS_ICON[status]}
+  </div>
+);
 
 // --- Provider badge ---
 
 // Lookup a human label from the catalogs; fall back to the raw id.
-function catalogLabel(
+const catalogLabel = (
   list: { value: string; label: string }[],
   value: string
-): string {
-  return list.find((o) => o.value === value)?.label ?? value;
-}
+): string => list.find((o) => o.value === value)?.label ?? value;
 
 type ModelLabelCatalogs = Pick<ModelCatalogs, "claude" | "codex">;
 
-function formatModel(
+const formatModel = (
   provider: string,
   engine: string | undefined,
   model: string,
   catalogs: ModelLabelCatalogs
-): string {
+): string => {
   // Claude/Codex: the discovered catalog's label (fallback list, then alias
   // naming, then the raw id for anything neither knows).
   const claudeLabel = () =>
@@ -298,15 +292,12 @@ function formatModel(
     }
   }
   return claudeLabel();
-}
+};
 
-function formatThinking(value: string): string {
-  return catalogLabel(PI_THINKING, value);
-}
+const formatThinking = (value: string): string =>
+  catalogLabel(PI_THINKING, value);
 
-function formatEffort(value: string): string {
-  return EFFORT_LABELS[value] ?? value;
-}
+const formatEffort = (value: string): string => EFFORT_LABELS[value] ?? value;
 
 // --- Add-a-review dialog: a type-ahead picker over every discovered skill ---
 
@@ -317,13 +308,13 @@ interface CatalogSkill {
   enabled: boolean;
 }
 
-function AddReviewDialog({
+const AddReviewDialog = ({
   onClose,
   onEnabled,
 }: {
   onClose: () => void;
   onEnabled: (name: string) => void;
-}) {
+}) => {
   const [skills, setSkills] = useState<CatalogSkill[] | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -458,11 +449,11 @@ function AddReviewDialog({
       </div>
     </div>
   );
-}
+};
 
 // --- Job card ---
 
-function JobCard({
+const JobCard = ({
   job,
   annotationCount,
   onKill,
@@ -480,7 +471,7 @@ function JobCard({
   onToggle: () => void;
   onViewDetails?: () => void;
   onOpenGuide?: () => void;
-}) {
+}) => {
   const isTerminal = isTerminalStatus(job.status);
 
   return (
@@ -608,9 +599,9 @@ function JobCard({
       )}
     </div>
   );
-}
+};
 
-function PendingLaunchCard({
+const PendingLaunchCard = ({
   label,
   provider,
   startedAt,
@@ -618,34 +609,30 @@ function PendingLaunchCard({
   label: string;
   provider?: string;
   startedAt: number;
-}) {
-  return (
-    <div className="bg-primary/5 ring-primary/10 rounded-lg px-2.5 py-2 ring-1">
-      <div className="flex items-start gap-2.5">
-        <StatusSquare status="starting" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-foreground truncate text-[12px] font-medium">
-              {label}
-            </span>
-          </div>
-          <div className="text-muted-foreground/50 mt-0.5 flex flex-wrap items-center gap-1 text-[9px]">
-            {provider && (
-              <span className="bg-surface-1 rounded px-1 py-px">
-                {provider}
-              </span>
-            )}
-            <span>requesting launch</span>
-            <span className="text-muted-foreground/30">·</span>
-            <span className="tabular-nums">
-              <ElapsedTime startedAt={startedAt} />
-            </span>
-          </div>
+}) => (
+  <div className="bg-primary/5 ring-primary/10 rounded-lg px-2.5 py-2 ring-1">
+    <div className="flex items-start gap-2.5">
+      <StatusSquare status="starting" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="text-foreground truncate text-[12px] font-medium">
+            {label}
+          </span>
+        </div>
+        <div className="text-muted-foreground/50 mt-0.5 flex flex-wrap items-center gap-1 text-[9px]">
+          {provider && (
+            <span className="bg-surface-1 rounded px-1 py-px">{provider}</span>
+          )}
+          <span>requesting launch</span>
+          <span className="text-muted-foreground/30">·</span>
+          <span className="tabular-nums">
+            <ElapsedTime startedAt={startedAt} />
+          </span>
         </div>
       </div>
     </div>
-  );
-}
+  </div>
+);
 
 // --- Main component ---
 
@@ -1286,14 +1273,14 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
   // (wide claude/codex/cursor/opencode set). The caller passes the engine list
   // plus its icon/label maps so the same control renders four equal options for
   // Review exactly as it renders two for Tour.
-  function renderEngineSelect<E extends string>(
+  const renderEngineSelect = <E extends string>(
     value: E,
     onChange: (engine: E) => void,
     engines: E[],
     iconMap: Record<E, React.FC<{ className?: string }>>,
     labelMap: Record<E, string>,
     configLabel: string = "Engine"
-  ) {
+  ) => {
     const StaticIcon: React.FC<{ className?: string }> = iconMap[value];
     return (
       <ConfigRow label={configLabel} stacked>
@@ -1333,7 +1320,7 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
         )}
       </ConfigRow>
     );
-  }
+  };
 
   // Model picker for Claude and Codex, or a quiet loading row while that
   // engine's catalog is still settling (launch is held until it does).
@@ -1715,9 +1702,9 @@ export const AgentsTab: React.FC<AgentsTabProps> = ({
         {pendingLaunch && (
           <PendingLaunchCard
             label={pendingLaunch.label}
-            {...(pendingLaunch.provider !== undefined
-              ? { provider: pendingLaunch.provider }
-              : {})}
+            {...(pendingLaunch.provider === undefined
+              ? {}
+              : { provider: pendingLaunch.provider })}
             startedAt={pendingLaunch.startedAt}
           />
         )}

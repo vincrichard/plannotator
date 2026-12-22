@@ -13,8 +13,8 @@ const hasDom = typeof document !== "undefined";
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
-function lensState(): ReviewState {
-  return {
+const lensState = (): ReviewState =>
+  ({
     callFlowAvailable: true,
     callFlowAnalysis: {
       status: "ready",
@@ -130,8 +130,7 @@ function lensState(): ReviewState {
     onLineSelection: () => {},
     onAddCallFlowAnnotation: () => true,
     isCallFlowNodeInPatch: () => true,
-  } as unknown as ReviewState;
-}
+  }) as unknown as ReviewState;
 
 afterEach(async () => {
   if (root) {
@@ -323,7 +322,9 @@ describe("CallFlowFileBadge Lens", () => {
           relatedTarget: document.body,
         })
       );
-      await new Promise((resolve) => setTimeout(resolve, 180));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 180);
+      });
     });
     expect(document.querySelector(".call-flow-popover")).toBeNull();
 
@@ -334,7 +335,9 @@ describe("CallFlowFileBadge Lens", () => {
           relatedTarget: document.body,
         })
       );
-      await new Promise((resolve) => setTimeout(resolve, 180));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 180);
+      });
     });
     expect(document.querySelector(".call-flow-popover")).not.toBeNull();
   });
@@ -373,13 +376,17 @@ describe("CallFlowFileBadge Lens", () => {
           })
         );
         document.body.dispatchEvent(new Event("scroll", { bubbles: true }));
-        await new Promise((resolve) => setTimeout(resolve, 320));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 320);
+        });
       });
       expect(document.querySelector(".call-flow-popover")).not.toBeNull();
 
       // Scroll settled with the pointer outside: the Lens now closes gracefully.
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 400));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 400);
+        });
       });
       expect(document.querySelector(".call-flow-popover")).toBeNull();
     }

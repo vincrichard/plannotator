@@ -23,12 +23,12 @@ const proofDir = resolve(
 const parentId = "11111111-1111-4111-8111-111111111111";
 const openCodeParentId = "ses_review_parent";
 
-async function review(
+const review = async (
   page: Page,
   answerText?: string,
   longFile: boolean | "deleted" | "offset" = false,
   provider: "codex" | "opencode" = "codex"
-) {
+) => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-discussions-"));
   const repo = join(root, "repo");
   mkdirSync(repo);
@@ -220,7 +220,8 @@ else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv
   const close = async () => {
     if (child.exitCode === null) {
       child.kill("SIGTERM");
-    } // Only this test's own disposable review.
+      // Only this test's own disposable review.
+    }
     await expect
       .poll(() => child.exitCode !== null || child.signalCode !== null)
       .toBe(true);
@@ -271,14 +272,14 @@ else { console.error('Unexpected OpenCode request: '+JSON.stringify(process.argv
     await close();
     throw error;
   }
-}
+};
 
-async function selectLine(
+const selectLine = async (
   page: Page,
   viewer: Locator,
   line: number,
   side: "additions" | "deletions" | "unified"
-) {
+) => {
   const column = viewer.locator(`[data-${side}]`);
   await column.locator(`[data-line="${line}"]`).last().click();
   await column.locator(`[data-column-number="${line}"]`).last().click();
@@ -289,7 +290,7 @@ async function selectLine(
       .click();
   }
   await expect(page.getByPlaceholder("Leave feedback...")).toBeVisible();
-}
+};
 
 const snapshot = (page: Page) =>
   page.evaluate(
@@ -297,7 +298,7 @@ const snapshot = (page: Page) =>
   );
 const draft = (page: Page) =>
   page.evaluate(async () => await (await fetch("/api/draft")).json());
-async function askOnLine(page: Page, text: string) {
+const askOnLine = async (page: Page, text: string) => {
   await selectLine(
     page,
     page.locator("diffs-container").first(),
@@ -309,15 +310,15 @@ async function askOnLine(page: Page, text: string) {
     .locator(".review-toolbar")
     .getByRole("button", { name: "Ask agent", exact: true })
     .click();
-}
-async function expandThread(thread: Locator) {
+};
+const expandThread = async (thread: Locator) => {
   const header = thread.locator("button[aria-expanded]");
   await expect(header).toBeVisible();
   if ((await header.getAttribute("aria-expanded")) === "false") {
     await header.click();
   }
   await expect(header).toHaveAttribute("aria-expanded", "true");
-}
+};
 
 test.beforeAll(() => mkdirSync(proofDir, { recursive: true }));
 test.use({
@@ -446,14 +447,14 @@ test("OpenCode questions persist inline after the popup closes and reuse their f
       (request) =>
         request.url().endsWith("/api/feedback") && request.method() === "POST"
     );
-    await page.getByRole("button", { name: /^Send feedback/i }).click();
+    await page.getByRole("button", { name: /^Send feedback/iu }).click();
     const payload = (await sent).postDataJSON();
     expect(payload.annotations).toHaveLength(1);
     expect(payload.annotations[0].text).toBe(
       "Document the OpenCode call change."
     );
     expect(payload.feedback).not.toMatch(
-      /Why does OpenCode|Explain further|Completed answer|Completed follow-up|PRIVATE_/
+      /Why does OpenCode|Explain further|Completed answer|Completed follow-up|PRIVATE_/u
     );
     await expect
       .poll(session.output)
@@ -605,7 +606,7 @@ for (const mobile of [false, true]) {
             .getByRole("button", { name: "Options", exact: true })
             .click();
         }
-        await page.getByRole("button", { name: /^Send feedback/i }).click();
+        await page.getByRole("button", { name: /^Send feedback/iu }).click();
         const payload = (await sent).postDataJSON();
         expect(payload.annotations).toHaveLength(1);
         expect(payload.annotations[0]).toMatchObject({
@@ -614,7 +615,7 @@ for (const mobile of [false, true]) {
           text: "Keep the retry behavior explicit.",
         });
         expect(payload.feedback).not.toMatch(
-          /Agent finding|Explain further|Completed follow-up/
+          /Agent finding|Explain further|Completed follow-up/u
         );
         await expect
           .poll(session.output)
@@ -641,7 +642,8 @@ test("questions run separately while reviewing; only converted requests enter pe
     await page.route("**/api/review-discussions", async (route) => {
       if (route.request().method() === "POST" && loseResponse) {
         loseResponse = false;
-        await route.fetch(); // Accepted by the server; only its reply is lost.
+        // Accepted by the server; only its reply is lost.
+        await route.fetch();
         await route.abort();
       } else {
         await route.continue();
@@ -679,13 +681,13 @@ test("questions run separately while reviewing; only converted requests enter pe
     const questionBadge = page
       .locator(".file-tree-item")
       .filter({ hasText: "main.ts" })
-      .getByLabel(/^1 unresolved question:/);
+      .getByLabel(/^1 unresolved question:/u);
     await expect(questionBadge).toBeVisible();
 
     // Selecting an unchanged reference while the first question runs must retain that question's old-side anchor.
     const token = main
       .locator('[data-additions] [data-line="2"] [data-char]')
-      .filter({ hasText: /^widget$/ });
+      .filter({ hasText: /^widget$/u });
     await token.click({ modifiers: ["ControlOrMeta"] });
     const side = page.locator('[data-reference-file="helper.ts"]');
     await expect(side).toBeVisible();
@@ -724,7 +726,7 @@ test("questions run separately while reviewing; only converted requests enter pe
       .getByRole("button", { name: "Add Comment", exact: true })
       .click();
     expect(JSON.stringify(await snapshot(page))).not.toMatch(
-      /PRIVATE_PARTIAL_TEXT|PRIVATE_REASONING_TEXT/
+      /PRIVATE_PARTIAL_TEXT|PRIVATE_REASONING_TEXT/u
     );
     await expect(page.locator("body")).not.toContainText("PRIVATE_");
     await expect
@@ -826,7 +828,8 @@ test("questions run separately while reviewing; only converted requests enter pe
         .threadId
     ).not.toBe(parentId);
 
-    await expect(questionBadge).toBeVisible(); // An answer and follow-ups do not resolve the thread.
+    // An answer and follow-ups do not resolve the thread.
+    await expect(questionBadge).toBeVisible();
     await oldThread
       .getByRole("button", { name: "Resolve", exact: true })
       .click();
@@ -834,7 +837,7 @@ test("questions run separately while reviewing; only converted requests enter pe
     await expect(oldThread).toHaveCount(0);
     await main
       .locator('[data-additions] [data-line="2"] [data-char]')
-      .filter({ hasText: /^widget$/ })
+      .filter({ hasText: /^widget$/u })
       .click({ modifiers: ["ControlOrMeta"] });
     const helperThread = page.locator(`[data-discussion-id="${helper.id}"]`);
     await expandThread(helperThread);
@@ -909,7 +912,7 @@ test("questions run separately while reviewing; only converted requests enter pe
       ])
     );
     expect(payload.feedback).not.toMatch(
-      /Why did|Why multiply|Completed answer|Explain further|PRIVATE_/
+      /Why did|Why multiply|Completed answer|Explain further|PRIVATE_/u
     );
     await expect
       .poll(session.output)
@@ -1021,7 +1024,7 @@ test("failed initial draft read blocks conversion until saved comments load succ
     await expect(
       thread.getByRole("button", { name: "Request change", exact: true })
     ).toBeDisabled();
-    await expect(thread).toContainText(/reload before requesting changes/i);
+    await expect(thread).toContainText(/reload before requesting changes/iu);
     expect((await snapshot(page)).threads[0].status).toBe("answered");
     await page.unroute("**/api/draft");
     await page.reload();
@@ -1455,7 +1458,7 @@ test("guided review forks the launching session and keeps normal guide persisten
   const session = await review(page, JSON.stringify(guide));
   try {
     await page.getByRole("button", { name: "Guide", exact: true }).click();
-    await expect(page.getByText(/Uses a fork of your Codex/)).toBeVisible();
+    await expect(page.getByText(/Uses a fork of your Codex/u)).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Engine", exact: true })
     ).toHaveCount(0);
@@ -1520,7 +1523,7 @@ test.describe("last-line touch comments", () => {
         try {
           if (surface === "file") {
             const row = page.getByRole("button", {
-              name: /^Mark as viewed M main.ts/,
+              name: /^Mark as viewed M main.ts/u,
             });
             if (!(await row.isVisible())) {
               await page
@@ -1539,7 +1542,7 @@ test.describe("last-line touch comments", () => {
               viewport &&
               !(
                 viewport.scrollHeight > viewport.clientHeight &&
-                /auto|scroll/.test(getComputedStyle(viewport).overflowY)
+                /auto|scroll/u.test(getComputedStyle(viewport).overflowY)
               )
             ) {
               viewport = viewport.parentElement;

@@ -117,11 +117,11 @@ export interface ProbeAnnotateTokenOptions {
  * document resolver returns before walking the project, and the remaining
  * checks are single stat calls.
  */
-export function probeAnnotateToken(
+export const probeAnnotateToken = (
   token: string,
   projectRoot: string,
   options?: ProbeAnnotateTokenOptions
-): string | null {
+): string | null => {
   if (!token) {
     return null;
   }
@@ -131,12 +131,12 @@ export function probeAnnotateToken(
   // `@https://example.com/page` in a multi-token invocation must count as a
   // URL candidate, not fall through to the handoff.
   const unwrapped = stripAtPrefix(token);
-  if (/^https?:\/\//i.test(unwrapped)) {
+  if (/^https?:\/\//iu.test(unwrapped)) {
     return unwrapped;
   }
 
   const allowBareDirectory = options?.bareDirectories !== false;
-  if (allowBareDirectory || /[\\/]/.test(token)) {
+  if (allowBareDirectory || /[\\/]/u.test(token)) {
     const folder = resolveAtReference(token, (candidate) => {
       try {
         return statSync(resolveUserPath(candidate, projectRoot)).isDirectory();
@@ -151,7 +151,7 @@ export function probeAnnotateToken(
 
   const html = resolveAtReference(token, (candidate) => {
     const abs = resolveUserPath(candidate, projectRoot);
-    return /\.html?$/i.test(abs) && existsSync(abs);
+    return /\.html?$/iu.test(abs) && existsSync(abs);
   });
   if (html !== null) {
     return resolveUserPath(html, projectRoot);
@@ -183,7 +183,7 @@ export function probeAnnotateToken(
   }
 
   return null;
-}
+};
 
 /**
  * Does the whole input name something that the annotate pipeline would reach
@@ -191,16 +191,16 @@ export function probeAnnotateToken(
  * pre-pass: when this is true the unchanged pipeline runs and produces
  * exactly today's behavior.
  */
-export function annotateInputNamesExistingTarget(
+export const annotateInputNamesExistingTarget = (
   input: string,
   projectRoot: string
-): boolean {
+): boolean => {
   const trimmed = (input ?? "").trim();
   if (!trimmed) {
     return false;
   }
   return probeAnnotateToken(trimmed, projectRoot) !== null;
-}
+};
 
 /**
  * The regular file `token` names BY ITS PATH, absolute, or null.
@@ -214,14 +214,14 @@ export function annotateInputNamesExistingTarget(
  * checked here (`resolveAnnotateBundleFiles` does that, so an unsupported file
  * fails naming itself instead of turning the input into prose).
  */
-export function probeAnnotateBundlePath(
+export const probeAnnotateBundlePath = (
   token: string,
   projectRoot: string
-): string | null {
+): string | null => {
   if (!token) {
     return null;
   }
-  if (/^https?:\/\//i.test(stripAtPrefix(token))) {
+  if (/^https?:\/\//iu.test(stripAtPrefix(token))) {
     return null;
   }
   const candidate = resolveAtReference(token, (value) => {
@@ -232,7 +232,7 @@ export function probeAnnotateBundlePath(
     }
   });
   return candidate === null ? null : resolveUserPath(candidate, projectRoot);
-}
+};
 
 export interface SelectAnnotateTokenTargetOptions {
   /**
@@ -251,25 +251,22 @@ export interface SelectAnnotateTokenTargetOptions {
 }
 
 /** Whether anything (file or directory) exists at the path `token` names. */
-export function annotatePathExists(
+export const annotatePathExists = (
   token: string,
   projectRoot: string
-): boolean {
-  return (
-    resolveAtReference(token, (value) =>
-      existsSync(resolveUserPath(value, projectRoot))
-    ) !== null
-  );
-}
+): boolean =>
+  resolveAtReference(token, (value) =>
+    existsSync(resolveUserPath(value, projectRoot))
+  ) !== null;
 
 /** Identity of a file for dropping duplicates: its real path when it has one. */
-function bundleIdentity(path: string): string {
+const bundleIdentity = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {
     return path;
   }
-}
+};
 
 /**
  * Tier 1/2/3 selection over the tokens of the raw argument input. Accepts
@@ -280,15 +277,15 @@ function bundleIdentity(path: string): string {
  * before selection, so whatever remains is an unrecognized flag that must
  * error the way it always did, not be skipped.
  */
-export function selectAnnotateTokenTarget(
+export const selectAnnotateTokenTarget = (
   rawInput: string | string[],
   probe: AnnotateTokenProbe,
   options: SelectAnnotateTokenTargetOptions = {}
-): AnnotateTokenSelection {
+): AnnotateTokenSelection => {
   const tokens = (
     Array.isArray(rawInput)
       ? rawInput.map((token) => token.trim())
-      : (rawInput ?? "").trim().split(/\s+/)
+      : (rawInput ?? "").trim().split(/\s+/u)
   ).filter(Boolean);
 
   const flagTokens = tokens.filter((token) => token.startsWith("-"));
@@ -369,7 +366,7 @@ export function selectAnnotateTokenTarget(
     return { kind: "multiple", candidates };
   }
   return { kind: "none", words };
-}
+};
 
 export const ANNOTATE_USAGE_TARGET =
   "<file.md | file.txt | file.html | https://... | folder/>";
@@ -378,11 +375,11 @@ export const ANNOTATE_USAGE_TARGET =
  * Tier-2 error: several tokens each name an existing target. Never guess;
  * name every candidate so the caller can re-run with exactly one.
  */
-export function buildAmbiguousAnnotateArgsMessage(
+export const buildAmbiguousAnnotateArgsMessage = (
   candidates: AnnotateTokenCandidate[],
   options: { bundleHint?: boolean } = {}
-): string {
-  return [
+): string =>
+  [
     `Ambiguous annotate arguments: ${candidates.length} of them each resolve to an existing target.`,
     ...candidates.map(
       (candidate) => `  ${candidate.token} -> ${candidate.value}`
@@ -390,7 +387,6 @@ export function buildAmbiguousAnnotateArgsMessage(
     `Re-run with exactly one target: plannotator annotate ${ANNOTATE_USAGE_TARGET}`,
     ...(options.bundleHint ? [ANNOTATE_BUNDLE_HINT] : []),
   ].join("\n");
-}
 
 /**
  * The hint line a host that opens bundles adds to the ambiguity error. Its
@@ -405,14 +401,13 @@ export const ANNOTATE_BUNDLE_HINT =
  * The `missing` selection's error: an explicit list of files with one or more
  * that do not exist. Nothing is opened.
  */
-export function buildMissingAnnotateFilesMessage(
+export const buildMissingAnnotateFilesMessage = (
   missing: readonly string[]
-): string {
-  return [
+): string =>
+  [
     `${missing.length === 1 ? "File" : "Files"} not found: ${missing.join(", ")}`,
     "Every file of a review of several files must exist; nothing was opened. Fix the path and run the command again.",
   ].join("\n");
-}
 
 export type AnnotateBundleResolution =
   | { ok: true; files: AnnotateBundleFile[] }
@@ -426,10 +421,10 @@ export type AnnotateBundleResolution =
  * `--markdown` flag), exactly as a single HTML file does. Duplicates (the same
  * real file twice) are dropped, keeping the first.
  */
-export function resolveAnnotateBundleFiles(
+export const resolveAnnotateBundleFiles = (
   paths: readonly string[],
   options: { convertHtml?: boolean } = {}
-): AnnotateBundleResolution {
+): AnnotateBundleResolution => {
   const files: AnnotateBundleFile[] = [];
   const identities = new Set<string>();
   for (const path of paths) {
@@ -449,11 +444,11 @@ export function resolveAnnotateBundleFiles(
       return { ok: false, message: `File not found: ${path}` };
     }
     if (!isAnnotatableDocPath(path)) {
-      const name = path.replace(/^.*[\\/]/, "");
+      const name = path.replace(/^.*[\\/]/u, "");
       const dot = name.lastIndexOf(".");
       // ".env" is all extension; "Makefile" has none.
       const ext = dot === -1 ? "(no extension)" : name.slice(dot).toLowerCase();
-      const refusedEnv = /^\.env(?:\.|$)/i.test(name) || /\.env$/i.test(name);
+      const refusedEnv = /^\.env(?:\.|$)/iu.test(name) || /\.env$/iu.test(name);
       return {
         ok: false,
         message: `${
@@ -469,7 +464,7 @@ export function resolveAnnotateBundleFiles(
         message: `File too large to annotate (max 2MB): ${path}`,
       };
     }
-    const isHtml = /\.html?$/i.test(path);
+    const isHtml = /\.html?$/iu.test(path);
     files.push({
       path,
       renderAs: isHtml
@@ -480,7 +475,7 @@ export function resolveAnnotateBundleFiles(
     });
   }
   return { ok: true, files };
-}
+};
 
 /**
  * Tier-3 message: nothing in the arguments names an existing target. Echoes
@@ -488,11 +483,11 @@ export function resolveAnnotateBundleFiles(
  * lands in an agent's context), asks the reading agent to interpret the
  * request and re-run with a concrete target, preserving the given flags.
  */
-export function buildUnresolvedAnnotateArgsMessage(options: {
+export const buildUnresolvedAnnotateArgsMessage = (options: {
   words: string[];
   flags?: string[];
   agentHandoff?: boolean;
-}): string {
+}): string => {
   const { words, flags = [], agentHandoff = false } = options;
   const flagSuffix = flags.length > 0 ? ` ${flags.join(" ")}` : "";
   const lines = [
@@ -511,4 +506,4 @@ export function buildUnresolvedAnnotateArgsMessage(options: {
     );
   }
   return lines.join("\n");
-}
+};

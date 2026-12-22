@@ -15,7 +15,7 @@ const isElement = (node: unknown): node is El =>
 
 /** Flattens a React node tree (as returned by renderMarkdownProse, never
  *  actually mounted) down to its plain text content. */
-function textOf(node: unknown): string {
+const textOf = (node: unknown): string => {
   if (node === null || node === undefined || typeof node === "boolean") {
     return "";
   }
@@ -29,7 +29,7 @@ function textOf(node: unknown): string {
     return textOf(node.props.children);
   }
   return "";
-}
+};
 
 describe("renderMarkdownProse", () => {
   it("keeps the single-line callout opener's own text (regression: used to render empty)", () => {

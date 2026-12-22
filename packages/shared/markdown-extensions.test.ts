@@ -29,14 +29,22 @@ describe("normalizeMarkdownExtensions", () => {
   test("drops entries that are not usable extensions instead of failing the session", () => {
     expect(
       normalizeMarkdownExtensions([
-        "livemd", // dotless
-        "", // empty
-        ".", // dot only
-        "*.livemd", // glob
-        "docs/*.livemd", // path
-        "..\\win.livemd", // separator
-        ".live md", // whitespace
-        42, // not a string
+        // dotless
+        "livemd",
+        // empty
+        "",
+        // dot only
+        ".",
+        // glob
+        "*.livemd",
+        // path
+        "docs/*.livemd",
+        // separator
+        "..\\win.livemd",
+        // whitespace
+        ".live md",
+        // not a string
+        42,
         null,
         { ext: ".livemd" },
       ])

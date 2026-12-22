@@ -48,10 +48,10 @@ export const blocksForDocument = (filepath: string, text: string): Block[] => {
  * draft-restored copies of externals that SSE re-delivered (same source,
  * type and quote). The SSE version wins.
  */
-export function mergeExternalAnnotations(
+export const mergeExternalAnnotations = (
   local: Annotation[],
   external: Annotation[]
-): Annotation[] {
+): Annotation[] => {
   if (external.length === 0) {
     return local;
   }
@@ -67,7 +67,7 @@ export function mergeExternalAnnotations(
     );
   });
   return [...kept, ...external];
-}
+};
 
 export interface FeedbackSectionsInput {
   /** The split from useLinkedDoc. */
@@ -104,9 +104,9 @@ export interface FeedbackSections {
   linkedDocumentsHeading: LinkedDocExportHeading;
 }
 
-export function resolveFeedbackSections(
+export const resolveFeedbackSections = (
   input: FeedbackSectionsInput
-): FeedbackSections {
+): FeedbackSections => {
   const { root, documents } = input.feedbackDocuments;
 
   let { annotations } = input.live;
@@ -145,10 +145,10 @@ export function resolveFeedbackSections(
     linkedDocuments.set(filepath, {
       annotations: entry.annotations,
       globalAttachments: entry.globalAttachments,
-      ...(entry.markdown !== undefined ? { markdown: entry.markdown } : {}),
-      ...(entry.isConverted !== undefined
-        ? { isConverted: entry.isConverted }
-        : {}),
+      ...(entry.markdown === undefined ? {} : { markdown: entry.markdown }),
+      ...(entry.isConverted === undefined
+        ? {}
+        : { isConverted: entry.isConverted }),
       ...(entry.markdown
         ? { blocks: blocksForDocument(filepath, entry.markdown) }
         : {}),
@@ -167,7 +167,7 @@ export function resolveFeedbackSections(
         ? FOLDER_DOC_EXPORT_HEADING
         : LINKED_DOC_EXPORT_HEADING,
   };
-}
+};
 
 /**
  * Multi-message annotate-last: the per-message entries are built from each
@@ -177,11 +177,11 @@ export function resolveFeedbackSections(
  * latest message, when the current one is not among them), deduped against
  * draft-restored copies exactly like the single-document path.
  */
-export function mergeExternalsIntoMessageEntries(
+export const mergeExternalsIntoMessageEntries = (
   entries: MessageAnnotationEntry[],
   currentMessageId: string | null | undefined,
   externalAnnotations: Annotation[]
-): MessageAnnotationEntry[] {
+): MessageAnnotationEntry[] => {
   if (externalAnnotations.length === 0 || entries.length === 0) {
     return entries;
   }
@@ -200,7 +200,7 @@ export function mergeExternalsIntoMessageEntries(
         }
       : entry
   );
-}
+};
 
 /**
  * One submitted annotation. `documentPath` is set on comments made on a
@@ -217,10 +217,10 @@ export type SubmittedAnnotation = Annotation & { documentPath?: string };
  * annotations only, so a folder session with comments in two files reported
  * "1 comment".
  */
-export function collectSubmittedAnnotations(
+export const collectSubmittedAnnotations = (
   sections: Pick<FeedbackSections, "annotations" | "linkedDocuments">,
   messageEntries?: readonly MessageAnnotationEntry[]
-): SubmittedAnnotation[] {
+): SubmittedAnnotation[] => {
   const out: SubmittedAnnotation[] = [];
   const addDocuments = (
     documents: ReadonlyMap<string, LinkedDocAnnotationEntry> | undefined
@@ -245,4 +245,4 @@ export function collectSubmittedAnnotations(
   out.push(...sections.annotations);
   addDocuments(sections.linkedDocuments);
   return out;
-}
+};

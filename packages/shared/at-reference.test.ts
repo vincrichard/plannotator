@@ -88,7 +88,7 @@ describe("resolveAtReference", () => {
   test("handles non-@ inputs with a single check", () => {
     let calls = 0;
     const exists = (p: string) => {
-      calls++;
+      calls += 1;
       return p === "plain.md";
     };
     expect(resolveAtReference("plain.md", exists)).toBe("plain.md");
@@ -99,7 +99,7 @@ describe("resolveAtReference", () => {
   test("returns null for non-@ input that doesn't resolve", () => {
     let calls = 0;
     const exists = (_p: string) => {
-      calls++;
+      calls += 1;
       return false;
     };
     expect(resolveAtReference("missing.md", exists)).toBeNull();

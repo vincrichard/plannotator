@@ -52,10 +52,10 @@ afterAll(() => {
   }
 });
 
-async function waitFor<T>(
+const waitFor = async <T>(
   read: () => T | null | undefined,
   ms = 20_000
-): Promise<T> {
+): Promise<T> => {
   const deadline = Date.now() + ms;
   for (;;) {
     const value = read();
@@ -67,10 +67,10 @@ async function waitFor<T>(
     }
     await Bun.sleep(25);
   }
-}
+};
 
 /** Start `annotate-last --stdin` in the mod's launch layout; `messages` is the file's text, if any. */
-function start(stdin: string, messages?: string) {
+const start = (stdin: string, messages?: string) => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-host-messages-"))
   );
@@ -111,16 +111,16 @@ function start(stdin: string, messages?: string) {
     return `http://localhost:${(JSON.parse(line) as { port: number }).port}`;
   };
   return { proc, base };
-}
+};
 
-async function close(proc: ReturnType<typeof Bun.spawn>, base: string) {
+const close = async (proc: ReturnType<typeof Bun.spawn>, base: string) => {
   await fetch(`${base}/api/exit`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: "{}",
   });
   await proc.exited;
-}
+};
 
 interface PlanPayload {
   plan: string;
@@ -236,7 +236,8 @@ describe("parseHostMessages", () => {
     parseHostMessages(JSON.stringify({ v: 1, messages }));
 
   test("refuses every shape the CLI should not guess at", () => {
-    expect(parseHostMessages("Newest answer.").ok).toBe(false); // plain text, e.g. a mix-up with stdin
+    // plain text, e.g. a mix-up with stdin
+    expect(parseHostMessages("Newest answer.").ok).toBe(false);
     expect(
       parseHostMessages(
         JSON.stringify({ v: 2, messages: [{ messageId: "a", text: "x" }] })

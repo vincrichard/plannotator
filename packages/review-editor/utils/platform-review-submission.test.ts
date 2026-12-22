@@ -65,26 +65,23 @@ class MemoryStorage implements ReviewRecoveryStorage {
   }
 }
 
-function partial(
+const partial = (
   failedComments: typeof comments,
   postedFileCommentCount: number
-): PRReviewSubmissionPartial {
-  return {
-    status: "partial",
-    postedFileCommentCount,
-    failedFileComments: failedComments.map((comment) => ({
-      comment,
-      error: `${comment.path}:${comment.line}: rejected`,
-    })),
-    reviewBodyPosted: postedFileCommentCount > 0,
-    approval: "not-requested",
-    retry: { action: "comment", fileComments: failedComments },
-  };
-}
+): PRReviewSubmissionPartial => ({
+  status: "partial",
+  postedFileCommentCount,
+  failedFileComments: failedComments.map((comment) => ({
+    comment,
+    error: `${comment.path}:${comment.line}: rejected`,
+  })),
+  reviewBodyPosted: postedFileCommentCount > 0,
+  approval: "not-requested",
+  retry: { action: "comment", fileComments: failedComments },
+});
 
-function successResponse(submission: object): Response {
-  return Response.json({ ok: true, submission });
-}
+const successResponse = (submission: object): Response =>
+  Response.json({ ok: true, submission });
 
 describe("platform review retry safety", () => {
   test("partial → close/reopen → retry stays narrowed across retry-of-a-retry", async () => {

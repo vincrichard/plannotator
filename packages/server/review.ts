@@ -537,9 +537,9 @@ export interface ReviewServerResult {
  * - API routes (/api/diff, /api/feedback)
  * - Port conflict retries
  */
-export async function startReviewServer(
+export const startReviewServer = async (
   options: ReviewServerOptions
-): Promise<ReviewServerResult> {
+): Promise<ReviewServerResult> => {
   const lifecycle = reviewCheckpointStore();
   delete process.env.PLANNOTATOR_REVIEW_CHECKPOINT;
   delete process.env.PLANNOTATOR_REVIEW_ID;
@@ -548,7 +548,7 @@ export async function startReviewServer(
   if (
     lifecycle &&
     checkpointToken &&
-    !/^(?:[a-f0-9]{32}|[a-f0-9]{64})$/.test(checkpointToken)
+    !/^(?:[a-f0-9]{32}|[a-f0-9]{64})$/u.test(checkpointToken)
   ) {
     throw new Error("Invalid review control token");
   }
@@ -565,9 +565,9 @@ export async function startReviewServer(
       diffType: frozen.payload.diffType,
       initialBase: frozen.payload.base,
       initialBaseExplicit: true,
-      ...(frozen.fileIdentities !== undefined
-        ? { initialFileIdentities: frozen.fileIdentities }
-        : {}),
+      ...(frozen.fileIdentities === undefined
+        ? {}
+        : { initialFileIdentities: frozen.fileIdentities }),
       gitContext: frozen.payload.gitContext,
       openStatePinned: true,
     };
@@ -673,8 +673,8 @@ export async function startReviewServer(
   /** Job fields the store persists for export provenance (engine/model already on the job). */
   const guideSaveJob = (job: AgentJobInfo) => ({
     id: job.id,
-    ...(job.engine !== undefined ? { engine: job.engine } : {}),
-    ...(job.model !== undefined ? { model: job.model } : {}),
+    ...(job.engine === undefined ? {} : { engine: job.engine }),
+    ...(job.model === undefined ? {} : { model: job.model }),
     generatedAt: job.endedAt ?? Date.now(),
   });
 
@@ -683,9 +683,9 @@ export async function startReviewServer(
    * this session's launch review + guide (the persisted copy is the fallback,
    * e.g. when the in-memory review was evicted).
    */
-  async function resolveGuideSnapshotForExport(
+  const resolveGuideSnapshotForExport = async (
     jobId: string
-  ): Promise<GuideSnapshot | null> {
+  ): Promise<GuideSnapshot | null> => {
     if (jobId.startsWith(SAVED_GUIDE_ID_PREFIX)) {
       return await guideStore.getSavedGuideSnapshot(
         jobId.slice(SAVED_GUIDE_ID_PREFIX.length)
@@ -703,14 +703,14 @@ export async function startReviewServer(
         reviewed: live.reviewed,
         review: launchReview,
         generator: {
-          ...(job?.engine !== undefined ? { engine: job.engine } : {}),
-          ...(job?.model !== undefined ? { model: job.model } : {}),
-          ...(generatedAt !== undefined ? { generatedAt } : {}),
+          ...(job?.engine === undefined ? {} : { engine: job.engine }),
+          ...(job?.model === undefined ? {} : { model: job.model }),
+          ...(generatedAt === undefined ? {} : { generatedAt }),
         },
       });
     }
     return await guideStore.getJobGuideSnapshot(jobId);
-  }
+  };
 
   // Mutable state for diff switching
   let currentPatch = options.rawPatch;
@@ -830,7 +830,8 @@ export async function startReviewServer(
       }
       if (r.kind === "pending") {
         return undefined;
-      } // warming up — don't fall back
+        // warming up — don't fall back
+      }
     }
     return agentCwdIfExists();
   };
@@ -958,22 +959,22 @@ export async function startReviewServer(
         ? captureReviewProgress(
             {
               patch: currentPatch,
-              ...(currentFileIdentities !== undefined
-                ? { fileIdentities: currentFileIdentities }
-                : {}),
+              ...(currentFileIdentities === undefined
+                ? {}
+                : { fileIdentities: currentFileIdentities }),
               diffType: currentDiffType,
               base: currentBase,
               ...(gitContext ? { cwd: gitContext.cwd ?? process.cwd() } : {}),
-              ...(sessionVcsType !== undefined
-                ? { vcsType: sessionVcsType }
-                : {}),
-              ...(prMetadata?.url !== undefined
-                ? { prUrl: prMetadata.url }
-                : {}),
+              ...(sessionVcsType === undefined
+                ? {}
+                : { vcsType: sessionVcsType }),
+              ...(prMetadata?.url === undefined
+                ? {}
+                : { prUrl: prMetadata.url }),
               prScope: currentPRDiffScope,
-              ...(workspace?.root !== undefined
-                ? { workspaceRoot: workspace.root }
-                : {}),
+              ...(workspace?.root === undefined
+                ? {}
+                : { workspaceRoot: workspace.root }),
             },
             gitRuntime.runGit
           )
@@ -1032,7 +1033,7 @@ export async function startReviewServer(
       !explicitlyChosen &&
       remoteBranch &&
       remoteBranch.startsWith("origin/") &&
-      resolved === remoteBranch.replace(/^origin\//, "")
+      resolved === remoteBranch.replace(/^origin\//u, "")
     ) {
       return remoteBranch;
     }
@@ -1119,7 +1120,7 @@ export async function startReviewServer(
     // would be un-clearable nagging about a deliberate choice (same treatment
     // as any non-default base).
     const remoteBranch = remoteInfo.branch;
-    const localName = remoteBranch.replace(/^origin\//, "");
+    const localName = remoteBranch.replace(/^origin\//u, "");
     const matchesDefault =
       base === remoteBranch || (base === localName && !explicitlyChosen);
     if (!matchesDefault) {
@@ -1198,7 +1199,7 @@ export async function startReviewServer(
     detectRemoteDefaultCompareTarget(gitContext.cwd, sessionVcsType).then(
       async (remote) => {
         if (remote && !baseEverSwitched && currentBase !== remote) {
-          const localName = remote.replace(/^origin\//, "");
+          const localName = remote.replace(/^origin\//u, "");
           // An explicitly-pinned base (`--base main`) means the LOCAL ref on
           // purpose — never upgrade it, even when it is the default's bare
           // local name. Unpinned forwarded local names keep upgrading.
@@ -1530,7 +1531,7 @@ export async function startReviewServer(
       feedbackText.trim().length > 0 || annotationList.length > 0;
     const written = appendFeedbackRecord({
       project: feedbackProject(),
-      ...(origin !== undefined ? { origin } : {}),
+      ...(origin === undefined ? {} : { origin }),
       surface: "review",
       decision,
       target: { review: feedbackReviewTarget() },
@@ -1834,7 +1835,7 @@ export async function startReviewServer(
             rawPatch: currentPatch,
             includedExtensions,
             ...(prCommitPair && { prCommitPair }),
-            ...(signal !== undefined ? { signal } : {}),
+            ...(signal === undefined ? {} : { signal }),
           }),
       },
       verifySnapshot: async () => {
@@ -1961,11 +1962,11 @@ export async function startReviewServer(
               };
 
       const launchAttrs = {
-        ...(launchPrUrl !== undefined ? { prUrl: launchPrUrl } : {}),
-        ...(launchDiffScope !== undefined
-          ? { diffScope: launchDiffScope }
-          : {}),
-        ...(diffContext !== undefined ? { diffContext } : {}),
+        ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
+        ...(launchDiffScope === undefined
+          ? {}
+          : { diffScope: launchDiffScope }),
+        ...(diffContext === undefined ? {} : { diffContext }),
         reviewProfileId: reviewProfile.id,
         reviewProfileLabel: reviewProfile.label,
       };
@@ -1976,10 +1977,10 @@ export async function startReviewServer(
           patch: launchPatch,
           diffType: launchDiffType as DiffType,
           options: userMessageOptions,
-          ...(launchMetadata !== undefined
-            ? { prMetadata: launchMetadata }
-            : {}),
-          ...(config !== undefined ? { config } : {}),
+          ...(launchMetadata === undefined
+            ? {}
+            : { prMetadata: launchMetadata }),
+          ...(config === undefined ? {} : { config }),
         });
         return built ? { ...built, ...launchAttrs } : built;
       }
@@ -2036,7 +2037,7 @@ export async function startReviewServer(
                     }
                     // numstat rename forms: "src/{old => new}/f" or "old => new"
                     // — refs use post-image paths, matching what the agent sees.
-                    const brace = /^(.*)\{.* => (.*)\}(.*)$/.exec(raw);
+                    const brace = /^(.*)\{.* => (.*)\}(.*)$/u.exec(raw);
                     const path = brace
                       ? `${brace[1]}${brace[2]}${brace[3]}`.replaceAll(
                           "//",
@@ -2120,11 +2121,11 @@ export async function startReviewServer(
           patch: launchPatch,
           diffType: launchDiffType as DiffType,
           options: userMessageOptions,
-          ...(launchMetadata !== undefined
-            ? { prMetadata: launchMetadata }
-            : {}),
+          ...(launchMetadata === undefined
+            ? {}
+            : { prMetadata: launchMetadata }),
           changedFiles,
-          ...(guideConfig !== undefined ? { config: guideConfig } : {}),
+          ...(guideConfig === undefined ? {} : { config: guideConfig }),
           ...(repair && { repair }),
         });
         // A repair job's payload is the FAILED job's previously-captured
@@ -2248,8 +2249,8 @@ export async function startReviewServer(
           cwd,
           outputPath,
           prompt,
-          ...(model !== undefined ? { model } : {}),
-          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+          ...(model === undefined ? {} : { model }),
+          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
           fastMode,
         });
         return {
@@ -2258,8 +2259,8 @@ export async function startReviewServer(
           prompt,
           cwd,
           label: jobLabel,
-          ...(model !== undefined ? { model } : {}),
-          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+          ...(model === undefined ? {} : { model }),
+          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
           ...(fastMode ? { fastMode } : {}),
           ...launchAttrs,
         };
@@ -2288,8 +2289,8 @@ export async function startReviewServer(
           cwd,
           label: jobLabel,
           captureStdout: true,
-          ...(model !== undefined ? { model } : {}),
-          ...(effort !== undefined ? { effort } : {}),
+          ...(model === undefined ? {} : { model }),
+          ...(effort === undefined ? {} : { effort }),
           ...launchAttrs,
         };
       }
@@ -2327,7 +2328,7 @@ export async function startReviewServer(
           model,
           cwd,
           {
-            ...(thinking !== undefined ? { thinking } : {}),
+            ...(thinking === undefined ? {} : { thinking }),
             cursorSandbox: resolveCursorSandbox(loadConfig()),
           }
         );
@@ -2337,8 +2338,8 @@ export async function startReviewServer(
           cwd,
           label: jobLabel,
           captureStdout: true,
-          ...(model !== undefined ? { model } : {}),
-          ...(thinking !== undefined ? { thinking } : {}),
+          ...(model === undefined ? {} : { model }),
+          ...(thinking === undefined ? {} : { thinking }),
           ...launchAttrs,
         };
       }
@@ -2458,7 +2459,7 @@ export async function startReviewServer(
         );
         const counts = { important: 0, nit: 0, pre_existing: 0 };
         for (const a of transformed) {
-          counts[a.severity]++;
+          counts[a.severity] += 1;
         }
         const total = counts.important + counts.nit + counts.pre_existing;
         job.summary = {
@@ -2572,9 +2573,9 @@ export async function startReviewServer(
           job,
           meta,
           changedFiles,
-          ...(meta.launchReview !== undefined
-            ? { launchReview: meta.launchReview }
-            : {}),
+          ...(meta.launchReview === undefined
+            ? {}
+            : { launchReview: meta.launchReview }),
         });
         if (summary) {
           job.summary = summary;
@@ -2611,9 +2612,9 @@ export async function startReviewServer(
   const aiRuntime = aiEnabled
     ? await createAIRuntime({
         getCwd: resolveAgentCwd,
-        ...(options.sessionBridge !== undefined
-          ? { sessionBridge: options.sessionBridge }
-          : {}),
+        ...(options.sessionBridge === undefined
+          ? {}
+          : { sessionBridge: options.sessionBridge }),
         getServerPort: () => boundPort,
       })
     : null;
@@ -2801,11 +2802,11 @@ export async function startReviewServer(
       "review-discussions",
       `${lifecycle?.id ?? serverSession}.json`
     ),
-    ...(lifecycle?.id !== undefined ? { storageIdentity: lifecycle.id } : {}),
+    ...(lifecycle?.id === undefined ? {} : { storageIdentity: lifecycle.id }),
     serverSession,
-    ...(discussionParent?.provider !== undefined
-      ? { provider: discussionParent.provider }
-      : {}),
+    ...(discussionParent?.provider === undefined
+      ? {}
+      : { provider: discussionParent.provider }),
     supported:
       !isRemote &&
       !options.tailnetPublished &&
@@ -2819,9 +2820,9 @@ export async function startReviewServer(
         ? "Refresh the saved review before asking the agent about current project files."
         : undefined,
     getSnapshotId: currentSnapshotId,
-    ...(discussionUnavailableReason !== undefined
-      ? { unavailableReason: discussionUnavailableReason }
-      : {}),
+    ...(discussionUnavailableReason === undefined
+      ? {}
+      : { unavailableReason: discussionUnavailableReason }),
     getContext: () => ({
       snapshotId: currentSnapshotId(),
       patch: currentPatch,
@@ -2885,7 +2886,7 @@ export async function startReviewServer(
           );
         }
         if (trackedWrite) {
-          pendingWrites++;
+          pendingWrites += 1;
         }
         try {
           if (url.pathname === "/api/host/suspend") {
@@ -3059,9 +3060,9 @@ export async function startReviewServer(
               const data = {
                 payload,
                 files,
-                ...(currentFileIdentities !== undefined
-                  ? { fileIdentities: currentFileIdentities }
-                  : {}),
+                ...(currentFileIdentities === undefined
+                  ? {}
+                  : { fileIdentities: currentFileIdentities }),
                 progress,
                 viewedState,
               };
@@ -3202,7 +3203,7 @@ export async function startReviewServer(
                 req.method === "POST" &&
                 req.headers.get("x-plannotator-session") === serverSession
               ) &&
-              /^\/api\/(?:diff\/switch|fetch-base|semantic-diff|call-flow|review-analysis|commits|pr-|review-image|review-markdown-image|code-nav|git-add|open-in|editor-annotation|ai\/|agents\/(?!jobs$))/.test(
+              /^\/api\/(?:diff\/switch|fetch-base|semantic-diff|call-flow|review-analysis|commits|pr-|review-image|review-markdown-image|code-nav|git-add|open-in|editor-annotation|ai\/|agents\/(?!jobs$))/u.test(
                 url.pathname
               )
             ) {
@@ -3227,7 +3228,7 @@ export async function startReviewServer(
 
           // API: Get tour result
           if (
-            /^\/api\/tour\/[^/]+$/.test(url.pathname) &&
+            /^\/api\/tour\/[^/]+$/u.test(url.pathname) &&
             req.method === "GET"
           ) {
             const jobId = url.pathname.slice("/api/tour/".length);
@@ -3242,7 +3243,7 @@ export async function startReviewServer(
           }
 
           // API: Save tour checklist state
-          const checklistMatch = /^\/api\/tour\/([^/]+)\/checklist$/.exec(
+          const checklistMatch = /^\/api\/tour\/([^/]+)\/checklist$/u.exec(
             url.pathname
           );
           if (checklistMatch?.[1] && req.method === "PUT") {
@@ -3261,7 +3262,7 @@ export async function startReviewServer(
           // API: Get guide result — live job ids, or `saved:{id}` for a
           // persisted guide loaded from the on-disk store (#1112).
           if (
-            /^\/api\/guide\/[^/]+$/.test(url.pathname) &&
+            /^\/api\/guide\/[^/]+$/u.test(url.pathname) &&
             req.method === "GET"
           ) {
             const jobId = decodeURIComponent(
@@ -3294,7 +3295,7 @@ export async function startReviewServer(
 
           // Focused guides expose exact coverage and accept revision-checked block repairs.
           const guideBlocksMatch =
-            /^\/api\/guide\/([^/]+)\/(coverage|blocks)$/.exec(url.pathname);
+            /^\/api\/guide\/([^/]+)\/(coverage|blocks)$/u.exec(url.pathname);
           if (guideBlocksMatch?.[1]) {
             const jobId = decodeURIComponent(guideBlocksMatch[1]);
             if (guideBlocksMatch[2] === "coverage" && req.method === "GET") {
@@ -3411,7 +3412,7 @@ export async function startReviewServer(
 
           // API: Save guide reviewed state. Live job ids also write through to
           // the job's autosaved file; `saved:{id}` ids persist directly.
-          const reviewedMatch = /^\/api\/guide\/([^/]+)\/reviewed$/.exec(
+          const reviewedMatch = /^\/api\/guide\/([^/]+)\/reviewed$/u.exec(
             url.pathname
           );
           if (reviewedMatch?.[1] && req.method === "PUT") {
@@ -3452,7 +3453,7 @@ export async function startReviewServer(
           // launch review (persisted copy as fallback). No size gate: the file
           // is as big as the diff, and that is the user's call.
           const guideExportMatch =
-            /^\/api\/guide\/([^/]+)\/(export|export-info)$/.exec(url.pathname);
+            /^\/api\/guide\/([^/]+)\/(export|export-info)$/u.exec(url.pathname);
           if (guideExportMatch?.[1] && req.method === "GET") {
             const jobId = decodeURIComponent(guideExportMatch[1]);
             const snapshot = await resolveGuideSnapshotForExport(jobId);
@@ -3467,9 +3468,9 @@ export async function startReviewServer(
             }
             const viewer = resolveGuideViewerAssets(
               GUIDE_VIEWER_MANIFEST,
-              process.env.PLANNOTATOR_GUIDE_VIEWER_URL !== undefined
-                ? { baseUrl: process.env.PLANNOTATOR_GUIDE_VIEWER_URL }
-                : {}
+              process.env.PLANNOTATOR_GUIDE_VIEWER_URL === undefined
+                ? {}
+                : { baseUrl: process.env.PLANNOTATOR_GUIDE_VIEWER_URL }
             );
             const html = createGuideHtml(snapshot, { viewer });
             const filename = guideExportFilename(snapshot.guide.title);
@@ -3498,7 +3499,7 @@ export async function startReviewServer(
           // cross-origin guard as the other state-changing endpoints: an
           // upload publishes the diff off-machine.
           const guideShareMatch =
-            /^\/api\/guide\/([^/]+)\/(share|share-info)$/.exec(url.pathname);
+            /^\/api\/guide\/([^/]+)\/(share|share-info)$/u.exec(url.pathname);
           if (
             guideShareMatch?.[1] &&
             guideShareMatch[2] === "share-info" &&
@@ -3687,7 +3688,7 @@ export async function startReviewServer(
 
           // API: Delete a saved guide (#1112). Its share link goes with it,
           // best effort: the envelope is the only copy of the delete token.
-          const savedGuideDeleteMatch = /^\/api\/guides\/([^/]+)$/.exec(
+          const savedGuideDeleteMatch = /^\/api\/guides\/([^/]+)$/u.exec(
             url.pathname
           );
           if (savedGuideDeleteMatch?.[1] && req.method === "DELETE") {
@@ -3710,7 +3711,7 @@ export async function startReviewServer(
           }
 
           // API: Get a failed guide job's captured raw output for manual repair
-          const guideOutputMatch = /^\/api\/guide\/([^/]+)\/output$/.exec(
+          const guideOutputMatch = /^\/api\/guide\/([^/]+)\/output$/u.exec(
             url.pathname
           );
           if (guideOutputMatch?.[1] && req.method === "GET") {
@@ -3726,7 +3727,7 @@ export async function startReviewServer(
           }
 
           // API: Manually submit corrected guide JSON for a failed job
-          const guideSubmitMatch = /^\/api\/guide\/([^/]+)\/submit$/.exec(
+          const guideSubmitMatch = /^\/api\/guide\/([^/]+)\/submit$/u.exec(
             url.pathname
           );
           if (guideSubmitMatch?.[1] && req.method === "POST") {
@@ -4059,7 +4060,7 @@ export async function startReviewServer(
                 { status: 400 }
               );
             }
-            const branchName = branchRef.replace(/^origin\//, "");
+            const branchName = branchRef.replace(/^origin\//u, "");
             const result = await gitRuntime.runGit(
               ["fetch", "--end-of-options", "origin", branchName],
               { cwd: gitContext?.cwd, timeoutMs: 30_000 }
@@ -4268,7 +4269,7 @@ export async function startReviewServer(
               // after the mutation response. The second transition marks the
               // write as settled without allowing GET to supersede it.
               if (reviewAnalysisEpoch === analysisEpoch) {
-                reviewAnalysisEpoch++;
+                reviewAnalysisEpoch += 1;
               }
               if (reviewAnalysisMutationEpoch === analysisEpoch) {
                 reviewAnalysisMutationEpoch = null;
@@ -4650,9 +4651,9 @@ export async function startReviewServer(
                         requestedDiffType,
                         effectiveDiffType: newDiffType,
                         message: availability.fallback.message,
-                        ...(availability.fallback.candidates !== undefined
-                          ? { candidates: availability.fallback.candidates }
-                          : {}),
+                        ...(availability.fallback.candidates === undefined
+                          ? {}
+                          : { candidates: availability.fallback.candidates }),
                       },
                     }
                   : baseContext;
@@ -4991,7 +4992,7 @@ export async function startReviewServer(
 
               // Update mutable server state. Bump the scope epoch so a scope
               // request parked on a long await cannot overwrite this switch.
-              prScopeEpoch++;
+              prScopeEpoch += 1;
               prMetadata = pr.metadata;
               prRef = prRefFromMetadata(pr.metadata);
               warmPRContext(pr.metadata.url, prRef);
@@ -5212,8 +5213,8 @@ export async function startReviewServer(
                 context,
                 artifactUrl,
                 {
-                  ...(sourceUrl !== null ? { sourceUrl } : {}),
-                  ...(range !== null ? { range } : {}),
+                  ...(sourceUrl === null ? {} : { sourceUrl }),
+                  ...(range === null ? {} : { range }),
                 }
               );
               return new Response(Uint8Array.from(content.content).buffer, {
@@ -5303,16 +5304,16 @@ export async function startReviewServer(
               const ref = prRef;
               return await readPRImageSide({
                 gitRuntime,
-                ...(prCwd !== undefined ? { poolCwd: prCwd } : {}),
+                ...(prCwd === undefined ? {} : { poolCwd: prCwd }),
                 oldSha: prMetadata.mergeBaseSha ?? prMetadata.baseSha,
                 headSha: prMetadata.headSha,
                 side,
                 filePath,
-                ...(oldPath !== undefined ? { oldPath } : {}),
+                ...(oldPath === undefined ? {} : { oldPath }),
                 maxBytes,
                 fetchBytes: (sha, path, max) =>
                   fetchPRFileBytes(ref, sha, path, max),
-                ...(signal !== undefined ? { signal } : {}),
+                ...(signal === undefined ? {} : { signal }),
               });
             }
             return { kind: "unavailable" };
@@ -5956,9 +5957,9 @@ export async function startReviewServer(
                   id: BUILTIN_DEFAULT_PROFILE.id,
                   label: BUILTIN_DEFAULT_PROFILE.label,
                   source: BUILTIN_DEFAULT_PROFILE.source,
-                  ...(BUILTIN_DEFAULT_PROFILE.default !== undefined
-                    ? { default: BUILTIN_DEFAULT_PROFILE.default }
-                    : {}),
+                  ...(BUILTIN_DEFAULT_PROFILE.default === undefined
+                    ? {}
+                    : { default: BUILTIN_DEFAULT_PROFILE.default }),
                 },
                 ...discoverCuratedSkills().map((s) => ({
                   id: `skill:${s.name}`,
@@ -6412,9 +6413,9 @@ export async function startReviewServer(
                   ? { reviewDirectory: resolveAgentCwd() }
                   : {}),
                 annotations: annotationsValue,
-                ...(body.agentSwitch !== undefined
-                  ? { agentSwitch: body.agentSwitch }
-                  : {}),
+                ...(body.agentSwitch === undefined
+                  ? {}
+                  : { agentSwitch: body.agentSwitch }),
                 // The platform path's status post marks itself; only a real
                 // boolean true counts, so consumers never infer it from an
                 // empty annotation list (PR description, PR comment and
@@ -6635,7 +6636,7 @@ export async function startReviewServer(
             refreshPending = false;
           }
           if (trackedWrite) {
-            pendingWrites--;
+            pendingWrites -= 1;
           }
         }
       },
@@ -6714,4 +6715,4 @@ export async function startReviewServer(
     stop,
     hostControl,
   };
-}
+};

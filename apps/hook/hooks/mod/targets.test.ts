@@ -13,20 +13,17 @@ const SESSION = { sessionId: "session-1", dataDir: "/data", interactive: true };
 const NEW = "/work/releases-2026-10-04/QUESTIONS.md";
 const OLD = "/work/releases-2026-09-20/QUESTIONS.md";
 
-function isLaunch(call: RunCall): boolean {
-  return call.argv[0] === "/bin/sh" && call.argv[3] === "plannotator-launch";
-}
+const isLaunch = (call: RunCall): boolean =>
+  call.argv[0] === "/bin/sh" && call.argv[3] === "plannotator-launch";
 
-function dirOf(call: RunCall): string {
-  return call.argv[4];
-}
+const dirOf = (call: RunCall): string => call.argv[4];
 
 /** The CLI comes up for each launch on its own port, naming `targets[i]` (or nothing: an older CLI). */
-function serve(
+const serve = (
   host: FakeHost,
   targets: (string | string[] | undefined)[],
   cwd = "/work"
-) {
+) => {
   let index = 0;
   host.onRun = (call) => {
     if (call.argv[3] === "plannotator-mkdir") {
@@ -44,22 +41,20 @@ function serve(
     );
     return;
   };
-}
+};
 
-function launches(host: FakeHost): RunCall[] {
-  return host.runs.filter(isLaunch);
-}
+const launches = (host: FakeHost): RunCall[] => host.runs.filter(isLaunch);
 
-function decide(
+const decide = (
   host: FakeHost,
   call: RunCall,
   record: Record<string, unknown>
-) {
+) => {
   host.files.set(
     `${dirOf(call)}/result.json`,
     JSON.stringify({ v: 1, ...record })
   );
-}
+};
 
 const APPROVED = {
   surface: "annotate",
@@ -260,7 +255,7 @@ describe("decision targets (two files named QUESTIONS.md)", () => {
 
     const opened = await mod.runTool({ action: "annotate", target: NEW });
 
-    const id = /Session: (pn-[0-9a-f]{6})/.exec(
+    const id = /Session: (pn-[0-9a-f]{6})/u.exec(
       "text" in opened ? opened.text : ""
     )?.[1];
     expect(id).toBeDefined();
@@ -291,7 +286,7 @@ describe("subjects come from what the CLI opened", () => {
     });
     await host.tick();
     expect(host.submits[0]?.split("\n").slice(0, 2)).toEqual([
-      expect.stringMatching(/^Plannotator: a\.md \(pn-[0-9a-f]{6}\) — /),
+      expect.stringMatching(/^Plannotator: a\.md \(pn-[0-9a-f]{6}\) — /u),
       "Target: /work/a.md",
     ]);
   });

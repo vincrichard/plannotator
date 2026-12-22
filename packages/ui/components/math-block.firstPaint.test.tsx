@@ -64,11 +64,11 @@ afterEach(async () => {
   }
 });
 
-function mount(): {
+const mount = (): {
   el: HTMLElement;
   html: string;
   mutations: MutationRecord[];
-} {
+} => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -91,7 +91,7 @@ function mount(): {
   });
   const html = el.innerHTML;
   return { el, html, mutations };
-}
+};
 
 describe("MathBlock first paint", () => {
   test.skipIf(!hasDom)(
@@ -108,7 +108,9 @@ describe("MathBlock first paint", () => {
 
       // Let effects, microtasks and any pending re-render settle, then compare.
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
       });
       const mountRecords = mutations.filter(
         (m) => m.target === el && m.type === "childList"

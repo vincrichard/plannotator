@@ -81,14 +81,14 @@ export const INBOX_NOTE_BLOCK = `${INBOX_NOTE_START}\n${INBOX_NOTE_BODY}\n${INBO
 export const INBOX_AGENT_NOTES_FILE = "agent-notes.json";
 
 /** Any version's start marker, and the end marker, each on its own line (a CRLF line too). */
-const START_LINE = /^<!-- plannotator-inbox:start\b[^\r\n]*-->[ \t]*\r?$/gm;
-const END_LINE = /^<!-- plannotator-inbox:end -->[ \t]*\r?$/gm;
+const START_LINE = /^<!-- plannotator-inbox:start\b[^\r\n]*-->[ \t]*\r?$/gmu;
+const END_LINE = /^<!-- plannotator-inbox:end -->[ \t]*\r?$/gmu;
 
 /** `PLANNOTATOR_INBOX_NOTES=0` hides the offer and the note rows and refuses new notes; notes already written stay until switched off or uninstalled. */
 export const INBOX_NOTES_ENV = "PLANNOTATOR_INBOX_NOTES";
-export function inboxNotesDisabled(
+export const inboxNotesDisabled = (
   env: Readonly<Record<string, string | undefined>>
-): boolean {
+): boolean => {
   const value = env[INBOX_NOTES_ENV]?.trim().toLowerCase();
   return (
     value === "0" ||
@@ -96,7 +96,7 @@ export function inboxNotesDisabled(
     value === "off" ||
     value === "disabled"
   );
-}
+};
 
 export interface InboxAgentNoteRecord {
   /** The file written, as its RESOLVED path (a symlink's or a linked folder's target). */
@@ -114,11 +114,10 @@ export interface InboxAgentNotesFile {
   notes: Partial<Record<InboxNoteAgentId, InboxAgentNoteRecord>>;
 }
 
-export function inboxAgentNotesPath(dataDir: string): string {
-  return join(inboxDir(dataDir), INBOX_AGENT_NOTES_FILE);
-}
+export const inboxAgentNotesPath = (dataDir: string): string =>
+  join(inboxDir(dataDir), INBOX_AGENT_NOTES_FILE);
 
-export function readInboxAgentNotes(dataDir: string): InboxAgentNotesFile {
+export const readInboxAgentNotes = (dataDir: string): InboxAgentNotesFile => {
   try {
     const parsed = JSON.parse(
       readFileSync(inboxAgentNotesPath(dataDir), "utf-8")
@@ -148,24 +147,24 @@ export function readInboxAgentNotes(dataDir: string): InboxAgentNotesFile {
     // Missing or damaged: the files themselves still carry the markers.
   }
   return { v: 1, notes: {} };
-}
+};
 
-function writeInboxAgentNotes(
+const writeInboxAgentNotes = (
   dataDir: string,
   file: InboxAgentNotesFile
-): void {
+): void => {
   writeAgentFileAtomic(
     inboxAgentNotesPath(dataDir),
     `${JSON.stringify(file, null, 2)}\n`,
     0o600
   );
-}
+};
 
 const sha256 = (text: string) =>
   createHash("sha256").update(text.replaceAll("\r\n", "\n")).digest("hex");
 
 /** Where a path leads, as far as it exists (a symlinked folder on its way included). */
-function resolved(path: string): string {
+const resolved = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {
@@ -175,7 +174,7 @@ function resolved(path: string): string {
       return path;
     }
   }
-}
+};
 
 // ---------------------------------------------------------------------------
 // Where each note goes
@@ -190,7 +189,7 @@ interface NoteTarget {
 }
 
 /** Gemini's instruction file name (`context.fileName`, a string or a list; the first), default GEMINI.md. */
-function geminiContextFile(e: AgentEnvironment): string {
+const geminiContextFile = (e: AgentEnvironment): string => {
   const read = readAgentFile(join(geminiDir(e), "settings.json"));
   if (read.kind === "file") {
     try {
@@ -200,7 +199,7 @@ function geminiContextFile(e: AgentEnvironment): string {
       const name = Array.isArray(context?.fileName)
         ? context?.fileName[0]
         : context?.fileName;
-      if (typeof name === "string" && /^[^/\\]+$/.test(name.trim())) {
+      if (typeof name === "string" && /^[^/\\]+$/u.test(name.trim())) {
         return name.trim();
       }
     } catch {
@@ -208,17 +207,16 @@ function geminiContextFile(e: AgentEnvironment): string {
     }
   }
   return "GEMINI.md";
-}
+};
 
 /** Claude Code's rules file: Plannotator's own (it holds only the note). */
-function claudeRulesFile(e: AgentEnvironment): string {
-  return join(claudeConfigDir(e), "rules", "plannotator-inbox.md");
-}
+const claudeRulesFile = (e: AgentEnvironment): string =>
+  join(claudeConfigDir(e), "rules", "plannotator-inbox.md");
 
-export function noteTarget(
+export const noteTarget = (
   agent: InboxNoteAgentId,
   e: AgentEnvironment
-): NoteTarget {
+): NoteTarget => {
   const exists = (path: string) => existsSync(path);
   switch (agent) {
     case "claude-code": {
@@ -268,7 +266,7 @@ export function noteTarget(
       return { path: file, create: !exists(file), reason: null };
     }
   }
-}
+};
 
 // ---------------------------------------------------------------------------
 // Finding the block (on the file's own text: every byte outside it stays)
@@ -279,11 +277,11 @@ type BlockFind =
   | { kind: "damaged" };
 
 /** The block's span: from its start marker to the end of its end marker line (its CR included, not its LF). */
-function findBlock(text: string): BlockFind {
+const findBlock = (text: string): BlockFind => {
   const starts = [...text.matchAll(START_LINE)].map((m) => m.index);
   const ends = [...text.matchAll(END_LINE)].map((m) => ({
     index: m.index,
-    length: m[0].replace(/\r$/, "").length,
+    length: m[0].replace(/\r$/u, "").length,
   }));
   if (starts.length === 0 && ends.length === 0) {
     return { kind: "none" };
@@ -301,12 +299,10 @@ function findBlock(text: string): BlockFind {
   }
   const end = firstEnd.index + firstEnd.length;
   return { kind: "one", start, end, block: text.slice(start, end) };
-}
+};
 
 /** The block in the file's dominant line ending. */
-function blockIn(nl: string): string {
-  return INBOX_NOTE_BLOCK.replaceAll("\n", nl);
-}
+const blockIn = (nl: string): string => INBOX_NOTE_BLOCK.replaceAll("\n", nl);
 
 /**
  * `text` with the block appended at the end, after one blank line, in the
@@ -321,28 +317,28 @@ function blockIn(nl: string): string {
  * break before the block (the start marker must begin a line) and none after
  * it, so the block is the file's last bytes there too.
  */
-function appendBlock(text: string, nl: string): string {
+const appendBlock = (text: string, nl: string): string => {
   if (!text.trim()) {
-    return text && !/\r?\n$/.test(text)
+    return text && !/\r?\n$/u.test(text)
       ? `${text}${nl}${blockIn(nl)}`
       : `${text}${blockIn(nl)}${nl}`;
   }
-  if (/\r?\n$/.test(text)) {
+  if (/\r?\n$/u.test(text)) {
     return `${text}${nl}${blockIn(nl)}${nl}`;
   }
   return `${text}${nl}${nl}${blockIn(nl)}`;
-}
+};
 
 /** The length of the line break that ends just before `i` (2 for CRLF, 1 for LF), or 0. */
-function breakBefore(text: string, i: number): number {
+const breakBefore = (text: string, i: number): number => {
   if (i >= 2 && text[i - 2] === "\r" && text[i - 1] === "\n") {
     return 2;
   }
   return i >= 1 && text[i - 1] === "\n" ? 1 : 0;
-}
+};
 
 /** `text` without the block at [start, end), its line break, and the one blank line the writer put before it. */
-function stripBlock(text: string, start: number, end: number): string {
+const stripBlock = (text: string, start: number, end: number): string => {
   let from = start;
   let to = end;
   if (end === text.length && start > 0) {
@@ -382,28 +378,28 @@ function stripBlock(text: string, start: number, end: number): string {
     from -= 1;
   }
   return text.slice(0, from) + text.slice(to);
-}
+};
 
 // ---------------------------------------------------------------------------
 // Status, add, remove
 
 /** The other agents whose note record names the same resolved file. */
-function sharers(
+const sharers = (
   agent: InboxNoteAgentId,
   path: string,
   dataDir: string
-): InboxNoteAgentId[] {
+): InboxNoteAgentId[] => {
   const records = readInboxAgentNotes(dataDir).notes;
   return INBOX_NOTE_AGENT_IDS.filter(
     (id) => id !== agent && records[id]?.path === path
   );
-}
+};
 
-export function noteStatus(
+export const noteStatus = (
   agent: InboxNoteAgentId,
   dataDir: string,
   e: AgentEnvironment
-): InboxAgentNoteStatus {
+): InboxAgentNoteStatus => {
   const target = noteTarget(agent, e);
   const record = readInboxAgentNotes(dataDir).notes[agent];
   const real = target.path ? resolved(target.path) : null;
@@ -479,7 +475,7 @@ export function noteStatus(
     return { ...base, state: "absent" };
   }
   return { ...base, state: untouched ? "added" : "edited" };
-}
+};
 
 export type NoteChange =
   | {
@@ -499,11 +495,11 @@ export type NoteChange =
     }
   | { ok: false; agent: InboxNoteAgentId; reason: string; path: string | null };
 
-function recordNote(
+const recordNote = (
   dataDir: string,
   agent: InboxNoteAgentId,
   record: InboxAgentNoteRecord | null
-): void {
+): void => {
   const file = readInboxAgentNotes(dataDir);
   if (record) {
     file.notes[agent] = record;
@@ -511,15 +507,15 @@ function recordNote(
     delete file.notes[agent];
   }
   writeInboxAgentNotes(dataDir, file);
-}
+};
 
 /** Add (or bring up to date) the note for one agent. Never overwrites a block the person edited. */
-export function addInboxNote(
+export const addInboxNote = (
   agent: InboxNoteAgentId,
   dataDir: string,
   e: AgentEnvironment,
   now = new Date()
-): NoteChange {
+): NoteChange => {
   const target = noteTarget(agent, e);
   const shown = displayPath(target.path, e);
   if (!agentHomeAllowed(e)) {
@@ -620,7 +616,7 @@ export function addInboxNote(
     at: now.toISOString(),
   });
   return { ok: true, agent, action, path: shown! };
-}
+};
 
 /**
  * Remove one agent's note (as the person left it). A file Plannotator
@@ -628,12 +624,12 @@ export function addInboxNote(
  * left. A file shared with another agent whose note is still on keeps the
  * block; only this agent's record goes.
  */
-export function removeInboxNote(
+export const removeInboxNote = (
   agent: InboxNoteAgentId,
   dataDir: string,
   e: AgentEnvironment,
   path?: string
-): NoteChange {
+): NoteChange => {
   if (path) {
     return removeNoteFrom(agent, dataDir, e, path);
   }
@@ -677,7 +673,7 @@ export function removeInboxNote(
       path: files[0] ?? "",
     }
   );
-}
+};
 
 function removeNoteFrom(
   agent: InboxNoteAgentId,
@@ -799,11 +795,11 @@ export interface NoteRemovalPlan {
 }
 
 /** What uninstall removes: every recorded note, then any file that still holds our markers; damaged sections are named, never touched. */
-export function planInboxNoteRemoval(
+export const planInboxNoteRemoval = (
   dataDir: string,
   e: AgentEnvironment,
   labels: Record<InboxNoteAgentId, string>
-): NoteRemovalPlan {
+): NoteRemovalPlan => {
   if (!agentHomeAllowed(e)) {
     return { items: [], skipped: [] };
   }
@@ -862,28 +858,28 @@ export function planInboxNoteRemoval(
     }
   }
   return { items, skipped };
-}
+};
 
 // ---------------------------------------------------------------------------
 // Asked once per agent (the approved "inbox-agent-note-dialog" design, which
 // amends decision 5: the window's question is asked once PER AGENT)
 
 /** A valid list of note agents, or null when `value` is not a list. Unknown ids are dropped. */
-function noteAgentIds(value: unknown): InboxNoteAgentId[] | null {
+const noteAgentIds = (value: unknown): InboxNoteAgentId[] | null => {
   if (!Array.isArray(value)) {
     return null;
   }
   return INBOX_NOTE_AGENT_IDS.filter((id) => value.includes(id));
-}
+};
 
 /**
  * The agents that can take a note now (the window's candidates): found,
  * reaching the Inbox, no note yet, a file to put it in, and not failed by the
  * last connecting run. The same rule as `noteCandidates` in packages/inbox/agents.ts.
  */
-export async function noteCandidateIds(
+export const noteCandidateIds = async (
   options: ConnectOptions
-): Promise<InboxNoteAgentId[]> {
+): Promise<InboxNoteAgentId[]> => {
   const e = options.environment;
   const failed = new Set(
     readInboxAgents(options.dataDir).last_report?.failed.map((f) => f.agent) ??
@@ -902,7 +898,7 @@ export async function noteCandidateIds(
     }
   }
   return out;
-}
+};
 
 /**
  * The agents that have the note, however it got there: a record in
@@ -911,9 +907,9 @@ export async function noteCandidateIds(
  * themselves), so they count as asked: removing the note later in Settings
  * never brings the question back.
  */
-export function noteHolderIds(
+export const noteHolderIds = (
   options: Pick<ConnectOptions, "dataDir" | "environment">
-): InboxNoteAgentId[] {
+): InboxNoteAgentId[] => {
   const records = readInboxAgentNotes(options.dataDir).notes;
   return INBOX_NOTE_AGENT_IDS.filter((id) => {
     if (records[id]) {
@@ -925,7 +921,7 @@ export function noteHolderIds(
     const { state } = noteStatus(id, options.dataDir, options.environment);
     return state === "added" || state === "edited";
   });
-}
+};
 
 /**
  * The agents the note question has been asked about (config.json
@@ -937,9 +933,9 @@ export function noteHolderIds(
  * saves it, so those are never asked again while an agent that becomes a
  * candidate later is asked once, for itself.
  */
-export async function notesAsked(
+export const notesAsked = async (
   options: ConnectOptions
-): Promise<InboxNoteAgentId[]> {
+): Promise<InboxNoteAgentId[]> => {
   const saved = loadConfig().inboxAgentNotes;
   const recorded = noteAgentIds(saved?.asked);
   const holders = noteHolderIds(options);
@@ -958,13 +954,13 @@ export async function notesAsked(
     }
   }
   return asked;
-}
+};
 
 /** Record that these agents were asked (they are never asked again). `offered` stays true for an older Inbox reading the same config. */
-export async function markNotesAsked(
+export const markNotesAsked = async (
   ids: readonly InboxNoteAgentId[],
   options: ConnectOptions
-): Promise<void> {
+): Promise<void> => {
   if (ids.length === 0) {
     return;
   }
@@ -979,4 +975,4 @@ export async function markNotesAsked(
       asked,
     },
   });
-}
+};

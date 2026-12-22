@@ -10,10 +10,10 @@
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const logged = new Set<string>();
 
-export function loopbackOverride(
+export const loopbackOverride = (
   name: string,
   value: string | undefined
-): string | undefined {
+): string | undefined => {
   if (!value) {
     return undefined;
   }
@@ -35,4 +35,4 @@ export function loopbackOverride(
   }
   logged.add(name);
   return undefined;
-}
+};

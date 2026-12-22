@@ -3,33 +3,31 @@
  * Renamed from string-utils.ts — common text manipulation functions.
  */
 
-export function capitalize(text: string): string {
+export const capitalize = (text: string): string => {
   if (!text) {
     return text;
   }
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
+};
 
-export function camelToKebab(input: string): string {
-  return input.replaceAll(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
-}
+export const camelToKebab = (input: string): string =>
+  input.replaceAll(/([a-z])([A-Z])/gu, "$1-$2").toLowerCase();
 
-export function kebabToCamel(input: string): string {
-  return input.replaceAll(/-([a-z])/g, (_, c) => c.toUpperCase());
-}
+export const kebabToCamel = (input: string): string =>
+  input.replaceAll(/-([a-z])/gu, (_, c) => c.toUpperCase());
 
-export function truncate(
+export const truncate = (
   text: string,
   maxLength: number,
   suffix = "..."
-): string {
+): string => {
   if (text.length <= maxLength) {
     return text;
   }
   return text.slice(0, maxLength - suffix.length) + suffix;
-}
+};
 
-export function pluralize(word: string, count: number): string {
+export const pluralize = (word: string, count: number): string => {
   if (count === 1) {
     return word;
   }
@@ -40,9 +38,9 @@ export function pluralize(word: string, count: number): string {
     return `${word.slice(0, -1)}ies`;
   }
   return `${word}s`;
-}
+};
 
-export function escapeHtml(text: string): string {
+export const escapeHtml = (text: string): string => {
   const map: Record<string, string> = {
     "&": "&amp;",
     "<": "&lt;",
@@ -50,24 +48,22 @@ export function escapeHtml(text: string): string {
     '"': "&quot;",
     "'": "&#039;",
   };
-  return text.replaceAll(/[&<>"']/g, (c) => map[c] ?? c);
-}
+  return text.replaceAll(/[&<>"']/gu, (c) => map[c] ?? c);
+};
 
-export function template(str: string, vars: Record<string, string>): string {
-  return str.replaceAll(/\{\{(\w+)\}\}/g, (_, key) => vars[key] ?? "");
-}
+export const template = (str: string, vars: Record<string, string>): string =>
+  str.replaceAll(/\{\{(\w+)\}\}/gu, (_, key) => vars[key] ?? "");
 
-export function wordCount(text: string): number {
-  return text
+export const wordCount = (text: string): number =>
+  text
     .trim()
-    .split(/\s+/)
+    .split(/\s+/u)
     .filter((w) => w.length > 0).length;
-}
 
-export function indent(text: string, spaces: number): string {
+export const indent = (text: string, spaces: number): string => {
   const pad = " ".repeat(spaces);
   return text
     .split("\n")
     .map((line) => pad + line)
     .join("\n");
-}
+};

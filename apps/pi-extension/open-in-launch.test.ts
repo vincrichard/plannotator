@@ -19,11 +19,11 @@ import { openFileInApp } from "./server/open-in-apps.ts";
 // and drives the real openFileInApp. Skipped on Windows (no sh shims).
 
 const tempDirs: string[] = [];
-function makeDir(): string {
+const makeDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "pi-open-in-launch-"));
   tempDirs.push(dir);
   return dir;
-}
+};
 afterAll(() => {
   for (const dir of tempDirs) {
     try {
@@ -38,24 +38,28 @@ const launcherShimName = process.platform === "darwin" ? "open" : "code";
 const launchTest = process.platform === "win32" ? test.skip : test;
 
 /** Write the executable launcher shim into `dir`. */
-function writeShim(dir: string, script: string): void {
+const writeShim = (dir: string, script: string): void => {
   const shim = join(dir, launcherShimName);
   writeFileSync(shim, script);
   chmodSync(shim, 0o755);
-}
+};
 
-function pgidOf(pid: number): number {
+const pgidOf = (pid: number): number => {
   const out = spawnSync("ps", ["-o", "pgid=", "-p", String(pid)], {
     encoding: "utf-8",
   });
   return Number.parseInt(out.stdout.trim(), 10);
-}
+};
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
-async function waitForPidFile(path: string, timeoutMs = 5000): Promise<number> {
+const waitForPidFile = async (
+  path: string,
+  timeoutMs = 5000
+): Promise<number> => {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     try {
@@ -69,7 +73,7 @@ async function waitForPidFile(path: string, timeoutMs = 5000): Promise<number> {
     await sleep(25);
   }
   throw new Error(`timed out waiting for ${path}`);
-}
+};
 
 describe("openFileInApp launch semantics (Pi mirror)", () => {
   launchTest(

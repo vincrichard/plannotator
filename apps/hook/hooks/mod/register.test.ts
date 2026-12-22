@@ -4,13 +4,13 @@ import { COMMANDS } from "./launch";
 import { register } from "./register";
 
 /** Every `on(...)` the module makes, as written: the event, then the matcher when there is one. */
-function registrations(): { event: string; matcher: unknown }[] {
+const registrations = (): { event: string; matcher: unknown }[] => {
   const out: { event: string; matcher: unknown }[] = [];
   register((event: string, ...args: unknown[]) => {
     out.push({ event, matcher: args.length > 1 ? args[0] : undefined });
   });
   return out;
-}
+};
 
 // #1740: Claude Code shows a command's answer under the name of every plugin
 // hooking `command.run`, so an unmatched hook here labeled other plugins'

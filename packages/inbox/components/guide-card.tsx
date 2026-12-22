@@ -9,41 +9,39 @@ import type { InboxGuideRef } from "@plannotator/core/inbox-types";
 import { formatCount, plural } from "../format";
 import { Icon } from "../icons";
 
-export function GuideCard({
+export const GuideCard = ({
   guide,
   onOpen,
 }: {
   guide: InboxGuideRef;
   onOpen: () => void;
-}) {
-  return (
-    <>
-      <div className="ib-attach-h">
-        <Icon name="clip" size={13} />1 attachment
-      </div>
-      <div className="ib-atts">
-        <button
-          type="button"
-          className="ib-att-t ib-guide"
-          onClick={onOpen}
-          data-guide-card=""
-        >
-          <span className="ib-fi">
-            <Icon name="book" size={18} />
+}) => (
+  <>
+    <div className="ib-attach-h">
+      <Icon name="clip" size={13} />1 attachment
+    </div>
+    <div className="ib-atts">
+      <button
+        type="button"
+        className="ib-att-t ib-guide"
+        onClick={onOpen}
+        data-guide-card=""
+      >
+        <span className="ib-fi">
+          <Icon name="book" size={18} />
+        </span>
+        <span className="ib-att-text">
+          <span className="ib-nm" data-clip="">
+            Guided review: <bdi>{guide.title}</bdi>
           </span>
-          <span className="ib-att-text">
-            <span className="ib-nm" data-clip="">
-              Guided review: <bdi>{guide.title}</bdi>
-            </span>
-            <span className="ib-kd">
-              {plural(guide.sections, "section")}, {plural(guide.files, "file")}
-              , <span className="ib-add">+{formatCount(guide.additions)}</span>{" "}
-              <span className="ib-del">-{formatCount(guide.deletions)}</span>
-            </span>
+          <span className="ib-kd">
+            {plural(guide.sections, "section")}, {plural(guide.files, "file")},{" "}
+            <span className="ib-add">+{formatCount(guide.additions)}</span>{" "}
+            <span className="ib-del">-{formatCount(guide.deletions)}</span>
           </span>
-          <span className="ib-open">Open</span>
-        </button>
-      </div>
-    </>
-  );
-}
+        </span>
+        <span className="ib-open">Open</span>
+      </button>
+    </div>
+  </>
+);

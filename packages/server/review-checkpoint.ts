@@ -33,13 +33,13 @@ export interface ReviewCheckpoint {
   >;
 }
 
-export function reviewCheckpointStore() {
+export const reviewCheckpointStore = () => {
   const path = process.env.PLANNOTATOR_REVIEW_CHECKPOINT;
   const id = process.env.PLANNOTATOR_REVIEW_ID;
   if (!path && !id) {
     return null;
   }
-  if (!path || !isAbsolute(path) || !id || !/^[a-f0-9]{32}$/.test(id)) {
+  if (!path || !isAbsolute(path) || !id || !/^[a-f0-9]{32}$/u.test(id)) {
     throw new Error("Invalid durable review identity");
   }
   const directory = dirname(path);
@@ -147,4 +147,4 @@ export function reviewCheckpointStore() {
       });
     },
   };
-}
+};

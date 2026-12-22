@@ -12,23 +12,22 @@ const STORAGE_KEY = "plannotator-edit-mode-announcement-seen";
 // explicit enable switch plus a neutral Done (pre-release, so nobody re-sees).
 const CURRENT_VERSION = "3";
 
-export function needsEditModeAnnouncement(): boolean {
-  return storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
-}
+export const needsEditModeAnnouncement = (): boolean =>
+  storage.getItem(STORAGE_KEY) !== CURRENT_VERSION;
 
-export function markEditModeAnnouncementSeen(): void {
+export const markEditModeAnnouncementSeen = (): void => {
   storage.setItem(STORAGE_KEY, CURRENT_VERSION);
-}
+};
 
 /**
  * "Turn it on": persist the real Settings > Editor "Edit Code to Suggest"
  * setting, then mark the announcement seen. Either dialog action marks the
  * announcement seen; only this one changes the setting.
  */
-export function enableEditSuggestionsFromAnnouncement(): void {
+export const enableEditSuggestionsFromAnnouncement = (): void => {
   configStore.set("editSuggestions", true);
   markEditModeAnnouncementSeen();
-}
+};
 
 export interface EditModeAnnouncementGateState {
   /** Latched at mount: the announcement cookie is unseen and the setting is off. */
@@ -48,13 +47,10 @@ export interface EditModeAnnouncementGateState {
  * latch during the initial diff load, so rendering earlier could flash this
  * dialog under a chain that is about to open.
  */
-export function editModeAnnouncementCanShow(
+export const editModeAnnouncementCanShow = (
   state: EditModeAnnouncementGateState
-): boolean {
-  return (
-    state.announcementPending &&
-    !state.isLoading &&
-    !state.guideIntroVisible &&
-    !state.lookAndFeelVisible
-  );
-}
+): boolean =>
+  state.announcementPending &&
+  !state.isLoading &&
+  !state.guideIntroVisible &&
+  !state.lookAndFeelVisible;

@@ -32,9 +32,9 @@ export interface UseCodeFilePopoutReturn {
   } | null;
 }
 
-export function useCodeFilePopout(
+export const useCodeFilePopout = (
   options: UseCodeFilePopoutOptions
-): UseCodeFilePopoutReturn {
+): UseCodeFilePopoutReturn => {
   const { buildUrl } = options;
   const [state, setState] = useState<CodeFileState | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -114,4 +114,4 @@ export function useCodeFilePopout(
         }
       : null,
   };
-}
+};

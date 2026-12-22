@@ -16,7 +16,7 @@ const RETRY_MS = 5000;
 /** Give up for this load after this long; the next load (or the menu) says it. */
 const GIVE_UP_MS = 120_000;
 
-function isTypingSomewhere(): boolean {
+const isTypingSomewhere = (): boolean => {
   const el = typeof document === "undefined" ? null : document.activeElement;
   if (!el || el === document.body) {
     return false;
@@ -32,7 +32,7 @@ function isTypingSomewhere(): boolean {
   }
   // An open dialog owns the screen; the toast waits for it.
   return !!el.closest('[role="dialog"], dialog[open]');
-}
+};
 
 /**
  * The review windows' "a new version is out" toast (design §4.5): from the
@@ -45,7 +45,7 @@ function isTypingSomewhere(): boolean {
  * script manages, Update (POST /api/update runs it now); elsewhere Copy
  * command (the right command for the host).
  */
-export function useUpdateToast(input: {
+export const useUpdateToast = (input: {
   advert: UpdateAdvert | null;
   /** A first-run dialog is showing or may still show this load. */
   blocked: boolean;
@@ -54,7 +54,7 @@ export function useUpdateToast(input: {
   /** A share link or archive: nobody to tell. */
   suppressed?: boolean;
   position?: "top-right" | "bottom-right";
-}): void {
+}): void => {
   const blockedRef = useRef(input.blocked);
   blockedRef.current = input.blocked;
   const shown = useRef(false);
@@ -136,4 +136,4 @@ export function useUpdateToast(input: {
       clearTimeout(timer);
     };
   }, [advert, autoUpdateActive, suppressed, position]);
-}
+};

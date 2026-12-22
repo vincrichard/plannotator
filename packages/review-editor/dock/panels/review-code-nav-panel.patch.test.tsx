@@ -102,7 +102,9 @@ async function render(
     );
   });
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
   return host;
 }
@@ -117,11 +119,11 @@ afterEach(async () => {
   globalThis.fetch = originalFetch;
 });
 
-function answerFileContent(response: () => Response) {
+const answerFileContent = (response: () => Response) => {
   globalThis.fetch = Object.assign(async () => response(), {
     preconnect: originalFetch.preconnect,
   });
-}
+};
 
 describe.if(hasDom)("References in a patch review", () => {
   test("says when only the patch was searched, and stays quiet otherwise", async () => {
@@ -158,7 +160,7 @@ describe.if(hasDom)("References in a patch review", () => {
           codeNavResult: {
             ...result,
             complete: !unsearchedFiles,
-            ...(unsearchedFiles !== undefined ? { unsearchedFiles } : {}),
+            ...(unsearchedFiles === undefined ? {} : { unsearchedFiles }),
           },
         },
         "head"
@@ -318,7 +320,8 @@ describe.if(hasDom)("References in a patch review", () => {
           change("src/z.ts", "charge(2);")
         )
     );
-    expect(files[0]?.patch).toContain("Subject: [PATCH] two"); // What Pierre reads as a second patch.
+    // What Pierre reads as a second patch.
+    expect(files[0]?.patch).toContain("Subject: [PATCH] two");
     for (const response of [
       () => Response.json({}, { status: 400 }),
       () =>

@@ -29,10 +29,10 @@ const TOOL_ICONS: Record<string, string> = {
   WebFetch: "",
 };
 
-function formatToolInput(
+const formatToolInput = (
   toolName: string,
   input: Record<string, unknown>
-): string {
+): string => {
   if (toolName === "Bash" && typeof input.command === "string") {
     return input.command;
   }
@@ -49,7 +49,7 @@ function formatToolInput(
     return input.pattern;
   }
   return JSON.stringify(input).slice(0, 100);
-}
+};
 
 export const PermissionCard: React.FC<PermissionCardProps> = ({
   requestId,

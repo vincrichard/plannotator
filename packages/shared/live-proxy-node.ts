@@ -67,29 +67,29 @@ import type {
 const LOOPBACK_HOST = "127.0.0.1";
 
 /** Read adapter over node's lowercased incoming header object. */
-function nodeHeaderReader(headers: IncomingHttpHeaders): HeaderReader {
-  return {
-    get(name: string): string | null {
-      const value = headers[name.toLowerCase()];
-      if (value === undefined) {
-        return null;
-      }
-      return Array.isArray(value) ? value.join(", ") : value;
-    },
-  };
-}
+const nodeHeaderReader = (headers: IncomingHttpHeaders): HeaderReader => ({
+  get(name: string): string | null {
+    const value = headers[name.toLowerCase()];
+    if (value === undefined) {
+      return null;
+    }
+    return Array.isArray(value) ? value.join(", ") : value;
+  },
+});
 
-function firstHeaderValue(value: string | string[] | undefined): string | null {
+const firstHeaderValue = (
+  value: string | string[] | undefined
+): string | null => {
   if (value === undefined) {
     return null;
   }
   return Array.isArray(value) ? (value[0] ?? null) : value;
-}
+};
 
 /** Outgoing header map (lowercased names; set-cookie may repeat). */
 type HeaderRecord = Record<string, string | string[]>;
 
-function copyWithoutHopByHop(headers: IncomingHttpHeaders): HeaderRecord {
+const copyWithoutHopByHop = (headers: IncomingHttpHeaders): HeaderRecord => {
   const out: HeaderRecord = {};
   for (const [name, value] of Object.entries(headers)) {
     if (value === undefined) {
@@ -97,17 +97,18 @@ function copyWithoutHopByHop(headers: IncomingHttpHeaders): HeaderRecord {
     }
     if (HOP_BY_HOP_HEADERS.includes(name)) {
       continue;
-    } // node keys are lowercased
+      // node keys are lowercased
+    }
     out[name] = value;
   }
   return out;
-}
+};
 
-function writeRawResponse(
+const writeRawResponse = (
   socket: Socket,
   statusLine: string,
   body: string
-): void {
+): void => {
   try {
     // end(), not write()+destroy(): destroy discards buffered bytes, and the
     // refusal must actually reach the client before the FIN.
@@ -121,12 +122,12 @@ function writeRawResponse(
     // Socket already gone: nothing to refuse.
     socket.destroy();
   }
-}
+};
 
-function sendForbidden(res: ServerResponse): void {
+const sendForbidden = (res: ServerResponse): void => {
   res.writeHead(403, { "Content-Type": "text/plain" });
   res.end("Forbidden");
-}
+};
 
 /**
  * Start the loopback reverse proxy for one live annotate session on
@@ -134,9 +135,9 @@ function sendForbidden(res: ServerResponse): void {
  * sockets and closes the listener (plus its remaining keep-alive
  * connections).
  */
-export function startLiveAppProxyNode(
+export const startLiveAppProxyNode = (
   opts: LiveAppProxyOptions
-): Promise<LiveAppProxy> {
+): Promise<LiveAppProxy> => {
   const target = new URL(opts.targetUrl);
   if (target.protocol !== "http:") {
     throw new Error("Live app proxy supports http upstreams only.");
@@ -400,7 +401,7 @@ export function startLiveAppProxyNode(
       const statusLine = received
         .subarray(0, received.indexOf("\r\n"))
         .toString("latin1");
-      const is101 = /^HTTP\/1\.1 101 /i.test(statusLine);
+      const is101 = /^HTTP\/1\.1 101 /iu.test(statusLine);
       socket.write(received);
       if (!is101) {
         // Refusal relayed; nothing further to pipe.
@@ -472,4 +473,4 @@ export function startLiveAppProxyNode(
       });
     });
   });
-}
+};

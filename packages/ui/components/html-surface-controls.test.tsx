@@ -72,33 +72,39 @@ function render(
 }
 
 /** Base UI opens on pointer dwell; the portal lands outside `container`. */
-async function hover(button: HTMLButtonElement | null): Promise<void> {
+const hover = async (button: HTMLButtonElement | null): Promise<void> => {
   const target = must(button, "hover button");
   await act(async () => {
     target.dispatchEvent(new MouseEvent("mouseenter"));
     target.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
   });
-}
+};
 
-async function focusTrigger(button: HTMLButtonElement | null): Promise<void> {
+const focusTrigger = async (
+  button: HTMLButtonElement | null
+): Promise<void> => {
   const target = must(button, "focus button");
   await act(async () => {
     target.focus();
     target.dispatchEvent(new FocusEvent("focus"));
     target.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
   });
-}
+};
 
 /** The open popup's text, or null. Base UI portals the popup out of the
  *  container and this build tags neither it nor the trigger with anything
  *  ARIA-visible — which is exactly why the shortcut is ALSO attached to the
  *  button as an aria-describedby span rather than left to the tooltip. */
-function openTooltipText(): string | null {
+const openTooltipText = (): string | null => {
   const portal = document.querySelector<HTMLElement>("[data-base-ui-portal]");
   return portal ? portal.textContent : null;
-}
+};
 
 const pen = (el: HTMLElement) =>
   el.querySelector<HTMLButtonElement>("[data-html-annotate-toggle]");

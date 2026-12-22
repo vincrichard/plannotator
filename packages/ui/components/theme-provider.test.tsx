@@ -30,7 +30,7 @@ let originalMatchMediaDescriptor: PropertyDescriptor | undefined;
 let originalFetch: typeof globalThis.fetch | null = null;
 
 /** Capture every request the default server-sync transport would make. */
-function captureConfigPosts(): string[] {
+const captureConfigPosts = (): string[] => {
   const posts: string[] = [];
   originalFetch = globalThis.fetch;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -41,45 +41,45 @@ function captureConfigPosts(): string[] {
     return Promise.resolve({ ok: true, json: async () => ({}) } as Response);
   }) as typeof globalThis.fetch;
   return posts;
-}
+};
 
 /** Let the store's 300ms server-sync debounce fire (or prove it never does). */
-async function afterServerSyncDebounce(): Promise<void> {
+const afterServerSyncDebounce = async (): Promise<void> => {
   await act(async () => {
-    await new Promise<void>((resolve) => setTimeout(resolve, 400));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 400);
+    });
   });
-}
+};
 
 /** Flush writes an earlier test queued, so only this test's posts are counted. */
-async function drainPendingServerSync(posts: string[]): Promise<void> {
+const drainPendingServerSync = async (posts: string[]): Promise<void> => {
   await afterServerSyncDebounce();
   posts.length = 0;
-}
+};
 
-function Probe() {
+const Probe = () => {
   currentTheme = useTheme();
   return null;
-}
+};
 
-function themeState(): ReturnType<typeof useTheme> {
+const themeState = (): ReturnType<typeof useTheme> => {
   if (!currentTheme) {
     throw new Error("ThemeProvider is not mounted");
   }
   return currentTheme;
-}
+};
 
 /** Every palette card in the grid — the only buttons carrying color swatches. */
-function paletteButtons(): HTMLButtonElement[] {
-  return [...must(host, "host").querySelectorAll("button")].filter((button) =>
+const paletteButtons = (): HTMLButtonElement[] =>
+  [...must(host, "host").querySelectorAll("button")].filter((button) =>
     button.querySelector(".rounded-full")
   );
-}
 
-function paletteNames(): string[] {
-  return paletteButtons().map((button) => button.textContent?.trim() ?? "");
-}
+const paletteNames = (): string[] =>
+  paletteButtons().map((button) => button.textContent?.trim() ?? "");
 
-function palette(name: string): HTMLButtonElement {
+const palette = (name: string): HTMLButtonElement => {
   const found = paletteButtons().find(
     (button) => button.textContent?.trim() === name
   );
@@ -87,7 +87,7 @@ function palette(name: string): HTMLButtonElement {
     throw new Error(`palette "${name}" is not in the grid`);
   }
   return found;
-}
+};
 
 function button(label: string): HTMLButtonElement {
   const found = [...must(host, "host").querySelectorAll("button")].find(
@@ -99,7 +99,7 @@ function button(label: string): HTMLButtonElement {
   return found;
 }
 
-function summaryButton(prefix: string): HTMLButtonElement {
+const summaryButton = (prefix: string): HTMLButtonElement => {
   const found = [...must(host, "host").querySelectorAll("button")].find(
     (candidate) => candidate.textContent?.trim().startsWith(prefix)
   );
@@ -107,20 +107,20 @@ function summaryButton(prefix: string): HTMLButtonElement {
     throw new Error(`summary button "${prefix}" did not render`);
   }
   return found;
-}
+};
 
-function clickButton(target: HTMLButtonElement): void {
+const clickButton = (target: HTMLButtonElement): void => {
   target.dispatchEvent(
     new MouseEvent("click", { bubbles: true, cancelable: true })
   );
-}
+};
 
 /**
  * One MediaQueryList per media string, because the provider now asks for two
  * of them (`(prefers-color-scheme: light)` and `print`) and a single shared
  * stub would report the colour-scheme answer as the print answer.
  */
-function installMatchMedia(initialMatches: boolean) {
+const installMatchMedia = (initialMatches: boolean) => {
   const state = new Map<string, boolean>([
     ["(prefers-color-scheme: light)", initialMatches],
     ["print", false],
@@ -131,7 +131,7 @@ function installMatchMedia(initialMatches: boolean) {
   >();
   const queries = new Map<string, MediaQueryList>();
 
-  function queryFor(media: string): MediaQueryList {
+  const queryFor = (media: string): MediaQueryList => {
     const existing = queries.get(media);
     if (existing) {
       return existing;
@@ -168,20 +168,20 @@ function installMatchMedia(initialMatches: boolean) {
     } as MediaQueryList;
     queries.set(media, query);
     return query;
-  }
+  };
 
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: (media: string) => queryFor(media),
   });
 
-  function emit(media: string, matches: boolean) {
+  const emit = (media: string, matches: boolean) => {
     state.set(media, matches);
     const event = { matches, media } as MediaQueryListEvent;
     for (const listener of listeners.get(media) ?? []) {
       listener(event);
     }
-  }
+  };
 
   return {
     setMatches(nextMatches: boolean) {
@@ -192,15 +192,15 @@ function installMatchMedia(initialMatches: boolean) {
       emit("print", printing);
     },
   };
-}
+};
 
-async function mountTheme(children?: React.ReactNode): Promise<void> {
+const mountTheme = async (children?: React.ReactNode): Promise<void> => {
   // The config store is a process-wide singleton: re-read it from the storage
   // backend this test installed so seeded cookies (not a previous test's
   // values) decide the pair.
   configStore.loadFromBackend();
   await mountThemeFresh(children);
-}
+};
 
 /** Mount WITHOUT pre-seeding the store, i.e. what a cookie-less visit hits. */
 async function mountThemeFresh(children?: React.ReactNode): Promise<void> {
@@ -219,7 +219,7 @@ async function mountThemeFresh(children?: React.ReactNode): Promise<void> {
   });
 }
 
-async function unmountTheme(): Promise<void> {
+const unmountTheme = async (): Promise<void> => {
   if (root) {
     const r = root;
     await act(async () => {
@@ -230,7 +230,7 @@ async function unmountTheme(): Promise<void> {
   host?.remove();
   host = null;
   currentTheme = null;
-}
+};
 
 describe("theme mode catalog", () => {
   test("is the one Light/Dark/System source and parses persisted input", () => {
@@ -886,7 +886,7 @@ describe("ThemeProvider print mode", () => {
     resetStorageBackend();
   });
 
-  async function mountDarkPair(): Promise<void> {
+  const mountDarkPair = async (): Promise<void> => {
     stored.set("plannotator-theme", "dark");
     stored.set("plannotator-light-theme", "one-light");
     stored.set("plannotator-dark-theme", "plannotator");
@@ -894,7 +894,7 @@ describe("ThemeProvider print mode", () => {
     await mountTheme();
     expect(themeState().resolvedMode).toBe("dark");
     expect(themeState().colorTheme).toBe("plannotator");
-  }
+  };
 
   test.skipIf(!hasDom)(
     "beforeprint flips to the light half and afterprint restores",

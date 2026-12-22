@@ -10,22 +10,25 @@ export const DEFAULT_PASTE_MAX_SIZE = 5 * 1024 * 1024;
 
 const DEFAULT_OPTIONS: PasteOptions = {
   maxSize: DEFAULT_PASTE_MAX_SIZE,
-  ttlSeconds: 7 * 24 * 60 * 60, // 7 days
+  // 7 days
+  ttlSeconds: 7 * 24 * 60 * 60,
 };
 
-const ID_PATTERN = /^\/api\/paste\/([A-Za-z0-9]{6,16})$/;
+const ID_PATTERN = /^\/api\/paste\/([A-Za-z0-9]{6,16})$/u;
 
 /**
  * Generate a short URL-safe ID (8 chars, ~47.6 bits of entropy).
  * Uses Web Crypto with rejection sampling to avoid modulo bias.
  */
-function generateId(): string {
+const generateId = (): string => {
   const chars =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  const limit = 256 - (256 % chars.length); // 248 — largest multiple of 62 that fits in a byte
+  // 248 — largest multiple of 62 that fits in a byte
+  const limit = 256 - (256 % chars.length);
   const id: string[] = [];
   while (id.length < 8) {
-    const bytes = new Uint8Array(16); // oversample to minimize rounds
+    // oversample to minimize rounds
+    const bytes = new Uint8Array(16);
     crypto.getRandomValues(bytes);
     for (const b of bytes) {
       if (b < limit) {
@@ -40,13 +43,13 @@ function generateId(): string {
     }
   }
   return id.join("");
-}
+};
 
-export async function createPaste(
+export const createPaste = async (
   data: string,
   store: PasteStore,
   options: Partial<PasteOptions> = {}
-): Promise<{ id: string }> {
+): Promise<{ id: string }> => {
   const opts = { ...DEFAULT_OPTIONS, ...options };
 
   if (!data || typeof data !== "string") {
@@ -63,7 +66,7 @@ export async function createPaste(
   const id = generateId();
   await store.put(id, data, opts.ttlSeconds);
   return { id };
-}
+};
 
 function formatByteLimit(bytes: number): string {
   if (bytes >= 1024 * 1024) {
@@ -72,12 +75,10 @@ function formatByteLimit(bytes: number): string {
   return `${Math.round(bytes / 1024)} KB`;
 }
 
-export async function getPaste(
+export const getPaste = async (
   id: string,
   store: PasteStore
-): Promise<string | null> {
-  return await store.get(id);
-}
+): Promise<string | null> => await store.get(id);
 
 export class PasteError extends Error {
   constructor(
@@ -92,12 +93,12 @@ export class PasteError extends Error {
  * Shared HTTP request handler for the paste service.
  * Both Bun and Cloudflare targets delegate to this after wiring up their store.
  */
-export async function handleRequest(
+export const handleRequest = async (
   request: Request,
   store: PasteStore,
   cors: Record<string, string>,
   options?: Partial<PasteOptions>
-): Promise<Response> {
+): Promise<Response> => {
   const url = new URL(request.url);
 
   if (request.method === "OPTIONS") {
@@ -155,4 +156,4 @@ export async function handleRequest(
     { error: "Not found. Valid paths: POST /api/paste, GET /api/paste/:id" },
     { status: 404, headers: cors }
   );
-}
+};

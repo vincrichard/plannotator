@@ -32,16 +32,13 @@ export interface ShouldConnectAnnotateClientLeaseInput {
  * live annotate session — not shared/static, not already decided — with the
  * server-advertised capability enabled should ever connect.
  */
-export function shouldConnectAnnotateClientLease(
+export const shouldConnectAnnotateClientLease = (
   input: ShouldConnectAnnotateClientLeaseInput
-): boolean {
-  return (
-    input.annotateMode &&
-    !input.isSharedSession &&
-    input.submitted == null &&
-    !!input.clientLease?.enabled
-  );
-}
+): boolean =>
+  input.annotateMode &&
+  !input.isSharedSession &&
+  input.submitted == null &&
+  !!input.clientLease?.enabled;
 
 export interface AnnotateClientLeaseStream {
   /** Idempotent — safe to call more than once (e.g. cleanup + explicit completion both fire it). */
@@ -53,9 +50,9 @@ export interface AnnotateClientLeaseStream {
  * is read — the connection itself (open vs. closed) is the entire signal;
  * the server's ready/heartbeat comments only keep the stream alive.
  */
-export function openAnnotateClientLeaseStream(
+export const openAnnotateClientLeaseStream = (
   EventSourceCtor: typeof EventSource
-): AnnotateClientLeaseStream {
+): AnnotateClientLeaseStream => {
   const source = new EventSourceCtor(ANNOTATE_CLIENT_LEASE_STREAM_PATH);
   let closed = false;
   return {
@@ -67,4 +64,4 @@ export function openAnnotateClientLeaseStream(
       source.close();
     },
   };
-}
+};

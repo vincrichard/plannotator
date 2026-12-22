@@ -61,7 +61,8 @@ describe.if(hasDom)("AIProviderBar select styling", () => {
     });
 
     const selects = el.querySelectorAll<HTMLSelectElement>("select");
-    expect(selects.length).toBe(3); // provider, model, reasoning effort
+    // provider, model, reasoning effort
+    expect(selects.length).toBe(3);
 
     for (const select of selects) {
       expect(select.className).toContain("[&>option]:bg-card");

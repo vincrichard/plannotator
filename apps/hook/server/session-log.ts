@@ -38,25 +38,25 @@ const DEFAULT_FACTORY_SESSIONS_DIR = join(factoryConfigDir, "sessions");
  * Resolve the Vibe home directory. Vibe (Mistral's TUI agent) respects the
  * VIBE_HOME env var and defaults to ~/.vibe (mirrors vibe/utils/paths.py).
  */
-function resolveVibeHome(): string {
+const resolveVibeHome = (): string => {
   const raw = process.env.VIBE_HOME;
   if (raw) {
     return raw.startsWith("~") ? join(homedir(), raw.slice(1)) : raw;
   }
   return join(homedir(), ".vibe");
-}
+};
 
 /**
  * Normalize a cwd for comparison. On Windows, filesystems are case-insensitive
  * and processes can report drive letters in either case, so we lowercase and
  * fold slashes. On Unix, cwds are compared as-is.
  */
-export function normalizeCwdForCompare(cwd: string): string {
+export const normalizeCwdForCompare = (cwd: string): string => {
   if (process.platform === "win32") {
     return cwd.replaceAll("/", "\\").toLowerCase();
   }
   return cwd;
-}
+};
 
 // --- Types ---
 
@@ -101,16 +101,15 @@ export interface RenderedMessage {
  * Claude Code replaces every character outside [a-zA-Z0-9-] with `-`.
  * On Windows it also lowercases drive letters (C: → c-).
  */
-export function projectSlugFromCwd(cwd: string): string {
-  return cwd.replaceAll(/[^a-zA-Z0-9-]/g, "-");
-}
+export const projectSlugFromCwd = (cwd: string): string =>
+  cwd.replaceAll(/[^a-zA-Z0-9-]/gu, "-");
 
 /**
  * Find all .jsonl session log files in a project directory,
  * sorted by modification time (most recent first).
  * Returns empty array if no session logs exist.
  */
-export function findSessionLogs(projectDir: string): string[] {
+export const findSessionLogs = (projectDir: string): string[] => {
   let files: string[];
   try {
     files = readdirSync(projectDir).filter((f) => f.endsWith(".jsonl"));
@@ -133,7 +132,7 @@ export function findSessionLogs(projectDir: string): string[] {
   }
 
   return withMtime.sort((a, b) => b.mtime - a.mtime).map((f) => f.path);
-}
+};
 
 /**
  * Find session log candidates for a given working directory.
@@ -144,10 +143,10 @@ export function findSessionLogs(projectDir: string): string[] {
  * while our cwd may have mixed case. The fallback scans the projects directory
  * for a case-insensitive match.
  */
-export function findSessionLogsForCwd(
+export const findSessionLogsForCwd = (
   cwd: string,
   projectsDirOverride?: string
-): string[] {
+): string[] => {
   const slug = projectSlugFromCwd(cwd);
   const projectsDir = projectsDirOverride ?? DEFAULT_PROJECTS_DIR;
   const projectDir = join(projectsDir, slug);
@@ -175,7 +174,7 @@ export function findSessionLogsForCwd(
   }
 
   return [];
-}
+};
 
 type ClaudeSessionLogLookup =
   | { status: "found"; logPath: string }
@@ -183,10 +182,10 @@ type ClaudeSessionLogLookup =
   // Invalid id, unreadable file, or the id exists under more than one slug.
   | { status: "unknown" };
 
-function lookupClaudeSessionLogById(
+const lookupClaudeSessionLogById = (
   sessionId: string,
   projectsDirOverride?: string
-): ClaudeSessionLogLookup {
+): ClaudeSessionLogLookup => {
   if (
     typeof sessionId !== "string" ||
     !sessionId ||
@@ -232,49 +231,47 @@ function lookupClaudeSessionLogById(
   return matches[0]
     ? { status: "found", logPath: matches[0] }
     : { status: "missing" };
-}
+};
 
 /**
  * Find a Claude session log by its exact session id across project slugs.
  * Returns null unless exactly one first-level project directory contains the
  * corresponding regular file.
  */
-export function findClaudeSessionLogById(
+export const findClaudeSessionLogById = (
   sessionId: string,
   projectsDirOverride?: string
-): string | null {
+): string | null => {
   const lookup = lookupClaudeSessionLogById(sessionId, projectsDirOverride);
   return lookup.status === "found" ? lookup.logPath : null;
-}
+};
 
 /**
  * Find Droid/Factory session log candidates for a given working directory.
  * Returns all .jsonl paths sorted by mtime (most recent first).
  */
-export function findDroidSessionLogsForCwd(
+export const findDroidSessionLogsForCwd = (
   cwd: string,
   sessionsDirOverride?: string
-): string[] {
-  return findSessionLogsForCwd(
+): string[] =>
+  findSessionLogsForCwd(
     cwd,
     sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR
   );
-}
 
 /**
  * Walk up the directory tree trying each ancestor against the Droid/Factory
  * sessions directory. Useful when the user `cd`'d into a subdirectory after
  * the session started.
  */
-export function findDroidSessionLogsByAncestorWalk(
+export const findDroidSessionLogsByAncestorWalk = (
   cwd: string,
   sessionsDirOverride?: string
-): string[] {
-  return findSessionLogsByAncestorWalk(
+): string[] =>
+  findSessionLogsByAncestorWalk(
     cwd,
     sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR
   );
-}
 
 /**
  * Best-effort current Droid/Factory session log resolution for a cwd.
@@ -285,10 +282,10 @@ export function findDroidSessionLogsByAncestorWalk(
  * only this selected log and fail cleanly if it contains no assistant reply,
  * rather than falling through to older sibling sessions.
  */
-export function resolveDroidSessionLogForCwd(
+export const resolveDroidSessionLogForCwd = (
   cwd: string,
   sessionsDirOverride?: string
-): string | null {
+): string | null => {
   const sessionsDir = sessionsDirOverride ?? DEFAULT_FACTORY_SESSIONS_DIR;
   const exactLogs = findDroidSessionLogsForCwd(cwd, sessionsDir);
   if (exactLogs[0] !== undefined) {
@@ -297,7 +294,7 @@ export function resolveDroidSessionLogForCwd(
 
   const ancestorLogs = findDroidSessionLogsByAncestorWalk(cwd, sessionsDir);
   return ancestorLogs[0] ?? null;
-}
+};
 
 // --- Session Metadata Resolution ---
 
@@ -341,7 +338,7 @@ export interface ClaudeSessionLogResolutionOptions {
   beforeMetadataRetry?: (path: string) => void;
 }
 
-function parseSessionMetadata(value: unknown): SessionMetadata | null {
+const parseSessionMetadata = (value: unknown): SessionMetadata | null => {
   if (!value || typeof value !== "object") {
     return null;
   }
@@ -364,7 +361,7 @@ function parseSessionMetadata(value: unknown): SessionMetadata | null {
     cwd: meta.cwd,
     startedAt: meta.startedAt,
   };
-}
+};
 
 type SessionMetadataReadResult =
   | { status: "absent" }
@@ -374,15 +371,15 @@ type SessionMetadataReadResult =
 // Claude rewrites its metadata file in place, so a read can land mid-write.
 const SESSION_METADATA_RETRY_MS = 50;
 
-function sleepSync(ms: number): void {
+const sleepSync = (ms: number): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
+};
 
-function readSessionMetadataDetailed(
+const readSessionMetadataDetailed = (
   pid: number,
   sessionsDir: string,
   beforeRetry?: (path: string) => void
-): SessionMetadataReadResult {
+): SessionMetadataReadResult => {
   const first = readSessionMetadataOnce(pid, sessionsDir);
   if (first.status !== "invalid") {
     return first;
@@ -390,7 +387,7 @@ function readSessionMetadataDetailed(
   beforeRetry?.(join(sessionsDir, `${pid}.json`));
   sleepSync(SESSION_METADATA_RETRY_MS);
   return readSessionMetadataOnce(pid, sessionsDir);
-}
+};
 
 function readSessionMetadataOnce(
   pid: number,
@@ -418,14 +415,14 @@ function readSessionMetadataOnce(
  * Each non-empty line is expected to be two whitespace-separated integers.
  * Malformed lines are skipped.
  */
-export function parseProcessTablePs(stdout: string): Map<number, number> {
+export const parseProcessTablePs = (stdout: string): Map<number, number> => {
   const table = new Map<number, number>();
   for (const line of stdout.split("\n")) {
     const trimmed = line.trim();
     if (!trimmed) {
       continue;
     }
-    const [pidStr, ppidStr] = trimmed.split(/\s+/);
+    const [pidStr, ppidStr] = trimmed.split(/\s+/u);
     if (pidStr === undefined || ppidStr === undefined) {
       continue;
     }
@@ -436,22 +433,22 @@ export function parseProcessTablePs(stdout: string): Map<number, number> {
     }
   }
   return table;
-}
+};
 
 /**
  * Parse PowerShell `Get-CimInstance Win32_Process | ConvertTo-Csv` output
  * into a pid → ppid map. Skips the CSV header and any malformed rows.
  */
-export function parseProcessTableCsv(stdout: string): Map<number, number> {
+export const parseProcessTableCsv = (stdout: string): Map<number, number> => {
   const table = new Map<number, number>();
-  const lines = stdout.split(/\r?\n/);
+  const lines = stdout.split(/\r?\n/u);
   // Skip the CSV header row if present
-  for (let i = 1; i < lines.length; i++) {
+  for (let i = 1; i < lines.length; i += 1) {
     const line = lines[i];
     if (line === undefined) {
       continue;
     }
-    const match = /^"?(\d+)"?\s*,\s*"?(\d+)"?$/.exec(line.trim());
+    const match = /^"?(\d+)"?\s*,\s*"?(\d+)"?$/u.exec(line.trim());
     if (!match?.[1] || !match[2]) {
       continue;
     }
@@ -462,7 +459,7 @@ export function parseProcessTableCsv(stdout: string): Map<number, number> {
     }
   }
   return table;
-}
+};
 
 /**
  * Snapshot the entire process table in a single spawn, platform-aware.
@@ -475,7 +472,7 @@ export function parseProcessTableCsv(stdout: string): Map<number, number> {
  * Callers walk the returned map with cycle detection, so an empty map just
  * means the ancestor-PID resolver degrades to tier 2.
  */
-function snapshotProcessTable(): Map<number, number> {
+const snapshotProcessTable = (): Map<number, number> => {
   try {
     if (process.platform === "win32") {
       const result = spawnSync(
@@ -504,14 +501,16 @@ function snapshotProcessTable(): Map<number, number> {
   } catch {
     return new Map();
   }
-}
+};
 
 /**
  * Default `getParentPid` implementation. Snapshots the process table lazily
  * on first call and caches it for the lifetime of the closure, so walking
  * up to `maxHops` ancestors costs a single spawn instead of one per hop.
  */
-export function createDefaultGetParentPid(): (pid: number) => number | null {
+export const createDefaultGetParentPid = (): ((
+  pid: number
+) => number | null) => {
   let table: Map<number, number> | null = null;
   return (pid: number) => {
     if (table === null) {
@@ -520,7 +519,7 @@ export function createDefaultGetParentPid(): (pid: number) => number | null {
     const ppid = table.get(pid);
     return ppid && ppid > 0 ? ppid : null;
   };
-}
+};
 
 /**
  * Walk up the process tree from `startPid`, collecting PIDs until we hit
@@ -530,11 +529,11 @@ export function createDefaultGetParentPid(): (pid: number) => number | null {
  * parent is a bash subshell — not Claude Code. Claude's `sessions/<pid>.json`
  * lives a few hops up. We can't assume `process.ppid` is the right PID.
  */
-export function getAncestorPids(
+export const getAncestorPids = (
   startPid: number,
   maxHops: number,
   getParent: (pid: number) => number | null
-): number[] {
+): number[] => {
   if (!startPid || startPid <= 1) {
     return [];
   }
@@ -547,7 +546,7 @@ export function getAncestorPids(
     pid = getParent(pid);
   }
   return chain;
-}
+};
 
 /**
  * Check if a sessionId is referenced by any metadata file in the sessions dir.
@@ -557,11 +556,11 @@ export function getAncestorPids(
  */
 type SessionRegistrationStatus = "registered" | "unregistered" | "unknown";
 
-function resolveSessionRegistration(
+const resolveSessionRegistration = (
   sessionId: string,
   sessionsDir: string,
   beforeRetry?: (path: string) => void
-): SessionRegistrationStatus {
+): SessionRegistrationStatus => {
   let files: string[];
   try {
     files = readdirSync(sessionsDir).filter((f) => f.endsWith(".json"));
@@ -605,14 +604,13 @@ function resolveSessionRegistration(
   }
 
   return "unregistered";
-}
+};
 
-export function isSessionRegistered(
+export const isSessionRegistered = (
   sessionId: string,
   sessionsDir: string
-): boolean {
-  return resolveSessionRegistration(sessionId, sessionsDir) === "registered";
-}
+): boolean =>
+  resolveSessionRegistration(sessionId, sessionsDir) === "registered";
 
 /**
  * Resolve a session by walking up the PID chain, checking
@@ -622,9 +620,9 @@ export function isSessionRegistered(
  * after Claude records its launch cwd. When the exact log has a newer sibling,
  * an unregistered sibling is a "ghost" session created by /clear and wins.
  */
-function resolveSessionLogByAncestorPidsDetailed(
+const resolveSessionLogByAncestorPidsDetailed = (
   opts: ClaudeSessionLogResolutionOptions = {}
-): ClaudeSessionLogResolution {
+): ClaudeSessionLogResolution => {
   const startPid = opts.startPid ?? process.ppid;
   if (!startPid) {
     return { status: "unavailable" };
@@ -710,14 +708,14 @@ function resolveSessionLogByAncestorPidsDetailed(
     return preciseMatch;
   }
   return { status: "unavailable" };
-}
+};
 
-export function resolveSessionLogByAncestorPids(
+export const resolveSessionLogByAncestorPids = (
   opts: ClaudeSessionLogResolutionOptions = {}
-): string | null {
+): string | null => {
   const resolution = resolveSessionLogByAncestorPidsDetailed(opts);
   return resolution.status === "identified" ? resolution.logPath : null;
-}
+};
 
 /**
  * Resolve a session log path by scanning all `~/.claude/sessions/*.json`
@@ -728,9 +726,9 @@ export function resolveSessionLogByAncestorPids(
  * session-level metadata rather than file modification time, which can be
  * touched by unrelated processes or resumed sessions.
  */
-function resolveSessionLogByCwdScanDetailed(
+const resolveSessionLogByCwdScanDetailed = (
   opts: ClaudeSessionLogResolutionOptions = {}
-): ClaudeSessionLogResolution {
+): ClaudeSessionLogResolution => {
   const cwd = opts.cwd ?? process.cwd();
   const sessionsDir = opts.sessionsDir ?? DEFAULT_SESSIONS_DIR;
 
@@ -786,22 +784,22 @@ function resolveSessionLogByCwdScanDetailed(
     };
   }
   return { status: "unavailable" };
-}
+};
 
-export function resolveSessionLogByCwdScan(
+export const resolveSessionLogByCwdScan = (
   opts: ClaudeSessionLogResolutionOptions = {}
-): string | null {
+): string | null => {
   const resolution = resolveSessionLogByCwdScanDetailed(opts);
   return resolution.status === "identified" ? resolution.logPath : null;
-}
+};
 
 /**
  * Explain why a Claude session resolution produced no transcript, or null
  * when there is nothing more specific to say than "no message found".
  */
-export function describeClaudeSessionResolutionFailure(
+export const describeClaudeSessionResolutionFailure = (
   resolution: ClaudeSessionLogResolution
-): string | null {
+): string | null => {
   if (resolution.status === "blocked") {
     return "Claude session metadata for this directory could not be used, so the current session is ambiguous. Try again in a moment.";
   }
@@ -809,17 +807,17 @@ export function describeClaudeSessionResolutionFailure(
     return `No unique readable transcript found for Claude session ${resolution.sessionId} (a new session has none until its first message).`;
   }
   return null;
-}
+};
 
-export function resolveClaudeSessionLog(
+export const resolveClaudeSessionLog = (
   opts: ClaudeSessionLogResolutionOptions = {}
-): ClaudeSessionLogResolution {
+): ClaudeSessionLogResolution => {
   const ancestor = resolveSessionLogByAncestorPidsDetailed(opts);
   if (ancestor.status !== "unavailable") {
     return ancestor;
   }
   return resolveSessionLogByCwdScanDetailed(opts);
-}
+};
 
 /**
  * Walk up the directory tree from `cwd` trying each ancestor as a project slug.
@@ -859,7 +857,7 @@ export function findSessionLogsByAncestorWalk(
  * Parse a JSONL session log into entries.
  * Invalid lines are silently skipped.
  */
-export function parseSessionLog(content: string): SessionLogEntry[] {
+export const parseSessionLog = (content: string): SessionLogEntry[] => {
   const lines = content.trim().split("\n");
   const entries: SessionLogEntry[] = [];
   for (const line of lines) {
@@ -870,7 +868,7 @@ export function parseSessionLog(content: string): SessionLogEntry[] {
     }
   }
   return entries;
-}
+};
 
 /**
  * Prefixes that indicate system-generated user messages, not real human input.
@@ -886,17 +884,17 @@ const SYSTEM_USER_PREFIXES = [
   "<system-notification>",
 ];
 
-function getEntryRole(entry: SessionLogEntry): "user" | "assistant" | null {
+const getEntryRole = (entry: SessionLogEntry): "user" | "assistant" | null => {
   if (entry.type === "user" || entry.type === "assistant") {
     return entry.type;
   }
   const role = entry.message?.role;
   return role === "user" || role === "assistant" ? role : null;
-}
+};
 
-function getVisibleTextBlocks(
+const getVisibleTextBlocks = (
   content: string | ContentBlock[] | undefined
-): string[] {
+): string[] => {
   if (typeof content === "string") {
     return content.trim() ? [content] : [];
   }
@@ -906,30 +904,28 @@ function getVisibleTextBlocks(
   return content
     .filter((b: ContentBlock) => b.type === "text" && b.text?.trim())
     .map((b: ContentBlock) => b.text!);
-}
+};
 
-function getEntryVisibility(entry: SessionLogEntry): string | undefined {
-  return entry.visibility ?? entry.message?.visibility;
-}
+const getEntryVisibility = (entry: SessionLogEntry): string | undefined =>
+  entry.visibility ?? entry.message?.visibility;
 
-function isHiddenTranscriptEntry(entry: SessionLogEntry): boolean {
+const isHiddenTranscriptEntry = (entry: SessionLogEntry): boolean => {
   const visibility = getEntryVisibility(entry)?.trim().toLowerCase();
   return (
     visibility === "llm_only" ||
     visibility === "assistant_only" ||
     visibility === "hidden"
   );
-}
+};
 
-function getEntryMessageId(entry: SessionLogEntry): string | undefined {
-  return entry.message?.id ?? entry.id;
-}
+const getEntryMessageId = (entry: SessionLogEntry): string | undefined =>
+  entry.message?.id ?? entry.id;
 
 /**
  * Check if a session log entry is a human-typed user prompt
  * (as opposed to a tool result or system-generated user message).
  */
-export function isHumanPrompt(entry: SessionLogEntry): boolean {
+export const isHumanPrompt = (entry: SessionLogEntry): boolean => {
   if (getEntryRole(entry) !== "user") {
     return false;
   }
@@ -948,12 +944,12 @@ export function isHumanPrompt(entry: SessionLogEntry): boolean {
     }
   }
   return true;
-}
+};
 
 /**
  * Check if a session log entry is an assistant message with rendered text.
  */
-function hasTextContent(entry: SessionLogEntry): boolean {
+const hasTextContent = (entry: SessionLogEntry): boolean => {
   if (getEntryRole(entry) !== "assistant") {
     return false;
   }
@@ -961,12 +957,12 @@ function hasTextContent(entry: SessionLogEntry): boolean {
     return false;
   }
   return getVisibleTextBlocks(entry.message?.content).length > 0;
-}
+};
 
 /**
  * Extract text blocks from an assistant message's content array.
  */
-function extractTextBlocks(entry: SessionLogEntry): string[] {
+const extractTextBlocks = (entry: SessionLogEntry): string[] => {
   if (getEntryRole(entry) !== "assistant") {
     return [];
   }
@@ -974,20 +970,20 @@ function extractTextBlocks(entry: SessionLogEntry): string[] {
     return [];
   }
   return getVisibleTextBlocks(entry.message?.content);
-}
+};
 
 /**
  * Find the anchor index: the last human prompt at or before `beforeIndex`
  * whose content includes `anchorText`.
  * If no anchorText is provided, returns the index of the last human prompt.
  */
-export function findAnchorIndex(
+export const findAnchorIndex = (
   entries: SessionLogEntry[],
   anchorText?: string,
   beforeIndex?: number
-): number {
+): number => {
   const end = beforeIndex ?? entries.length - 1;
-  for (let i = end; i >= 0; i--) {
+  for (let i = end; i >= 0; i -= 1) {
     const entry = entries[i];
     if (!entry || !isHumanPrompt(entry)) {
       continue;
@@ -1001,7 +997,7 @@ export function findAnchorIndex(
     }
   }
   return -1;
-}
+};
 
 /**
  * Extract the last rendered assistant message before a given index.
@@ -1012,14 +1008,14 @@ export function findAnchorIndex(
  * Skips noise entries and non-human user messages. If no text is found
  * in the current turn, walks backward through earlier turns.
  */
-export function extractLastRenderedMessage(
+export const extractLastRenderedMessage = (
   entries: SessionLogEntry[],
   beforeIndex: number
-): RenderedMessage | null {
+): RenderedMessage | null => {
   let targetMessageId: string | null = null;
   const textParts: { text: string; lineNum: number }[] = [];
 
-  for (let i = beforeIndex - 1; i >= 0; i--) {
+  for (let i = beforeIndex - 1; i >= 0; i -= 1) {
     const entry = entries[i];
     if (!entry) {
       continue;
@@ -1092,7 +1088,7 @@ export function extractLastRenderedMessage(
     text: textParts.map((p) => p.text).join("\n"),
     lineNumbers: textParts.map((p) => p.lineNum),
   };
-}
+};
 
 /**
  * High-level: extract the last rendered assistant message from a session log file.
@@ -1102,9 +1098,9 @@ export function extractLastRenderedMessage(
  * so we can't anchor on it. Instead, we just find the last assistant
  * text entry in the entire log.
  */
-export function getLastRenderedMessage(
+export const getLastRenderedMessage = (
   logPath: string
-): RenderedMessage | null {
+): RenderedMessage | null => {
   try {
     const content = readFileSync(logPath, "utf-8");
     const entries = parseSessionLog(content);
@@ -1112,7 +1108,7 @@ export function getLastRenderedMessage(
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Resolve the entries that are actually part of the live conversation.
@@ -1134,12 +1130,12 @@ export function getLastRenderedMessage(
  * to a linear scan rather than returning nothing. Measured against 311 local
  * transcripts, every one reaches the root with no dangling parents or cycles.
  */
-export function resolveActiveBranchIndices(
+export const resolveActiveBranchIndices = (
   entries: SessionLogEntry[]
-): Set<number> | null {
+): Set<number> | null => {
   const indexByUuid = new Map<string, number>();
   let cursor = -1;
-  for (let i = 0; i < entries.length; i++) {
+  for (let i = 0; i < entries.length; i += 1) {
     const uuid = entries[i]?.uuid;
     if (typeof uuid === "string" && uuid) {
       indexByUuid.set(uuid, i);
@@ -1171,7 +1167,7 @@ export function resolveActiveBranchIndices(
     }
     cursor = parentIndex;
   }
-}
+};
 
 /**
  * Extract up to `limit` of the most recent rendered assistant messages.
@@ -1186,12 +1182,12 @@ export function resolveActiveBranchIndices(
  *
  * Chunks of a single API message (same message.id) are concatenated.
  */
-export function extractRecentRenderedMessages(
+export const extractRecentRenderedMessages = (
   entries: SessionLogEntry[],
   beforeIndex: number,
   limit: number,
   opts: { branchIndices?: Set<number> | null } = {}
-): RenderedMessage[] {
+): RenderedMessage[] => {
   if (limit <= 0) {
     return [];
   }
@@ -1204,7 +1200,7 @@ export function extractRecentRenderedMessages(
     { chunks: { texts: string[]; lineNum: number }[]; timestamp?: string }
   >();
 
-  for (let i = beforeIndex - 1; i >= 0; i--) {
+  for (let i = beforeIndex - 1; i >= 0; i -= 1) {
     const entry = entries[i];
     if (!entry) {
       continue;
@@ -1245,7 +1241,7 @@ export function extractRecentRenderedMessages(
       }
       const ts =
         typeof entry.timestamp === "string" ? entry.timestamp : undefined;
-      bucket = { chunks: [], ...(ts !== undefined ? { timestamp: ts } : {}) };
+      bucket = { chunks: [], ...(ts === undefined ? {} : { timestamp: ts }) };
       buckets.set(msgId, bucket);
     }
     bucket.chunks.push({ texts, lineNum: i + 1 });
@@ -1258,10 +1254,10 @@ export function extractRecentRenderedMessages(
       messageId,
       text: chrono.flatMap((e) => e.texts).join("\n"),
       lineNumbers: chrono.map((e) => e.lineNum),
-      ...(b.timestamp !== undefined ? { timestamp: b.timestamp } : {}),
+      ...(b.timestamp === undefined ? {} : { timestamp: b.timestamp }),
     };
   });
-}
+};
 
 /**
  * High-level: read up to `limit` recent assistant messages from a session log.
@@ -1278,11 +1274,11 @@ export function extractRecentRenderedMessages(
  * session, which is strictly worse than offering the pre-compaction messages
  * the user just watched scroll by.
  */
-export function getRecentRenderedMessages(
+export const getRecentRenderedMessages = (
   logPath: string,
   limit: number,
   opts: { activeBranchOnly?: boolean } = {}
-): RenderedMessage[] {
+): RenderedMessage[] => {
   try {
     const content = readFileSync(logPath, "utf-8");
     const entries = parseSessionLog(content);
@@ -1306,7 +1302,7 @@ export function getRecentRenderedMessages(
   } catch {
     return [];
   }
-}
+};
 
 // --- Mistral Vibe session discovery ---
 
@@ -1323,14 +1319,16 @@ interface VibeSessionIndexEntry {
 }
 type VibeSessionIndex = Record<string, VibeSessionIndexEntry>;
 
-function readVibeSessionIndex(sessionLogDir: string): VibeSessionIndex | null {
+const readVibeSessionIndex = (
+  sessionLogDir: string
+): VibeSessionIndex | null => {
   const indexPath = join(sessionLogDir, ".session_index.json");
   try {
     return JSON.parse(readFileSync(indexPath, "utf-8"));
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Resolve the Vibe session log file (messages.jsonl) for a given cwd.
@@ -1343,10 +1341,10 @@ function readVibeSessionIndex(sessionLogDir: string): VibeSessionIndex | null {
  *
  * Returns the absolute path to messages.jsonl, or null if none match.
  */
-export function resolveVibeSessionLogForCwd(
+export const resolveVibeSessionLogForCwd = (
   cwd: string,
   opts: { vibeHome?: string } = {}
-): string | null {
+): string | null => {
   const vibeHome = opts.vibeHome
     ? opts.vibeHome.startsWith("~")
       ? join(homedir(), opts.vibeHome.slice(1))
@@ -1416,7 +1414,7 @@ export function resolveVibeSessionLogForCwd(
     }
   }
   return newest;
-}
+};
 
 interface VibeMessageEntry {
   role?: string;
@@ -1435,10 +1433,10 @@ interface VibeMessageEntry {
  * non-empty string `content`; reasoning-only or tool-call-only turns are skipped.
  * Chunks sharing a message_id are concatenated.
  */
-export function getRecentVibeMessages(
+export const getRecentVibeMessages = (
   logPath: string,
   limit: number
-): RenderedMessage[] {
+): RenderedMessage[] => {
   if (limit <= 0) {
     return [];
   }
@@ -1454,7 +1452,7 @@ export function getRecentVibeMessages(
     { texts: string[]; lineNums: number[]; timestamp?: string }
   >();
 
-  for (let i = lines.length - 1; i >= 0; i--) {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = lines[i]?.trim();
     if (!line) {
       continue;
@@ -1497,11 +1495,9 @@ export function getRecentVibeMessages(
       lineNumbers: [...b.lineNums].reverse(),
     };
   });
-}
+};
 
 /** Convenience: the single most recent rendered assistant message in a Vibe log. */
-export function getLastVibeRenderedMessage(
+export const getLastVibeRenderedMessage = (
   logPath: string
-): RenderedMessage | null {
-  return getRecentVibeMessages(logPath, 1)[0] ?? null;
-}
+): RenderedMessage | null => getRecentVibeMessages(logPath, 1)[0] ?? null;

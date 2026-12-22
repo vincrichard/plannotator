@@ -133,7 +133,7 @@ interface World {
 
 let world: World;
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -144,17 +144,20 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
-async function post(path: string, body: unknown): Promise<Record<string, any>> {
-  const response = await fetch(`${world.url.replace(/\/$/, "")}${path}`, {
+const post = async (
+  path: string,
+  body: unknown
+): Promise<Record<string, any>> => {
+  const response = await fetch(`${world.url.replace(/\/$/u, "")}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   expect(response.status, await response.clone().text()).toBe(200);
   return (await response.json()) as Record<string, any>;
-}
+};
 
 interface Sent {
   message_id: string;
@@ -346,7 +349,7 @@ test('opened, the thread lands at "New since you looked" with the last read line
   await page.goto(world.url);
   await page.locator(`.ib-lbody [data-thread-id="${world.threadId}"]`).click();
   await expect(pane().locator("[data-thread-meta]")).toContainText(
-    /^7 messages.*1 new since you looked$/
+    /^7 messages.*1 new since you looked$/u
   );
   const divider = pane().locator("[data-new-divider]");
   await expect(divider).toHaveText("New since you looked");
@@ -403,7 +406,7 @@ test('the read run folds: first and last two as lines, the middle behind "3 earl
   expect(answer.x + answer.width).toBeLessThanOrEqual(line.x + line.width);
   await expect(first.locator("[data-holding]")).toHaveText(["2 answered"]);
   await expect(article(ids[4]).locator('[data-snippet="words"]')).toHaveText(
-    /^Both notes are in: results show the section path/
+    /^Both notes are in: results show the section path/u
   );
   await expect(article(ids[4]).locator("[data-holding]")).toHaveText([
     "Guided review",
@@ -416,7 +419,7 @@ test('the read run folds: first and last two as lines, the middle behind "3 earl
   await expect(pane().locator("[data-middle-fold]")).toHaveCount(0);
   await expect(pane().locator(":focus")).toHaveAttribute(
     "aria-label",
-    /^You, /
+    /^You, /u
   );
   await expect(article(ids[2]).locator("[data-holding]")).toHaveText([
     "1 answered",
@@ -469,7 +472,7 @@ test("keys: n goes to the first new message, k and j move between messages; neve
   await page.keyboard.press("n");
   await expect(page.locator(":focus")).toHaveAttribute(
     "aria-label",
-    /^Claude Code, .*, new\. Fold this message$/
+    /^Claude Code, .*, new\. Fold this message$/u
   );
   await page.keyboard.press("k");
   await expect(page.locator(":focus")).toHaveAttribute(
@@ -540,7 +543,7 @@ test("Expand all gives back today's fully open thread; scrolled up, the pill poi
   await expect(pane().locator("[data-middle-fold]")).toHaveCount(0);
   await expect(
     article(ids[0]).getByText(
-      /^Which search index should the docs site use for its first public release/
+      /^Which search index should the docs site use for its first public release/u
     )
   ).toBeVisible();
   await expect(article(ids[3]).locator(".ib-body")).toContainText(
@@ -594,7 +597,7 @@ test("a pick folded says it is not sent; the reply that sends it is a look, so n
     .locator(".ib-pfoot")
     .getByRole("button", { name: "Send", exact: true })
     .click();
-  await expect(pane().locator("[data-thread-meta]")).toHaveText(/^8 messages/);
+  await expect(pane().locator("[data-thread-meta]")).toHaveText(/^8 messages/u);
   await expect(pane().locator("[data-message-article][data-new]")).toHaveCount(
     0
   );
@@ -609,7 +612,7 @@ test("a pick folded says it is not sent; the reply that sends it is a look, so n
   await pane().getByRole("button", { name: "Close the thread" }).click();
   await expect(pane()).toHaveCount(0);
   await page.locator(`.ib-lbody [data-thread-id="${world.threadId}"]`).click();
-  await expect(pane().locator("[data-thread-meta]")).toHaveText(/^8 messages/);
+  await expect(pane().locator("[data-thread-meta]")).toHaveText(/^8 messages/u);
   await expect(pane().locator("[data-new-divider]")).toHaveCount(0);
   await expect(pane().locator("h2.ib-subject")).toBeInViewport();
   expect(world.errors).toEqual([]);

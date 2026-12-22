@@ -23,7 +23,10 @@ const PLAN =
   "# Plan\n\nRotate the key on every deploy.\n\nShip behind a flag.\n";
 const blocks = parseMarkdownToBlocks(PLAN);
 
-function comment(quote: string, extra: Partial<Annotation> = {}): Annotation {
+const comment = (
+  quote: string,
+  extra: Partial<Annotation> = {}
+): Annotation => {
   const block = blocks.find((b) => b.content.includes(quote));
   if (!block) {
     throw new Error("block missing");
@@ -40,7 +43,7 @@ function comment(quote: string, extra: Partial<Annotation> = {}): Annotation {
     author: "ramos",
     ...extra,
   };
-}
+};
 
 const MENTIONS = ["user_2", "user_7"] as const;
 

@@ -21,10 +21,10 @@ describe("PanelManager", () => {
 
   // Stubs createWebviewPanel and returns a handle whose `.html` reflects the
   // HTML the manager assigns to the panel's webview.
-  function stubWebviewPanel(): { html: string } {
+  const stubWebviewPanel = (): { html: string } => {
     const captured = { html: "" };
     const spy = spyOn(vscode.window, "createWebviewPanel");
-    spy.mockImplementation((() => {
+    spy.mockImplementation(() => {
       let disposeListener: (() => void) | null = null;
       return {
         webview: {
@@ -50,10 +50,10 @@ describe("PanelManager", () => {
           return { dispose() {} };
         },
       } as unknown as vscode.WebviewPanel;
-    }) as typeof vscode.window.createWebviewPanel);
+    });
     spies.push(spy);
     return captured;
-  }
+  };
 
   it("sets iframe src in webview html", async () => {
     const captured = stubWebviewPanel();

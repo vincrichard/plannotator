@@ -69,18 +69,22 @@ const AFTER = ["digraph G {", "  A -> B", "  A -> Z", "  B -> C", "}", ""].join(
   "\n"
 );
 
-async function render(
+const render = async (
   source: string,
   id = "diagram-gv"
-): Promise<SVGSVGElement> {
+): Promise<SVGSVGElement> => {
   const result = await renderDiagram("graphviz", id, source, THEME);
   if (result.ok === false) {
     throw new Error(`render failed: ${result.message}`);
   }
   return result.svgNode;
-}
+};
 
-function titled(svg: Element, selector: string, title: string): Element | null {
+const titled = (
+  svg: Element,
+  selector: string,
+  title: string
+): Element | null => {
   for (const el of [...svg.querySelectorAll(selector)]) {
     const t = [...el.children].find((c) => c.tagName.toLowerCase() === "title");
     if ((t?.textContent ?? "").trim() === title) {
@@ -88,7 +92,7 @@ function titled(svg: Element, selector: string, title: string): Element | null {
     }
   }
   return null;
-}
+};
 
 describe.if(hasDom)("the Graphviz renderer entry over the real engine", () => {
   test("renders a digraph with a cluster to the engine's own groups, and the finder describes every part by DOT name", async () => {

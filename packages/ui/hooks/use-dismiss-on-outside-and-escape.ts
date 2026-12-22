@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-export function useDismissOnOutsideAndEscape({
+export const useDismissOnOutsideAndEscape = ({
   enabled,
   ref,
   onDismiss,
@@ -8,7 +8,7 @@ export function useDismissOnOutsideAndEscape({
   enabled: boolean;
   ref: React.RefObject<HTMLElement | null>;
   onDismiss: () => void;
-}) {
+}) => {
   useEffect(() => {
     if (!enabled) {
       return;
@@ -53,4 +53,4 @@ export function useDismissOnOutsideAndEscape({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [enabled, ref, onDismiss]);
-}
+};

@@ -23,9 +23,9 @@ afterEach(() => {
   host = null;
 });
 
-function mount(
+const mount = (
   providers: AIProviderOption[] | undefined
-): (id: string) => void {
+): ((id: string) => void) => {
   if (!hookModule) {
     throw new Error("hookModule missing");
   }
@@ -33,13 +33,13 @@ function mount(
   const activateRef: { current: ((id: string) => void) | null } = {
     current: null,
   };
-  function Harness() {
+  const Harness = () => {
     activateRef.current = useAIProviderActivation({
-      ...(providers !== undefined ? { providers } : {}),
+      ...(providers === undefined ? {} : { providers }),
       onCapabilities: () => {},
     });
     return null;
-  }
+  };
   host = document.createElement("div");
   document.body.append(host);
   const r = createRoot(host);
@@ -53,9 +53,9 @@ function mount(
     }
     activateRef.current(id);
   };
-}
+};
 
-function recordFetches(): string[] {
+const recordFetches = (): string[] => {
   const urls: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     urls.push(String(input));
@@ -66,7 +66,7 @@ function recordFetches(): string[] {
     });
   }) as typeof fetch;
   return urls;
-}
+};
 
 const bridgeOnly: AIProviderOption[] = [
   {

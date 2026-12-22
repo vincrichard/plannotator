@@ -12,20 +12,18 @@ type TaskkillFn = (
 const WINDOWS_EXECUTABLE_EXTENSIONS = [".cmd", ".exe", ".bat", ".com"] as const;
 const WINDOWS_SHELL_EXTENSIONS = new Set([".cmd", ".bat"]);
 
-function trimCommandPath(commandPath: string): string {
-  return commandPath.trim();
-}
+const trimCommandPath = (commandPath: string): string => commandPath.trim();
 
-function getKnownWindowsExtension(commandPath: string): string | null {
-  const match = /\.(cmd|exe|bat|com)$/i.exec(trimCommandPath(commandPath));
+const getKnownWindowsExtension = (commandPath: string): string | null => {
+  const match = /\.(cmd|exe|bat|com)$/iu.exec(trimCommandPath(commandPath));
   return match?.[1] ? `.${match[1].toLowerCase()}` : null;
-}
+};
 
-export function resolveWindowsCommandShim(
+export const resolveWindowsCommandShim = (
   commandPath: string,
   platform: Platform = process.platform,
   exists: ExistsFn = existsSync
-): string {
+): string => {
   const candidate = trimCommandPath(commandPath);
   if (
     !candidate ||
@@ -43,14 +41,17 @@ export function resolveWindowsCommandShim(
   }
 
   return candidate;
-}
+};
 
-export function resolveCommandFromWhichOutput(
+export const resolveCommandFromWhichOutput = (
   output: string,
   platform: Platform = process.platform,
   exists: ExistsFn = existsSync
-): string | null {
-  const candidates = output.split(/\r?\n/).map(trimCommandPath).filter(Boolean);
+): string | null => {
+  const candidates = output
+    .split(/\r?\n/u)
+    .map(trimCommandPath)
+    .filter(Boolean);
 
   if (candidates.length === 0) {
     return null;
@@ -69,32 +70,32 @@ export function resolveCommandFromWhichOutput(
   return (
     resolveWindowsCommandShim(candidates[0] ?? "", platform, exists) || null
   );
-}
+};
 
-export function shouldSpawnViaShell(
+export const shouldSpawnViaShell = (
   commandPath: string,
   platform: Platform = process.platform
-): boolean {
+): boolean => {
   if (platform !== "win32") {
     return false;
   }
   const ext = getKnownWindowsExtension(commandPath);
   return ext ? WINDOWS_SHELL_EXTENSIONS.has(ext) : false;
-}
+};
 
-function quoteWindowsShellArg(arg: string): string {
-  if (!arg || /[\s"&()^|<>]/.test(arg)) {
+const quoteWindowsShellArg = (arg: string): string => {
+  if (!arg || /[\s"&()^|<>]/u.test(arg)) {
     return `"${arg.replaceAll('"', '\\"')}"`;
   }
   return arg;
-}
+};
 
-export function buildWindowsCommandScriptSpawnCommand(
+export const buildWindowsCommandScriptSpawnCommand = (
   commandPath: string,
   args: string[],
   platform: Platform = process.platform,
   comspec: string | undefined = process.env.ComSpec
-): [string, ...string[]] | null {
+): [string, ...string[]] | null => {
   if (!shouldSpawnViaShell(commandPath, platform)) {
     return null;
   }
@@ -106,13 +107,13 @@ export function buildWindowsCommandScriptSpawnCommand(
     "/c",
     [commandPath, ...args].map(quoteWindowsShellArg).join(" "),
   ];
-}
+};
 
-export function killWindowsProcessTree(
+export const killWindowsProcessTree = (
   pid: number | null | undefined,
   platform: Platform = process.platform,
   runTaskkill: TaskkillFn = spawnSync
-): boolean {
+): boolean => {
   if (
     platform !== "win32" ||
     typeof pid !== "number" ||
@@ -127,4 +128,4 @@ export function killWindowsProcessTree(
     windowsHide: true,
   });
   return !result.error && result.status === 0;
-}
+};

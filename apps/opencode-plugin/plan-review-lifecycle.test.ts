@@ -24,51 +24,51 @@ afterEach(() => {
   environment.restore();
 });
 
-async function useFreeFixedPort(): Promise<number> {
+const useFreeFixedPort = async (): Promise<number> => {
   const { start, servers } = await occupyConsecutivePorts(1);
   await closeServer(servers[0]);
   process.env.PLANNOTATOR_PORT = String(start);
   return start;
-}
+};
 
-function prepareEnvironment(): void {
+const prepareEnvironment = (): void => {
   environment.reset();
   process.env.PLANNOTATOR_REMOTE = "0";
   process.env.PLANNOTATOR_SKIP_BROWSER_OPEN = "1";
   process.env.PLANNOTATOR_DATA_DIR = environment.makeTempDir();
-}
+};
 
-function readyObserver(): {
+const readyObserver = (): {
   ready: Promise<string>;
   logReady: (url: string) => void;
-} {
+} => {
   let resolveReady: (url: string) => void = () => {};
   const ready = new Promise<string>((resolve) => {
     resolveReady = resolve;
   });
   return { ready, logReady: resolveReady };
-}
+};
 
-async function expectRejectedWith(
+const expectRejectedWith = async (
   promise: Promise<unknown>,
   expected: unknown
-): Promise<void> {
+): Promise<void> => {
   try {
     await promise;
     throw new Error("Expected promise to reject");
   } catch (error) {
     expect(error).toBe(expected);
   }
-}
+};
 
-async function expectPortReusable(port: number): Promise<void> {
+const expectPortReusable = async (port: number): Promise<void> => {
   const replacement = Bun.serve({
     hostname: "127.0.0.1",
     port,
     fetch: () => new Response("reused"),
   });
   await replacement.stop(true);
-}
+};
 
 describe("OpenCode embedded plan-review lifetime", () => {
   test("cancellation releases a fixed port for an immediate denied resubmission", async () => {

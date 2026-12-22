@@ -22,11 +22,11 @@ import type { ReviewGitRuntime } from "./review-core";
 // are this package's style — each suite stays runnable in isolation).
 const tempDirs: string[] = [];
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -37,52 +37,48 @@ afterEach(() => {
   }
 });
 
-function git(cwd: string, args: string[]): string {
+const git = (cwd: string, args: string[]): string => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
   return result.stdout.trim();
-}
+};
 
-function makeRuntime(baseCwd: string): ReviewGitRuntime {
-  return {
-    async getFileInfo() {
+const makeRuntime = (baseCwd: string): ReviewGitRuntime => ({
+  async getFileInfo() {
+    return null;
+  },
+  async readLink() {
+    return null;
+  },
+  async runGit(args: string[], options?: { cwd?: string; stdin?: string }) {
+    const result = spawnSync("git", args, {
+      cwd: options?.cwd ?? baseCwd,
+      encoding: "utf-8",
+      input: options?.stdin,
+    });
+    return {
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+      exitCode: result.status ?? (result.error ? 1 : 0),
+    };
+  },
+  async readTextFile(path: string) {
+    try {
+      const fullPath = path.startsWith("/") ? path : resolvePath(baseCwd, path);
+      return readFileSync(fullPath, "utf-8");
+    } catch {
       return null;
-    },
-    async readLink() {
-      return null;
-    },
-    async runGit(args: string[], options?: { cwd?: string; stdin?: string }) {
-      const result = spawnSync("git", args, {
-        cwd: options?.cwd ?? baseCwd,
-        encoding: "utf-8",
-        input: options?.stdin,
-      });
-      return {
-        stdout: result.stdout ?? "",
-        stderr: result.stderr ?? "",
-        exitCode: result.status ?? (result.error ? 1 : 0),
-      };
-    },
-    async readTextFile(path: string) {
-      try {
-        const fullPath = path.startsWith("/")
-          ? path
-          : resolvePath(baseCwd, path);
-        return readFileSync(fullPath, "utf-8");
-      } catch {
-        return null;
-      }
-    },
-  };
-}
+    }
+  },
+});
 
-function initRepo(): string {
+const initRepo = (): string => {
   const repoDir = makeTempDir("plannotator-generated-files-");
   git(repoDir, ["init", "-q"]);
   return repoDir;
-}
+};
 
 describe("detectGeneratedFiles", () => {
   test("resolves bare, =true, negated, and =false rules exactly as git does", async () => {
@@ -168,7 +164,8 @@ describe("detectGeneratedFiles", () => {
     const generated = await detectGeneratedFiles(makeRuntime(repo), repo, [
       "yarn.lock",
       "package-lock.json",
-      "bun.lock", // unspecified — falls through to the built-in default
+      // unspecified — falls through to the built-in default
+      "bun.lock",
       "src/schema.ts",
       "src/app.ts",
     ]);

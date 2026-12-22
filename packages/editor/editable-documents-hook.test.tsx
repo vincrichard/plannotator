@@ -11,20 +11,21 @@ const hasDom = typeof document !== "undefined";
 
 type EditableDocumentsApi = ReturnType<typeof useEditableDocuments>;
 
-function sourceSave(hash: string, text: string): EnabledSourceSaveCapability {
-  return {
-    enabled: true,
-    kind: "local-text-file",
-    scope: "folder-file",
-    path: "/repo/docs/a.md",
-    basename: "a.md",
-    language: "markdown",
-    hash,
-    mtimeMs: hash === "sha256:a" ? 1000 : hash === "sha256:b" ? 2000 : 3000,
-    size: text.length,
-    eol: "lf",
-  };
-}
+const sourceSave = (
+  hash: string,
+  text: string
+): EnabledSourceSaveCapability => ({
+  enabled: true,
+  kind: "local-text-file",
+  scope: "folder-file",
+  path: "/repo/docs/a.md",
+  basename: "a.md",
+  language: "markdown",
+  hash,
+  mtimeMs: hash === "sha256:a" ? 1000 : hash === "sha256:b" ? 2000 : 3000,
+  size: text.length,
+  eol: "lf",
+});
 
 const KEY = "file:/repo/docs/a.md";
 const SOURCE_A = sourceSave("sha256:a", "a\n");
@@ -35,10 +36,10 @@ const SOURCE_OVERWRITE = sourceSave("sha256:overwrite", "local\n");
 let roots: Root[] = [];
 let containers: HTMLElement[] = [];
 
-async function mountEditableDocuments(): Promise<{
+const mountEditableDocuments = async (): Promise<{
   current: () => EditableDocumentsApi;
   unmount: () => Promise<void>;
-}> {
+}> => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -46,10 +47,10 @@ async function mountEditableDocuments(): Promise<{
   containers.push(container);
 
   let latest: EditableDocumentsApi | null = null;
-  function Harness() {
+  const Harness = () => {
     latest = useEditableDocuments();
     return null;
-  }
+  };
 
   await act(async () => {
     root.render(<Harness />);
@@ -71,7 +72,7 @@ async function mountEditableDocuments(): Promise<{
       containers = containers.filter((entry) => entry !== container);
     },
   };
-}
+};
 
 afterEach(async () => {
   for (const root of roots.splice(0)) {
@@ -338,7 +339,9 @@ describe("useEditableDocuments return identity", () => {
       let forceRender: () => void = () => {};
       function Harness() {
         const [, setTick] = React.useState(0);
-        forceRender = () => setTick((t) => t + 1);
+        forceRender = () => {
+          setTick((t) => t + 1);
+        };
         seen.push(useEditableDocuments());
         return null;
       }

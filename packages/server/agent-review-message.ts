@@ -41,10 +41,10 @@ export type AgentReviewTarget =
       workspace: WorkspaceReviewPromptContext;
     };
 
-export function buildAgentReviewUserMessageForTarget(
+export const buildAgentReviewUserMessageForTarget = (
   target: AgentReviewTarget,
   contextOnly = false
-): string {
+): string => {
   if (target.kind === "workspace") {
     return buildWorkspaceReviewUserMessage(
       target.patch,
@@ -59,7 +59,7 @@ export function buildAgentReviewUserMessageForTarget(
     target.kind === "pr" ? target.prMetadata : undefined,
     contextOnly
   );
-}
+};
 
 /**
  * Build the dynamic user message shared by local Claude and Codex review jobs.

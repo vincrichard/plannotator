@@ -17,8 +17,8 @@ const DEBOUNCE_MS = 500;
 /** Bound on one read of a switched-onto target's draft (#1590). */
 export const TARGET_LOAD_TIMEOUT_MS = 5000;
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
+const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error("draft load timed out"));
     }, ms);
@@ -33,7 +33,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
       }
     );
   });
-}
 
 interface DraftData {
   codeAnnotations: CodeAnnotation[];
@@ -61,13 +60,12 @@ interface DraftData {
   ts: number;
 }
 
-function readDraftGeneration(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0
+const readDraftGeneration = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
     : null;
-}
 
-function formatTimeAgo(ts: number): string {
+const formatTimeAgo = (ts: number): string => {
   const seconds = Math.floor((Date.now() - ts) / 1000);
   if (seconds < 60) {
     return "just now";
@@ -82,7 +80,7 @@ function formatTimeAgo(ts: number): string {
   }
   const days = Math.floor(hours / 24);
   return `${days} day${days === 1 ? "" : "s"} ago`;
-}
+};
 
 interface UseCodeAnnotationDraftOptions {
   annotations: CodeAnnotation[];
@@ -146,7 +144,7 @@ interface UseCodeAnnotationDraftResult {
   adoptDraftTarget: (state: CodeDraftTargetState | undefined) => void;
 }
 
-export function useCodeAnnotationDraft({
+export const useCodeAnnotationDraft = ({
   annotations,
   descriptionAnnotations = [],
   commentAnnotations = [],
@@ -157,7 +155,7 @@ export function useCodeAnnotationDraft({
   onDraftTargetMerge,
   targetLoadTimeoutMs = TARGET_LOAD_TIMEOUT_MS,
   persistViewedFiles = true,
-}: UseCodeAnnotationDraftOptions): UseCodeAnnotationDraftResult {
+}: UseCodeAnnotationDraftOptions): UseCodeAnnotationDraftResult => {
   const [initialDraftChecked, setInitialDraftChecked] = useState(false);
   const [draftBanner, setDraftBanner] = useState<{
     count: number;
@@ -552,12 +550,14 @@ export function useCodeAnnotationDraft({
         const attempt = (remaining: number): void => {
           if (switchSeqRef.current !== seq) {
             return;
-          } // superseded or unmounted
+            // superseded or unmounted
+          }
           withTimeout(getDraftTransport().load(), loadTimeoutRef.current)
             .then(({ data, generation }) => {
               if (switchSeqRef.current !== seq) {
                 return;
-              } // a newer switch owns the keys now
+                // a newer switch owns the keys now
+              }
               // A debounced save armed before the read settled captured the
               // pre-merge state; drop it and save again from the merged render.
               if (timerRef.current) {
@@ -601,4 +601,4 @@ export function useCodeAnnotationDraft({
     dismissDraft,
     adoptDraftTarget,
   };
-}
+};

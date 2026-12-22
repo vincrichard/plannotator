@@ -10,11 +10,16 @@ import { storage } from "./storage";
 const STORAGE_KEY = "plannotator-quick-labels";
 
 export interface QuickLabel {
-  id: string; // kebab-case identifier e.g. "needs-tests"
-  emoji: string; // single emoji e.g. "🧪"
-  text: string; // display text e.g. "Needs tests"
-  color: string; // key into LABEL_COLOR_MAP
-  tip?: string; // optional instruction injected into feedback for the agent
+  // kebab-case identifier e.g. "needs-tests"
+  id: string;
+  // single emoji e.g. "🧪"
+  emoji: string;
+  // display text e.g. "Needs tests"
+  text: string;
+  // key into LABEL_COLOR_MAP
+  color: string;
+  // optional instruction injected into feedback for the agent
+  tip?: string;
 }
 
 /** Inline styles for label colors (avoids Tailwind dynamic class purging) */
@@ -102,7 +107,7 @@ export const DEFAULT_QUICK_LABELS: QuickLabel[] = [
   { id: "nice-approach", emoji: "👍", text: "Nice approach", color: "green" },
 ];
 
-export function getQuickLabels(): QuickLabel[] {
+export const getQuickLabels = (): QuickLabel[] => {
   const raw = storage.getItem(STORAGE_KEY);
   if (!raw) {
     return DEFAULT_QUICK_LABELS;
@@ -113,15 +118,15 @@ export function getQuickLabels(): QuickLabel[] {
   } catch {
     return DEFAULT_QUICK_LABELS;
   }
-}
+};
 
-export function saveQuickLabels(labels: QuickLabel[]): void {
+export const saveQuickLabels = (labels: QuickLabel[]): void => {
   storage.setItem(STORAGE_KEY, JSON.stringify(labels));
-}
+};
 
-export function resetQuickLabels(): void {
+export const resetQuickLabels = (): void => {
   storage.removeItem(STORAGE_KEY);
-}
+};
 
 /**
  * The Alt/⌥ digit that applies the label at list position `index`: "1".."9"
@@ -129,28 +134,27 @@ export function resetQuickLabels(): void {
  * contract — the pickers, the toolbar and the Settings key hints all read it
  * from here, so reordering the list (Settings → Labels) is what remaps keys.
  */
-export function quickLabelShortcutDigit(index: number): string | null {
+export const quickLabelShortcutDigit = (index: number): string | null => {
   if (!Number.isInteger(index) || index < 0 || index > 9) {
     return null;
   }
   return index === 9 ? "0" : String(index + 1);
-}
+};
 
 /** Inverse of {@link quickLabelShortcutDigit}: list position for a digit key. */
-export function quickLabelIndexForDigit(digit: number): number {
-  return digit === 0 ? 9 : digit - 1;
-}
+export const quickLabelIndexForDigit = (digit: number): number =>
+  digit === 0 ? 9 : digit - 1;
 
 /**
  * Return a copy of `labels` with the entry at `from` moved to `to`. The moved
  * label keeps every field (emoji, text, colour, tip). Out-of-range indices
  * return an unchanged copy.
  */
-export function moveQuickLabel<T>(
+export const moveQuickLabel = <T>(
   labels: readonly T[],
   from: number,
   to: number
-): T[] {
+): T[] => {
   const next = [...labels];
   if (
     from === to ||
@@ -166,7 +170,7 @@ export function moveQuickLabel<T>(
     next.splice(to, 0, moved);
   }
   return next;
-}
+};
 
 /** Longest single emoji we accept (ZWJ family sequences run ~11 code points). */
 const MAX_EMOJI_LENGTH = 32;
@@ -175,7 +179,7 @@ const FLAG = /^\p{Regional_Indicator}{2}$/u;
 const KEYCAP = /^[0-9#*]️?⃣$/u;
 const WHITESPACE_OR_CONTROL = /[\s\p{Cc}]/u;
 
-function splitGraphemes(value: string): string[] {
+const splitGraphemes = (value: string): string[] => {
   const { Segmenter } = Intl as { Segmenter?: typeof Intl.Segmenter };
   if (Segmenter) {
     return Array.from(
@@ -186,7 +190,7 @@ function splitGraphemes(value: string): string[] {
   // No grapheme segmentation: treat the whole string as one candidate and let
   // the emoji check decide. Every browser Plannotator supports has it.
   return value ? [value] : [];
-}
+};
 
 /**
  * Validate a quick-label emoji: exactly one emoji grapheme (pictographic
@@ -194,7 +198,7 @@ function splitGraphemes(value: string): string[] {
  * whitespace ignored. Returns the emoji, or null when the input is empty,
  * more than one character, or not an emoji.
  */
-export function parseQuickLabelEmoji(input: string): string | null {
+export const parseQuickLabelEmoji = (input: string): string | null => {
   const value = input.trim();
   if (!value || value.length > MAX_EMOJI_LENGTH) {
     return null;
@@ -211,7 +215,7 @@ export function parseQuickLabelEmoji(input: string): string | null {
     return g;
   }
   return null;
-}
+};
 
 /**
  * The emoji a person meant by editing an emoji field that held `current`.
@@ -220,10 +224,10 @@ export function parseQuickLabelEmoji(input: string): string | null {
  * selection): the old one is set aside once. Null when the field does not
  * name exactly one emoji.
  */
-export function emojiFromFieldInput(
+export const emojiFromFieldInput = (
   value: string,
   current: string
-): string | null {
+): string | null => {
   const graphemes = splitGraphemes(value.trim()).filter(
     (g) => !/^\s+$/u.test(g)
   );
@@ -239,23 +243,20 @@ export function emojiFromFieldInput(
     }
   }
   return null;
-}
+};
 
 /** Find a configured label whose "emoji text" matches an annotation's text field */
-export function findLabelByText(
+export const findLabelByText = (
   annotationText: string
-): QuickLabel | undefined {
-  return getQuickLabels().find(
-    (l) => `${l.emoji} ${l.text}` === annotationText
-  );
-}
+): QuickLabel | undefined =>
+  getQuickLabels().find((l) => `${l.emoji} ${l.text}` === annotationText);
 
 /** Get color styles for a label, respecting dark mode */
-export function getLabelColors(color: string): { bg: string; text: string } {
+export const getLabelColors = (color: string): { bg: string; text: string } => {
   const colors = LABEL_COLOR_MAP[color];
   if (!colors) {
     return { bg: "rgba(128,128,128,0.15)", text: "#666" };
   }
   const isDark = document.documentElement.classList.contains("dark");
   return { bg: colors.bg, text: isDark ? colors.darkText : colors.text };
-}
+};

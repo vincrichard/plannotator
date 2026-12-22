@@ -31,22 +31,22 @@ export type DiffType =
   | "p4-default"
   | `p4-changelist:${string}`;
 
-export function parseRemoteBookmark(
+export const parseRemoteBookmark = (
   target: string
-): { name: string; remote: string } | null {
+): { name: string; remote: string } | null => {
   const at = target.lastIndexOf("@");
   if (at <= 0 || at === target.length - 1) {
     return null;
   }
   return { name: target.slice(0, at), remote: target.slice(at + 1) };
-}
+};
 
 // A full `commit_id`: 40 hex digits for a SHA-1 repo, 64 for SHA-256. Matching
 // the full length only is deliberate, so an ordinary bookmark whose name
 // happens to be hex (`cafebabe`) is still treated as a bookmark.
-const JJ_FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const JJ_FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 
-export function jjCompareTargetRevset(target: string): string {
+export const jjCompareTargetRevset = (target: string): string => {
   const remoteBookmark = parseRemoteBookmark(target);
   if (remoteBookmark) {
     return `remote_bookmarks(exact:${quoteJjString(remoteBookmark.name)}, exact:${quoteJjString(remoteBookmark.remote)})`;
@@ -64,15 +64,15 @@ export function jjCompareTargetRevset(target: string): string {
   return localBookmark
     ? `bookmarks(exact:${quoteJjString(localBookmark)})`
     : target;
-}
+};
 
-export function jjLineBaseRevset(target: string): string {
+export const jjLineBaseRevset = (target: string): string => {
   const compareTarget = jjCompareTargetRevset(target);
   return `heads(::@ & ::(${compareTarget}))`;
-}
+};
 
 function parseJjBookmarkName(target: string): string | null {
-  if (!target || target.startsWith("@") || /[()\s]/.test(target)) {
+  if (!target || target.startsWith("@") || /[()\s]/u.test(target)) {
     return null;
   }
   return target;
@@ -102,7 +102,7 @@ const WORKTREE_SUB_TYPES = new Set([
 
 /** Bare hex object name (full or abbreviated) — the only sha shape accepted
  * from clients before it reaches a git argv position. */
-export const BARE_HEX_SHA_RE = /^[0-9a-f]{4,64}$/i;
+export const BARE_HEX_SHA_RE = /^[0-9a-f]{4,64}$/iu;
 
 /**
  * Parse a `commit:<sha>` diff type — a single historical commit reviewed
@@ -112,13 +112,15 @@ export const BARE_HEX_SHA_RE = /^[0-9a-f]{4,64}$/i;
  * (`--end-of-options` already prevents flag smuggling; this keeps revspec
  * operators like `..`/`^{}` out too, so the diff is always one commit).
  */
-export function parseCommitDiffType(diffType: string): { sha: string } | null {
+export const parseCommitDiffType = (
+  diffType: string
+): { sha: string } | null => {
   if (!diffType.startsWith("commit:")) {
     return null;
   }
   const sha = diffType.slice("commit:".length);
   return BARE_HEX_SHA_RE.test(sha) ? { sha } : null;
-}
+};
 
 /**
  * Parse a `jj-commit:<commit id>` diff type — the Jujutsu counterpart of
@@ -130,34 +132,33 @@ export function parseCommitDiffType(diffType: string): { sha: string } | null {
  * `commit_id(...)` (jjCommitRevset), so a bookmark whose name happens to be
  * hex can never shadow the revision.
  */
-export function parseJjCommitDiffType(
+export const parseJjCommitDiffType = (
   diffType: string
-): { commitId: string } | null {
+): { commitId: string } | null => {
   if (!diffType.startsWith("jj-commit:")) {
     return null;
   }
   const commitId = diffType.slice("jj-commit:".length);
   return BARE_HEX_SHA_RE.test(commitId) ? { commitId } : null;
-}
+};
 
 /** The revset naming exactly one jj revision by commit id (see parseJjCommitDiffType). */
-export function jjCommitRevset(commitId: string): string {
-  return `commit_id(${commitId})`;
-}
+export const jjCommitRevset = (commitId: string): string =>
+  `commit_id(${commitId})`;
 
 /**
  * The commit a commit-family diff type (`commit:<sha>` or
  * `jj-commit:<commit id>`, optionally worktree-composed) shows, else null —
  * the one place server code asks "is this a single-commit detour?".
  */
-export function commitFamilyId(diffType: string): string | null {
+export const commitFamilyId = (diffType: string): string | null => {
   const effective = parseWorktreeDiffType(diffType)?.subType ?? diffType;
   return (
     parseCommitDiffType(effective)?.sha ??
     parseJjCommitDiffType(effective)?.commitId ??
     null
   );
-}
+};
 
 export function parseWorktreeDiffType(
   diffType: string

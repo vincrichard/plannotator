@@ -212,12 +212,12 @@ const serverPlugin = {
                 nativeDeps,
                 {
                   launch: request.launch,
-                  ...(request.annotateArgs !== undefined
-                    ? { annotateArgs: request.annotateArgs }
-                    : {}),
-                  ...(request.annotateBundle !== undefined
-                    ? { annotateBundle: request.annotateBundle }
-                    : {}),
+                  ...(request.annotateArgs === undefined
+                    ? {}
+                    : { annotateArgs: request.annotateArgs }),
+                  ...(request.annotateBundle === undefined
+                    ? {}
+                    : { annotateBundle: request.annotateBundle }),
                   notice: request.notice,
                 }
               ),
@@ -459,25 +459,25 @@ const serverPlugin = {
                     runtime: workflowOptions.runtime,
                     planContent,
                     sharingEnabled: bridge.sharingEnabled ?? true,
-                    ...(bridge.shareBaseUrl !== undefined
-                      ? { shareBaseUrl: bridge.shareBaseUrl }
-                      : {}),
-                    ...(bridge.pasteApiUrl !== undefined
-                      ? { pasteApiUrl: bridge.pasteApiUrl }
-                      : {}),
+                    ...(bridge.shareBaseUrl === undefined
+                      ? {}
+                      : { shareBaseUrl: bridge.shareBaseUrl }),
+                    ...(bridge.pasteApiUrl === undefined
+                      ? {}
+                      : { pasteApiUrl: bridge.pasteApiUrl }),
                     timeoutSeconds: getPlanTimeoutSeconds(),
                     directory,
                     bridge,
-                    ...(planBridge !== undefined
-                      ? { sessionBridge: planBridge }
-                      : {}),
+                    ...(planBridge === undefined
+                      ? {}
+                      : { sessionBridge: planBridge }),
                     launch: planLaunch,
                   }),
                 resolveTargetAgent: async ({ requestedAgent }) =>
                   await switchV2SessionAgent({
                     ctx: v2,
                     sessionID: toolContext.sessionID,
-                    ...(requestedAgent !== undefined ? { requestedAgent } : {}),
+                    ...(requestedAgent === undefined ? {} : { requestedAgent }),
                     getAgents,
                   }),
                 // The switch above is the whole handoff on V2. Its session.prompt
@@ -540,21 +540,18 @@ async function getBridgeContext(
   const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
   return {
     sharingEnabled: resolveSharingEnabled(loadConfig()),
-    ...(shareBaseUrl !== undefined ? { shareBaseUrl } : {}),
-    ...(pasteApiUrl !== undefined ? { pasteApiUrl } : {}),
+    ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
+    ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
     agents: await getAgents(),
     ...(toolCapable ? { toolCapable: true } : {}),
   };
 }
 
-function hasEmbeddedRuntime(): boolean {
-  return (
-    typeof (globalThis as typeof globalThis & { Bun?: { serve?: unknown } }).Bun
-      ?.serve === "function"
-  );
-}
+const hasEmbeddedRuntime = (): boolean =>
+  typeof (globalThis as typeof globalThis & { Bun?: { serve?: unknown } }).Bun
+    ?.serve === "function";
 
-async function importEmbeddedRuntime(): Promise<EmbeddedRuntimeModule> {
+const importEmbeddedRuntime = async (): Promise<EmbeddedRuntimeModule> => {
   const builtPath = path.join(moduleDir, "embedded.js");
   if (existsSync(builtPath)) {
     return (await import(
@@ -563,9 +560,9 @@ async function importEmbeddedRuntime(): Promise<EmbeddedRuntimeModule> {
   }
   const sourceSpecifier = "./embedded";
   return (await import(sourceSpecifier)) as EmbeddedRuntimeModule;
-}
+};
 
-function getPlanHtml(): string {
+const getPlanHtml = (): string => {
   if (planHtml) {
     return planHtml;
   }
@@ -579,7 +576,7 @@ function getPlanHtml(): string {
   }
   planHtml = readFileSync(htmlPath, "utf-8");
   return planHtml;
-}
+};
 
 /**
  * The embedded runtime's ready hook: put the session URL where a reviewer can
@@ -596,12 +593,13 @@ function getPlanHtml(): string {
  * Best-effort in both directions: an older host exposes no `session.synthetic`,
  * so `notifyUrl` is absent and this stays silent, exactly as before.
  */
-export function createPlanReadyNotifier(
-  client: V2Client,
-  /** Also told the server is up: the tool's `list` entry for this plan review. */
-  onServer?: (info: { url: string; port?: number; isRemote: boolean }) => void
-): (url: string, isRemote?: boolean, port?: number) => void {
-  return (url: string, isRemote?: boolean, port?: number) => {
+export const createPlanReadyNotifier =
+  (
+    client: V2Client,
+    /** Also told the server is up: the tool's `list` entry for this plan review. */
+    onServer?: (info: { url: string; port?: number; isRemote: boolean }) => void
+  ): ((url: string, isRemote?: boolean, port?: number) => void) =>
+  (url: string, isRemote?: boolean, port?: number) => {
     try {
       onServer?.({
         url,
@@ -623,7 +621,6 @@ export function createPlanReadyNotifier(
       // Visible URL delivery is best-effort.
     }
   };
-}
 
 async function runPlanReview(input: {
   client: V2Client;
@@ -654,24 +651,24 @@ async function runPlanReview(input: {
         client: input.client,
         planContent: input.planContent,
         sharingEnabled: input.sharingEnabled,
-        ...(input.shareBaseUrl !== undefined
-          ? { shareBaseUrl: input.shareBaseUrl }
-          : {}),
-        ...(input.pasteApiUrl !== undefined
-          ? { pasteApiUrl: input.pasteApiUrl }
-          : {}),
+        ...(input.shareBaseUrl === undefined
+          ? {}
+          : { shareBaseUrl: input.shareBaseUrl }),
+        ...(input.pasteApiUrl === undefined
+          ? {}
+          : { pasteApiUrl: input.pasteApiUrl }),
         htmlContent: getPlanHtml(),
         timeoutSeconds: input.timeoutSeconds,
-        ...(input.abortSignal !== undefined
-          ? { abortSignal: input.abortSignal }
-          : {}),
+        ...(input.abortSignal === undefined
+          ? {}
+          : { abortSignal: input.abortSignal }),
         logReady: createPlanReadyNotifier(
           input.client,
           input.launch?.observer.onServer
         ),
-        ...(input.sessionBridge !== undefined
-          ? { sessionBridge: input.sessionBridge }
-          : {}),
+        ...(input.sessionBridge === undefined
+          ? {}
+          : { sessionBridge: input.sessionBridge }),
         ...(input.bridge.toolCapable ? { opencodeToolCapable: true } : {}),
       });
     } catch (error) {
@@ -689,13 +686,13 @@ async function runPlanReview(input: {
     planContent: input.planContent,
     cwd: input.directory,
     timeoutSeconds: input.timeoutSeconds,
-    ...(input.abortSignal !== undefined
-      ? { abortSignal: input.abortSignal }
-      : {}),
+    ...(input.abortSignal === undefined
+      ? {}
+      : { abortSignal: input.abortSignal }),
     bridge: input.bridge,
-    ...(input.sessionBridge !== undefined
-      ? { sessionBridge: input.sessionBridge }
-      : {}),
+    ...(input.sessionBridge === undefined
+      ? {}
+      : { sessionBridge: input.sessionBridge }),
     ...(input.launch ? { observer: input.launch.observer } : {}),
   });
 }
@@ -712,7 +709,7 @@ export async function resolveRootSession(
 ): Promise<{ root: string; subagent: boolean }> {
   let current = sessionID;
   const seen = new Set<string>([current]);
-  for (let depth = 0; depth < 16; depth++) {
+  for (let depth = 0; depth < 16; depth += 1) {
     let parentID: unknown;
     try {
       const session: unknown = await v2.session?.get?.({ sessionID: current });

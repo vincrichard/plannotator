@@ -105,42 +105,42 @@ export interface PiSessionBridgeHub {
   readonly hasActiveAsk: boolean;
 }
 
-function clearWatchdog(ask: ActiveAsk): void {
+const clearWatchdog = (ask: ActiveAsk): void => {
   if (ask.watchdog) {
     clearTimeout(ask.watchdog);
   }
   ask.watchdog = null;
-}
+};
 
-function clearSettlePoll(ask: ActiveAsk): void {
+const clearSettlePoll = (ask: ActiveAsk): void => {
   if (ask.settlePoll) {
     clearInterval(ask.settlePoll);
   }
   ask.settlePoll = null;
-}
+};
 
 /** How often an older Pi (no `agent_settled`) is checked for idleness after an error end. */
 const SETTLE_POLL_MS = 250;
 
-function lastAssistant(
+const lastAssistant = (
   messages: unknown
-): { stopReason?: string; errorMessage?: string } | undefined {
+): { stopReason?: string; errorMessage?: string } | undefined => {
   if (!Array.isArray(messages)) {
     return undefined;
   }
-  for (let i = messages.length - 1; i >= 0; i--) {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i] as { role?: string } | null;
     if (message?.role === "assistant") {
       return message as { stopReason?: string; errorMessage?: string };
     }
   }
   return undefined;
-}
+};
 
-export function createPiSessionBridgeHub(
+export const createPiSessionBridgeHub = (
   pi: HubPi,
   options: { startWatchdogMs?: number } = {}
-): PiSessionBridgeHub {
+): PiSessionBridgeHub => {
   const startWatchdogMs = options.startWatchdogMs ?? START_WATCHDOG_MS;
   let active: ActiveAsk | null = null;
   /** Between a `turn_start` and that turn's assistant message: where the loop delivers queued messages. */
@@ -491,4 +491,4 @@ export function createPiSessionBridgeHub(
       };
     },
   };
-}
+};

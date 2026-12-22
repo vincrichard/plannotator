@@ -34,41 +34,39 @@ const AGENT = {
   name: null,
 };
 
-function row(
+const row = (
   id: string,
   section: InboxListRow["section"],
   extra: Partial<InboxListRow> = {}
-): InboxListRow {
-  return {
-    thread_id: id,
-    project_id: "prj_1",
-    subject: `Subject ${id}`,
-    author: AGENT,
-    created_at: "2026-10-10T10:00:00.000Z",
-    last_at: "2026-10-10T10:00:00.000Z",
-    last_author: "agent",
-    message_count: 1,
-    resolved_at: null,
-    questions: {
-      open: 2,
-      picked: 0,
-      stopped: section === "stopped",
-      holds_up: section === "holding" ? ["a", "b"] : [],
-      prompt: null,
-    },
-    waiting_on_person: true,
-    project: { id: "prj_1", name: "payments-reconciliation-service-v2" },
-    thread_name: null,
-    section,
-    unread: true,
-    answered_not_sent: false,
-    waiting_since: null,
-    unseen: 0,
-    sent: null,
-    guide: false,
-    ...extra,
-  };
-}
+): InboxListRow => ({
+  thread_id: id,
+  project_id: "prj_1",
+  subject: `Subject ${id}`,
+  author: AGENT,
+  created_at: "2026-10-10T10:00:00.000Z",
+  last_at: "2026-10-10T10:00:00.000Z",
+  last_author: "agent",
+  message_count: 1,
+  resolved_at: null,
+  questions: {
+    open: 2,
+    picked: 0,
+    stopped: section === "stopped",
+    holds_up: section === "holding" ? ["a", "b"] : [],
+    prompt: null,
+  },
+  waiting_on_person: true,
+  project: { id: "prj_1", name: "payments-reconciliation-service-v2" },
+  thread_name: null,
+  section,
+  unread: true,
+  answered_not_sent: false,
+  waiting_since: null,
+  unseen: 0,
+  sent: null,
+  guide: false,
+  ...extra,
+});
 
 const SECTIONS: InboxListSection[] = [
   {
@@ -119,7 +117,7 @@ afterEach(() => {
   host = null;
 });
 
-function render(filtered: boolean, narrow = false): HTMLElement {
+const render = (filtered: boolean, narrow = false): HTMLElement => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -142,12 +140,12 @@ function render(filtered: boolean, narrow = false): HTMLElement {
     );
   });
   return host;
-}
+};
 
-function lines(
+const lines = (
   el: HTMLElement,
   id: string
-): { l1: string[]; subject: string; chips: string[] | null } {
+): { l1: string[]; subject: string; chips: string[] | null } => {
   const r = el.querySelector<HTMLElement>(`.ib-mrow[data-thread-id="${id}"]`);
   expect(r).not.toBeNull();
   const [m1, m2, m3] = [...r!.children] as HTMLElement[];
@@ -163,7 +161,7 @@ function lines(
     subject: m2.textContent ?? "",
     chips: m3 ? [...m3.children].map((c) => c.textContent ?? "") : null,
   };
-}
+};
 
 describe.if(hasDom)("the list on a phone", () => {
   test("every list, every width: mail rows only, never the wide row or the desktop two-line row", () => {
@@ -187,7 +185,7 @@ describe.if(hasDom)("the list on a phone", () => {
       l1: [
         "mark",
         "ib-p:payments-reconciliation-service-v2",
-        expect.stringMatching(/^ib-t:/),
+        expect.stringMatching(/^ib-t:/u),
       ],
       subject: "Subject msg_stop",
       chips: ["Stopped", "2 questions"],
@@ -203,7 +201,7 @@ describe.if(hasDom)("the list on a phone", () => {
       l1: [
         "mark",
         "ib-p:payments-reconciliation-service-v2",
-        expect.stringMatching(/^ib-t:/),
+        expect.stringMatching(/^ib-t:/u),
       ],
       subject: "Saved for Pi. It sees it when it checks.",
       chips: null,

@@ -43,14 +43,14 @@ const guide = (): CodeGuideOutput => ({
   unplacedFiles: [],
 });
 
-function repository() {
+const repository = () => {
   const cwd = mkdtempSync(join(tmpdir(), "guide-blocks-"));
   dirs.push(cwd);
   execFileSync("git", ["init", "-q"], { cwd });
   writeFileSync(join(cwd, "context.ts"), "first\nsecond\nthird\n");
   execFileSync("git", ["add", "context.ts"], { cwd });
   return cwd;
-}
+};
 
 test("context uses repository bytes, rejects traversal and symlinks, and retains captured versions", () => {
   const cwd = repository();

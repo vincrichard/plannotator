@@ -70,9 +70,10 @@ export const DEFAULT_GENERATED_PATTERNS: readonly string[] = [
 const DEFAULT_EXACT_NAMES = new Set(
   DEFAULT_GENERATED_PATTERNS.filter((p) => !p.startsWith("*."))
 );
-const DEFAULT_SUFFIXES = DEFAULT_GENERATED_PATTERNS.filter((p) =>
-  p.startsWith("*.")
-).map((p) => p.slice(1)); // "*.min.js" -> ".min.js"
+const DEFAULT_SUFFIXES = DEFAULT_GENERATED_PATTERNS.filter(
+  (p) => p.startsWith("*.")
+  // "*.min.js" -> ".min.js"
+).map((p) => p.slice(1));
 
 /**
  * Does the path's LAST segment match a built-in generated default? Pure and
@@ -80,7 +81,7 @@ const DEFAULT_SUFFIXES = DEFAULT_GENERATED_PATTERNS.filter((p) =>
  * workspace multi-repo folder-prefixed paths, PR worktrees, jj, GitButler,
  * P4) where attribute lookup is unavailable.
  */
-export function isDefaultGeneratedPath(path: string): boolean {
+export const isDefaultGeneratedPath = (path: string): boolean => {
   const name = path.slice(path.lastIndexOf("/") + 1);
   if (name.length === 0) {
     return false;
@@ -91,16 +92,16 @@ export function isDefaultGeneratedPath(path: string): boolean {
   return DEFAULT_SUFFIXES.some(
     (suffix) => name.length > suffix.length && name.endsWith(suffix)
   );
-}
+};
 
 /**
  * Name-based detection alone — the built-in defaults with no attribute
  * refinement. Deduplicated, input order preserved.
  */
-export function detectGeneratedFilesByName(paths: string[]): string[] {
+export const detectGeneratedFilesByName = (paths: string[]): string[] => {
   const unique = [...new Set(paths.filter((p) => p.length > 0))];
   return unique.filter(isDefaultGeneratedPath);
-}
+};
 
 /**
  * `git check-attr -z` emits NUL-separated triples: path, attribute name,
@@ -109,9 +110,9 @@ export function detectGeneratedFilesByName(paths: string[]): string[] {
  * UN-mark it — overriding the built-in defaults. `unspecified` (or any other
  * value) expresses no opinion and falls through to the defaults.
  */
-export function parseCheckAttrStates(
+export const parseCheckAttrStates = (
   stdout: string
-): Map<string, "set" | "unset" | "unspecified"> {
+): Map<string, "set" | "unset" | "unspecified"> => {
   const tokens = stdout.split("\0");
   const states = new Map<string, "set" | "unset" | "unspecified">();
   for (let i = 0; i + 2 < tokens.length; i += 3) {
@@ -130,7 +131,7 @@ export function parseCheckAttrStates(
     }
   }
   return states;
-}
+};
 
 /**
  * Resolve which of `paths` count as generated: built-in name defaults first,
@@ -140,11 +141,11 @@ export function parseCheckAttrStates(
  * Returns the generated subset in input order (deduplicated); an attribute
  * lookup failure leaves the name-based defaults standing.
  */
-export async function detectGeneratedFiles(
+export const detectGeneratedFiles = async (
   runtime: ReviewGitRuntime,
   cwd: string | undefined,
   paths: string[]
-): Promise<string[]> {
+): Promise<string[]> => {
   const unique = [...new Set(paths.filter((p) => p.length > 0))];
   if (unique.length === 0) {
     return [];
@@ -177,4 +178,4 @@ export async function detectGeneratedFiles(
   }
   // Report in input order so the sidecar is deterministic for a given diff.
   return unique.filter((p) => marked.has(p));
-}
+};

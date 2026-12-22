@@ -109,27 +109,27 @@ const post = (
     body: JSON.stringify(body),
   });
 
-async function rowOf(
+const rowOf = async (
   server: InboxServer,
   threadId: string
-): Promise<InboxListRow> {
+): Promise<InboxListRow> => {
   const model = (await (
     await fetch(url(server, "/api/inbox/threads"))
   ).json()) as { sections: InboxListSection[] };
   return model.sections
     .flatMap((s) => s.threads)
     .find((r) => r.thread_id === threadId)!;
-}
+};
 
-async function questionsOf(
+const questionsOf = async (
   server: InboxServer,
   threadId: string
-): Promise<InboxQuestion[]> {
+): Promise<InboxQuestion[]> => {
   const model = (await (
     await fetch(url(server, `/api/inbox/threads/${threadId}`))
   ).json()) as { thread: { messages: { questions?: InboxQuestion[] }[] } };
   return model.thread.messages.flatMap((m) => m.questions ?? []);
-}
+};
 
 describe("POST /api/inbox/threads/:id/read and /unread", () => {
   test("read moves the row to Quiet with its question closed; unread moves it back", async () => {

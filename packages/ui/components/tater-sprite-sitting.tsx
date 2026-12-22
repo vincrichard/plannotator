@@ -8,7 +8,8 @@ const NATIVE_SIZE = 96;
 const DISPLAY_SIZE = 64;
 const FRAMES = 12;
 const SCALE = DISPLAY_SIZE / NATIVE_SIZE;
-const TOTAL_WIDTH = NATIVE_SIZE * FRAMES * SCALE; // 768px at 64px scale
+// 768px at 64px scale
+const TOTAL_WIDTH = NATIVE_SIZE * FRAMES * SCALE;
 
 export const TaterSpriteSitting: React.FC = () => (
   <div

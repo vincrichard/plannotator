@@ -49,9 +49,8 @@ export interface TokenHoverCardProps {
   inert?: boolean;
 }
 
-function locationLabel(filePath: string, line: number): string {
-  return `${filePath}:${line}`;
-}
+const locationLabel = (filePath: string, line: number): string =>
+  `${filePath}:${line}`;
 
 /**
  * The card's contents, with no opinion about where the card sits.
@@ -66,7 +65,7 @@ function locationLabel(filePath: string, line: number): string {
  * will swallow. Every class, every section, and their order are otherwise
  * shared verbatim.
  */
-function TokenHoverCardContent({
+const TokenHoverCardContent = ({
   data,
   onSelectLocation,
   interactive = true,
@@ -74,7 +73,7 @@ function TokenHoverCardContent({
   data: TokenHoverState["data"];
   onSelectLocation: (location: TokenHoverLocation) => void;
   interactive?: boolean;
-}) {
+}) => {
   const {
     definition,
     alternateDefinition,
@@ -208,7 +207,7 @@ function TokenHoverCardContent({
       </div>
     </>
   );
-}
+};
 
 /**
  * The Tier 0 hover card: what the search actually found, and nothing it did
@@ -216,14 +215,14 @@ function TokenHoverCardContent({
  * uncertainty is expressed by SHOWING the alternative location, not by
  * describing the algorithm.
  */
-export function TokenHoverCard({
+export const TokenHoverCard = ({
   hover,
   onPointerEnter,
   onPointerLeave,
   onSelectLocation,
   layerClassName = "fixed z-[60]",
   inert = false,
-}: TokenHoverCardProps) {
+}: TokenHoverCardProps) => {
   const { data, rect } = hover;
   const cardRef = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<{
@@ -286,4 +285,4 @@ export function TokenHoverCard({
     </div>,
     document.body
   );
-}
+};

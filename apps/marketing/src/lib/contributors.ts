@@ -14,16 +14,16 @@ export interface Contributors {
 
 let cached: Contributors | null = null;
 
-const COAUTHOR_RE = /^Co-authored-by:\s*.+?\s*<([^>]+)>\s*$/gim;
-const NOREPLY_ID_RE = /^(\d+)\+([^@]+)@users\.noreply\.github\.com$/;
-const NOREPLY_LOGIN_RE = /^([^@]+)@users\.noreply\.github\.com$/;
+const COAUTHOR_RE = /^Co-authored-by:\s*.+?\s*<([^>]+)>\s*$/gimu;
+const NOREPLY_ID_RE = /^(\d+)\+([^@]+)@users\.noreply\.github\.com$/u;
+const NOREPLY_LOGIN_RE = /^([^@]+)@users\.noreply\.github\.com$/u;
 
-async function fetchJSON(url: string, headers: Record<string, string>) {
+const fetchJSON = async (url: string, headers: Record<string, string>) => {
   const res = await fetch(url, { headers });
   return res.ok ? await res.json() : null;
-}
+};
 
-async function fetchGraphQL(token: string, query: string) {
+const fetchGraphQL = async (token: string, query: string) => {
   const res = await fetch("https://api.github.com/graphql", {
     method: "POST",
     headers: {
@@ -33,9 +33,9 @@ async function fetchGraphQL(token: string, query: string) {
     body: JSON.stringify({ query }),
   });
   return res.ok ? await res.json() : null;
-}
+};
 
-export async function getContributors(): Promise<Contributors> {
+export const getContributors = async (): Promise<Contributors> => {
   if (cached) {
     return cached;
   }
@@ -186,4 +186,4 @@ export async function getContributors(): Promise<Contributors> {
     community: [...community.values()],
   };
   return cached;
-}
+};

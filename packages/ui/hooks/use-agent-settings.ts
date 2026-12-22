@@ -98,25 +98,30 @@ interface CodexSection {
 // Cursor/OpenCode have no per-model sub-settings (no effort/reasoning), so a
 // flat { model } section is enough — deliberately simpler than Claude/Codex.
 interface CursorSection {
-  model: string; // 'auto' or a discovered model id
+  // 'auto' or a discovered model id
+  model: string;
 }
 
 interface OpencodeSection {
-  model: string; // '' (default) or a discovered provider/model id
+  // '' (default) or a discovered provider/model id
+  model: string;
 }
 
 // Pi: flat model plus its single global reasoning knob (`--thinking`), which
 // applies to whatever model is selected — unlike Claude/Codex there is no
 // per-model effort map.
 interface PiSection {
-  model: string; // '' (default) or a discovered model id
-  thinking: string; // off | minimal | low | medium | high | xhigh
+  // '' (default) or a discovered model id
+  model: string;
+  // off | minimal | low | medium | high | xhigh
+  thinking: string;
 }
 
 // Copilot: flat model only, like Cursor/OpenCode (its --effort knob is
 // deliberately not surfaced yet — the CLI default is sensible).
 interface CopilotSection {
-  model: string; // '' (default) or a model id from `copilot help config`
+  // '' (default) or a model id from `copilot help config`
+  model: string;
 }
 
 export type AgentMode = "review" | "tour" | "guide";
@@ -205,21 +210,18 @@ const initialState: AgentSettingsState = {
 
 // A saved Claude/Codex section. Stale model ids are NOT migrated here: they
 // are resolved against the discovered catalog at read time (effectiveModel).
-function parseModelSection<P>(
+const parseModelSection = <P>(
   section: { model?: unknown; perModel?: unknown } | undefined,
   fallback: string
-): { model: string; perModel: Record<string, P> } {
-  return {
-    model: typeof section?.model === "string" ? section.model : fallback,
-    perModel: (section?.perModel as Record<string, P> | undefined) ?? {},
-  };
-}
+): { model: string; perModel: Record<string, P> } => ({
+  model: typeof section?.model === "string" ? section.model : fallback,
+  perModel: (section?.perModel as Record<string, P> | undefined) ?? {},
+});
 
-function parseEngine(value: unknown): AgentEngine {
-  return value === "codex" ? "codex" : "claude";
-}
+const parseEngine = (value: unknown): AgentEngine =>
+  value === "codex" ? "codex" : "claude";
 
-function parseReviewEngine(value: unknown): ReviewEngine {
+const parseReviewEngine = (value: unknown): ReviewEngine => {
   if (value === "cursor") {
     return "cursor";
   }
@@ -233,21 +235,21 @@ function parseReviewEngine(value: unknown): ReviewEngine {
     return "copilot";
   }
   return parseEngine(value);
-}
+};
 
-function parseMode(value: unknown): AgentMode | undefined {
+const parseMode = (value: unknown): AgentMode | undefined => {
   if (value === "review" || value === "tour" || value === "guide") {
     return value;
   }
   return undefined;
-}
+};
 
 // Parse the per-engine review map, migrating the old flat global `reviewProfileId`:
 // seed every engine with it so an existing pick isn't lost; engines diverge from there.
-export function parseReviewProfileByEngine(parsed: {
+export const parseReviewProfileByEngine = (parsed: {
   reviewProfileByEngine?: unknown;
   reviewProfileId?: unknown;
-}): Record<ReviewEngine, string> {
+}): Record<ReviewEngine, string> => {
   const byEngine = parsed.reviewProfileByEngine as
     | Record<string, unknown>
     | undefined;
@@ -261,9 +263,9 @@ export function parseReviewProfileByEngine(parsed: {
       typeof byEngine?.[engine] === "string" ? byEngine[engine] : legacy;
   }
   return out;
-}
+};
 
-function readCookie(): AgentSettingsState {
+const readCookie = (): AgentSettingsState => {
   const raw = getItem(COOKIE_KEY);
   if (!raw) {
     return initialState;
@@ -273,7 +275,7 @@ function readCookie(): AgentSettingsState {
     const selectedMode =
       parseMode(parsed.selectedMode) ?? initialState.selectedMode;
     return {
-      ...(selectedMode !== undefined ? { selectedMode } : {}),
+      ...(selectedMode === undefined ? {} : { selectedMode }),
       reviewEngine: parseReviewEngine(parsed.reviewEngine),
       reviewProfileByEngine: parseReviewProfileByEngine(parsed),
       tourEngine: parseEngine(parsed.tourEngine),
@@ -353,7 +355,7 @@ function readCookie(): AgentSettingsState {
   } catch {
     return initialState;
   }
-}
+};
 
 /**
  * The model a launch actually uses: the saved pick when the catalog offers it,
@@ -361,38 +363,36 @@ function readCookie(): AgentSettingsState {
  * time (the saved cookie is never rewritten), and only once the catalog has
  * settled — before that the saved pick is used as-is.
  */
-export function effectiveModel(
+export const effectiveModel = (
   catalog: ModelCatalog | undefined,
   saved: string,
   surfaceDefault: string
-): string {
-  return catalog?.settled
+): string =>
+  catalog?.settled
     ? resolveModelChoice(saved, catalog.models, surfaceDefault)
     : saved;
-}
 
 /** The effort a launch uses: clamped to what the effective model accepts ('' = none). */
-export function effectiveEffort(
+export const effectiveEffort = (
   catalog: ModelCatalog | undefined,
   model: string,
   effort: string
-): string {
-  return catalog?.settled
+): string =>
+  catalog?.settled
     ? resolveEffortChoice(effort, catalog.models, model)
     : effort;
-}
 
 /**
  * Fast mode only for a model that offers it, and never carried over to a
  * DIFFERENT model that replaced a stale saved pick (the fast choice was made
  * for the old model). A saved '' is "the tool's default", not a replacement.
  */
-export function effectiveFast(
+export const effectiveFast = (
   catalog: ModelCatalog | undefined,
   savedModel: string,
   model: string,
   fast: boolean
-): boolean {
+): boolean => {
   if (!fast || !catalog?.settled) {
     return fast;
   }
@@ -401,9 +401,9 @@ export function effectiveFast(
   }
   const entry = catalog.models.find((m) => m.id === model);
   return entry ? entry.fastMode === true : fast;
-}
+};
 
-export function useAgentSettings(catalogs?: ModelCatalogs) {
+export const useAgentSettings = (catalogs?: ModelCatalogs) => {
   const [state, setState] = useState<AgentSettingsState>(readCookie);
   // Serialized form of the state this instance knows is already persisted
   // and broadcast. The persist effect compares VALUES against this instead
@@ -844,4 +844,4 @@ export function useAgentSettings(catalogs?: ModelCatalogs) {
     setGuidePiThinking,
     setGuideCopilotModel,
   };
-}
+};

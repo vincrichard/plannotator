@@ -72,7 +72,7 @@ const THREE = [
   ":::",
 ].join("\n");
 
-function setup(dir?: string) {
+const setup = (dir?: string) => {
   const opened = open(dir);
   const project = opened.store.ensureProject({
     name: "billing",
@@ -89,21 +89,18 @@ function setup(dir?: string) {
     InboxQuestion,
   ];
   return { ...opened, project, asked, questions };
-}
+};
 
-function pickFor(q: InboxQuestion, label: string): QuestionAnswer {
-  return {
-    v: 1,
-    key: q.key,
-    kind: q.kind,
-    prompt: q.prompt,
-    selected: [label],
-  };
-}
+const pickFor = (q: InboxQuestion, label: string): QuestionAnswer => ({
+  v: 1,
+  key: q.key,
+  kind: q.kind,
+  prompt: q.prompt,
+  selected: [label],
+});
 
-function rowOf(store: InboxStore, threadId: string) {
-  return store.listRows().find((r) => r.thread_id === threadId)!;
-}
+const rowOf = (store: InboxStore, threadId: string) =>
+  store.listRows().find((r) => r.thread_id === threadId)!;
 
 describe("Mark read", () => {
   test("moves the thread to Quiet and closes every waiting question as a skip; a pick saved is kept for Undo", () => {
@@ -120,7 +117,8 @@ describe("Mark read", () => {
     const row = store.markRead(asked.id, true);
     expect(row.section).toBe("quiet");
     expect(row.read_at).toBe("2026-10-11T15:00:00.000Z");
-    expect(row.unseen).toBe(0); // a Mark read is a look
+    // a Mark read is a look
+    expect(row.unseen).toBe(0);
     expect(row.questions).toMatchObject({ open: 0, picked: 0, stopped: false });
     for (const q of store.questionsOf(asked.id)) {
       expect(q.state).toBe("closed");
@@ -317,7 +315,7 @@ describe("a Send skips what it leaves unanswered", () => {
     expect(body).toContain(
       "0 of 3 questions answered. 3 were not answered in this reply; treat them as skipped, and ask again if you still need them."
     );
-    expect(body.match(/Skipped \(not answered in this reply\)/g)).toHaveLength(
+    expect(body.match(/Skipped \(not answered in this reply\)/gu)).toHaveLength(
       3
     );
     for (const q of result.questions) {

@@ -24,7 +24,7 @@ interface ScrollCall {
 }
 
 /** A viewport that reports overflow and records the scrolls asked of it. */
-function makeViewport(): { el: HTMLElement; calls: ScrollCall[] } {
+const makeViewport = (): { el: HTMLElement; calls: ScrollCall[] } => {
   const el = document.createElement("main");
   el.style.overflowY = "auto";
   Object.defineProperty(el, "scrollHeight", {
@@ -34,39 +34,39 @@ function makeViewport(): { el: HTMLElement; calls: ScrollCall[] } {
   Object.defineProperty(el, "clientHeight", { configurable: true, value: 800 });
   const calls: ScrollCall[] = [];
   el.scrollBy = ((options: ScrollToOptions) => {
-    calls.push(options.top !== undefined ? { top: options.top } : {});
+    calls.push(options.top === undefined ? {} : { top: options.top });
   }) as HTMLElement["scrollBy"];
   el.scrollTo = ((options: ScrollToOptions) => {
-    calls.push(options.top !== undefined ? { top: options.top } : {});
+    calls.push(options.top === undefined ? {} : { top: options.top });
   }) as HTMLElement["scrollTo"];
   const paragraph = document.createElement("p");
   paragraph.textContent = "Document text";
   el.append(paragraph);
   document.body.append(el);
   return { el, calls };
-}
+};
 
-function Harness({
+const Harness = ({
   viewport,
   enabled,
 }: {
   viewport: HTMLElement;
   enabled: boolean;
-}) {
+}) => {
   useScrollKeyRouting({ viewport, enabled });
   return null;
-}
+};
 
-async function mount(viewport: HTMLElement, enabled = true): Promise<void> {
+const mount = async (viewport: HTMLElement, enabled = true): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root?.render(<Harness viewport={viewport} enabled={enabled} />);
   });
-}
+};
 
-function key(target: EventTarget, init: KeyboardEventInit): KeyboardEvent {
+const key = (target: EventTarget, init: KeyboardEventInit): KeyboardEvent => {
   const event = new KeyboardEvent("keydown", {
     bubbles: true,
     cancelable: true,
@@ -74,13 +74,13 @@ function key(target: EventTarget, init: KeyboardEventInit): KeyboardEvent {
   });
   target.dispatchEvent(event);
   return event;
-}
+};
 
-function pointerDown(target: EventTarget): void {
+const pointerDown = (target: EventTarget): void => {
   target.dispatchEvent(
     new PointerEvent("pointerdown", { bubbles: true, cancelable: true })
   );
-}
+};
 
 // Plain objects, not `new KeyboardEvent`: this block runs in the non-DOM job too.
 const k = (init: Partial<ScrollKeyInput> & { key: string }) =>

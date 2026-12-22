@@ -109,7 +109,7 @@ export interface FileBrowserWatchRegistry<S> {
 const DEFAULT_TEARDOWN_GRACE_MS = 30_000;
 const DEFAULT_DEBOUNCE_MS = 180;
 
-function getFileSignature(filePath: string): string {
+const getFileSignature = (filePath: string): string => {
   try {
     const stats = statSync(filePath, { bigint: true });
     return stats.isDirectory()
@@ -118,13 +118,13 @@ function getFileSignature(filePath: string): string {
   } catch {
     return "missing";
   }
-}
+};
 
-export function createExactFileWatchListener(
+export const createExactFileWatchListener = (
   watchPath: string,
   exactFilePath: string,
   onChange: () => void
-): (event: unknown, filename: string | Buffer | null | undefined) => void {
+): ((event: unknown, filename: string | Buffer | null | undefined) => void) => {
   let signature = getFileSignature(exactFilePath);
   return (_event, filename) => {
     try {
@@ -142,15 +142,14 @@ export function createExactFileWatchListener(
       // A watcher event must never take down the server.
     }
   };
-}
+};
 
-function nativeRecursiveSupported(): boolean {
-  return process.platform === "darwin" || process.platform === "win32";
-}
+const nativeRecursiveSupported = (): boolean =>
+  process.platform === "darwin" || process.platform === "win32";
 
-export function createFileBrowserWatchRegistry<S>(
+export const createFileBrowserWatchRegistry = <S>(
   initialOptions: FileBrowserWatchRegistryOptions<S>
-): FileBrowserWatchRegistry<S> {
+): FileBrowserWatchRegistry<S> => {
   const options = { ...initialOptions };
   const watchers = new Map<string, WatchEntry<S>>();
   let contentWatcherStarts = 0;
@@ -159,7 +158,7 @@ export function createFileBrowserWatchRegistry<S>(
     options.teardownGraceMs ?? DEFAULT_TEARDOWN_GRACE_MS;
   const debounceMs = () => options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
 
-  function broadcast(entry: WatchEntry<S>, reason: "files" | "git"): void {
+  const broadcast = (entry: WatchEntry<S>, reason: "files" | "git"): void => {
     const hadSubscribers = entry.subscribers.size > 0;
     for (const [subscriber, clientDirPath] of entry.subscribers) {
       const event: FileBrowserChangeEvent = {
@@ -184,12 +183,12 @@ export function createFileBrowserWatchRegistry<S>(
     if (hadSubscribers && entry.subscribers.size === 0) {
       scheduleTeardown(entry);
     }
-  }
+  };
 
-  function scheduleBroadcast(
+  const scheduleBroadcast = (
     entry: WatchEntry<S>,
     reason: "files" | "git"
-  ): void {
+  ): void => {
     if (entry.closed) {
       return;
     }
@@ -200,20 +199,19 @@ export function createFileBrowserWatchRegistry<S>(
       entry.debounceTimer = null;
       broadcast(entry, reason);
     }, debounceMs());
-  }
+  };
 
-  function isCurrent(entry: WatchEntry<S>): boolean {
-    return !entry.closed && watchers.get(entry.key) === entry;
-  }
+  const isCurrent = (entry: WatchEntry<S>): boolean =>
+    !entry.closed && watchers.get(entry.key) === entry;
 
-  function startChokidarContentWatcher(
+  const startChokidarContentWatcher = (
     entry: WatchEntry<S>,
     target: FileBrowserWatchTarget
-  ): ChokidarWatcher {
+  ): ChokidarWatcher => {
     const watcher = chokidar.watch(target.watchPath, {
       ignoreInitial: true,
       persistent: true,
-      ...(target.ignored !== undefined ? { ignored: target.ignored } : {}),
+      ...(target.ignored === undefined ? {} : { ignored: target.ignored }),
       awaitWriteFinish: {
         stabilityThreshold: 120,
         pollInterval: 30,
@@ -226,12 +224,12 @@ export function createFileBrowserWatchRegistry<S>(
       scheduleBroadcast(entry, "files");
     });
     return watcher;
-  }
+  };
 
-  function startContentWatcher(
+  const startContentWatcher = (
     entry: WatchEntry<S>,
     target: FileBrowserWatchTarget
-  ): void {
+  ): void => {
     contentWatcherStarts += 1;
     if (target.exactFilePath) {
       const { exactFilePath } = target;
@@ -303,12 +301,12 @@ export function createFileBrowserWatchRegistry<S>(
       }
     }
     entry.contentWatcher = startChokidarContentWatcher(entry, target);
-  }
+  };
 
-  function buildWatchers(
+  const buildWatchers = (
     entry: WatchEntry<S>,
     target: FileBrowserWatchTarget
-  ): void {
+  ): void => {
     if (!isCurrent(entry)) {
       return;
     }
@@ -352,9 +350,9 @@ export function createFileBrowserWatchRegistry<S>(
         error
       );
     }
-  }
+  };
 
-  function closeEntry(entry: WatchEntry<S>): void {
+  const closeEntry = (entry: WatchEntry<S>): void => {
     entry.closed = true;
     if (entry.debounceTimer) {
       clearTimeout(entry.debounceTimer);
@@ -381,7 +379,7 @@ export function createFileBrowserWatchRegistry<S>(
     if (watchers.get(entry.key) === entry) {
       watchers.delete(entry.key);
     }
-  }
+  };
 
   function scheduleTeardown(entry: WatchEntry<S>): void {
     if (entry.closed) {
@@ -462,4 +460,4 @@ export function createFileBrowserWatchRegistry<S>(
       Object.assign(options, overrides);
     },
   };
-}
+};

@@ -31,7 +31,7 @@ interface FakeContext extends ModelContextLike {
   registrations: number;
 }
 
-function fakeContext(): FakeContext {
+const fakeContext = (): FakeContext => {
   const tools = new Map<string, ModelContextToolDescriptor>();
   const ctx: FakeContext = {
     tools,
@@ -52,13 +52,13 @@ function fakeContext(): FakeContext {
     },
   };
   return ctx;
-}
+};
 
 const originalDescriptor = hasDom
   ? Object.getOwnPropertyDescriptor(document, "modelContext")
   : undefined;
 
-function installFake(ctx: FakeContext | null) {
+const installFake = (ctx: FakeContext | null) => {
   if (ctx) {
     Object.defineProperty(document, "modelContext", {
       configurable: true,
@@ -69,9 +69,9 @@ function installFake(ctx: FakeContext | null) {
   } else {
     delete (document as unknown as Record<string, unknown>).modelContext;
   }
-}
+};
 
-function Harness({
+const Harness = ({
   active,
   handler,
   onResult,
@@ -79,7 +79,7 @@ function Harness({
   active: boolean;
   handler: () => string;
   onResult: (r: { available: boolean; registered: boolean }) => void;
-}) {
+}) => {
   const build = React.useCallback(
     () => [
       defineTool<Record<string, never>, string>({
@@ -99,13 +99,15 @@ function Harness({
   });
   onResult(result);
   return null;
-}
+};
 
-async function mount(el: React.ReactElement): Promise<{
+const mount = async (
+  el: React.ReactElement
+): Promise<{
   root: Root;
   rerender: (next: React.ReactElement) => Promise<void>;
   unmount: () => Promise<void>;
-}> {
+}> => {
   const host = document.createElement("div");
   document.body.append(host);
   let root!: Root;
@@ -127,7 +129,7 @@ async function mount(el: React.ReactElement): Promise<{
       host.remove();
     },
   };
-}
+};
 
 afterEach(() => {
   resetWebMcpPolicy();
@@ -250,7 +252,7 @@ describe.skipIf(!hasDom)("useToolset", () => {
     installFake(null);
     let last = { available: true, registered: true };
     let built = 0;
-    function Probe() {
+    const Probe = () => {
       const result = useToolset({
         id: "probe",
         build: () => {
@@ -262,7 +264,7 @@ describe.skipIf(!hasDom)("useToolset", () => {
       });
       last = result;
       return null;
-    }
+    };
     const view = await mount(<Probe />);
     expect(last).toEqual({ available: false, registered: false });
     expect(built).toBe(0);

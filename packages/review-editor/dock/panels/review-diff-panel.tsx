@@ -171,7 +171,7 @@ export const ReviewFileDiff: React.FC<{
               ? {
                   file,
                   range: selection,
-                  ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+                  ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
                 }
               : undefined
           );
@@ -230,7 +230,7 @@ export const ReviewFileDiff: React.FC<{
               ? {
                   file,
                   range: selection,
-                  ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+                  ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
                   contents: reference.fileContents,
                 }
               : undefined

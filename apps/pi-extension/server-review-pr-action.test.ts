@@ -37,11 +37,11 @@ const fileComment: PRReviewFileComment = {
   body: "Handle this failure.",
 };
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 afterEach(() => {
   if (originalAI === undefined) {
@@ -69,10 +69,10 @@ afterEach(() => {
   }
 });
 
-async function withReviewServer(
+const withReviewServer = async (
   submit: (...args: unknown[]) => Promise<PRReviewSubmissionResult>,
   run: (url: string) => Promise<void>
-): Promise<void> {
+): Promise<void> => {
   process.env.PLANNOTATOR_AI = "disabled";
   process.env.PLANNOTATOR_DATA_DIR = makeTempDir(
     "plannotator-pi-pr-action-data-"
@@ -91,10 +91,10 @@ async function withReviewServer(
   } finally {
     server.stop();
   }
-}
+};
 
-async function postReview(url: string): Promise<Response> {
-  return await fetch(`${url}/api/pr-action`, {
+const postReview = async (url: string): Promise<Response> =>
+  await fetch(`${url}/api/pr-action`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -103,7 +103,6 @@ async function postReview(url: string): Promise<Response> {
       fileComments: [fileComment],
     }),
   });
-}
 
 describe("Pi /api/pr-action submission contract", () => {
   test("returns complete success", async () => {

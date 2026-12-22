@@ -47,10 +47,10 @@ import type { T3ThreadRead } from "./t3-client";
  * finished. A run still going is the one that called `last` (its "opening it
  * now" text) or one not done writing, so its messages are skipped.
  */
-export function lastFinishedAssistantMessage(
+export const lastFinishedAssistantMessage = (
   snapshot: T3ThreadRead,
   threadId: string
-): T3ThreadRead["items"][number] | undefined {
+): T3ThreadRead["items"][number] | undefined => {
   const unfinished = new Set(
     snapshot.recentRuns
       .filter((run) => !T3_TERMINAL.has(run.status))
@@ -70,7 +70,7 @@ export function lastFinishedAssistantMessage(
         !(item.runId && unfinished.has(item.runId))
     )
     .at(-1);
-}
+};
 
 /** A launch with no ready line this long after it was made is abandoned (the opening window is 30 s). */
 export const T3_OPEN_ABANDONED_MS = 60_000;
@@ -79,14 +79,14 @@ export const T3_REVIEW_KEEP_MS = 24 * 60 * 60_000;
 /** How long a review that failed or was refused keeps its folder (decision and logs, for a person). */
 export const T3_FAILED_REVIEW_KEEP_MS = 7 * 24 * 60 * 60_000;
 
-function processAlive(pid: number): boolean {
+const processAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
     return (error as { code?: string }).code === "EPERM";
   }
-}
+};
 
 interface Review {
   id: string;
@@ -128,7 +128,7 @@ export class T3Reviews {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.prune();
     for (const id of readdirSync(directory)) {
-      if (!/^pn-[0-9a-f]{6}$/.test(id)) {
+      if (!/^pn-[0-9a-f]{6}$/u.test(id)) {
         continue;
       }
       try {
@@ -152,7 +152,7 @@ export class T3Reviews {
    */
   prune(now = Date.now()): void {
     for (const id of readdirSync(this.directory)) {
-      if (!/^pn-[0-9a-f]{6}$/.test(id) || this.reviews.has(id)) {
+      if (!/^pn-[0-9a-f]{6}$/u.test(id) || this.reviews.has(id)) {
         continue;
       }
       const folder = join(this.directory, id);
@@ -217,15 +217,15 @@ export class T3Reviews {
           continue;
         }
         review.port = value.port;
-        if (value.url !== undefined) {
-          review.url = value.url;
-        } else {
+        if (value.url === undefined) {
           delete review.url;
-        }
-        if (value.target !== undefined) {
-          review.target = value.target;
         } else {
+          review.url = value.url;
+        }
+        if (value.target === undefined) {
           delete review.target;
+        } else {
+          review.target = value.target;
         }
         review.subject =
           plannotatorTargetSubject(
@@ -329,8 +329,8 @@ export class T3Reviews {
       kind: review.kind,
       subject: review.subject,
       sessionId: review.id,
-      ...(review.target !== undefined ? { target: review.target } : {}),
-      ...(review.gate !== undefined ? { gate: review.gate } : {}),
+      ...(review.target === undefined ? {} : { target: review.target }),
+      ...(review.gate === undefined ? {} : { gate: review.gate }),
       directory: join(this.directory, review.id),
     });
     if (decision.action === "send") {
@@ -396,11 +396,11 @@ export class T3Reviews {
   private async open(
     input: PlannotatorToolInput & { action: Review["kind"] }
   ): Promise<string> {
-    this.opening++;
+    this.opening += 1;
     try {
       return await this.openReview(input);
     } finally {
-      this.opening--;
+      this.opening -= 1;
     }
   }
 
@@ -551,7 +551,7 @@ export class T3Reviews {
             id: review.id,
             kind: review.kind,
             subject: review.subject,
-            ...(review.url !== undefined ? { url: review.url } : {}),
+            ...(review.url === undefined ? {} : { url: review.url }),
             ageMs: Date.now() - review.createdAt,
             state: existsSync(this.path(review, "result.json"))
               ? "decided"

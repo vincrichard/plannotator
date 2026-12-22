@@ -119,11 +119,11 @@ describe.if(hasDom)(
       added: { filePath: string; hunks: SuggestionHunk[] }[];
     }
 
-    async function mountHarness(): Promise<Harness> {
+    const mountHarness = async (): Promise<Harness> => {
       const fileDiff = {
         name: "src/calc.ts",
         isPartial: false,
-        additionLines: PRE_EDIT.split(/(?<=\n)/),
+        additionLines: PRE_EDIT.split(/(?<=\n)/u),
         hunks: [],
       } as unknown as FileDiffMetadata;
       const item = {
@@ -148,7 +148,7 @@ describe.if(hasDom)(
       const fileSetKeyRef = { current: "gen-1" };
       let api: EditSessionApi | null = null;
 
-      function HookHost() {
+      const HookHost = () => {
         const viewerRef = useRef<CodeViewHandle<DiffAnnotationMetadata> | null>(
           handle
         );
@@ -169,7 +169,7 @@ describe.if(hasDom)(
           refreshItem: () => {},
         });
         return null;
-      }
+      };
 
       host = document.createElement("div");
       document.body.append(host);
@@ -185,15 +185,17 @@ describe.if(hasDom)(
       for (
         let i = 0;
         i < 20 && api!.editingItemIdRef.current !== item.id;
-        i++
+        i += 1
       ) {
         await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 5));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 5);
+          });
         });
       }
       expect(api!.editingItemIdRef.current).toBe(item.id);
       return { api: api!, item, fileSetKeyRef, added };
-    }
+    };
 
     test("dirty session prompts and keeps recovered edits as suggestions on confirm", async () => {
       const { api, item, fileSetKeyRef, added } = await mountHarness();
@@ -208,7 +210,8 @@ describe.if(hasDom)(
           contents: "line one\nline 2 edited\nline three\n",
         });
       });
-      fileSetKeyRef.current = "gen-2"; // sort-order flip, diff switch, etc.
+      // sort-order flip, diff switch, etc.
+      fileSetKeyRef.current = "gen-2";
       await act(async () => {
         api.handleFileSetChange();
       });
@@ -235,7 +238,7 @@ describe.if(hasDom)(
       const { api, item, fileSetKeyRef, added } = await mountHarness();
       let prompted = 0;
       window.confirm = () => {
-        prompted++;
+        prompted += 1;
         return false;
       };
 
@@ -256,7 +259,7 @@ describe.if(hasDom)(
       const { api, fileSetKeyRef, added } = await mountHarness();
       let prompted = 0;
       window.confirm = () => {
-        prompted++;
+        prompted += 1;
         return true;
       };
 
@@ -274,7 +277,7 @@ describe.if(hasDom)(
       const { api, item, fileSetKeyRef, added } = await mountHarness();
       let prompted = 0;
       window.confirm = () => {
-        prompted++;
+        prompted += 1;
         return true;
       };
 

@@ -1,16 +1,16 @@
 import { dirname } from "node:path";
 
-export function applyAnnotateDocSessionParams(
+export const applyAnnotateDocSessionParams = (
   requestUrl: string,
   sourceFilePath: string,
   convertHtml: boolean
-): { url: string; changed: boolean } {
+): { url: string; changed: boolean } => {
   const docUrl = new URL(requestUrl);
   let changed = false;
 
   if (
     !docUrl.searchParams.has("base") &&
-    !/^https?:\/\//i.test(sourceFilePath)
+    !/^https?:\/\//iu.test(sourceFilePath)
   ) {
     docUrl.searchParams.set("base", dirname(sourceFilePath));
     changed = true;
@@ -22,4 +22,4 @@ export function applyAnnotateDocSessionParams(
   }
 
   return { url: docUrl.toString(), changed };
-}
+};

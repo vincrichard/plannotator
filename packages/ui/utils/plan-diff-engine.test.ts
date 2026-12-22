@@ -50,7 +50,7 @@ describe("computePlanDiff — a quote holding a code fence diffs as one unit", (
     "# Plan\n\n> Steps:\n>\n> ```\n> step one\n> step two\n> ```\n>\n> Done.\n\nAfter.\n";
   const NEW = OLD.replace("step two", "step 2");
   const fenceLines = (text: string) =>
-    text.split("\n").filter((line) => /^\s*(>\s?)+`{3,}/.test(line)).length;
+    text.split("\n").filter((line) => /^\s*(>\s?)+`{3,}/u.test(line)).length;
 
   test("the edit is one modified quote, both sides whole", () => {
     const { blocks } = computePlanDiff(OLD, NEW);
@@ -168,7 +168,7 @@ describe("computeInlineDiff — qualification gate", () => {
     );
     const serialized = result.tokens.map((t) => t.value).join("");
     // Sentinels must not leak through
-    expect(serialized).not.toMatch(/PLDIFFCODE/);
+    expect(serialized).not.toMatch(/PLDIFFCODE/u);
     // The two code spans appear in the restored output, one on each side
     const removed = result.tokens
       .filter((t) => t.type === "removed")
@@ -225,8 +225,8 @@ describe("computeInlineDiff — token content", () => {
 
 // Helper to build a unified <ins>/<del>-wrapped string from a computeInlineDiff
 // result for readable assertions in tests below.
-function unify(result: { tokens: InlineDiffToken[] } | null) {
-  return must(result, "inline diff")
+const unify = (result: { tokens: InlineDiffToken[] } | null) =>
+  must(result, "inline diff")
     .tokens.map((t) => {
       if (t.type === "added") {
         return `<ins>${t.value}</ins>`;
@@ -237,7 +237,6 @@ function unify(result: { tokens: InlineDiffToken[] } | null) {
       return t.value;
     })
     .join("");
-}
 
 describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
   test("single-word bold swap atomizes as one phrase per side", () => {
@@ -260,11 +259,11 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
     expect(u).toContain("<ins>**final analysis**</ins>");
     // No literal unbalanced `**` outside diff tags.
     expect(u).not.toMatch(
-      /\*\*[^*]*\*\*/g.test(
-        u.replaceAll(/<(?:ins|del)>[\s\S]*?<\/(?:ins|del)>/g, "")
+      /\*\*[^*]*\*\*/gu.test(
+        u.replaceAll(/<(?:ins|del)>[\s\S]*?<\/(?:ins|del)>/gu, "")
       )
-        ? /.*/
-        : /never/
+        ? /.*/u
+        : /never/u
     );
   });
 
@@ -310,7 +309,7 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
     // the round-trip.
     expect(u).toContain("my__var__name");
     expect(u).toContain("my__var__names");
-    expect(u).not.toMatch(/PLDIFFEMPH/);
+    expect(u).not.toMatch(/PLDIFFEMPH/u);
   });
 
   test("word-boundary guard: single-underscore intraword preserved (`snake_case`)", () => {
@@ -319,7 +318,7 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
     const u = unify(r);
     expect(u).toContain("snake_case");
     expect(u).toContain("snake_casey");
-    expect(u).not.toMatch(/PLDIFFEMPH/);
+    expect(u).not.toMatch(/PLDIFFEMPH/u);
   });
 
   test("nested triple `***foo***` atomizes as one token", () => {
@@ -363,7 +362,7 @@ describe("computeInlineDiff — emphasis pair atomization (A3)", () => {
     expect(u).toContain("<del>`foo()`</del>");
     expect(u).toContain("<ins>`bar()`</ins>");
     expect(u).toContain("**bold text**");
-    expect(u).not.toMatch(/PLDIFF(?:CODE|LINK|EMPH)/);
+    expect(u).not.toMatch(/PLDIFF(?:CODE|LINK|EMPH)/u);
   });
 });
 
@@ -380,7 +379,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
     // No partial-word fragmentation.
     expect(u).not.toContain("<del>five</del>");
     expect(u).not.toContain("<ins>nine</ins>");
-    expect(u).not.toMatch(/PLDIFFHY/);
+    expect(u).not.toMatch(/PLDIFFHY/u);
   });
 
   test("digit-letter compound swaps whole token (64-byte → 2048-bit)", () => {
@@ -389,7 +388,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
     const u = unify(r);
     expect(u).toContain("<del>64-byte</del>");
     expect(u).toContain("<ins>2048-bit</ins>");
-    expect(u).not.toMatch(/PLDIFFHY/);
+    expect(u).not.toMatch(/PLDIFFHY/u);
   });
 
   test("multi-hyphen compound atomizes fully (state-of-the-art → state-of-the-craft)", () => {
@@ -401,7 +400,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
     const u = unify(r);
     expect(u).toContain("<del>state-of-the-art</del>");
     expect(u).toContain("<ins>state-of-the-craft</ins>");
-    expect(u).not.toMatch(/PLDIFFHY/);
+    expect(u).not.toMatch(/PLDIFFHY/u);
   });
 
   test("hyphenated compound unchanged between versions stays unchanged", () => {
@@ -415,7 +414,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
     expect(u).toContain("cookie-based");
     expect(u).toContain("<del>nightly</del>");
     expect(u).toContain("<ins>daily</ins>");
-    expect(u).not.toMatch(/PLDIFFHY/);
+    expect(u).not.toMatch(/PLDIFFHY/u);
   });
 
   test("leading/trailing dash is not substituted (em-dash-like prose)", () => {
@@ -425,7 +424,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
     const u = unify(r);
     expect(u).toContain("<del>bar</del>");
     expect(u).toContain("<ins>baz</ins>");
-    expect(u).not.toMatch(/PLDIFFHY/);
+    expect(u).not.toMatch(/PLDIFFHY/u);
   });
 
   test("hyphens inside bold phrase stay atomic via emphasis pass, not corrupted", () => {
@@ -437,7 +436,7 @@ describe("computeInlineDiff — hyphenated compound atomization", () => {
     const u = unify(r);
     expect(u).toContain("<del>**cookie-based**</del>");
     expect(u).toContain("<ins>**token-based**</ins>");
-    expect(u).not.toMatch(/PLDIFFHY/);
+    expect(u).not.toMatch(/PLDIFFHY/u);
   });
 });
 

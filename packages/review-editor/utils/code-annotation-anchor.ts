@@ -27,15 +27,15 @@ export const MAX_ANCHOR_TEXT_CHARS = 20_000;
 /** Lines of surrounding context recorded on each side of the anchor. */
 export const ANCHOR_CONTEXT_LINES = 2;
 
-const HUNK_CONTEXT = /^@@ [^@]* @@ ?(.*)$/;
+const HUNK_CONTEXT = /^@@ [^@]* @@ ?(.*)$/u;
 
 /** Every line of one side of a single file's patch, keyed by line number,
  *  plus the function-context text of the hunk header each line sits under
  *  (`@@ ... @@ function f() {` → `function f() {`). */
-function patchSideLines(
+const patchSideLines = (
   filePatch: string,
   side: "old" | "new"
-): Map<number, string> & { hunkContext: Map<number, string> } {
+): Map<number, string> & { hunkContext: Map<number, string> } => {
   const lines = new Map<number, string>() as Map<number, string> & {
     hunkContext: Map<number, string>;
   };
@@ -50,28 +50,25 @@ function patchSideLines(
     }
   }
   return lines;
-}
+};
 
-function validRange(start: number, end: number): boolean {
-  return (
-    Number.isInteger(start) &&
-    Number.isInteger(end) &&
-    start >= 1 &&
-    end >= start
-  );
-}
+const validRange = (start: number, end: number): boolean =>
+  Number.isInteger(start) &&
+  Number.isInteger(end) &&
+  start >= 1 &&
+  end >= start;
 
 /**
  * The text of lines `start..end` on one side of a single file's patch, joined
  * with "\n", or null when any of those lines is not present in the patch hunks
  * (e.g. a line only visible through context expansion).
  */
-export function readPatchLines(
+export const readPatchLines = (
   filePatch: string,
   side: "old" | "new",
   start: number,
   end: number
-): string | null {
+): string | null => {
   if (!validRange(start, end)) {
     return null;
   }
@@ -85,7 +82,7 @@ export function readPatchLines(
     lines.push(line);
   }
   return lines.join("\n");
-}
+};
 
 interface AnchorReading {
   text: string;
@@ -96,10 +93,10 @@ interface AnchorReading {
   };
 }
 
-function readAnchor(
+const readAnchor = (
   file: DiffFile,
   annotation: CodeAnnotation
-): AnchorReading | null {
+): AnchorReading | null => {
   const { side, lineStart: start, lineEnd: end } = annotation;
   if (!validRange(start, end)) {
     return null;
@@ -126,12 +123,12 @@ function readAnchor(
     text: lines.join("\n"),
     context: { before, after, ...(hunk ? { hunk } : {}) },
   };
-}
+};
 
-function sameContext(
+const sameContext = (
   a: AnchorReading["context"],
   b: CodeAnnotation["anchorContext"]
-): boolean {
+): boolean => {
   if (!b || !Array.isArray(b.before) || !Array.isArray(b.after)) {
     return false;
   }
@@ -146,21 +143,20 @@ function sameContext(
     eq(a.after, b.after) &&
     (a.hunk ?? "") === (b.hunk ?? "")
   );
-}
+};
 
-function isLineScoped(annotation: CodeAnnotation): boolean {
-  return (annotation.scope ?? "line") === "line";
-}
+const isLineScoped = (annotation: CodeAnnotation): boolean =>
+  (annotation.scope ?? "line") === "line";
 
 /**
  * The anchor fields to record on a new line comment, or an empty object when
  * they cannot be read from the current patch (file-/review-scoped comments,
  * lines outside the hunks, oversized selections).
  */
-export function captureAnchor(
+export const captureAnchor = (
   annotation: CodeAnnotation,
   files: readonly DiffFile[]
-): Pick<CodeAnnotation, "anchorText" | "anchorContext"> {
+): Pick<CodeAnnotation, "anchorText" | "anchorContext"> => {
   if (!isLineScoped(annotation)) {
     return {};
   }
@@ -173,21 +169,19 @@ export function captureAnchor(
     return {};
   }
   return { anchorText: reading.text, anchorContext: reading.context };
-}
+};
 
 /** Back-compat helper: just the anchor text. */
-export function captureAnchorText(
+export const captureAnchorText = (
   annotation: CodeAnnotation,
   files: readonly DiffFile[]
-): string | undefined {
-  return captureAnchor(annotation, files).anchorText;
-}
+): string | undefined => captureAnchor(annotation, files).anchorText;
 
 /** True when the recorded anchor text AND context still read the same. */
-export function anchorStillMatches(
+export const anchorStillMatches = (
   annotation: CodeAnnotation,
   files: readonly DiffFile[]
-): boolean {
+): boolean => {
   if (annotation.anchorText === undefined) {
     return false;
   }
@@ -201,7 +195,7 @@ export function anchorStillMatches(
     reading.text === annotation.anchorText &&
     sameContext(reading.context, annotation.anchorContext)
   );
-}
+};
 
 export interface ReanchorOptions {
   /** Snapshot id of the diff `files` belong to. */
@@ -226,11 +220,11 @@ export interface ReanchorOptions {
  *    gets `outdated: true` and keeps its old line numbers.
  * File- and review-scoped comments always pass through.
  */
-export function reanchorCodeAnnotations(
+export const reanchorCodeAnnotations = (
   annotations: readonly CodeAnnotation[],
   files: readonly DiffFile[],
   options: ReanchorOptions = {}
-): CodeAnnotation[] {
+): CodeAnnotation[] => {
   const {
     currentSnapshot,
     belongsToCurrentDiff = () => true,
@@ -263,24 +257,23 @@ export function reanchorCodeAnnotations(
     return { ...annotation, outdated: true };
   });
   return changed ? next : (annotations as CodeAnnotation[]);
-}
+};
 
 /**
  * Restore-time wrapper kept for callers and tests: every in-scope line
  * comment is verified (the draft's patch changed).
  */
-export function markOutdatedCodeAnnotations(
+export const markOutdatedCodeAnnotations = (
   annotations: readonly CodeAnnotation[],
   files: readonly DiffFile[],
   belongsToCurrentDiff: (annotation: CodeAnnotation) => boolean = () => true,
   currentSnapshot?: string
-): CodeAnnotation[] {
-  return reanchorCodeAnnotations(annotations, files, {
-    ...(currentSnapshot !== undefined ? { currentSnapshot } : {}),
+): CodeAnnotation[] =>
+  reanchorCodeAnnotations(annotations, files, {
+    ...(currentSnapshot === undefined ? {} : { currentSnapshot }),
     belongsToCurrentDiff,
     patchChanged: true,
   });
-}
 
 /**
  * Viewed marks to restore from a draft. When the draft was saved on a
@@ -288,17 +281,17 @@ export function markOutdatedCodeAnnotations(
  * push touched, so a mark on any file still in the diff is dropped rather than
  * claiming the reviewer saw code they have not.
  */
-export function restorableViewedFiles(
+export const restorableViewedFiles = (
   viewedFiles: readonly string[],
   patchChanged: boolean,
   files: readonly DiffFile[]
-): string[] {
+): string[] => {
   if (!patchChanged) {
     return [...viewedFiles];
   }
   const inDiff = new Set(files.map((f) => f.path));
   return viewedFiles.filter((path) => !inDiff.has(path));
-}
+};
 
 /**
  * Whether a line comment may be posted INLINE on a PR. Not when it is
@@ -309,11 +302,11 @@ export function restorableViewedFiles(
  * has not seen (after a reload only the PR on screen is known), is trusted
  * and posted inline, as before #1590.
  */
-export function canPostInline(
+export const canPostInline = (
   annotation: CodeAnnotation,
   knownSnapshots: ReadonlyMap<string, string> | undefined,
   currentPrUrl: string | undefined
-): boolean {
+): boolean => {
   if (annotation.outdated) {
     return false;
   }
@@ -323,7 +316,7 @@ export function canPostInline(
   const prUrl = annotation.prUrl ?? currentPrUrl;
   const known = prUrl === undefined ? undefined : knownSnapshots.get(prUrl);
   return known === undefined || known === annotation.anchorSnapshot;
-}
+};
 
 /**
  * What a sidebar click on a comment should do. Call-Flow-native feedback
@@ -331,9 +324,9 @@ export function canPostInline(
  * diff (#1590), so it opens its file and is selected without a scroll request
  * that could never resolve; everything else scrolls to its inline card.
  */
-export function annotationNavigation(
+export const annotationNavigation = (
   annotation: CodeAnnotation
-): "call-flow" | "select-file" | "scroll" {
+): "call-flow" | "select-file" | "scroll" => {
   if (
     annotation.callFlowTargets?.length &&
     (annotation.scope ?? "line") !== "line"
@@ -344,4 +337,4 @@ export function annotationNavigation(
     return "select-file";
   }
   return "scroll";
-}
+};

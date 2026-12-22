@@ -52,7 +52,7 @@ const FILES: Record<string, string> = {
   "sp ace.png": "SPACE",
 };
 
-function initRepo(): string {
+const initRepo = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-jj-fileset-"));
   tempDirs.push(dir);
   const jj = (args: string[]) => {
@@ -68,7 +68,7 @@ function initRepo(): string {
     writeFileSync(join(dir, name), body);
   }
   return dir;
-}
+};
 
 describe("jjRootFileFileset", () => {
   test("quotes the path as one root-relative literal, escaping what jj's string literal needs", () => {

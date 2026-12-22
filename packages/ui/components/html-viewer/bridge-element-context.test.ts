@@ -26,7 +26,7 @@ import { BRIDGE_SCRIPT } from "./bridge-script";
 // context the bridge trimmed to fit is dropped whole at the trust boundary.
 describe("element context shed order", () => {
   test("the bridge's CTX_SHED_ORDER equals core's ELEMENT_CONTEXT_SHED_ORDER", () => {
-    const match = /var CTX_SHED_ORDER = (\[[^\]]*\]);/.exec(BRIDGE_SCRIPT);
+    const match = /var CTX_SHED_ORDER = (\[[^\]]*\]);/u.exec(BRIDGE_SCRIPT);
     if (!match) {
       throw new Error("bridge no longer defines CTX_SHED_ORDER");
     }
@@ -40,7 +40,7 @@ describe("element context shed order", () => {
 
 /** Pull one `function name(...) { ... }` out of the bridge source by brace
  *  balance, so the test never diverges from what ships. */
-function extractFunction(source: string, name: string): string {
+const extractFunction = (source: string, name: string): string => {
   const start = source.indexOf(`function ${name}(`);
   if (start === -1) {
     throw new Error(`bridge no longer defines ${name}`);
@@ -57,7 +57,7 @@ function extractFunction(source: string, name: string): string {
     }
   }
   throw new Error(`unbalanced braces around ${name}`);
-}
+};
 
 const makeScrub = (live: unknown) =>
   new Function(

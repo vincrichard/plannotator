@@ -80,11 +80,11 @@ async function render(node: React.ReactNode) {
   });
 }
 
-async function openPane(
+const openPane = async (
   text: string,
   file: InboxAttachmentState = attachment,
   records: InboxAnnotationRecord[] = []
-) {
+) => {
   globalThis.fetch = (async () =>
     new Response(
       JSON.stringify({
@@ -125,12 +125,14 @@ async function openPane(
     for (
       let i = 0;
       i < 200 && !host!.querySelector("[data-code-view] diffs-container");
-      i++
+      i += 1
     ) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
     }
   });
-}
+};
 
 test.skipIf(!hasDom)(
   "the pane draws a script in the code view (Pierre), with line comments offered and no document toolstrip",
@@ -206,7 +208,7 @@ const yaml: InboxAttachmentState = {
 };
 const YAML = "# deploy\nservices:\n  api:\n    image: api:1.4\n";
 
-function textComment(): InboxAnnotationRecord {
+const textComment = (): InboxAnnotationRecord => {
   const annotation: Annotation = {
     id: "ann-old",
     blockId: "block-1",
@@ -231,7 +233,7 @@ function textComment(): InboxAnnotationRecord {
     removed_at: null,
     sent_reply_id: null,
   };
-}
+};
 
 test.skipIf(!hasDom)(
   "a YAML file sent as text opens in the code view, and a text comment left on it before shows as Unanchored",

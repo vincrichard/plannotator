@@ -28,7 +28,7 @@ type WebviewMessage =
   | OpenExternalMessage;
 
 /** The http(s) URL an open-external message may open, or null. */
-export function externalUrlToOpen(raw: unknown): string | null {
+export const externalUrlToOpen = (raw: unknown): string | null => {
   if (typeof raw !== "string" || raw.length > 4096) {
     return null;
   }
@@ -41,7 +41,7 @@ export function externalUrlToOpen(raw: unknown): string | null {
   } catch {
     return null;
   }
-}
+};
 
 export class PanelManager {
   private readonly panels = new Set<vscode.WebviewPanel>();

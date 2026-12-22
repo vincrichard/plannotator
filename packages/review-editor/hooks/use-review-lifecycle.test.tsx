@@ -28,7 +28,7 @@ let toolbar: ReturnType<typeof useAnnotationToolbar>;
 const originalFetch = globalThis.fetch;
 const range = { start: 1, end: 1, side: "additions" as const };
 const noop = () => {};
-function Composer() {
+const Composer = () => {
   toolbar = useAnnotationToolbar({
     filePath: "a.ts",
     patch: "@@ -1 +1 @@\n-a\n+b",
@@ -38,8 +38,8 @@ function Composer() {
     onEditAnnotation: noop,
   });
   return null;
-}
-function Harness() {
+};
+const Harness = () => {
   field = useComposerDraftState("general-note-test", "");
   lifecycle = useReviewLifecycle();
   discussion = useReviewDiscussionState(
@@ -47,8 +47,8 @@ function Harness() {
     lifecycle.ready ? lifecycle.review?.id : undefined
   );
   return lifecycle.ready ? <Composer /> : null;
-}
-async function mount(nonce: string, id = "logical-review") {
+};
+const mount = async (nonce: string, id = "logical-review") => {
   adoptServerSession(nonce);
   host = document.createElement("div");
   document.body.append(host);
@@ -59,7 +59,7 @@ async function mount(nonce: string, id = "logical-review") {
   await act(async () => {
     await lifecycle.load({ id, frozen: true });
   });
-}
+};
 async function unmount() {
   if (root) {
     await act(async () => {
@@ -71,7 +71,9 @@ async function unmount() {
 }
 const settle = () =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 320));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 320);
+    });
   });
 afterEach(async () => {
   await unmount();
@@ -97,7 +99,7 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
         if (url.endsWith("/drafts")) {
           if (options?.method === "PUT") {
             expect(body.revision).toBe(revision);
-            revision++;
+            revision += 1;
             saved = structuredClone(body.drafts);
             writes.push(body.serverSession);
           }
@@ -365,7 +367,7 @@ describe.if(typeof document !== "undefined")("durable review UI", () => {
             ([key]: [string]) => key === "general-note-test"
           )[1];
           order.push(text);
-          writes++;
+          writes += 1;
           if (writes === 1) {
             await gate;
           }

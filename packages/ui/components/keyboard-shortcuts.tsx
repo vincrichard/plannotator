@@ -177,7 +177,7 @@ const vimShortcuts: ShortcutSection[] = (() => {
     shortcuts.push({
       keys: formatShortcutBindingTokens(entry.bindings[0] ?? ""),
       desc: entry.description,
-      ...(entry.hint !== undefined ? { hint: entry.hint } : {}),
+      ...(entry.hint === undefined ? {} : { hint: entry.hint }),
     });
     sections.set(entry.section, shortcuts);
   }
@@ -334,7 +334,7 @@ export const KeyboardShortcuts: React.FC<{
               key={i}
               keys={s.keys}
               desc={s.desc}
-              {...(s.hint !== undefined ? { hint: s.hint } : {})}
+              {...(s.hint === undefined ? {} : { hint: s.hint })}
             />
           ))}
         </Section>

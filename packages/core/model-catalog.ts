@@ -35,11 +35,10 @@ export const EFFORT_LABELS: Record<string, string> = {
   ultra: "Ultra",
 };
 
-export function effortList(
+export const effortList = (
   ids: readonly string[]
-): { id: string; label: string }[] {
-  return ids.map((id) => ({ id, label: EFFORT_LABELS[id] ?? id }));
-}
+): { id: string; label: string }[] =>
+  ids.map((id) => ({ id, label: EFFORT_LABELS[id] ?? id }));
 
 const CLAUDE_EFFORTS = effortList(["low", "medium", "high", "xhigh", "max"]);
 const claude = (
@@ -121,29 +120,29 @@ export const PI_THINKING_LEVELS = [
  */
 export const PI_SESSION_SCOPED_THINKING_VERSION = "0.84.3";
 
-function parseVersionTriple(
+const parseVersionTriple = (
   version: string
-): [number, number, number] | undefined {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
+): [number, number, number] | undefined => {
+  const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(version.trim());
   return match
     ? [Number(match[1]), Number(match[2]), Number(match[3])]
     : undefined;
-}
+};
 
 /**
  * Whether Plannotator may set a thinking level on a pi of this version (see
  * `PI_SESSION_SCOPED_THINKING_VERSION`). An unknown version is refused: the
  * cost of guessing wrong is a silently changed user default.
  */
-export function piThinkingLevelsSupported(
+export const piThinkingLevelsSupported = (
   version: string | undefined
-): boolean {
+): boolean => {
   const actual = version ? parseVersionTriple(version) : undefined;
   const minimum = parseVersionTriple(PI_SESSION_SCOPED_THINKING_VERSION)!;
   if (!actual) {
     return false;
   }
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 3; i += 1) {
     const a = actual[i];
     const m = minimum[i];
     if (a !== undefined && m !== undefined && a !== m) {
@@ -151,7 +150,7 @@ export function piThinkingLevelsSupported(
     }
   }
   return true;
-}
+};
 
 /**
  * The thinking levels one Pi model accepts, from its `get_available_models`
@@ -161,10 +160,10 @@ export function piThinkingLevelsSupported(
  * without `reasoning` gets none (pi answers `["off"]` for it, which is not a
  * choice worth a picker).
  */
-export function piSupportedThinkingLevels(
+export const piSupportedThinkingLevels = (
   reasoning: boolean | undefined,
   thinkingLevelMap?: Readonly<Record<string, string | null | undefined>> | null
-): string[] {
+): string[] => {
   if (!reasoning) {
     return [];
   }
@@ -178,7 +177,7 @@ export function piSupportedThinkingLevels(
     }
     return true;
   });
-}
+};
 
 /** The subset of a pi `get_available_models` row the catalog reads. */
 export interface PiRpcModel {
@@ -199,10 +198,10 @@ export interface PiRpcModel {
  * which the RPC does not report, so an unpicked level reads "Auto" and nothing
  * is sent.
  */
-export function piCatalogFromRpc(
+export const piCatalogFromRpc = (
   rows: readonly PiRpcModel[],
   toolVersion: string | undefined
-): CatalogModel[] {
+): CatalogModel[] => {
   const valid = rows.filter(
     (m) =>
       m &&
@@ -230,7 +229,7 @@ export function piCatalogFromRpc(
       ...(levels.length ? { reasoningEfforts: effortList(levels) } : {}),
     };
   });
-}
+};
 
 /**
  * The version in a CLI's own output: `claude --version` ("2.1.282 (Claude
@@ -239,17 +238,17 @@ export function piCatalogFromRpc(
  * line `toolLine` matches when one does (so a stray `node 18.2.0` line cannot
  * win), else the first non-empty line; the prerelease suffix is capped.
  */
-export function cliVersionFrom(
+export const cliVersionFrom = (
   text: string | null | undefined,
   toolLine?: RegExp
-): string | undefined {
-  const lines = (text ?? "").split(/\r?\n/).filter((l) => l.trim());
+): string | undefined => {
+  const lines = (text ?? "").split(/\r?\n/u).filter((l) => l.trim());
   const line =
     (toolLine && lines.find((l) => toolLine.test(l))) ?? lines[0] ?? "";
-  return /\b(\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.]{1,24})?)(?![0-9A-Za-z.-])/.exec(
+  return /\b(\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.]{1,24})?)(?![0-9A-Za-z.-])/u.exec(
     line
   )?.[1];
-}
+};
 
 /** The subset of the Agent SDK's `ModelInfo` the catalog reads. */
 export interface ClaudeSdkModelInfo {
@@ -268,7 +267,7 @@ const ONE_M = "[1m]";
 const isOneM = (id: string) => id.endsWith(ONE_M);
 
 /** The Claude family an id names (`opus`, `opus[1m]`, `claude-opus-5-5` → `opus`). */
-function claudeFamily(id: string): string | undefined {
+const claudeFamily = (id: string): string | undefined => {
   const bare = id.startsWith("claude-") ? id.slice("claude-".length) : id;
   return CLAUDE_FAMILIES.find(
     (family) =>
@@ -276,25 +275,25 @@ function claudeFamily(id: string): string | undefined {
       bare.startsWith(`${family}-`) ||
       bare === `${family}${ONE_M}`
   );
-}
+};
 
 /**
  * The version a canonical Claude model id names: `claude-opus-5-5` → `5.5`,
  * `claude-sonnet-5` → `5`, `claude-haiku-4-5-20251001` → `4.5` (the date
  * suffix and any `[1m]` are ignored). Undefined when the id doesn't parse.
  */
-export function claudeModelVersion(
+export const claudeModelVersion = (
   resolvedId: string | undefined
-): string | undefined {
+): string | undefined => {
   const match =
-    /^claude-(?:opus|sonnet|fable|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(
+    /^claude-(?:opus|sonnet|fable|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/u.exec(
       resolvedId ?? ""
     );
   if (!match) {
     return undefined;
   }
   return match[2] ? `${match[1]}.${match[2]}` : match[1];
-}
+};
 
 /**
  * Aliases read "Opus 5.5 (latest)" / "Opus 5.5 1M (latest)", the version taken
@@ -303,47 +302,47 @@ export function claudeModelVersion(
  * model name). The SDK's displayName carries no version ("Opus (1M context)",
  * "Sonnet"), so the resolved id is the source.
  */
-function aliasLabel(
+const aliasLabel = (
   id: string,
   resolvedId?: string,
   fallbackVersion?: string
-): string | undefined {
+): string | undefined => {
   const family = CLAUDE_FAMILIES.find((f) => id === f || id === `${f}${ONE_M}`);
   if (!family) {
     return undefined;
   }
   const version = claudeModelVersion(resolvedId) ?? fallbackVersion;
   return `${titleCase(family)}${version ? ` ${version}` : ""}${isOneM(id) ? " 1M" : ""} (latest)`;
-}
+};
 
 /** Aliases the claude CLI always accepts; a discovered catalog always offers them. */
 const CORE_CLAUDE_ALIASES = ["opus", "sonnet", "haiku"];
 
 /** The family and version the SDK's `default` row points at: its resolvedModel, else its description. */
-function defaultRowTarget(
+const defaultRowTarget = (
   info: ClaudeSdkModelInfo
-): { family: string; version?: string } | undefined {
+): { family: string; version?: string } | undefined => {
   const family = info.resolvedModel
     ? claudeFamily(info.resolvedModel)
     : undefined;
   if (family) {
     const version = claudeModelVersion(info.resolvedModel);
-    return { family, ...(version !== undefined ? { version } : {}) };
+    return { family, ...(version === undefined ? {} : { version }) };
   }
   // Older CLIs: "Use the default model (currently Opus 4.7 (1M context))", no resolvedModel.
   // A number followed by `M` or more digits is a context size ("Opus 1M context"), not a version.
   const match =
-    /\b(opus|sonnet|fable|haiku)\b(?:\s+(\d+(?:\.\d+)?)(?![\d.]|\s*M\b))?/i.exec(
+    /\b(opus|sonnet|fable|haiku)\b(?:\s+(\d+(?:\.\d+)?)(?![\d.]|\s*M\b))?/iu.exec(
       info.description ?? ""
     );
   const matchedFamily = match?.[1];
   return matchedFamily
     ? {
         family: matchedFamily.toLowerCase(),
-        ...(match[2] !== undefined ? { version: match[2] } : {}),
+        ...(match[2] === undefined ? {} : { version: match[2] }),
       }
     : undefined;
-}
+};
 
 /**
  * Build the Claude catalog from `supportedModels()`. Labels come from the
@@ -359,9 +358,9 @@ function defaultRowTarget(
  * and its support from the static fallback. `sonnet` is the default pick (Ask
  * AI's historical default).
  */
-export function claudeCatalogFromSdk(
+export const claudeCatalogFromSdk = (
   infos: readonly ClaudeSdkModelInfo[]
-): CatalogModel[] {
+): CatalogModel[] => {
   const rows: CatalogModel[] = [];
   let pointer: ClaudeSdkModelInfo | undefined;
   for (const info of infos) {
@@ -387,7 +386,7 @@ export function claudeCatalogFromSdk(
       id: info.value,
       label:
         aliasLabel(info.value, info.resolvedModel) ??
-        (isOneM(info.value) && !/1M/i.test(lead) ? `${lead} (1M)` : lead),
+        (isOneM(info.value) && !/1M/iu.test(lead) ? `${lead} (1M)` : lead),
       ...(info.resolvedModel ? { resolvedId: info.resolvedModel } : {}),
       ...(efforts.length
         ? {
@@ -434,7 +433,7 @@ export function claudeCatalogFromSdk(
   const all = [...aliases, ...rows];
   const def = all.find((m) => m.id === "sonnet") ?? all[0];
   return all.map((m) => (m === def ? { ...m, default: true } : m));
-}
+};
 
 /**
  * THE model resolver — Ask AI (client and server) and every launcher use it.
@@ -447,11 +446,11 @@ export function claudeCatalogFromSdk(
  * Steps 2–3 never move a pick onto a 1M-context id unless the pick itself was
  * one — the context window (and its billing) is the user's choice.
  */
-export function resolveModelChoice(
+export const resolveModelChoice = (
   saved: string,
   models: readonly CatalogModel[],
   preferred = ""
-): string {
+): string => {
   const offers = (id: string) => models.some((m) => m.id === id);
   if (saved) {
     if (offers(saved)) {
@@ -477,18 +476,18 @@ export function resolveModelChoice(
     return preferred;
   }
   return (models.find((m) => m.default) ?? models[0])?.id ?? saved;
-}
+};
 
 /**
  * Clamp an effort to what the model accepts: an unsupported effort snaps to
  * the model's default effort, a model without efforts yields ''. Unknown
  * models pass the effort through (their supported set is not known).
  */
-export function resolveEffortChoice(
+export const resolveEffortChoice = (
   effort: string,
   models: readonly CatalogModel[],
   modelId: string
-): string {
+): string => {
   const model = models.find((m) => m.id === modelId);
   if (!model) {
     return effort;
@@ -502,36 +501,34 @@ export function resolveEffortChoice(
     return effort;
   }
   return model.defaultReasoningEffort ?? firstEffort.id;
-}
+};
 
 /** Picker options for a catalog; a current value the catalog lacks stays visible. */
-export function modelSelectOptions(
+export const modelSelectOptions = (
   models: readonly CatalogModel[],
   current?: string
-): { value: string; label: string }[] {
+): { value: string; label: string }[] => {
   const options = models.map((m) => ({ value: m.id, label: m.label }));
   if (current && !options.some((o) => o.value === current)) {
     options.push({ value: current, label: current });
   }
   return options;
-}
+};
 
 /** Effort picker options for one model — empty when it takes no effort setting. */
-export function effortSelectOptions(
+export const effortSelectOptions = (
   models: readonly CatalogModel[],
   modelId: string
-): { value: string; label: string }[] {
+): { value: string; label: string }[] => {
   const model = models.find((m) => m.id === modelId);
   return (model?.reasoningEfforts ?? []).map((e) => ({
     value: e.id,
     label: e.label,
   }));
-}
+};
 
 /** Label for a model id: the catalog's, else an alias's, else the id itself. */
-export function modelLabel(
+export const modelLabel = (
   models: readonly CatalogModel[],
   id: string
-): string {
-  return models.find((m) => m.id === id)?.label ?? aliasLabel(id) ?? id;
-}
+): string => models.find((m) => m.id === id)?.label ?? aliasLabel(id) ?? id;

@@ -46,7 +46,7 @@ interface GuideShareDialogProps {
   onRemoved: () => void;
 }
 
-export function formatShareBytes(bytes: number): string {
+export const formatShareBytes = (bytes: number): string => {
   if (bytes >= 1_000_000) {
     return `${(bytes / 1_000_000).toFixed(1)} MB`;
   }
@@ -54,17 +54,17 @@ export function formatShareBytes(bytes: number): string {
     return `${Math.round(bytes / 1000)} KB`;
   }
   return `${bytes} B`;
-}
+};
 
-function serviceHost(serviceUrl: string): string {
+const serviceHost = (serviceUrl: string): string => {
   try {
     return new URL(serviceUrl).host;
   } catch {
     return serviceUrl;
   }
-}
+};
 
-function parseCreated(input: unknown): GuideShareCreated | null {
+const parseCreated = (input: unknown): GuideShareCreated | null => {
   if (typeof input !== "object" || input === null) {
     return null;
   }
@@ -84,13 +84,13 @@ function parseCreated(input: unknown): GuideShareCreated | null {
       typeof r.bytes === "number" && Number.isFinite(r.bytes) ? r.bytes : 0,
     recorded: r.recorded === true,
   };
-}
+};
 
 /**
  * Reads the `{ error }` body the review server sends on 403/404/502 so the
  * dialog can show the server's own words; falls back to the status line.
  */
-async function readServerError(res: Response): Promise<string> {
+const readServerError = async (res: Response): Promise<string> => {
   try {
     const data = (await res.json()) as unknown;
     if (typeof data === "object" && data !== null) {
@@ -103,12 +103,12 @@ async function readServerError(res: Response): Promise<string> {
     // Not JSON (or empty). The status line is the best we have.
   }
   return `Request failed (HTTP ${res.status})`;
-}
+};
 
-function formatDate(iso: string): string {
+const formatDate = (iso: string): string => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
-}
+};
 
 interface LinkRowProps {
   label: string;
@@ -118,30 +118,28 @@ interface LinkRowProps {
 }
 
 /** One labelled value with its own Copy button. */
-function LinkRow({ label, value, testId, mono = true }: LinkRowProps) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-muted-foreground/70 text-[11px] font-medium tracking-wide uppercase">
-        {label}
-      </span>
-      <div className="border-border/60 bg-muted/30 flex items-center gap-2 rounded-md border px-2.5 py-1.5">
-        <code
-          className={`text-foreground min-w-0 flex-1 truncate text-[12px] ${mono ? "font-mono" : ""}`}
-          title={value}
-          data-testid={testId}
-        >
-          {value}
-        </code>
-        <CopyButton
-          text={value}
-          variant="inline"
-          label="Copy"
-          className="shrink-0"
-        />
-      </div>
+const LinkRow = ({ label, value, testId, mono = true }: LinkRowProps) => (
+  <div className="flex flex-col gap-1">
+    <span className="text-muted-foreground/70 text-[11px] font-medium tracking-wide uppercase">
+      {label}
+    </span>
+    <div className="border-border/60 bg-muted/30 flex items-center gap-2 rounded-md border px-2.5 py-1.5">
+      <code
+        className={`text-foreground min-w-0 flex-1 truncate text-[12px] ${mono ? "font-mono" : ""}`}
+        title={value}
+        data-testid={testId}
+      >
+        {value}
+      </code>
+      <CopyButton
+        text={value}
+        variant="inline"
+        label="Copy"
+        className="shrink-0"
+      />
     </div>
-  );
-}
+  </div>
+);
 
 /**
  * "Create share link" dialog for a Guided Review. Nothing is uploaded until

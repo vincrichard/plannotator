@@ -8,51 +8,50 @@ import type { SourceDocumentSnapshotResult } from "./source-document-client";
 import { reconcileSourceDocuments } from "./source-document-reconciliation";
 import type { OpenSourceDocumentRecord } from "./source-document-reconciliation";
 
-function sourceSave(
+const sourceSave = (
   hash: string,
   text = "after\n"
-): EnabledSourceSaveCapability {
-  return {
-    enabled: true,
-    kind: "local-text-file",
-    scope: "folder-file",
-    path: "/repo/docs/a.md",
-    basename: "a.md",
-    language: "markdown",
-    hash,
-    mtimeMs: hash === "sha256:after" ? 1000 : 2000,
-    size: text.length,
-    eol: "lf",
-  };
-}
+): EnabledSourceSaveCapability => ({
+  enabled: true,
+  kind: "local-text-file",
+  scope: "folder-file",
+  path: "/repo/docs/a.md",
+  basename: "a.md",
+  language: "markdown",
+  hash,
+  mtimeMs: hash === "sha256:after" ? 1000 : 2000,
+  size: text.length,
+  eol: "lf",
+});
 
-function record(
+const record = (
   source = sourceSave("sha256:after"),
   text = "after\n"
-): OpenSourceDocumentRecord {
-  return {
-    key: "file:/repo/docs/a.md",
-    path: source.path,
-    basename: source.basename,
-    sourceSave: source,
-    sessionOpenText: text,
-    sessionOpenHash: source.hash,
-    diskBaseline: text,
-    currentText: text,
-    editMountText: text,
-    saveStatus: "clean",
-    lastKnownHash: source.hash,
-    lastKnownMtimeMs: source.mtimeMs,
-  };
-}
+): OpenSourceDocumentRecord => ({
+  key: "file:/repo/docs/a.md",
+  path: source.path,
+  basename: source.basename,
+  sourceSave: source,
+  sessionOpenText: text,
+  sessionOpenHash: source.hash,
+  diskBaseline: text,
+  currentText: text,
+  editMountText: text,
+  saveStatus: "clean",
+  lastKnownHash: source.hash,
+  lastKnownMtimeMs: source.mtimeMs,
+});
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+const deferred = <T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} => {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((r) => {
     resolve = r;
   });
   return { promise, resolve };
-}
+};
 
 describe("reconcileSourceDocuments", () => {
   test("ignores an older disk read after a newer reconcile starts", async () => {

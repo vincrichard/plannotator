@@ -70,12 +70,12 @@ export interface UseMentionAutocompleteResult {
 const NO_IDS: readonly string[] = Object.freeze([]);
 const NO_PEOPLE: readonly MentionPerson[] = Object.freeze([]);
 
-export function useMentionAutocomplete(options: {
+export const useMentionAutocomplete = (options: {
   text: string;
   setText: (text: string) => void;
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   source?: MentionSource;
-}): UseMentionAutocompleteResult {
+}): UseMentionAutocompleteResult => {
   const { text, setText, textareaRef, source } = options;
   const enabled = !!source;
   const [caret, setCaret] = useState<number | null>(null);
@@ -254,7 +254,8 @@ export function useMentionAutocomplete(options: {
         case "ArrowUp": {
           if (items.length === 0) {
             return false;
-          } // the empty-notice row is not navigable
+            // the empty-notice row is not navigable
+          }
           e.preventDefault();
           if (e.key === "ArrowDown") {
             setActiveIndex(
@@ -313,4 +314,4 @@ export function useMentionAutocomplete(options: {
     mentionIds,
     mentions,
   };
-}
+};

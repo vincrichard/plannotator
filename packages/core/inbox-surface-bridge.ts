@@ -296,11 +296,11 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * Read a message from the shell. The shell is the app itself, so this checks
  * the envelope and what the surface needs to draw, not every field.
  */
-export function readSurfaceShellMessage(
+export const readSurfaceShellMessage = (
   value: unknown
 ):
   | { ok: true; message: SurfaceShellMessage }
-  | { ok: false; code: SurfaceErrorCode; message: string } {
+  | { ok: false; code: SurfaceErrorCode; message: string } => {
   if (!isObject(value) || typeof value.type !== "string") {
     return {
       ok: false,
@@ -422,4 +422,4 @@ export function readSurfaceShellMessage(
     }
   }
   return { ok: true, message: value as unknown as SurfaceShellMessage };
-}
+};

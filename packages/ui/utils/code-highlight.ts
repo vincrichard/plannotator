@@ -37,9 +37,8 @@ type PierreModule = typeof import("@pierre/diffs");
  */
 export const CODE_BLOCK_CLASS = "pn-code";
 
-export function codeBlockClassName(language?: string): string {
-  return `${CODE_BLOCK_CLASS} font-mono${language ? ` language-${language}` : ""}`;
-}
+export const codeBlockClassName = (language?: string): string =>
+  `${CODE_BLOCK_CLASS} font-mono${language ? ` language-${language}` : ""}`;
 
 /**
  * Plan fences soft-wrap long lines (`white-space: pre-wrap`), but a fence laid
@@ -53,11 +52,10 @@ export function codeBlockClassName(language?: string): string {
  * A double space after sentence punctuation is prose, not alignment, and
  * leading indentation is never interior, so ordinary code still wraps.
  */
-const ALIGNED_LAYOUT = /[\u2500-\u259F]|\S\t+\S|[^\s.!?] {2,}\S/;
+const ALIGNED_LAYOUT = /[\u2500-\u259F]|\S\t+\S|[^\s.!?] {2,}\S/u;
 
-export function codeBlockKeepsLayout(content: string): boolean {
-  return ALIGNED_LAYOUT.test(content);
-}
+export const codeBlockKeepsLayout = (content: string): boolean =>
+  ALIGNED_LAYOUT.test(content);
 
 /** Shiki's `FontStyle` bitmask. Inlined so this module needs no shiki types. */
 const FONT_STYLE_ITALIC = 1;
@@ -76,7 +74,7 @@ const inflight = new Map<string, Promise<boolean>>();
 
 const pairKey = (lang: string, theme: string) => `${lang} ${theme}`;
 
-function loadPierre(): Promise<PierreModule | undefined> {
+const loadPierre = (): Promise<PierreModule | undefined> => {
   pierreLoad ??= import("@pierre/diffs").then(
     (mod) => {
       pierre = mod;
@@ -85,14 +83,13 @@ function loadPierre(): Promise<PierreModule | undefined> {
     () => undefined
   );
   return pierreLoad;
-}
+};
 
-function escapeHtml(value: string): string {
-  return value
+const escapeHtml = (value: string): string =>
+  value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-}
 
 interface ThemedTokenish {
   content: string;
@@ -102,7 +99,7 @@ interface ThemedTokenish {
   htmlStyle?: Record<string, string> | string;
 }
 
-function tokenStyle(token: ThemedTokenish): string {
+const tokenStyle = (token: ThemedTokenish): string => {
   if (typeof token.htmlStyle === "string") {
     return token.htmlStyle;
   }
@@ -138,7 +135,7 @@ function tokenStyle(token: ThemedTokenish): string {
     }
   }
   return parts.join(";");
-}
+};
 
 /**
  * Highlighted markup for `code`, or `null` when it cannot be produced right now
@@ -149,11 +146,11 @@ function tokenStyle(token: ThemedTokenish): string {
  * block using it highlights during the same tick, so there is no flicker on
  * cached highlights.
  */
-export function highlightToHtml(
+export const highlightToHtml = (
   code: string,
   lang: string,
   theme: string
-): string | null {
+): string | null => {
   const mod = pierre;
   if (!mod || !ready.has(pairKey(lang, theme))) {
     return null;
@@ -167,8 +164,7 @@ export function highlightToHtml(
   }
   let lines: ThemedTokenish[][];
   try {
-    lines = highlighter.codeToTokens(code, { lang, theme })
-      .tokens as ThemedTokenish[][];
+    lines = highlighter.codeToTokens(code, { lang, theme }).tokens;
   } catch {
     ready.delete(pairKey(lang, theme));
     return null;
@@ -180,7 +176,7 @@ export function highlightToHtml(
   // misplace every highlight in the block. Bail to plain text instead.
   let html = "";
   let plain = "";
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i += 1) {
     if (i > 0) {
       html += "\n";
       plain += "\n";
@@ -194,14 +190,17 @@ export function highlightToHtml(
     }
   }
   return plain === code ? html : null;
-}
+};
 
 /**
  * Attach `lang` + `theme` to the shared highlighter. Resolves `false` for
  * grammars or themes Shiki does not know, which is a normal outcome for a fence
  * tagged with something made up: that block simply stays plain.
  */
-export function ensureHighlight(lang: string, theme: string): Promise<boolean> {
+export const ensureHighlight = (
+  lang: string,
+  theme: string
+): Promise<boolean> => {
   const key = pairKey(lang, theme);
   if (ready.has(key)) {
     return Promise.resolve(true);
@@ -238,7 +237,7 @@ export function ensureHighlight(lang: string, theme: string): Promise<boolean> {
 
   inflight.set(key, load);
   return load;
-}
+};
 
 /** Monotonic stamp per element so a slow async highlight from a previous
  *  content/theme never lands on top of a newer one. */
@@ -261,16 +260,16 @@ const swapListeners = new Set<HighlightSwapListener>();
  *
  * Returns an unsubscribe function.
  */
-export function onCodeHighlightSwap(
+export const onCodeHighlightSwap = (
   listener: HighlightSwapListener
-): () => void {
+): (() => void) => {
   swapListeners.add(listener);
   return () => {
     swapListeners.delete(listener);
   };
-}
+};
 
-function notifyHighlightSwap(el: HTMLElement): void {
+const notifyHighlightSwap = (el: HTMLElement): void => {
   if (swapListeners.size === 0) {
     return;
   }
@@ -280,7 +279,7 @@ function notifyHighlightSwap(el: HTMLElement): void {
       listener(el);
     } catch {}
   }
-}
+};
 
 /**
  * Drop-in replacement for `hljs.highlightElement(el)`.
@@ -291,12 +290,12 @@ function notifyHighlightSwap(el: HTMLElement): void {
  * attached the highlighted markup is written straight away with no intermediate
  * plain state.
  */
-export function applyHighlight(
+export const applyHighlight = (
   el: HTMLElement,
   code: string,
   lang: string | undefined,
   theme: string
-): void {
+): void => {
   const seq = ++seqCounter;
   renderSeq.set(el, seq);
 
@@ -327,28 +326,28 @@ export function applyHighlight(
     el.innerHTML = html;
     notifyHighlightSwap(el);
   });
-}
+};
 
 /** Test seam: forget every cached attachment and module handle. */
-export function __resetCodeHighlightCacheForTests(): void {
+export const __resetCodeHighlightCacheForTests = (): void => {
   ready.clear();
   rejected.clear();
   inflight.clear();
   pierre = undefined;
   pierreLoad = undefined;
-}
+};
 
 /**
  * Test seam: stand in for `@pierre/diffs` so a test can drive real swaps
  * (including WHEN the async one lands) without loading Shiki's full bundle.
  * Pass `undefined` to go back to the real dynamic import.
  */
-export function __setCodeHighlightModuleForTests(
+export const __setCodeHighlightModuleForTests = (
   mod: PierreModule | undefined
-): void {
+): void => {
   ready.clear();
   rejected.clear();
   inflight.clear();
   pierre = mod;
   pierreLoad = mod ? Promise.resolve(mod) : undefined;
-}
+};

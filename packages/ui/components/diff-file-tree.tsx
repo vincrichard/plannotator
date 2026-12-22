@@ -32,9 +32,7 @@ export type { DiffFileTreeDefaultExpanded } from "../hooks/use-diff-file-tree-ex
  */
 
 /** Left padding of a row at `depth` (px). */
-export function diffFileTreeIndent(depth: number): number {
-  return 4 + depth * 8;
-}
+export const diffFileTreeIndent = (depth: number): number => 4 + depth * 8;
 
 /** Leading change-type letter — A/D/R/U carry weight and color; modified gets
  * a whisper-quiet M so the column has no holes. Fixed slot keeps names aligned. */
@@ -162,8 +160,8 @@ export const DiffFileTreeFileRowContent: React.FC<{
       {leading}
       <ChangeTypeLetter
         status={file.status}
-        {...(file.oldPath !== undefined ? { oldPath: file.oldPath } : {})}
-        {...(untracked !== undefined ? { untracked } : {})}
+        {...(file.oldPath === undefined ? {} : { oldPath: file.oldPath })}
+        {...(untracked === undefined ? {} : { untracked })}
       />
       <span className="truncate">{name}</span>
       {afterName}
@@ -194,16 +192,15 @@ interface VisibleRow {
   parentKey: string | null;
 }
 
-function rowKey(node: DiffFileTreeNode): string {
-  return node.type === "file" ? `file:${node.path}` : `folder:${node.path}`;
-}
+const rowKey = (node: DiffFileTreeNode): string =>
+  node.type === "file" ? `file:${node.path}` : `folder:${node.path}`;
 
-function collectVisibleRows(
+const collectVisibleRows = (
   nodes: DiffFileTreeNode[],
   expanded: Set<string>,
   parentKey: string | null,
   out: VisibleRow[]
-): VisibleRow[] {
+): VisibleRow[] => {
   for (const node of nodes) {
     const key = rowKey(node);
     out.push({ key, node, parentKey });
@@ -212,13 +209,13 @@ function collectVisibleRows(
     }
   }
   return out;
-}
+};
 
 /** File paths in the order the tree renders them (collapse state ignored). */
-function visualFilePaths(
+const visualFilePaths = (
   nodes: DiffFileTreeNode[],
   out: string[] = []
-): string[] {
+): string[] => {
   for (const node of nodes) {
     if (node.type === "file") {
       out.push(node.path);
@@ -227,18 +224,17 @@ function visualFilePaths(
     }
   }
   return out;
-}
+};
 
 /** Content signature, so a host that rebuilds an equal `files` array each
  * render does not reset the folders it opened or closed. */
-function filesSignature(files: readonly DiffFileTreeFile[]): string {
-  return files
+const filesSignature = (files: readonly DiffFileTreeFile[]): string =>
+  files
     .map(
       (f) =>
         `${f.path}\u0000${f.oldPath ?? ""}\u0000${f.status}\u0000${f.additions}\u0000${f.deletions}`
     )
     .join("\u0001");
-}
 
 /**
  * Read-only diff file tree: the same folder collapsing, change letters, +/-

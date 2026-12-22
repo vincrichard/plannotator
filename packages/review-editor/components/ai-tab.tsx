@@ -77,9 +77,9 @@ interface FileGroup {
   messages: AIChatEntry[];
 }
 
-function getQuestionScope(
+const getQuestionScope = (
   q: AIChatEntry["question"]
-): "general" | "file" | "line" {
+): "general" | "file" | "line" => {
   if (!q.filePath) {
     return "general";
   }
@@ -87,7 +87,7 @@ function getQuestionScope(
     return "file";
   }
   return "line";
-}
+};
 
 export const AITab: React.FC<AITabProps> = ({
   messages,
@@ -257,9 +257,9 @@ export const AITab: React.FC<AITabProps> = ({
             onAIConfigChange?.({ reasoningEffort: effort })
           }
           hasSession={hasAISession}
-          {...(askSessionSetupHint !== undefined
-            ? { setupHint: askSessionSetupHint }
-            : {})}
+          {...(askSessionSetupHint === undefined
+            ? {}
+            : { setupHint: askSessionSetupHint })}
         />
         {onAskGeneral && (
           <GeneralInput
@@ -268,7 +268,7 @@ export const AITab: React.FC<AITabProps> = ({
             onSubmit={handleGeneralSubmit}
             disabled={isStreaming}
             isStreaming={isStreaming}
-            {...(onStop !== undefined ? { onStop } : {})}
+            {...(onStop === undefined ? {} : { onStop })}
             observationOnly={listenOnly}
           />
         )}
@@ -381,13 +381,13 @@ export const AITab: React.FC<AITabProps> = ({
                 requestId={perm.requestId}
                 toolName={perm.toolName}
                 toolInput={perm.toolInput}
-                {...(perm.title !== undefined ? { title: perm.title } : {})}
-                {...(perm.displayName !== undefined
-                  ? { displayName: perm.displayName }
-                  : {})}
-                {...(perm.description !== undefined
-                  ? { description: perm.description }
-                  : {})}
+                {...(perm.title === undefined ? {} : { title: perm.title })}
+                {...(perm.displayName === undefined
+                  ? {}
+                  : { displayName: perm.displayName })}
+                {...(perm.description === undefined
+                  ? {}
+                  : { description: perm.description })}
                 onRespond={onRespondToPermission ?? (() => {})}
               />
             ))}
@@ -406,9 +406,9 @@ export const AITab: React.FC<AITabProps> = ({
           onAIConfigChange?.({ reasoningEffort: effort })
         }
         hasSession={hasAISession}
-        {...(askSessionSetupHint !== undefined
-          ? { setupHint: askSessionSetupHint }
-          : {})}
+        {...(askSessionSetupHint === undefined
+          ? {}
+          : { setupHint: askSessionSetupHint })}
       />
 
       {/* General question input */}
@@ -419,7 +419,7 @@ export const AITab: React.FC<AITabProps> = ({
           onSubmit={handleGeneralSubmit}
           disabled={isStreaming}
           isStreaming={isStreaming}
-          {...(onStop !== undefined ? { onStop } : {})}
+          {...(onStop === undefined ? {} : { onStop })}
           observationOnly={listenOnly}
         />
       )}

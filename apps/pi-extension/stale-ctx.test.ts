@@ -19,11 +19,11 @@ const STALE_MESSAGE =
 
 const tempDirs: string[] = [];
 
-function makeTempDir(): string {
+const makeTempDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-stale-ctx-"));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
@@ -31,9 +31,10 @@ afterEach(() => {
   }
 });
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
-}
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolvePromise) => {
+    setTimeout(resolvePromise, ms);
+  });
 
 /**
  * Pi host stub trimmed to what the plan lifecycle needs, plus a `goStale()`
@@ -41,7 +42,7 @@ function sleep(ms: number): Promise<void> {
  * session: `ctx.mode`, `ctx.isIdle()` and `pi.sendUserMessage()` all throw the
  * real staleness error.
  */
-function createHarness(cwd: string) {
+const createHarness = (cwd: string) => {
   const tools = new Map<
     string,
     { execute: (...args: unknown[]) => Promise<unknown> }
@@ -166,12 +167,12 @@ function createHarness(cwd: string) {
       stale = true;
     },
   };
-}
+};
 
 /** Fail the test on anything the host would have seen as a fatal process error. */
-async function withFatalErrorTrap<T>(
+const withFatalErrorTrap = async <T>(
   run: () => Promise<T>
-): Promise<{ result: T; fatal: unknown[] }> {
+): Promise<{ result: T; fatal: unknown[] }> => {
   const fatal: unknown[] = [];
   const onUncaught = (err: unknown) => fatal.push(err);
   const onUnhandled = (err: unknown) => fatal.push(err);
@@ -186,11 +187,11 @@ async function withFatalErrorTrap<T>(
     process.off("uncaughtException", onUncaught);
     process.off("unhandledRejection", onUnhandled);
   }
-}
+};
 
 const PLAN_CONTENT = "# Plan\n\n- [ ] First step\n";
 
-async function approveAndScheduleContinuation(cwd: string) {
+const approveAndScheduleContinuation = async (cwd: string) => {
   writeFileSync(join(cwd, "PLAN.md"), PLAN_CONTENT);
   const harness = createHarness(cwd);
   await harness.startSession();
@@ -200,14 +201,15 @@ async function approveAndScheduleContinuation(cwd: string) {
   harness.setIdle(false);
   await harness.agentEnd();
   return harness;
-}
+};
 
 describe("post-approval continuation survives session teardown", () => {
   test("a session torn down mid-poll cancels the continuation instead of crashing", async () => {
     const cwd = makeTempDir();
     const { result: harness, fatal } = await withFatalErrorTrap(async () => {
       const h = await approveAndScheduleContinuation(cwd);
-      await sleep(60); // at least one poll tick has run against a live ctx
+      // at least one poll tick has run against a live ctx
+      await sleep(60);
       await h.teardown();
       return h;
     });

@@ -55,10 +55,10 @@ describe("pi annotate server: embedded local documents", () => {
   const siteDir = (label: string) =>
     realpathSync(mkdtempSync(join(tmpdir(), `plannotator-pi-embed-${label}-`)));
 
-  async function withSession(
+  const withSession = async (
     label: string,
     run: (ctx: { url: string; base: string }) => Promise<void>
-  ): Promise<void> {
+  ): Promise<void> => {
     const dir = siteDir(label);
     const pagePath = join(dir, "page.html");
     // The src is assigned by script from data-src, the shape a serve-time
@@ -83,13 +83,13 @@ describe("pi annotate server: embedded local documents", () => {
       const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as {
         rawHtml?: string;
       };
-      const base = plan.rawHtml?.match(/<base href="([^"]+)"/)?.[1];
-      expect(base).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/$/);
+      const base = plan.rawHtml?.match(/<base href="([^"]+)"/u)?.[1];
+      expect(base).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/$/u);
       await run({ url: server.url, base: base! });
     } finally {
       server.stop();
     }
-  }
+  };
 
   test("serves a sibling document with the sandbox CSP and preserves its query string", async () => {
     await withSession("serve", async ({ url, base }) => {

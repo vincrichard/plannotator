@@ -7,11 +7,12 @@ import { PortInUseError } from "@plannotator/server/remote";
  * session — easy to hit now that the Claude Code mod's servers outlive the
  * terminal — lands here. Any other error is rethrown untouched.
  */
-export function exitOnPortInUse<A extends unknown[], R>(
-  start: (...args: A) => Promise<R>,
-  exit: (message: string) => never
-): (...args: A) => Promise<R> {
-  return async (...args: A) => {
+export const exitOnPortInUse =
+  <A extends unknown[], R>(
+    start: (...args: A) => Promise<R>,
+    exit: (message: string) => never
+  ): ((...args: A) => Promise<R>) =>
+  async (...args: A) => {
     try {
       return await start(...args);
     } catch (error) {
@@ -21,4 +22,3 @@ export function exitOnPortInUse<A extends unknown[], R>(
       throw error;
     }
   };
-}

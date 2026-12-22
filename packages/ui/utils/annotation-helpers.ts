@@ -4,10 +4,10 @@ import type { Block, Annotation } from "../types";
  * Calculate annotation counts per section (grouped by headings)
  * A section includes all blocks from a heading until the next heading of same/higher level
  */
-export function getAnnotationCountBySection(
+export const getAnnotationCountBySection = (
   blocks: Block[],
   annotations: Annotation[]
-): Map<string, number> {
+): Map<string, number> => {
   const counts = new Map<string, number>();
 
   // Find all headings
@@ -20,7 +20,7 @@ export function getAnnotationCountBySection(
   }
 
   // For each heading, determine which blocks belong to its section
-  for (let i = 0; i < headings.length; i++) {
+  for (let i = 0; i < headings.length; i += 1) {
     const heading = headings[i];
     if (!heading) {
       continue;
@@ -30,7 +30,7 @@ export function getAnnotationCountBySection(
 
     // Find the end of this section (next heading of same/higher level)
     let endLine = Infinity;
-    for (let j = i + 1; j < headings.length; j++) {
+    for (let j = i + 1; j < headings.length; j += 1) {
       const nextHeading = headings[j];
       if (!nextHeading) {
         continue;
@@ -58,7 +58,7 @@ export function getAnnotationCountBySection(
   }
 
   return counts;
-}
+};
 
 /**
  * Build hierarchical TOC structure from flat blocks array
@@ -72,10 +72,10 @@ export interface TocItem {
   annotationCount: number;
 }
 
-export function buildTocHierarchy(
+export const buildTocHierarchy = (
   blocks: Block[],
   annotationCounts: Map<string, number>
-): TocItem[] {
+): TocItem[] => {
   const headings = blocks
     .filter((b) => b.type === "heading" && (b.level ?? 0) <= 3)
     .sort((a, b) => a.order - b.order);
@@ -102,16 +102,16 @@ export function buildTocHierarchy(
     }
 
     const parent = stack[stack.length - 1];
-    if (!parent) {
-      // Top-level item
-      root.push(item);
-    } else {
+    if (parent) {
       // Child of the last item in stack
       parent.children.push(item);
+    } else {
+      // Top-level item
+      root.push(item);
     }
 
     stack.push(item);
   }
 
   return root;
-}
+};

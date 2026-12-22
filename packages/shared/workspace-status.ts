@@ -27,7 +27,7 @@ interface WorkspaceStatusFlight {
 }
 const workspaceStatusFlights = new Map<string, WorkspaceStatusFlight>();
 
-function getGitTimeoutMs(): number {
+const getGitTimeoutMs = (): number => {
   const timeout = Number.parseInt(
     process.env.PLANNOTATOR_GIT_TIMEOUT_MS ?? "",
     10
@@ -35,9 +35,9 @@ function getGitTimeoutMs(): number {
   return Number.isFinite(timeout) && timeout > 0
     ? timeout
     : DEFAULT_GIT_TIMEOUT_MS;
-}
+};
 
-function runGit(cwd: string, args: string[]): GitResult {
+const runGit = (cwd: string, args: string[]): GitResult => {
   const result = spawnSync("git", ["--no-optional-locks", "-C", cwd, ...args], {
     encoding: "utf-8",
     maxBuffer: GIT_MAX_BUFFER,
@@ -54,10 +54,10 @@ function runGit(cwd: string, args: string[]): GitResult {
     };
   }
   return { ok: true, stdout: result.stdout ?? "" };
-}
+};
 
-function runGitAsync(cwd: string, args: string[]): Promise<GitResult> {
-  return new Promise((resolveResult) => {
+const runGitAsync = (cwd: string, args: string[]): Promise<GitResult> =>
+  new Promise((resolveResult) => {
     const child = spawn("git", ["--no-optional-locks", "-C", cwd, ...args], {
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -118,16 +118,14 @@ function runGitAsync(cwd: string, args: string[]): Promise<GitResult> {
       finish({ ok: false, error: message });
     });
   });
-}
 
-function resolveGitPath(cwd: string, value: string): string {
-  return isAbsolute(value) ? value : resolve(cwd, value);
-}
+const resolveGitPath = (cwd: string, value: string): string =>
+  isAbsolute(value) ? value : resolve(cwd, value);
 
-function addLineCounts(
+const addLineCounts = (
   target: Map<string, { additions: number; deletions: number }>,
   source: Map<string, { additions: number; deletions: number }>
-): void {
+): void => {
   for (const [path, counts] of source) {
     const existing = target.get(path) ?? { additions: 0, deletions: 0 };
     target.set(path, {
@@ -135,19 +133,19 @@ function addLineCounts(
       deletions: existing.deletions + counts.deletions,
     });
   }
-}
+};
 
-function combinedLineCounts(
+const combinedLineCounts = (
   ...sources: Map<string, { additions: number; deletions: number }>[]
-): Map<string, { additions: number; deletions: number }> {
+): Map<string, { additions: number; deletions: number }> => {
   const combined = new Map<string, { additions: number; deletions: number }>();
   for (const source of sources) {
     addLineCounts(combined, source);
   }
   return combined;
-}
+};
 
-export function getGitRepositoryInfo(cwd: string): GitRepositoryInfo | null {
+export const getGitRepositoryInfo = (cwd: string): GitRepositoryInfo | null => {
   const topLevel = runGit(cwd, ["rev-parse", "--show-toplevel"]);
   if (!topLevel.ok) {
     return null;
@@ -180,11 +178,11 @@ export function getGitRepositoryInfo(cwd: string): GitRepositoryInfo | null {
           ? resolveGitPath(gitCwd, gitDir.stdout.trim())
           : resolve(repoRoot, ".git"),
   };
-}
+};
 
-async function getGitRepositoryInfoAsync(
+const getGitRepositoryInfoAsync = async (
   cwd: string
-): Promise<GitRepositoryInfo | null> {
+): Promise<GitRepositoryInfo | null> => {
   const topLevel = await runGitAsync(cwd, ["rev-parse", "--show-toplevel"]);
   if (!topLevel.ok) {
     return null;
@@ -224,14 +222,14 @@ async function getGitRepositoryInfoAsync(
           ? resolveGitPath(gitCwd, gitDir.stdout.trim())
           : resolve(repoRoot, ".git"),
   };
-}
+};
 
-function isWithinPath(candidate: string, root: string): boolean {
+const isWithinPath = (candidate: string, root: string): boolean => {
   const rel = relative(root, candidate);
   return rel === "" || (!!rel && !rel.startsWith("..") && !isAbsolute(rel));
-}
+};
 
-function mapStatus(x: string, y: string): WorkspaceFileStatus {
+const mapStatus = (x: string, y: string): WorkspaceFileStatus => {
   if (x === "?" || y === "?") {
     return "untracked";
   }
@@ -259,15 +257,17 @@ function mapStatus(x: string, y: string): WorkspaceFileStatus {
     return "typechange";
   }
   return "modified";
-}
+};
 
-function parsePorcelain(output: string): {
+const parsePorcelain = (
+  output: string
+): {
   repoRelativePath: string;
   oldRepoRelativePath?: string;
   status: WorkspaceFileStatus;
   staged: boolean;
   unstaged: boolean;
-}[] {
+}[] => {
   const fields = output.split("\0").filter(Boolean);
   const result: {
     repoRelativePath: string;
@@ -277,7 +277,7 @@ function parsePorcelain(output: string): {
     unstaged: boolean;
   }[] = [];
 
-  for (let i = 0; i < fields.length; i++) {
+  for (let i = 0; i < fields.length; i += 1) {
     const record = fields[i];
     if (!record || record.length < 4) {
       continue;
@@ -292,7 +292,7 @@ function parsePorcelain(output: string): {
     }
     result.push({
       repoRelativePath: path,
-      ...(oldPath !== undefined ? { oldRepoRelativePath: oldPath } : {}),
+      ...(oldPath === undefined ? {} : { oldRepoRelativePath: oldPath }),
       status: mapStatus(x, y),
       staged: x !== " " && x !== "?",
       unstaged: y !== " " && y !== "?",
@@ -300,14 +300,14 @@ function parsePorcelain(output: string): {
   }
 
   return result;
-}
+};
 
-function parseNumstat(
+const parseNumstat = (
   output: string
-): Map<string, { additions: number; deletions: number }> {
+): Map<string, { additions: number; deletions: number }> => {
   const counts = new Map<string, { additions: number; deletions: number }>();
   const records = output.split("\0");
-  for (let i = 0; i < records.length; i++) {
+  for (let i = 0; i < records.length; i += 1) {
     const record = records[i];
     if (!record) {
       continue;
@@ -334,9 +334,9 @@ function parseNumstat(
     });
   }
   return counts;
-}
+};
 
-async function countTextFileLines(path: string): Promise<number> {
+const countTextFileLines = async (path: string): Promise<number> => {
   try {
     const fileStat = await stat(path);
     if (!fileStat.isFile() || fileStat.size > TEXT_FILE_MAX_BYTES) {
@@ -353,26 +353,24 @@ async function countTextFileLines(path: string): Promise<number> {
   } catch {
     return 0;
   }
-}
+};
 
-function unavailableWorkspaceStatus(
+const unavailableWorkspaceStatus = (
   rootPath: string,
   error: string,
   repoRoot?: string
-): WorkspaceStatusPayload {
-  return {
-    available: false,
-    rootPath,
-    ...(repoRoot !== undefined ? { repoRoot } : {}),
-    files: {},
-    totals: { files: 0, additions: 0, deletions: 0 },
-    error,
-  };
-}
+): WorkspaceStatusPayload => ({
+  available: false,
+  rootPath,
+  ...(repoRoot === undefined ? {} : { repoRoot }),
+  files: {},
+  totals: { files: 0, additions: 0, deletions: 0 },
+  error,
+});
 
-async function computeWorkspaceStatusForDirectory(
+const computeWorkspaceStatusForDirectory = async (
   rootPath: string
-): Promise<WorkspaceStatusPayload> {
+): Promise<WorkspaceStatusPayload> => {
   const repo = await getGitRepositoryInfoAsync(rootPath);
   if (!repo) {
     return unavailableWorkspaceStatus(rootPath, "not-a-git-repo");
@@ -474,7 +472,7 @@ async function computeWorkspaceStatusForDirectory(
     files[absolutePath] = {
       path: absolutePath,
       repoRelativePath: entry.repoRelativePath,
-      ...(oldPath !== undefined ? { oldPath } : {}),
+      ...(oldPath === undefined ? {} : { oldPath }),
       status: entry.status,
       additions,
       deletions,
@@ -496,12 +494,12 @@ async function computeWorkspaceStatusForDirectory(
       deletions: totalDeletions,
     },
   };
-}
+};
 
-async function runWorkspaceStatusFlight(
+const runWorkspaceStatusFlight = async (
   rootPath: string,
   flight: WorkspaceStatusFlight
-): Promise<WorkspaceStatusPayload> {
+): Promise<WorkspaceStatusPayload> => {
   try {
     let status: WorkspaceStatusPayload;
     do {
@@ -514,11 +512,11 @@ async function runWorkspaceStatusFlight(
       workspaceStatusFlights.delete(rootPath);
     }
   }
-}
+};
 
-export async function getWorkspaceStatusForDirectory(
+export const getWorkspaceStatusForDirectory = async (
   dirPath: string
-): Promise<WorkspaceStatusPayload> {
+): Promise<WorkspaceStatusPayload> => {
   let rootPath: string;
   try {
     rootPath = await realpath(resolve(dirPath));
@@ -537,13 +535,13 @@ export async function getWorkspaceStatusForDirectory(
   flight.promise = status;
   workspaceStatusFlights.set(rootPath, flight);
   return await status;
-}
+};
 
-export function getWorkspaceStatusRelativePaths(
+export const getWorkspaceStatusRelativePaths = (
   status: WorkspaceStatusPayload,
   dirPath: string,
   filter?: (relativePath: string, change: WorkspaceFileChange) => boolean
-): string[] {
+): string[] => {
   let rootPath: string;
   try {
     rootPath = realpathSync(resolve(dirPath));
@@ -562,13 +560,13 @@ export function getWorkspaceStatusRelativePaths(
     paths.push(rel);
   }
   return paths;
-}
+};
 
-export function filterWorkspaceStatusForDirectory(
+export const filterWorkspaceStatusForDirectory = (
   status: WorkspaceStatusPayload,
   dirPath: string,
   filter?: (relativePath: string, change: WorkspaceFileChange) => boolean
-): WorkspaceStatusPayload {
+): WorkspaceStatusPayload => {
   if (!status.available) {
     return status;
   }
@@ -602,9 +600,9 @@ export function filterWorkspaceStatusForDirectory(
       deletions,
     },
   };
-}
+};
 
-export function getGitMetadataWatchPaths(cwd: string): string[] {
+export const getGitMetadataWatchPaths = (cwd: string): string[] => {
   const repo = getGitRepositoryInfo(cwd);
   if (!repo) {
     return [];
@@ -642,4 +640,4 @@ export function getGitMetadataWatchPaths(cwd: string): string[] {
       return true;
     }
   });
-}
+};

@@ -41,10 +41,10 @@ type KeyEventLike = Pick<
  * delete-to-end-of-line, and Cmd+K elsewhere is left to the system. A chord
  * while an IME composes is the IME's. `mac` is for tests.
  */
-export function isOpenSearchKey(
+export const isOpenSearchKey = (
   event: KeyEventLike,
   mac: boolean = isMac
-): boolean {
+): boolean => {
   if (event.isComposing || event.altKey || event.shiftKey) {
     return false;
   }
@@ -55,7 +55,7 @@ export function isOpenSearchKey(
     return false;
   }
   return matchesShortcutBinding(event, OPEN_SEARCH_BINDING);
-}
+};
 
 /**
  * The window's keydown (capture phase) for the chord. Opens search from
@@ -65,11 +65,11 @@ export function isOpenSearchKey(
  * modal dialog (the update, sound or agent-note dialog) keeps the keys. Keys
  * inside an attached HTML page's frame never reach the window.
  */
-export function onOpenSearchKey(
+export const onOpenSearchKey = (
   event: KeyboardEvent,
   open: (opener: HTMLElement | null) => void,
   mac: boolean = isMac
-): void {
+): void => {
   if (!isOpenSearchKey(event, mac)) {
     return;
   }
@@ -96,17 +96,16 @@ export function onOpenSearchKey(
       ? document.activeElement
       : null
   );
-}
+};
 
 /** The hint the Search entry shows: `⌘K` on macOS, `Ctrl K` elsewhere (the registry's keycaps). */
-export function openSearchHint(
+export const openSearchHint = (
   platform: "mac" | "non-mac" = getShortcutPlatform()
-): string {
+): string => {
   const tokens = formatShortcutBindingTokens(OPEN_SEARCH_BINDING, platform);
   return tokens.join(platform === "mac" ? "" : " ");
-}
+};
 
 /** The same chord for `aria-keyshortcuts`. */
-export function openSearchAriaKeys(mac: boolean = isMac): string {
-  return mac ? "Meta+K" : "Control+K";
-}
+export const openSearchAriaKeys = (mac: boolean = isMac): string =>
+  mac ? "Meta+K" : "Control+K";

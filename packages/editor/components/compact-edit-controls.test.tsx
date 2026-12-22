@@ -23,7 +23,7 @@ describe("CompactEditControls", () => {
     expect(html).toContain("Editing notes.md");
     expect(html).toContain(">Save<");
     expect(html).toContain(">Cancel<");
-    expect(html.match(/data-pn-touch-target/g)).toHaveLength(2);
+    expect(html.match(/data-pn-touch-target/gu)).toHaveLength(2);
     expect(html).not.toContain("fixed");
     expect(html).not.toContain("sticky");
   });

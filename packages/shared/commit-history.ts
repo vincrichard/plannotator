@@ -83,11 +83,11 @@ export interface CommitDiffInfo {
  * Fetch one commit's metadata for the description card. Best-effort: null
  * when the sha is invalid or doesn't resolve (callers omit the sidecar).
  */
-export async function getCommitDiffInfo(
+export const getCommitDiffInfo = async (
   runtime: ReviewGitRuntime,
   sha: string,
   cwd?: string
-): Promise<CommitDiffInfo | null> {
+): Promise<CommitDiffInfo | null> => {
   if (!BARE_HEX_SHA_RE.test(sha)) {
     return null;
   }
@@ -135,7 +135,7 @@ export async function getCommitDiffInfo(
     subject,
     body: body.trim(),
   };
-}
+};
 
 const COMMIT_HISTORY_LIMIT_DEFAULT = 50;
 const COMMIT_HISTORY_LIMIT_MAX = 200;
@@ -146,12 +146,12 @@ const COMMIT_HISTORY_LIMIT_MAX = 200;
  * `before` yields an empty terminal page instead (the commit paged past may
  * be a root commit, whose `^` doesn't resolve).
  */
-export async function listCommitHistory(
+export const listCommitHistory = async (
   runtime: ReviewGitRuntime,
   defaultBranch: string,
   cwd?: string,
   options?: { limit?: number; before?: string }
-): Promise<CommitHistoryPage | null> {
+): Promise<CommitHistoryPage | null> => {
   const requested = options?.limit ?? COMMIT_HISTORY_LIMIT_DEFAULT;
   const limit = Math.max(
     1,
@@ -281,7 +281,7 @@ export async function listCommitHistory(
     hasMore,
     base: defaultBranch,
   };
-}
+};
 
 // --- Jujutsu -----------------------------------------------------------------
 //
@@ -308,14 +308,14 @@ const JJ_COMMIT_ID_TEMPLATE = 'commit_id ++ "\\n"';
 
 const JJ_NO_DESCRIPTION = "(no description set)";
 
-function parseJjJsonString(value: string | undefined): string {
+const parseJjJsonString = (value: string | undefined): string => {
   try {
     const parsed = JSON.parse(value ?? "");
     return typeof parsed === "string" ? parsed : "";
   } catch {
     return "";
   }
-}
+};
 
 interface JjRailRow {
   entry: Omit<CommitListEntry, "isPastBase">;
@@ -323,7 +323,7 @@ interface JjRailRow {
   blankWorkingCopy: boolean;
 }
 
-function parseJjRailRows(stdout: string): JjRailRow[] {
+const parseJjRailRows = (stdout: string): JjRailRow[] => {
   const rows: JjRailRow[] = [];
   for (const line of stdout.split("\n")) {
     if (!line) {
@@ -369,7 +369,7 @@ function parseJjRailRows(stdout: string): JjRailRow[] {
     });
   }
   return rows;
-}
+};
 
 /**
  * The compare target the jj rail's divider stands for, plus its label. The
@@ -379,12 +379,12 @@ function parseJjRailRows(stdout: string): JjRailRow[] {
  * context's own default target stands in. A full commit id reads as the
  * bookmark the line-base resolution names, else as a 12-character id.
  */
-export function resolveJjCommitRailBase(
+export const resolveJjCommitRailBase = (
   currentBase: string,
   context:
     | Pick<GitContext, "defaultBranch" | "jjEvologs" | "jjLineBase">
     | undefined
-): { target: string; label: string } {
+): { target: string; label: string } => {
   const isEvolog =
     context?.jjEvologs?.some((entry) => entry.commitId === currentBase) ??
     false;
@@ -399,11 +399,11 @@ export function resolveJjCommitRailBase(
   const label =
     lineBase && lineBase.commitId === target && lineBase.bookmarks[0]
       ? lineBase.bookmarks[0]
-      : /^[0-9a-f]{40,64}$/.test(target)
+      : /^[0-9a-f]{40,64}$/u.test(target)
         ? target.slice(0, 12)
         : target;
   return { target, label };
-}
+};
 
 /**
  * One page of a jj session's first-parent history from `@`. Same contract as
@@ -412,12 +412,12 @@ export function resolveJjCommitRailBase(
  * (resolveJjCommitRailBase) and `baseLabel` what the page echoes for the
  * divider; a target that does not resolve just draws no divider.
  */
-export async function listJjCommitHistory(
+export const listJjCommitHistory = async (
   runtime: ReviewJjRuntime,
   base: string,
   cwd?: string,
   options?: { limit?: number; before?: string; baseLabel?: string }
-): Promise<CommitHistoryPage | null> {
+): Promise<CommitHistoryPage | null> => {
   const requested = options?.limit ?? COMMIT_HISTORY_LIMIT_DEFAULT;
   const limit = Math.max(
     1,
@@ -472,7 +472,7 @@ export async function listJjCommitHistory(
   const result = await log(rail, JJ_COMMIT_ROW_TEMPLATE, limit + 2);
   if (result.exitCode !== 0) {
     // jj < 0.33 has no first_ancestors(); anything else is a real failure.
-    if (/Function `?first_ancestors`? doesn't exist/.test(result.stderr)) {
+    if (/Function `?first_ancestors`? doesn't exist/u.test(result.stderr)) {
       throw new Error("The Commits view needs Jujutsu 0.33 or newer.");
     }
     return before ? emptyPage : null;
@@ -513,14 +513,14 @@ export async function listJjCommitHistory(
     hasMore,
     base: label,
   };
-}
+};
 
 /** The description card for a `jj-commit:<commit id>` diff. Best-effort, like getCommitDiffInfo. */
-export async function getJjCommitDiffInfo(
+export const getJjCommitDiffInfo = async (
   runtime: ReviewJjRuntime,
   commitId: string,
   cwd?: string
-): Promise<CommitDiffInfo | null> {
+): Promise<CommitDiffInfo | null> => {
   if (!BARE_HEX_SHA_RE.test(commitId)) {
     return null;
   }
@@ -564,4 +564,4 @@ export async function getJjCommitDiffInfo(
     authorEmail: parseJjJsonString(emailField),
     committedAt: (Number(seconds) || 0) * 1000,
   };
-}
+};

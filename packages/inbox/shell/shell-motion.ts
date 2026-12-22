@@ -20,7 +20,7 @@ let shellAnimateLoad: Promise<ShellAnimate> | null = null;
 
 /** Load the shell spring's animator once per session. A failed fetch clears
  * the memo so the next toggle retries. */
-export function loadShellAnimate(): Promise<ShellAnimate> {
+export const loadShellAnimate = (): Promise<ShellAnimate> => {
   shellAnimateLoad ??= import("./shell-animate").then(
     (module) => {
       shellAnimate = module.animate;
@@ -32,17 +32,17 @@ export function loadShellAnimate(): Promise<ShellAnimate> {
     }
   );
   return shellAnimateLoad;
-}
+};
 
 /** Warm the animator from the sidebar provider's mount effect, which runs
  * once the shell has committed, so the first open or close finds it loaded.
  * Not at idle: a boot that stays busy (the home's own chunks and reads)
  * would push an idle callback past the first click. */
-export function preloadShellAnimate(): void {
+export const preloadShellAnimate = (): void => {
   if (shellAnimate === null) {
     void loadShellAnimate().catch(() => {});
   }
-}
+};
 
 /**
  * framer's `useTransform([values], fn)`, same semantics: the combined value
@@ -52,10 +52,10 @@ export function preloadShellAnimate(): void {
  * framer's hook module statically pulls its range interpolator and colour
  * mixers, which the shell never uses.
  */
-export function useCombinedMotionValue<T>(
+export const useCombinedMotionValue = <T>(
   values: readonly MotionValue<number>[],
   combine: (latest: number[]) => T
-): MotionValue<T> {
+): MotionValue<T> => {
   const read = () => combine(values.map((value) => value.get()));
   const combined = useMotionValue<T>(read());
   const update = () => {
@@ -73,7 +73,7 @@ export function useCombinedMotionValue<T>(
     };
   });
   return combined;
-}
+};
 
 /**
  * The ONE shared shell spring (motion contract): every coordinated
@@ -90,7 +90,7 @@ export const shellSpring = {
  * The app has no separate motion preference beyond the media query (the
  * landing's MotionConfig is page-scoped); if one ever exists it must feed
  * the same controller, not grow a second reduced path. */
-export function usePrefersReducedMotion(): boolean {
+export const usePrefersReducedMotion = (): boolean => {
   const [reduced, setReduced] = useState(
     () =>
       typeof window.matchMedia === "function" &&
@@ -111,7 +111,7 @@ export function usePrefersReducedMotion(): boolean {
     };
   }, []);
   return reduced;
-}
+};
 
 export interface ShellProgress {
   /** Open progress 0↔1 — the one authoritative animation value. */
@@ -139,7 +139,7 @@ export interface ShellProgress {
  * 4. no React rerender per animation frame — geometry rides MotionValues;
  *    the only state is the at-zero `mounted` flip.
  */
-export function useShellProgress(open: boolean): ShellProgress {
+export const useShellProgress = (open: boolean): ShellProgress => {
   const reducedMotion = usePrefersReducedMotion();
   const progress = useMotionValue(open ? 1 : 0);
   const [mounted, setMounted] = useState(open);
@@ -207,4 +207,4 @@ export function useShellProgress(open: boolean): ShellProgress {
   }, [open, reducedMotion, progress]);
 
   return { progress, mounted };
-}
+};

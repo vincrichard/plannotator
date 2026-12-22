@@ -41,19 +41,19 @@ afterEach(() => {
   }
 });
 
-function Harness({
+const Harness = ({
   resultRef,
 }: {
   resultRef: { current: UseFileBrowserReturn | null };
-}) {
+}) => {
   resultRef.current = useFileBrowser();
   return null;
-}
+};
 
-async function mountHook(): Promise<{
+const mountHook = async (): Promise<{
   result: { current: UseFileBrowserReturn | null };
   unmount: () => Promise<void>;
-}> {
+}> => {
   const host = document.createElement("div");
   document.body.append(host);
   const resultRef: { current: UseFileBrowserReturn | null } = { current: null };
@@ -71,13 +71,13 @@ async function mountHook(): Promise<{
       host.remove();
     },
   };
-}
+};
 
 // Suppress EventSource so the watcher branch doesn't open a live stream
 // and cause interference.
-function suppressEventSource() {
+const suppressEventSource = () => {
   (globalThis as Record<string, unknown>).EventSource = undefined;
-}
+};
 
 describe("FileTreeBackend seam", () => {
   test.skipIf(!hasDom)(

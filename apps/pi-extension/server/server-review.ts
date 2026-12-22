@@ -415,7 +415,7 @@ const piCodeNavRuntime: CodeNavRuntime = {
 // alone — out of scope here).
 
 /** Detect if running inside WSL (Windows Subsystem for Linux) */
-function detectWSL(): boolean {
+const detectWSL = (): boolean => {
   if (process.platform !== "linux") {
     return false;
   }
@@ -431,7 +431,7 @@ function detectWSL(): boolean {
     /* ignore */
   }
   return false;
-}
+};
 
 export interface ReviewServerResult {
   port: number;
@@ -463,7 +463,7 @@ export interface ReviewServerResult {
   hostControl: HostControl;
 }
 
-export async function startReviewServer(options: {
+export const startReviewServer = async (options: {
   /** "Ask this session": the in-process bridge to the Pi session that opened this review. */
   sessionBridge?: SessionBridge;
   /** Turns on `/api/host/status` and `/api/host/close` for a caller in another process (never in remote mode). */
@@ -556,7 +556,7 @@ export async function startReviewServer(options: {
   onCleanup?: () => void | Promise<void>;
   /** Called when server starts with the URL, remote status, and port */
   onReady?: (url: string, isRemote: boolean, port: number) => void;
-}): Promise<ReviewServerResult> {
+}): Promise<ReviewServerResult> => {
   const gitUser = detectGitUser(
     options.workspace?.root ?? options.gitContext?.cwd
   );
@@ -737,7 +737,7 @@ export async function startReviewServer(options: {
       !explicitlyChosen &&
       remoteBranch &&
       remoteBranch.startsWith("origin/") &&
-      resolved === remoteBranch.replace(/^origin\//, "")
+      resolved === remoteBranch.replace(/^origin\//u, "")
     ) {
       return remoteBranch;
     }
@@ -840,18 +840,18 @@ export async function startReviewServer(options: {
     return captureReviewProgress(
       {
         patch: currentPatch,
-        ...(currentFileIdentities !== undefined
-          ? { fileIdentities: currentFileIdentities }
-          : {}),
+        ...(currentFileIdentities === undefined
+          ? {}
+          : { fileIdentities: currentFileIdentities }),
         diffType: currentDiffType,
         base: currentBase,
-        ...(cwd !== undefined ? { cwd } : {}),
-        ...(sessionVcsType !== undefined ? { vcsType: sessionVcsType } : {}),
-        ...(prMeta?.url !== undefined ? { prUrl: prMeta.url } : {}),
+        ...(cwd === undefined ? {} : { cwd }),
+        ...(sessionVcsType === undefined ? {} : { vcsType: sessionVcsType }),
+        ...(prMeta?.url === undefined ? {} : { prUrl: prMeta.url }),
         prScope: currentPRDiffScope,
-        ...(workspace?.root !== undefined
-          ? { workspaceRoot: workspace.root }
-          : {}),
+        ...(workspace?.root === undefined
+          ? {}
+          : { workspaceRoot: workspace.root }),
       },
       reviewRuntime.runGit
     );
@@ -931,11 +931,11 @@ export async function startReviewServer(options: {
 
   // Local-only computation from the cached remote tip — no network. Parameters
   // let switch handlers evaluate a staged snapshot before committing it.
-  async function computeBaseBehindRemote(
+  const computeBaseBehindRemote = async (
     base: string = currentBase,
     diffType: string = currentDiffType,
     explicitlyChosen = baseExplicitlyChosen
-  ): Promise<boolean> {
+  ): Promise<boolean> => {
     // Capture once: a concurrent refreshRemoteBaseInfo can null
     // remoteDefaultInfo (transient ls-remote failure) during the rev-parse
     // await below — reading the global after it would throw.
@@ -958,7 +958,7 @@ export async function startReviewServer(options: {
     // would be un-clearable nagging about a deliberate choice (same treatment
     // as any non-default base).
     const remoteBranch = remoteInfo.branch;
-    const localName = remoteBranch.replace(/^origin\//, "");
+    const localName = remoteBranch.replace(/^origin\//u, "");
     const matchesDefault =
       base === remoteBranch || (base === localName && !explicitlyChosen);
     if (!matchesDefault) {
@@ -980,13 +980,13 @@ export async function startReviewServer(options: {
     return (
       local.exitCode === 0 && local.stdout.trim() !== remoteInfo.remoteHeadSha
     );
-  }
+  };
 
-  async function recomputeBaseBehindRemote(): Promise<void> {
+  const recomputeBaseBehindRemote = async (): Promise<void> => {
     baseBehindRemote = await computeBaseBehindRemote();
-  }
+  };
 
-  async function refreshRemoteBaseInfo(): Promise<void> {
+  const refreshRemoteBaseInfo = async (): Promise<void> => {
     if (!remoteBaseCheckApplies()) {
       return;
     }
@@ -1003,9 +1003,9 @@ export async function startReviewServer(options: {
       remoteDefaultInfo !== null
     );
     await recomputeBaseBehindRemote();
-  }
+  };
 
-  function maybeRefreshRemoteBaseInfo(): void {
+  const maybeRefreshRemoteBaseInfo = (): void => {
     if (!remoteBaseCheckApplies()) {
       return;
     }
@@ -1014,28 +1014,28 @@ export async function startReviewServer(options: {
     }
     lastRemoteBaseCheck = Date.now();
     void refreshRemoteBaseInfo().catch(() => {});
-  }
+  };
 
   // Commit-author avatar resolution for /api/commits — session-scoped so the
   // forge lookups (gh/glab) and their failures are paid at most once.
   const commitAvatars = createCommitAvatarResolver(prCommandRuntime);
 
   // --- Since-base sections sidecar (mirrors Bun review.ts) ------------------
-  function isSinceBaseActive(diffType: string = currentDiffType): boolean {
+  const isSinceBaseActive = (diffType: string = currentDiffType): boolean => {
     if (isPRMode || workspace || !options.gitContext) {
       return false;
     }
     const effective = parseWorktreeDiffType(diffType)?.subType ?? diffType;
     return effective === "since-base";
-  }
+  };
   // --- Commit metadata sidecar (mirrors Bun review.ts) -----------------------
   // When a commit:<sha> diff is active, the full commit message (rendered as
   // markdown client-side) heads the all-files view. Avatar enrichment reuses
   // the session cache. diffType parameterized for the same pin-before-await
   // discipline as buildSectionsSidecar.
-  async function buildCommitInfoSidecar(
+  const buildCommitInfoSidecar = async (
     diffType: string = currentDiffType
-  ): Promise<CommitDiffInfo | undefined> {
+  ): Promise<CommitDiffInfo | undefined> => {
     if (isPRMode || workspace || !options.gitContext) {
       return undefined;
     }
@@ -1055,21 +1055,21 @@ export async function startReviewServer(options: {
     const avatars = await commitAvatars.resolve(cwd, [info.authorEmail]);
     const avatarUrl = avatars.get(info.authorEmail);
     return avatarUrl ? { ...info, avatarUrl } : info;
-  }
+  };
 
   // Base AND diff type are parameterized so callers can pin them to a
   // snapshot taken before an await — reading the globals inside would race
   // the startup base upgrade and concurrent diff-type switches.
-  async function buildSectionsSidecar(
+  const buildSectionsSidecar = async (
     base: string = currentBase,
     diffType: string = currentDiffType
-  ): Promise<SinceBaseSections | undefined> {
+  ): Promise<SinceBaseSections | undefined> => {
     if (!isSinceBaseActive(diffType)) {
       return undefined;
     }
     const cwd = resolveVcsCwd(diffType, options.gitContext?.cwd);
     return (await getSinceBaseSections(reviewRuntime, base, cwd)) ?? undefined;
-  }
+  };
 
   // --- Generated-files sidecar (#1317, mirrors Bun review.ts) ----------------
   // Two-layer generated detection for the served patch's paths so the client
@@ -1084,10 +1084,10 @@ export async function startReviewServer(options: {
   // attributes for a tree git can't authoritatively resolve here. Patch and
   // diff type are parameterized for the same pin-before-await discipline as
   // buildSectionsSidecar.
-  async function buildGeneratedFilesSidecar(
+  const buildGeneratedFilesSidecar = async (
     patch: string = currentPatch,
     diffType: string = currentDiffType
-  ): Promise<string[] | undefined> {
+  ): Promise<string[] | undefined> => {
     const paths = listPatchFiles(patch).map((f) => f.path);
     const plainLocalGit =
       !isPRMode &&
@@ -1102,7 +1102,7 @@ export async function startReviewServer(options: {
         )
       : detectGeneratedFilesByName(paths);
     return generated.length > 0 ? generated : undefined;
-  }
+  };
 
   // Decoupled startup probes (a forwarded initialBase must NOT suppress the
   // staleness check — the Pi divergence): always probe remote staleness, and
@@ -1123,7 +1123,7 @@ export async function startReviewServer(options: {
     detectRemoteDefaultCompareTarget(gitCwd, sessionVcsType).then(
       async (remote) => {
         if (remote && !baseEverSwitched && currentBase !== remote) {
-          const localName = remote.replace(/^origin\//, "");
+          const localName = remote.replace(/^origin\//u, "");
           // An explicitly-pinned base (`--base main`) means the LOCAL ref
           // on purpose — never upgrade it, even when it is the default's
           // bare local name. Unpinned forwarded local names keep upgrading.
@@ -1184,7 +1184,7 @@ export async function startReviewServer(options: {
    * decision a host delivers): the active PR's URL, the workspace root, or
    * the working tree the active diff reads. A static patch has none here.
    */
-  function activeReviewTarget(): string | undefined {
+  const activeReviewTarget = (): string | undefined => {
     if (isPRMode) {
       return prMeta?.url;
     }
@@ -1199,8 +1199,8 @@ export async function startReviewServer(options: {
       options.gitContext?.cwd ??
       undefined
     );
-  }
-  function resolveAgentCwd(): string {
+  };
+  const resolveAgentCwd = (): string => {
     if (workspace) {
       return workspace.root;
     }
@@ -1216,13 +1216,13 @@ export async function startReviewServer(options: {
     return (
       resolveVcsCwd(currentDiffType, options.gitContext?.cwd) ?? process.cwd()
     );
-  }
+  };
   // The current PR's local checkout if one is usable, else null. Mirrors the
   // Bun review server's resolvePRLocalCwd: a pool entry that exists but isn't
   // ready yet yields null (no usable checkout), distinct from resolveAgentCwd
   // which always falls back to a cwd for agent/launch resolution. Used to
   // advertise the Open-in root to the client without a page reload.
-  function resolvePRLocalCwd(): string | null {
+  const resolvePRLocalCwd = (): string | null => {
     const pool = options.worktreePool;
     if (pool && prMeta) {
       const r = resolvePoolCwd(pool, prMeta.url);
@@ -1231,13 +1231,14 @@ export async function startReviewServer(options: {
       }
       if (r.kind === "pending") {
         return null;
-      } // warming up — don't fall back
+        // warming up — don't fall back
+      }
     }
     return options.agentCwd && existsSync(options.agentCwd)
       ? options.agentCwd
       : null;
-  }
-  async function ensurePRCallFlowCwd(): Promise<string | null> {
+  };
+  const ensurePRCallFlowCwd = async (): Promise<string | null> => {
     if (options.worktreePool && prMeta) {
       try {
         return (await options.worktreePool.ensure(reviewRuntime, prMeta)).path;
@@ -1246,12 +1247,12 @@ export async function startReviewServer(options: {
       }
     }
     return resolvePRLocalCwd();
-  }
+  };
   // Strict launch root for /api/open-in: in PR pool mode only the PR's own
   // checkout is acceptable — never the launch-repo fallback resolveAgentCwd
   // uses. Returns [] until ready so resolveOpenInTarget rejects (the button is
   // gated off then anyway); non-PR resolves to the working tree as usual.
-  function resolveOpenInRoot(): string | string[] {
+  const resolveOpenInRoot = (): string | string[] => {
     if (workspace) {
       return workspace.root;
     }
@@ -1263,15 +1264,15 @@ export async function startReviewServer(options: {
       resolveVcsCwd(currentDiffType, options.gitContext?.cwd) ??
       process.cwd()
     );
-  }
-  function getWorkspacePromptContext():
+  };
+  const getWorkspacePromptContext = ():
     | WorkspaceReviewPromptContext
-    | undefined {
+    | undefined => {
     if (!workspace) {
       return undefined;
     }
     return workspace.getPromptContext();
-  }
+  };
 
   // GitButler's picker topology can change while the visible patch stays
   // byte-identical. Include its compact context revision in the snapshot id so
@@ -1295,9 +1296,8 @@ export async function startReviewServer(options: {
   // canonicalization (main -> origin/main) stays banner-silent. draftKey
   // itself stays a pure content hash — drafts survive content-identical
   // mode round-trips.
-  function currentSnapshotId(): string {
-    return `${draftKey}:${currentDiffType}${isPRMode ? `:${currentPRDiffScope}` : ""}${currentContextRevision ? `:${currentContextRevision}` : ""}${currentFileIdentities ? `:${contentHash(JSON.stringify(currentFileIdentities))}` : ""}`;
-  }
+  const currentSnapshotId = (): string =>
+    `${draftKey}:${currentDiffType}${isPRMode ? `:${currentPRDiffScope}` : ""}${currentContextRevision ? `:${currentContextRevision}` : ""}${currentFileIdentities ? `:${contentHash(JSON.stringify(currentFileIdentities))}` : ""}`;
 
   // --- Durable feedback archive (Node mirror of packages/server/review.ts) ---
   //
@@ -1377,11 +1377,11 @@ export async function startReviewServer(options: {
     return written !== null || !hasContent;
   };
 
-  function buildCurrentAiReviewContext(
+  const buildCurrentAiReviewContext = (
     patch: string = currentPatch,
     base: string = currentBase,
     diffType: DiffType = currentDiffType as DiffType
-  ): string | undefined {
+  ): string | undefined => {
     if (!aiEnabled) {
       return undefined;
     }
@@ -1406,7 +1406,7 @@ export async function startReviewServer(options: {
       prMeta,
       true
     );
-  }
+  };
   const tour = createTourSession();
   const guide = createGuideSession();
   const pendingGuideUpdates = new Set<string>();
@@ -1445,15 +1445,15 @@ export async function startReviewServer(options: {
   /** Job fields the store persists for export provenance. Mirrors packages/server/review.ts. */
   const guideSaveJob = (job: AgentJobInfo) => ({
     id: job.id,
-    ...(job.engine !== undefined ? { engine: job.engine } : {}),
-    ...(job.model !== undefined ? { model: job.model } : {}),
+    ...(job.engine === undefined ? {} : { engine: job.engine }),
+    ...(job.model === undefined ? {} : { model: job.model }),
     generatedAt: job.endedAt ?? Date.now(),
   });
 
   /** Snapshot for exporting a guide (`saved:{id}` → store; live job → session launch review, store fallback). */
-  async function resolveGuideSnapshotForExport(
+  const resolveGuideSnapshotForExport = async (
     jobId: string
-  ): Promise<GuideSnapshot | null> {
+  ): Promise<GuideSnapshot | null> => {
     if (jobId.startsWith(SAVED_GUIDE_ID_PREFIX)) {
       return await guideStore.getSavedGuideSnapshot(
         jobId.slice(SAVED_GUIDE_ID_PREFIX.length)
@@ -1468,20 +1468,20 @@ export async function startReviewServer(options: {
         reviewed: live.reviewed,
         review: launchReview,
         generator: {
-          ...(job?.engine !== undefined ? { engine: job.engine } : {}),
-          ...(job?.model !== undefined ? { model: job.model } : {}),
-          ...(job?.endedAt !== undefined
-            ? { generatedAt: new Date(job.endedAt).toISOString() }
-            : {}),
+          ...(job?.engine === undefined ? {} : { engine: job.engine }),
+          ...(job?.model === undefined ? {} : { model: job.model }),
+          ...(job?.endedAt === undefined
+            ? {}
+            : { generatedAt: new Date(job.endedAt).toISOString() }),
         },
       });
     }
     return await guideStore.getJobGuideSnapshot(jobId);
-  }
+  };
   const semanticDiffScratchCwd = getSemanticDiffScratchCwd();
-  function resolveSemanticDiffCwd(
+  const resolveSemanticDiffCwd = (
     diffType: DiffType = currentDiffType as DiffType
-  ): string {
+  ): string => {
     if (workspace) {
       return workspace.root;
     }
@@ -1504,7 +1504,7 @@ export async function startReviewServer(options: {
       }
     }
     return semanticDiffScratchCwd;
-  }
+  };
   const semanticDiffCache = new SemanticDiffResponseCache();
   const semanticDiffAvailabilityCache = new Map<
     string,
@@ -1516,16 +1516,14 @@ export async function startReviewServer(options: {
   const callFlowEnabled = (): boolean =>
     loadConfig().reviewAnalysis?.callFlow === true;
 
-  function createSemanticDiffRuntime(cwd: string) {
-    return {
-      ...createDefaultSemanticDiffRuntime(),
-      cwd,
-    };
-  }
+  const createSemanticDiffRuntime = (cwd: string) => ({
+    ...createDefaultSemanticDiffRuntime(),
+    cwd,
+  });
 
-  function getSemanticDiffAvailabilityForCwd(
+  const getSemanticDiffAvailabilityForCwd = (
     cwd: string
-  ): Promise<SemanticDiffAvailability> {
+  ): Promise<SemanticDiffAvailability> => {
     const cached = semanticDiffAvailabilityCache.get(cwd);
     if (cached) {
       return cached;
@@ -1540,12 +1538,12 @@ export async function startReviewServer(options: {
     }));
     semanticDiffAvailabilityCache.set(cwd, next);
     return next;
-  }
+  };
 
-  async function getSemanticDiffAdvert(
+  const getSemanticDiffAdvert = async (
     diffType: DiffType = currentDiffType as DiffType,
     enabled = semanticDiffEnabled()
-  ) {
+  ) => {
     if (!enabled) {
       return { available: false, enabled: false };
     }
@@ -1562,9 +1560,9 @@ export async function startReviewServer(options: {
         : {}),
       ...(availability.semSource ? { semSource: availability.semSource } : {}),
     };
-  }
+  };
 
-  async function getSemanticDiff(url: URL): Promise<SemanticDiffResponse> {
+  const getSemanticDiff = async (url: URL): Promise<SemanticDiffResponse> => {
     if (!semanticDiffEnabled()) {
       return {
         status: "unavailable",
@@ -1604,21 +1602,20 @@ export async function startReviewServer(options: {
       semanticDiffCache.setFailure(cacheKey, currentPatch, result);
     }
     return result;
-  }
+  };
 
-  function getCallFlowAdvert(
+  const getCallFlowAdvert = (
     diffType: DiffType = currentDiffType as DiffType,
     enabled = callFlowEnabled()
-  ) {
-    return callFlowService.getAdvert(enabled, {
+  ) =>
+    callFlowService.getAdvert(enabled, {
       snapshotSupported:
         !workspace &&
         (isPRMode || vcsSupportsSnapshot(sessionVcsType ?? "git", diffType)),
       rawPatch: currentPatch,
     });
-  }
 
-  async function getCallFlow(url: URL): Promise<CallFlowResponse> {
+  const getCallFlow = async (url: URL): Promise<CallFlowResponse> => {
     const requestedSnapshot = url.searchParams.get("snapshot");
     if (!requestedSnapshot || requestedSnapshot !== currentSnapshotId()) {
       return {
@@ -1738,7 +1735,7 @@ export async function startReviewServer(options: {
             rawPatch: currentPatch,
             includedExtensions,
             ...(prCommitPair ? { prCommitPair } : {}),
-            ...(signal !== undefined ? { signal } : {}),
+            ...(signal === undefined ? {} : { signal }),
           }),
       },
       verifySnapshot: async () => {
@@ -1749,7 +1746,7 @@ export async function startReviewServer(options: {
         );
       },
     });
-  }
+  };
 
   const agentJobs = createAgentJobHandler({
     mode: "review",
@@ -1834,17 +1831,17 @@ export async function startReviewServer(options: {
           patch: launchPatch,
           diffType: launchDiffType as DiffType,
           options: userMessageOptions,
-          ...(launchPrMeta !== undefined ? { prMetadata: launchPrMeta } : {}),
-          ...(config !== undefined ? { config } : {}),
+          ...(launchPrMeta === undefined ? {} : { prMetadata: launchPrMeta }),
+          ...(config === undefined ? {} : { config }),
         });
         return built
           ? {
               ...built,
-              ...(launchPrUrl !== undefined ? { prUrl: launchPrUrl } : {}),
-              ...(launchDiffScope !== undefined
-                ? { diffScope: launchDiffScope }
-                : {}),
-              ...(diffContext !== undefined ? { diffContext } : {}),
+              ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
+              ...(launchDiffScope === undefined
+                ? {}
+                : { diffScope: launchDiffScope }),
+              ...(diffContext === undefined ? {} : { diffContext }),
               reviewProfileId: reviewProfile.id,
               reviewProfileLabel: reviewProfile.label,
             }
@@ -1910,7 +1907,7 @@ export async function startReviewServer(options: {
                     }
                     // numstat rename forms: "src/{old => new}/f" or "old => new"
                     // — refs use post-image paths, matching what the agent sees.
-                    const brace = /^(.*)\{.* => (.*)\}(.*)$/.exec(raw);
+                    const brace = /^(.*)\{.* => (.*)\}(.*)$/u.exec(raw);
                     const path = brace
                       ? `${brace[1]}${brace[2]}${brace[3]}`.replaceAll(
                           "//",
@@ -1994,9 +1991,9 @@ export async function startReviewServer(options: {
           patch: launchPatch,
           diffType: launchDiffType as DiffType,
           options: userMessageOptions,
-          ...(launchPrMeta !== undefined ? { prMetadata: launchPrMeta } : {}),
+          ...(launchPrMeta === undefined ? {} : { prMetadata: launchPrMeta }),
           changedFiles,
-          ...(guideConfig !== undefined ? { config: guideConfig } : {}),
+          ...(guideConfig === undefined ? {} : { config: guideConfig }),
           ...(repair && { repair }),
         });
         // A repair job's payload is the FAILED job's previously-captured
@@ -2073,11 +2070,11 @@ export async function startReviewServer(options: {
         };
         return {
           ...built,
-          ...(launchPrUrl !== undefined ? { prUrl: launchPrUrl } : {}),
-          ...(launchDiffScope !== undefined
-            ? { diffScope: launchDiffScope }
-            : {}),
-          ...(diffContext !== undefined ? { diffContext } : {}),
+          ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
+          ...(launchDiffScope === undefined
+            ? {}
+            : { diffScope: launchDiffScope }),
+          ...(diffContext === undefined ? {} : { diffContext }),
           reviewProfileId: reviewProfile.id,
           reviewProfileLabel: reviewProfile.label,
           changedFilesSnapshot,
@@ -2124,8 +2121,8 @@ export async function startReviewServer(options: {
           cwd,
           outputPath,
           prompt,
-          ...(model !== undefined ? { model } : {}),
-          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+          ...(model === undefined ? {} : { model }),
+          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
           fastMode,
         });
         return {
@@ -2134,14 +2131,14 @@ export async function startReviewServer(options: {
           prompt,
           cwd,
           label: jobLabel,
-          ...(model !== undefined ? { model } : {}),
-          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+          ...(model === undefined ? {} : { model }),
+          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
           ...(fastMode ? { fastMode: true } : {}),
-          ...(launchPrUrl !== undefined ? { prUrl: launchPrUrl } : {}),
-          ...(launchDiffScope !== undefined
-            ? { diffScope: launchDiffScope }
-            : {}),
-          ...(diffContext !== undefined ? { diffContext } : {}),
+          ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
+          ...(launchDiffScope === undefined
+            ? {}
+            : { diffScope: launchDiffScope }),
+          ...(diffContext === undefined ? {} : { diffContext }),
           reviewProfileId: reviewProfile.id,
           reviewProfileLabel: reviewProfile.label,
         };
@@ -2170,13 +2167,13 @@ export async function startReviewServer(options: {
           cwd,
           label: jobLabel,
           captureStdout: true,
-          ...(model !== undefined ? { model } : {}),
-          ...(effort !== undefined ? { effort } : {}),
-          ...(launchPrUrl !== undefined ? { prUrl: launchPrUrl } : {}),
-          ...(launchDiffScope !== undefined
-            ? { diffScope: launchDiffScope }
-            : {}),
-          ...(diffContext !== undefined ? { diffContext } : {}),
+          ...(model === undefined ? {} : { model }),
+          ...(effort === undefined ? {} : { effort }),
+          ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
+          ...(launchDiffScope === undefined
+            ? {}
+            : { diffScope: launchDiffScope }),
+          ...(diffContext === undefined ? {} : { diffContext }),
           reviewProfileId: reviewProfile.id,
           reviewProfileLabel: reviewProfile.label,
         };
@@ -2215,7 +2212,7 @@ export async function startReviewServer(options: {
           model,
           cwd,
           {
-            ...(thinking !== undefined ? { thinking } : {}),
+            ...(thinking === undefined ? {} : { thinking }),
             cursorSandbox: resolveCursorSandbox(loadConfig()),
           }
         );
@@ -2225,13 +2222,13 @@ export async function startReviewServer(options: {
           cwd,
           label: jobLabel,
           captureStdout: true,
-          ...(model !== undefined ? { model } : {}),
-          ...(thinking !== undefined ? { thinking } : {}),
-          ...(launchPrUrl !== undefined ? { prUrl: launchPrUrl } : {}),
-          ...(launchDiffScope !== undefined
-            ? { diffScope: launchDiffScope }
-            : {}),
-          ...(diffContext !== undefined ? { diffContext } : {}),
+          ...(model === undefined ? {} : { model }),
+          ...(thinking === undefined ? {} : { thinking }),
+          ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
+          ...(launchDiffScope === undefined
+            ? {}
+            : { diffScope: launchDiffScope }),
+          ...(diffContext === undefined ? {} : { diffContext }),
           reviewProfileId: reviewProfile.id,
           reviewProfileLabel: reviewProfile.label,
         };
@@ -2348,7 +2345,7 @@ export async function startReviewServer(options: {
         );
         const counts = { important: 0, nit: 0, pre_existing: 0 };
         for (const a of transformed) {
-          counts[a.severity]++;
+          counts[a.severity] += 1;
         }
         const total = counts.important + counts.nit + counts.pre_existing;
         job.summary = {
@@ -2459,9 +2456,9 @@ export async function startReviewServer(options: {
           job,
           meta,
           changedFiles,
-          ...(meta.launchReview !== undefined
-            ? { launchReview: meta.launchReview }
-            : {}),
+          ...(meta.launchReview === undefined
+            ? {}
+            : { launchReview: meta.launchReview }),
         });
         if (summary) {
           job.summary = summary;
@@ -2585,15 +2582,15 @@ export async function startReviewServer(options: {
       const ref = prRef;
       return await readPRImageSide({
         gitRuntime: reviewRuntime,
-        ...(prCwd !== undefined ? { poolCwd: prCwd } : {}),
+        ...(prCwd === undefined ? {} : { poolCwd: prCwd }),
         oldSha: prMeta.mergeBaseSha ?? prMeta.baseSha,
         headSha: prMeta.headSha,
         side,
         filePath,
-        ...(oldPath !== undefined ? { oldPath } : {}),
+        ...(oldPath === undefined ? {} : { oldPath }),
         maxBytes,
         fetchBytes: (sha, path, max) => fetchPRFileBytes(ref, sha, path, max),
-        ...(signal !== undefined ? { signal } : {}),
+        ...(signal === undefined ? {} : { signal }),
       });
     }
     return { kind: "unavailable" };
@@ -2695,9 +2692,9 @@ export async function startReviewServer(options: {
   const aiRuntime = aiEnabled
     ? await createPiAIRuntime({
         getCwd: resolveAgentCwd,
-        ...(options.sessionBridge !== undefined
-          ? { sessionBridge: options.sessionBridge }
-          : {}),
+        ...(options.sessionBridge === undefined
+          ? {}
+          : { sessionBridge: options.sessionBridge }),
         getServerPort: () => boundPort,
       })
     : null;
@@ -2737,7 +2734,7 @@ export async function startReviewServer(options: {
     }
 
     // API: Get tour result
-    if (/^\/api\/tour\/[^/]+$/.test(url.pathname) && req.method === "GET") {
+    if (/^\/api\/tour\/[^/]+$/u.test(url.pathname) && req.method === "GET") {
       const jobId = url.pathname.slice("/api/tour/".length);
       const result = tour.getTour(jobId);
       if (!result) {
@@ -2749,7 +2746,7 @@ export async function startReviewServer(options: {
     }
 
     // API: Save tour checklist state
-    const checklistMatch = /^\/api\/tour\/([^/]+)\/checklist$/.exec(
+    const checklistMatch = /^\/api\/tour\/([^/]+)\/checklist$/u.exec(
       url.pathname
     );
     if (checklistMatch?.[1] && req.method === "PUT") {
@@ -2768,7 +2765,7 @@ export async function startReviewServer(options: {
 
     // API: Get guide result — live job ids, or `saved:{id}` for a
     // persisted guide loaded from the on-disk store (#1112).
-    if (/^\/api\/guide\/[^/]+$/.test(url.pathname) && req.method === "GET") {
+    if (/^\/api\/guide\/[^/]+$/u.test(url.pathname) && req.method === "GET") {
       const jobId = decodeURIComponent(
         url.pathname.slice("/api/guide/".length)
       );
@@ -2796,7 +2793,7 @@ export async function startReviewServer(options: {
     }
 
     // Focused guide repair mirrors the Bun endpoint, retaining the same nonce and revision guards.
-    const guideBlocksMatch = /^\/api\/guide\/([^/]+)\/(coverage|blocks)$/.exec(
+    const guideBlocksMatch = /^\/api\/guide\/([^/]+)\/(coverage|blocks)$/u.exec(
       url.pathname
     );
     if (guideBlocksMatch?.[1]) {
@@ -2904,7 +2901,7 @@ export async function startReviewServer(options: {
 
     // API: Save guide reviewed state. Live job ids also write through to
     // the job's autosaved file; `saved:{id}` ids persist directly.
-    const reviewedMatch = /^\/api\/guide\/([^/]+)\/reviewed$/.exec(
+    const reviewedMatch = /^\/api\/guide\/([^/]+)\/reviewed$/u.exec(
       url.pathname
     );
     if (reviewedMatch?.[1] && req.method === "PUT") {
@@ -2943,7 +2940,7 @@ export async function startReviewServer(options: {
 
     // API: Portable export of a guide (decision record D1/D9). Mirrors packages/server/review.ts.
     const guideExportMatch =
-      /^\/api\/guide\/([^/]+)\/(export|export-info)$/.exec(url.pathname);
+      /^\/api\/guide\/([^/]+)\/(export|export-info)$/u.exec(url.pathname);
     if (guideExportMatch?.[1] && req.method === "GET") {
       const jobId = decodeURIComponent(guideExportMatch[1]);
       // Unlike Bun.serve, node:http does not turn a thrown error into a
@@ -2965,7 +2962,7 @@ export async function startReviewServer(options: {
         }
         const viewerBaseUrl = process.env.PLANNOTATOR_GUIDE_VIEWER_URL;
         const viewer = resolveGuideViewerAssets(GUIDE_VIEWER_MANIFEST, {
-          ...(viewerBaseUrl !== undefined ? { baseUrl: viewerBaseUrl } : {}),
+          ...(viewerBaseUrl === undefined ? {} : { baseUrl: viewerBaseUrl }),
         });
         html = createGuideHtml(snapshot, { viewer });
       } catch {
@@ -2995,7 +2992,7 @@ export async function startReviewServer(options: {
     // `public`) and records the link on the saved envelope; DELETE removes
     // it with the stored token; share-info reports enabled/serviceUrl and
     // any existing link. Mutating verbs carry the cross-origin guard.
-    const guideShareMatch = /^\/api\/guide\/([^/]+)\/(share|share-info)$/.exec(
+    const guideShareMatch = /^\/api\/guide\/([^/]+)\/(share|share-info)$/u.exec(
       url.pathname
     );
     if (
@@ -3182,7 +3179,9 @@ export async function startReviewServer(options: {
 
     // API: Delete a saved guide (#1112). Its share link goes with it, best
     // effort: the envelope is the only copy of the delete token.
-    const savedGuideDeleteMatch = /^\/api\/guides\/([^/]+)$/.exec(url.pathname);
+    const savedGuideDeleteMatch = /^\/api\/guides\/([^/]+)$/u.exec(
+      url.pathname
+    );
     if (savedGuideDeleteMatch?.[1] && req.method === "DELETE") {
       const savedId = decodeURIComponent(savedGuideDeleteMatch[1]);
       await unshareBeforeDelete(
@@ -3199,7 +3198,7 @@ export async function startReviewServer(options: {
     }
 
     // API: Get a failed guide job's captured raw output for manual repair
-    const guideOutputMatch = /^\/api\/guide\/([^/]+)\/output$/.exec(
+    const guideOutputMatch = /^\/api\/guide\/([^/]+)\/output$/u.exec(
       url.pathname
     );
     if (guideOutputMatch?.[1] && req.method === "GET") {
@@ -3214,7 +3213,7 @@ export async function startReviewServer(options: {
     }
 
     // API: Manually submit corrected guide JSON for a failed job
-    const guideSubmitMatch = /^\/api\/guide\/([^/]+)\/submit$/.exec(
+    const guideSubmitMatch = /^\/api\/guide\/([^/]+)\/submit$/u.exec(
       url.pathname
     );
     if (guideSubmitMatch?.[1] && req.method === "POST") {
@@ -3401,7 +3400,7 @@ export async function startReviewServer(options: {
         json(res, { error: "No remote-tracking base to fetch" }, 400);
         return;
       }
-      const branchName = branchRef.replace(/^origin\//, "");
+      const branchName = branchRef.replace(/^origin\//u, "");
       const result = await reviewRuntime.runGit(
         ["fetch", "--end-of-options", "origin", branchName],
         { cwd: options.gitContext?.cwd, timeoutMs: 30_000 }
@@ -3640,7 +3639,7 @@ export async function startReviewServer(options: {
         // Mark the mutation settled. A read-only refresh that began while
         // it was active must yield rather than publish stale capabilities.
         if (reviewAnalysisEpoch === analysisEpoch) {
-          reviewAnalysisEpoch++;
+          reviewAnalysisEpoch += 1;
         }
         if (reviewAnalysisMutationEpoch === analysisEpoch) {
           reviewAnalysisMutationEpoch = null;
@@ -3957,9 +3956,9 @@ export async function startReviewServer(options: {
                     requestedDiffType,
                     effectiveDiffType: newType,
                     message: availability.fallback.message,
-                    ...(availability.fallback.candidates !== undefined
-                      ? { candidates: availability.fallback.candidates }
-                      : {}),
+                    ...(availability.fallback.candidates === undefined
+                      ? {}
+                      : { candidates: availability.fallback.candidates }),
                   },
                 }
               : {}),
@@ -4259,7 +4258,7 @@ export async function startReviewServer(options: {
         }
         // Bump the scope epoch so a scope request parked on a long await
         // cannot overwrite this switch.
-        prScopeEpoch++;
+        prScopeEpoch += 1;
         prMeta = pr.metadata;
         prRef = prRefFromMetadata(pr.metadata);
         warmPRContext(pr.metadata.url, prRef);
@@ -4465,7 +4464,7 @@ export async function startReviewServer(options: {
           context,
           artifactUrl,
           {
-            ...(sourceUrl !== undefined ? { sourceUrl } : {}),
+            ...(sourceUrl === undefined ? {} : { sourceUrl }),
             ...(typeof req.headers.range === "string"
               ? { range: req.headers.range }
               : {}),
@@ -5125,9 +5124,9 @@ export async function startReviewServer(options: {
             id: BUILTIN_DEFAULT_PROFILE.id,
             label: BUILTIN_DEFAULT_PROFILE.label,
             source: BUILTIN_DEFAULT_PROFILE.source,
-            ...(BUILTIN_DEFAULT_PROFILE.default !== undefined
-              ? { default: BUILTIN_DEFAULT_PROFILE.default }
-              : {}),
+            ...(BUILTIN_DEFAULT_PROFILE.default === undefined
+              ? {}
+              : { default: BUILTIN_DEFAULT_PROFILE.default }),
           },
           ...discoverCuratedSkills().map((s) => ({
             id: `skill:${s.name}`,
@@ -5575,7 +5574,7 @@ export async function startReviewServer(options: {
             ? { reviewDirectory: resolveAgentCwd() }
             : {}),
           annotations: annotationList,
-          ...(agentSwitch !== undefined ? { agentSwitch } : {}),
+          ...(agentSwitch === undefined ? {} : { agentSwitch }),
           // The platform path's status post marks itself; only a real
           // boolean true counts, so consumers never infer it from an
           // empty annotation list (PR description, PR comment and
@@ -5664,4 +5663,4 @@ export async function startReviewServer(options: {
     hostControl,
     stop,
   };
-}
+};

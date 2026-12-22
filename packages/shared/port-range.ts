@@ -10,9 +10,11 @@ export type ParsedPortSelection =
  * so both bounds must be between 1 and 65535. Returns null when any part of
  * the trimmed input is malformed or outside those bounds.
  */
-export function parsePortSelection(value: string): ParsedPortSelection | null {
+export const parsePortSelection = (
+  value: string
+): ParsedPortSelection | null => {
   const trimmed = value.trim();
-  const rangeMatch = /^(\d+)-(\d+)$/.exec(trimmed);
+  const rangeMatch = /^(\d+)-(\d+)$/u.exec(trimmed);
 
   if (rangeMatch) {
     const start = Number(rangeMatch[1]);
@@ -30,10 +32,10 @@ export function parsePortSelection(value: string): ParsedPortSelection | null {
     };
   }
 
-  if (!/^\d+$/.test(trimmed)) {
+  if (!/^\d+$/u.test(trimmed)) {
     return null;
   }
 
   const port = Number(trimmed);
   return port <= 65_535 ? { kind: "fixed", ports: [port] } : null;
-}
+};

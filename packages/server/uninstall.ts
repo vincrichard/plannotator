@@ -336,7 +336,7 @@ type PathRelation = "same" | "different" | "unknown";
  *
  * No filesystem mutation occurs until `runPlannotatorUninstall` is called.
  */
-export function createDefaultUninstallEnvironment(): UninstallEnvironment {
+export const createDefaultUninstallEnvironment = (): UninstallEnvironment => {
   const homeDir = homedir();
   const { env } = process;
 
@@ -351,27 +351,26 @@ export function createDefaultUninstallEnvironment(): UninstallEnvironment {
     runCommand: defaultRunCommand,
     scheduleWindowsSelfDelete: defaultScheduleWindowsSelfDelete,
   };
-}
+};
 
 /**
  * Explain the irreversible purge boundary in user-facing language.
  */
-export function formatPurgeWarning(dataDir: string): string {
-  return [
+export const formatPurgeWarning = (dataDir: string): string =>
+  [
     `Purge will permanently delete Plannotator data in ${dataDir}.`,
     "This data is local-only. It is not stored on a Plannotator server and cannot be recovered after purge.",
   ].join("\n");
-}
 
 /**
  * Remove Plannotator's conventional installation and recognizable host
  * integrations. Expected filesystem and host-CLI failures are collected in
  * the returned value so one stale integration cannot prevent other cleanup.
  */
-export async function runPlannotatorUninstall(
+export const runPlannotatorUninstall = async (
   request: UninstallRequest,
   environment = createDefaultUninstallEnvironment()
-): Promise<UninstallResult> {
+): Promise<UninstallResult> => {
   const state: MutableUninstallResult = {
     dataDir: resolve(environment.dataDir),
     removed: [],
@@ -543,13 +542,13 @@ export async function runPlannotatorUninstall(
     ...state,
     ok: state.errors.length === 0,
   };
-}
+};
 
 /**
  * Format an uninstall result for terminal output without exposing host command
  * stdout/stderr or unrelated configuration contents.
  */
-export function formatUninstallResult(result: UninstallResult): string {
+export const formatUninstallResult = (result: UninstallResult): string => {
   const lines: string[] = [];
 
   if (result.removed.length > 0) {
@@ -584,32 +583,30 @@ export function formatUninstallResult(result: UninstallResult): string {
   }
 
   return lines.join("\n");
-}
+};
 
 /** The agents' boundary (inbox-agents.ts) over uninstall's own. */
-function agentEnvironmentOf(
+const agentEnvironmentOf = (
   environment: UninstallEnvironment
-): AgentEnvironment {
-  return {
-    platform: environment.platform,
-    homeDir: environment.homeDir,
-    env: environment.env,
-    which: (command) => environment.which(command),
-    run: async (argv) => {
-      const [command, ...args] = argv;
-      if (command === undefined) {
-        return { exitCode: 127, timedOut: false, stdout: "", stderr: "" };
-      }
-      const result = await environment.runCommand(command, args);
-      return {
-        exitCode: result.exitCode,
-        timedOut: result.timedOut,
-        stdout: result.stdout ?? "",
-        stderr: "",
-      };
-    },
-  };
-}
+): AgentEnvironment => ({
+  platform: environment.platform,
+  homeDir: environment.homeDir,
+  env: environment.env,
+  which: (command) => environment.which(command),
+  run: async (argv) => {
+    const [command, ...args] = argv;
+    if (command === undefined) {
+      return { exitCode: 127, timedOut: false, stdout: "", stderr: "" };
+    }
+    const result = await environment.runCommand(command, args);
+    return {
+      exitCode: result.exitCode,
+      timedOut: result.timedOut,
+      stdout: result.stdout ?? "",
+      stderr: "",
+    };
+  },
+});
 
 /**
  * The `plannotator-inbox` MCP entries `plannotator inbox` added to the
@@ -671,23 +668,20 @@ async function removeInboxAgentConnections(
   }
 }
 
-function formatUninstallRetryCommand(request: UninstallRequest): string {
-  return request.purge
-    ? "plannotator uninstall --purge"
-    : "plannotator uninstall";
-}
+const formatUninstallRetryCommand = (request: UninstallRequest): string =>
+  request.purge ? "plannotator uninstall --purge" : "plannotator uninstall";
 
-function reportHostCleanupFailure(
+const reportHostCleanupFailure = (
   summary: string,
   problem: string,
   recovery: HostCleanupRecovery,
   request: UninstallRequest,
   state: MutableUninstallResult
-): void {
+): void => {
   state.errors.push(
     `${summary}: ${problem}. Manual cleanup: ${recovery.manualCleanup} Then rerun \`${formatUninstallRetryCommand(request)}\`.`
   );
-}
+};
 
 function resolveOwnedPaths(environment: UninstallEnvironment) {
   const { homeDir, env } = environment;
@@ -1168,12 +1162,12 @@ function purgeLocalData(
   }
 }
 
-async function removeWindowsPathEntry(
+const removeWindowsPathEntry = async (
   request: UninstallRequest,
   environment: UninstallEnvironment,
   paths: ReturnType<typeof resolveOwnedPaths>,
   state: MutableUninstallResult
-): Promise<string | null> {
+): Promise<string | null> => {
   if (environment.platform !== "win32") {
     return null;
   }
@@ -1226,7 +1220,7 @@ async function removeWindowsPathEntry(
     );
   }
   return null;
-}
+};
 
 function parseEchoedWindowsPath(stdout: string | undefined): string | null {
   try {
@@ -1334,7 +1328,7 @@ async function restoreWindowsPathEntry(
   // registry write, so its presence means the restore completed even if the
   // broadcast then timed out or faulted.
   const restored = (result.stdout ?? "")
-    .split(/\r?\n/)
+    .split(/\r?\n/u)
     .some((line) => line.trim() === WINDOWS_PATH_RESTORED_SENTINEL);
   if (result.exitCode !== 0 && !restored) {
     state.errors.push(
@@ -1487,14 +1481,14 @@ function cleanupCodexConfig(
   }
 
   const meaningfulLines = content
-    .split(/\r?\n/)
+    .split(/\r?\n/u)
     .map((line) => line.trim())
     .filter(Boolean);
   const isInstallerTemplate =
     meaningfulLines.length === 2 &&
     meaningfulLines[0] === "[features]" &&
     meaningfulLines[1] !== undefined &&
-    /^hooks\s*=\s*true$/.test(meaningfulLines[1]);
+    /^hooks\s*=\s*true$/u.test(meaningfulLines[1]);
 
   if (!isInstallerTemplate) {
     return;
@@ -1540,7 +1534,7 @@ function cleanupVibeHooks(
     return;
   }
 
-  const lines = content.split(/\r?\n/);
+  const lines = content.split(/\r?\n/u);
   const nextLines: string[] = [];
   let skipping = false;
   let sawStart = false;
@@ -1580,7 +1574,7 @@ function cleanupVibeHooks(
   try {
     writeFileSync(
       filePath,
-      nextLines.join(lineEnding).replace(/\s+$/, lineEnding),
+      nextLines.join(lineEnding).replace(/\s+$/u, lineEnding),
       "utf-8"
     );
     state.removed.push(`${label} in ${filePath}`);
@@ -1966,8 +1960,8 @@ function writeJson(
   try {
     const original = readFileSync(filePath, "utf-8");
     const lineEnding = original.includes("\r\n") ? "\r\n" : "\n";
-    const indentation = /\r?\n([\t ]+)\S/.exec(original)?.[1];
-    const trailingNewline = /\r?\n$/.test(original);
+    const indentation = /\r?\n([\t ]+)\S/u.exec(original)?.[1];
+    const trailingNewline = /\r?\n$/u.test(original);
     const serialized = JSON.stringify(value, null, indentation).replaceAll(
       "\n",
       lineEnding
@@ -2311,7 +2305,7 @@ function isPlannotatorOpenCodePlugin(value: unknown): boolean {
       : Array.isArray(value) && typeof value[0] === "string"
         ? value[0]
         : null;
-  return spec !== null && /^@plannotator\/opencode(?:@|$)/.test(spec);
+  return spec !== null && /^@plannotator\/opencode(?:@|$)/u.test(spec);
 }
 
 function hasEnabledPlugin(filePath: string, pluginId: string): boolean {
@@ -2344,7 +2338,7 @@ function hasPiPackage(filePath: string): boolean {
           : null;
     return (
       typeof source === "string" &&
-      /^npm:@plannotator\/pi-extension(?:@|$)/.test(source)
+      /^npm:@plannotator\/pi-extension(?:@|$)/u.test(source)
     );
   });
 }
@@ -2392,17 +2386,17 @@ function sameCommand(
     : normalizedLeft === normalizedRight;
 }
 
-function sameLexicalPath(
+const sameLexicalPath = (
   left: string,
   right: string,
   platform: NodeJS.Platform
-): boolean {
+): boolean => {
   const normalizedLeft = normalize(resolve(left));
   const normalizedRight = normalize(resolve(right));
   return platform === "win32"
     ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
     : normalizedLeft === normalizedRight;
-}
+};
 
 function pathsReferToSameEntry(
   left: string,

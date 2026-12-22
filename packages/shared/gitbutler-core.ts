@@ -46,7 +46,7 @@ const GITBUTLER_WORKSPACE_REFS = new Set([
 ]);
 const STATUS_TIMEOUT_MS = 30_000;
 const VERSION_TIMEOUT_MS = 5000;
-const OBJECT_ID_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+const OBJECT_ID_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/iu;
 const STATUS_CACHE_MS = 1000;
 
 /**
@@ -78,15 +78,12 @@ const GITBUTLER_STATUS_SYNTAXES: readonly [
 ];
 
 /** Narrow sniff for clap rejecting exactly the JSON flag this syntax passed. */
-function isUnexpectedArgumentRejection(
+const isUnexpectedArgumentRejection = (
   result: GitCommandResult,
   flag: string
-): boolean {
-  return (
-    result.exitCode !== 0 &&
-    result.stderr.includes(`unexpected argument '${flag}'`)
-  );
-}
+): boolean =>
+  result.exitCode !== 0 &&
+  result.stderr.includes(`unexpected argument '${flag}'`);
 
 /** Runtime operations needed by the shared GitButler provider. */
 export interface ReviewGitButlerRuntime extends ReviewGitRuntime {
@@ -138,38 +135,40 @@ export class GitButlerContractError extends Error {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
-function requireRecord(value: unknown, path: string): Record<string, unknown> {
+const requireRecord = (
+  value: unknown,
+  path: string
+): Record<string, unknown> => {
   if (!isRecord(value)) {
     throw new GitButlerContractError(
       `GitButler status field ${path} must be an object.`
     );
   }
   return value;
-}
+};
 
-function requireArray(value: unknown, path: string): unknown[] {
+const requireArray = (value: unknown, path: string): unknown[] => {
   if (!Array.isArray(value)) {
     throw new GitButlerContractError(
       `GitButler status field ${path} must be an array.`
     );
   }
   return value;
-}
+};
 
-function requireString(value: unknown, path: string): string {
+const requireString = (value: unknown, path: string): string => {
   if (typeof value !== "string" || value.length === 0) {
     throw new GitButlerContractError(
       `GitButler status field ${path} must be a non-empty string.`
     );
   }
   return value;
-}
+};
 
-function parseCommit(value: unknown, path: string): GitButlerCommit {
+const parseCommit = (value: unknown, path: string): GitButlerCommit => {
   const record = requireRecord(value, path);
   const commitId = requireString(record.commitId, `${path}.commitId`);
   if (!OBJECT_ID_RE.test(commitId)) {
@@ -181,9 +180,9 @@ function parseCommit(value: unknown, path: string): GitButlerCommit {
     commitId,
     ...(record.conflicted === true ? { conflicted: true } : {}),
   };
-}
+};
 
-function parseBranch(value: unknown, path: string): GitButlerBranch {
+const parseBranch = (value: unknown, path: string): GitButlerBranch => {
   const record = requireRecord(value, path);
   if (typeof record.name !== "string") {
     throw new GitButlerContractError(
@@ -202,22 +201,22 @@ function parseBranch(value: unknown, path: string): GitButlerBranch {
   // older, incompatible output.
   requireArray(record.upstreamCommits, `${path}.upstreamCommits`);
   return { name, commits };
-}
+};
 
-function parseStack(value: unknown, path: string): GitButlerStack {
+const parseStack = (value: unknown, path: string): GitButlerStack => {
   const record = requireRecord(value, path);
   requireArray(record.assignedChanges, `${path}.assignedChanges`);
   const branches = requireArray(record.branches, `${path}.branches`).map(
     (branch, index) => parseBranch(branch, `${path}.branches[${index}]`)
   );
   return { branches };
-}
+};
 
 /** Parse and validate the status fields Plannotator relies on. Unknown fields are allowed. */
-export function parseGitButlerStatus(
+export const parseGitButlerStatus = (
   output: string,
   commandLabel = GITBUTLER_STATUS_SYNTAXES[0].label
-): GitButlerStatus {
+): GitButlerStatus => {
   let decoded: unknown;
   try {
     decoded = JSON.parse(output);
@@ -236,7 +235,7 @@ export function parseGitButlerStatus(
     mergeBase: parseCommit(root.mergeBase, "mergeBase"),
     stacks,
   };
-}
+};
 
 interface ParsedVersion {
   core: [number, number, number];
@@ -244,8 +243,8 @@ interface ParsedVersion {
   display: string;
 }
 
-function parseVersion(output: string): ParsedVersion | null {
-  const match = /\b(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?\b/.exec(output);
+const parseVersion = (output: string): ParsedVersion | null => {
+  const match = /\b(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?\b/u.exec(output);
   if (!match) {
     return null;
   }
@@ -261,12 +260,12 @@ function parseVersion(output: string): ParsedVersion | null {
         display: `${major}.${minor}.${patch}${match[4] ?? ""}`,
       }
     : null;
-}
+};
 
-function versionAtLeast(
+const versionAtLeast = (
   actual: ParsedVersion,
   minimum: ParsedVersion
-): boolean {
+): boolean => {
   for (let index = 0; index < actual.core.length; index += 1) {
     const actualPart = actual.core[index] ?? 0;
     const minimumPart = minimum.core[index] ?? 0;
@@ -275,7 +274,7 @@ function versionAtLeast(
     }
   }
   return !actual.prerelease || minimum.prerelease;
-}
+};
 
 const versionChecks = new WeakMap<ReviewGitButlerRuntime, Promise<void>>();
 /** Index into GITBUTLER_STATUS_SYNTAXES of the spelling this runtime's CLI last accepted. */
@@ -288,10 +287,10 @@ const statusCaches = new WeakMap<
   >
 >();
 
-async function verifyGitButlerVersion(
+const verifyGitButlerVersion = async (
   runtime: ReviewGitButlerRuntime,
   cwd: string
-): Promise<void> {
+): Promise<void> => {
   const existing = versionChecks.get(runtime);
   if (existing) {
     await existing;
@@ -333,12 +332,12 @@ async function verifyGitButlerVersion(
     versionChecks.delete(runtime);
     throw error;
   }
-}
+};
 
-async function loadStatus(
+const loadStatus = async (
   runtime: ReviewGitButlerRuntime,
   cwd: string
-): Promise<GitButlerStatus> {
+): Promise<GitButlerStatus> => {
   await verifyGitButlerVersion(runtime, cwd);
   let cache = statusCaches.get(runtime);
   if (!cache) {
@@ -404,12 +403,12 @@ async function loadStatus(
     }
     throw error;
   }
-}
+};
 
-async function getActiveWorkspaceRoot(
+const getActiveWorkspaceRoot = async (
   runtime: ReviewGitButlerRuntime,
   cwd?: string
-): Promise<string | null> {
+): Promise<string | null> => {
   const activeRef = await runtime.runGit(["symbolic-ref", "--quiet", "HEAD"], {
     cwd,
   });
@@ -431,21 +430,18 @@ async function getActiveWorkspaceRoot(
   }
   const root = await runtime.runGit(["rev-parse", "--show-toplevel"], { cwd });
   return root.exitCode === 0 ? root.stdout.trim() || null : null;
-}
+};
 
 /** Detect an actively checked-out GitButler workspace and return its repository root. */
-export function detectGitButlerWorkspace(
+export const detectGitButlerWorkspace = (
   runtime: ReviewGitButlerRuntime,
   cwd?: string
-): Promise<string | null> {
-  return getActiveWorkspaceRoot(runtime, cwd);
-}
+): Promise<string | null> => getActiveWorkspaceRoot(runtime, cwd);
 
-function encodeTarget(prefix: string, branchName: string): DiffType {
-  return `${prefix}${encodeURIComponent(branchName)}` as DiffType;
-}
+const encodeTarget = (prefix: string, branchName: string): DiffType =>
+  `${prefix}${encodeURIComponent(branchName)}` as DiffType;
 
-function decodeTarget(diffType: string, prefix: string): string | null {
+const decodeTarget = (diffType: string, prefix: string): string | null => {
   if (!diffType.startsWith(prefix)) {
     return null;
   }
@@ -459,12 +455,12 @@ function decodeTarget(diffType: string, prefix: string): string | null {
   } catch {
     return null;
   }
-}
+};
 
 /** Parse one namespaced GitButler diff id. */
-export function parseGitButlerDiffType(
+export const parseGitButlerDiffType = (
   diffType: string
-): ParsedGitButlerDiffType | null {
+): ParsedGitButlerDiffType | null => {
   if (diffType === GITBUTLER_WORKSPACE_DIFF) {
     return { kind: "workspace" };
   }
@@ -474,13 +470,12 @@ export function parseGitButlerDiffType(
   }
   const branch = decodeTarget(diffType, GITBUTLER_BRANCH_PREFIX);
   return branch ? { kind: "branch", branchName: branch } : null;
-}
+};
 
-function branchTip(branch: GitButlerBranch): string | null {
-  return branch.commits[0]?.commitId ?? null;
-}
+const branchTip = (branch: GitButlerBranch): string | null =>
+  branch.commits[0]?.commitId ?? null;
 
-function stackTip(stack: GitButlerStack): string | null {
+const stackTip = (stack: GitButlerStack): string | null => {
   for (const branch of stack.branches) {
     const tip = branchTip(branch);
     if (tip) {
@@ -488,31 +483,28 @@ function stackTip(stack: GitButlerStack): string | null {
     }
   }
   return null;
-}
+};
 
-function stackLabel(stack: GitButlerStack): string {
-  return [...stack.branches]
+const stackLabel = (stack: GitButlerStack): string =>
+  [...stack.branches]
     .reverse()
     .map((branch) => branch.name)
     .join(" → ");
-}
 
-function branchHasConflicts(branch: GitButlerBranch): boolean {
-  return branch.commits.some((commit) => commit.conflicted === true);
-}
+const branchHasConflicts = (branch: GitButlerBranch): boolean =>
+  branch.commits.some((commit) => commit.conflicted === true);
 
-function branchRangeHasConflicts(
+const branchRangeHasConflicts = (
   stack: GitButlerStack,
   branchIndex: number
-): boolean {
-  return stack.branches.slice(branchIndex).some(branchHasConflicts);
-}
+): boolean => stack.branches.slice(branchIndex).some(branchHasConflicts);
 
-function stackHasConflicts(stack: GitButlerStack): boolean {
-  return stack.branches.some(branchHasConflicts);
-}
+const stackHasConflicts = (stack: GitButlerStack): boolean =>
+  stack.branches.some(branchHasConflicts);
 
-function buildDiffOptions(status: GitButlerStatus): GitContext["diffOptions"] {
+const buildDiffOptions = (
+  status: GitButlerStatus
+): GitContext["diffOptions"] => {
   const options: GitContext["diffOptions"] = [
     { id: GITBUTLER_WORKSPACE_DIFF, label: "Workspace (all applied changes)" },
   ];
@@ -549,12 +541,12 @@ function buildDiffOptions(status: GitButlerStatus): GitContext["diffOptions"] {
     }
   }
   return options;
-}
+};
 
-function buildGitButlerContext(
+const buildGitButlerContext = (
   root: string,
   status: GitButlerStatus
-): GitContext {
+): GitContext => {
   const gitButlerRevision = hashFingerprintPart(
     JSON.stringify([
       status.mergeBase.commitId,
@@ -580,25 +572,25 @@ function buildGitButlerContext(
     vcsType: "gitbutler",
     gitButlerRevision,
   };
-}
+};
 
 /** Build review context for the active GitButler workspace. */
-export async function getGitButlerContext(
+export const getGitButlerContext = async (
   runtime: ReviewGitButlerRuntime,
   cwd?: string
-): Promise<GitContext> {
+): Promise<GitContext> => {
   const root = await getActiveWorkspaceRoot(runtime, cwd);
   if (!root) {
     throw new GitButlerContractError("GitButler workspace not found.");
   }
   const status = await loadStatus(runtime, root);
   return buildGitButlerContext(root, status);
-}
+};
 
 /** Stable revision for the picker topology carried beside a diff snapshot. */
-export function getGitButlerContextRevision(
+export const getGitButlerContextRevision = (
   context?: GitContext
-): string | null {
+): string | null => {
   if (context?.vcsType !== "gitbutler") {
     return null;
   }
@@ -609,42 +601,39 @@ export function getGitButlerContextRevision(
       context.gitButlerRevision ?? null,
     ])
   );
-}
+};
 
 /**
  * Fingerprint a patch and the exact GitButler topology snapshot that produced
  * it. The server can compute the startup baseline without asking the mutable
  * workspace for a second status revision.
  */
-export function getGitButlerPatchFingerprint(
+export const getGitButlerPatchFingerprint = (
   diffType: DiffType,
   patch: string,
   context?: GitContext
-): string | null {
+): string | null => {
   const revision = getGitButlerContextRevision(context);
   if (!revision) {
     return null;
   }
   return `gitbutler:${diffType}:${revision}:${hashFingerprintPart(patch)}`;
-}
+};
 
-function findStack(
+const findStack = (
   status: GitButlerStatus,
   branchName: string
-): GitButlerStack | null {
-  return (
-    status.stacks.find(
-      (stack) =>
-        stack.branches.every((branch) => branch.name.length > 0) &&
-        stack.branches[stack.branches.length - 1]?.name === branchName
-    ) ?? null
-  );
-}
+): GitButlerStack | null =>
+  status.stacks.find(
+    (stack) =>
+      stack.branches.every((branch) => branch.name.length > 0) &&
+      stack.branches[stack.branches.length - 1]?.name === branchName
+  ) ?? null;
 
-function findBranch(
+const findBranch = (
   status: GitButlerStatus,
   branchName: string
-): GitButlerBranch | null {
+): GitButlerBranch | null => {
   for (const stack of status.stacks) {
     const branch = stack.branches.find(
       (candidate) => candidate.name === branchName
@@ -654,12 +643,12 @@ function findBranch(
     }
   }
   return null;
-}
+};
 
-function findBranchLocation(
+const findBranchLocation = (
   status: GitButlerStatus,
   branchName: string
-): { branch: GitButlerBranch; stack: GitButlerStack; index: number } | null {
+): { branch: GitButlerBranch; stack: GitButlerStack; index: number } | null => {
   for (const stack of status.stacks) {
     const index = stack.branches.findIndex(
       (candidate) => candidate.name === branchName
@@ -670,13 +659,13 @@ function findBranchLocation(
     }
   }
   return null;
-}
+};
 
-async function branchRange(
+const branchRange = async (
   runtime: ReviewGitButlerRuntime,
   branch: GitButlerBranch,
   cwd: string
-): Promise<{ base: string; tip: string } | null> {
+): Promise<{ base: string; tip: string } | null> => {
   const tip = branchTip(branch);
   if (!tip || branch.commits.length === 0) {
     return null;
@@ -696,7 +685,7 @@ async function branchRange(
       `Could not resolve GitButler branch commit ${tip}${history.stderr.trim() ? `: ${history.stderr.trim()}` : "."}`
     );
   }
-  const objects = history.stdout.trim().split(/\s+/).filter(Boolean);
+  const objects = history.stdout.trim().split(/\s+/u).filter(Boolean);
   if (objects.some((objectId) => !OBJECT_ID_RE.test(objectId))) {
     throw new GitButlerContractError(
       `Git returned invalid ancestry data for GitButler branch commit ${tip}.`
@@ -714,14 +703,14 @@ async function branchRange(
       objects[branch.commits.length] ?? (await getEmptyTreeSha(runtime, cwd)),
     tip,
   };
-}
+};
 
-async function resolvedBranchRange(
+const resolvedBranchRange = async (
   runtime: ReviewGitButlerRuntime,
   status: GitButlerStatus,
   branchName: string,
   cwd: string
-): Promise<{ branch: GitButlerBranch; base: string; tip: string } | null> {
+): Promise<{ branch: GitButlerBranch; base: string; tip: string } | null> => {
   const location = findBranchLocation(status, branchName);
   if (!location) {
     return null;
@@ -750,13 +739,13 @@ async function resolvedBranchRange(
     );
   }
   return { branch: location.branch, ...range };
-}
+};
 
-async function validateWorkspaceMergeBase(
+const validateWorkspaceMergeBase = async (
   runtime: ReviewGitButlerRuntime,
   mergeBase: string,
   cwd: string
-): Promise<void> {
+): Promise<void> => {
   const ancestor = await runtime.runGit(
     ["merge-base", "--is-ancestor", mergeBase, "HEAD"],
     { cwd }
@@ -766,14 +755,14 @@ async function validateWorkspaceMergeBase(
       "GitButler's reported merge base is missing or is not an ancestor of the workspace HEAD."
     );
   }
-}
+};
 
-async function resolvedStackRange(
+const resolvedStackRange = async (
   runtime: ReviewGitButlerRuntime,
   status: GitButlerStatus,
   stack: GitButlerStack,
   cwd: string
-): Promise<{ base: string; tip: string } | null> {
+): Promise<{ base: string; tip: string } | null> => {
   if (stackHasConflicts(stack)) {
     throw new GitButlerContractError(
       `GitButler stack ${JSON.stringify(stackLabel(stack))} is conflicted; use the Workspace view until it is resolved.`
@@ -793,15 +782,15 @@ async function resolvedStackRange(
     );
   }
   return { base: status.mergeBase.commitId, tip };
-}
+};
 
-async function diffObjects(
+const diffObjects = async (
   runtime: ReviewGitButlerRuntime,
   base: string,
   tip: string,
   cwd: string,
   options?: GitDiffOptions
-): Promise<string> {
+): Promise<string> => {
   const args = [
     "diff",
     "--no-ext-diff",
@@ -819,9 +808,9 @@ async function diffObjects(
       `Git failed while building the GitButler diff: ${message}`
     );
   }
-}
+};
 
-function errorResult(diffType: DiffType, error: unknown): DiffResult {
+const errorResult = (diffType: DiffType, error: unknown): DiffResult => {
   const message = error instanceof Error ? error.message : String(error);
   return {
     patch: "",
@@ -829,30 +818,30 @@ function errorResult(diffType: DiffType, error: unknown): DiffResult {
     error: message,
     fingerprint: `gitbutler:${diffType}:error:${hashFingerprintPart(message)}`,
   };
-}
+};
 
-function snapshotResult(
+const snapshotResult = (
   diffType: DiffType,
   context: GitContext,
   patch: string,
   label: string
-): DiffResult {
+): DiffResult => {
   const fingerprint = getGitButlerPatchFingerprint(diffType, patch, context);
   return {
     patch,
     label,
     gitContext: context,
-    ...(fingerprint !== null ? { fingerprint } : {}),
+    ...(fingerprint === null ? {} : { fingerprint }),
   };
-}
+};
 
 /** Produce an authoritative patch for one GitButler workspace, stack, or branch view. */
-export async function runGitButlerDiff(
+export const runGitButlerDiff = async (
   runtime: ReviewGitButlerRuntime,
   diffType: DiffType,
   cwd?: string,
   options?: GitDiffOptions
-): Promise<DiffResult> {
+): Promise<DiffResult> => {
   try {
     const parsed = parseGitButlerDiffType(diffType);
     if (!parsed) {
@@ -955,14 +944,14 @@ export async function runGitButlerDiff(
   } catch (error) {
     return errorResult(diffType, error);
   }
-}
+};
 
-async function gitShow(
+const gitShow = async (
   runtime: ReviewGitButlerRuntime,
   ref: string,
   path: string,
   cwd: string
-): Promise<string | null> {
+): Promise<string | null> => {
   const object = `${ref}:${path}`;
   const size = await runtime.runGit(["cat-file", "-s", "--", object], { cwd });
   if (
@@ -975,13 +964,13 @@ async function gitShow(
     cwd,
   });
   return result.exitCode === 0 ? result.stdout : null;
-}
+};
 
-async function readWorkingTreeFile(
+const readWorkingTreeFile = async (
   runtime: ReviewGitButlerRuntime,
   root: string,
   path: string
-): Promise<string | null> {
+): Promise<string | null> => {
   const fullPath = resolve(root, path);
   try {
     const fileStat = await lstat(fullPath);
@@ -995,19 +984,19 @@ async function readWorkingTreeFile(
     return null;
   }
   return await runtime.readTextFile(fullPath);
-}
+};
 
 /**
  * Which object each side of a changed file is for a GitButler view: the one
  * table behind both hunk expansion (text) and the image preview (bytes).
  */
-async function resolveGitButlerSideSources(
+const resolveGitButlerSideSources = async (
   runtime: ReviewGitButlerRuntime,
   diffType: DiffType,
   filePath: string,
   oldPath?: string,
   cwd?: string
-): Promise<DiffSideSources | null> {
+): Promise<DiffSideSources | null> => {
   validateFilePath(filePath);
   const oldFilePath = oldPath ?? filePath;
   validateFilePath(oldFilePath);
@@ -1060,29 +1049,29 @@ async function resolveGitButlerSideSources(
     old: { kind: "object", rev: range.base, path: oldFilePath },
     new: { kind: "object", rev: range.tip, path: filePath },
   };
-}
+};
 
-async function readGitButlerSideText(
+const readGitButlerSideText = async (
   runtime: ReviewGitButlerRuntime,
   source: DiffSideSource | null,
   root: string
-): Promise<string | null> {
+): Promise<string | null> => {
   if (!source) {
     return null;
   }
   return source.kind === "object"
     ? await gitShow(runtime, source.rev, source.path, root)
     : await readWorkingTreeFile(runtime, root, source.path);
-}
+};
 
 /** Resolve full old/new file content for expandable GitButler diffs. */
-export async function getGitButlerFileContentsForDiff(
+export const getGitButlerFileContentsForDiff = async (
   runtime: ReviewGitButlerRuntime,
   diffType: DiffType,
   filePath: string,
   oldPath?: string,
   cwd?: string
-): Promise<{ oldContent: string | null; newContent: string | null }> {
+): Promise<{ oldContent: string | null; newContent: string | null }> => {
   const sources = await resolveGitButlerSideSources(
     runtime,
     diffType,
@@ -1097,10 +1086,10 @@ export async function getGitButlerFileContentsForDiff(
     oldContent: await readGitButlerSideText(runtime, sources.old, sources.cwd),
     newContent: await readGitButlerSideText(runtime, sources.new, sources.cwd),
   };
-}
+};
 
 /** One side of a GitButler view as raw bytes for the image preview. */
-export async function getGitButlerFileBytesForDiff(
+export const getGitButlerFileBytesForDiff = async (
   runtime: ReviewGitButlerRuntime,
   diffType: DiffType,
   filePath: string,
@@ -1108,7 +1097,7 @@ export async function getGitButlerFileBytesForDiff(
   side: DiffSide,
   maxBytes: number,
   cwd?: string
-): Promise<FileBytesRead> {
+): Promise<FileBytesRead> => {
   const sources = await resolveGitButlerSideSources(
     runtime,
     diffType,
@@ -1124,19 +1113,19 @@ export async function getGitButlerFileBytesForDiff(
     return { kind: "missing" };
   }
   return await readDiffSideBytes(runtime, source, maxBytes, sources.cwd);
-}
+};
 
 /** Fingerprint the exact visible GitButler patch for the freshness endpoint. */
-export async function getGitButlerDiffFingerprint(
+export const getGitButlerDiffFingerprint = async (
   runtime: ReviewGitButlerRuntime,
   diffType: DiffType,
   cwd?: string,
   options?: GitDiffOptions
-): Promise<string> {
+): Promise<string> => {
   const result = await runGitButlerDiff(runtime, diffType, cwd, options);
   if (result.fingerprint) {
     return result.fingerprint;
   }
   const detail = result.error ?? `No fingerprint for ${result.label}`;
   return `gitbutler:${diffType}:error:${hashFingerprintPart(detail)}`;
-}
+};

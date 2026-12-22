@@ -26,11 +26,11 @@ import {
 } from "@plannotator/ui/utils/parser";
 
 /** Plannotator's blocks for a file: one diagram block for a diagram source, one code block for code, the markdown pipeline for text, none for HTML or a binary kind. */
-export function attachmentBlocks(
+export const attachmentBlocks = (
   kindValue: InboxAttachmentKind | string,
   text: string,
   name: string
-): Block[] {
+): Block[] => {
   const kind = readInboxAttachmentKind(kindValue);
   if (
     kind === "html" ||
@@ -50,7 +50,7 @@ export function attachmentBlocks(
     text,
     shouldStripFrontmatter(name) ? undefined : { frontmatter: false }
   );
-}
+};
 
 /**
  * Data and log files the window draws with the code view (exact lines,
@@ -77,10 +77,10 @@ const CODE_VIEW_TEXT_EXTENSIONS = new Set([
 ]);
 
 /** The kind the window draws a file as: its stored kind, except data and log files, drawn as code. */
-export function inboxViewKind(
+export const inboxViewKind = (
   kindValue: InboxAttachmentKind | string,
   name: string
-): InboxAttachmentKind {
+): InboxAttachmentKind => {
   const kind = readInboxAttachmentKind(kindValue);
   if (kind !== "text") {
     return kind;
@@ -89,11 +89,11 @@ export function inboxViewKind(
   if (lower.endsWith(".env.example")) {
     return "code";
   }
-  const ext = /\.([a-z0-9]+)$/.exec(lower)?.[1];
+  const ext = /\.([a-z0-9]+)$/u.exec(lower)?.[1];
   return ext !== undefined && CODE_VIEW_TEXT_EXTENSIONS.has(ext)
     ? "code"
     : kind;
-}
+};
 
 /** Names without an extension that a highlighter grammar knows by another name. */
 const CODE_NAME_LANGUAGES: Record<string, string> = {
@@ -115,13 +115,13 @@ const CODE_EXTENSION_LANGUAGES: Record<string, string> = {
 };
 
 /** The highlighting language for a code file's name, or undefined (plain text). */
-export function codeLanguageOf(name: string): string | undefined {
-  const ext = /\.([A-Za-z0-9]+)$/.exec(name)?.[1]?.toLowerCase();
+export const codeLanguageOf = (name: string): string | undefined => {
+  const ext = /\.([A-Za-z0-9]+)$/u.exec(name)?.[1]?.toLowerCase();
   if (!ext) {
     return CODE_NAME_LANGUAGES[name.toLowerCase()];
   }
   return CODE_EXTENSION_LANGUAGES[ext] ?? ext;
-}
+};
 
 /**
  * The largest code file highlighted. Shiki runs one synchronous pass over the
@@ -135,7 +135,7 @@ export const CODE_HIGHLIGHT_MAX_CHARS = 100_000;
 export const CODE_WRAP_LINE_CHARS = 1000;
 
 /** Whether any line of `text` is longer than `max` characters. */
-export function hasLineLongerThan(text: string, max: number): boolean {
+export const hasLineLongerThan = (text: string, max: number): boolean => {
   let start = 0;
   while (start <= text.length) {
     let end = text.indexOf("\n", start);
@@ -148,7 +148,7 @@ export function hasLineLongerThan(text: string, max: number): boolean {
     start = end + 1;
   }
   return false;
-}
+};
 
 /**
  * A code file as ONE read-only code block, never the markdown pipeline (a
@@ -162,20 +162,19 @@ export function codeDocumentBlocks(text: string, name: string): Block[] {
     {
       id: "block-0",
       type: "code",
-      content: text.replace(/\n$/, ""),
-      ...(language !== undefined ? { language } : {}),
+      content: text.replace(/\n$/u, ""),
+      ...(language === undefined ? {} : { language }),
       order: 1,
       startLine: 1,
     },
   ];
 }
 
-export function annotationOf(record: InboxAnnotationRecord): Annotation {
-  return record.annotation as unknown as Annotation;
-}
+export const annotationOf = (record: InboxAnnotationRecord): Annotation =>
+  record.annotation as unknown as Annotation;
 
 /** The small tag beside a file in the chip's list: the element a pin is on ("button"), or the diagram part ("node B"). */
-export function annotationTag(annotation: Annotation): string | null {
+export const annotationTag = (annotation: Annotation): string | null => {
   const diagram = annotation.diagramAnchor;
   if (diagram) {
     return diagram.kind === "diagram"
@@ -184,19 +183,18 @@ export function annotationTag(annotation: Annotation): string | null {
   }
   const tag = annotation.elementContext?.tag ?? annotation.htmlAnchor?.tagName;
   return tag ? tag.toLowerCase() : null;
-}
+};
 
 /** The quoted text a row shows: the selection, or the element or part it names. */
-export function annotationQuote(annotation: Annotation): string {
-  return annotation.originalText ?? "";
-}
+export const annotationQuote = (annotation: Annotation): string =>
+  annotation.originalText ?? "";
 
 /** A file's path as the agent knows it: relative to its project when inside it, else the absolute path it attached. */
-export function attachmentLabel(
+export const attachmentLabel = (
   attachment: Pick<InboxAttachmentState, "path" | "name">,
   projectRoot: string
-): string {
-  const root = projectRoot.replace(/[\\/]+$/, "");
+): string => {
+  const root = projectRoot.replace(/[\\/]+$/u, "");
   if (
     attachment.path.startsWith(`${root}/`) ||
     attachment.path.startsWith(`${root}\\`)
@@ -204,22 +202,20 @@ export function attachmentLabel(
     return attachment.path.slice(root.length + 1);
   }
   return attachment.path || attachment.name;
-}
+};
 
 /** Where an attachment's bytes are served: an image for `<img src>`, and any kind as a download. By id only. */
-export function attachmentImageUrl(
+export const attachmentImageUrl = (
   attachment: Pick<InboxAttachmentState, "id">,
   version: "current" | "sent" = "current"
-): string {
-  return `/api/inbox/attachments/${encodeURIComponent(attachment.id)}/image${version === "sent" ? "?version=sent" : ""}`;
-}
+): string =>
+  `/api/inbox/attachments/${encodeURIComponent(attachment.id)}/image${version === "sent" ? "?version=sent" : ""}`;
 
-export function attachmentDownloadUrl(
+export const attachmentDownloadUrl = (
   attachment: Pick<InboxAttachmentState, "id">,
   version: "current" | "sent" = "current"
-): string {
-  return `/api/inbox/attachments/${encodeURIComponent(attachment.id)}/download${version === "sent" ? "?version=sent" : ""}`;
-}
+): string =>
+  `/api/inbox/attachments/${encodeURIComponent(attachment.id)}/download${version === "sent" ? "?version=sent" : ""}`;
 
 /** Wider than this width-to-height ratio, an image is a panorama: the gallery crops it from the left, the viewer scrolls it sideways. */
 export const WIDE_IMAGE_RATIO = 4;
@@ -229,10 +225,10 @@ export const WIDE_IMAGE_RATIO = 4;
  * its header gave: a thumbnail draws it as it is rather than blown up (a 1×1
  * image is a dot, not a block of one colour).
  */
-export function imageFitsWithin(
+export const imageFitsWithin = (
   attachment: Pick<InboxAttachmentState, "width" | "height">,
   box: number
-): boolean {
+): boolean => {
   const { width, height } = attachment;
   return (
     typeof width === "number" &&
@@ -242,14 +238,12 @@ export function imageFitsWithin(
     width <= box &&
     height <= box
   );
-}
+};
 
 /** The version a thumbnail or download should read: the sent one when the file on disk cannot be read. */
-export function readableVersion(
+export const readableVersion = (
   attachment: Pick<InboxAttachmentState, "unavailable">
-): "current" | "sent" {
-  return attachment.unavailable ? "sent" : "current";
-}
+): "current" | "sent" => (attachment.unavailable ? "sent" : "current");
 
 /** What a comment on code lines keeps beside Plannotator's annotation fields. */
 export interface InboxCodeRange {
@@ -271,32 +265,32 @@ export interface InboxCodeRange {
 export const CODE_EXCERPT_MAX_CHARS = 4096;
 
 /** A short hash of code lines (FNV-1a, 64 bits as two 32-bit halves with different seeds), to tell whether long lines still read the same. */
-export function codeHash(text: string): string {
+export const codeHash = (text: string): string => {
   let a = 0x81_1c_9d_c5;
   let b = 0x01_00_01_93 ^ 0x9e_37_79_b9;
-  for (let i = 0; i < text.length; i++) {
+  for (let i = 0; i < text.length; i += 1) {
     const c = text.charCodeAt(i);
     a = Math.imul(a ^ c, 0x01_00_01_93);
     b = Math.imul(b ^ c, 0x01_00_01_93) ^ (b >>> 15);
   }
   return `${(a >>> 0).toString(16).padStart(8, "0")}${(b >>> 0).toString(16).padStart(8, "0")}`;
-}
+};
 
 /** Whether the file's lines still read as a comment's: by hash for an excerpt, by the text itself for a record that kept it whole (every record before excerpts). */
-export function codeRangeMatches(
+export const codeRangeMatches = (
   range: InboxCodeRange,
   lines: string
-): boolean {
+): boolean => {
   if (range.hash !== undefined) {
     return lines.length === range.length && codeHash(lines) === range.hash;
   }
   return lines === range.code;
-}
+};
 
 type CodeCommentAnnotation = Annotation & { inboxCode?: InboxCodeRange };
 
 /** The line range a code comment is on, or null for any other annotation. */
-export function codeRangeOf(annotation: Annotation): InboxCodeRange | null {
+export const codeRangeOf = (annotation: Annotation): InboxCodeRange | null => {
   const range = (annotation as CodeCommentAnnotation).inboxCode;
   if (
     !range ||
@@ -308,10 +302,10 @@ export function codeRangeOf(annotation: Annotation): InboxCodeRange | null {
     return null;
   }
   return range;
-}
+};
 
 /** A line comment made in the code view, as the annotation the Inbox stores: the export reads its lines from `blockId` and `inboxCode`. */
-export function codeCommentAnnotation(input: {
+export const codeCommentAnnotation = (input: {
   id: string;
   lineStart: number;
   lineEnd: number;
@@ -319,7 +313,7 @@ export function codeCommentAnnotation(input: {
   code: string;
   author?: string;
   createdA?: number;
-}): CodeCommentAnnotation {
+}): CodeCommentAnnotation => {
   const lines = input.code.split("\n");
   const first = lines.find((line) => line.trim() !== "")?.trim() ?? "";
   const quote = `${cutText(first, 120)}${lines.length > 1 ? " …" : ""}`;
@@ -348,13 +342,13 @@ export function codeCommentAnnotation(input: {
             code: input.code,
           },
   };
-}
+};
 
 /** A stored code comment as the code view draws it inline. */
-export function codeAnnotationOf(
+export const codeAnnotationOf = (
   annotation: Annotation,
   filePath: string
-): CodeAnnotation | null {
+): CodeAnnotation | null => {
   const range = codeRangeOf(annotation);
   if (!range) {
     return null;
@@ -367,15 +361,17 @@ export function codeAnnotationOf(
     lineStart: range.lineStart,
     lineEnd: range.lineEnd,
     side: "new",
-    ...(annotation.text !== undefined ? { text: annotation.text } : {}),
+    ...(annotation.text === undefined ? {} : { text: annotation.text }),
     originalCode: range.code,
     createdAt: annotation.createdA,
     ...(annotation.author ? { author: annotation.author } : {}),
   };
-}
+};
 
 /** One block per code comment's lines, so the export labels each "(line 12)" / "(lines 12–14)". */
-export function codeCommentBlocks(annotations: readonly Annotation[]): Block[] {
+export const codeCommentBlocks = (
+  annotations: readonly Annotation[]
+): Block[] => {
   const blocks: Block[] = [];
   for (const annotation of annotations) {
     const range = codeRangeOf(annotation);
@@ -392,53 +388,49 @@ export function codeCommentBlocks(annotations: readonly Annotation[]): Block[] {
     });
   }
   return blocks;
-}
+};
 
 /** A comment on a whole image, with the person's marked-up copy when they drew on it. */
-export function imageCommentAnnotation(input: {
+export const imageCommentAnnotation = (input: {
   id: string;
   name: string;
   text: string;
   markup?: ImageAttachment | null;
   author?: string;
   createdA?: number;
-}): Annotation {
-  return {
-    id: input.id,
-    blockId: "image",
-    startOffset: 0,
-    endOffset: 0,
-    type: AnnotationType.COMMENT,
-    text: input.text,
-    originalText: input.name,
-    createdA: input.createdA ?? Date.now(),
-    ...(input.author ? { author: input.author } : {}),
-    ...(input.markup ? { images: [input.markup] } : {}),
-  };
-}
+}): Annotation => ({
+  id: input.id,
+  blockId: "image",
+  startOffset: 0,
+  endOffset: 0,
+  type: AnnotationType.COMMENT,
+  text: input.text,
+  originalText: input.name,
+  createdA: input.createdA ?? Date.now(),
+  ...(input.author ? { author: input.author } : {}),
+  ...(input.markup ? { images: [input.markup] } : {}),
+});
 
 /** A comment on a guided review's diff, as the review app made it, or null for an attachment's annotation. */
-export function guideCommentOf(
+export const guideCommentOf = (
   record: InboxAnnotationRecord
-): CodeAnnotation | null {
-  return record.guide ? (record.annotation as unknown as CodeAnnotation) : null;
-}
+): CodeAnnotation | null =>
+  record.guide ? (record.annotation as unknown as CodeAnnotation) : null;
 
 /** "line 12" / "lines 12-14", as the review app's cards read. */
-function lineRangeLabel(start: number, end: number): string {
-  return start === end ? `line ${start}` : `lines ${start}-${end}`;
-}
+const lineRangeLabel = (start: number, end: number): string =>
+  start === end ? `line ${start}` : `lines ${start}-${end}`;
 
 /** The small tag beside a row in the chip's list: the element, diagram part, or a guided-review comment's lines. */
-export function recordTag(record: InboxAnnotationRecord): string | null {
+export const recordTag = (record: InboxAnnotationRecord): string | null => {
   if (record.guide) {
     return lineRangeLabel(record.guide.line_start, record.guide.line_end);
   }
   return annotationTag(annotationOf(record));
-}
+};
 
 /** The quoted text a row shows: a guided-review comment's first commented line, else the annotation's quote. */
-export function recordQuote(record: InboxAnnotationRecord): string {
+export const recordQuote = (record: InboxAnnotationRecord): string => {
   const comment = guideCommentOf(record);
   if (!comment) {
     return annotationQuote(annotationOf(record));
@@ -448,7 +440,7 @@ export function recordQuote(record: InboxAnnotationRecord): string {
   );
   const first = lines.find((line) => line.trim() !== "")?.trim() ?? "";
   return `${cutText(first, 120)}${lines.length > 1 && first ? " …" : ""}`;
-}
+};
 
 export const GUIDE_FEEDBACK_TITLE = "Feedback on the guided review";
 
@@ -458,7 +450,10 @@ export const GUIDE_FEEDBACK_TITLE = "Feedback on the guided review";
  * and side, the comment, the lines it is on, any suggested code. Kept equal
  * to it by guide-feedback.test.ts.
  */
-function guideCommentEntry(comment: CodeAnnotation, heading: string): string {
+const guideCommentEntry = (
+  comment: CodeAnnotation,
+  heading: string
+): string => {
   const range =
     comment.lineStart === comment.lineEnd
       ? `Line ${comment.lineStart}`
@@ -485,12 +480,12 @@ function guideCommentEntry(comment: CodeAnnotation, heading: string): string {
     output += `\n**Suggested code:**\n\`\`\`\n${comment.suggestedCode}\n\`\`\`\n`;
   }
   return `${output}\n`;
-}
+};
 
 /** The review app's per-file sections for a set of line comments: `## path`, then each comment by line. */
-export function guideCommentSections(
+export const guideCommentSections = (
   comments: readonly CodeAnnotation[]
-): string {
+): string => {
   const byFile = new Map<string, CodeAnnotation[]>();
   for (const comment of comments) {
     byFile.set(comment.filePath, [
@@ -506,7 +501,7 @@ export function guideCommentSections(
     }
   }
   return output;
-}
+};
 
 /**
  * The comments on guided reviews' diffs, as the feedback text a Send carries:
@@ -514,9 +509,9 @@ export function guideCommentSections(
  * the review app's export of its comments (file path, line numbers and side,
  * the comment, the commented lines).
  */
-export function guideFeedback(
+export const guideFeedback = (
   records: readonly InboxAnnotationRecord[]
-): string {
+): string => {
   const byMessage = new Map<
     string,
     { title: string; comments: CodeAnnotation[] }
@@ -538,7 +533,7 @@ export function guideFeedback(
       `# ${GUIDE_FEEDBACK_TITLE}\n\nThe following comments are on the diffs of the guided review "${title}" you sent, one section per file. Line numbers are the file's own: (new) the changed file, (old) the original.\n\n${guideCommentSections(comments)}`.trim()
     )
     .join("\n\n");
-}
+};
 
 export const ATTACHMENT_FEEDBACK_HEADING = {
   title: "Feedback on the attached files",
@@ -553,12 +548,12 @@ export const ATTACHMENT_FEEDBACK_HEADING = {
  * (`guideFeedback`). `texts` holds each version's text, keyed
  * `<attachment id>\0<version>`, so line numbers name the lines the person read.
  */
-export function attachmentFeedback(
+export const attachmentFeedback = (
   records: readonly InboxAnnotationRecord[],
   attachments: readonly InboxAttachmentState[],
   texts: ReadonlyMap<string, string>,
   projectRoot: string
-): string {
+): string => {
   if (records.length === 0) {
     return "";
   }
@@ -613,4 +608,4 @@ export function attachmentFeedback(
     ? exportLinkedDocAnnotations(entries, ATTACHMENT_FEEDBACK_HEADING).trim()
     : "";
   return [files, guideFeedback(records)].filter(Boolean).join("\n\n");
-}
+};

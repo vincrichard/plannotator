@@ -40,7 +40,7 @@ export {
 };
 
 /** Detect project name from git or cwd (sync). Used by extractTags for note integrations. */
-function detectProjectNameSync(): string | null {
+const detectProjectNameSync = (): string | null => {
   try {
     const toplevel = execSync("git rev-parse --show-toplevel", {
       encoding: "utf-8",
@@ -60,9 +60,9 @@ function detectProjectNameSync(): string | null {
   } catch {
     return null;
   }
-}
+};
 
-export async function extractTags(markdown: string): Promise<string[]> {
+export const extractTags = async (markdown: string): Promise<string[]> => {
   const tags = new Set<string>(["plannotator"]);
   const projectName = detectProjectNameSync();
   if (projectName) {
@@ -84,21 +84,21 @@ export async function extractTags(markdown: string): Promise<string[]> {
     "step",
     "steps",
   ]);
-  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/im.exec(
+  const h1Match = /^#\s+(?:Implementation\s+Plan:|Plan:)?\s*(.+)$/imu.exec(
     markdown
   );
   if (h1Match?.[1]) {
     h1Match[1]
       .toLowerCase()
-      .replaceAll(/[^\w\s-]/g, " ")
-      .split(/\s+/)
+      .replaceAll(/[^\w\s-]/gu, " ")
+      .split(/\s+/u)
       .filter((w) => w.length > 2 && !stopWords.has(w))
       .slice(0, 3)
       .forEach((w) => tags.add(w));
   }
   const seenLangs = new Set<string>();
   let langMatch: RegExpExecArray | null;
-  const langRegex = /```(\w+)/g;
+  const langRegex = /```(\w+)/gu;
   while ((langMatch = langRegex.exec(markdown)) !== null) {
     const lang = langMatch[1];
     if (!lang) {
@@ -114,11 +114,11 @@ export async function extractTags(markdown: string): Promise<string[]> {
     }
   }
   return [...tags].slice(0, 7);
-}
+};
 
-export async function saveToObsidian(
+export const saveToObsidian = async (
   config: ObsidianConfig
-): Promise<IntegrationResult> {
+): Promise<IntegrationResult> => {
   try {
     const { vaultPath, folder, plan } = config;
     if (!vaultPath?.trim()) {
@@ -159,11 +159,11 @@ export async function saveToObsidian(
       error: error instanceof Error ? error.message : "Unknown error",
     };
   }
-}
+};
 
-export async function saveToBear(
+export const saveToBear = async (
   config: BearConfig
-): Promise<IntegrationResult> {
+): Promise<IntegrationResult> => {
   try {
     const { plan, customTags, tagPosition = "append" } = config;
     const title = extractTitle(plan);
@@ -180,11 +180,11 @@ export async function saveToBear(
       error: error instanceof Error ? error.message : "Unknown error",
     };
   }
-}
+};
 
-export async function saveToOctarine(
+export const saveToOctarine = async (
   config: OctarineConfig
-): Promise<IntegrationResult> {
+): Promise<IntegrationResult> => {
   try {
     const { plan } = config;
     const workspace = config.workspace.trim();
@@ -193,7 +193,7 @@ export async function saveToOctarine(
     }
     const folder = config.folder.trim() || "plannotator";
     const filename = generateFilename(plan);
-    const base = filename.replace(/\.md$/, "");
+    const base = filename.replace(/\.md$/u, "");
     const path = folder ? `${folder}/${base}` : base;
     const tags = await extractTags(plan);
     const frontmatter = generateOctarineFrontmatter(tags);
@@ -207,4 +207,4 @@ export async function saveToOctarine(
       error: error instanceof Error ? error.message : "Unknown error",
     };
   }
-}
+};

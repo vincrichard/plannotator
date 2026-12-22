@@ -10,6 +10,6 @@ export interface CodePathValidationContextValue {
 export const CodePathValidationContext =
   createContext<CodePathValidationContextValue | null>(null);
 
-export function useCodePathValidation(): CodePathValidationContextValue | null {
-  return useContext(CodePathValidationContext);
-}
+export const useCodePathValidation =
+  (): CodePathValidationContextValue | null =>
+    useContext(CodePathValidationContext);

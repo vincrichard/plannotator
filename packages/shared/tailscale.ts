@@ -24,17 +24,16 @@ export const TAILSCALE_CLI_TIMEOUT_MS = 3000;
 export const TAILSCALE_SERVE_TIMEOUT_MS = 10_000;
 
 /** The urlHost sentinel that requests tailnet host detection. */
-export function isAutoUrlHost(host: string): boolean {
-  return host.toLowerCase() === "auto";
-}
+export const isAutoUrlHost = (host: string): boolean =>
+  host.toLowerCase() === "auto";
 
 /**
  * Extract this machine's MagicDNS name from `tailscale status --json` output.
  * Tailscale reports it FQDN-style with a trailing dot ("host.tail1234.ts.net.").
  */
-export function parseTailscaleStatusDnsName(
+export const parseTailscaleStatusDnsName = (
   stdout: string
-): string | undefined {
+): string | undefined => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -46,17 +45,17 @@ export function parseTailscaleStatusDnsName(
   if (typeof dnsName !== "string") {
     return undefined;
   }
-  const host = dnsName.trim().replace(/\.+$/, "");
+  const host = dnsName.trim().replace(/\.+$/u, "");
   return host !== "" && isValidUrlHost(host) ? host : undefined;
-}
+};
 
 /** Strict CGNAT (100.64.0.0/10) IPv4 — the only range Tailscale assigns. */
-export function parseTailscaleIpv4(value: string): string | undefined {
+export const parseTailscaleIpv4 = (value: string): string | undefined => {
   const parts = value.trim().split(".");
   if (
     parts.length !== 4 ||
     parts.some(
-      (part) => !/^(?:0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255
+      (part) => !/^(?:0|[1-9]\d{0,2})$/u.test(part) || Number(part) > 255
     )
   ) {
     return undefined;
@@ -72,12 +71,14 @@ export function parseTailscaleIpv4(value: string): string | undefined {
     return undefined;
   }
   return octets.join(".");
-}
+};
 
 /** `tailscale ip -4` output must contain exactly one valid tailnet address. */
-export function parseTailscaleIpv4Output(stdout: string): string | undefined {
+export const parseTailscaleIpv4Output = (
+  stdout: string
+): string | undefined => {
   const lines = stdout
-    .split(/\r?\n/)
+    .split(/\r?\n/u)
     .map((line) => line.trim())
     .filter((line) => line !== "");
   const [onlyLine] = lines;
@@ -85,7 +86,7 @@ export function parseTailscaleIpv4Output(stdout: string): string | undefined {
     return undefined;
   }
   return parseTailscaleIpv4(onlyLine);
-}
+};
 
 export interface TailscaleRunResult {
   error?: Error;
@@ -115,7 +116,9 @@ export const runTailscale: TailscaleRunner = (args, timeoutMs) => {
 };
 
 /** Turn a failed CLI invocation into one actionable sentence. */
-export function describeTailscaleFailure(result: TailscaleRunResult): string {
+export const describeTailscaleFailure = (
+  result: TailscaleRunResult
+): string => {
   if (result.error) {
     const { code } = result.error as NodeJS.ErrnoException;
     if (code === "ENOENT") {
@@ -128,7 +131,7 @@ export function describeTailscaleFailure(result: TailscaleRunResult): string {
   }
   const detail = result.stderr.trim();
   return `Tailscale is unavailable or not signed in.${detail ? ` ${detail}` : " Run `tailscale up` and retry."}`;
-}
+};
 
 export type TailnetHostDetection = { host: string } | { error: string };
 
@@ -138,9 +141,9 @@ export type TailnetHostDetection = { host: string } | { error: string };
  * (`tailscale ip -4`). Never throws — callers surface `{ error }` as a
  * warning and fall back to localhost.
  */
-export function detectTailnetHost(
+export const detectTailnetHost = (
   run: TailscaleRunner = runTailscale
-): TailnetHostDetection {
+): TailnetHostDetection => {
   const status = run(["status", "--json"], TAILSCALE_CLI_TIMEOUT_MS);
   if (status.error || status.status !== 0) {
     return { error: describeTailscaleFailure(status) };
@@ -160,24 +163,29 @@ export function detectTailnetHost(
     error:
       "Tailscale did not report a MagicDNS name or a single 100.64.0.0/10 IPv4 address.",
   };
-}
+};
 
 /**
  * `tailscale serve --bg --https=<httpsPort> http://127.0.0.1:<port>`. The
  * HTTPS port is the local port unless named: the Inbox publishes on a stable
  * 8443 in front of whatever loopback port it has this run.
  */
-export function buildServeArgs(
+export const buildServeArgs = (
   port: number,
   httpsPort: number = port
-): string[] {
-  return ["serve", "--bg", `--https=${httpsPort}`, `http://127.0.0.1:${port}`];
-}
+): string[] => [
+  "serve",
+  "--bg",
+  `--https=${httpsPort}`,
+  `http://127.0.0.1:${port}`,
+];
 
 /** `tailscale serve --https=<port> off` — the matching teardown. */
-export function buildServeOffArgs(port: number): string[] {
-  return ["serve", `--https=${port}`, "off"];
-}
+export const buildServeOffArgs = (port: number): string[] => [
+  "serve",
+  `--https=${port}`,
+  "off",
+];
 
 export type ServeStatusPortCheck = "free" | "conflict" | "malformed";
 
@@ -191,10 +199,10 @@ export type ServeStatusPortCheck = "free" | "conflict" | "malformed";
  * Fails CLOSED: output we cannot recognize returns "malformed" so the caller
  * errors clearly instead of assuming the port is free.
  */
-export function checkServeStatusPort(
+export const checkServeStatusPort = (
   stdout: string,
   port: number
-): ServeStatusPortCheck {
+): ServeStatusPortCheck => {
   const trimmed = stdout.trim();
   if (trimmed === "") {
     return "malformed";
@@ -249,7 +257,7 @@ export function checkServeStatusPort(
     }
   }
   return "free";
-}
+};
 
 /**
  * Where an existing serve mapping on `port` sends its root handler, so a
@@ -259,13 +267,13 @@ export function checkServeStatusPort(
  * has none, such as a TCP forward or a file server). Read like
  * checkServeStatusPort: background and foreground configs both count.
  */
-export function serveStatusProxy(
+export const serveStatusProxy = (
   stdout: string,
   port: number
 ):
   | { state: "free" }
   | { state: "malformed" }
-  | { state: "mapped"; proxy: string } {
+  | { state: "mapped"; proxy: string } => {
   const check = checkServeStatusPort(stdout, port);
   if (check !== "conflict") {
     return { state: check };
@@ -295,7 +303,7 @@ export function serveStatusProxy(
     }
   }
   return { state: "mapped", proxy: "" };
-}
+};
 
 /**
  * Every serve route in `tailscale serve status --json`, background and
@@ -303,9 +311,9 @@ export function serveStatusProxy(
  * every path) and each raw TCP forward (`TCP[port].TCPForward`). Undefined
  * when the output is not recognizable.
  */
-export function serveStatusRoutes(
+export const serveStatusRoutes = (
   stdout: string
-): { port: number; target: string }[] | undefined {
+): { port: number; target: string }[] | undefined => {
   const trimmed = stdout.trim();
   if (trimmed === "") {
     return undefined;
@@ -340,7 +348,7 @@ export function serveStatusRoutes(
         tcp as Record<string, unknown>
       )) {
         const forward = (entry as { TCPForward?: unknown } | null)?.TCPForward;
-        if (typeof forward === "string" && /^\d+$/.test(port)) {
+        if (typeof forward === "string" && /^\d+$/u.test(port)) {
           routes.push({ port: Number(port), target: `tcp://${forward}` });
         }
       }
@@ -350,7 +358,7 @@ export function serveStatusRoutes(
       for (const [hostPort, entry] of Object.entries(
         web as Record<string, unknown>
       )) {
-        const port = /:(\d+)$/.exec(hostPort)?.[1];
+        const port = /:(\d+)$/u.exec(hostPort)?.[1];
         const handlers = (entry as { Handlers?: unknown } | null)?.Handlers;
         if (!port || !handlers || typeof handlers !== "object") {
           continue;
@@ -367,20 +375,20 @@ export function serveStatusRoutes(
     }
   }
   return routes;
-}
+};
 
 /**
  * A serve target that lands on `port` on this machine's loopback:
  * `http://127.0.0.1:<port>`, `http://localhost:<port>/x`, `https+insecure://…`,
  * or a TCP forward `tcp://127.0.0.1:<port>`.
  */
-export function serveTargetIsLoopbackPort(
+export const serveTargetIsLoopbackPort = (
   target: string,
   port: number
-): boolean {
+): boolean => {
   let url: URL;
   try {
-    url = new URL(target.replace(/^https\+insecure:/, "https:"));
+    url = new URL(target.replace(/^https\+insecure:/u, "https:"));
   } catch {
     return false;
   }
@@ -389,9 +397,9 @@ export function serveTargetIsLoopbackPort(
     host === "localhost" ||
     host === "[::1]" ||
     host === "::1" ||
-    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/u.test(host);
   return loopback && url.port !== "" && Number(url.port) === port;
-}
+};
 
 /**
  * First https URL in `tailscale serve --bg` output whose port matches the
@@ -399,12 +407,12 @@ export function serveTargetIsLoopbackPort(
  * version-dependent, so an https URL for a DIFFERENT port (some other
  * pre-existing mapping echoed in the config dump) must not be advertised.
  */
-export function extractServeHttpsUrl(
+export const extractServeHttpsUrl = (
   output: string,
   expectedPort: number
-): string | undefined {
-  for (const match of output.matchAll(/https:\/\/[^\s|]+/g)) {
-    const candidate = match[0].replace(/\/+$/, "");
+): string | undefined => {
+  for (const match of output.matchAll(/https:\/\/[^\s|]+/gu)) {
+    const candidate = match[0].replace(/\/+$/u, "");
     try {
       const url = new URL(candidate);
       if (url.protocol !== "https:" || !url.hostname) {
@@ -419,7 +427,7 @@ export function extractServeHttpsUrl(
     }
   }
   return undefined;
-}
+};
 
 /** Who owns this machine on the tailnet, as `tailscale status --json` reports it. */
 export interface TailscaleSelfIdentity {
@@ -436,9 +444,9 @@ export interface TailscaleSelfIdentity {
  * though Tailscale lists a "tagged-devices" pseudo-user for it. Undefined
  * when the output is not a status document.
  */
-export function parseTailscaleSelfIdentity(
+export const parseTailscaleSelfIdentity = (
   stdout: string
-): TailscaleSelfIdentity | undefined {
+): TailscaleSelfIdentity | undefined => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -473,7 +481,7 @@ export function parseTailscaleSelfIdentity(
       typeof login === "string" && login.trim() !== "" ? login.trim() : null,
     tagged: false,
   };
-}
+};
 
 /**
  * A `Tailscale-User-*` header value as serve writes it: ASCII as is, anything
@@ -483,14 +491,14 @@ export function parseTailscaleSelfIdentity(
  * decoded text, or null when an encoded word is malformed or not UTF-8:
  * never a guess, since the caller compares it to a login.
  */
-export function decodeTailscaleHeaderValue(value: string): string | null {
+export const decodeTailscaleHeaderValue = (value: string): string | null => {
   const trimmed = value.trim();
   if (!trimmed.includes("=?")) {
     return trimmed;
   }
   let out = "";
-  for (const word of trimmed.split(/\s+/)) {
-    const match = /^=\?utf-8\?q\?([^?]*)\?=$/i.exec(word);
+  for (const word of trimmed.split(/\s+/u)) {
+    const match = /^=\?utf-8\?q\?([^?]*)\?=$/iu.exec(word);
     if (!match) {
       return null;
     }
@@ -499,7 +507,7 @@ export function decodeTailscaleHeaderValue(value: string): string | null {
       return null;
     }
     const bytes: number[] = [];
-    for (let i = 0; i < text.length; i++) {
+    for (let i = 0; i < text.length; i += 1) {
       const ch = text[i];
       if (ch === undefined) {
         continue;
@@ -508,7 +516,7 @@ export function decodeTailscaleHeaderValue(value: string): string | null {
         bytes.push(0x20);
       } else if (ch === "=") {
         const hex = text.slice(i + 1, i + 3);
-        if (!/^[0-9a-f]{2}$/i.test(hex)) {
+        if (!/^[0-9a-f]{2}$/iu.test(hex)) {
           return null;
         }
         bytes.push(Number.parseInt(hex, 16));
@@ -531,8 +539,8 @@ export function decodeTailscaleHeaderValue(value: string): string | null {
   }
   // Serve encodes only non-ASCII values; an all-ASCII encoded word is not
   // what serve writes, so it is compared as it came, never as a login.
-  return /^[\u0000-\u007F]*$/.test(out) ? trimmed : out;
-}
+  return /^[\u0000-\u007F]*$/u.test(out) ? trimmed : out;
+};
 
 /**
  * urlHost "auto": resolve this machine's tailnet host once per process.
@@ -545,9 +553,9 @@ export function decodeTailscaleHeaderValue(value: string): string | null {
  */
 let autoHostResolution: { host: string | undefined } | undefined;
 
-export function resolveAutoHostCached(
+export const resolveAutoHostCached = (
   detect: (run?: TailscaleRunner) => TailnetHostDetection = detectTailnetHost
-): string | undefined {
+): string | undefined => {
   if (!autoHostResolution) {
     const result = detect();
     if ("host" in result) {
@@ -560,4 +568,4 @@ export function resolveAutoHostCached(
     }
   }
   return autoHostResolution.host;
-}
+};

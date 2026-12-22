@@ -51,11 +51,10 @@ export interface GoalSetupActionState {
   submitLabel: string;
 }
 
-function cx(...classes: (string | false | null | undefined)[]): string {
-  return classes.filter(Boolean).join(" ");
-}
+const cx = (...classes: (string | false | null | undefined)[]): string =>
+  classes.filter(Boolean).join(" ");
 
-async function submitGoalSetup(payload: unknown): Promise<void> {
+const submitGoalSetup = async (payload: unknown): Promise<void> => {
   const response = await fetch("/api/goal-setup/submit", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -74,9 +73,9 @@ async function submitGoalSetup(payload: unknown): Promise<void> {
     }
     throw new Error(message);
   }
-}
+};
 
-async function copyGoalSetupText(text: string): Promise<void> {
+const copyGoalSetupText = async (text: string): Promise<void> => {
   let writeError: unknown;
   try {
     const clipboardWrite = navigator.clipboard?.writeText(text);
@@ -97,9 +96,9 @@ async function copyGoalSetupText(text: string): Promise<void> {
     throw writeError;
   }
   throw new Error("Clipboard is unavailable in this browser");
-}
+};
 
-function useGoalSetupCopy(onError: (message: string) => void) {
+const useGoalSetupCopy = (onError: (message: string) => void) => {
   const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
@@ -128,7 +127,7 @@ function useGoalSetupCopy(onError: (message: string) => void) {
   );
 
   return { copied, copy };
-}
+};
 
 export const GoalSetupSurface = React.forwardRef<
   GoalSetupSurfaceHandle,
@@ -154,16 +153,14 @@ export const GoalSetupSurface = React.forwardRef<
 ));
 GoalSetupSurface.displayName = "GoalSetupSurface";
 
-function emptyQuestionAnswer(questionId: string): GoalSetupQuestionAnswer {
-  return {
-    questionId,
-    selectedOptionIds: [],
-    customAnswer: "",
-    note: "",
-    answer: "",
-    completed: false,
-  };
-}
+const emptyQuestionAnswer = (questionId: string): GoalSetupQuestionAnswer => ({
+  questionId,
+  selectedOptionIds: [],
+  customAnswer: "",
+  note: "",
+  answer: "",
+  completed: false,
+});
 
 const InterviewSurface = React.forwardRef<
   GoalSetupSurfaceHandle,
@@ -628,7 +625,7 @@ const InterviewSurface = React.forwardRef<
               : "Skipped"
             : complete
               ? buildAnswerText(question, answer)
-                  .replaceAll(/\s*\n+\s*/g, " · ")
+                  .replaceAll(/\s*\n+\s*/gu, " · ")
                   .trim()
               : "";
 
@@ -1106,14 +1103,14 @@ const FactsSurface = React.forwardRef<
       text: fact.text,
       accepted: fact.accepted,
       removed: fact.removed,
-      ...(fact.comment !== undefined ? { comment: fact.comment } : {}),
+      ...(fact.comment === undefined ? {} : { comment: fact.comment }),
       automatedVerification: fact.automatedVerification,
-      ...(fact.recommendedAutomatedVerification !== undefined
-        ? {
+      ...(fact.recommendedAutomatedVerification === undefined
+        ? {}
+        : {
             recommendedAutomatedVerification:
               fact.recommendedAutomatedVerification,
-          }
-        : {}),
+          }),
     }))
   );
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -1761,7 +1758,7 @@ function indentMarkdownBlock(text: string, prefix: string): string[] {
   if (!trimmed) {
     return [`${prefix}_None_`];
   }
-  return trimmed.split(/\r?\n/).map((line) => `${prefix}${line}`);
+  return trimmed.split(/\r?\n/u).map((line) => `${prefix}${line}`);
 }
 
 function goalFactCommentDraftKey(

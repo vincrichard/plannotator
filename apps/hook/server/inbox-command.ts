@@ -80,16 +80,16 @@ const START_TIMEOUT_MS = 20_000;
  * entry script. Exported for `plannotator inbox --help`, whose agent guide
  * names it, as the window's connect snippets do (`mcp_command`).
  */
-export function selfCommand(): [string, ...string[]] {
+export const selfCommand = (): [string, ...string[]] => {
   const script = process.argv[1];
-  if (script && /\.(?:[cm]?[jt]s)$/.test(script) && existsSync(script)) {
+  if (script && /\.(?:[cm]?[jt]s)$/u.test(script) && existsSync(script)) {
     return [process.execPath, script];
   }
   return [process.execPath];
-}
+};
 
 /** Spawn `plannotator inbox --no-open` in its own session, output to inbox/inbox.log. */
-function spawnDetachedInbox(dataDir: string, tailscale: boolean): void {
+const spawnDetachedInbox = (dataDir: string, tailscale: boolean): void => {
   const dir = inboxDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const log = openSync(join(dir, INBOX_LOG_FILE), "a", 0o600);
@@ -115,24 +115,25 @@ function spawnDetachedInbox(dataDir: string, tailscale: boolean): void {
   );
   child.unref();
   closeSync(log);
-}
+};
 
 /** Wait for the Inbox to answer as running; null on timeout. */
-function waitUntilRunning(dataDir: string): Promise<InboxRegistryEntry | null> {
-  return waitForInbox(async () => {
+const waitUntilRunning = (
+  dataDir: string
+): Promise<InboxRegistryEntry | null> =>
+  waitForInbox(async () => {
     const next = await inboxStatus(dataDir, 1000);
     return next.state === "running" ? next.entry : null;
   }, START_TIMEOUT_MS);
-}
 
 /**
  * A busy Inbox (live pid, port taking the request, no answer yet) is waited
  * for, never replaced: a second process would be a second writer on the store.
  */
-async function waitForBusyInbox(
+const waitForBusyInbox = async (
   dataDir: string,
   pid: number
-): Promise<InboxRegistryEntry> {
+): Promise<InboxRegistryEntry> => {
   const running = await waitUntilRunning(dataDir);
   if (!running) {
     throw new Error(
@@ -140,16 +141,16 @@ async function waitForBusyInbox(
     );
   }
   return running;
-}
+};
 
 /**
  * The running Inbox's registry entry, starting a stopped one detached when
  * needed. Never opens a browser. Throws when it cannot be started.
  */
-export async function ensureInboxRunning(
+export const ensureInboxRunning = async (
   dataDir: string,
   options: { tailscale?: boolean } = {}
-): Promise<InboxRegistryEntry> {
+): Promise<InboxRegistryEntry> => {
   const status = await inboxStatus(dataDir);
   if (status.state === "running") {
     return status.entry;
@@ -177,10 +178,10 @@ export async function ensureInboxRunning(
   } finally {
     release?.();
   }
-}
+};
 
 /** Where the Inbox is on the tailnet, or why it is not there; the Inbox runs locally either way. Stderr only. */
-function reportTailnet(
+const reportTailnet = (
   state:
     | (Partial<InboxTailscaleState> & {
         url: string | null;
@@ -188,7 +189,7 @@ function reportTailnet(
       })
     | undefined,
   requested: boolean
-): void {
+): void => {
   if (!state) {
     if (requested) {
       process.stderr.write("Over your tailnet: not published.\n");
@@ -219,21 +220,23 @@ function reportTailnet(
       `Not published over your tailnet: ${state.error} The Inbox runs on this computer as usual.\n`
     );
   }
-}
+};
 
 /** `--tailscale` is for this run; say how to keep it. */
-function reportFlagScope(): void {
+const reportFlagScope = (): void => {
   process.stderr.write(
     'Published for this run. To publish at every start, turn on "Over your tailnet" in the Inbox\'s Settings (or set PLANNOTATOR_INBOX_TAILSCALE=1).\n'
   );
-}
+};
 
 /**
  * `--tailscale` with an Inbox already running: ask it to publish for this
  * run, through its token-guarded connection route. An Inbox that predates
  * the route answers 404.
  */
-async function publishRunningInbox(entry: InboxRegistryEntry): Promise<void> {
+const publishRunningInbox = async (
+  entry: InboxRegistryEntry
+): Promise<void> => {
   try {
     const response = await fetch(
       `http://127.0.0.1:${entry.port}/api/inbox/control/tailscale`,
@@ -269,17 +272,17 @@ async function publishRunningInbox(entry: InboxRegistryEntry): Promise<void> {
       `Could not reach the running Inbox: ${error instanceof Error ? error.message : String(error)}\n`
     );
   }
-}
+};
 
 /** What connecting the agents did, on stderr (stdout is unchanged). Nothing when nothing changed. */
-function reportConnect(report: InboxConnectReport | undefined): void {
+const reportConnect = (report: InboxConnectReport | undefined): void => {
   if (!report) {
     return;
   }
   for (const line of formatConnectReport(report)) {
     process.stderr.write(`${line}\n`);
   }
-}
+};
 
 /**
  * `plannotator inbox` with an Inbox already running (an agent may have
@@ -287,7 +290,9 @@ function reportConnect(report: InboxConnectReport | undefined): void {
  * computer, through its token-guarded connection route. An Inbox that
  * predates the route answers 404, and connects nothing.
  */
-async function connectRunningInbox(entry: InboxRegistryEntry): Promise<void> {
+const connectRunningInbox = async (
+  entry: InboxRegistryEntry
+): Promise<void> => {
   try {
     const response = await fetch(
       `http://127.0.0.1:${entry.port}/api/inbox/control/connect`,
@@ -309,16 +314,16 @@ async function connectRunningInbox(entry: InboxRegistryEntry): Promise<void> {
   } catch {
     // The agents are connected at the next run.
   }
-}
+};
 
 /** Run the Inbox server in this process until a signal or the stop route ends it. */
-async function serveInbox(
+const serveInbox = async (
   dataDir: string,
   open: boolean,
   htmlContent: string | undefined,
   tailscale: boolean,
   connect: boolean
-): Promise<never> {
+): Promise<never> => {
   // A detached Inbox runs under its starter's lock; anyone else takes it, so
   // two people (or a person and an agent) never start two writers on one store.
   const lockHeldByStarter = process.env[LOCK_HELD_ENV] === "1";
@@ -367,7 +372,7 @@ async function serveInbox(
     inbox = await startInboxServer({
       dataDir,
       version: getCliVersion() ?? "dev",
-      ...(htmlContent !== undefined ? { htmlContent } : {}),
+      ...(htmlContent === undefined ? {} : { htmlContent }),
       selfCommand: selfCommand(),
       publishTailnet: tailscale,
       // The stop route (uninstall --purge) ends the process.
@@ -414,7 +419,7 @@ async function serveInbox(
     }
   }
   return await new Promise<never>(() => {});
-}
+};
 
 /**
  * `plannotator inbox --notes codex,gemini`: add the Inbox note to these
@@ -422,7 +427,7 @@ async function serveInbox(
  * once the person agreed in chat, and mark the window's one-time question as
  * answered. Starts nothing. Exit 0 when every note is there, 1 otherwise.
  */
-async function writeNotes(dataDir: string, list: string): Promise<number> {
+const writeNotes = async (dataDir: string, list: string): Promise<number> => {
   const ids = [
     ...new Set(
       list
@@ -491,24 +496,24 @@ async function writeNotes(dataDir: string, list: string): Promise<number> {
     );
   }
   return ok ? 0 : 1;
-}
+};
 
-function usageError(message: string): never {
+const usageError: (message: string) => never = (message) => {
   process.stderr.write(
     `${message}\nRun 'plannotator inbox --help' for usage.\n`
   );
   process.exit(1);
-}
+};
 
 export interface InboxCommandAssets {
   /** The built window (`apps/hook/dist/inbox.html`), embedded by the binary. */
   htmlContent?: string;
 }
 
-export async function runInboxCommand(
+export const runInboxCommand = async (
   args: readonly string[],
   assets: InboxCommandAssets = {}
-): Promise<never> {
+): Promise<never> => {
   const dataDir = getPlannotatorDataDir();
   // Only a person's `plannotator inbox` connects agents, never a detached start.
   // An Inbox older than DETACHED_ENV (0.28.17 and before) spawns its detached
@@ -622,4 +627,4 @@ export async function runInboxCommand(
     tailscale,
     connect
   );
-}
+};

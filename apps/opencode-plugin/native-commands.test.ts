@@ -22,16 +22,14 @@ import {
 const STUB_DIR = path.join(import.meta.dir, "commands");
 
 /** The pre-#44765 draft: `transform` exists, `add` does not. */
-function legacyDraft() {
-  return {
-    list: () => [],
-    get: () => {},
-    update: () => {},
-    remove: () => {},
-  };
-}
+const legacyDraft = () => ({
+  list: () => [],
+  get: () => {},
+  update: () => {},
+  remove: () => {},
+});
 
-function makeDeps(overrides: Record<string, unknown> = {}) {
+const makeDeps = (overrides: Record<string, unknown> = {}) => {
   const runCommand = mock(async (_request: CliCommandRequest) => {});
   const added: {
     name: string;
@@ -66,14 +64,14 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
       runCommand,
     },
   };
-}
+};
 
 /**
  * A faithful stand-in for OpenCode's command state: transforms are appended and
  * REPLAYED in registration order, and `add` is a `Map.set`, so the last
  * transform to add a name wins (core/src/state.ts, core/src/command.ts).
  */
-function makeCommandHost() {
+const makeCommandHost = () => {
   const committed = new Map<string, { name: string; description?: string }>();
   const transforms: ((draft: any) => void)[] = [];
   const materialize = () => {
@@ -115,7 +113,7 @@ function makeCommandHost() {
       materialize();
     },
   };
-}
+};
 
 describe("OpenCode 2 native command registration", () => {
   test("registers nothing when the host has no command domain", async () => {
@@ -609,12 +607,12 @@ describe("V2 agent switching", () => {
 });
 
 describe("V2 feedback delivery", () => {
-  function makeBridge(
+  const makeBridge = (
     switchAgent: (input: {
       sessionID: string;
       agent: string;
     }) => Promise<unknown>
-  ) {
+  ) => {
     const prompt = mock(async (_input: unknown) => ({}));
     const warnings: string[] = [];
     const client = createV2BridgeClient({
@@ -623,7 +621,7 @@ describe("V2 feedback delivery", () => {
       warn: (message) => warnings.push(message),
     });
     return { client, prompt, warnings };
-  }
+  };
 
   test("a failing switchAgent still delivers the feedback", async () => {
     // Same guarantee the approval path gives: the reviewer's words must not be
@@ -764,7 +762,7 @@ describe("V2 feedback delivery", () => {
    * host events that honours the abort signal the client passes it, so a test
    * can both feed it and observe that the client stopped listening.
    */
-  function createTestEventStream() {
+  const createTestEventStream = () => {
     const buffered: unknown[] = [];
     let deliver: ((result: IteratorResult<unknown>) => void) | undefined;
     let aborted = false;
@@ -812,17 +810,17 @@ describe("V2 feedback delivery", () => {
           buffered.push(event);
         }
         // Let the client's `for await` body run before the test asserts.
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 5; i += 1) {
           await Promise.resolve();
         }
       },
     };
-  }
+  };
 
-  function makeNoticeBridge(input: {
+  const makeNoticeBridge = (input: {
     stream: ReturnType<typeof createTestEventStream>;
     noticeRow?: unknown;
-  }) {
+  }) => {
     const synthetic = mock(
       async (_input: unknown) => input.noticeRow ?? { id: NOTICE_ROW_ID }
     );
@@ -836,7 +834,7 @@ describe("V2 feedback delivery", () => {
       sessionID: SESSION_ID,
     });
     return { client, prompt, synthetic };
-  }
+  };
 
   const SESSION_ID = "session-1";
   const NOTICE_ROW_ID = "msg-notice";
@@ -1133,14 +1131,14 @@ describe("V2 session context translation", () => {
 });
 
 describe("shared command stubs", () => {
-  function readStub(name: string): { frontmatter: string; body: string } {
+  const readStub = (name: string): { frontmatter: string; body: string } => {
     const source = readFileSync(path.join(STUB_DIR, `${name}.md`), "utf-8");
-    const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source);
+    const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(source);
     if (!match) {
       throw new Error(`${name}.md has no frontmatter`);
     }
     return { frontmatter: match[1], body: match[2] };
-  }
+  };
 
   for (const command of NATIVE_COMMANDS) {
     // OpenCode 1 evaluates a command template's shell interpolation BEFORE the
@@ -1179,16 +1177,16 @@ describe("V2 session URL delivery", () => {
     console.error = originalConsoleError;
   });
 
-  function makeSyntheticCtx() {
+  const makeSyntheticCtx = () => {
     const synthetic = mock(async (_input: unknown) => ({}));
     return { synthetic, ctx: { session: { synthetic } } as any };
-  }
+  };
 
-  function pushUrlLine(client: unknown, toastedUrls = new Set<string>()) {
+  const pushUrlLine = (client: unknown, toastedUrls = new Set<string>()) => {
     const forwarder = createCliStderrForwarder(client as never, toastedUrls);
     forwarder.push(`${SESSION_URL}\n`);
     return { forwarder, toastedUrls };
-  }
+  };
 
   // Regression: OpenCode 2's server-plugin context has no `tui` domain, so the
   // toast call optional-chained to a no-op and the URL only reached this

@@ -3,7 +3,7 @@ import React from "react";
 import { getPendingReviewDrafts } from "../hooks/use-annotation-toolbar";
 import { useReviewDiscussions } from "../hooks/use-review-discussions";
 
-export function ReviewEndedBanner() {
+export const ReviewEndedBanner = () => {
   const discussions = useReviewDiscussions();
   if (!discussions?.connectionError) {
     return null;
@@ -44,4 +44,4 @@ export function ReviewEndedBanner() {
       </button>
     </div>
   );
-}
+};

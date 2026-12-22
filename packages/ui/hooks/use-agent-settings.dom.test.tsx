@@ -32,10 +32,10 @@ const catalogs: ModelCatalogs = {
 };
 
 let latest: Settings | null = null;
-function Harness() {
+const Harness = () => {
   latest = must(hookModule, "hookModule").useAgentSettings(catalogs);
   return null;
-}
+};
 
 let root: Root | null = null;
 afterEach(() => {
@@ -100,10 +100,10 @@ describe.if(hasDom)("useAgentSettings guide Codex default", () => {
     load: () => {},
   });
   let current: Settings | null = null;
-  function GuideHarness({ c }: { c: ModelCatalogs }) {
+  const GuideHarness = ({ c }: { c: ModelCatalogs }) => {
     current = must(hookModule, "hookModule").useAgentSettings(c);
     return null;
-  }
+  };
   const render = async (c: ModelCatalogs, saved?: Record<string, unknown>) => {
     const memory = new Map<string, string>();
     const store = must(storage, "storage");

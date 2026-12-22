@@ -15,11 +15,11 @@ const expanded = new WeakMap<
 >();
 
 /** Only the innermost method owning a changed line gets a control, at its first changed hunk. */
-export function changedMethods(
+export const changedMethods = (
   diff: FileDiffMetadata,
   side: Side,
   includeContext = false
-): MethodContext[] {
+): MethodContext[] => {
   if (diff.isPartial) {
     return [];
   }
@@ -44,7 +44,7 @@ export function changedMethods(
           : side === "additions"
             ? segment.additions
             : segment.deletions;
-      for (let line = start + 1; line <= start + count; line++) {
+      for (let line = start + 1; line <= start + count; line += 1) {
         const method = methods
           .filter((method) => method.start <= line && method.end >= line)
           .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
@@ -59,14 +59,14 @@ export function changedMethods(
     hunkIndex,
     side,
   }));
-}
+};
 
 /** Expand every unchanged gap intersecting this method, retaining the original patch and sides. */
-export function methodExpansions(
+export const methodExpansions = (
   diff: FileDiffMetadata,
   side: Side,
   method: MethodRange
-) {
+) => {
   const lines = side === "additions" ? diff.additionLines : diff.deletionLines;
   const gaps: {
     index: number;
@@ -74,7 +74,7 @@ export function methodExpansions(
     count: number;
   }[] = [];
   let start = 1;
-  for (let index = 0; index <= diff.hunks.length; index++) {
+  for (let index = 0; index <= diff.hunks.length; index += 1) {
     const hunk = diff.hunks[index];
     const next = hunk
       ? side === "additions"
@@ -97,14 +97,14 @@ export function methodExpansions(
     }
   }
   return gaps;
-}
+};
 
 /** Enhance native separators in both FileDiff and CodeView; never replace their normal controls. */
-export function decorateMethodContext(
+export const decorateMethodContext = (
   node: HTMLElement,
   instance: unknown,
   includeContext = false
-): void {
+): void => {
   if (
     !(instance instanceof FileDiff) ||
     !instance.fileDiff ||
@@ -198,7 +198,7 @@ export function decorateMethodContext(
       separator.querySelector("[data-separator-content]")?.append(button);
     }
   }
-}
+};
 
 export interface ContextExpansion {
   side: Side;
@@ -207,12 +207,12 @@ export interface ContextExpansion {
 }
 
 /** A cropped patch cannot safely use full-source line math until the reader expands it. */
-export function decorateFocusedContext(
+export const decorateFocusedContext = (
   node: HTMLElement,
   excerpt: FileDiffMetadata,
   full: FileDiffMetadata,
   expand: (range: ContextExpansion) => void
-): void {
+): void => {
   const root = node.shadowRoot;
   const gutter =
     excerpt.type === "new"
@@ -292,7 +292,7 @@ export function decorateFocusedContext(
       method.name
     );
   }
-}
+};
 
 interface SourceFile {
   name: string;
@@ -304,13 +304,13 @@ interface SourceFile {
  * is highlighted as a string. Parse it against its source, cut after the excerpt so no trailing
  * gap appears, and Pierre highlights from line 1 while still showing only the excerpt's rows.
  */
-export function excerptWithSource(
+export const excerptWithSource = (
   excerptPatch: string,
   oldFile?: SourceFile,
   newFile?: SourceFile
-): FileDiffMetadata | undefined {
+): FileDiffMetadata | undefined => {
   const hunks = [
-    ...excerptPatch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm),
+    ...excerptPatch.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gmu),
   ];
   const last = hunks.at(-1);
   if (!last) {
@@ -354,22 +354,22 @@ export function excerptWithSource(
     const croppedOld = head(oldFile, end(last[1] ?? "1", last[2]));
     const croppedNew = head(newFile, end(last[3] ?? "1", last[4]));
     const diff = processFile(excerptPatch, {
-      ...(croppedOld !== undefined ? { oldFile: croppedOld } : {}),
-      ...(croppedNew !== undefined ? { newFile: croppedNew } : {}),
+      ...(croppedOld === undefined ? {} : { oldFile: croppedOld }),
+      ...(croppedNew === undefined ? {} : { newFile: croppedNew }),
     });
     return diff && !diff.isPartial ? diff : undefined;
   } catch {
     return undefined;
   }
-}
+};
 
 /** Grow a cropped excerpt to cover `range`, filling unchanged gaps from the complete diff's source lines. */
-export function extendFocusedPatch(
+export const extendFocusedPatch = (
   excerptPatch: string,
   excerpt: FileDiffMetadata,
   full: FileDiffMetadata,
   range: ContextExpansion
-) {
+) => {
   // seg: the change segment a row belongs to, so a slice never splits a modification's - and + rows.
   const rows: {
     text: string;
@@ -408,22 +408,22 @@ export function extendFocusedPatch(
       }
       // Only a modification (both - and + rows) must stay whole; pure adds/removes slice freely.
       const s = segment.deletions && segment.additions ? ++seg : undefined;
-      for (let i = 0; i < segment.deletions; i++) {
+      for (let i = 0; i < segment.deletions; i += 1) {
         rows.push({
           text: `-${strip(full.deletionLines[o] ?? "")}`,
           oldBefore: o,
           newBefore: n,
           old: ++o,
-          ...(s !== undefined ? { seg: s } : {}),
+          ...(s === undefined ? {} : { seg: s }),
         });
       }
-      for (let i = 0; i < segment.additions; i++) {
+      for (let i = 0; i < segment.additions; i += 1) {
         rows.push({
           text: `+${strip(full.additionLines[n] ?? "")}`,
           oldBefore: o,
           newBefore: n,
           new: ++n,
-          ...(s !== undefined ? { seg: s } : {}),
+          ...(s === undefined ? {} : { seg: s }),
         });
       }
     }
@@ -464,7 +464,7 @@ export function extendFocusedPatch(
     if (cur?.seg === undefined || prev?.seg !== cur.seg) {
       break;
     }
-    from--;
+    from -= 1;
   }
   while (to < rows.length - 1) {
     const cur = rows[to];
@@ -472,7 +472,7 @@ export function extendFocusedPatch(
     if (cur?.seg === undefined || next?.seg !== cur.seg) {
       break;
     }
-    to++;
+    to += 1;
   }
   const slice = rows.slice(from, to + 1);
   const firstSlice = slice[0];
@@ -491,4 +491,4 @@ export function extendFocusedPatch(
     additions: slice.filter((row) => row.text.startsWith("+")).length,
     deletions: slice.filter((row) => row.text.startsWith("-")).length,
   };
-}
+};

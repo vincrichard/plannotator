@@ -58,24 +58,25 @@ const IDLE_PROBE_MS = 300;
 const INBOX_PROMPT_SOURCE = "plannotator-inbox";
 
 /** The Inbox connection for this OpenCode process, or null when the switch is off or no Inbox was found. */
-export async function findInboxConnection(): Promise<InboxAgentConnection | null> {
-  if (!resolveInboxTool(loadConfig(), process.env, "opencode")) {
-    return null;
-  }
-  const dataDir = getPlannotatorDataDir();
-  if (!existsSync(inboxRegistryFileOf(dataDir))) {
-    return null;
-  }
-  const tools = await discoverInboxTools(dataDir);
-  return tools
-    ? new InboxAgentConnection({
-        dataDir,
-        host: OPENCODE_INBOX_HOST,
-        agentName: OPENCODE_INBOX_AGENT_NAME,
-        tools,
-      })
-    : null;
-}
+export const findInboxConnection =
+  async (): Promise<InboxAgentConnection | null> => {
+    if (!resolveInboxTool(loadConfig(), process.env, "opencode")) {
+      return null;
+    }
+    const dataDir = getPlannotatorDataDir();
+    if (!existsSync(inboxRegistryFileOf(dataDir))) {
+      return null;
+    }
+    const tools = await discoverInboxTools(dataDir);
+    return tools
+      ? new InboxAgentConnection({
+          dataDir,
+          host: OPENCODE_INBOX_HOST,
+          agentName: OPENCODE_INBOX_AGENT_NAME,
+          tools,
+        })
+      : null;
+  };
 
 /**
  * OpenCode 1: the Inbox reminder on one request's system prompt, appended to
@@ -87,7 +88,7 @@ export async function findInboxConnection(): Promise<InboxAgentConnection | null
  * a reply as a turn. Never on a title request; never twice. The caller decides
  * whether the request's agent has the tool (`openCode1AgentHasInbox`).
  */
-export function addInboxReminderOpenCode1(system: string[]): void {
+export const addInboxReminderOpenCode1 = (system: string[]): void => {
   const lower = system.join("\n").toLowerCase();
   if (lower.includes("title generator") || lower.includes("generate a title")) {
     return;
@@ -103,19 +104,19 @@ export function addInboxReminderOpenCode1(system: string[]): void {
   system[last] = system[last]
     ? `${system[last]}\n\n${INBOX_REMINDER_TEXT_NO_WAKE}`
     : INBOX_REMINDER_TEXT_NO_WAKE;
-}
+};
 
 /** A name against an OpenCode tool-switch key, which may hold `*` wildcards. */
-function toolKeyMatches(key: string, name: string): boolean {
+const toolKeyMatches = (key: string, name: string): boolean => {
   if (!key.includes("*")) {
     return key === name;
   }
   const pattern = key
     .split("*")
-    .map((part) => part.replaceAll(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .map((part) => part.replaceAll(/[.+?^${}()|[\]\\]/gu, "\\$&"))
     .join(".*");
   return new RegExp(`^${pattern}$`).test(name);
-}
+};
 
 /**
  * Whether an OpenCode 1 agent has `plannotator_inbox`: never a subagent, and
@@ -124,9 +125,9 @@ function toolKeyMatches(key: string, name: string): boolean {
  * could not attribute) counts as having it: the tool is registered for every
  * agent, and a stable answer keeps the system prompt the same per session.
  */
-export function openCode1AgentHasInbox(
+export const openCode1AgentHasInbox = (
   agent: { mode?: unknown; tools?: unknown } | undefined
-): boolean {
+): boolean => {
   if (!agent) {
     return true;
   }
@@ -144,7 +145,7 @@ export function openCode1AgentHasInbox(
     }
   }
   return enabled;
-}
+};
 
 /** The part of OpenCode 2's tool domain the tool needs (probed: older hosts differ). */
 export interface InboxToolDomainLike {
@@ -161,13 +162,13 @@ export interface InboxToolDomainLike {
  * The wake is therefore never disposed here on that answer; a draft without
  * `add` disposes it when the callback finally runs.
  */
-export async function registerInboxOpenCode2(
+export const registerInboxOpenCode2 = async (
   toolDomain: InboxToolDomainLike | undefined,
   v2: V2ContextLike,
   connection: InboxAgentConnection,
   resolveRoot: (sessionID: string) => Promise<{ root: string }>,
   options: { signal?: AbortSignal } = {}
-): Promise<boolean> {
+): Promise<boolean> => {
   const transform = toolDomain?.transform;
   const spec = inboxAgentTool(connection.tools, {
     wakes: typeof v2.session?.prompt === "function",
@@ -233,7 +234,7 @@ export async function registerInboxOpenCode2(
     });
   });
   return added;
-}
+};
 
 interface SessionState {
   running: boolean;
@@ -446,10 +447,10 @@ class OpenCode2Wakes {
  * enum, integer, number, boolean, array). Bounds stay with the Inbox, which
  * validates every call; `z` is the plugin package's own `tool.schema`.
  */
-export function inboxToolArgs(
+export const inboxToolArgs = (
   schema: Record<string, unknown>,
   z: any
-): Record<string, any> {
+): Record<string, any> => {
   const properties = (schema.properties ?? {}) as Record<
     string,
     Record<string, unknown>
@@ -466,7 +467,7 @@ export function inboxToolArgs(
     args[name] = required.has(name) ? type : type.optional();
   }
   return args;
-}
+};
 
 function zodOf(property: Record<string, unknown>, z: any): any {
   if (

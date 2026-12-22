@@ -18,10 +18,10 @@ interface HighlightRegistry {
   delete(name: string): void;
 }
 
-function registry(): {
+const registry = (): {
   highlights: HighlightRegistry;
   Highlight: new (...ranges: Range[]) => unknown;
-} | null {
+} | null => {
   const css = (globalThis as { CSS?: { highlights?: HighlightRegistry } }).CSS;
   const { Highlight } = globalThis as {
     Highlight?: new (...ranges: Range[]) => unknown;
@@ -30,14 +30,14 @@ function registry(): {
     return null;
   }
   return { highlights: css.highlights, Highlight };
-}
+};
 
 /** The ranges of `terms` in the text under `root`, skipping what `skip` matches (a message's header). */
-export function searchHitRanges(
+export const searchHitRanges = (
   root: Node,
   terms: readonly string[],
   skip = "[data-fold-head], script, style, textarea"
-): Range[] {
+): Range[] => {
   const out: Range[] = [];
   if (terms.length === 0) {
     return out;
@@ -64,13 +64,13 @@ export function searchHitRanges(
     }
   }
   return out;
-}
+};
 
 /** Paint the terms under `root`; returns how many ranges, and the way to clear them. */
-export function highlightSearchHits(
+export const highlightSearchHits = (
   root: Node,
   terms: readonly string[]
-): { count: number; clear: () => void } {
+): { count: number; clear: () => void } => {
   const api = registry();
   const ranges = searchHitRanges(root, terms);
   if (!api || ranges.length === 0) {
@@ -83,4 +83,4 @@ export function highlightSearchHits(
       api.highlights.delete(SEARCH_HIGHLIGHT);
     },
   };
-}
+};

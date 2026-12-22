@@ -53,7 +53,7 @@ let controller: MarkdownPreviewController | undefined;
 
 const lockedNotes: string[] = [];
 
-function Harness({
+const Harness = ({
   supported = true,
   targetPath = "docs/a.md",
   enabled = true,
@@ -61,7 +61,7 @@ function Harness({
   supported?: boolean;
   targetPath?: string | null | (() => string | null);
   enabled?: boolean;
-}) {
+}) => {
   controller = useMarkdownPreview({ files: FILES, supported });
   useMarkdownPreviewKeys({
     controller,
@@ -71,18 +71,18 @@ function Harness({
     onLocked: (reason) => lockedNotes.push(reason),
   });
   return <input data-test-input="" />;
-}
+};
 
-async function mount(props: React.ComponentProps<typeof Harness> = {}) {
+const mount = async (props: React.ComponentProps<typeof Harness> = {}) => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(<Harness {...props} />);
   });
-}
+};
 
-async function remount(props: React.ComponentProps<typeof Harness> = {}) {
+const remount = async (props: React.ComponentProps<typeof Harness> = {}) => {
   await act(async () => {
     root!.unmount();
   });
@@ -90,13 +90,13 @@ async function remount(props: React.ComponentProps<typeof Harness> = {}) {
   await act(async () => {
     root!.render(<Harness {...props} />);
   });
-}
+};
 
-async function press(
+const press = async (
   key: string,
   init: KeyboardEventInit = {},
   target: EventTarget = window
-) {
+) => {
   await act(async () => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", {
@@ -107,7 +107,7 @@ async function press(
       })
     );
   });
-}
+};
 
 const views = () =>
   ["docs/a.md", "docs/b.md", "docs/new.md"].map((path) =>
@@ -289,8 +289,10 @@ describe.if(hasDom)("Markdown file views", () => {
     });
     // b and new follow the pick; a (being edited, never set by hand) keeps Source.
     expect(views()).toEqual(["source", "read", "read"]);
-    await press("p"); // b: Read -> Source
-    await press("p"); // b: Source -> Changes
+    // b: Read -> Source
+    await press("p");
+    // b: Source -> Changes
+    await press("p");
     expect(views()).toEqual(["source", "changes", "read"]);
     expect(controller!.previewedPaths.has("docs/a.md")).toBe(false);
 

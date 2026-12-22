@@ -62,43 +62,42 @@ const globalStore = globalThis as PlannotatorGlobal;
  * On hosts predating the guard nothing ever throws and this always reports
  * alive, which is exactly the old behaviour.
  */
-export function isCtxAlive(ctx: Pick<ExtensionContext, "mode">): boolean {
+export const isCtxAlive = (ctx: Pick<ExtensionContext, "mode">): boolean => {
   try {
     ctx.mode;
     return true;
   } catch {
     return false;
   }
-}
+};
 
-function getStore(): CurrentPiSessionStore {
+const getStore = (): CurrentPiSessionStore => {
   globalStore.__plannotatorCurrentPiSession ??= {};
   return globalStore.__plannotatorCurrentPiSession;
-}
+};
 
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+const getErrorMessage = (err: unknown): string =>
+  err instanceof Error ? err.message : String(err);
 
-export function getPiSessionIdentity(
+export const getPiSessionIdentity = (
   ctx: ExtensionContext,
   runtimeToken = getStore().current?.token
-): PiSessionIdentity {
+): PiSessionIdentity => {
   const sessionFile = ctx.sessionManager.getSessionFile();
   const sessionName = ctx.sessionManager.getSessionName();
   return {
-    ...(runtimeToken !== undefined ? { runtimeToken } : {}),
+    ...(runtimeToken === undefined ? {} : { runtimeToken }),
     sessionId: ctx.sessionManager.getSessionId(),
-    ...(sessionFile !== undefined ? { sessionFile } : {}),
-    ...(sessionName !== undefined ? { sessionName } : {}),
+    ...(sessionFile === undefined ? {} : { sessionFile }),
+    ...(sessionName === undefined ? {} : { sessionName }),
     cwd: ctx.cwd,
   };
-}
+};
 
-function isDifferentSession(
+const isDifferentSession = (
   origin: PiSessionIdentity,
   current: PiSessionIdentity | undefined
-): boolean {
+): boolean => {
   if (!current) {
     return false;
   }
@@ -112,13 +111,13 @@ function isDifferentSession(
     return origin.sessionFile !== current.sessionFile;
   }
   return false;
-}
+};
 
-function setCurrentPiSession(
+const setCurrentPiSession = (
   token: symbol,
   pi: ExtensionAPI,
   ctx?: ExtensionContext
-): void {
+): void => {
   const current: CurrentPiSession = {
     token,
     sendUserMessage: (content, options) => {
@@ -132,11 +131,11 @@ function setCurrentPiSession(
     current.identity = getPiSessionIdentity(ctx, token);
   }
   getStore().current = current;
-}
+};
 
-export function registerCurrentPiSession(
+export const registerCurrentPiSession = (
   pi: ExtensionAPI
-): CurrentPiSessionRegistration {
+): CurrentPiSessionRegistration => {
   const token = Symbol("plannotator-current-pi-session");
   setCurrentPiSession(token, pi);
   return {
@@ -151,13 +150,13 @@ export function registerCurrentPiSession(
       }
     },
   };
-}
+};
 
-export function notifyCurrentPiSession(
+export const notifyCurrentPiSession = (
   message: string,
   type: NotificationType = "info",
   origin?: PiSessionIdentity
-): boolean {
+): boolean => {
   const { current } = getStore();
   if (!current?.notify) {
     return false;
@@ -174,15 +173,13 @@ export function notifyCurrentPiSession(
     );
     return false;
   }
-}
+};
 
-export function isCurrentPiSessionDifferentFrom(
+export const isCurrentPiSessionDifferentFrom = (
   origin: PiSessionIdentity
-): boolean {
-  return isDifferentSession(origin, getStore().current?.identity);
-}
+): boolean => isDifferentSession(origin, getStore().current?.identity);
 
-function getCurrentPiSessionLabel(): string {
+const getCurrentPiSessionLabel = (): string => {
   const identity = getStore().current?.identity;
   if (!identity) {
     return "unknown";
@@ -193,20 +190,20 @@ function getCurrentPiSessionLabel(): string {
     identity.sessionId ||
     "current active Pi session"
   );
-}
+};
 
-export function withCurrentPiSessionFallbackHeader(
+export const withCurrentPiSessionFallbackHeader = (
   content: SendUserMessageContent
-): SendUserMessageContent {
+): SendUserMessageContent => {
   if (typeof content !== "string") {
     return content;
   }
   return `This Plannotator feedback was submitted from a browser tab opened before Pi switched sessions. It is being delivered to ${getCurrentPiSessionLabel()} because the original Pi session is no longer active.
 
 ${content}`;
-}
+};
 
-export function sendUserMessageToCurrentPiSession(
+export const sendUserMessageToCurrentPiSession = (
   content: SendUserMessageContent,
   options?: SendUserMessageOptions,
   origin?: PiSessionIdentity
@@ -216,7 +213,7 @@ export function sendUserMessageToCurrentPiSession(
       ok: false;
       reason: "no-current" | "same-session" | "send-failed";
       error: unknown;
-    } {
+    } => {
   const { current } = getStore();
   if (!current) {
     return {
@@ -238,4 +235,4 @@ export function sendUserMessageToCurrentPiSession(
   } catch (error) {
     return { ok: false, reason: "send-failed", error };
   }
-}
+};

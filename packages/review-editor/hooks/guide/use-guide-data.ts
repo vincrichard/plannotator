@@ -22,21 +22,21 @@ export interface UseGuideDataReturn {
 /** Pad/truncate a persisted reviewed array to the current section count — a
  *  regenerated guide (new jobId) starts fresh, but a stale array shorter or
  *  longer than `sections.length` (server restart, schema drift) shouldn't crash. */
-function normalizeReviewed(
+const normalizeReviewed = (
   reviewed: boolean[] | undefined,
   sectionCount: number
-): boolean[] {
+): boolean[] => {
   const next = new Array(sectionCount).fill(false);
   if (!reviewed) {
     return next;
   }
-  for (let i = 0; i < sectionCount; i++) {
+  for (let i = 0; i < sectionCount; i += 1) {
     next[i] = !!reviewed[i];
   }
   return next;
-}
+};
 
-export function useGuideData(jobId: string): UseGuideDataReturn {
+export const useGuideData = (jobId: string): UseGuideDataReturn => {
   const [guide, setGuide] = useState<CodeGuideData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -203,4 +203,4 @@ export function useGuideData(jobId: string): UseGuideDataReturn {
   }, []);
 
   return { guide, loading, error, reviewed, toggleReviewed, retry };
-}
+};

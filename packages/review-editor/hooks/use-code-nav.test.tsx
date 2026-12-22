@@ -35,10 +35,10 @@ const result: CodeNavResponse = {
   ],
   references: [],
 };
-function Harness({ snapshot }: { snapshot: string }) {
+const Harness = ({ snapshot }: { snapshot: string }) => {
   nav = useCodeNav(snapshot);
   return null;
-}
+};
 async function render(snapshot = "one") {
   if (!host) {
     originalFetch = globalThis.fetch;

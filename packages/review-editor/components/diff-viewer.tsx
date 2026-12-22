@@ -177,12 +177,12 @@ const PierreDiffContent = React.memo(
         // built-in header (and its file-status symbol) so it doesn't double up.
         disableFileHeader: true,
         diffStyle,
-        ...(diffOverflow !== undefined ? { overflow: diffOverflow } : {}),
-        ...(diffIndicators !== undefined ? { diffIndicators } : {}),
-        ...(lineDiffType !== undefined ? { lineDiffType } : {}),
-        ...(disableLineNumbers !== undefined ? { disableLineNumbers } : {}),
-        ...(disableBackground !== undefined ? { disableBackground } : {}),
-        ...(expandUnchanged !== undefined ? { expandUnchanged } : {}),
+        ...(diffOverflow === undefined ? {} : { overflow: diffOverflow }),
+        ...(diffIndicators === undefined ? {} : { diffIndicators }),
+        ...(lineDiffType === undefined ? {} : { lineDiffType }),
+        ...(disableLineNumbers === undefined ? {} : { disableLineNumbers }),
+        ...(disableBackground === undefined ? {} : { disableBackground }),
+        ...(expandUnchanged === undefined ? {} : { expandUnchanged }),
         hunkSeparators: "line-info",
         onPostRender: (node, instance, phase) => {
           if (phase !== "unmount") {
@@ -228,9 +228,9 @@ const PierreDiffContent = React.memo(
         // tokens (no data-char) and code-nav/token events never fire. Enable
         // the token transformer explicitly.
         useTokenTransformer: true,
-        ...(onTokenClick !== undefined ? { onTokenClick } : {}),
-        ...(onTokenEnter !== undefined ? { onTokenEnter } : {}),
-        ...(onTokenLeave !== undefined ? { onTokenLeave } : {}),
+        ...(onTokenClick === undefined ? {} : { onTokenClick }),
+        ...(onTokenEnter === undefined ? {} : { onTokenEnter }),
+        ...(onTokenLeave === undefined ? {} : { onTokenLeave }),
       }}
       lineAnnotations={mergedAnnotations}
       selectedLines={pendingSelection}
@@ -482,8 +482,8 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   markdownViewDisabledReason = null,
 }) => {
   const pierreTheme = usePierreTheme({
-    ...(fontFamily !== undefined ? { fontFamily } : {}),
-    ...(fontSize !== undefined ? { fontSize } : {}),
+    ...(fontFamily === undefined ? {} : { fontFamily }),
+    ...(fontSize === undefined ? {} : { fontSize }),
     compactTouchLayout,
   });
   // Worker-pool highlighting: keep the pool's theme pair in step with the UI
@@ -600,9 +600,9 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   // Fetch full file contents for expandable context (and the Markdown preview)
   const fileContentsResult = useFileContents({
     filePath,
-    ...(oldPath !== undefined ? { oldPath } : {}),
-    ...(reviewBase !== undefined ? { reviewBase } : {}),
-    ...(reviewSnapshotId !== undefined ? { reviewSnapshotId } : {}),
+    ...(oldPath === undefined ? {} : { oldPath }),
+    ...(reviewBase === undefined ? {} : { reviewBase }),
+    ...(reviewSnapshotId === undefined ? {} : { reviewSnapshotId }),
     enabled: contextExpansionAvailable && suppliedFileContents === undefined,
   });
   const fileContents =
@@ -626,7 +626,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   const markdownViews = useMemo(
     () =>
       markdownViewsFor({
-        ...(status !== undefined ? { status } : {}),
+        ...(status === undefined ? {} : { status }),
         patch,
       }),
     [status, patch]
@@ -741,7 +741,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
   };
   const wasPreviewEnabledRef = useRef(markdownPreviewEnabled);
   useEffect(() => {
-    const current = previewSelectionClearRef.current;
+    const { current } = previewSelectionClearRef;
     if (
       markdownPreviewEnabled &&
       !wasPreviewEnabledRef.current &&
@@ -891,7 +891,8 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     if (markdownPreviewEnabled) {
       if (!target) {
         return;
-      } // another file's comment
+        // another file's comment
+      }
       if (!isFileScopedAnnotation(target)) {
         setMarkdownPreview(false);
         return;
@@ -1442,7 +1443,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                     filePath={filePath}
                     view={markdownView}
                     views={markdownViews}
-                    {...(status !== undefined ? { status } : {})}
+                    {...(status === undefined ? {} : { status })}
                     onChoose={chooseMarkdownView}
                     iconOnly={iconOnly}
                     touch={touch}

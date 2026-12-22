@@ -4,12 +4,12 @@ import React from "react";
  * Renders simple inline markdown: `code`, **bold**, *italic*, _italic_, and
  * fenced code blocks (```...```). Enough for review comments.
  */
-export function renderInlineMarkdown(text: string): React.ReactNode[] {
+export const renderInlineMarkdown = (text: string): React.ReactNode[] => {
   const nodes: React.ReactNode[] = [];
   let key = 0;
 
   // Split by fenced code blocks first
-  const parts = text.split(/(```[\s\S]*?```)/g);
+  const parts = text.split(/(```[\s\S]*?```)/gu);
 
   for (const part of parts) {
     if (part.startsWith("```") && part.endsWith("```")) {
@@ -25,12 +25,12 @@ export function renderInlineMarkdown(text: string): React.ReactNode[] {
     } else {
       // Process inline markdown
       nodes.push(...renderInline(part, key));
-      key++;
+      key += 1;
     }
   }
 
   return nodes;
-}
+};
 
 function renderInline(text: string, startKey: number): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
@@ -38,7 +38,7 @@ function renderInline(text: string, startKey: number): React.ReactNode[] {
 
   // Match inline patterns: [text](url), `code`, **bold**, *italic*, _italic_, bare URLs
   const regex =
-    /(\[([^\]]+)\]\((https?:\/\/[^)]+)\)|`[^`]+`|\*\*[^*]+\*\*|(?<!\w)_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)|\*[^*]+\*|https?:\/\/[^\s<)\]]+)/g;
+    /(\[([^\]]+)\]\((https?:\/\/[^)]+)\)|`[^`]+`|\*\*[^*]+\*\*|(?<!\w)_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)|\*[^*]+\*|https?:\/\/[^\s<)\]]+)/gu;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 

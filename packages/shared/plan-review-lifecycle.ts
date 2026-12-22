@@ -10,11 +10,8 @@ export interface PlanReviewWaitOptions<T> {
   signal?: AbortSignal;
 }
 
-function abortReason(signal: AbortSignal): unknown {
-  return (
-    signal.reason ?? new DOMException("The operation was aborted", "AbortError")
-  );
-}
+const abortReason = (signal: AbortSignal): unknown =>
+  signal.reason ?? new DOMException("The operation was aborted", "AbortError");
 
 /**
  * Wait for a plan decision, configured timeout, or host cancellation.
@@ -22,9 +19,9 @@ function abortReason(signal: AbortSignal): unknown {
  * The caller retains ownership of the server and must stop it in `finally`.
  * This function owns and removes the timeout and abort listener it creates.
  */
-export async function waitForPlanReviewDecision<T>(
+export const waitForPlanReviewDecision = async <T>(
   options: PlanReviewWaitOptions<T>
-): Promise<T> {
+): Promise<T> => {
   const { signal } = options;
   if (signal?.aborted) {
     throw abortReason(signal);
@@ -69,16 +66,16 @@ export async function waitForPlanReviewDecision<T>(
       signal.removeEventListener("abort", abortListener);
     }
   }
-}
+};
 
 /**
  * Keep the browser response visible briefly after a decision while still
  * allowing host cancellation to release the server immediately.
  */
-export async function waitForPlanReviewCloseDelay(
+export const waitForPlanReviewCloseDelay = async (
   delayMs: number,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<void> => {
   if (signal?.aborted) {
     throw abortReason(signal);
   }
@@ -108,4 +105,4 @@ export async function waitForPlanReviewCloseDelay(
       signal.removeEventListener("abort", abortListener);
     }
   }
-}
+};

@@ -125,8 +125,10 @@ describe("buildFileTree - workspace mode with repo-prefixed paths", () => {
     const repoA = tree.find((n) => n.name === "repo-a/src");
     const repoB = tree.find((n) => n.name === "repo-b/src");
 
-    expect(repoA?.additions).toBe(15); // 10 + 5
-    expect(repoA?.deletions).toBe(7); // 5 + 2
+    // 10 + 5
+    expect(repoA?.additions).toBe(15);
+    // 5 + 2
+    expect(repoA?.deletions).toBe(7);
     expect(repoB?.additions).toBe(8);
     expect(repoB?.deletions).toBe(3);
   });

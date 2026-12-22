@@ -140,7 +140,7 @@ type PlannotatorPromptsModule = typeof import("./generated/prompts.ts");
 
 let promptsModulePromise: Promise<PlannotatorPromptsModule> | undefined;
 
-function loadPlannotatorPrompts(): Promise<PlannotatorPromptsModule> {
+const loadPlannotatorPrompts = (): Promise<PlannotatorPromptsModule> => {
   if (!promptsModulePromise) {
     promptsModulePromise = import("./generated/prompts.ts").catch(
       (error: unknown) => {
@@ -150,9 +150,9 @@ function loadPlannotatorPrompts(): Promise<PlannotatorPromptsModule> {
     );
   }
   return promptsModulePromise;
-}
+};
 
-async function loadAnnotateCommandModules() {
+const loadAnnotateCommandModules = async () => {
   const [
     annotateArgs,
     annotateTarget,
@@ -194,7 +194,7 @@ async function loadAnnotateCommandModules() {
     MAX_ANNOTATABLE_FILE_BYTES: resolveFile.MAX_ANNOTATABLE_FILE_BYTES,
     FILE_BROWSER_EXCLUDED: referenceCommon.FILE_BROWSER_EXCLUDED,
   };
-}
+};
 
 interface SavedPhaseState {
   model?: { provider: string; id: string };
@@ -230,10 +230,10 @@ interface PersistedPlannotatorState {
 const PLAN_MODE_OFF_NOTICE = `[PLANNOTATOR - PLAN MODE OFF]
 Plannotator plan mode has ended. Disregard all earlier Plannotator planning or execution instructions from this session: the planning restrictions (markdown-only writes, plan submission for review) and the execution checklist protocol ([DONE:n] markers) no longer apply, and the plan-submission tool is no longer available. Full tool access is restored — respond and use tools normally. If the user wants planning again, they will re-enable plan mode.`;
 
-function getPlanReviewAvailabilityWarning(options: {
+const getPlanReviewAvailabilityWarning = (options: {
   hasUI: boolean;
   hasPlanHtml: boolean;
-}): string | null {
+}): string | null => {
   const { hasUI, hasPlanHtml } = options;
   if (hasUI && hasPlanHtml) {
     return null;
@@ -245,14 +245,14 @@ function getPlanReviewAvailabilityWarning(options: {
     return "Plannotator: interactive plan review is unavailable in this session (no UI support). Plans will auto-approve on exit_plan_mode.";
   }
   return "Plannotator: interactive plan review assets are missing. Rebuild the extension to restore the browser UI. Plans will auto-approve on exit_plan_mode.";
-}
+};
 
-function safeNotify(
+const safeNotify = (
   ctx: ExtensionContext,
   message: string,
   type: "info" | "warning" | "error" = "info",
   origin?: PiSessionIdentity
-): void {
+): void => {
   try {
     ctx.ui.notify(message, type);
   } catch (error) {
@@ -263,14 +263,14 @@ function safeNotify(
       `Plannotator notification failed: ${error instanceof Error ? error.message : String(error)}`
     );
   }
-}
+};
 
 /**
  * Foreground "session opened" notice. For a remote session the auto-opened
  * browser is unreachable, so the URL must ride in THIS in-turn message — the
  * after-turn notify inside openBrowserForServer fires too late to render.
  */
-function sessionOpenedMessage(label: string, url: string): string {
+const sessionOpenedMessage = (label: string, url: string): string => {
   if (!isRemoteSession()) {
     return `${label}. You can keep chatting while it runs.`;
   }
@@ -279,14 +279,14 @@ function sessionOpenedMessage(label: string, url: string): string {
   return isUrlHostOverridden()
     ? `${label} — open ${url} on your device. You can keep chatting while it runs.`
     : `${label} — open ${url} on your local machine (forward the port if needed). You can keep chatting while it runs.`;
-}
+};
 
-function reportBackgroundError(
+const reportBackgroundError = (
   ctx: ExtensionContext,
   message: string,
   err: unknown,
   origin?: PiSessionIdentity
-): void {
+): void => {
   const detail = getStartupErrorMessage(err);
   console.error(`${message}: ${detail}`);
   // A stopped session is not a failure: it is how supersession ends a stale
@@ -302,40 +302,38 @@ function reportBackgroundError(
     return;
   }
   safeNotify(ctx, `${message}: ${detail}`, "error", origin);
-}
+};
 
-function excerptText(text: string, maxChars = 1000): string {
+const excerptText = (text: string, maxChars = 1000): string => {
   const trimmed = text.trim();
   if (trimmed.length <= maxChars) {
     return trimmed;
   }
   return `${trimmed.slice(0, maxChars).trimEnd()}...`;
-}
+};
 
-function blockquote(text: string): string {
-  return text
+const blockquote = (text: string): string =>
+  text
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
-}
 
-function anchorMessageFeedback(
+const anchorMessageFeedback = (
   feedback: string,
   originalMessage: string
-): string {
-  return `This feedback applies to the earlier assistant response excerpted below:
+): string =>
+  `This feedback applies to the earlier assistant response excerpted below:
 
 ${blockquote(excerptText(originalMessage))}
 
 User feedback:
 ${feedback}`;
-}
 
-function shouldAnchorLastMessageFeedback(
+const shouldAnchorLastMessageFeedback = (
   ctx: ExtensionContext,
   entryId: string,
   origin: PiSessionIdentity
-): boolean {
+): boolean => {
   if (isCurrentPiSessionDifferentFrom(origin)) {
     return true;
   }
@@ -344,24 +342,24 @@ function shouldAnchorLastMessageFeedback(
   } catch {
     return true;
   }
-}
+};
 
-function reportCurrentSessionSendFailure(
+const reportCurrentSessionSendFailure = (
   errorMessage: string,
   err: unknown,
   origin: PiSessionIdentity
-): void {
+): void => {
   const detail = getStartupErrorMessage(err);
   console.error(`${errorMessage}: ${detail}`);
   notifyCurrentPiSession(`${errorMessage}: ${detail}`, "error", origin);
-}
+};
 
-function trySendUserMessageToDifferentCurrentSession(
+const trySendUserMessageToDifferentCurrentSession = (
   content: Parameters<ExtensionAPI["sendUserMessage"]>[0],
   options: Parameters<ExtensionAPI["sendUserMessage"]>[1],
   errorMessage: string,
   origin: PiSessionIdentity
-): boolean {
+): boolean => {
   const result = sendUserMessageToCurrentPiSession(
     withCurrentPiSessionFallbackHeader(content),
     options,
@@ -375,15 +373,15 @@ function trySendUserMessageToDifferentCurrentSession(
     return true;
   }
   return false;
-}
+};
 
-function sendUserMessageWithCurrentSessionFallback(
+const sendUserMessageWithCurrentSessionFallback = (
   pi: ExtensionAPI,
   content: Parameters<ExtensionAPI["sendUserMessage"]>[0],
   options: Parameters<ExtensionAPI["sendUserMessage"]>[1],
   errorMessage: string,
   origin: PiSessionIdentity
-): void {
+): void => {
   if (
     trySendUserMessageToDifferentCurrentSession(
       content,
@@ -411,7 +409,7 @@ function sendUserMessageWithCurrentSessionFallback(
     }
     throw error;
   }
-}
+};
 
 /**
  * Warning for hosts whose extension context lacks `ctx.isProjectTrusted`
@@ -462,49 +460,46 @@ export interface PlannotatorExtensionDeps {
 }
 
 /** The tool result while a plan waits for the reviewer. Kept in one place so the wording cannot drift. */
-function planSubmittedForReviewText(
+const planSubmittedForReviewText = (
   filePath: string,
   version: number | undefined,
   revised: boolean
-): string {
+): string => {
   const label = version && version > 0 ? ` as version ${version}` : "";
   const opening = revised
     ? `Revised plan ${filePath} pushed into the open Plannotator review${label}.`
     : `Plan ${filePath} submitted for review in Plannotator${label}.`;
   return `${opening} The reviewer's decision will arrive later as a new message in this session. Do not start implementing: end your turn now and wait for that message. If you revise the plan before then, call ${PLAN_SUBMIT_TOOL} again with the same path and the open review updates.`;
-}
+};
 
 /** Same steps in the same order (checkmarks aside): the file still holds the approved checklist. */
-function sameChecklistSteps(
+const sameChecklistSteps = (
   a: ReturnType<typeof parseChecklist>,
   b: ReturnType<typeof parseChecklist>
-): boolean {
-  return (
-    a.length === b.length &&
-    a.every((item, index) => item.text === b[index]?.text)
-  );
-}
+): boolean =>
+  a.length === b.length &&
+  a.every((item, index) => item.text === b[index]?.text);
 
 /**
  * The approved plan text appended to the approval message. Execution works
  * from this snapshot; when the file changed after the reviewer's version was
  * submitted, the message says those edits were not reviewed.
  */
-export function approvedPlanSection(
+export const approvedPlanSection = (
   filePath: string,
   approvedPlan: string,
   fileDiffers: boolean
-): string {
+): string => {
   const longestRun = Math.max(
     2,
-    ...[...approvedPlan.matchAll(/`+/g)].map((match) => match[0].length)
+    ...[...approvedPlan.matchAll(/`+/gu)].map((match) => match[0].length)
   );
   const fence = "`".repeat(longestRun + 1);
   const drift = fileDiffers
     ? `\n\n**${filePath} has changed since the reviewer saw it.** Those edits were NOT reviewed: do not execute them, and do not re-read ${filePath} for the plan. If you still want those changes, stop and tell the user so they can return to plan mode and you can resubmit the plan for review.`
     : "";
-  return `## Approved plan\n\nThis is the exact plan text the reviewer approved. Execute it as written here, not from the file.${drift}\n\n${fence}markdown\n${approvedPlan.replace(/\n$/, "")}\n${fence}`;
-}
+  return `## Approved plan\n\nThis is the exact plan text the reviewer approved. Execute it as written here, not from the file.${drift}\n\n${fence}markdown\n${approvedPlan.replace(/\n$/u, "")}\n${fence}`;
+};
 
 export default function plannotator(
   pi: ExtensionAPI,
@@ -665,16 +660,16 @@ export default function plannotator(
 
   // ── Helpers ──────────────────────────────────────────────────────────
 
-  function getPhaseProfile():
+  const getPhaseProfile = ():
     | ReturnType<typeof resolvePhaseProfile>
-    | undefined {
+    | undefined => {
     if (phase === "planning" || phase === "executing") {
       return resolvePhaseProfile(plannotatorConfig, phase);
     }
     return undefined;
-  }
+  };
 
-  function updateStatus(ctx: ExtensionContext): void {
+  const updateStatus = (ctx: ExtensionContext): void => {
     const profile = getPhaseProfile();
     if (phase === "executing" && checklistItems.length > 0) {
       const completed = checklistItems.filter((t) => t.completed).length;
@@ -695,9 +690,9 @@ export default function plannotator(
     } else {
       ctx.ui.setStatus("plannotator", undefined);
     }
-  }
+  };
 
-  function updateWidget(ctx: ExtensionContext): void {
+  const updateWidget = (ctx: ExtensionContext): void => {
     if (phase === "executing" && checklistItems.length > 0) {
       const lines = checklistItems.map((item) => {
         if (item.completed) {
@@ -712,7 +707,7 @@ export default function plannotator(
     } else {
       ctx.ui.setWidget("plannotator-progress", undefined);
     }
-  }
+  };
 
   /**
    * Mirror the checklist into an editable todo provider, when one is present.
@@ -725,7 +720,7 @@ export default function plannotator(
    * checklist is empty so a resubmitted-empty plan still reconciles
    * (closing todos it used to own) instead of leaving them orphaned.
    */
-  async function syncTodoProvider(ctx: ExtensionContext): Promise<void> {
+  const syncTodoProvider = async (ctx: ExtensionContext): Promise<void> => {
     if (todoProviderDisabled) {
       return;
     }
@@ -758,9 +753,9 @@ export default function plannotator(
         "warning"
       );
     }
-  }
+  };
 
-  function persistCompletedChecklist(fullPath: string): void {
+  const persistCompletedChecklist = (fullPath: string): void => {
     try {
       const content = readFileSync(fullPath, "utf-8");
       // Executing an approved snapshot: write progress into the file only
@@ -783,12 +778,12 @@ export default function plannotator(
     } catch {
       // Progress persistence must not stop plan execution.
     }
-  }
+  };
 
-  async function markStepDone(
+  const markStepDone = async (
     step: number,
     ctx: ExtensionContext
-  ): Promise<boolean> {
+  ): Promise<boolean> => {
     if (phase !== "executing") {
       return false;
     }
@@ -806,16 +801,16 @@ export default function plannotator(
     await syncTodoProvider(ctx);
     persistState();
     return true;
-  }
+  };
 
-  function captureSavedState(ctx: ExtensionContext): void {
+  const captureSavedState = (ctx: ExtensionContext): void => {
     savedState = {
       ...(ctx.model
         ? { model: { provider: ctx.model.provider, id: ctx.model.id } }
         : {}),
       thinkingLevel: pi.getThinkingLevel(),
     };
-  }
+  };
 
   function persistState(): void {
     pi.appendEntry("plannotator", {
@@ -828,11 +823,11 @@ export default function plannotator(
     });
   }
 
-  async function applyModelRef(
+  const applyModelRef = async (
     ref: { provider: string; id: string },
     ctx: ExtensionContext,
     reason: string
-  ): Promise<void> {
+  ): Promise<void> => {
     const model = ctx.modelRegistry.find(ref.provider, ref.id);
     if (!model) {
       ctx.ui.notify(
@@ -849,9 +844,9 @@ export default function plannotator(
         "warning"
       );
     }
-  }
+  };
 
-  async function restoreSavedState(ctx: ExtensionContext): Promise<void> {
+  const restoreSavedState = async (ctx: ExtensionContext): Promise<void> => {
     if (!savedState) {
       return;
     }
@@ -860,16 +855,16 @@ export default function plannotator(
       await applyModelRef(savedState.model, ctx, "restore");
     }
     pi.setThinkingLevel(savedState.thinkingLevel);
-  }
+  };
 
-  function releaseAddedPhaseTools(): void {
+  const releaseAddedPhaseTools = (): void => {
     const activeTools = pi.getActiveTools();
     const nextTools = releasePhaseTools(activeTools, phaseAddedTools);
     phaseAddedTools = [];
     if (nextTools.length !== activeTools.length) {
       pi.setActiveTools(nextTools);
     }
-  }
+  };
 
   /**
    * Apply the current phase's tools, model and thinking level. With
@@ -877,10 +872,10 @@ export default function plannotator(
    * thinking level stay as they are and the saved pre-phase state is not
    * restored (the same-phase /tree resync, #1722).
    */
-  async function applyPhaseConfig(
+  const applyPhaseConfig = async (
     ctx: ExtensionContext,
     opts: { restoreSavedState?: boolean; applyModelSettings?: boolean } = {}
-  ): Promise<void> {
+  ): Promise<void> => {
     const profile = getPhaseProfile();
     const applyModelSettings = opts.applyModelSettings !== false;
     if (applyModelSettings && opts.restoreSavedState !== false && savedState) {
@@ -931,7 +926,7 @@ export default function plannotator(
     updateStatus(ctx);
     updateWidget(ctx);
     await syncTodoProvider(ctx);
-  }
+  };
 
   async function enterPlanning(ctx: ExtensionContext): Promise<void> {
     phase = "planning";
@@ -992,7 +987,7 @@ export default function plannotator(
     }
   }
 
-  async function returnToIdle(ctx: ExtensionContext): Promise<void> {
+  const returnToIdle = async (ctx: ExtensionContext): Promise<void> => {
     // Leaving plan mode abandons a plan still in review: its decision would
     // arrive in a session that is no longer planning.
     stopPendingPlanReview();
@@ -1016,7 +1011,7 @@ export default function plannotator(
     updateStatus(ctx);
     updateWidget(ctx);
     persistState();
-  }
+  };
 
   async function exitToIdle(ctx: ExtensionContext): Promise<void> {
     await returnToIdle(ctx);
@@ -1031,12 +1026,12 @@ export default function plannotator(
     }
   }
 
-  async function handoffApprovedPlan(
+  const handoffApprovedPlan = async (
     ctx: ExtensionContext,
     planFilePath: string,
     planContent: string,
     feedback?: string
-  ): Promise<void> {
+  ): Promise<void> => {
     pi.appendEntry("plannotator-handoff", { planFilePath });
     await returnToIdle(ctx);
     pi.events.emit(PLANNOTATOR_PLAN_APPROVED_CHANNEL, {
@@ -1048,7 +1043,7 @@ export default function plannotator(
     ctx.ui.notify(
       "Plannotator: approved plan handed off for external execution."
     );
-  }
+  };
 
   // ── Commands & Shortcuts ─────────────────────────────────────────────
 
@@ -1090,29 +1085,28 @@ export default function plannotator(
   }
 
   /** The id of the Pi session that owns a review; list/close only see their own. */
-  function ownerOf(ctx: ExtensionContext): string | undefined {
+  const ownerOf = (ctx: ExtensionContext): string | undefined => {
     try {
       return ctx.sessionManager.getSessionId();
     } catch {
       return undefined;
     }
-  }
+  };
 
   /** A decision message for the agent: the heading naming subject, id and outcome, then the prompt. */
-  function withDecisionHeading(
+  const withDecisionHeading = (
     review: PiOpenReview,
     outcome: string,
     body: string
-  ): string {
-    return `${plannotatorDecisionHeading(review.subject, review.id, outcome, review.target)}\n\n${body}`;
-  }
+  ): string =>
+    `${plannotatorDecisionHeading(review.subject, review.id, outcome, review.target)}\n\n${body}`;
 
   /**
    * Record a review that just opened and deliver its decision when it
    * settles. A review the agent closed itself (host control) delivers
    * nothing: one notification says what was kept.
    */
-  function trackReview<
+  const trackReview = <
     T extends { closedBy?: "agent"; unsentAnnotations?: number },
   >(
     ctx: ExtensionContext,
@@ -1126,15 +1120,15 @@ export default function plannotator(
     session: BrowserDecisionSession<T>,
     errors: { send: string; session: string },
     deliver: (result: T, review: PiOpenReview) => Promise<void>
-  ): PiOpenReview {
+  ): PiOpenReview => {
     const review = openReviews.add({
       kind,
       ...names,
       url: session.url,
       owner: ownerOf(ctx),
-      ...(session.hostControl !== undefined
-        ? { hostControl: session.hostControl }
-        : {}),
+      ...(session.hostControl === undefined
+        ? {}
+        : { hostControl: session.hostControl }),
     });
     void session
       .waitForDecision()
@@ -1160,12 +1154,12 @@ export default function plannotator(
         reportBackgroundError(ctx, errors.session, error, origin);
       });
     return review;
-  }
+  };
 
-  async function launchCodeReview(
+  const launchCodeReview = async (
     ctx: ExtensionContext,
     args: string | string[]
-  ): Promise<LaunchResult> {
+  ): Promise<LaunchResult> => {
     if (!reviewBrowserHtmlAvailable()) {
       return {
         ok: false,
@@ -1331,7 +1325,7 @@ export default function plannotator(
         error: `Failed to start code review UI: ${getStartupErrorMessage(error)}`,
       };
     }
-  }
+  };
 
   /** Annotate arguments, from `parseAnnotateArgs` (slash command) or the tool's call. */
   interface AnnotateRequest {
@@ -1350,11 +1344,11 @@ export default function plannotator(
     targets?: string[];
   }
 
-  async function launchAnnotate(
+  const launchAnnotate = async (
     ctx: ExtensionContext,
     request: AnnotateRequest,
     options: LaunchOptions = {}
-  ): Promise<LaunchResult> {
+  ): Promise<LaunchResult> => {
     const {
       FILE_BROWSER_EXCLUDED,
       hasMarkdownFiles,
@@ -1521,7 +1515,7 @@ export default function plannotator(
     let liveTargetUrl: string | undefined;
 
     // --- URL annotation ---
-    const isUrl = !bundleFiles && /^https?:\/\//i.test(filePath);
+    const isUrl = !bundleFiles && /^https?:\/\//iu.test(filePath);
 
     // --app is contracted to fail loudly whenever it cannot apply; a
     // file or folder target silently swallowing it would hide the
@@ -1661,7 +1655,7 @@ export default function plannotator(
           `Opening annotation UI for folder ${filePath}...`,
           "info"
         );
-      } else if (/\.html?$/i.test(absolutePath)) {
+      } else if (/\.html?$/iu.test(absolutePath)) {
         const html = readFileSync(absolutePath, "utf-8");
         const renderHtmlForFile = !renderMarkdownFlag;
         if (renderHtmlForFile) {
@@ -1809,13 +1803,13 @@ export default function plannotator(
         error: `Failed to start annotation UI: ${getStartupErrorMessage(error)}`,
       };
     }
-  }
+  };
 
-  async function launchLastMessage(
+  const launchLastMessage = async (
     ctx: ExtensionContext,
     gate: boolean,
     options: LaunchOptions = {}
-  ): Promise<LaunchResult> {
+  ): Promise<LaunchResult> => {
     if (!planBrowserHtmlAvailable()) {
       return {
         ok: false,
@@ -1945,7 +1939,7 @@ export default function plannotator(
         error: `Failed to start annotation UI: ${getStartupErrorMessage(error)}`,
       };
     }
-  }
+  };
 
   pi.registerCommand("plannotator-review", {
     description:
@@ -2441,9 +2435,9 @@ export default function plannotator(
       const planSessionBridge = sessionBridgeFor(ctx, origin);
       try {
         session = await startPlanReview(ctx, planContent, undefined, {
-          ...(planSessionBridge !== undefined
-            ? { sessionBridge: planSessionBridge }
-            : {}),
+          ...(planSessionBridge === undefined
+            ? {}
+            : { sessionBridge: planSessionBridge }),
           planRevisions: true,
         });
       } catch (error) {
@@ -2507,9 +2501,9 @@ export default function plannotator(
         target: resolve(ctx.cwd, inputPath),
         url: session.url,
         owner: ownerOf(ctx),
-        ...(session.hostControl !== undefined
-          ? { hostControl: session.hostControl }
-          : {}),
+        ...(session.hostControl === undefined
+          ? {}
+          : { hostControl: session.hostControl }),
       });
       persistState();
 
@@ -2687,9 +2681,9 @@ export default function plannotator(
           planFileRule: buildPlanFileRule(getPlanToolName("pi"), inputPath),
           feedback: feedbackText,
         },
-        ...(result.answersOnly !== undefined
-          ? [{ answersOnly: result.answersOnly }]
-          : [])
+        ...(result.answersOnly === undefined
+          ? []
+          : [{ answersOnly: result.answersOnly }])
       )
     );
   }
@@ -2980,14 +2974,14 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
    * whose plannotator state differs from memory, or where the delivered
    * framing message is absent because it lives on another branch.
    */
-  async function resyncPhaseFromSession(
+  const resyncPhaseFromSession = async (
     ctx: ExtensionContext,
     options: {
       phaseWhenUnrecorded: Phase;
       warnOnPlanning: boolean;
       keepModelWhenPhaseUnchanged?: boolean;
     }
-  ): Promise<void> {
+  ): Promise<void> => {
     const phaseBefore = phase;
     const entries = ctx.sessionManager.getBranch();
     const stateEntry = entries
@@ -3060,7 +3054,7 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
           // The snapshot does not need the file.
         }
         let executeIndex = -1;
-        for (let i = entries.length - 1; i >= 0; i--) {
+        for (let i = entries.length - 1; i >= 0; i -= 1) {
           if (
             (entries[i] as { customType?: string }).customType ===
             "plannotator-execute"
@@ -3069,7 +3063,7 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
             break;
           }
         }
-        for (let i = executeIndex + 1; i < entries.length; i++) {
+        for (let i = executeIndex + 1; i < entries.length; i += 1) {
           const entry = entries[i];
           if (!entry || entry.type !== "message" || !("message" in entry)) {
             continue;
@@ -3105,7 +3099,7 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
 
           // Find last execution marker and scan messages after it for [DONE:n]
           let executeIndex = -1;
-          for (let i = entries.length - 1; i >= 0; i--) {
+          for (let i = entries.length - 1; i >= 0; i -= 1) {
             const entry = entries[i] as { type: string; customType?: string };
             if (entry.customType === "plannotator-execute") {
               executeIndex = i;
@@ -3113,7 +3107,7 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
             }
           }
 
-          for (let i = executeIndex + 1; i < entries.length; i++) {
+          for (let i = executeIndex + 1; i < entries.length; i += 1) {
             const entry = entries[i];
             if (entry && entry.type === "message" && "message" in entry) {
               const text = getAssistantMessageText(entry.message);
@@ -3188,7 +3182,7 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
     updateStatus(ctx);
     updateWidget(ctx);
     persistState();
-  }
+  };
 
   pi.on("session_start", async (_event, ctx) => {
     // Project trust gate (#1291). Capability absent = fail closed: the

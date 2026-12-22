@@ -80,7 +80,7 @@ describe("exportReviewFeedback", () => {
     expect(result).toContain(
       "`checkout()` → `publishReceipt()` — `src/events.ts:L22-L24`"
     );
-    expect(result.match(/This looks wrong/g)).toHaveLength(1);
+    expect(result.match(/This looks wrong/gu)).toHaveLength(1);
   });
 
   it("exports file-scoped out-of-hunk Call Flow feedback without inventing an inline line", () => {
@@ -415,13 +415,13 @@ describe("exportReviewFeedback", () => {
 
   it("contains exactly one top-level heading so integrations can use the output directly", () => {
     const result = exportReviewFeedback([ann()]);
-    const headingMatches = result.match(/^# /gm) || [];
+    const headingMatches = result.match(/^# /gmu) || [];
     expect(headingMatches).toHaveLength(1);
   });
 
   it("contains exactly one top-level heading in PR mode", () => {
     const result = exportReviewFeedback([ann()], prMeta);
-    const headingMatches = result.match(/^# /gm) || [];
+    const headingMatches = result.match(/^# /gmu) || [];
     expect(headingMatches).toHaveLength(1);
   });
 
@@ -443,7 +443,7 @@ describe("exportReviewFeedback", () => {
     ]);
     expect(result).toContain("### src/index.ts");
     expect(result).toContain("#### Line 10 (new)");
-    expect(result).not.toMatch(/^### Line/m);
+    expect(result).not.toMatch(/^### Line/mu);
   });
 
   it("single-PR with mismatched prMeta uses annotation PR context", () => {

@@ -95,8 +95,8 @@ afterEach(async () => {
   }
 });
 
-async function freePort(): Promise<number> {
-  return await new Promise((resolve, reject) => {
+const freePort = async (): Promise<number> =>
+  await new Promise((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
@@ -107,7 +107,6 @@ async function freePort(): Promise<number> {
       });
     });
   });
-}
 
 interface OpenCodeEvent {
   type: string;
@@ -122,10 +121,10 @@ interface OpenCodeHost {
 }
 
 /** `opencode2 serve` in the world, with the packed plugin installed through a throwaway registry and the scripted model as its provider. */
-async function openOpenCode(
+const openOpenCode = async (
   w: InboxWorld,
   m: ScriptedModel
-): Promise<OpenCodeHost> {
+): Promise<OpenCodeHost> => {
   const npmRegistry = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -305,20 +304,19 @@ async function openOpenCode(
     }
   })();
   return host;
-}
+};
 
-function knob(w: InboxWorld, on: boolean): void {
+const knob = (w: InboxWorld, on: boolean): void => {
   mkdirSync(w.dataDir, { recursive: true });
   writeFileSync(
     path.join(w.dataDir, "config.json"),
     JSON.stringify({ inboxTool: { opencode: on } })
   );
-}
+};
 
-async function newSession(host: OpenCodeHost): Promise<string> {
-  return (await host.api<{ data: { id: string } }>("POST", "/api/session", {}))
-    .data.id;
-}
+const newSession = async (host: OpenCodeHost): Promise<string> =>
+  (await host.api<{ data: { id: string } }>("POST", "/api/session", {})).data
+    .id;
 
 /** The person types into the session (OpenCode's default admission). */
 async function type(
@@ -329,27 +327,26 @@ async function type(
   await host.api("POST", `/api/session/${sessionID}/prompt`, { text });
 }
 
-async function idle(host: OpenCodeHost, sessionID: string): Promise<void> {
+const idle = async (host: OpenCodeHost, sessionID: string): Promise<void> => {
   await host.api("POST", `/api/experimental/session/${sessionID}/wait`, {});
-}
+};
 
 /** Every model request whose last message is an Inbox wake, by its first line. */
-function wakeRequests(m: ScriptedModel): string[] {
-  return m.requests
+const wakeRequests = (m: ScriptedModel): string[] =>
+  m.requests
     .map((request) => lastMessage(request))
     .filter(
       (last) =>
         last.role === "user" && last.text.startsWith("Plannotator Inbox: ")
     )
     .map((last) => last.text);
-}
 
 /** Rows OpenCode admitted into the session carrying the Inbox's source. */
-function wakeRows(
+const wakeRows = (
   host: OpenCodeHost,
   sessionID: string
-): Record<string, unknown>[] {
-  return host.events
+): Record<string, unknown>[] =>
+  host.events
     .filter(
       (event) =>
         event.type === "session.inbox.enqueued" &&
@@ -357,7 +354,6 @@ function wakeRows(
     )
     .map((event) => (event.data?.item ?? {}) as Record<string, unknown>)
     .filter((item) => JSON.stringify(item).includes("Plannotator Inbox: "));
-}
 
 function model(
   script: (request: ScriptedRequest) => ScriptedTurn | null
@@ -365,7 +361,8 @@ function model(
   const m = startScriptedModel((request) => {
     if (request.tools.length === 0) {
       return { text: "Refund webhook 409" };
-    } // the title request
+      // the title request
+    }
     const own = script(request);
     if (own) {
       return own;
@@ -388,7 +385,9 @@ function model(
   return m;
 }
 
-function sentFrom(m: ScriptedModel): { message_id: string; thread_id: string } {
+const sentFrom = (
+  m: ScriptedModel
+): { message_id: string; thread_id: string } => {
   const result = m.requests
     .map((request) => lastMessage(request))
     .find((last) => last.role === "tool" && last.text.includes('"message_id"'));
@@ -396,13 +395,10 @@ function sentFrom(m: ScriptedModel): { message_id: string; thread_id: string } {
     throw new Error("no send_message result reached the model");
   }
   return JSON.parse(result.text.slice(result.text.indexOf("{")));
-}
+};
 
-function toolsOfLastTurn(m: ScriptedModel): string[] {
-  return (
-    m.requests.filter((request) => request.tools.length > 0).at(-1)?.tools ?? []
-  );
-}
+const toolsOfLastTurn = (m: ScriptedModel): string[] =>
+  m.requests.filter((request) => request.tools.length > 0).at(-1)?.tools ?? [];
 
 describe.skipIf(!opencodeBin || !tarball)(
   "OpenCode 2 ↔ Plannotator Inbox (the installed package on the real OpenCode 2, a real Inbox)",
@@ -530,7 +526,7 @@ describe.skipIf(!opencodeBin || !tarball)(
         ) {
           return { text: "Refactoring.", hold: personTurn.promise };
         }
-        const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/.exec(
+        const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/u.exec(
           last.text.split("\n", 1)[0] ?? ""
         );
         if (last.role === "user" && wake) {

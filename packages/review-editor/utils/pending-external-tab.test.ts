@@ -7,7 +7,7 @@ import {
 } from "./pending-external-tab";
 import type { PendingTabWindow, TabOpener } from "./pending-external-tab";
 
-function fakeTab(): PendingTabWindow & { closeCalls: number } {
+const fakeTab = (): PendingTabWindow & { closeCalls: number } => {
   const tab = {
     closed: false,
     opener: {} as unknown,
@@ -20,9 +20,9 @@ function fakeTab(): PendingTabWindow & { closeCalls: number } {
     },
   };
   return tab;
-}
+};
 
-function recordingOpener(result: () => PendingTabWindow | null) {
+const recordingOpener = (result: () => PendingTabWindow | null) => {
   const calls: [string | undefined, string | undefined, string | undefined][] =
     [];
   const opener: TabOpener = {
@@ -32,7 +32,7 @@ function recordingOpener(result: () => PendingTabWindow | null) {
     },
   };
   return { opener, calls };
-}
+};
 
 describe('pending "View on platform" tab (#1583)', () => {
   test("the placeholder is opened at gesture time and cut off from this page", () => {

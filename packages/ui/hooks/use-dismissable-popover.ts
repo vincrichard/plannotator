@@ -14,7 +14,7 @@ import { useEffect } from "react";
  * task because `document.activeElement` is not yet updated inside the blur
  * handler.
  */
-export function useDismissablePopover({
+export const useDismissablePopover = ({
   enabled,
   ref,
   onDismiss,
@@ -24,7 +24,7 @@ export function useDismissablePopover({
   ref: React.RefObject<HTMLElement | null>;
   onDismiss: () => void;
   dismissOnIframeFocus?: boolean;
-}) {
+}) => {
   useEffect(() => {
     if (!enabled) {
       return;
@@ -76,4 +76,4 @@ export function useDismissablePopover({
       }
     };
   }, [enabled, ref, onDismiss, dismissOnIframeFocus]);
-}
+};

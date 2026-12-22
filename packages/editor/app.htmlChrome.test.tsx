@@ -39,18 +39,16 @@ const originalMatchMedia = hasDom ? window.matchMedia : undefined;
 
 // SAFETY: implements the MediaQueryList surface the shell hooks consume.
 // Coarse-pointer matches put the app in its compact touch layout.
-function coarseMatchMedia(query: string): MediaQueryList {
-  return {
-    matches: query.includes("pointer: coarse"),
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => true,
-  };
-}
+const coarseMatchMedia = (query: string): MediaQueryList => ({
+  matches: query.includes("pointer: coarse"),
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
+});
 
 const RAW_HTML = "<h1>Rendered page</h1><p>Body copy.</p>";
 
@@ -64,12 +62,12 @@ const memoryBackend: StorageBackend = {
   removeItem: (key) => void memory.delete(key),
 };
 
-function seedAnnouncementsSeen(): void {
+const seedAnnouncementsSeen = (): void => {
   memory.set("plannotator-look-feel-announcement-seen", "2");
   memory.set("plannotator-announce-tui-herdr-seen", "1");
   memory.set("plannotator-vim-mode-announcement-seen", "2");
   memory.set("plannotator-plan-ai-announcement-seen", "1");
-}
+};
 
 class SilentEventSource {
   static readonly CONNECTING = 0;
@@ -193,52 +191,45 @@ const folderFetch: typeof fetch = Object.assign(
   { preconnect: originalFetch.preconnect }
 );
 
-function diffToggle(): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll("button")].find((button) =>
+const diffToggle = (): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find((button) =>
     button.title.includes("changes vs previous version")
   );
-}
 
-function refreshButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>("[data-html-refresh]");
-}
+const refreshButton = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>("[data-html-refresh]");
 
-function findButtonByText(label: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll("button")].find(
+const findButtonByText = (label: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find(
     (button) => button.textContent?.trim() === label
   );
-}
 
-function penToggle(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>(
-    "[data-html-annotate-toggle]"
-  );
-}
+const penToggle = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>("[data-html-annotate-toggle]");
 
-function toolsToggle(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>("[data-html-tools-toggle]");
-}
+const toolsToggle = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>("[data-html-tools-toggle]");
 
-function floatingCluster(): HTMLElement | null {
+const floatingCluster = (): HTMLElement | null =>
   // The full-viewport comment/attachments cluster over the page.
-  return document.querySelector<HTMLElement>(
+  document.querySelector<HTMLElement>(
     "[data-print-hide].absolute.top-3.right-3"
   );
-}
 
-function sidebarTabs(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('[data-sidebar-tabs="true"]');
-}
+const sidebarTabs = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('[data-sidebar-tabs="true"]');
 
-async function settle(): Promise<void> {
+const settle = async (): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-async function mountHtmlAnnotate(
+const mountHtmlAnnotate = async (
   fetchImpl: typeof fetch = annotateFetch
-): Promise<void> {
+): Promise<void> => {
   globalThis.fetch = fetchImpl;
   // SAFETY: the App only uses EventSource's constructor, handlers, and close;
   // this test double implements those browser-facing members without I/O.
@@ -257,17 +248,16 @@ async function mountHtmlAnnotate(
       "HTML surface did not finish mounting (pen toggle missing)"
     );
   }
-}
+};
 
-function armedRing(): HTMLElement | null {
-  return document.querySelector<HTMLElement>("[data-annotate-armed-ring]");
-}
+const armedRing = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>("[data-annotate-armed-ring]");
 
 /** Compact mounts wait on the armed ring: neither the pen nor the eye toggle
  * exists on the compact touch shell (that absence is what these tests guard). */
-async function mountCompactHtmlAnnotate(
+const mountCompactHtmlAnnotate = async (
   fetchImpl: typeof fetch = annotateFetch
-): Promise<void> {
+): Promise<void> => {
   globalThis.fetch = fetchImpl;
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
   globalThis.EventSource = SilentEventSource;
@@ -285,9 +275,9 @@ async function mountCompactHtmlAnnotate(
       "compact HTML surface did not finish mounting (armed ring missing)"
     );
   }
-}
+};
 
-async function openOptionsMenu(): Promise<void> {
+const openOptionsMenu = async (): Promise<void> => {
   const trigger = document.querySelector<HTMLButtonElement>(
     'button[aria-label="Options"]'
   );
@@ -297,22 +287,21 @@ async function openOptionsMenu(): Promise<void> {
   await act(async () => {
     trigger.click();
   });
-}
+};
 
-function findMenuItem(label: string): HTMLButtonElement | undefined {
-  return [...document.querySelectorAll("button")].find((button) =>
+const findMenuItem = (label: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll("button")].find((button) =>
     button.textContent?.includes(label)
   );
-}
 
-async function unmountHtmlAnnotate(): Promise<void> {
+const unmountHtmlAnnotate = async (): Promise<void> => {
   if (root) {
     await act(async () => root?.unmount());
   }
   root = null;
   host?.remove();
   host = null;
-}
+};
 
 afterEach(async () => {
   await unmountHtmlAnnotate();
@@ -866,7 +855,7 @@ describe.if(hasDom)("HTML annotate chrome (tools toggle + pen toggle)", () => {
 });
 
 describe.if(hasDom)("HTML chrome in a folder annotate session", () => {
-  function persistedChrome(): Record<string, unknown> {
+  const persistedChrome = (): Record<string, unknown> => {
     const raw = memory.get("plannotator-html-chrome");
     if (!raw) {
       throw new Error("no persisted chrome record");
@@ -876,7 +865,7 @@ describe.if(hasDom)("HTML chrome in a folder annotate session", () => {
       unknown
     >;
     return { toolsHidden, sidebarOpen, panelOpen };
-  }
+  };
 
   test("a saved 'tools shown' record is honoured (the flipped default is not permanent here)", async () => {
     // The whole chrome restore used to be suppressed in folder sessions, so

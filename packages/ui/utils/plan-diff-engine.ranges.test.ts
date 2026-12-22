@@ -15,8 +15,8 @@ type Ranges = Pick<
   "type" | "oldStart" | "oldEnd" | "newStart" | "newEnd"
 >;
 
-function ranges(blocks: PlanDiffBlock[]): Ranges[] {
-  return blocks.map(({ type, oldStart, oldEnd, newStart, newEnd }) => {
+const ranges = (blocks: PlanDiffBlock[]): Ranges[] =>
+  blocks.map(({ type, oldStart, oldEnd, newStart, newEnd }) => {
     const out: Ranges = { type };
     if (oldStart !== undefined) {
       Object.assign(out, { oldStart, oldEnd });
@@ -26,21 +26,18 @@ function ranges(blocks: PlanDiffBlock[]): Ranges[] {
     }
     return out;
   });
-}
 
-function withoutRanges(blocks: PlanDiffBlock[]) {
-  return blocks.map(
+const withoutRanges = (blocks: PlanDiffBlock[]) =>
+  blocks.map(
     ({ oldStart: _a, oldEnd: _b, newStart: _c, newEnd: _d, ...rest }) => rest
   );
-}
 
 /** Slice 1-based inclusive lines out of a text, to check a range points at the block. */
-function linesOf(text: string, start: number, end: number): string {
-  return text
+const linesOf = (text: string, start: number, end: number): string =>
+  text
     .split("\n")
     .slice(start - 1, end)
     .join("\n");
-}
 
 describe("computePlanDiff line ranges", () => {
   test("added, removed, modified and unchanged blocks name their own lines", () => {

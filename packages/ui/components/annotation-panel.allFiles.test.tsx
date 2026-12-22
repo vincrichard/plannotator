@@ -27,18 +27,16 @@ import { AnnotationPanel } from "./annotation-panel";
 
 const hasDom = typeof document !== "undefined";
 
-function row(id: string, text: string): Annotation {
-  return {
-    id,
-    blockId: "b1",
-    startOffset: 0,
-    endOffset: 5,
-    type: AnnotationType.COMMENT,
-    text,
-    originalText: "quoted",
-    createdA: 1,
-  };
-}
+const row = (id: string, text: string): Annotation => ({
+  id,
+  blockId: "b1",
+  startOffset: 0,
+  endOffset: 5,
+  type: AnnotationType.COMMENT,
+  text,
+  originalText: "quoted",
+  createdA: 1,
+});
 
 const OPEN_PATH = "/repo/docs/open.md";
 const OTHER_PATH = "/repo/docs/other.md";
@@ -48,27 +46,25 @@ const otherAnnotations = [
   row("other-2", "also other"),
 ];
 
-function groups(): AnnotationDocumentGroup[] {
-  return [
-    {
-      path: OPEN_PATH,
-      label: "docs/open.md",
-      annotations: openAnnotations,
-      isCurrent: true,
-    },
-    {
-      path: OTHER_PATH,
-      label: "docs/other.md",
-      annotations: otherAnnotations,
-      isCurrent: false,
-    },
-  ];
-}
+const groups = (): AnnotationDocumentGroup[] => [
+  {
+    path: OPEN_PATH,
+    label: "docs/open.md",
+    annotations: openAnnotations,
+    isCurrent: true,
+  },
+  {
+    path: OTHER_PATH,
+    label: "docs/other.md",
+    annotations: otherAnnotations,
+    isCurrent: false,
+  },
+];
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(ui: React.ReactElement): Promise<void> {
+const mount = async (ui: React.ReactElement): Promise<void> => {
   const el = document.createElement("div");
   host = el;
   document.body.append(el);
@@ -77,7 +73,7 @@ async function mount(ui: React.ReactElement): Promise<void> {
     root = r;
     r.render(ui);
   });
-}
+};
 
 afterEach(async () => {
   if (root) {
@@ -94,21 +90,18 @@ afterEach(async () => {
   }
 });
 
-function card(id: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[data-annotation-id="${id}"]`);
-}
+const card = (id: string): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-annotation-id="${id}"]`);
 
-function deleteButtonOf(id: string): HTMLButtonElement | undefined {
-  return [
-    ...(card(id)?.querySelectorAll<HTMLButtonElement>("button") ?? []),
-  ].find((b) => b.getAttribute("title") === "Delete annotation");
-}
+const deleteButtonOf = (id: string): HTMLButtonElement | undefined =>
+  [...(card(id)?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+    (b) => b.getAttribute("title") === "Delete annotation"
+  );
 
-function scopeButton(scope: "current" | "all"): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>(
+const scopeButton = (scope: "current" | "all"): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>(
     `[data-annotation-scope="${scope}"]`
   );
-}
 
 describe.if(hasDom)("AnnotationPanel all-files view", () => {
   test("renders cards from every document, grouped, open document first", async () => {

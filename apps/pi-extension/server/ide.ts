@@ -6,11 +6,11 @@
 import { spawn } from "node:child_process";
 
 /** Open two files in VS Code's diff viewer. Node.js equivalent of packages/server/ide.ts */
-export function openEditorDiff(
+export const openEditorDiff = (
   oldPath: string,
   newPath: string
-): Promise<{ ok: true } | { error: string }> {
-  return new Promise((resolve) => {
+): Promise<{ ok: true } | { error: string }> =>
+  new Promise((resolve) => {
     const proc = spawn("code", ["--diff", oldPath, newPath], {
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -43,4 +43,3 @@ export function openEditorDiff(
       }
     });
   });
-}

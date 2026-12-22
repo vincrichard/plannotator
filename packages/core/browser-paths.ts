@@ -1,17 +1,17 @@
-export function normalizeBrowserPath(path: string): string {
+export const normalizeBrowserPath = (path: string): string => {
   const withForwardSlashes = path.replaceAll("\\", "/");
   const prefix = withForwardSlashes.startsWith("//") ? "//" : "";
   const collapsed =
-    prefix + withForwardSlashes.slice(prefix.length).replaceAll(/\/+/g, "/");
-  if (collapsed === "/" || /^[A-Za-z]:\/$/.test(collapsed)) {
+    prefix + withForwardSlashes.slice(prefix.length).replaceAll(/\/+/gu, "/");
+  if (collapsed === "/" || /^[A-Za-z]:\/$/u.test(collapsed)) {
     return collapsed;
   }
-  return collapsed.replace(/\/+$/, "");
-}
+  return collapsed.replace(/\/+$/u, "");
+};
 
-export function dirnameBrowserPath(path: string): string {
+export const dirnameBrowserPath = (path: string): string => {
   const normalized = normalizeBrowserPath(path);
-  const driveRootMatch = /^([A-Za-z]:)\/[^/]+$/.exec(normalized);
+  const driveRootMatch = /^([A-Za-z]:)\/[^/]+$/u.exec(normalized);
   if (driveRootMatch) {
     return `${driveRootMatch[1]}/`;
   }
@@ -23,9 +23,9 @@ export function dirnameBrowserPath(path: string): string {
     return "/";
   }
   return normalized.slice(0, index);
-}
+};
 
-export function pathIsInsideDir(path: string, dir: string): boolean {
+export const pathIsInsideDir = (path: string, dir: string): boolean => {
   const normalizedPath = normalizeBrowserPath(path);
   const normalizedDir = normalizeBrowserPath(dir);
   if (!normalizedDir) {
@@ -37,4 +37,4 @@ export function pathIsInsideDir(path: string, dir: string): boolean {
   return (
     normalizedPath === normalizedDir || normalizedPath.startsWith(dirPrefix)
   );
-}
+};

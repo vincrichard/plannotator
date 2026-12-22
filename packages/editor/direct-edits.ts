@@ -32,11 +32,10 @@ export interface EditStats {
   removed: number;
 }
 
-export function isEmptyFeedbackSentinel(feedback: string): boolean {
-  return EMPTY_FEEDBACK_SENTINELS.has(feedback);
-}
+export const isEmptyFeedbackSentinel = (feedback: string): boolean =>
+  EMPTY_FEEDBACK_SENTINELS.has(feedback);
 
-export function computeEditStats(base: string, edited: string): EditStats {
+export const computeEditStats = (base: string, edited: string): EditStats => {
   const patch = structuredPatch(
     "plan.md",
     "plan.md",
@@ -51,30 +50,30 @@ export function computeEditStats(base: string, edited: string): EditStats {
   for (const hunk of patch.hunks) {
     for (const line of hunk.lines) {
       if (line.startsWith("+")) {
-        added++;
+        added += 1;
       } else if (line.startsWith("-")) {
-        removed++;
+        removed += 1;
       }
     }
   }
   return { added, removed };
-}
+};
 
-export function normalizeEditedMarkdown(
+export const normalizeEditedMarkdown = (
   base: string | null,
   current: string | null | undefined
-): string | null {
+): string | null => {
   if (base === null || current == null || current === base) {
     return null;
   }
   return current;
-}
+};
 
-export function buildDirectEditsSection(
+export const buildDirectEditsSection = (
   base: string | null,
   current: string | null | undefined,
   sourceConverted: boolean
-): string {
+): string => {
   const edited = normalizeEditedMarkdown(base, current);
   if (base === null || edited === null) {
     return "";
@@ -102,23 +101,23 @@ export function buildDirectEditsSection(
     patch.trimEnd(),
     "```",
   ].join("\n");
-}
+};
 
-export function composeFeedbackWithDirectEdits(
+export const composeFeedbackWithDirectEdits = (
   annotationsText: string,
   editsSection: string
-): string {
+): string => {
   if (!editsSection) {
     return annotationsText;
   }
   return EMPTY_FEEDBACK_SENTINELS.has(annotationsText)
     ? editsSection
     : `${editsSection}\n\n---\n\n${annotationsText}`;
-}
+};
 
-export function buildSavedFileChangesSection(
+export const buildSavedFileChangesSection = (
   changes: SavedFileChangeInput[]
-): string {
+): string => {
   const changed = changes.filter(
     (change) => change.beforeText !== change.afterText
   );
@@ -148,12 +147,12 @@ export function buildSavedFileChangesSection(
     "",
     ...sections,
   ].join("\n\n");
-}
+};
 
-export function buildSavedFileChangePanelItems(
+export const buildSavedFileChangePanelItems = (
   changes: SavedFileChangePanelInput[]
-): DirectEditPanelItem[] {
-  return changes.map((change) => {
+): DirectEditPanelItem[] =>
+  changes.map((change) => {
     const stats = computeEditStats(change.beforeText, change.afterText);
     return {
       id: `saved:${change.key}`,
@@ -173,12 +172,11 @@ export function buildSavedFileChangePanelItems(
       ).trimEnd(),
     };
   });
-}
 
-export function buildPlanEditPanelItem(
+export const buildPlanEditPanelItem = (
   base: string,
   edited: string
-): DirectEditPanelItem {
+): DirectEditPanelItem => {
   const stats = computeEditStats(base, edited);
   return {
     id: "plan",
@@ -194,13 +192,13 @@ export function buildPlanEditPanelItem(
       { context: 3 }
     ),
   };
-}
+};
 
-export function composeFeedbackWithEditSections(
+export const composeFeedbackWithEditSections = (
   annotationsText: string,
   editsSection: string,
   savedChangesSection: string
-): string {
+): string => {
   const feedback = composeFeedbackWithDirectEdits(
     annotationsText,
     editsSection
@@ -212,4 +210,4 @@ export function composeFeedbackWithEditSections(
     return savedChangesSection;
   }
   return `${savedChangesSection}\n\n---\n\n${feedback}`;
-}
+};

@@ -24,7 +24,7 @@ export interface LiveAppCandidate {
 }
 
 /** Parse an annotate URL target and classify its live-mode candidacy. */
-export function classifyLiveAppCandidate(url: string): LiveAppCandidate {
+export const classifyLiveAppCandidate = (url: string): LiveAppCandidate => {
   let parsed: URL | null = null;
   try {
     parsed = new URL(url);
@@ -35,7 +35,7 @@ export function classifyLiveAppCandidate(url: string): LiveAppCandidate {
     parsed,
     loopback: parsed !== null && isLoopbackHostname(parsed.hostname),
   };
-}
+};
 
 export interface LiveAppProbeResult {
   liveEligible: boolean;
@@ -54,11 +54,11 @@ export interface LiveAppProbeResult {
  * with an HTML content type qualifies, so a login page or SPA 404 still
  * opens live.
  */
-export async function probeLiveAppTarget(
+export const probeLiveAppTarget = async (
   targetUrl: string,
   parsedUrl: URL,
   fetchImpl: typeof fetch = fetch
-): Promise<LiveAppProbeResult> {
+): Promise<LiveAppProbeResult> => {
   let liveEligible = false;
   let probeError: string | null = null;
   let probeRedirectedTo: string | null = null;
@@ -88,7 +88,7 @@ export async function probeLiveAppTarget(
     probeError = error instanceof Error ? error.message : String(error);
   }
   return { liveEligible, probeError, probeRedirectedTo };
-}
+};
 
 // --- Shared user-facing messages ---------------------------------------------
 // Wording is shared so a Pi user and a CLI user read the SAME explanation for
@@ -111,10 +111,10 @@ export const LIVE_APP_REMOTE_MESSAGE =
   "Live app annotation is unavailable in remote mode (PLANNOTATOR_REMOTE). Run locally, or use --static to annotate a converted snapshot of the page.";
 
 /** The --app forced-live failure, keyed on what the probe found. */
-export function buildForceAppFailureMessage(
+export const buildForceAppFailureMessage = (
   targetUrl: string,
   probe: LiveAppProbeResult
-): string {
+): string => {
   if (probe.probeError !== null) {
     return `--app: could not reach ${targetUrl}: ${probe.probeError}`;
   }
@@ -122,7 +122,7 @@ export function buildForceAppFailureMessage(
     return `--app: ${targetUrl} redirected off its loopback origin (${probe.probeRedirectedTo}); live mode requires the app to serve HTML from the probed origin`;
   }
   return `--app: ${targetUrl} did not return an HTML page`;
-}
+};
 
 /**
  * Fallback notice when a live-eligible-looking URL probed as unreachable and
@@ -131,12 +131,9 @@ export function buildForceAppFailureMessage(
  * as a broken live session, so the notice names the condition and the
  * retry-with---app escape hatch.
  */
-export function buildLiveProbeFallbackNotice(
+export const buildLiveProbeFallbackNotice = (
   targetUrl: string,
   probeError: string
-): string {
-  return (
-    `Live probe failed for ${targetUrl} (${probeError}); using static conversion. ` +
-    `If a dev server is still starting up, retry with --app to force live mode.`
-  );
-}
+): string =>
+  `Live probe failed for ${targetUrl} (${probeError}); using static conversion. ` +
+  `If a dev server is still starting up, retry with --app to force live mode.`;

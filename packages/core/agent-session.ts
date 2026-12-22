@@ -1,6 +1,6 @@
 type Env = Record<string, string | undefined>;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 /**
  * How each agent CLI names its session in the shells it runs, innermost first: a nested CLI inherits
@@ -10,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const AGENT_SESSIONS = [
   {
     provider: "opencode",
-    pattern: /^ses_[a-zA-Z0-9_-]{1,128}$/,
+    pattern: /^ses_[a-zA-Z0-9_-]{1,128}$/u,
     session: (env: Env) => env.OPENCODE_SESSION_ID,
   },
   // agy sets this only in its own tool shells, so it names the innermost agent even under an outer Claude or Codex.
@@ -23,7 +23,7 @@ export const AGENT_SESSIONS = [
     provider: "claude",
     pattern: UUID,
     session: (env: Env) =>
-      env.PLANNOTATOR_SESSION_TAG?.match(/^claude-code:(.+)$/)?.[1] ||
+      env.PLANNOTATOR_SESSION_TAG?.match(/^claude-code:(.+)$/u)?.[1] ||
       env.CLAUDE_CODE_SESSION_ID,
   },
   {
@@ -39,12 +39,11 @@ export interface AgentSession {
   sessionId: string;
 }
 
-export function agentSessionPattern(provider: AgentProvider): RegExp {
-  return AGENT_SESSIONS.find((agent) => agent.provider === provider)!.pattern;
-}
+export const agentSessionPattern = (provider: AgentProvider): RegExp =>
+  AGENT_SESSIONS.find((agent) => agent.provider === provider)!.pattern;
 
 /** Only the launching session, never the newest one on disk: that can belong to another review. */
-export function discoverAgentSession(env: Env): AgentSession | null {
+export const discoverAgentSession = (env: Env): AgentSession | null => {
   let provider = env.PLANNOTATOR_DISCUSSION_PROVIDER;
   let sessionId = env.PLANNOTATOR_DISCUSSION_SESSION_ID;
   if (provider === undefined && sessionId === undefined) {
@@ -62,12 +61,12 @@ export function discoverAgentSession(env: Env): AgentSession | null {
   return agent && sessionId && agent.pattern.test(sessionId)
     ? { provider: agent.provider, sessionId }
     : null;
-}
+};
 
 /** Last-turn capture keys snapshots by a UUID session; OpenCode ids do not qualify. */
-export function turnSessionId(env: Env): string | undefined {
+export const turnSessionId = (env: Env): string | undefined => {
   const id =
     env.PLANNOTATOR_DISCUSSION_SESSION_ID ??
     discoverAgentSession(env)?.sessionId;
   return id && UUID.test(id) ? id : undefined;
-}
+};

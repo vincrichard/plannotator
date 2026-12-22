@@ -31,11 +31,11 @@ import {
 const tempDirs: string[] = [];
 let savedVibeHome: string | undefined;
 
-function cleanup() {
+const cleanup = () => {
   for (const d of tempDirs.splice(0)) {
     rmSync(d, { recursive: true, force: true });
   }
-}
+};
 
 beforeEach(() => {
   savedVibeHome = process.env.VIBE_HOME;
@@ -50,23 +50,22 @@ afterEach(() => {
   cleanup();
 });
 
-function makeVibeHome(): string {
+const makeVibeHome = (): string => {
   const home = mkdtempSync(join(tmpdir(), "vibe-home-"));
   tempDirs.push(home);
   mkdirSync(join(home, "plans"), { recursive: true });
   return home;
-}
+};
 
 /** A Vibe transcript line: tool results carry tool_result.output shaped by
  * the tool's project_result (write_file: file_path/bytes_written/content;
  * edit: file/old_string/new_string). */
-function toolResultLine(output: Record<string, unknown>): string {
-  return JSON.stringify({
+const toolResultLine = (output: Record<string, unknown>): string =>
+  JSON.stringify({
     role: "tool",
     tool_call_id: "tc1",
     tool_result: { output, duration: 0.5 },
   });
-}
 
 describe("resolveVibePlansDir", () => {
   test("defaults to ~/.vibe/plans when VIBE_HOME unset", () => {

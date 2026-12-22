@@ -19,10 +19,10 @@ import {
 
 const tempDirs: string[] = [];
 
-function createTempProject(
+const createTempProject = (
   files: Record<string, string> = {},
   baseDir = join(tmpdir(), "plannotator-resolve-file-")
-): string {
+): string => {
   const root = mkdtempSync(baseDir);
   tempDirs.push(root);
   for (const [relativePath, content] of Object.entries(files)) {
@@ -31,7 +31,7 @@ function createTempProject(
     writeFileSync(full, content);
   }
   return root;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {

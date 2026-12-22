@@ -23,11 +23,11 @@ afterEach(() => {
   }
 });
 
-function prepareDataDir(): void {
+const prepareDataDir = (): void => {
   const dir = mkdtempSync(path.join(tmpdir(), "plannotator-submit-plan-"));
   tempDirs.push(dir);
   process.env.PLANNOTATOR_DATA_DIR = dir;
-}
+};
 
 describe("executeSubmitPlan", () => {
   test("supports hosts without cancellation signals", async () => {

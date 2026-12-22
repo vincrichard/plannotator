@@ -7,10 +7,10 @@
  *
  * Returns `{ ok: true }` on success or `{ error: string }` on failure.
  */
-export async function openEditorDiff(
+export const openEditorDiff = async (
   oldPath: string,
   newPath: string
-): Promise<{ ok: true } | { error: string }> {
+): Promise<{ ok: true } | { error: string }> => {
   try {
     const proc = Bun.spawn(["code", "--diff", oldPath, newPath], {
       stdout: "ignore",
@@ -40,4 +40,4 @@ export async function openEditorDiff(
     }
     return { error: msg };
   }
-}
+};

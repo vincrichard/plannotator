@@ -69,19 +69,21 @@ const IMAGE_CONTENT_TYPES: Record<string, string> = {
 
 const UPLOAD_DIR = join(tmpdir(), "plannotator");
 
-function getExtension(filePath: string): string {
+const getExtension = (filePath: string): string => {
   const lastDot = filePath.lastIndexOf(".");
   if (lastDot === -1) {
     return "";
   }
   return filePath.slice(lastDot + 1).toLowerCase();
-}
+};
 
-function validateImagePath(rawPath: string): {
+const validateImagePath = (
+  rawPath: string
+): {
   valid: boolean;
   resolved: string;
   error?: string;
-} {
+} => {
   const resolved = resolvePath(rawPath);
   const ext = getExtension(resolved);
 
@@ -94,13 +96,15 @@ function validateImagePath(rawPath: string): {
   }
 
   return { valid: true, resolved };
-}
+};
 
-function validateUploadExtension(fileName: string): {
+const validateUploadExtension = (
+  fileName: string
+): {
   valid: boolean;
   ext: string;
   error?: string;
-} {
+} => {
   const ext = getExtension(fileName) || "png";
   if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
     return {
@@ -111,15 +115,12 @@ function validateUploadExtension(fileName: string): {
   }
 
   return { valid: true, ext };
-}
+};
 
-function getImageContentType(filePath: string): string {
-  return (
-    IMAGE_CONTENT_TYPES[getExtension(filePath)] || "application/octet-stream"
-  );
-}
+const getImageContentType = (filePath: string): string =>
+  IMAGE_CONTENT_TYPES[getExtension(filePath)] || "application/octet-stream";
 
-export function handleImageRequest(res: Res, url: URL): void {
+export const handleImageRequest = (res: Res, url: URL): void => {
   const imagePath = url.searchParams.get("path");
   if (!imagePath) {
     send(res, "Missing path parameter", 400, { "Content-Type": "text/plain" });
@@ -167,12 +168,12 @@ export function handleImageRequest(res: Res, url: URL): void {
   }
 
   send(res, "File not found", 404, { "Content-Type": "text/plain" });
-}
+};
 
-export async function handleUploadRequest(
+export const handleUploadRequest = async (
   req: IncomingMessage,
   res: Res
-): Promise<void> {
+): Promise<void> => {
   try {
     const request = toWebRequest(req);
     const formData = await request.formData();
@@ -203,13 +204,13 @@ export async function handleUploadRequest(
     const message = error instanceof Error ? error.message : "Upload failed";
     json(res, { error: message }, 500);
   }
-}
+};
 
-export function handleDraftRequest(
+export const handleDraftRequest = (
   req: IncomingMessage,
   res: Res,
   draftKey: string
-): Promise<void> | void {
+): Promise<void> | void => {
   if (req.method === "POST") {
     return parseBody(req)
       .then((body) => {
@@ -241,19 +242,19 @@ export function handleDraftRequest(
     }
     json(res, draft);
   }
-}
+};
 
 /**
  * Code-review /api/draft (#1590). Mirrors the Bun review route: outside PR
  * mode the keys carry only the patch hash and every call degrades to the
  * plain draft functions, byte-identical to handleDraftRequest.
  */
-export function handleReviewDraftRequest(
+export const handleReviewDraftRequest = (
   req: IncomingMessage,
   res: Res,
   keys: ReviewDraftKeys,
   drafts: ReturnType<typeof createReviewDraftSession>
-): Promise<void> | void {
+): Promise<void> | void => {
   if (req.method === "POST") {
     return parseBody(req)
       .then((body) => {
@@ -300,7 +301,7 @@ export function handleReviewDraftRequest(
       404
     );
   }
-}
+};
 
 function readDraftGenerationFromUrl(req: IncomingMessage): number | undefined {
   const url = new URL(req.url ?? "/", "http://localhost");
@@ -314,7 +315,9 @@ function readDraftGenerationFromUrl(req: IncomingMessage): number | undefined {
   return Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
-export function readDraftGenerationFromBody(body: unknown): number | undefined {
+export const readDraftGenerationFromBody = (
+  body: unknown
+): number | undefined => {
   if (!body || typeof body !== "object") {
     return undefined;
   }
@@ -322,7 +325,7 @@ export function readDraftGenerationFromBody(body: unknown): number | undefined {
   return typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
     : undefined;
-}
+};
 
 export { readDraftGenerationFromUrl };
 
@@ -332,7 +335,7 @@ export { readDraftGenerationFromUrl };
  * declares its real type, and it is not cached because one URL now has two
  * possible bodies. See that file for the full reasoning.
  */
-export function handleFavicon(res: Res): void {
+export const handleFavicon = (res: Res): void => {
   if (getServerConfig(null).favicon === "classic") {
     send(res, Buffer.from(CLASSIC_FAVICON_SVG, "utf-8"), 200, {
       "Content-Type": "image/svg+xml",
@@ -344,14 +347,14 @@ export function handleFavicon(res: Res): void {
     "Content-Type": "image/png",
     "Cache-Control": "no-cache",
   });
-}
+};
 
 /**
  * List global agent skills for comment skill references. Used by plan +
  * annotate servers. Takes no client input (fixed roots only) and degrades to an
  * empty catalog on any failure so the composer never breaks.
  */
-export function handleReferenceSkillsRequest(res: Res): void {
+export const handleReferenceSkillsRequest = (res: Res): void => {
   try {
     json(res, { skills: listReferenceSkills() });
   } catch (error) {
@@ -360,7 +363,7 @@ export function handleReferenceSkillsRequest(res: Res): void {
     );
     json(res, { skills: [] });
   }
-}
+};
 
 /**
  * Serve a referenced skill's SKILL.md contents for feedback injection
@@ -368,7 +371,10 @@ export function handleReferenceSkillsRequest(res: Res): void {
  * against discovered skills only — it is never used as a path — so traversal
  * and absolute-path inputs answer 404, never a file outside the skill roots.
  */
-export function handleReferenceSkillContentRequest(res: Res, url: URL): void {
+export const handleReferenceSkillContentRequest = (
+  res: Res,
+  url: URL
+): void => {
   try {
     const name = url.searchParams.get("name") ?? "";
     const skill = readReferenceSkillContent(name);
@@ -383,13 +389,13 @@ export function handleReferenceSkillContentRequest(res: Res, url: URL): void {
     );
     json(res, { error: "Skill content failed" }, 500);
   }
-}
+};
 
 /** Save to external note apps (Obsidian, Bear, Octarine). Used by plan + annotate servers. */
-export async function handleSaveNotesRequest(
+export const handleSaveNotesRequest = async (
   req: IncomingMessage,
   res: Res
-): Promise<void> {
+): Promise<void> => {
   const results: {
     obsidian?: IntegrationResult;
     bear?: IntegrationResult;
@@ -434,4 +440,4 @@ export async function handleSaveNotesRequest(
     return;
   }
   json(res, { ok: true, results });
-}
+};

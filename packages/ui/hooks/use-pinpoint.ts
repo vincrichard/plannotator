@@ -35,13 +35,13 @@ export interface UsePinpointReturn {
  * The hook mutates only its transient hover marker and removes it when disabled
  * or unmounted.
  */
-export function usePinpoint({
+export const usePinpoint = ({
   containerRef,
   inputMethod,
   enabled,
   onSelectRange,
   onCodeBlockClick,
-}: UsePinpointOptions): UsePinpointReturn {
+}: UsePinpointOptions): UsePinpointReturn => {
   const [hoverTarget, setHoverTarget] = useState<SemanticTarget | null>(null);
   const hoverElementRef = useRef<HTMLElement | null>(null);
 
@@ -213,4 +213,4 @@ export function usePinpoint({
   }, [isActive, containerRef, onCodeBlockClick, onSelectRange]);
 
   return { hoverTarget, clearHover };
-}
+};

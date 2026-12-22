@@ -50,19 +50,18 @@ export interface WorkspacePatchAggregate {
   errors: string[];
 }
 
-export function normalizeWorkspacePath(path: string): string {
-  return path.replaceAll("\\", "/").replace(/^\/+/, "");
-}
+export const normalizeWorkspacePath = (path: string): string =>
+  path.replaceAll("\\", "/").replace(/^\/+/u, "");
 
-function prefixRepoPath(label: string, filePath: string): string {
+const prefixRepoPath = (label: string, filePath: string): string => {
   if (filePath === "/dev/null") {
     return filePath;
   }
   const normalizedFilePath = normalizeWorkspacePath(filePath);
   return `${normalizeWorkspacePath(label)}/${normalizedFilePath}`;
-}
+};
 
-function rewritePatchLine(line: string, label: string): string {
+const rewritePatchLine = (line: string, label: string): string => {
   if (line.startsWith("--- ")) {
     const parsed = parsePatchPathToken(line.slice(4), "a");
     if (parsed === "/dev/null") {
@@ -117,9 +116,9 @@ function rewritePatchLine(line: string, label: string): string {
   }
 
   return line;
-}
+};
 
-function rewritePatchChunk(chunk: string, label: string): string {
+const rewritePatchChunk = (chunk: string, label: string): string => {
   const lines = chunk.split("\n");
   const fromFileLines = parseDiffFilePathLines(lines);
   const fromMetadata = parseDiffMetadataPathLines(lines);
@@ -140,12 +139,12 @@ function rewritePatchChunk(chunk: string, label: string): string {
   return lines
     .map((line, index) => (index === 0 ? line : rewritePatchLine(line, label)))
     .join("\n");
-}
+};
 
-export function prefixWorkspacePatchPaths(
+export const prefixWorkspacePatchPaths = (
   rawPatch: string,
   label: string
-): string {
+): string => {
   if (!rawPatch.trim()) {
     return rawPatch;
   }
@@ -156,7 +155,7 @@ export function prefixWorkspacePatchPaths(
       .join("\n");
   }
 
-  const chunks = rawPatch.split(/^diff --git /m);
+  const chunks = rawPatch.split(/^diff --git /mu);
   const prefix = chunks.shift() ?? "";
   return (
     prefix +
@@ -164,12 +163,12 @@ export function prefixWorkspacePatchPaths(
       .map((chunk) => rewritePatchChunk(`diff --git ${chunk}`, label))
       .join("")
   );
-}
+};
 
-export function resolveWorkspaceFilePath<T extends WorkspacePathEntry>(
+export const resolveWorkspaceFilePath = <T extends WorkspacePathEntry>(
   repos: T[],
   prefixedPath: string
-): WorkspacePathResolution<T> | null {
+): WorkspacePathResolution<T> | null => {
   const normalizedPath = normalizeWorkspacePath(prefixedPath);
   validateFilePath(normalizedPath);
 
@@ -191,13 +190,12 @@ export function resolveWorkspaceFilePath<T extends WorkspacePathEntry>(
   }
 
   return null;
-}
+};
 
-function hasVcsMarker(dirPath: string): boolean {
-  return VCS_MARKERS.some((marker) => existsSync(resolve(dirPath, marker)));
-}
+const hasVcsMarker = (dirPath: string): boolean =>
+  VCS_MARKERS.some((marker) => existsSync(resolve(dirPath, marker)));
 
-function resolveDirectoryRealPath(path: string): string | null {
+const resolveDirectoryRealPath = (path: string): string | null => {
   try {
     if (!statSync(path).isDirectory()) {
       return null;
@@ -206,9 +204,9 @@ function resolveDirectoryRealPath(path: string): string | null {
   } catch {
     return null;
   }
-}
+};
 
-function compareDirentsByName(a: Dirent, b: Dirent): number {
+const compareDirentsByName = (a: Dirent, b: Dirent): number => {
   if (a.name < b.name) {
     return -1;
   }
@@ -216,19 +214,19 @@ function compareDirentsByName(a: Dirent, b: Dirent): number {
     return 1;
   }
   return 0;
-}
+};
 
 interface WorkspaceScanState {
   visitedRealPaths: Set<string>;
   readonly limit: number;
 }
 
-function collectWorkspaceRepos(
+const collectWorkspaceRepos = (
   root: string,
   current: string,
   state: WorkspaceScanState,
   results: string[]
-): void {
+): void => {
   if (state.visitedRealPaths.size >= state.limit) {
     return;
   }
@@ -264,7 +262,7 @@ function collectWorkspaceRepos(
     }
     collectWorkspaceRepos(root, resolve(current, entry.name), state, results);
   }
-}
+};
 
 /**
  * Discovers the first Git, GitButler, or JJ repository below each workspace path.
@@ -280,7 +278,7 @@ function collectWorkspaceRepos(
  * be fenced by path — the visit budget is what keeps discovery from scanning
  * indefinitely before the server starts.
  */
-export function discoverWorkspaceRepoPaths(root: string): string[] {
+export const discoverWorkspaceRepoPaths = (root: string): string[] => {
   const resolvedRoot = resolve(root);
   const results: string[] = [];
   collectWorkspaceRepos(
@@ -290,9 +288,13 @@ export function discoverWorkspaceRepoPaths(root: string): string[] {
     results
   );
   return results.sort();
-}
+};
 
-function buildRepoLabel(root: string, cwd: string, used: Set<string>): string {
+const buildRepoLabel = (
+  root: string,
+  cwd: string,
+  used: Set<string>
+): string => {
   const rel = normalizeWorkspacePath(relative(root, cwd));
   const preferred = rel && rel !== "" ? rel : basename(cwd);
   if (!used.has(preferred)) {
@@ -314,25 +316,25 @@ function buildRepoLabel(root: string, cwd: string, used: Set<string>): string {
   }
   used.add(next);
   return next;
-}
+};
 
-export function buildWorkspaceRepoLabels(
+export const buildWorkspaceRepoLabels = (
   root: string,
   repoPaths: string[]
-): string[] {
+): string[] => {
   const resolvedRoot = resolve(root);
   const usedLabels = new Set<string>();
   return repoPaths.map((cwd) => buildRepoLabel(resolvedRoot, cwd, usedLabels));
-}
+};
 
-export function aggregateWorkspacePatch(
+export const aggregateWorkspacePatch = (
   repos: WorkspacePatchEntry[]
-): WorkspacePatchAggregate {
+): WorkspacePatchAggregate => {
   const selected = repos.filter((repo) => repo.selected);
   const trimmedPatches = selected
     .map((repo) => repo.rawPatch)
     .filter((patch) => patch.trim().length > 0)
-    .map((patch) => patch.replace(/\n+$/, ""));
+    .map((patch) => patch.replace(/\n+$/u, ""));
   return {
     rawPatch: trimmedPatches.join("\n\n"),
     gitRef:
@@ -344,4 +346,4 @@ export function aggregateWorkspacePatch(
       repo.error ? [`${repo.label}: ${repo.error}`] : []
     ),
   };
-}
+};

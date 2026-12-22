@@ -27,11 +27,11 @@ import {
 
 const temporaryDirectories: string[] = [];
 
-async function makeTemporaryDirectory(): Promise<string> {
+const makeTemporaryDirectory = async (): Promise<string> => {
   const directory = await mkdtemp(join(tmpdir(), "plannotator-result-"));
   temporaryDirectories.push(directory);
   return directory;
-}
+};
 
 afterEach(async () => {
   await Promise.all(

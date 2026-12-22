@@ -21,7 +21,7 @@ describe("startServerWithSelfPreemption", () => {
     const result = await startServerWithSelfPreemption(
       async () => "ok",
       () => {
-        stops++;
+        stops += 1;
         return true;
       }
     );
@@ -34,14 +34,14 @@ describe("startServerWithSelfPreemption", () => {
     let attempts = 0;
     const result = await startServerWithSelfPreemption(
       async () => {
-        attempts++;
+        attempts += 1;
         if (attempts === 1) {
           throw portInUse();
         }
         return "second";
       },
       () => {
-        stops++;
+        stops += 1;
         return true;
       }
     );
@@ -55,7 +55,7 @@ describe("startServerWithSelfPreemption", () => {
     await expect(
       startServerWithSelfPreemption(
         async () => {
-          attempts++;
+          attempts += 1;
           throw portInUse();
         },
         () => false
@@ -69,14 +69,14 @@ describe("startServerWithSelfPreemption", () => {
     let attempts = 0;
     const result = await startServerWithSelfPreemption(
       async () => {
-        attempts++;
+        attempts += 1;
         if (attempts === 1) {
           throw new Error("Port selection 19432-19442 exhausted");
         }
         return "second";
       },
       () => {
-        stops++;
+        stops += 1;
         return true;
       }
     );
@@ -92,7 +92,7 @@ describe("startServerWithSelfPreemption", () => {
           throw new Error("File not found");
         },
         () => {
-          stops++;
+          stops += 1;
           return true;
         }
       )
@@ -105,7 +105,7 @@ describe("startServerWithSelfPreemption", () => {
     await expect(
       startServerWithSelfPreemption(
         async () => {
-          attempts++;
+          attempts += 1;
           throw portInUse();
         },
         () => true

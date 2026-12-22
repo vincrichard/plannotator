@@ -27,14 +27,14 @@ afterEach(() => {
   environment.restore();
 });
 
-function prepare(outcome: Record<string, unknown>): string {
+const prepare = (outcome: Record<string, unknown>): string => {
   environment.reset();
   const recordFile = path.join(environment.makeTempDir(), "record.json");
   process.env.PLANNOTATOR_BIN = fixturePath;
   process.env.PLANNOTATOR_TEST_OUTCOME = JSON.stringify(outcome);
   process.env.PLANNOTATOR_TEST_RECORD_FILE = recordFile;
   return recordFile;
-}
+};
 
 /** A session where the user switched from `build` to a custom agent. */
 const V1_MESSAGES = [
@@ -61,41 +61,39 @@ const AGENTS = [
   { name: "agent-engineer", mode: "primary" },
 ];
 
-function v1Client(
+const v1Client = (
   messages: unknown[] = V1_MESSAGES,
   agents: unknown[] = AGENTS
-) {
-  return {
-    app: {
-      log: mock((_entry: unknown) => {}),
-      agents: mock(async (_input?: unknown) => ({ data: agents as never[] })),
-    },
-    session: {
-      messages: mock(async (_input: unknown) => ({
-        data: messages as never[],
-      })),
-      prompt: mock(async (_input: unknown) => ({})),
-    },
-  };
-}
+) => ({
+  app: {
+    log: mock((_entry: unknown) => {}),
+    agents: mock(async (_input?: unknown) => ({ data: agents as never[] })),
+  },
+  session: {
+    messages: mock(async (_input: unknown) => ({
+      data: messages as never[],
+    })),
+    prompt: mock(async (_input: unknown) => ({})),
+  },
+});
 
-function deliveredBody(
+const deliveredBody = (
   client: ReturnType<typeof v1Client>
-): Record<string, unknown> {
+): Record<string, unknown> => {
   expect(client.session.prompt).toHaveBeenCalledTimes(1);
   return (
     client.session.prompt.mock.calls[0][0] as { body: Record<string, unknown> }
   ).body;
-}
+};
 
-async function runLast(client: unknown) {
+const runLast = async (client: unknown) => {
   await handleCliCommand({
     command: "plannotator-last",
     client: client as never,
     sessionId: "session-1",
     rawArgs: "",
   });
-}
+};
 
 describe("/plannotator-last over the CLI bridge (OpenCode 1)", () => {
   test("feedback on a custom agent's message names that agent", async () => {
@@ -200,7 +198,7 @@ describe("/plannotator-last over the CLI bridge (OpenCode 2)", () => {
     },
   ];
 
-  function v2Client(sessionAgent: string) {
+  const v2Client = (sessionAgent: string) => {
     const switchAgent = mock(
       async (_input: { sessionID: string; agent: string }) => ({})
     );
@@ -218,7 +216,7 @@ describe("/plannotator-last over the CLI bridge (OpenCode 2)", () => {
       warn: () => {},
     });
     return { client, switchAgent, prompt };
-  }
+  };
 
   test("switches the session to the annotated message's agent before delivering", async () => {
     prepare({

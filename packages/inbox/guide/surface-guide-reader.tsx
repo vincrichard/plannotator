@@ -41,7 +41,7 @@ interface Page {
   reviewable: boolean;
 }
 
-function Counts({ files }: { files: readonly DiffFile[] }) {
+const Counts = ({ files }: { files: readonly DiffFile[] }) => {
   const additions = files.reduce((n, f) => n + f.additions, 0);
   const deletions = files.reduce((n, f) => n + f.deletions, 0);
   return (
@@ -51,25 +51,23 @@ function Counts({ files }: { files: readonly DiffFile[] }) {
       {deletions > 0 && <span className="sf-del">−{deletions}</span>}
     </>
   );
-}
+};
 
-function Tick({ on }: { on: boolean }) {
-  return (
-    <span className={`sf-tick${on ? " sf-on" : ""}`} aria-hidden="true">
-      {on && (
-        <svg viewBox="0 0 16 16" fill="none">
-          <path
-            d="M3.5 8.4l3 3 6-6.6"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      )}
-    </span>
-  );
-}
+const Tick = ({ on }: { on: boolean }) => (
+  <span className={`sf-tick${on ? " sf-on" : ""}`} aria-hidden="true">
+    {on && (
+      <svg viewBox="0 0 16 16" fill="none">
+        <path
+          d="M3.5 8.4l3 3 6-6.6"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    )}
+  </span>
+);
 
 export default function SurfaceGuideReader({
   snapshot,
@@ -93,7 +91,7 @@ export default function SurfaceGuideReader({
       return {
         section: s,
         files: resolved.sectionFiles[i] ?? [],
-        ...(blocks !== undefined ? { blocks } : {}),
+        ...(blocks === undefined ? {} : { blocks }),
         reviewable: true,
       };
     });
@@ -235,12 +233,12 @@ export default function SurfaceGuideReader({
           <GuideSectionCard
             section={page.section}
             files={page.files}
-            {...(page.blocks !== undefined ? { blocks: page.blocks } : {})}
-            {...(focusedBlock !== undefined
-              ? { focusedBlock }
-              : page.blocks?.[0]?.id !== undefined
+            {...(page.blocks === undefined ? {} : { blocks: page.blocks })}
+            {...(focusedBlock === undefined
+              ? page.blocks?.[0]?.id !== undefined
                 ? { focusedBlock: page.blocks[0].id }
-                : {})}
+                : {}
+              : { focusedBlock })}
             index={section}
             total={pages.length}
             showReviewed={false}

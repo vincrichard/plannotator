@@ -24,7 +24,9 @@ afterEach(async () => {
   globalThis.fetch = originalFetch;
 });
 
-async function openReferences(hasReferenceSource: boolean): Promise<string[]> {
+const openReferences = async (
+  hasReferenceSource: boolean
+): Promise<string[]> => {
   const events: string[] = [];
   globalThis.fetch = Object.assign(
     async (url: unknown) => {
@@ -41,7 +43,7 @@ async function openReferences(hasReferenceSource: boolean): Promise<string[]> {
     { preconnect: originalFetch.preconnect }
   );
   let panel!: ReturnType<typeof useReferencePanel>;
-  function Harness() {
+  const Harness = () => {
     panel = useReferencePanel({
       dockApi: null,
       snapshotId: "one",
@@ -52,7 +54,7 @@ async function openReferences(hasReferenceSource: boolean): Promise<string[]> {
       onShowReferences: () => {},
     });
     return null;
-  }
+  };
   root = createRoot(document.createElement("div"));
   await act(async () => {
     root!.render(<Harness />);
@@ -67,7 +69,7 @@ async function openReferences(hasReferenceSource: boolean): Promise<string[]> {
     });
   });
   return events;
-}
+};
 
 describe.if(typeof document !== "undefined")("opening References", () => {
   test("closes the hover card before it searches", async () => {

@@ -23,9 +23,9 @@ export const CONNECT_IDEMPOTENCY_PREFIX = "plannotator-inbox-connect-v1-";
  * trailing `inbox mcp`. Null when the settings have not loaded, or the
  * command does not have that shape.
  */
-export function connectCommand(
+export const connectCommand = (
   mcpCommand: readonly string[] | null | undefined
-): string | null {
+): string | null => {
   if (!Array.isArray(mcpCommand) || mcpCommand.length < 3) {
     return null;
   }
@@ -40,12 +40,12 @@ export function connectCommand(
     return null;
   }
   return shellLine(self);
-}
+};
 
 /** The prompt, composed for this computer (`mcpCommand` from the settings, or null before they load). */
-export function connectPrompt(
+export const connectPrompt = (
   mcpCommand: readonly string[] | null | undefined
-): string {
+): string => {
   const known = connectCommand(mcpCommand);
   const p = known ?? "plannotator";
   const where = known
@@ -72,4 +72,4 @@ ${where}
 5. If I answer Yes, send one or two short, real messages from what we are working on in this project: an open decision as a question block, and a plan or document you wrote, attached. Never invent work, and never send secrets or .env files. Then resolve the first thread.
 
 Never run uninstall, delete files or stop processes. If a sandbox or a missing permission blocks a command, give me the exact command to run myself.`;
-}
+};

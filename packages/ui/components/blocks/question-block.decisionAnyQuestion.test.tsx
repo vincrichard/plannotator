@@ -62,7 +62,7 @@ Decision: [Use REST](https://ws.example/decisions/dec_1)
 type Props = Partial<React.ComponentProps<typeof BlockRenderer>>;
 
 /** Renders every block; `perQuestion` adds props for each question block. */
-function Cards({
+const Cards = ({
   extra = {},
   readOnly = false,
   perQuestion,
@@ -70,7 +70,7 @@ function Cards({
   extra?: Props;
   readOnly?: boolean;
   perQuestion?: (q: IndexedQuestion) => Props;
-}) {
+}) => {
   const blocks = parseMarkdownToBlocks(DOC);
   const index = indexQuestionBlocks(blocks);
   return (
@@ -91,11 +91,11 @@ function Cards({
       })}
     </div>
   );
-}
+};
 
 /** A host that keeps the recording state itself: off unless the question
  *  asks for a decision, flipped by the toggle. */
-function Host({
+const Host = ({
   toggles,
   opened,
   withOpener = true,
@@ -103,7 +103,7 @@ function Host({
   toggles: [string, boolean][];
   opened?: [string, HTMLElement][];
   withOpener?: boolean;
-}) {
+}) => {
   const [state, setState] = useState<Record<string, boolean>>({});
   return (
     <Cards
@@ -124,11 +124,11 @@ function Host({
       })}
     />
   );
-}
+};
 
 const roots: { root: Root; host: HTMLDivElement }[] = [];
 
-async function mount(node: React.ReactElement) {
+const mount = async (node: React.ReactElement) => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -137,7 +137,7 @@ async function mount(node: React.ReactElement) {
     root.render(node);
   });
   return host;
-}
+};
 
 afterEach(async () => {
   for (const { root, host } of roots.splice(0)) {
@@ -495,7 +495,7 @@ describe("read-only and no-prop cards", () => {
       // useId differs between roots; everything else must match.
       const html = (el: HTMLElement) =>
         el.innerHTML.replaceAll(
-          /(q-(?:prompt|context|suggest|note)-|question-)[A-Za-z0-9_«»]+/g,
+          /(q-(?:prompt|context|suggest|note)-|question-)[A-Za-z0-9_«»]+/gu,
           "$1#"
         );
       const plain = await mount(<Cards />);

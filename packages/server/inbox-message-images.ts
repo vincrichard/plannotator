@@ -22,7 +22,7 @@ import {
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 
 export const INBOX_MESSAGE_IMAGE_ROUTE =
-  /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/image$/;
+  /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/image$/u;
 
 const GUARD_HEADERS = {
   "X-Content-Type-Options": "nosniff",
@@ -30,8 +30,8 @@ const GUARD_HEADERS = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
-function refuse(status: number, code: string, error: string): Response {
-  return new Response(JSON.stringify({ error, code }), {
+const refuse = (status: number, code: string, error: string): Response =>
+  new Response(JSON.stringify({ error, code }), {
     status,
     headers: {
       ...GUARD_HEADERS,
@@ -39,14 +39,13 @@ function refuse(status: number, code: string, error: string): Response {
       "Cache-Control": "no-store",
     },
   });
-}
 
 /** Answers the image route, or null when the path is not it. */
-export function inboxMessageImageRoute(
+export const inboxMessageImageRoute = (
   req: Request,
   url: URL,
   store: InboxStore
-): Response | null {
+): Response | null => {
   const match = INBOX_MESSAGE_IMAGE_ROUTE.exec(url.pathname);
   if (!match) {
     return null;
@@ -101,4 +100,4 @@ export function inboxMessageImageRoute(
       },
     }
   );
-}
+};

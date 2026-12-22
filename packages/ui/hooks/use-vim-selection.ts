@@ -87,7 +87,7 @@ export interface UseVimSelectionReturn {
   readonly onHudFocusLeave: () => void;
 }
 
-function selectionModeForAction(key: string): EditorMode | null {
+const selectionModeForAction = (key: string): EditorMode | null => {
   if (key === "c") {
     return "comment";
   }
@@ -101,9 +101,9 @@ function selectionModeForAction(key: string): EditorMode | null {
     return "selection";
   }
   return null;
-}
+};
 
-function motionFromTextKey(key: string): VimTextMotion | null {
+const motionFromTextKey = (key: string): VimTextMotion | null => {
   if (key === "h") {
     return "left";
   }
@@ -126,19 +126,16 @@ function motionFromTextKey(key: string): VimTextMotion | null {
     return "block-forward";
   }
   return null;
-}
+};
 
-function semanticStateForTarget(
+const semanticStateForTarget = (
   target: SemanticTarget
-): VimBlockState | VimInlineState {
-  return target.kind === "inline" ||
-    target.kind === "row" ||
-    target.kind === "cell"
+): VimBlockState | VimInlineState =>
+  target.kind === "inline" || target.kind === "row" || target.kind === "cell"
     ? { phase: "inline", targetKey: target.key }
     : { phase: "block", targetKey: target.key };
-}
 
-function targetKeyForState(state: VimSelectionState): string | null {
+const targetKeyForState = (state: VimSelectionState): string | null => {
   switch (state.phase) {
     case "inactive": {
       return null;
@@ -154,13 +151,13 @@ function targetKeyForState(state: VimSelectionState): string | null {
       return state.targetKey;
     }
   }
-}
+};
 
-function targetKeyForPosition(
+const targetKeyForPosition = (
   graph: SemanticTargetGraph,
   currentTargetKey: string,
   position: VimTextPosition
-): string {
+): string => {
   const current = resolveSemanticTarget(graph, currentTargetKey);
   if (current?.blockId === position.blockId) {
     return currentTargetKey;
@@ -171,14 +168,14 @@ function targetKeyForPosition(
       .find((target) => target?.blockId === position.blockId)?.key ??
     currentTargetKey
   );
-}
+};
 
-function clampPositionToSemanticTarget(
+const clampPositionToSemanticTarget = (
   graph: SemanticTargetGraph,
   targetKey: string,
   position: VimTextPosition,
   direction: "forward" | "backward"
-): VimTextPosition {
+): VimTextPosition => {
   const target = resolveSemanticTarget(graph, targetKey);
   if (
     !target ||
@@ -204,16 +201,16 @@ function clampPositionToSemanticTarget(
   return {
     blockId: position.blockId,
     textOffset: position.textOffset,
-    ...(position.affinity !== undefined ? { affinity: position.affinity } : {}),
+    ...(position.affinity === undefined ? {} : { affinity: position.affinity }),
   };
-}
+};
 
-function moveWithNativeSelection(
+const moveWithNativeSelection = (
   container: HTMLElement,
   state: VimTextState | VimVisualState,
   direction: "forward" | "backward",
   granularity: "line" | "lineboundary"
-): VimTextPosition | null {
+): VimTextPosition | null => {
   const anchor = state.phase === "visual" ? state.anchor : null;
   const selection = applyNativeTextSelection(container, state.cursor, anchor);
   if (!selection || typeof selection.modify !== "function") {
@@ -232,24 +229,24 @@ function moveWithNativeSelection(
     selection.focusNode,
     selection.focusOffset
   );
-}
+};
 
-function selectedTextRange(
+const selectedTextRange = (
   container: HTMLElement,
   state: VimVisualState
-): Range | null {
+): Range | null => {
   const range = createRangeBetweenTextPositions(
     container,
     state.anchor,
     state.cursor
   );
   return range && !range.collapsed ? range : null;
-}
+};
 
-function visualBlockPoints(
+const visualBlockPoints = (
   graph: SemanticTargetGraph,
   state: VimVisualBlockState
-): { anchor: VimTextPosition; cursor: VimTextPosition } | null {
+): { anchor: VimTextPosition; cursor: VimTextPosition } | null => {
   const anchorTarget = resolveSemanticTarget(graph, state.anchorTargetKey);
   const cursorTarget = resolveSemanticTarget(graph, state.targetKey);
   if (!anchorTarget || !cursorTarget) {
@@ -272,12 +269,12 @@ function visualBlockPoints(
   return cursorIndex >= anchorIndex
     ? { anchor: anchorBounds.start, cursor: cursorBounds.end }
     : { anchor: anchorBounds.end, cursor: cursorBounds.start };
-}
+};
 
-function visualBlockRange(
+const visualBlockRange = (
   graph: SemanticTargetGraph,
   state: VimVisualBlockState
-): Range | null {
+): Range | null => {
   const points = visualBlockPoints(graph, state);
   if (!points) {
     return null;
@@ -288,17 +285,17 @@ function visualBlockRange(
     points.cursor
   );
   return range && !range.collapsed ? range : null;
-}
+};
 
-function applyVisualBlockSelection(
+const applyVisualBlockSelection = (
   graph: SemanticTargetGraph,
   state: VimVisualBlockState
-): void {
+): void => {
   const points = visualBlockPoints(graph, state);
   if (points) {
     applyNativeTextSelection(graph.container, points.cursor, points.anchor);
   }
-}
+};
 
 /**
  * Clear the page selection only when it touches the viewer's own document.
@@ -308,7 +305,9 @@ function applyVisualBlockSelection(
  * the annotation sidebar). A selection belongs to the viewer when its anchor or
  * focus lies inside the container; with no container nothing is cleared.
  */
-function clearSelectionWithin(container: HTMLElement | null | undefined): void {
+const clearSelectionWithin = (
+  container: HTMLElement | null | undefined
+): void => {
   if (!container) {
     return;
   }
@@ -323,7 +322,7 @@ function clearSelectionWithin(container: HTMLElement | null | undefined): void {
   ) {
     selection.removeAllRanges();
   }
-}
+};
 
 /**
  * Own semantic block navigation and precise text selection while the rendered
@@ -333,7 +332,7 @@ function clearSelectionWithin(container: HTMLElement | null | undefined): void {
  * Disabling the opt-in setting makes it inert, and native controls inside the
  * document retain their own keys.
  */
-export function useVimSelection({
+export const useVimSelection = ({
   containerRef,
   scrollViewport,
   enabled,
@@ -345,7 +344,7 @@ export function useVimSelection({
   onCodeBlockAction,
   onMathAction,
   onHandledCommand,
-}: UseVimSelectionOptions): UseVimSelectionReturn {
+}: UseVimSelectionOptions): UseVimSelectionReturn => {
   const [state, setStateValue] = useState<VimSelectionState>(
     createInitialVimSelectionState
   );
@@ -1283,4 +1282,4 @@ export function useVimSelection({
     onHelpOpenChange: setHelpOpen,
     onHudFocusLeave,
   };
-}
+};

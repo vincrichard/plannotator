@@ -17,7 +17,7 @@ interface StartedServer {
 
 type ReadyCallback = (url: string, isRemote: boolean, port: number) => void;
 
-function observeWarmState(projectRoot: string): Promise<"ready" | "warm"> {
+const observeWarmState = (projectRoot: string): Promise<"ready" | "warm"> => {
   const warm = warmFileListCache(projectRoot, "code").then(
     () => "warm" as const
   );
@@ -27,11 +27,11 @@ function observeWarmState(projectRoot: string): Promise<"ready" | "warm"> {
     });
   });
   return Promise.race([warm, ready]);
-}
+};
 
-async function expectReadyBeforeWarm(
+const expectReadyBeforeWarm = async (
   start: (onReady: ReadyCallback) => Promise<StartedServer>
-): Promise<void> {
+): Promise<void> => {
   const projectRoot = mkdtempSync(join(tmpdir(), "plannotator-startup-warm-"));
   const dataRoot = mkdtempSync(join(tmpdir(), "plannotator-startup-data-"));
   const previousCwd = process.cwd();
@@ -93,7 +93,7 @@ async function expectReadyBeforeWarm(
     rmSync(projectRoot, { recursive: true, force: true });
     rmSync(dataRoot, { recursive: true, force: true });
   }
-}
+};
 
 describe("startup file-cache warm", () => {
   test("Bun plan server binds before its cache warm can settle", async () => {

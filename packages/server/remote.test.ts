@@ -28,20 +28,19 @@ const envKeys = [
   "PLANNOTATOR_URL_HOST",
 ];
 
-function clearEnv() {
+const clearEnv = () => {
   for (const key of envKeys) {
     savedEnv[key] = process.env[key];
     delete process.env[key];
   }
-}
+};
 
-function startTestBunServer(port: number): ReturnType<typeof Bun.serve> {
-  return Bun.serve({
+const startTestBunServer = (port: number): ReturnType<typeof Bun.serve> =>
+  Bun.serve({
     hostname: "127.0.0.1",
     port,
     fetch: () => new Response("ok"),
   });
-}
 
 afterEach(() => {
   for (const key of envKeys) {

@@ -26,9 +26,9 @@ const models = [
   { id: "gpt-5.5", label: "GPT-5.5" },
 ];
 
-async function renderBar(
+const renderBar = async (
   provider: AIProviderOption
-): Promise<HTMLElement | null> {
+): Promise<HTMLElement | null> => {
   if (!barModule) {
     throw new Error("barModule missing");
   }
@@ -50,7 +50,7 @@ async function renderBar(
     );
   });
   return host.querySelector<HTMLElement>("[data-model-source-hint]");
-}
+};
 
 describe.if(hasDom)("model source hint under the Ask AI model picker", () => {
   test("a discovered list names the installed tool version", async () => {

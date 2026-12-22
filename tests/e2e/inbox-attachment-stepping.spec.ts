@@ -109,7 +109,7 @@ interface World {
 
 let world: World;
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -120,7 +120,7 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 const pane = () => world.page.locator("[data-attachment-pane]");
 const label = () => world.page.locator("[data-step-label]");
@@ -129,7 +129,7 @@ const htmlFrame = () =>
   world.page.frameLocator("[data-attachment-pane] iframe").first();
 
 /** "2 of 5, checkout-flow.html": the open file as the stepper names it. */
-async function expectAt(position: number, name: string): Promise<void> {
+const expectAt = async (position: number, name: string): Promise<void> => {
   await expect(label()).toHaveAttribute(
     "aria-label",
     `${position} of 5, ${name}. Show all attachments`
@@ -139,7 +139,7 @@ async function expectAt(position: number, name: string): Promise<void> {
     throw new Error(`Unknown attachment name: ${name}`);
   }
   await expect(pane()).toHaveAttribute("data-attachment-pane", attachmentId);
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -281,7 +281,7 @@ test('beside the thread: "1 of 5 · SCOPE.md" in the bar, the name gone from the
   await page.goto(`${world.url}#thread=${world.threadId}`);
   await page.getByRole("button", { name: "Open SCOPE.md" }).click();
   await expect(pane()).toBeVisible();
-  await expect(pane()).not.toHaveClass(/ib-full/);
+  await expect(pane()).not.toHaveClass(/ib-full/u);
   await expectAt(1, "SCOPE.md");
   await expect(page.locator("[data-step-name]")).toHaveText("SCOPE.md");
   await expect(pane().locator("[data-header-name]")).toHaveCount(0);
@@ -318,12 +318,12 @@ test('beside the thread: "1 of 5 · SCOPE.md" in the bar, the name gone from the
 test("] and › step in thread order, keep full screen, and replace the route; inside the HTML page ] steps only while armed", async () => {
   const { page } = world;
   await pane().getByRole("button", { name: "Full screen" }).click();
-  await expect(pane()).toHaveClass(/ib-full/);
+  await expect(pane()).toHaveClass(/ib-full/u);
   await pane().focus();
   const historyBefore = await page.evaluate(() => history.length);
   await page.keyboard.press("]");
   await expectAt(2, "checkout-flow.html");
-  await expect(pane()).toHaveClass(/ib-full/);
+  await expect(pane()).toHaveClass(/ib-full/u);
   expect(page.url()).toContain(`file=${world.ids["checkout-flow.html"]}`);
   expect(await page.evaluate(() => history.length)).toBe(historyBefore);
   await expect(htmlFrame().locator("#pay")).toHaveText("Pay now");
@@ -419,12 +419,12 @@ test("the list opens upward, grouped by message, and jumps; focus returns to the
   });
   expect(placement.menuBottom).toBeLessThanOrEqual(placement.barTop);
   await shot("04-list-open");
-  await list.getByRole("menuitemradio", { name: /SCOPE\.md/ }).click();
+  await list.getByRole("menuitemradio", { name: /SCOPE\.md/u }).click();
   await expectAt(1, "SCOPE.md");
   await expect(list).toBeHidden();
   await expect(label()).toBeFocused();
   await expect(page.locator("[data-step-live]")).toHaveText(
-    /^1 of 5, SCOPE\.md, Markdown, from Claude's \d{1,2}:\d{2} [AP]M message$/
+    /^1 of 5, SCOPE\.md, Markdown, from Claude's \d{1,2}:\d{2} [AP]M message$/u
   );
 });
 
@@ -453,7 +453,7 @@ test("a typed image comment asks before stepping: Keep writing returns to it, Sa
   const { page } = world;
   await label().click();
   await page
-    .getByRole("menuitemradio", { name: /checkout-mobile\.png/ })
+    .getByRole("menuitemradio", { name: /checkout-mobile\.png/u })
     .click();
   await expectAt(4, "checkout-mobile.png");
   const box = pane().getByRole("textbox", {
@@ -529,7 +529,7 @@ test('a phone: Previous / "1 of 5" / Next, the list across the width', async () 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${world.url}#thread=${world.threadId}`);
   await page.getByRole("button", { name: "Open checkout-flow.html" }).click();
-  await expect(pane()).toHaveClass(/ib-full/);
+  await expect(pane()).toHaveClass(/ib-full/u);
   await expect(
     page.getByRole("button", { name: "Next attachment: retry-states.mmd" })
   ).toBeVisible();
@@ -557,7 +557,7 @@ test("a phone at an end: the note shows in the bar in place of the count, and no
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${world.url}#thread=${sent.thread_id}`);
   await page.getByRole("button", { name: "Open checkout-flow.html" }).click();
-  await expect(pane()).toHaveClass(/ib-full/);
+  await expect(pane()).toHaveClass(/ib-full/u);
   await expect(label()).toHaveAttribute(
     "aria-label",
     "1 of 2, checkout-flow.html. Show all attachments"

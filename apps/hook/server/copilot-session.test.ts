@@ -21,24 +21,24 @@ import {
 
 const tempDirs: string[] = [];
 
-function makeSessionStateDir(): string {
+const makeSessionStateDir = (): string => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-copilot-test-"));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function addSession(
+const addSession = (
   sessionStateDir: string,
   name: string,
   files: string[] = []
-): string {
+): string => {
   const dir = join(sessionStateDir, name);
   mkdirSync(dir, { recursive: true });
   for (const f of files) {
     writeFileSync(join(dir, f), "");
   }
   return dir;
-}
+};
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {

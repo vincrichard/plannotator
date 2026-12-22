@@ -27,7 +27,7 @@ import { annotationMatchesPrScope } from "./utils/annotation-scope";
 /** Every input combination the review app can hand the spec builder — the
  *  advert swept both ways, so neither advert state can surface an unrouted
  *  id. */
-function reviewInputs(): DecisionSpecInput[] {
+const reviewInputs = (): DecisionSpecInput[] => {
   const inputs: DecisionSpecInput[] = [];
   for (const approvalNotesSupported of [false, true]) {
     for (const count of [0, 1, 3]) {
@@ -41,11 +41,11 @@ function reviewInputs(): DecisionSpecInput[] {
     }
   }
   return inputs;
-}
+};
 
 /** Every input combination platform (PR) mode can hand the spec builder —
  *  self-authorship swept both ways (PR6, §3.4). */
-function platformInputs(): DecisionSpecInput[] {
+const platformInputs = (): DecisionSpecInput[] => {
   const inputs: DecisionSpecInput[] = [];
   for (const [label, requestChangesSupported] of [
     ["GitHub", true],
@@ -58,7 +58,8 @@ function platformInputs(): DecisionSpecInput[] {
           gate: true,
           count,
           hasFeedback: count > 0,
-          approvalNotesSupported: false, // ignored by the platform arm
+          // ignored by the platform arm
+          approvalNotesSupported: false,
           platform: {
             label,
             mrLabel: label === "GitHub" ? "PR" : "MR",
@@ -70,7 +71,7 @@ function platformInputs(): DecisionSpecInput[] {
     }
   }
   return inputs;
-}
+};
 
 describe("review decision handler exhaustiveness", () => {
   // Guards a menu item with no handler — the failure mode the missing app

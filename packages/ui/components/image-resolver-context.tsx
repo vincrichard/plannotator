@@ -22,9 +22,8 @@ export type ImageResolver = (src: string) => ImageResolution | null;
  */
 export const ImageResolverContext = createContext<ImageResolver | null>(null);
 
-export function useImageResolver(): ImageResolver | null {
-  return useContext(ImageResolverContext);
-}
+export const useImageResolver = (): ImageResolver | null =>
+  useContext(ImageResolverContext);
 
 /** Classes for the inert placeholder an `unavailable` image renders as. */
 export const UNAVAILABLE_IMAGE_CLASS =

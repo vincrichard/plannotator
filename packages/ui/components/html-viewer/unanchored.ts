@@ -7,7 +7,7 @@ import type { Annotation } from "../../types";
  * anchor). Document-level comments are excluded on purpose: a
  * GLOBAL_COMMENT has no page location by design and is not "unanchored".
  */
-export function isTextlessPageAnnotation(annotation: Annotation): boolean {
+export const isTextlessPageAnnotation = (annotation: Annotation): boolean => {
   if (annotation.type === AnnotationType.GLOBAL_COMMENT) {
     return false;
   }
@@ -20,7 +20,7 @@ export function isTextlessPageAnnotation(annotation: Annotation): boolean {
   return !(annotation.htmlAdditionalTargets ?? []).some(
     (target) => !!target.anchor
   );
-}
+};
 
 /**
  * The host-facing unanchored set: the bridge's report (ids with no live
@@ -37,11 +37,11 @@ export function isTextlessPageAnnotation(annotation: Annotation): boolean {
  * Sorted and deduplicated like the bridge's own emission. With no textless
  * rows and no swapped-out minted ids the result is exactly the bridge list.
  */
-export function mergeUnanchoredIds(input: {
+export const mergeUnanchoredIds = (input: {
   bridgeIds: readonly string[];
   annotations: readonly Annotation[];
   createdIds: ReadonlySet<string>;
-}): string[] {
+}): string[] => {
   const known = new Set<string>();
   for (const annotation of input.annotations) {
     known.add(annotation.id);
@@ -59,4 +59,4 @@ export function mergeUnanchoredIds(input: {
     }
   }
   return [...out].sort();
-}
+};

@@ -12,13 +12,13 @@ import {
 import type { ArtifactProviderLocation } from "./artifact-document";
 import { PRArtifactIcon } from "./pr-artifact-icon";
 
-function DocumentPreview({
+const DocumentPreview = ({
   artifact,
   provider,
 }: {
   readonly artifact: PRArtifact;
   readonly provider: ArtifactProviderLocation;
-}): React.JSX.Element {
+}): React.JSX.Element => {
   const previewRef = useRef<HTMLDivElement>(null);
   const markdownRef = useRef<HTMLDivElement>(null);
   const [isNearViewport, setIsNearViewport] = useState(false);
@@ -104,15 +104,15 @@ function DocumentPreview({
       </div>
     </div>
   );
-}
+};
 
-function ArtifactPreview({
+const ArtifactPreview = ({
   artifact,
   provider,
 }: {
   readonly artifact: PRArtifact;
   readonly provider: ArtifactProviderLocation;
-}): React.JSX.Element {
+}): React.JSX.Element => {
   const [mediaFailed, setMediaFailed] = useState(false);
   if (mediaFailed) {
     return (
@@ -168,13 +168,13 @@ function ArtifactPreview({
       return <DocumentPreview artifact={artifact} provider={provider} />;
     }
   }
-}
+};
 
 /**
  * Visual-first canvas for a PR artifact catalog. Tiles retain only the artifact
  * name and media mark; provenance and review controls stay in the detail view.
  */
-export function PRArtifactGallery({
+export const PRArtifactGallery = ({
   artifacts,
   provider,
   onSelectArtifact,
@@ -182,7 +182,7 @@ export function PRArtifactGallery({
   readonly artifacts: readonly PRArtifact[];
   readonly provider: ArtifactProviderLocation;
   readonly onSelectArtifact: (artifactId: string) => void;
-}): React.JSX.Element {
+}): React.JSX.Element => {
   if (artifacts.length === 0) {
     return (
       <div className="text-muted-foreground flex h-full items-center justify-center text-sm">
@@ -224,4 +224,4 @@ export function PRArtifactGallery({
       </div>
     </OverlayScrollArea>
   );
-}
+};

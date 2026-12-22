@@ -41,37 +41,35 @@ afterEach(() => {
 const NOTE =
   "<!-- plannotator-inbox:start v1 · added by Plannotator. -->\n## Plannotator Inbox\n<!-- plannotator-inbox:end -->";
 
-function row(
+const row = (
   id: InboxAgentRow["id"],
   label: string,
   note: Partial<NonNullable<InboxAgentRow["note"]>>,
   kind: "mcp" | "tool" = "mcp"
-): InboxAgentRow {
-  return {
-    id,
-    label,
-    detected: true,
-    reach: {
-      kind,
-      on: true,
-      state: "connected",
-      path: null,
-      locked: false,
-      reason: null,
-    },
-    reminder: null,
-    note: {
-      agent: id as never,
-      path: null,
-      target: null,
-      state: "absent",
-      create: false,
-      created: false,
-      reason: null,
-      ...note,
-    },
-  };
-}
+): InboxAgentRow => ({
+  id,
+  label,
+  detected: true,
+  reach: {
+    kind,
+    on: true,
+    state: "connected",
+    path: null,
+    locked: false,
+    reason: null,
+  },
+  reminder: null,
+  note: {
+    agent: id as never,
+    path: null,
+    target: null,
+    state: "absent",
+    create: false,
+    created: false,
+    reason: null,
+    ...note,
+  },
+});
 
 const CODEX = row("codex", "Codex", { path: "~/.codex/AGENTS.md" });
 const GEMINI = row("gemini", "Gemini CLI", {
@@ -105,24 +103,22 @@ const REPORT: InboxConnectReport = {
   claude_code: true,
 };
 
-function model(over: Partial<InboxAgentsModel> = {}): InboxAgentsModel {
-  return {
-    agents: [CLAUDE, CODEX, GEMINI],
-    last_report: null,
-    connecting: false,
-    connect_env_off: false,
-    tool_env: null,
-    notes_offered: true,
-    notes_asked: [],
-    note_text: NOTE,
-    ...over,
-  };
-}
+const model = (over: Partial<InboxAgentsModel> = {}): InboxAgentsModel => ({
+  agents: [CLAUDE, CODEX, GEMINI],
+  last_report: null,
+  connecting: false,
+  connect_env_off: false,
+  tool_env: null,
+  notes_offered: true,
+  notes_asked: [],
+  note_text: NOTE,
+  ...over,
+});
 
 const calls: { path: string; body: Record<string, unknown> }[] = [];
-function recordFetch(
+const recordFetch = (
   answer: (path: string, body: Record<string, unknown>) => unknown
-): void {
+): void => {
   calls.length = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
@@ -135,12 +131,12 @@ function recordFetch(
       headers: { "Content-Type": "application/json" },
     });
   }) as typeof fetch;
-}
+};
 
-function mount(
+const mount = (
   rows: InboxAgentRow[],
   report: InboxConnectReport | null = null
-) {
+) => {
   host = document.createElement("div");
   host.className = "pn-inbox";
   document.body.append(host);
@@ -163,11 +159,14 @@ function mount(
       'dialog[data-dialog="agent-note"]'
     ) as HTMLDialogElement;
   return { el: host, dialog, seen };
-}
+};
 
 const flush = () =>
   act(
-    async () => void (await new Promise((resolve) => setTimeout(resolve, 0)))
+    async () =>
+      void (await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      }))
   );
 const buttons = (el: Element) => [...el.querySelectorAll("button")];
 const button = (el: Element, name: string) =>

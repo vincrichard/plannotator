@@ -212,7 +212,9 @@ export default function plannotatorAmpPlugin(amp: PluginAPI) {
   );
 }
 
-export function extractTextFromThreadMessage(message: ThreadMessage): string {
+export const extractTextFromThreadMessage = (
+  message: ThreadMessage
+): string => {
   if (message.role !== "assistant") {
     return "";
   }
@@ -224,9 +226,9 @@ export function extractTextFromThreadMessage(message: ThreadMessage): string {
     .map((block) => block.text.trim())
     .join("\n\n")
     .trim();
-}
+};
 
-function parseReviewDecision(raw: string): ReviewDecision | null {
+const parseReviewDecision = (raw: string): ReviewDecision | null => {
   try {
     const parsed = JSON.parse(raw) as Partial<ReviewDecision> | null;
     if (
@@ -244,9 +246,9 @@ function parseReviewDecision(raw: string): ReviewDecision | null {
   }
 
   return null;
-}
+};
 
-function parseAnnotateDecision(raw: string): AnnotateDecision | null {
+const parseAnnotateDecision = (raw: string): AnnotateDecision | null => {
   try {
     const parsed = JSON.parse(raw) as Partial<AnnotateDecision> | null;
     if (
@@ -259,7 +261,7 @@ function parseAnnotateDecision(raw: string): AnnotateDecision | null {
     ) {
       return {
         decision: parsed.decision,
-        ...(parsed.feedback !== undefined ? { feedback: parsed.feedback } : {}),
+        ...(parsed.feedback === undefined ? {} : { feedback: parsed.feedback }),
         ...(parsed.nothingToSend === true && { nothingToSend: true }),
       };
     }
@@ -268,12 +270,12 @@ function parseAnnotateDecision(raw: string): AnnotateDecision | null {
   }
 
   return null;
-}
+};
 
-export function formatAnnotationFeedback(
+export const formatAnnotationFeedback = (
   decision: AnnotateDecision,
   options: { kind: "file"; filePath: string } | { kind: "message" }
-): string | null {
+): string | null => {
   // Approved-with-notes carries reviewer guidance in `feedback` (#1092); only
   // dismissed decisions and note-less approvals have nothing to surface.
   if (decision.decision !== "annotated" && decision.decision !== "approved") {
@@ -325,7 +327,7 @@ export function formatAnnotationFeedback(
     DEFAULT_ANNOTATE_MESSAGE_FEEDBACK_PROMPT
   );
   return resolveTemplate(template, { feedback });
-}
+};
 
 export function splitCommandArgs(input: string): string[] {
   const args: string[] = [];
@@ -344,7 +346,7 @@ export function splitCommandArgs(input: string): string[] {
       const escapesNext =
         next !== undefined &&
         (next === "\\" ||
-          /\s/.test(next) ||
+          /\s/u.test(next) ||
           next === quote ||
           (!quote && (next === "'" || next === '"')));
 
@@ -371,7 +373,7 @@ export function splitCommandArgs(input: string): string[] {
       continue;
     }
 
-    if (/\s/.test(char)) {
+    if (/\s/u.test(char)) {
       if (current) {
         args.push(current);
         current = "";
@@ -543,9 +545,9 @@ async function notifyFailure(
     .join("\n")
     .trim();
   const missingExecutable =
-    /\bENOENT\b/i.test(details) ||
-    /executable not found/i.test(details) ||
-    /command not found/i.test(details);
+    /\bENOENT\b/iu.test(details) ||
+    /executable not found/iu.test(details) ||
+    /command not found/iu.test(details);
   const installHint = missingExecutable
     ? `\n\nInstall the CLI first: ${INSTALL_URL}`
     : "";
@@ -695,7 +697,7 @@ export function resolveAmpWorkspaceRoot(
   }
 
   const parentPid = options.parentPid ?? process.ppid;
-  const lines = readFileSync(logPath, "utf-8").split(/\r?\n/).filter(Boolean);
+  const lines = readFileSync(logPath, "utf-8").split(/\r?\n/u).filter(Boolean);
   let latestWorkspace: string | null = null;
 
   for (let i = lines.length - 1; i >= 0; i -= 1) {
@@ -806,7 +808,7 @@ async function collectStderr(
     output += text;
     lineBuffer += text;
 
-    const lines = lineBuffer.split(/\r?\n/);
+    const lines = lineBuffer.split(/\r?\n/u);
     lineBuffer = lines.pop() ?? "";
     for (const line of lines) {
       await notifyUrls(ctx, line, seenUrls);
@@ -833,9 +835,9 @@ async function notifyUrls(
   text: string,
   seenUrls: Set<string>
 ): Promise<void> {
-  const matches = text.match(/https?:\/\/[^\s)]+/g) ?? [];
+  const matches = text.match(/https?:\/\/[^\s)]+/gu) ?? [];
   for (const rawUrl of matches) {
-    const url = rawUrl.replace(/[.,;]+$/, "");
+    const url = rawUrl.replace(/[.,;]+$/u, "");
     if (seenUrls.has(url)) {
       continue;
     }
@@ -854,7 +856,7 @@ async function waitForReadyFile(
   while (Date.now() < deadline) {
     if (existsSync(readyFile)) {
       const lines = readFileSync(readyFile, "utf-8")
-        .split(/\r?\n/)
+        .split(/\r?\n/u)
         .filter(Boolean);
       for (const line of lines) {
         let payload: { url?: unknown };
@@ -1132,7 +1134,9 @@ function getBunExecutable(): string {
 }
 
 function sleep(ms: number): Promise<void> {
-  return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
+  return new Promise((resolveSleep) => {
+    setTimeout(resolveSleep, ms);
+  });
 }
 
 function detectPlannotatorVersion(command: string[]): string | null {
@@ -1146,7 +1150,7 @@ function detectPlannotatorVersion(command: string[]): string | null {
     }
 
     const output = new TextDecoder().decode(result.stdout).trim();
-    const match = /\b(\d+\.\d+\.\d+)\b/.exec(output);
+    const match = /\b(\d+\.\d+\.\d+)\b/u.exec(output);
     return match?.[1] ?? null;
   } catch {
     return null;
@@ -1260,7 +1264,7 @@ function resolveTemplate(
   template: string,
   vars: Record<string, string | undefined>
 ): string {
-  return template.replaceAll(/\{\{(\w+)\}\}/g, (match, key) => {
+  return template.replaceAll(/\{\{(\w+)\}\}/gu, (match, key) => {
     const value = vars[key];
     return value === undefined ? match : value;
   });

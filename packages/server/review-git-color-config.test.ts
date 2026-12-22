@@ -87,14 +87,14 @@ const RUNTIMES = [
   },
 ] as const;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
 /** Point every git/jj call at the hostile sandboxed config; restored in afterEach. */
-function sandboxConfig(): void {
+const sandboxConfig = (): void => {
   for (const key of ENV_KEYS) {
     savedEnv.set(key, process.env[key]);
   }
@@ -107,7 +107,7 @@ function sandboxConfig(): void {
   process.env.GIT_CONFIG_NOSYSTEM = "1";
   process.env.JJ_CONFIG = jjConfig;
   process.env.PLANNOTATOR_DATA_DIR = makeTempDir("plannotator-color-data-");
-}
+};
 
 afterEach(() => {
   for (const [key, value] of savedEnv) {
@@ -123,7 +123,7 @@ afterEach(() => {
   }
 });
 
-function run(cmd: string, cwd: string, args: string[]): string {
+const run = (cmd: string, cwd: string, args: string[]): string => {
   const result = spawnSync(cmd, args, {
     cwd,
     encoding: "utf-8",
@@ -133,13 +133,13 @@ function run(cmd: string, cwd: string, args: string[]): string {
     throw new Error(result.stderr || `${cmd} ${args.join(" ")} failed`);
   }
   return result.stdout;
-}
+};
 
 /**
  * main: base.txt + a.txt. feature: two commits on top, then one uncommitted
  * edit and one untracked file, so since-base spans all three sections.
  */
-function initGitRepo(): string {
+const initGitRepo = (): string => {
   const repo = makeTempDir("plannotator-color-repo-");
   run("git", repo, ["init", "--quiet"]);
   writeFileSync(join(repo, "a.txt"), "line1\nline2\nline3\n");
@@ -155,9 +155,9 @@ function initGitRepo(): string {
   writeFileSync(join(repo, "b.txt"), "keep\nuncommitted\n");
   writeFileSync(join(repo, "d.txt"), "untracked\n");
   return repo;
-}
+};
 
-async function reservePort(): Promise<number> {
+const reservePort = async (): Promise<number> => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -167,27 +167,26 @@ async function reservePort(): Promise<number> {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   return port;
-}
+};
 
-function fileSummary(rawPatch: string): string[] {
-  return parseDiffToFiles(rawPatch).map(
+const fileSummary = (rawPatch: string): string[] =>
+  parseDiffToFiles(rawPatch).map(
     (f) => `${f.path} +${f.additions}/-${f.deletions}`
   );
-}
 
-function hasJj(): boolean {
+const hasJj = (): boolean => {
   try {
     return spawnSync("jj", ["--version"], { encoding: "utf-8" }).status === 0;
   } catch {
     return false;
   }
-}
+};
 
 describe("code review with color forced on in the user's git config (#1661)", () => {
   test("the sandboxed config really does color a piped git diff", () => {
@@ -299,7 +298,7 @@ describe("code review with color forced on in the user's git config (#1661)", ()
           "init",
         ]);
         expect(
-          commits.commits.every((c) => /^[0-9a-f]+$/.test(c.shortSha))
+          commits.commits.every((c) => /^[0-9a-f]+$/u.test(c.shortSha))
         ).toBe(true);
 
         const expanded = (await fetch(

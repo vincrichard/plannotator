@@ -17,9 +17,9 @@ export interface HeldNotice {
   text: string | null;
 }
 
-function rowsById(
+const rowsById = (
   sections: readonly InboxListSection[]
-): Map<string, InboxListRow> {
+): Map<string, InboxListRow> => {
   const out = new Map<string, InboxListRow>();
   for (const section of sections) {
     for (const row of section.threads) {
@@ -27,7 +27,7 @@ function rowsById(
     }
   }
   return out;
-}
+};
 
 /**
  * When the row's latest agent message arrived: `last_agent_at`, or, from an
@@ -36,12 +36,12 @@ function rowsById(
  * a late Undo's reopened note) move `last_at` but are never agent activity,
  * and a note written after an agent message must not hide that message.
  */
-function lastAgentAt(row: InboxListRow): string | null {
+const lastAgentAt = (row: InboxListRow): string | null => {
   if (row.last_agent_at !== undefined) {
     return row.last_agent_at;
   }
   return row.last_author === "agent" ? row.last_at : null;
-}
+};
 
 /**
  * `row` carries agent activity the row on screen (`old`) lacks: a thread an
@@ -57,11 +57,11 @@ function lastAgentAt(row: InboxListRow): string | null {
  * unarchived it). A thread read somewhere else (a phone, another tab) is not
  * exempt: this tab has not shown it, so it stays news here.
  */
-function hasNewAgentActivity(
+const hasNewAgentActivity = (
   old: InboxListRow | undefined,
   row: InboxListRow,
   openedHere?: ReadonlySet<string>
-): boolean {
+): boolean => {
   const at = lastAgentAt(row);
   // The person's own reply came after the agent's last message (`sent` reads
   // past the notes): whatever the agent wrote before it, they answered, on
@@ -76,7 +76,7 @@ function hasNewAgentActivity(
   const before =
     old.last_agent_at === undefined ? old.last_at : (old.last_agent_at ?? "");
   return at > before;
-}
+};
 
 /**
  * The thread the held list treats as open (design record
@@ -93,10 +93,10 @@ export interface OpenThread {
 }
 
 /** `row` is the open thread's, and nothing an agent wrote after the close is in it. */
-function isOpenRow(
+const isOpenRow = (
   row: InboxListRow,
   open: OpenThread | null | undefined
-): boolean {
+): boolean => {
   if (!open || row.thread_id !== open.threadId) {
     return false;
   }
@@ -104,7 +104,7 @@ function isOpenRow(
     return true;
   }
   return open.asOf !== null && !hasNewAgentActivity(open.asOf, row);
-}
+};
 
 /**
  * The threads in `latest` with agent activity the list on screen does not
@@ -114,12 +114,12 @@ function isOpenRow(
  * (design record "inbox-new-in-open-thread", approved 2026-10-12), which is
  * never counted or named here.
  */
-export function heldNotice(
+export const heldNotice = (
   shown: readonly InboxListSection[],
   latest: readonly InboxListSection[],
   openedHere?: ReadonlySet<string>,
   open?: OpenThread | null
-): HeldNotice {
+): HeldNotice => {
   const before = rowsById(shown);
   // By id: two projects can share a name ("api" at work and at home), and two
   // projects are never "new in api".
@@ -147,7 +147,7 @@ export function heldNotice(
         ? `${count} new in ${[...projects.values()][0]}`
         : `${count} new`,
   };
-}
+};
 
 /**
  * The held list with each row's own state brought up to date in place. The
@@ -158,11 +158,11 @@ export function heldNotice(
  * reply. A row with new agent activity keeps what was on screen: that change
  * waits behind "N new". A row whose thread is gone stays as it was.
  */
-export function refreshHeldRows(
+export const refreshHeldRows = (
   shown: readonly InboxListSection[],
   latest: readonly InboxListSection[],
   open?: OpenThread | null
-): InboxListSection[] {
+): InboxListSection[] => {
   const fresh = rowsById(latest);
   return shown.map((section) => ({
     ...section,
@@ -175,15 +175,12 @@ export function refreshHeldRows(
         : row;
     }),
   }));
-}
+};
 
 /** The list's own order within a section (packages/shared/inbox/list.ts): newest first, ties on the thread id. */
-function newestFirst(left: InboxListRow, right: InboxListRow): number {
-  return (
-    right.last_at.localeCompare(left.last_at) ||
-    left.thread_id.localeCompare(right.thread_id)
-  );
-}
+const newestFirst = (left: InboxListRow, right: InboxListRow): number =>
+  right.last_at.localeCompare(left.last_at) ||
+  left.thread_id.localeCompare(right.thread_id);
 
 /**
  * The list settled for the person's own reads and actions only (design
@@ -198,12 +195,12 @@ function newestFirst(left: InboxListRow, right: InboxListRow): number {
  * record "inbox-new-in-open-thread", decision 2: an arrival the person did
  * not see brings it back unread).
  */
-export function settleOwn(
+export const settleOwn = (
   shown: readonly InboxListSection[],
   latest: readonly InboxListSection[],
   openedHere?: ReadonlySet<string>,
   open?: OpenThread | null
-): InboxListSection[] {
+): InboxListSection[] => {
   const before = rowsById(shown);
   const known = new Set(latest.map((section) => section.id));
   const buckets = new Map<string, InboxListRow[]>();
@@ -245,7 +242,7 @@ export function settleOwn(
     ...section,
     threads: (buckets.get(section.id) ?? []).sort(newestFirst),
   }));
-}
+};
 
 /**
  * One row settled, the rest of the list held: where the thread covers the
@@ -256,11 +253,11 @@ export function settleOwn(
  * place there, instead of staying where it was (folded Quiet, say). Nothing
  * else moves. Without a row for it in `latest` the list stays as it is.
  */
-export function settleThread(
+export const settleThread = (
   shown: readonly InboxListSection[],
   latest: readonly InboxListSection[],
   threadId: string
-): InboxListSection[] {
+): InboxListSection[] => {
   const next = rowsById(latest).get(threadId);
   if (!next) {
     return shown.map((section) => ({ ...section }));
@@ -274,7 +271,7 @@ export function settleThread(
     threads.splice(at === -1 ? threads.length : at, 0, next);
     return { ...section, threads };
   });
-}
+};
 
 /**
  * The person archived a thread while its row is on screen (the thread is
@@ -283,12 +280,12 @@ export function settleThread(
  * place instead ("Archived", not bold), where it stays until the person
  * leaves the thread and the list catches up without it.
  */
-export function markHeldRowArchived(
+export const markHeldRowArchived = (
   shown: readonly InboxListSection[],
   threadId: string,
   at: string
-): InboxListSection[] {
-  return shown.map((section) => ({
+): InboxListSection[] =>
+  shown.map((section) => ({
     ...section,
     threads: section.threads.map((row) =>
       row.thread_id === threadId
@@ -301,13 +298,12 @@ export function markHeldRowArchived(
         : row
     ),
   }));
-}
 
 /** One project's rows only; the sections stay, empty ones included. */
-export function filterSections(
+export const filterSections = (
   sections: readonly InboxListSection[],
   projectId: string | null
-): InboxListSection[] {
+): InboxListSection[] => {
   if (!projectId) {
     return sections.map((s) => ({ ...s }));
   }
@@ -315,13 +311,13 @@ export function filterSections(
     ...s,
     threads: s.threads.filter((row) => row.project.id === projectId),
   }));
-}
+};
 
 /** The rows that wait on the person (Stopped, Holding, Waiting): the sidebar counts. */
-export function waitingCount(
+export const waitingCount = (
   sections: readonly InboxListSection[],
   projectId?: string
-): number {
+): number => {
   let n = 0;
   for (const section of sections) {
     if (
@@ -338,4 +334,4 @@ export function waitingCount(
     }
   }
   return n;
-}
+};

@@ -84,22 +84,21 @@ interface Draft {
 const draftStore = createComposerDraftStore<Draft>("lines");
 const restoreDraftKeyByDiff = new Map<string, string>();
 
-export function getPendingReviewDrafts() {
-  return [...draftStore].map(([location, draft]) => ({
+export const getPendingReviewDrafts = () =>
+  [...draftStore].map(([location, draft]) => ({
     location,
     range: draft.range,
     text: draft.commentText,
     suggestedCode: draft.suggestedCode,
   }));
-}
 
-function draftKey(diff: string, range: SelectedLineRange): string {
+const draftKey = (diff: string, range: SelectedLineRange): string => {
   const start = Math.min(range.start, range.end);
   const end = Math.max(range.start, range.end);
   return `${diff}:${range.side}:${start}-${end}`;
-}
+};
 
-export function useAnnotationToolbar({
+export const useAnnotationToolbar = ({
   patch,
   filePath,
   fileOccurrence,
@@ -107,7 +106,7 @@ export function useAnnotationToolbar({
   onLineSelection,
   onAddAnnotation,
   onEditAnnotation,
-}: UseAnnotationToolbarArgs) {
+}: UseAnnotationToolbarArgs) => {
   const diff = diffKey(filePath, fileOccurrence);
   const visibleBounds = useVisibleViewportBounds(16);
   const expandedComposerRequired = shouldUseExpandedComposer({
@@ -177,10 +176,10 @@ export function useAnnotationToolbar({
       const tokenSelection = toolbarStateRef.current?.tokenSelection;
       draftStore.set(key, {
         ...form,
-        ...(editingAnnotationId !== undefined ? { editingAnnotationId } : {}),
+        ...(editingAnnotationId === undefined ? {} : { editingAnnotationId }),
         range,
         position: toolbarStateRef.current?.position ?? { top: 0, left: 0 },
-        ...(tokenSelection !== undefined ? { tokenSelection } : {}),
+        ...(tokenSelection === undefined ? {} : { tokenSelection }),
       });
       currentDraftKeyRef.current = key;
     } else {
@@ -280,7 +279,7 @@ export function useAnnotationToolbar({
       setToolbarState({
         position,
         range,
-        ...(tokenSelection !== undefined ? { tokenSelection } : {}),
+        ...(tokenSelection === undefined ? {} : { tokenSelection }),
       });
       currentDraftKeyRef.current = draftKey(diff, range);
       restoreDraftKeyByDiff.delete(diff);
@@ -491,9 +490,9 @@ export function useAnnotationToolbar({
       setToolbarState({
         position: draft.position,
         range: draft.range,
-        ...(draft.tokenSelection !== undefined
-          ? { tokenSelection: draft.tokenSelection }
-          : {}),
+        ...(draft.tokenSelection === undefined
+          ? {}
+          : { tokenSelection: draft.tokenSelection }),
       });
       currentDraftKeyRef.current = key;
       restoreDraftKeyByDiff.delete(diff);
@@ -581,4 +580,4 @@ export function useAnnotationToolbar({
     handleCancel,
     startEdit,
   };
-}
+};

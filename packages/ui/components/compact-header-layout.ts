@@ -30,16 +30,15 @@ const MIN_LEADING_WIDTH = 300;
  * Quantize a ResizeObserver width to avoid rendering for every dragged pixel.
  * Floors toward the more conservative responsive layout.
  */
-export function snapCompactHeaderWidth(width: number): number {
-  return Math.floor(width / GRID_SIZE) * GRID_SIZE;
-}
+export const snapCompactHeaderWidth = (width: number): number =>
+  Math.floor(width / GRID_SIZE) * GRID_SIZE;
 
 /** Resolve the shared wide, tight, and narrow compact-header states. */
-export function resolveCompactHeaderGeometry({
+export const resolveCompactHeaderGeometry = ({
   containerWidth,
   trailingWidth,
   leadingInset,
-}: CompactHeaderMeasurements): CompactHeaderGeometry {
+}: CompactHeaderMeasurements): CompactHeaderGeometry => {
   const measured = containerWidth > 0 && trailingWidth > 0;
   const availableForLeading =
     containerWidth - leadingInset - trailingWidth - CLUSTER_GAP;
@@ -51,4 +50,4 @@ export function resolveCompactHeaderGeometry({
         : "narrow";
 
   return { availableForLeading, layout, measured };
-}
+};

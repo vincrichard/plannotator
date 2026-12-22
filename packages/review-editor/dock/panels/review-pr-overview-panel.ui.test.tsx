@@ -34,28 +34,26 @@ const metadata: PRMetadata = {
   url: "https://github.com/acme/widgets/pull/12",
 };
 
-function makeContext(overrides: Partial<PRContext> = {}): PRContext {
-  return {
-    body: "",
-    state: "OPEN",
-    isDraft: false,
-    labels: [],
-    reviewDecision: "",
-    mergeable: "MERGEABLE",
-    mergeStateStatus: "CLEAN",
-    comments: [],
-    reviews: [],
-    reviewThreads: [],
-    checks: [],
-    linkedIssues: [],
-    ...overrides,
-  };
-}
+const makeContext = (overrides: Partial<PRContext> = {}): PRContext => ({
+  body: "",
+  state: "OPEN",
+  isDraft: false,
+  labels: [],
+  reviewDecision: "",
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  comments: [],
+  reviews: [],
+  reviewThreads: [],
+  checks: [],
+  linkedIssues: [],
+  ...overrides,
+});
 
-async function renderOverview(
+const renderOverview = async (
   context: PRContext,
   compact: boolean
-): Promise<void> {
+): Promise<void> => {
   const state = {
     prMetadata: metadata,
     prContext: context,
@@ -79,7 +77,7 @@ async function renderOverview(
       </ReviewStateProvider>
     )
   );
-}
+};
 
 afterEach(async () => {
   if (root) {

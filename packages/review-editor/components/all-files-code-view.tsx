@@ -526,11 +526,11 @@ interface ItemIdentity {
 // lineNumber = lineEnd, metadata = DiffAnnotationMetadata). File-scoped comments
 // are deliberately excluded — they render in the file header (renderCustomHeader),
 // not the gutter (see fileCommentsByPath).
-export function projectFileAIMarkers(
+export const projectFileAIMarkers = (
   aiMessages: AIChatEntry[],
   filePath: string
-): DiffLineAnnotation<DiffAnnotationMetadata>[] {
-  return aiMessages
+): DiffLineAnnotation<DiffAnnotationMetadata>[] =>
+  aiMessages
     .filter(
       ({ question }) =>
         question.filePath === filePath &&
@@ -555,9 +555,8 @@ export function projectFileAIMarkers(
         isStreaming: response.isStreaming,
       },
     }));
-}
 
-function projectFileAnnotations(
+const projectFileAnnotations = (
   diff: FileDiffMetadata,
   annotations: CodeAnnotation[],
   aiMessages: AIChatEntry[],
@@ -565,7 +564,7 @@ function projectFileAnnotations(
   prUrl: string | undefined,
   prDiffScope: string | undefined,
   fileOccurrence: number | undefined
-): DiffLineAnnotation<DiffAnnotationMetadata>[] {
+): DiffLineAnnotation<DiffAnnotationMetadata>[] => {
   const reviewAnnotations = annotations
     .filter(
       (a) =>
@@ -581,9 +580,9 @@ function projectFileAnnotations(
       metadata: lineAnnotationMetadata(ann),
     }));
   return [...reviewAnnotations, ...projectFileAIMarkers(aiMessages, filePath)];
-}
+};
 
-function buildItemIdentity(
+const buildItemIdentity = (
   files: DiffFile[],
   visualOrder: number[],
   annotations: CodeAnnotation[],
@@ -594,7 +593,7 @@ function buildItemIdentity(
   seedCollapsed: boolean,
   generatedFiles: Set<string> | undefined,
   expandedGeneratedFiles: Set<string> | undefined
-): ItemIdentity {
+): ItemIdentity => {
   const items: CodeViewItem<DiffAnnotationMetadata>[] = [];
   const filePathToItemId = new Map<string, string>();
   const filePathToItemIds = new Map<string, string[]>();
@@ -612,7 +611,7 @@ function buildItemIdentity(
     let suffix = nextSuffixByBase.get(path) ?? 2;
     let id = `${path}?${suffix}`;
     while (usedIds.has(id)) {
-      suffix++;
+      suffix += 1;
       id = `${path}?${suffix}`;
     }
     nextSuffixByBase.set(path, suffix + 1);
@@ -695,25 +694,23 @@ function buildItemIdentity(
     itemIdToFile,
     occurrences,
   };
-}
+};
 
 /**
  * The diff a previewed Markdown file's item carries: the same file with no
  * hunks, so Pierre draws nothing under the header slot that holds the
  * preview. A distinct cacheKey keeps highlight caches apart.
  */
-function markdownPreviewFileDiff(full: FileDiffMetadata): FileDiffMetadata {
-  return {
-    ...full,
-    hunks: [],
-    splitLineCount: 0,
-    unifiedLineCount: 0,
-    isPartial: true,
-    deletionLines: [],
-    additionLines: [],
-    cacheKey: `${full.cacheKey ?? ""}#md-preview`,
-  };
-}
+const markdownPreviewFileDiff = (full: FileDiffMetadata): FileDiffMetadata => ({
+  ...full,
+  hunks: [],
+  splitLineCount: 0,
+  unifiedLineCount: 0,
+  isPartial: true,
+  deletionLines: [],
+  additionLines: [],
+  cacheKey: `${full.cacheKey ?? ""}#md-preview`,
+});
 
 /**
  * Slack allowed when deciding a file has scrolled out ABOVE the viewport for
@@ -738,7 +735,8 @@ const isHeaderMetricsTarget = (value: unknown): value is HeaderMetricsTarget =>
 // virtualization reserves exactly the right space for the header. FileHeader is
 // internally responsive (ResizeObserver shrinks labels) but its OUTER box height
 // is fixed, so the responsive label changes never alter the row height.
-const PANEL_HEADER_HEIGHT = 33; // --panel-header-h
+// --panel-header-h
+const PANEL_HEADER_HEIGHT = 33;
 const COMPACT_PANEL_HEADER_HEIGHT = 44;
 // Hunk separator height forced by usePierreTheme unsafeCSS:
 //   [data-separator='line-info'] { height: 24px; margin-block: 4px; }
@@ -842,10 +840,10 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
   // way — we keep `true` to be explicit that the built-in title is irrelevant
   // here (our FileHeader owns all header chrome).
   const pierreTheme = usePierreTheme({
-    ...(fontFamily !== undefined ? { fontFamily } : {}),
-    ...(fontSize !== undefined ? { fontSize } : {}),
+    ...(fontFamily === undefined ? {} : { fontFamily }),
+    ...(fontSize === undefined ? {} : { fontSize }),
     showFileHeader: true,
-    ...(compactTouchLayout !== undefined ? { compactTouchLayout } : {}),
+    ...(compactTouchLayout === undefined ? {} : { compactTouchLayout }),
   });
   // Worker-pool highlighting: wait for the pool so the first tokenization
   // wave runs in workers (not a main-thread fallback), and keep the pool's
@@ -1429,7 +1427,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     viewedFiles,
   };
   useEffect(() => {
-    const current = fileSetResetRef.current;
+    const { current } = fileSetResetRef;
     // Keep the reader's place across a diff switch/refresh: if the file they
     // were on still exists in the new diff, scroll the remounted CodeView back
     // to it (rAF lets the seed render settle first). Matters most for the
@@ -1855,9 +1853,9 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
     reviewBaseRef,
     reviewSnapshotIdRef,
     annotationsRef,
-    ...(onAddSuggestionsForFile !== undefined
-      ? { onAddSuggestions: onAddSuggestionsForFile }
-      : {}),
+    ...(onAddSuggestionsForFile === undefined
+      ? {}
+      : { onAddSuggestions: onAddSuggestionsForFile }),
     ...(onAddEditorCommentForFile
       ? { onSelectionAnnotation: setSelectionAnnotationRequest }
       : {}),
@@ -2115,8 +2113,8 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
                   ? undefined
                   : { name: file.path, contents: data.newContent };
               const result = processFile(expansionPatch, {
-                ...(oldFile !== undefined ? { oldFile } : {}),
-                ...(newFile !== undefined ? { newFile } : {}),
+                ...(oldFile === undefined ? {} : { oldFile }),
+                ...(newFile === undefined ? {} : { newFile }),
               });
               if (!result || result.isPartial) {
                 augmentState.set(itemId, {
@@ -2788,7 +2786,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       setFileCommentAnchor({
         el: anchorEl,
         filePath,
-        ...(fileOccurrence !== undefined ? { fileOccurrence } : {}),
+        ...(fileOccurrence === undefined ? {} : { fileOccurrence }),
       });
     }
   );
@@ -3538,7 +3536,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
           setFileCommentAnchor({
             el: btn,
             filePath: currentPath,
-            ...(occurrence !== undefined ? { fileOccurrence: occurrence } : {}),
+            ...(occurrence === undefined ? {} : { fileOccurrence: occurrence }),
           });
         }
         return;
@@ -3979,12 +3977,12 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
       tokenizeMaxLength: MAX_HIGHLIGHT_LINES,
       ...(pierreTheme.syntaxTheme && { theme: pierreTheme.syntaxTheme }),
       diffStyle,
-      ...(diffOverflow !== undefined ? { overflow: diffOverflow } : {}),
-      ...(diffIndicators !== undefined ? { diffIndicators } : {}),
-      ...(lineDiffType !== undefined ? { lineDiffType } : {}),
-      ...(disableLineNumbers !== undefined ? { disableLineNumbers } : {}),
-      ...(disableBackground !== undefined ? { disableBackground } : {}),
-      ...(expandUnchanged !== undefined ? { expandUnchanged } : {}),
+      ...(diffOverflow === undefined ? {} : { overflow: diffOverflow }),
+      ...(diffIndicators === undefined ? {} : { diffIndicators }),
+      ...(lineDiffType === undefined ? {} : { lineDiffType }),
+      ...(disableLineNumbers === undefined ? {} : { disableLineNumbers }),
+      ...(disableBackground === undefined ? {} : { disableBackground }),
+      ...(expandUnchanged === undefined ? {} : { expandUnchanged }),
       enableLineSelection: !readOnly,
       enableGutterUtility: !readOnly,
       hunkSeparators: "line-info",
@@ -4232,7 +4230,7 @@ export const AllFilesCodeView: React.FC<AllFilesCodeViewProps> = ({
           key={`edit-selection:${selectionAnnotationRequest.filePath}:${selectionAnnotationRequest.lineStart}-${selectionAnnotationRequest.lineEnd}`}
           anchorRect={selectionAnnotationRequest.anchorRect}
           contextText={selectionAnnotationRequest.selectedText
-            .replaceAll(/\s+/g, " ")
+            .replaceAll(/\s+/gu, " ")
             .trim()}
           isGlobal={false}
           allowImages={false}

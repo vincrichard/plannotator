@@ -72,8 +72,8 @@ const live = (
   ...extra,
 });
 
-function questions(picked: boolean, messageId = M1): InboxQuestion[] {
-  return parseInboxQuestionBlocks(BODY).map((q) => ({
+const questions = (picked: boolean, messageId = M1): InboxQuestion[] =>
+  parseInboxQuestionBlocks(BODY).map((q) => ({
     key: q.key,
     position: q.position,
     kind: q.kind,
@@ -108,52 +108,47 @@ function questions(picked: boolean, messageId = M1): InboxQuestion[] {
     decision_draft: null,
     superseded_by: null,
   }));
-}
 
 /** The asking message; sent through a waking connection (`wakes`) unless said otherwise. */
-function asking(picked = false, wakes = true): InboxMessageWire {
-  return {
-    id: M1,
-    project_id: PROJECT.id,
-    thread_id: M1,
-    reply_to: null,
-    author: ASKER,
-    subject: "Retry policy for the nightly ledger sync",
-    body: BODY,
-    created_at: "2026-10-11T10:41:00.000Z",
-    resolved_at: null,
-    idempotency_key: null,
-    questions: questions(picked),
-    ...(wakes ? { wakes: true } : {}),
-  };
-}
+const asking = (picked = false, wakes = true): InboxMessageWire => ({
+  id: M1,
+  project_id: PROJECT.id,
+  thread_id: M1,
+  reply_to: null,
+  author: ASKER,
+  subject: "Retry policy for the nightly ledger sync",
+  body: BODY,
+  created_at: "2026-10-11T10:41:00.000Z",
+  resolved_at: null,
+  idempotency_key: null,
+  questions: questions(picked),
+  ...(wakes ? { wakes: true } : {}),
+});
 
-function threadOf(...messages: InboxMessageWire[]): InboxThread {
-  return {
-    thread_id: M1,
-    project: PROJECT,
-    subject: "Retry policy for the nightly ledger sync",
-    thread_name: null,
-    resolved_at: null,
-    messages,
-  };
-}
+const threadOf = (...messages: InboxMessageWire[]): InboxThread => ({
+  thread_id: M1,
+  project: PROJECT,
+  subject: "Retry policy for the nightly ledger sync",
+  thread_name: null,
+  resolved_at: null,
+  messages,
+});
 
-function personReply(extra: Partial<InboxMessageWire> = {}): InboxMessageWire {
-  return {
-    id: R1,
-    project_id: PROJECT.id,
-    thread_id: M1,
-    reply_to: M1,
-    author: { kind: "person" },
-    subject: null,
-    body: `Answered 1 question.\n\n${WORDS}`,
-    created_at: "2026-10-11T10:52:00.000Z",
-    resolved_at: null,
-    idempotency_key: "k",
-    ...extra,
-  };
-}
+const personReply = (
+  extra: Partial<InboxMessageWire> = {}
+): InboxMessageWire => ({
+  id: R1,
+  project_id: PROJECT.id,
+  thread_id: M1,
+  reply_to: M1,
+  author: { kind: "person" },
+  subject: null,
+  body: `Answered 1 question.\n\n${WORDS}`,
+  created_at: "2026-10-11T10:52:00.000Z",
+  resolved_at: null,
+  idempotency_key: "k",
+  ...extra,
+});
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -230,11 +225,13 @@ afterEach(() => {
   globalThis.fetch = savedFetch;
 });
 
-async function settle() {
+const settle = async () => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
 async function render(
   thread: InboxThread,
@@ -266,7 +263,7 @@ async function render(
   return host;
 }
 
-function button(el: HTMLElement, text: string): HTMLButtonElement {
+const button = (el: HTMLElement, text: string): HTMLButtonElement => {
   const found = [...el.querySelectorAll("button")].find(
     (b) => b.textContent?.trim() === text
   );
@@ -276,9 +273,9 @@ function button(el: HTMLElement, text: string): HTMLButtonElement {
     );
   }
   return found;
-}
+};
 
-async function writeReply(el: HTMLElement, words = WORDS) {
+const writeReply = async (el: HTMLElement, words = WORDS) => {
   act(() => {
     button(el, "Reply").click();
   });
@@ -293,7 +290,7 @@ async function writeReply(el: HTMLElement, words = WORDS) {
     text.dispatchEvent(new Event("input", { bubbles: true }));
   });
   return text;
-}
+};
 
 const replies = () => posted.filter((p) => p.path.endsWith("/reply"));
 const radio = (el: HTMLElement, session: string) =>
@@ -463,7 +460,9 @@ test.skipIf(!hasDom)(
       radio(el, "leave").click();
     });
     key(radio(el, "leave"), { key: "Escape" });
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
     await settle();
     expect(el.querySelector("[data-route-choice]")).toBeNull();
     const again = el.querySelector("textarea") as HTMLTextAreaElement;
@@ -580,7 +579,9 @@ test.skipIf(!hasDom)(
     act(() => {
       button(el, "Back to the reply").click();
     });
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
     await settle();
     expect(document.activeElement?.textContent).toBe("Send");
   }
@@ -848,26 +849,24 @@ test.skipIf(!hasDom)(
 // later update with no question. A Send of picks only answers A alone, so the
 // asker the window watches (and offers a choice for) is A, never B.
 const B = "msg_01M4HB2W6Q8X0P5T7R9V3K1N4D";
-function laterUpdate(): InboxMessageWire {
-  return {
-    id: B,
-    project_id: PROJECT.id,
-    thread_id: M1,
-    reply_to: M1,
-    author: {
-      kind: "agent",
-      host: "claude-code",
-      session: "ses_b",
-      name: null,
-    },
-    subject: null,
-    body: "Update: the nightly sync ran clean last night.",
-    created_at: "2026-10-11T10:45:00.000Z",
-    resolved_at: null,
-    idempotency_key: null,
-    wakes: true,
-  };
-}
+const laterUpdate = (): InboxMessageWire => ({
+  id: B,
+  project_id: PROJECT.id,
+  thread_id: M1,
+  reply_to: M1,
+  author: {
+    kind: "agent",
+    host: "claude-code",
+    session: "ses_b",
+    name: null,
+  },
+  subject: null,
+  body: "Update: the nightly sync ran clean last night.",
+  created_at: "2026-10-11T10:45:00.000Z",
+  resolved_at: null,
+  idempotency_key: null,
+  wakes: true,
+});
 
 test.skipIf(!hasDom)(
   "picks only on A's older question, the latest message from B, B ended: no choice opens, A gets the answer, B gets nothing",

@@ -24,35 +24,30 @@ import { getPlannotatorDataDir } from "./data-dir";
 /**
  * Get the drafts directory, creating it if needed.
  */
-export function getDraftDir(): string {
+export const getDraftDir = (): string => {
   const dir = join(getPlannotatorDataDir(), "drafts");
   mkdirSync(dir, { recursive: true });
   return dir;
-}
+};
 
 /**
  * Generate a stable key from content using truncated SHA-256.
  * Same content always produces the same key across server restarts.
  */
-export function contentHash(content: string): string {
-  return createHash("sha256").update(content).digest("hex").slice(0, 16);
-}
+export const contentHash = (content: string): string =>
+  createHash("sha256").update(content).digest("hex").slice(0, 16);
 
-function draftPath(key: string): string {
-  return join(getDraftDir(), `${key}.json`);
-}
+const draftPath = (key: string): string => join(getDraftDir(), `${key}.json`);
 
-function tombstonePath(key: string): string {
-  return join(getDraftDir(), `${key}.deleted.json`);
-}
+const tombstonePath = (key: string): string =>
+  join(getDraftDir(), `${key}.deleted.json`);
 
-function readGeneration(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0
+const readGeneration = (value: unknown): number | null =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
     : null;
-}
 
-function readTombstoneGeneration(key: string): number | null {
+const readTombstoneGeneration = (key: string): number | null => {
   const filePath = tombstonePath(key);
   try {
     if (!existsSync(filePath)) {
@@ -65,7 +60,7 @@ function readTombstoneGeneration(key: string): number | null {
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Generation recorded by the key's delete tombstone, or null when the key has
@@ -73,11 +68,10 @@ function readTombstoneGeneration(key: string): number | null {
  * logical draft under several keys (PR review drafts, see review-draft.ts) and
  * must let one key's tombstone guard the others.
  */
-export function getDraftTombstoneGeneration(key: string): number | null {
-  return readTombstoneGeneration(key);
-}
+export const getDraftTombstoneGeneration = (key: string): number | null =>
+  readTombstoneGeneration(key);
 
-function readStoredDraftGeneration(key: string): number | null {
+const readStoredDraftGeneration = (key: string): number | null => {
   const filePath = draftPath(key);
   try {
     if (!existsSync(filePath)) {
@@ -90,22 +84,25 @@ function readStoredDraftGeneration(key: string): number | null {
   } catch {
     return null;
   }
-}
+};
 
-export function getDraftGeneration(key: string): number | null {
+export const getDraftGeneration = (key: string): number | null => {
   const generations = [
     readStoredDraftGeneration(key),
     readTombstoneGeneration(key),
   ].filter((value): value is number => value !== null);
   return generations.length > 0 ? Math.max(...generations) : null;
-}
+};
 
-function writeTombstoneGeneration(key: string, draftGeneration: number): void {
+const writeTombstoneGeneration = (
+  key: string,
+  draftGeneration: number
+): void => {
   const filePath = tombstonePath(key);
   writeFileSync(filePath, JSON.stringify({ draftGeneration }), "utf-8");
-}
+};
 
-function clearTombstone(key: string): void {
+const clearTombstone = (key: string): void => {
   const filePath = tombstonePath(key);
   try {
     if (existsSync(filePath)) {
@@ -114,12 +111,12 @@ function clearTombstone(key: string): void {
   } catch {
     // Ignore cleanup failures.
   }
-}
+};
 
 /**
  * Save a draft to disk.
  */
-export function saveDraft(key: string, data: object): boolean {
+export const saveDraft = (key: string, data: object): boolean => {
   const draftGeneration = readGeneration(
     (data as { draftGeneration?: unknown }).draftGeneration
   );
@@ -151,12 +148,12 @@ export function saveDraft(key: string, data: object): boolean {
     clearTombstone(key);
   }
   return true;
-}
+};
 
 /**
  * Load a draft from disk. Returns null if not found.
  */
-export function loadDraft(key: string): object | null {
+export const loadDraft = (key: string): object | null => {
   const filePath = draftPath(key);
   try {
     if (!existsSync(filePath)) {
@@ -178,12 +175,12 @@ export function loadDraft(key: string): object | null {
   } catch {
     return null;
   }
-}
+};
 
 /**
  * Delete a draft from disk. No-op if not found.
  */
-export function deleteDraft(key: string, draftGeneration?: number): void {
+export const deleteDraft = (key: string, draftGeneration?: number): void => {
   const filePath = draftPath(key);
   try {
     const generation = readGeneration(draftGeneration);
@@ -205,4 +202,4 @@ export function deleteDraft(key: string, draftGeneration?: number): void {
   } catch {
     // Ignore delete failures
   }
-}
+};

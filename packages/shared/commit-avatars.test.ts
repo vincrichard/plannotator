@@ -98,7 +98,9 @@ describe("createCommitAvatarResolver", () => {
     exitCode: 1,
   });
 
-  function makeRunner(handler: (cmd: string, args: string[]) => CommandResult) {
+  const makeRunner = (
+    handler: (cmd: string, args: string[]) => CommandResult
+  ) => {
     const calls: { cmd: string; args: string[] }[] = [];
     return {
       calls,
@@ -109,7 +111,7 @@ describe("createCommitAvatarResolver", () => {
         },
       },
     };
-  }
+  };
 
   test("resolves GitHub avatars by email with one commits-list fetch, memoized across pages", async () => {
     const { calls, runner } = makeRunner((cmd) => {
@@ -227,7 +229,8 @@ describe("createCommitAvatarResolver", () => {
     const start = Date.now();
     const first = await resolver.resolve("/repo", ["dev@example.com"]);
     expect(Date.now() - start).toBeLessThan(1000);
-    expect(first.size).toBe(0); // initials fallback, response not held hostage
+    // initials fallback, response not held hostage
+    expect(first.size).toBe(0);
 
     // The background fetch completes later; its results serve the next call
     // (timeout must NOT have memoized the email as a permanent miss).
@@ -241,7 +244,9 @@ describe("createCommitAvatarResolver", () => {
         ])
       )
     );
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => {
+      setTimeout(r, 0);
+    });
     const second = await resolver.resolve("/repo", ["dev@example.com"]);
     expect(second.get("dev@example.com")).toBe("https://avatars.example/dev");
   });

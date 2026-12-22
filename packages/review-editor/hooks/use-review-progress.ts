@@ -24,7 +24,7 @@ const MAX_CHANGES_PER_REQUEST = 1000;
  * a quick check/uncheck cannot arrive in reverse order. Each captures its own
  * snapshot; neither late loads nor late writes may affect a different review.
  */
-export function useReviewProgress({
+export const useReviewProgress = ({
   snapshotId,
   contextKey,
   enabled,
@@ -36,7 +36,7 @@ export function useReviewProgress({
   enabled: boolean;
   setViewedFiles: (files: Set<string>) => void;
   setSuppressedFiles: Dispatch<SetStateAction<Set<string>>>;
-}) {
+}) => {
   const snapshot = useMemo(
     () => ({
       id: enabled ? snapshotId : undefined,
@@ -218,7 +218,7 @@ export function useReviewProgress({
   useEffect(() => {
     load(snapshot);
     return () => {
-      snapshot.loadVersion++;
+      snapshot.loadVersion += 1;
     };
   }, [snapshot, load]);
 
@@ -278,4 +278,4 @@ export function useReviewProgress({
     persistViewed,
     flush,
   };
-}
+};

@@ -18,12 +18,12 @@
  * anywhere, so the 127/8 rung requires exactly four numeric octets. WHATWG
  * URL parsing canonicalizes numeric spellings (127.1, 0177.0.0.1,
  * 2130706433) to dotted-decimal before a hostname reaches this check. */
-export function isLoopbackHostname(hostname: string): boolean {
+export const isLoopbackHostname = (hostname: string): boolean => {
   const host = hostname.toLowerCase();
   if (host === "localhost" || host === "::1" || host === "[::1]") {
     return true;
   }
-  const octets = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  const octets = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u.exec(host);
   if (!octets) {
     return false;
   }
@@ -32,17 +32,17 @@ export function isLoopbackHostname(hostname: string): boolean {
     Number(octets[2]) <= 255 &&
     Number(octets[3]) <= 255
   );
-}
+};
 
 /**
  * True when `hostHeader` is `<loopback name>:<port>`: `localhost`, any
  * `127.x.y.z` literal, or `[::1]`, followed by exactly this server's port.
  * A missing port, another port, or any other name is refused.
  */
-export function isLoopbackHostHeader(
+export const isLoopbackHostHeader = (
   hostHeader: string | null | undefined,
   port: number | null | undefined
-): boolean {
+): boolean => {
   if (
     !hostHeader ||
     typeof port !== "number" ||
@@ -73,8 +73,8 @@ export function isLoopbackHostHeader(
     hostname = value.slice(0, colon);
     portText = value.slice(colon + 1);
   }
-  if (!/^\d{1,5}$/.test(portText) || Number(portText) !== port) {
+  if (!/^\d{1,5}$/u.test(portText) || Number(portText) !== port) {
     return false;
   }
   return isLoopbackHostname(hostname);
-}
+};

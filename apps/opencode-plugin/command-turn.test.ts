@@ -21,7 +21,7 @@ class FakeSession {
   }
 }
 
-function makeClient() {
+const makeClient = () => {
   const transport = { sent: [] as unknown[] };
   return {
     transport,
@@ -30,7 +30,7 @@ function makeClient() {
       app: { log: mock((_entry: unknown) => {}) },
     },
   };
-}
+};
 
 function prompt(id: string, text: string, extra: Record<string, unknown> = {}) {
   return { path: { id }, body: { ...extra, parts: [{ type: "text", text }] } };
@@ -99,13 +99,15 @@ interface HostAgent {
   variant?: string;
 }
 interface Host {
-  agents: HostAgent[]; // object order == GET /agent order in these fixtures
+  // object order == GET /agent order in these fixtures
+  agents: HostAgent[];
   defaultAgent?: string;
   sessionModel?: { providerID: string; modelID: string };
-  variants: Record<string, string[]>; // "provider/model" -> offered variants
+  // "provider/model" -> offered variants
+  variants: Record<string, string[]>;
   hostVersion?: string;
 }
-function oldPromptMessage(host: Host, agentName: string | undefined) {
+const oldPromptMessage = (host: Host, agentName: string | undefined) => {
   const ag = agentName
     ? host.agents.find((a) => a.name === agentName)!
     : host.defaultAgent
@@ -129,13 +131,13 @@ function oldPromptMessage(host: Host, agentName: string | undefined) {
       ...(variant && { variant }),
     },
   };
-}
+};
 
-function newCommandMessage(
+const newCommandMessage = (
   host: Host,
   namedAgent: string | undefined,
   commandMessage: Record<string, unknown>
-) {
+) => {
   const target = resolveFeedbackTarget({
     namedAgent,
     agents: host.agents,
@@ -156,7 +158,7 @@ function newCommandMessage(
   });
   expect(applied).toBe(true);
   return message;
-}
+};
 
 const HOST: Host = {
   agents: [
@@ -322,10 +324,10 @@ describe("retargetCommandMessage", () => {
 // model, unchecked), v1.2.0 (agent variant when the message's model offers
 // it) and v1.3.14+ (offered AND on the agent's own model, `&& same`); the
 // version boundaries come from scanning every v1.x tag.
-function olderEraPromptMessage(
+const olderEraPromptMessage = (
   host: Host & { hostVersion: string },
   agentName: string | undefined
-) {
+) => {
   const [, minor, patch] = host.hostVersion.split(".").map(Number);
   const ag = agentName
     ? host.agents.find((a) => a.name === agentName)!
@@ -349,7 +351,7 @@ function olderEraPromptMessage(
     model: { providerID: model.providerID, modelID: model.modelID },
     variant,
   };
-}
+};
 
 describe("older OpenCode 1 versions keep the variant top-level", () => {
   const TUI_OLD = {
@@ -411,7 +413,8 @@ describe("default agent when no default_agent is set", () => {
   // differ once `build` is disabled or hidden.
   test("prefers the built-in order over the listing's name order", () => {
     const agents = [
-      { name: "alpha", mode: "primary" }, // a custom agent, sorted first by name
+      // a custom agent, sorted first by name
+      { name: "alpha", mode: "primary" },
       { name: "build", mode: "primary", hidden: true },
       { name: "plan", mode: "primary" },
     ];
@@ -440,7 +443,8 @@ describe("agentVariantRule boundaries", () => {
         namedAgent: "reviewer",
         agents: HOST.agents,
         hostVersion: version,
-        modelVariants: () => [], // the model offers nothing
+        // the model offers nothing
+        modelVariants: () => [],
       });
       expect(target?.variant).toBe("max");
     }
@@ -456,7 +460,8 @@ describe("CommandMessageAgents", () => {
   test("reports retargeted user messages under the agent they were built with", () => {
     const agents = new CommandMessageAgents();
     agents.record("msg_2", "plan", "build");
-    agents.record("msg_3", "build", "build"); // not retargeted: nothing to restore
+    // not retargeted: nothing to restore
+    agents.record("msg_3", "build", "build");
     const response = {
       data: [
         { info: { id: "msg_1", role: "user", agent: "build" } },
@@ -472,7 +477,8 @@ describe("CommandMessageAgents", () => {
       "build",
       "build",
     ]);
-    expect(response.data[1].info.agent).toBe("build"); // the host's response is not mutated
+    // the host's response is not mutated
+    expect(response.data[1].info.agent).toBe("build");
   });
 
   test("forgets the oldest record past its bound", () => {

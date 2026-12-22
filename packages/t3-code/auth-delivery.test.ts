@@ -14,13 +14,13 @@ afterEach(() => {
     rmSync(root, { recursive: true, force: true });
   }
 });
-function credentials(
+const credentials = (
   url = new URL("http://127.0.0.1:3773/mcp")
-): T3Credentials {
+): T3Credentials => {
   const root = mkdtempSync(join(tmpdir(), "plannotator-t3-auth-"));
   roots.push(root);
   return new T3Credentials(root, url);
-}
+};
 
 describe("T3 OAuth and durable sends", () => {
   test("registration requests authorization-code-only public credentials", () => {
@@ -50,7 +50,7 @@ describe("T3 OAuth and durable sends", () => {
       async call(_name, args) {
         const key = String(args.clientRequestId);
         if (!receipts.has(key)) {
-          inserted++;
+          inserted += 1;
           receipts.set(key, {
             threadId: args.threadId,
             messageId: "message",
@@ -94,7 +94,7 @@ describe("T3 OAuth and durable sends", () => {
     const thread = new T3Thread(
       {
         async call() {
-          sends++;
+          sends += 1;
           throw new Error("Lost response");
         },
       },
@@ -157,7 +157,7 @@ describe("T3 OAuth and durable sends", () => {
           });
         }
         const token = (request.headers.get("authorization") ?? "").replace(
-          /^Bearer /,
+          /^Bearer /u,
           ""
         );
         if (token !== accepted) {
@@ -264,7 +264,7 @@ describe("T3 OAuth and durable sends", () => {
           const form = await request.formData();
           expect(form.get("grant_type")).toBe("authorization_code");
           expect(form.get("code_verifier")).toBeString();
-          tokenExchanges++;
+          tokenExchanges += 1;
           expect((await fetch(callbackUrl!)).status).toBe(403);
           return Response.json({
             access_token: "test-access",

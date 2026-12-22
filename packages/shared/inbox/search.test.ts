@@ -73,11 +73,11 @@ const ASK = (prompt: string, choices: string[], extra = "") =>
 
 let clock = Date.parse("2026-10-01T10:00:00Z");
 
-async function built(store: InboxStore) {
+const built = async (store: InboxStore) => {
   const index = new InboxSearchIndex(store);
   await index.ensureBuilt();
   return index;
-}
+};
 
 const search = (
   index: InboxSearchIndex,
@@ -91,21 +91,19 @@ const messageIds = (answer: InboxSearchAnswer) =>
 const marked = (text: string, marks: [number, number][]) =>
   marks.map(([a, l]) => text.slice(a, a + l));
 
-function attachment(name: string, path: string): InboxAttachment {
-  return {
-    id: inboxId("att"),
-    path,
-    named_path: null,
-    name,
-    kind: "markdown",
-    sent_sha256: "0".repeat(64),
-    size: 10,
-    sent_at: new Date().toISOString(),
-    sent_mtime: new Date().toISOString(),
-  };
-}
+const attachment = (name: string, path: string): InboxAttachment => ({
+  id: inboxId("att"),
+  path,
+  named_path: null,
+  name,
+  kind: "markdown",
+  sent_sha256: "0".repeat(64),
+  size: 10,
+  sent_at: new Date().toISOString(),
+  sent_mtime: new Date().toISOString(),
+});
 
-function decision(
+const decision = (
   store: InboxStore,
   projectId: string,
   text: string,
@@ -115,7 +113,7 @@ function decision(
     threadId?: string | null;
     state?: InboxDecision["state"];
   } = {}
-): InboxDecision {
+): InboxDecision => {
   const record: InboxDecision = {
     id: inboxId("dec"),
     project_id: projectId,
@@ -138,7 +136,7 @@ function decision(
   };
   store.writeDecision(record);
   return record;
-}
+};
 
 describe("text the index reads", () => {
   test("a body: question blocks, images and link targets out; link labels and code kept", () => {
@@ -312,7 +310,7 @@ describe("groups and rows", () => {
       ).toEqual(
         q
           .toLowerCase()
-          .split(/[\s-]+/)
+          .split(/[\s-]+/u)
           .map((w) => w)
       );
     }
@@ -344,7 +342,7 @@ describe("groups and rows", () => {
   test("Show all: one group from an offset; totals stay whole", async () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
-    for (let i = 0; i < 23; i++) {
+    for (let i = 0; i < 23; i += 1) {
       store.sendMessage({
         project_id: project.id,
         author: CLAUDE,
@@ -371,7 +369,7 @@ describe("groups and rows", () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
     const ids: string[] = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 8; i += 1) {
       ids.push(
         store.sendMessage({
           project_id: project.id,
@@ -551,9 +549,9 @@ describe("identifiers", () => {
       Bun.hash(`${seed}c`).toString(16).padStart(16, "0")
     ).slice(0, 40);
   /** Two different ids whose whole-value hashes fall in one bucket (a birthday search). */
-  function collidingIds(): [string, string] {
+  const collidingIds = (): [string, string] => {
     const seen = new Map<number, string>();
-    for (let i = 0; ; i++) {
+    for (let i = 0; ; i += 1) {
       const id = hex40(`c${i}`);
       const hash = fnvString(id);
       const other = seen.get(hash % ID_BUCKETS);
@@ -562,13 +560,13 @@ describe("identifiers", () => {
       }
       seen.set(hash % ID_BUCKETS, id);
     }
-  }
+  };
 
   test("hashes, ULIDs, UUIDs and timestamps are found by their whole value among thousands", async () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
     const ids: { id: string; message: string }[] = [];
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < 3000; i += 1) {
       const hash = hex40(`h${i}`);
       const ulid =
         `01M4V7${Bun.hash(`u${i}`).toString(32).toUpperCase().padStart(14, "0")}${i}`.slice(
@@ -718,9 +716,9 @@ describe("identifiers", () => {
     const store = open();
     const project = store.ensureProject({ name: "logs", root: "/w/logs" });
     let sample = "";
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 40; i += 1) {
       const lines: string[] = [];
-      for (let k = 0; k < 500; k++) {
+      for (let k = 0; k < 500; k += 1) {
         const sha = hex40(`l${i}-${k}`).slice(0, 12);
         if (i === 3 && k === 5) {
           sample = sha;
@@ -772,7 +770,7 @@ describe("identifiers", () => {
 });
 
 describe("filters", () => {
-  async function world() {
+  const world = async () => {
     const store = open();
     const api = store.ensureProject({ name: "api", root: "/w/api" });
     const web = store.ensureProject({ name: "web", root: "/w/web" });
@@ -835,7 +833,7 @@ describe("filters", () => {
       fresh,
       archived,
     };
-  }
+  };
 
   test("status follows the thread's section; Archived means resolved; other statuses leave archived threads out", async () => {
     const w = await world();
@@ -1052,7 +1050,7 @@ describe("the index follows the store", () => {
   test("the build runs in slices that yield, and a search and a write during the build are both answered", async () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 300; i += 1) {
       store.sendMessage({
         project_id: project.id,
         author: CLAUDE,
@@ -1068,18 +1066,20 @@ describe("the index follows the store", () => {
       sliceMs: 2,
       now: () => fake++,
       yieldNow: () =>
-        new Promise((r) =>
+        new Promise((r) => {
           setImmediate(() => {
             yields += 1;
             r();
-          })
-        ),
+          });
+        }),
     });
     const first = index.ensureBuilt();
     const second = index.ensureBuilt();
     expect(second).toBe(first);
     // A write lands while the build is under way.
-    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => {
+      setImmediate(r);
+    });
     const late = store.sendMessage({
       project_id: project.id,
       author: CLAUDE,
@@ -1098,7 +1098,7 @@ describe("the index follows the store", () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });
     const ids: string[] = [];
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 50; i += 1) {
       ids.push(
         store.sendMessage({
           project_id: project.id,

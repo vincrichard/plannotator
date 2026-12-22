@@ -16,14 +16,14 @@ import type { SkillCatalogEntry } from "./skill-references";
 
 const realFetch = globalThis.fetch;
 
-function stubFetch(impl: () => Promise<Response> | Response) {
+const stubFetch = (impl: () => Promise<Response> | Response) => {
   let calls = 0;
   globalThis.fetch = ((..._args: unknown[]) => {
-    calls++;
+    calls += 1;
     return Promise.resolve(impl());
   }) as typeof fetch;
   return () => calls;
-}
+};
 
 // Reset BEFORE each test as well as after: other suites in the same process
 // (e.g. packages/editor mounting App, which primes the catalog) may leave a
@@ -54,8 +54,10 @@ describe("fetchSkillCatalog", () => {
             humanOnly: false,
           },
           { name: "plannotator-review", root: "claude", humanOnly: true },
-          { name: "", root: "claude", humanOnly: false }, // dropped: no name
-          { name: "weird-root", root: "somewhere", humanOnly: false }, // root falls back
+          // dropped: no name
+          { name: "", root: "claude", humanOnly: false },
+          // root falls back
+          { name: "weird-root", root: "somewhere", humanOnly: false },
         ],
       })
     );
@@ -154,12 +156,14 @@ describe("skillCatalogTransport seam", () => {
     );
     setSkillCatalogTransport(async () => [
       { name: "host-skill", root: "claude", humanOnly: false },
-      { name: "", root: "claude", humanOnly: false }, // dropped
+      // dropped
+      { name: "", root: "claude", humanOnly: false },
     ]);
 
     const skills = await fetchSkillCatalog();
     expect(skills.map((s) => s.name)).toEqual(["host-skill"]);
-    expect(calls()).toBe(0); // fetch never consulted
+    // fetch never consulted
+    expect(calls()).toBe(0);
 
     resetSkillCatalogTransport();
     resetSkillCatalogCache();
@@ -185,7 +189,7 @@ describe("primeSkillContentsForExport", () => {
     },
   ];
 
-  function stubCatalogAndContent() {
+  const stubCatalogAndContent = () => {
     setSkillCatalogTransport(
       async () => HUMAN_ONLY_CATALOG as SkillCatalogEntry[]
     );
@@ -202,7 +206,7 @@ describe("primeSkillContentsForExport", () => {
       };
     });
     return requested;
-  }
+  };
 
   test("fetches only the HUMAN-ONLY skills the texts reference, and registers them for export", async () => {
     const requested = stubCatalogAndContent();

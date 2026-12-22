@@ -26,10 +26,10 @@ const HOOK_RELATIVE = "compound/enterplanmode-improve-hook.txt";
 
 let dataDir = "";
 
-function writeHook(filePath: string, content: string): void {
+const writeHook = (filePath: string, content: string): void => {
   mkdirSync(dirname(filePath), { recursive: true });
   writeFileSync(filePath, content);
-}
+};
 
 beforeEach(() => {
   env.reset();

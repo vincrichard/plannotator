@@ -78,7 +78,7 @@ afterAll(() => {
   }
 });
 
-async function denyWith(body: Record<string, unknown>) {
+const denyWith = async (body: Record<string, unknown>) => {
   const plan = `# Pi plan answered test ${Math.random().toString(36).slice(2, 10)}\n\nStep one.\n`;
   createdPlans.push(plan);
   const server = await startPlanReviewServer({
@@ -97,7 +97,7 @@ async function denyWith(body: Record<string, unknown>) {
   } finally {
     server.stop();
   }
-}
+};
 
 // Exactly what apps/pi-extension/index.ts sends back to the agent on deny.
 const piMessage = (decision: { feedback?: string; answersOnly?: boolean }) =>

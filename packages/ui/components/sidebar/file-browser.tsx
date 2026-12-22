@@ -59,17 +59,15 @@ interface AggregateWorkspaceChange {
 // Display-name stripping only — deliberately narrower than the annotatable
 // set. Config files (config.yaml vs config.json) keep their extensions so
 // same-named siblings stay distinguishable in the tree.
-const FILE_EXTENSION_RE = /\.(mdx?|txt|html?)$/i;
+const FILE_EXTENSION_RE = /\.(mdx?|txt|html?)$/iu;
 
-function normalizeFilterText(value: string): string {
-  return value.replaceAll("\\", "/").toLowerCase();
-}
+const normalizeFilterText = (value: string): string =>
+  value.replaceAll("\\", "/").toLowerCase();
 
-export function getFileTreeFilterTokens(query: string): string[] {
-  return normalizeFilterText(query).trim().split(/\s+/).filter(Boolean);
-}
+export const getFileTreeFilterTokens = (query: string): string[] =>
+  normalizeFilterText(query).trim().split(/\s+/u).filter(Boolean);
 
-function nodeMatchesFilter(node: VaultNode, tokens: string[]): boolean {
+const nodeMatchesFilter = (node: VaultNode, tokens: string[]): boolean => {
   if (tokens.length === 0) {
     return true;
   }
@@ -78,12 +76,12 @@ function nodeMatchesFilter(node: VaultNode, tokens: string[]): boolean {
     `${node.name} ${displayName} ${node.path}`
   );
   return tokens.every((token) => haystack.includes(token));
-}
+};
 
-export function filterFileTree(
+export const filterFileTree = (
   nodes: VaultNode[],
   tokens: string[]
-): VaultNode[] {
+): VaultNode[] => {
   if (tokens.length === 0) {
     return nodes;
   }
@@ -103,29 +101,28 @@ export function filterFileTree(
     }
     return [{ ...node, children }];
   });
-}
+};
 
-export function normalizePathForLookup(path: string): string {
-  return normalizeBrowserPath(path);
-}
+export const normalizePathForLookup = (path: string): string =>
+  normalizeBrowserPath(path);
 
-function joinLookupPath(rootPath: string, relativePath: string): string {
+const joinLookupPath = (rootPath: string, relativePath: string): string => {
   const root = normalizePathForLookup(rootPath);
-  const relative = normalizePathForLookup(relativePath).replace(/^\/+/, "");
+  const relative = normalizePathForLookup(relativePath).replace(/^\/+/u, "");
   if (!relative || relative === ".") {
     return root;
   }
-  if (root === "/" || /^[A-Za-z]:\/$/.test(root)) {
+  if (root === "/" || /^[A-Za-z]:\/$/u.test(root)) {
     return normalizePathForLookup(`${root}${relative}`);
   }
   return normalizePathForLookup(`${root}/${relative}`);
-}
+};
 
-export function getPathLookupCandidates(
+export const getPathLookupCandidates = (
   absolutePath: string,
   relativePath?: string,
   workspaceStatus?: WorkspaceStatusPayload
-): string[] {
+): string[] => {
   const candidates = [absolutePath, normalizePathForLookup(absolutePath)];
   if (relativePath && workspaceStatus?.rootPath) {
     candidates.push(joinLookupPath(workspaceStatus.rootPath, relativePath));
@@ -139,12 +136,12 @@ export function getPathLookupCandidates(
     seen.add(normalized);
     return true;
   });
-}
+};
 
-function getPathMapValue<T>(
+const getPathMapValue = <T,>(
   map: Map<string, T> | undefined,
   paths: string | string[]
-): T | undefined {
+): T | undefined => {
   if (!map) {
     return undefined;
   }
@@ -166,12 +163,12 @@ function getPathMapValue<T>(
     }
   }
   return undefined;
-}
+};
 
-function pathSetHas(
+const pathSetHas = (
   paths: Set<string> | undefined,
   candidates: string | string[]
-): boolean {
+): boolean => {
   if (!paths) {
     return false;
   }
@@ -193,23 +190,22 @@ function pathSetHas(
     }
   }
   return false;
-}
+};
 
-export function getFileEditStatus(
+export const getFileEditStatus = (
   absolutePath: string,
   editStatuses?: Map<string, FileEditStatus>,
   relativePath?: string,
   workspaceStatus?: WorkspaceStatusPayload
-): FileEditStatus | undefined {
-  return getPathMapValue(
+): FileEditStatus | undefined =>
+  getPathMapValue(
     editStatuses,
     getPathLookupCandidates(absolutePath, relativePath, workspaceStatus)
   );
-}
 
-function normalizeWorkspaceStatus(
+const normalizeWorkspaceStatus = (
   workspaceStatus?: WorkspaceStatusPayload
-): WorkspaceStatusPayload | undefined {
+): WorkspaceStatusPayload | undefined => {
   if (!workspaceStatus) {
     return workspaceStatus;
   }
@@ -222,9 +218,9 @@ function normalizeWorkspaceStatus(
     files[normalizedPath] = {
       ...change,
       path: normalizedPath,
-      ...(normalizedOldPath !== undefined
-        ? { oldPath: normalizedOldPath }
-        : {}),
+      ...(normalizedOldPath === undefined
+        ? {}
+        : { oldPath: normalizedOldPath }),
     };
   }
   return {
@@ -232,15 +228,15 @@ function normalizeWorkspaceStatus(
     rootPath: normalizePathForLookup(workspaceStatus.rootPath),
     files,
   };
-}
+};
 
 /** Recursively sum annotation counts for all descendant files of a folder node */
-function getAggregateCount(
+const getAggregateCount = (
   node: VaultNode,
   dirPath: string,
   counts: Map<string, number>,
   workspaceStatus?: WorkspaceStatusPayload
-): number {
+): number => {
   if (node.type === "file") {
     return (
       getPathMapValue(
@@ -258,13 +254,13 @@ function getAggregateCount(
     total += getAggregateCount(child, dirPath, counts, workspaceStatus);
   }
   return total;
-}
+};
 
-export function getWorkspaceChange(
+export const getWorkspaceChange = (
   absolutePath: string,
   workspaceStatus?: WorkspaceStatusPayload,
   relativePath?: string
-): WorkspaceFileChange | undefined {
+): WorkspaceFileChange | undefined => {
   const files = workspaceStatus?.files;
   if (!files) {
     return undefined;
@@ -279,8 +275,8 @@ export function getWorkspaceChange(
     const candidate = candidates[index];
     const normalized = normalizedCandidates[index];
     const direct =
-      (candidate !== undefined ? files[candidate] : undefined) ??
-      (normalized !== undefined ? files[normalized] : undefined);
+      (candidate === undefined ? undefined : files[candidate]) ??
+      (normalized === undefined ? undefined : files[normalized]);
     if (direct) {
       return direct;
     }
@@ -291,22 +287,19 @@ export function getWorkspaceChange(
     }
   }
   return undefined;
-}
+};
 
-export function isFileTreeSelectionDisabled(
+export const isFileTreeSelectionDisabled = (
   workspaceChange: WorkspaceFileChange | undefined,
   editStatus: FileEditStatus | undefined
-): boolean {
-  return (
-    workspaceChange?.status === "deleted" && editStatus?.status !== "missing"
-  );
-}
+): boolean =>
+  workspaceChange?.status === "deleted" && editStatus?.status !== "missing";
 
-export function getAggregateWorkspaceChange(
+export const getAggregateWorkspaceChange = (
   node: VaultNode,
   dirPath: string,
   workspaceStatus?: WorkspaceStatusPayload
-): AggregateWorkspaceChange {
+): AggregateWorkspaceChange => {
   if (node.type === "file") {
     const change = getWorkspaceChange(
       `${dirPath}/${node.path}`,
@@ -332,7 +325,7 @@ export function getAggregateWorkspaceChange(
     },
     { additions: 0, deletions: 0, files: 0 }
   );
-}
+};
 
 const TreeNode: React.FC<{
   node: VaultNode;
@@ -460,7 +453,7 @@ const TreeNode: React.FC<{
     );
   }
 
-  const displayName = node.name.replace(/\.(mdx?|txt|html?)$/i, "");
+  const displayName = node.name.replace(/\.(mdx?|txt|html?)$/iu, "");
   const lookupCandidates = getPathLookupCandidates(
     absolutePath,
     node.path,

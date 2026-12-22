@@ -20,7 +20,8 @@ type ShareableImage = string | [string, string];
 
 // Minimal shareable annotation format: [type, originalText, text?, author?, images?, quickLabel?]
 export type ShareableAnnotation =
-  | ["D", string, string | null, (ShareableImage[] | undefined)?] // Deletion: type, original, author, images
+  // Deletion: type, original, author, images
+  | ["D", string, string | null, (ShareableImage[] | undefined)?]
   | [
       "C",
       string,
@@ -28,17 +29,25 @@ export type ShareableAnnotation =
       string | null,
       (ShareableImage[] | undefined)?,
       (1 | undefined)?,
-    ] // Comment: type, original, comment, author, images, isQuickLabel
-  | ["G", string, string | null, (ShareableImage[] | undefined)?]; // Global Comment: type, comment, author, images
+      // Comment: type, original, comment, author, images, isQuickLabel
+    ]
+  // Global Comment: type, comment, author, images
+  | ["G", string, string | null, (ShareableImage[] | undefined)?];
 
 export interface SharePayload {
-  p: string; // plan markdown
+  // plan markdown
+  p: string;
   a: ShareableAnnotation[];
-  g?: ShareableImage[]; // global attachments (path strings or [path, name] tuples)
-  d?: (string | null)[]; // diffContext per annotation, parallel to `a`
-  s?: (string | undefined)[]; // source per annotation (external tool identifier), parallel to `a`
-  h?: string; // raw HTML content (direct HTML rendering mode)
-  r?: "html"; // render mode flag (omitted = markdown)
+  // global attachments (path strings or [path, name] tuples)
+  g?: ShareableImage[];
+  // diffContext per annotation, parallel to `a`
+  d?: (string | null)[];
+  // source per annotation (external tool identifier), parallel to `a`
+  s?: (string | undefined)[];
+  // raw HTML content (direct HTML rendering mode)
+  h?: string;
+  // render mode flag (omitted = markdown)
+  r?: "html";
 }
 
 /**
@@ -55,10 +64,10 @@ export interface SharePayload {
  * exactly as they do today — `diagramAnchor` is dropped like `htmlAnchor`
  * (see sharing.multiTarget.test.ts).
  */
-export function shareableDocumentMarkdown(
+export const shareableDocumentMarkdown = (
   markdown: string,
   renderAs: DocumentRenderAs | undefined
-): string {
+): string => {
   if (!isDiagramRenderKind(renderAs) || markdown === "") {
     return markdown;
   }
@@ -66,15 +75,15 @@ export function shareableDocumentMarkdown(
   // A diagram source can itself contain a ``` run only in a comment/label;
   // a four-backtick fence keeps such a body intact.
   const fence = markdown.includes("```") ? "````" : "```";
-  return `${fence}${language}\n${markdown.replace(/\n+$/, "")}\n${fence}`;
-}
+  return `${fence}${language}\n${markdown.replace(/\n+$/u, "")}\n${fence}`;
+};
 
 /**
  * Convert ShareableImage[] to ImageAttachment[] (handles old plain-string format)
  */
-export function parseShareableImages(
+export const parseShareableImages = (
   raw: ShareableImage[] | undefined
-): ImageAttachment[] | undefined {
+): ImageAttachment[] | undefined => {
   if (!raw?.length) {
     return undefined;
   }
@@ -85,24 +94,24 @@ export function parseShareableImages(
         img
           .split("/")
           .pop()
-          ?.replace(/\.[^.]+$/, "") || "image";
+          ?.replace(/\.[^.]+$/u, "") || "image";
       return { path: img, name };
     }
     return { path: img[0], name: img[1] };
   });
-}
+};
 
 /**
  * Convert ImageAttachment[] to ShareableImage[] for compact serialization
  */
-export function toShareableImages(
+export const toShareableImages = (
   images: ImageAttachment[] | undefined
-): ShareableImage[] | undefined {
+): ShareableImage[] | undefined => {
   if (!images?.length) {
     return undefined;
   }
   return images.map((img) => [img.path, img.name]);
-}
+};
 
 // Re-export compress/decompress from shared package (single source of truth)
 export { compress, decompress };
@@ -110,8 +119,8 @@ export { compress, decompress };
 /**
  * Convert full Annotation objects to minimal shareable format
  */
-export function toShareable(annotations: Annotation[]): ShareableAnnotation[] {
-  return annotations.map((ann) => {
+export const toShareable = (annotations: Annotation[]): ShareableAnnotation[] =>
+  annotations.map((ann) => {
     const author = ann.author || null;
     const images = toShareableImages(ann.images);
 
@@ -143,18 +152,17 @@ export function toShareable(annotations: Annotation[]): ShareableAnnotation[] {
       images,
     ] as ShareableAnnotation;
   });
-}
 
 /**
  * Convert shareable format back to full Annotation objects
  * Note: blockId, offsets, and meta will need to be populated separately
  * by finding the text in the rendered document.
  */
-export function fromShareable(
+export const fromShareable = (
   data: ShareableAnnotation[],
   diffContexts?: (string | null)[] | null,
   sources?: (string | undefined)[] | null
-): Annotation[] {
+): Annotation[] => {
   const typeMap: Record<string, AnnotationType> = {
     D: AnnotationType.DELETION,
     C: AnnotationType.COMMENT,
@@ -181,7 +189,7 @@ export function fromShareable(
         originalText: "",
         createdA: Date.now() + index,
         ...(author ? { author } : {}),
-        ...(parsedImages !== undefined ? { images: parsedImages } : {}),
+        ...(parsedImages === undefined ? {} : { images: parsedImages }),
         ...(sources?.[index] ? { source: sources[index] } : {}),
       };
     }
@@ -206,47 +214,49 @@ export function fromShareable(
         : undefined;
     return {
       id: `shared-${index}-${Date.now()}`,
-      blockId: "", // Will be populated during highlight restoration
+      // Will be populated during highlight restoration
+      blockId: "",
       startOffset: 0,
       endOffset: 0,
       type: typeMap[type] ?? AnnotationType.COMMENT,
       ...(text ? { text } : {}),
       originalText,
-      createdA: Date.now() + index, // Preserve order
+      // Preserve order
+      createdA: Date.now() + index,
       ...(author ? { author } : {}),
-      ...(parsedImages !== undefined ? { images: parsedImages } : {}),
+      ...(parsedImages === undefined ? {} : { images: parsedImages }),
       ...(isQuickLabel ? { isQuickLabel } : {}),
-      ...(diffContext !== undefined ? { diffContext } : {}),
+      ...(diffContext === undefined ? {} : { diffContext }),
       ...(sources?.[index] ? { source: sources[index] } : {}),
       // startMeta/endMeta will be set by web-highlighter
     };
   });
-}
+};
 
-function buildDiffContextArray(
+const buildDiffContextArray = (
   annotations: Annotation[]
-): (string | null)[] | null {
+): (string | null)[] | null => {
   const arr = annotations.map((a) => a.diffContext || null);
   return arr.some((v) => v !== null) ? arr : null;
-}
+};
 
-function buildSourceArray(
+const buildSourceArray = (
   annotations: Annotation[]
-): (string | undefined)[] | null {
+): (string | undefined)[] | null => {
   const arr = annotations.map((a) => a.source || undefined);
   return arr.some((v) => v !== undefined) ? arr : null;
-}
+};
 
 /**
  * Generate a full shareable URL from plan and annotations
  */
-export async function generateShareUrl(
+export const generateShareUrl = async (
   markdown: string,
   annotations: Annotation[],
   globalAttachments?: ImageAttachment[],
   baseUrl: string = DEFAULT_SHARE_BASE,
   rawHtml?: string
-): Promise<string | null> {
+): Promise<string | null> => {
   // HTML content is too large for URL hashes — force paste service path
   if (rawHtml) {
     return null;
@@ -259,22 +269,24 @@ export async function generateShareUrl(
   const payload: SharePayload = {
     p: markdown,
     a: toShareable(annotations),
-    ...(shareImages !== undefined ? { g: shareImages } : {}),
+    ...(shareImages === undefined ? {} : { g: shareImages }),
     ...(diffContexts ? { d: diffContexts } : {}),
     ...(sources ? { s: sources } : {}),
   };
 
   const hash = await compress(payload);
   return `${baseUrl}/#${hash}`;
-}
+};
 
 /**
  * Parse a share URL hash and return the payload
  * Returns null if no valid hash or parsing fails
  */
-export async function parseShareHash(): Promise<SharePayload | null> {
-  const raw = window.location.hash.slice(1); // Remove leading #
-  const hash = raw.split("?")[0]; // Strip callback params (?cb=...&ct=...)
+export const parseShareHash = async (): Promise<SharePayload | null> => {
+  // Remove leading #
+  const raw = window.location.hash.slice(1);
+  // Strip callback params (?cb=...&ct=...)
+  const hash = raw.split("?")[0];
 
   if (!hash) {
     return null;
@@ -286,18 +298,18 @@ export async function parseShareHash(): Promise<SharePayload | null> {
     console.warn("Failed to parse share hash:", error);
     return null;
   }
-}
+};
 
 /**
  * Get the size of a URL in a human-readable format
  */
-export function formatUrlSize(url: string): string {
+export const formatUrlSize = (url: string): string => {
   const bytes = new Blob([url]).size;
   if (bytes < 1024) {
     return `${bytes} B`;
   }
   return `${(bytes / 1024).toFixed(1)} KB`;
-}
+};
 
 // ---------------------------------------------------------------------------
 // Short URL support (paste-service backed)
@@ -322,7 +334,7 @@ export class ShortShareUrlError extends Error {
  *
  * The request has a 5-second timeout so UI responsiveness is not affected.
  */
-export async function createShortShareUrl(
+export const createShortShareUrl = async (
   markdown: string,
   annotations: Annotation[],
   globalAttachments?: ImageAttachment[],
@@ -333,7 +345,7 @@ export async function createShortShareUrl(
     shareBaseUrl?: string;
   },
   rawHtml?: string
-): Promise<{ shortUrl: string; id: string } | null> {
+): Promise<{ shortUrl: string; id: string } | null> => {
   const pasteApi = options?.pasteApiUrl ?? DEFAULT_PASTE_API;
   const shareBase = options?.shareBaseUrl ?? DEFAULT_SHARE_BASE;
 
@@ -346,7 +358,7 @@ export async function createShortShareUrl(
     const payload: SharePayload = {
       p: markdown,
       a: toShareable(annotations),
-      ...(shareImages !== undefined ? { g: shareImages } : {}),
+      ...(shareImages === undefined ? {} : { g: shareImages }),
       ...(diffContexts ? { d: diffContexts } : {}),
       ...(sources ? { s: sources } : {}),
       ...(rawHtml ? { h: rawHtml, r: "html" as const } : {}),
@@ -392,7 +404,7 @@ export async function createShortShareUrl(
     // The caller is responsible for falling back to hash-based sharing silently.
     return null;
   }
-}
+};
 
 async function readPasteError(
   response: Response,
@@ -414,11 +426,11 @@ async function readPasteError(
  * Fetches the compressed payload from `<pasteApiUrl>/api/paste/<pasteId>` and
  * decompresses it into a `SharePayload`. Returns `null` on any failure.
  */
-export async function loadFromPasteId(
+export const loadFromPasteId = async (
   pasteId: string,
   pasteApiUrl: string = DEFAULT_PASTE_API,
   encryptionKey?: string
-): Promise<SharePayload | null> {
+): Promise<SharePayload | null> => {
   try {
     const response = await fetch(`${pasteApiUrl}/api/paste/${pasteId}`, {
       signal: AbortSignal.timeout(10_000),
@@ -445,4 +457,4 @@ export async function loadFromPasteId(
     console.warn("[sharing] Failed to load from paste ID:", error);
     return null;
   }
-}
+};

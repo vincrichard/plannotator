@@ -78,11 +78,11 @@ describe("pi annotate server: folder annotate history", () => {
   // test deliberately plants inside its own project's history dir; removing
   // the project dir recursively takes that with it).
   const mintedProjects: string[] = [];
-  function uniqueProject(label: string): string {
+  const uniqueProject = (label: string): string => {
     const project = `_pi_annotate_history_test_${label}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     mintedProjects.push(project);
     return project;
-  }
+  };
 
   afterAll(() => {
     const historyDir = join(getPlannotatorDataDir(), "history");

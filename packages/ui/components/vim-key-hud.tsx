@@ -29,71 +29,67 @@ interface PreviousKeyProps {
   readonly opacity: number;
 }
 
-function PreviousKey({ keyLabel, opacity }: PreviousKeyProps) {
-  return (
-    <div
-      data-vim-hud-previous-key={keyLabel}
-      style={{
-        width: 34,
-        height: 34,
-        display: "grid",
-        flex: "0 0 auto",
-        placeItems: "center",
-        borderRadius: 9,
-        color: "#cfc8dc",
-        background: "rgba(26,24,34,0.9)",
-        border: "1px solid rgba(255,255,255,0.09)",
-        borderBottom: "3px solid rgba(0,0,0,0.72)",
-        opacity,
-        fontFamily: HUD_MONO_FONT,
-        fontSize: keyLabel.length > 1 ? 9 : 14,
-        fontWeight: 850,
-      }}
-    >
-      {keyLabel}
-    </div>
-  );
-}
+const PreviousKey = ({ keyLabel, opacity }: PreviousKeyProps) => (
+  <div
+    data-vim-hud-previous-key={keyLabel}
+    style={{
+      width: 34,
+      height: 34,
+      display: "grid",
+      flex: "0 0 auto",
+      placeItems: "center",
+      borderRadius: 9,
+      color: "#cfc8dc",
+      background: "rgba(26,24,34,0.9)",
+      border: "1px solid rgba(255,255,255,0.09)",
+      borderBottom: "3px solid rgba(0,0,0,0.72)",
+      opacity,
+      fontFamily: HUD_MONO_FONT,
+      fontSize: keyLabel.length > 1 ? 9 : 14,
+      fontWeight: 850,
+    }}
+  >
+    {keyLabel}
+  </div>
+);
 
 interface ActiveKeyProps {
   readonly keyLabel: string;
   readonly pressed: boolean;
 }
 
-function ActiveKey({ keyLabel, pressed }: ActiveKeyProps) {
-  return (
-    <div
-      data-vim-hud-active-key={keyLabel}
-      data-pressed={pressed ? "true" : "false"}
-      style={{
-        width: 58,
-        height: 58,
-        display: "grid",
-        flex: "0 0 auto",
-        placeItems: "center",
-        borderRadius: 14,
-        color: pressed ? "#1b1427" : "#f5f0ff",
-        background: pressed
-          ? "linear-gradient(180deg, #eee9ff, #a78bfa)"
-          : "linear-gradient(180deg, #292535, #15121d)",
-        border: pressed
-          ? "1px solid rgba(255,255,255,0.92)"
-          : "1px solid rgba(196,181,253,0.34)",
-        borderBottom: pressed
-          ? "4px solid #6750a4"
-          : "4px solid rgba(0,0,0,0.82)",
-        boxShadow: pressed
-          ? "0 0 32px rgba(167,139,250,0.72), 0 8px 24px rgba(0,0,0,0.42)"
-          : "0 0 20px rgba(167,139,250,0.17), 0 8px 24px rgba(0,0,0,0.42)",
-        fontFamily: HUD_MONO_FONT,
-        fontSize: keyLabel.length > 1 ? 13 : 29,
-        fontWeight: 900,
-      }}
-    >
-      {keyLabel}
-    </div>
-  );
-}
+const ActiveKey = ({ keyLabel, pressed }: ActiveKeyProps) => (
+  <div
+    data-vim-hud-active-key={keyLabel}
+    data-pressed={pressed ? "true" : "false"}
+    style={{
+      width: 58,
+      height: 58,
+      display: "grid",
+      flex: "0 0 auto",
+      placeItems: "center",
+      borderRadius: 14,
+      color: pressed ? "#1b1427" : "#f5f0ff",
+      background: pressed
+        ? "linear-gradient(180deg, #eee9ff, #a78bfa)"
+        : "linear-gradient(180deg, #292535, #15121d)",
+      border: pressed
+        ? "1px solid rgba(255,255,255,0.92)"
+        : "1px solid rgba(196,181,253,0.34)",
+      borderBottom: pressed
+        ? "4px solid #6750a4"
+        : "4px solid rgba(0,0,0,0.82)",
+      boxShadow: pressed
+        ? "0 0 32px rgba(167,139,250,0.72), 0 8px 24px rgba(0,0,0,0.42)"
+        : "0 0 20px rgba(167,139,250,0.17), 0 8px 24px rgba(0,0,0,0.42)",
+      fontFamily: HUD_MONO_FONT,
+      fontSize: keyLabel.length > 1 ? 13 : 29,
+      fontWeight: 900,
+    }}
+  >
+    {keyLabel}
+  </div>
+);
 
 interface VimKeyMapGroupProps {
   readonly group: VimHudLegendGroup;
@@ -101,7 +97,11 @@ interface VimKeyMapGroupProps {
   readonly activeActionId: VimHudCommand["actionId"] | null;
 }
 
-function VimKeyMapGroup({ group, phase, activeActionId }: VimKeyMapGroupProps) {
+const VimKeyMapGroup = ({
+  group,
+  phase,
+  activeActionId,
+}: VimKeyMapGroupProps) => {
   const active = isVimHudLegendGroupActive(group.id, phase);
 
   return (
@@ -248,7 +248,7 @@ function VimKeyMapGroup({ group, phase, activeActionId }: VimKeyMapGroupProps) {
       </div>
     </section>
   );
-}
+};
 
 /** Props for the pixel-faithful, live Vim HUD used by both document renderers. */
 export interface VimKeyHudProps {
@@ -269,7 +269,7 @@ export interface VimKeyHudProps {
  * Key feedback changes instantly rather than animating navigation, preserving
  * the responsiveness expected by high-frequency keyboard users.
  */
-export function VimKeyHud({
+export const VimKeyHud = ({
   command,
   phase,
   inputMethod,
@@ -277,7 +277,7 @@ export function VimKeyHud({
   onExpandedChange,
   onHide,
   onFocusLeave,
-}: VimKeyHudProps) {
+}: VimKeyHudProps) => {
   const [history, setHistory] = useState<readonly VimHudCommand[]>([]);
   const [pressedSequence, setPressedSequence] = useState<number | null>(null);
   const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -703,4 +703,4 @@ export function VimKeyHud({
       )}
     </div>
   );
-}
+};

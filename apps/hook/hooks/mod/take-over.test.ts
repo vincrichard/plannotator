@@ -7,11 +7,10 @@ import type { FakeHost, RunCall } from "./testing/fake-host";
 
 const SESSION = { sessionId: "session-1", dataDir: "/data", interactive: true };
 
-function isLaunch(call: RunCall): boolean {
-  return call.argv[0] === "/bin/sh" && call.argv[3] === "plannotator-launch";
-}
+const isLaunch = (call: RunCall): boolean =>
+  call.argv[0] === "/bin/sh" && call.argv[3] === "plannotator-launch";
 
-function serveOnLaunch(host: FakeHost, port = 4321) {
+const serveOnLaunch = (host: FakeHost, port = 4321) => {
   host.onRun = (call) => {
     if (isLaunch(call)) {
       host.files.set(
@@ -20,20 +19,20 @@ function serveOnLaunch(host: FakeHost, port = 4321) {
       );
     }
   };
-}
+};
 
 /** What register.ts does with a Bash call: the answer, or 'run' when the command runs as written. */
-async function bashCall(
+const bashCall = async (
   mod: PlannotatorMod,
   command: string,
   agentId?: string
-) {
+) => {
   const input = shellTakeOver(command, !!agentId);
   if (!input) {
     return "run" as const;
   }
   return await answerShellCall(mod, input);
-}
+};
 
 // The failure: Claude runs the CLI through Bash (the owner's case: annotate
 // INDEX.html --gate --json), the session blocks, and Ask AI offers separate
@@ -71,10 +70,10 @@ describe("Bash take-over", () => {
     // The Bash result is the tool's own text, in the Bash tool's record shape
     // (each launch names its own session id, so that line differs).
     const withoutSession = (text: string) =>
-      text.replace(/^Session: pn-[0-9a-f]{6}\n/, "");
+      text.replace(/^Session: pn-[0-9a-f]{6}\n/u, "");
     expect(answer).toEqual({
       result: {
-        stdout: expect.stringMatching(/^Session: pn-[0-9a-f]{6}\n/),
+        stdout: expect.stringMatching(/^Session: pn-[0-9a-f]{6}\n/u),
         stderr: "",
         interrupted: false,
       },

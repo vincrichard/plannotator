@@ -62,7 +62,7 @@ export const AnnotatableDescription = React.memo(
       <div ref={containerRef}>
         <RenderedMarkdown
           markdown={markdown}
-          {...(className !== undefined ? { className } : {})}
+          {...(className === undefined ? {} : { className })}
         />
 
         {hook.commentPopover &&

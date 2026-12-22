@@ -428,7 +428,7 @@ class MockEnvironmentVariableCollection {
   }
 }
 
-function createMockMemento(): Memento {
+const createMockMemento = (): Memento => {
   const store = new Map<string, unknown>();
   function get<T>(key: string): T | undefined;
   function get<T>(key: string, defaultValue: T): T;
@@ -442,17 +442,15 @@ function createMockMemento(): Memento {
       return Promise.resolve();
     },
   };
-}
+};
 
 // Factory to create a mock ExtensionContext
-export function createMockExtensionContext(
+export const createMockExtensionContext = (
   extensionPath = "/mock/extension/path"
-) {
-  return {
-    subscriptions: [] as { dispose: () => void }[],
-    extensionPath,
-    environmentVariableCollection: new MockEnvironmentVariableCollection(),
-    globalState: createMockMemento(),
-    workspaceState: createMockMemento(),
-  };
-}
+) => ({
+  subscriptions: [] as { dispose: () => void }[],
+  extensionPath,
+  environmentVariableCollection: new MockEnvironmentVariableCollection(),
+  globalState: createMockMemento(),
+  workspaceState: createMockMemento(),
+});

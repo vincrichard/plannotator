@@ -21,11 +21,11 @@ describe("code block mark class", () => {
 });
 
 describe.if(hasDom)("paintCodeBlockMark", () => {
-  function fence(html: string): HTMLElement {
+  const fence = (html: string): HTMLElement => {
     const code = document.createElement("code");
     code.innerHTML = html;
     return code;
-  }
+  };
 
   test("wraps the whole fence in one mark and keeps the token spans", () => {
     const code = fence('<span style="color:#79c0ff">const</span> x = 1');

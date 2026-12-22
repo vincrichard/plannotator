@@ -214,20 +214,18 @@ try {
 }
 `;
 
-export function getCallFlowManagedRuntimeDir(
+export const getCallFlowManagedRuntimeDir = (
   dataDir = getPlannotatorDataDir()
-): string {
-  return join(dataDir, "vendor", "call-flow", `calldiff-${CALLDIFF_VERSION}`);
-}
+): string =>
+  join(dataDir, "vendor", "call-flow", `calldiff-${CALLDIFF_VERSION}`);
 
-function getCallFlowGrammarCacheDir(runtimeDir: string): string {
-  return join(runtimeDir, "grammar-cache");
-}
+const getCallFlowGrammarCacheDir = (runtimeDir: string): string =>
+  join(runtimeDir, "grammar-cache");
 
-function getLanguagePackageRoot(
+const getLanguagePackageRoot = (
   runtimeDir: string,
   language: CallFlowLanguageDefinition
-): string {
+): string => {
   if (language.kind === "core") {
     return join(runtimeDir, "node_modules", "tree-sitter-typescript");
   }
@@ -236,23 +234,22 @@ function getLanguagePackageRoot(
     "node_modules",
     ...(language.packageName ?? "").split("/")
   );
-}
+};
 
-function getLanguageLockMarker(
+const getLanguageLockMarker = (
   runtimeDir: string,
   id: CallFlowLanguageId
-): string {
-  return join(
+): string =>
+  join(
     getCallFlowGrammarCacheDir(runtimeDir),
     ".plannotator-locks",
     `${id}.json`
   );
-}
 
-function packHasCommittedLock(
+const packHasCommittedLock = (
   runtimeDir: string,
   id: Exclude<CallFlowLanguageId, "javascript-typescript">
-): boolean {
+): boolean => {
   try {
     const installed: unknown = JSON.parse(
       readFileSync(getLanguageLockMarker(runtimeDir, id), "utf-8")
@@ -263,12 +260,12 @@ function packHasCommittedLock(
   } catch {
     return false;
   }
-}
+};
 
-function installDirHasCommittedPackLock(
+const installDirHasCommittedPackLock = (
   installDir: string,
   id: Exclude<CallFlowLanguageId, "javascript-typescript">
-): boolean {
+): boolean => {
   try {
     const installed: unknown = JSON.parse(
       readFileSync(join(installDir, "package-lock.json"), "utf-8")
@@ -279,13 +276,13 @@ function installDirHasCommittedPackLock(
   } catch {
     return false;
   }
-}
+};
 
-function isLanguageInstalled(
+const isLanguageInstalled = (
   runtimeDir: string,
   language: CallFlowLanguageDefinition,
   managed: boolean
-): boolean {
+): boolean => {
   if (language.kind === "core") {
     return true;
   }
@@ -306,7 +303,7 @@ function isLanguageInstalled(
       language.id as Exclude<CallFlowLanguageId, "javascript-typescript">
     )
   );
-}
+};
 
 function readPackageVersion(packageRoot: string): string | null {
   try {
@@ -319,19 +316,18 @@ function readPackageVersion(packageRoot: string): string | null {
   }
 }
 
-function resolvePackageEntry(packageRoot: string): string | null {
+const resolvePackageEntry = (packageRoot: string): string | null => {
   // Import the analysis module directly. dist/index.js eagerly exports the
   // CLI, which pulls an otherwise-unused schema/MCP dependency tree into the
   // managed runtime.
   const entry = join(packageRoot, "dist", "run.js");
   return existsSync(entry) ? entry : null;
-}
+};
 
-function runtimeJson(value: unknown): string {
-  return `${JSON.stringify(value, null, 2)}\n`;
-}
+const runtimeJson = (value: unknown): string =>
+  `${JSON.stringify(value, null, 2)}\n`;
 
-function hasCommittedRuntimeLock(runtimeDir: string): boolean {
+const hasCommittedRuntimeLock = (runtimeDir: string): boolean => {
   try {
     const lock: unknown = JSON.parse(
       readFileSync(join(runtimeDir, "package-lock.json"), "utf-8")
@@ -340,15 +336,15 @@ function hasCommittedRuntimeLock(runtimeDir: string): boolean {
   } catch {
     return false;
   }
-}
+};
 
-async function checkNode22(
+const checkNode22 = async (
   nodePath: string
-): Promise<{ ok: true } | { ok: false; message: string }> {
+): Promise<{ ok: true } | { ok: false; message: string }> => {
   const result = await runCommand(nodePath, ["--version"], {
     timeoutMs: 3000,
   });
-  const match = /^v(\d+)/.exec(result.stdout.trim());
+  const match = /^v(\d+)/u.exec(result.stdout.trim());
   if (result.exitCode !== 0 || !match) {
     return { ok: false, message: "Node.js could not be started." };
   }
@@ -359,9 +355,9 @@ async function checkNode22(
     };
   }
   return { ok: true };
-}
+};
 
-function findExecutable(name: string): string | null {
+const findExecutable = (name: string): string | null => {
   const pathValue = process.env.PATH;
   if (!pathValue) {
     return null;
@@ -384,129 +380,132 @@ function findExecutable(name: string): string | null {
     }
   }
   return null;
-}
+};
 
 /**
  * Cheap Node availability check used before any runtime download starts.
  * The in-app install endpoint runs this preflight synchronously so a
  * missing or too-old Node reports immediately, without background work.
  */
-export async function preflightCallFlowNode(): Promise<CallFlowNodePreflight> {
-  const nodePath = findExecutable("node");
-  if (!nodePath) {
-    return {
-      ok: false,
-      reason: "node-unavailable",
-      message:
-        "Call flow requires Node.js 22 or newer, which was not found on PATH.",
-    };
-  }
-  const nodeCheck = await checkNode22(nodePath);
-  if (!nodeCheck.ok) {
-    return { ok: false, reason: "node-version", message: nodeCheck.message };
-  }
-  return { ok: true };
-}
+export const preflightCallFlowNode =
+  async (): Promise<CallFlowNodePreflight> => {
+    const nodePath = findExecutable("node");
+    if (!nodePath) {
+      return {
+        ok: false,
+        reason: "node-unavailable",
+        message:
+          "Call flow requires Node.js 22 or newer, which was not found on PATH.",
+      };
+    }
+    const nodeCheck = await checkNode22(nodePath);
+    if (!nodeCheck.ok) {
+      return { ok: false, reason: "node-version", message: nodeCheck.message };
+    }
+    return { ok: true };
+  };
 
 /** Resolve the pruned core and report independently installed language packs. */
-export async function resolveCallFlowRuntime(): Promise<CallFlowRuntimeResolution> {
-  const nodePath = findExecutable("node");
-  if (!nodePath) {
-    return {
-      ok: false,
-      reason: "node-unavailable",
-      message: "Call flow requires Node.js 22 or newer.",
-    };
-  }
-  const nodeCheck = await checkNode22(nodePath);
-  if (!nodeCheck.ok) {
-    return { ok: false, reason: "node-version", message: nodeCheck.message };
-  }
+export const resolveCallFlowRuntime =
+  async (): Promise<CallFlowRuntimeResolution> => {
+    const nodePath = findExecutable("node");
+    if (!nodePath) {
+      return {
+        ok: false,
+        reason: "node-unavailable",
+        message: "Call flow requires Node.js 22 or newer.",
+      };
+    }
+    const nodeCheck = await checkNode22(nodePath);
+    if (!nodeCheck.ok) {
+      return { ok: false, reason: "node-version", message: nodeCheck.message };
+    }
 
-  const override = process.env.PLANNOTATOR_CALLDIFF_PATH?.trim();
-  if (override && !isAbsolute(override)) {
-    return {
-      ok: false,
-      reason: "override-relative",
-      message: "PLANNOTATOR_CALLDIFF_PATH must be an absolute path.",
-    };
-  }
-  const runtimeDir = override ?? getCallFlowManagedRuntimeDir();
-  const managed = !override;
-  const packageRoot = override
-    ? runtimeDir
-    : join(runtimeDir, "node_modules", "calldiff");
-  const version = readPackageVersion(packageRoot);
-  const packageEntry = resolvePackageEntry(packageRoot);
-  if (!version || !packageEntry) {
-    return {
-      ok: false,
-      reason: "runtime-unavailable",
-      message: override
-        ? `PLANNOTATOR_CALLDIFF_PATH does not contain a built CallDiff package: ${runtimeDir}`
-        : "The Call flow core is not installed.",
-    };
-  }
-  if (version !== CALLDIFF_VERSION) {
-    return {
-      ok: false,
-      reason: "version-mismatch",
-      message: `CallDiff ${version} is installed; Plannotator requires ${CALLDIFF_VERSION}.`,
-    };
-  }
-  if (!override) {
-    const revisionPath = join(runtimeDir, ".calldiff-revision");
-    const installedRevision = existsSync(revisionPath)
-      ? readFileSync(revisionPath, "utf-8").trim()
-      : "";
-    if (installedRevision !== CALLDIFF_COMMIT) {
+    const override = process.env.PLANNOTATOR_CALLDIFF_PATH?.trim();
+    if (override && !isAbsolute(override)) {
       return {
         ok: false,
-        reason: "revision-mismatch",
-        message: "The managed Call flow core is stale and needs reinstalling.",
+        reason: "override-relative",
+        message: "PLANNOTATOR_CALLDIFF_PATH must be an absolute path.",
       };
     }
-    if (!hasCommittedRuntimeLock(runtimeDir)) {
+    const runtimeDir = override ?? getCallFlowManagedRuntimeDir();
+    const managed = !override;
+    const packageRoot = override
+      ? runtimeDir
+      : join(runtimeDir, "node_modules", "calldiff");
+    const version = readPackageVersion(packageRoot);
+    const packageEntry = resolvePackageEntry(packageRoot);
+    if (!version || !packageEntry) {
       return {
         ok: false,
-        reason: "runtime-lock-mismatch",
-        message:
-          "The managed Call flow core dependency lock is stale and needs reinstalling.",
+        reason: "runtime-unavailable",
+        message: override
+          ? `PLANNOTATOR_CALLDIFF_PATH does not contain a built CallDiff package: ${runtimeDir}`
+          : "The Call flow core is not installed.",
       };
     }
-  }
-  const invalidCore = CORE_RUNTIME_DEPENDENCIES.filter(
-    ({ packageName, version: expected }) =>
-      readPackageVersion(join(runtimeDir, "node_modules", packageName)) !==
-      expected
-  );
-  if (invalidCore.length > 0) {
+    if (version !== CALLDIFF_VERSION) {
+      return {
+        ok: false,
+        reason: "version-mismatch",
+        message: `CallDiff ${version} is installed; Plannotator requires ${CALLDIFF_VERSION}.`,
+      };
+    }
+    if (!override) {
+      const revisionPath = join(runtimeDir, ".calldiff-revision");
+      const installedRevision = existsSync(revisionPath)
+        ? readFileSync(revisionPath, "utf-8").trim()
+        : "";
+      if (installedRevision !== CALLDIFF_COMMIT) {
+        return {
+          ok: false,
+          reason: "revision-mismatch",
+          message:
+            "The managed Call flow core is stale and needs reinstalling.",
+        };
+      }
+      if (!hasCommittedRuntimeLock(runtimeDir)) {
+        return {
+          ok: false,
+          reason: "runtime-lock-mismatch",
+          message:
+            "The managed Call flow core dependency lock is stale and needs reinstalling.",
+        };
+      }
+    }
+    const invalidCore = CORE_RUNTIME_DEPENDENCIES.filter(
+      ({ packageName, version: expected }) =>
+        readPackageVersion(join(runtimeDir, "node_modules", packageName)) !==
+        expected
+    );
+    if (invalidCore.length > 0) {
+      return {
+        ok: false,
+        reason: "core-incomplete",
+        message: `The Call flow core has missing or stale dependencies (${invalidCore.map(({ label }) => label).join(", ")}). Reinstall its managed runtime.`,
+      };
+    }
+    const installedLanguageIds = CALL_FLOW_LANGUAGES.filter((language) =>
+      isLanguageInstalled(runtimeDir, language, managed)
+    ).map((language) => language.id);
     return {
-      ok: false,
-      reason: "core-incomplete",
-      message: `The Call flow core has missing or stale dependencies (${invalidCore.map(({ label }) => label).join(", ")}). Reinstall its managed runtime.`,
+      ok: true,
+      runtime: {
+        nodePath,
+        packageEntry,
+        runtimeDir,
+        grammarCacheDir: managed
+          ? getCallFlowGrammarCacheDir(runtimeDir)
+          : runtimeDir,
+        installedLanguageIds,
+        managed,
+        version,
+      },
     };
-  }
-  const installedLanguageIds = CALL_FLOW_LANGUAGES.filter((language) =>
-    isLanguageInstalled(runtimeDir, language, managed)
-  ).map((language) => language.id);
-  return {
-    ok: true,
-    runtime: {
-      nodePath,
-      packageEntry,
-      runtimeDir,
-      grammarCacheDir: managed
-        ? getCallFlowGrammarCacheDir(runtimeDir)
-        : runtimeDir,
-      installedLanguageIds,
-      managed,
-      version,
-    },
   };
-}
 
-function writeRuntimeManifest(runtimeDir: string): void {
+const writeRuntimeManifest = (runtimeDir: string): void => {
   writeFileSync(
     join(runtimeDir, "package.json"),
     runtimeJson(runtimePackageJson),
@@ -517,21 +516,21 @@ function writeRuntimeManifest(runtimeDir: string): void {
     runtimeJson(runtimePackageLock),
     "utf-8"
   );
-}
+};
 
-function removeDirectoryBestEffort(path: string): void {
+const removeDirectoryBestEffort = (path: string): void => {
   try {
     rmSync(path, { recursive: true, force: true });
   } catch {
     // Antivirus and native grammar handles can briefly keep Windows directories
     // busy. Cleanup must never replace the caller-visible analysis/install result.
   }
-}
+};
 
-async function downloadVerifiedCallDiffArchive(
+const downloadVerifiedCallDiffArchive = async (
   destination: string,
   onStage: (stage: CallFlowInstallStage) => void
-): Promise<void> {
+): Promise<void> => {
   onStage("downloading");
   const response = await fetch(CALLDIFF_SOURCE_SPEC, {
     redirect: "follow",
@@ -570,7 +569,7 @@ async function downloadVerifiedCallDiffArchive(
   // No archive bytes are written, unpacked, or passed to npm until the digest
   // above matches the repository-owned pin.
   writeFileSync(destination, Buffer.concat(chunks, totalBytes));
-}
+};
 
 interface VerifiedLockArtifact {
   url: string;
@@ -578,11 +577,11 @@ interface VerifiedLockArtifact {
   bytes: Buffer;
 }
 
-async function downloadVerifiedLockArtifacts(
+const downloadVerifiedLockArtifacts = async (
   lock: unknown,
   destination: string,
   onStage: (stage: CallFlowInstallStage) => void
-): Promise<string[]> {
+): Promise<string[]> => {
   const { packages } = lock as {
     packages?: Record<string, { resolved?: unknown; integrity?: unknown }>;
   };
@@ -667,13 +666,13 @@ async function downloadVerifiedLockArtifacts(
     verifiedPaths.push(path);
   }
   return verifiedPaths;
-}
+};
 
-async function seedVerifiedNpmCache(
+const seedVerifiedNpmCache = async (
   npmPath: string,
   installDir: string,
   artifacts: readonly string[]
-): Promise<string> {
+): Promise<string> => {
   const cacheDir = join(installDir, ".verified-npm-cache");
   for (const artifact of artifacts) {
     const cached = await runCommand(
@@ -701,7 +700,7 @@ async function seedVerifiedNpmCache(
     }
   }
   return cacheDir;
-}
+};
 
 const PRUNED_PACKAGE_DIRECTORIES = [
   "build",
@@ -714,17 +713,17 @@ const PRUNED_PACKAGE_DIRECTORIES = [
   "tsx",
 ] as const;
 
-function removeDirectoryStrict(path: string): void {
+const removeDirectoryStrict = (path: string): void => {
   rmSync(path, { recursive: true, force: true });
-}
+};
 
-function assertPathRemoved(path: string, description: string): void {
+const assertPathRemoved = (path: string, description: string): void => {
   if (existsSync(path)) {
     throw new Error(`Call-flow pruning did not remove ${description}.`);
   }
-}
+};
 
-function prunePrebuilds(packageRoot: string): void {
+const prunePrebuilds = (packageRoot: string): void => {
   const prebuilds = join(packageRoot, "prebuilds");
   if (!existsSync(prebuilds)) {
     return;
@@ -735,9 +734,9 @@ function prunePrebuilds(packageRoot: string): void {
       removeDirectoryStrict(join(prebuilds, entry));
     }
   }
-}
+};
 
-function assertNativePackagePruned(packageRoot: string): void {
+const assertNativePackagePruned = (packageRoot: string): void => {
   for (const directory of PRUNED_PACKAGE_DIRECTORIES) {
     if (directory !== "build") {
       assertPathRemoved(
@@ -805,10 +804,10 @@ function assertNativePackagePruned(packageRoot: string): void {
       );
     }
   }
-}
+};
 
 /** Keep only the loadable native payload for one npm Tree-sitter package. */
-export function pruneCallFlowNativePackage(packageRoot: string): void {
+export const pruneCallFlowNativePackage = (packageRoot: string): void => {
   const builtAddons: { name: string; bytes: Buffer }[] = [];
   const collectBuiltAddons = (directory: string): void => {
     if (!existsSync(directory)) {
@@ -855,9 +854,9 @@ export function pruneCallFlowNativePackage(packageRoot: string): void {
     }
   }
   assertNativePackagePruned(packageRoot);
-}
+};
 
-function pruneCoreRuntime(runtimeDir: string): void {
+const pruneCoreRuntime = (runtimeDir: string): void => {
   for (const packageName of ["tree-sitter", ...CORE_GRAMMAR_PACKAGES]) {
     pruneCallFlowNativePackage(join(runtimeDir, "node_modules", packageName));
   }
@@ -889,23 +888,23 @@ function pruneCoreRuntime(runtimeDir: string): void {
     join(runtimeDir, "node_modules", ".bin"),
     "node_modules/.bin"
   );
-}
+};
 
-function validationFilesForLanguage(id: CallFlowLanguageId): string[] {
+const validationFilesForLanguage = (id: CallFlowLanguageId): string[] => {
   if (id === CALL_FLOW_CORE_LANGUAGE_ID) {
     // Exercise both independently pinned core grammar packages after pruning.
     return ["validation.js", "validation.ts"];
   }
   const extension = getCallFlowLanguage(id).extensions[0];
   return [`validation${extension}`];
-}
+};
 
-async function validatePrunedLanguage(
+const validatePrunedLanguage = async (
   nodePath: string,
   runtimeDir: string,
   grammarCacheDir: string,
   ids: readonly CallFlowLanguageId[]
-): Promise<void> {
+): Promise<void> => {
   const extractEntry = join(
     runtimeDir,
     "node_modules",
@@ -960,9 +959,9 @@ for (const file of request.files) mod.extractFunctions(file, "");
   } finally {
     npmBlocker.cleanup();
   }
-}
+};
 
-function ensureGrammarCacheManifest(cacheDir: string): void {
+const ensureGrammarCacheManifest = (cacheDir: string): void => {
   mkdirSync(cacheDir, { recursive: true });
   writeFileSync(
     join(cacheDir, "package.json"),
@@ -972,13 +971,13 @@ function ensureGrammarCacheManifest(cacheDir: string): void {
     }),
     "utf-8"
   );
-}
+};
 
-async function preserveValidatedLanguagePacks(
+const preserveValidatedLanguagePacks = async (
   nodePath: string,
   currentRuntimeDir: string,
   candidateRuntimeDir: string
-): Promise<void> {
+): Promise<void> => {
   const candidateCache = getCallFlowGrammarCacheDir(candidateRuntimeDir);
   ensureGrammarCacheManifest(candidateCache);
   for (const language of CALL_FLOW_LANGUAGES) {
@@ -1009,10 +1008,10 @@ async function preserveValidatedLanguagePacks(
       removeDirectoryStrict(candidateRoot);
     }
   }
-}
+};
 
 /** Recursively measure installed bytes for size regression tests and release evidence. */
-export function measureCallFlowDirectoryBytes(path: string): number {
+export const measureCallFlowDirectoryBytes = (path: string): number => {
   if (!existsSync(path)) {
     return 0;
   }
@@ -1024,15 +1023,12 @@ export function measureCallFlowDirectoryBytes(path: string): number {
     (total, entry) => total + measureCallFlowDirectoryBytes(join(path, entry)),
     0
   );
-}
+};
 
-export async function installCallFlowRuntime(
+export const installCallFlowRuntime = async (
   onStage: (stage: CallFlowInstallStage) => void = () => {}
-): Promise<CallFlowRuntimeInstallResult> {
-  return await withCallFlowInstallLock(() =>
-    installCallFlowRuntimeUnlocked(onStage)
-  );
-}
+): Promise<CallFlowRuntimeInstallResult> =>
+  await withCallFlowInstallLock(() => installCallFlowRuntimeUnlocked(onStage));
 
 async function installCallFlowRuntimeUnlocked(
   onStage: (stage: CallFlowInstallStage) => void
@@ -1217,9 +1213,9 @@ async function installCallFlowRuntimeUnlocked(
   }
 }
 
-function packManifest(
+const packManifest = (
   id: Exclude<CallFlowLanguageId, "javascript-typescript">
-): Record<string, unknown> {
+): Record<string, unknown> => {
   const root = CALL_FLOW_PACK_LOCKS[id].packages[""];
   if (typeof root !== "object" || root === null || Array.isArray(root)) {
     throw new Error(`The committed ${id} grammar lock has no root package.`);
@@ -1231,17 +1227,16 @@ function packManifest(
     private: true,
     dependencies: record.dependencies,
   };
-}
+};
 
 /** Install one optional grammar through its own integrity-locked pipeline. */
-export async function installCallFlowLanguagePack(
+export const installCallFlowLanguagePack = async (
   id: Exclude<CallFlowLanguageId, "javascript-typescript">,
   onStage: (stage: CallFlowInstallStage) => void = () => {}
-): Promise<CallFlowRuntimeInstallResult> {
-  return await withCallFlowInstallLock(() =>
+): Promise<CallFlowRuntimeInstallResult> =>
+  await withCallFlowInstallLock(() =>
     installCallFlowLanguagePackUnlocked(id, onStage)
   );
-}
 
 async function installCallFlowLanguagePackUnlocked(
   id: Exclude<CallFlowLanguageId, "javascript-typescript">,
@@ -1579,14 +1574,14 @@ async function runCommand(
   });
 }
 
-function grammarChecksForLanguages(
+const grammarChecksForLanguages = (
   runtime: CallFlowRuntime,
   ids: readonly CallFlowLanguageId[]
 ): {
   packageJson: string;
   version: string;
   message: string;
-}[] {
+}[] => {
   const checks = new Map<
     string,
     { packageJson: string; version: string; message: string }
@@ -1637,7 +1632,7 @@ function grammarChecksForLanguages(
     });
   }
   return [...checks.values()];
-}
+};
 
 async function createNpmBlocker(): Promise<{
   path: string;
@@ -1668,13 +1663,13 @@ async function createNpmBlocker(): Promise<{
   };
 }
 
-async function executeWorker(
+const executeWorker = async (
   runtime: CallFlowRuntime,
   plan: SnapshotPlan,
   paths: readonly string[],
   languageIds: readonly CallFlowLanguageId[],
   signal: AbortSignal
-): Promise<ParsedCallDiffWorkerResult> {
+): Promise<ParsedCallDiffWorkerResult> => {
   const request = JSON.stringify({
     packageEntry: runtime.packageEntry,
     version: runtime.version,
@@ -1756,9 +1751,12 @@ async function executeWorker(
     );
   }
   return parseCallDiffWorkerResult(parsed);
-}
+};
 
-async function gitRaw(cwd: string, args: readonly string[]): Promise<string> {
+const gitRaw = async (
+  cwd: string,
+  args: readonly string[]
+): Promise<string> => {
   const result = await runCommand("git", args, {
     cwd,
     timeoutMs: GIT_TIMEOUT_MS,
@@ -1774,12 +1772,12 @@ async function gitRaw(cwd: string, args: readonly string[]): Promise<string> {
     );
   }
   return result.stdout;
-}
+};
 
-async function snapshotPathsForLanguages(
+const snapshotPathsForLanguages = async (
   plan: SnapshotPlan,
   languageIds: ReadonlySet<CallFlowLanguageId>
-): Promise<string[]> {
+): Promise<string[]> => {
   const files = new Set<string>();
   for (const ref of [plan.from, plan.to]) {
     const output = await gitRaw(plan.cwd, [
@@ -1797,13 +1795,13 @@ async function snapshotPathsForLanguages(
     }
   }
   return [...files].sort();
-}
+};
 
-async function executeCallFlowAnalysis(
+const executeCallFlowAnalysis = async (
   runtime: CallFlowRuntime,
   input: CallFlowAnalysisInput,
   signal: AbortSignal
-): Promise<ParsedCallDiffWorkerResult> {
+): Promise<ParsedCallDiffWorkerResult> => {
   let plan: SnapshotPlan | undefined;
   try {
     const installed = new Set(runtime.installedLanguageIds);
@@ -1856,7 +1854,7 @@ async function executeCallFlowAnalysis(
   } finally {
     plan?.cleanup();
   }
-}
+};
 
 /** Injectable boundaries used to verify CallFlowService concurrency and cache policy. */
 export interface CallFlowServiceOptions {

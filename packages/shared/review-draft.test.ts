@@ -56,13 +56,11 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-function draft(generation: number, text = "note") {
-  return {
-    codeAnnotations: [{ id: `a${generation}`, text }],
-    draftGeneration: generation,
-    ts: 1,
-  };
-}
+const draft = (generation: number, text = "note") => ({
+  codeAnnotations: [{ id: `a${generation}`, text }],
+  draftGeneration: generation,
+  ts: 1,
+});
 
 describe("prDraftTargetKey", () => {
   test("is stable across metadata that is not identity, case-insensitive on repo, and distinct per scope and PR", () => {
@@ -81,7 +79,7 @@ describe("prDraftTargetKey", () => {
       prDraftTargetKey({ ...github, host: "ghe.example.com" }, "layer")
     ).not.toBe(layer);
     // Never collides with a content-hash key's shape.
-    expect(layer).toMatch(/^pr-[0-9a-f]{16}$/);
+    expect(layer).toMatch(/^pr-[0-9a-f]{16}$/u);
   });
 });
 
@@ -241,8 +239,10 @@ describe("session bookkeeping across in-place target switches (#1590 review, ite
   test("a decision clears every PR target this session saved to, not only the one on screen", () => {
     const session = createReviewDraftSession();
     session.save({ patchKey: P1, targetKey: A }, draft(1));
-    session.save({ patchKey: P1, targetKey: A_FULL }, draft(2)); // scope switch
-    session.save({ patchKey: P2, targetKey: B }, draft(3)); // PR switch
+    // scope switch
+    session.save({ patchKey: P1, targetKey: A_FULL }, draft(2));
+    // PR switch
+    session.save({ patchKey: P2, targetKey: B }, draft(3));
     session.settle({ patchKey: P2, targetKey: B }, 4);
     // Nothing comes back after a later push to any of them.
     const P9 = contentHash("after push");
@@ -256,7 +256,8 @@ describe("session bookkeeping across in-place target switches (#1590 review, ite
   });
 
   test("a target the session only restored from is cleared by the decision too", () => {
-    saveReviewDraft({ patchKey: P1, targetKey: A }, draft(1)); // earlier session
+    // earlier session
+    saveReviewDraft({ patchKey: P1, targetKey: A }, draft(1));
     const session = createReviewDraftSession();
     expect(session.load({ patchKey: P2, targetKey: A }).found).toBe(true);
     session.save({ patchKey: P2, targetKey: B }, draft(2));

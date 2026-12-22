@@ -327,9 +327,9 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
         : null;
     const submitted = draft;
     const result = onSaveAnswer(question.key, next);
-    if (result && typeof (result as Promise<unknown>).then === "function") {
+    if (result && typeof result.then === "function") {
       setSaving(true);
-      (result as Promise<unknown>).then(
+      result.then(
         () => {
           setSaving(false);
           // An edit made while the save was in flight stays a draft.
@@ -655,7 +655,7 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
                       aria-label="Record as a decision"
                       title="Record as a decision"
                       onClick={() => {
-                        onToggleDecisionRecording!(question.key, !recordingOn);
+                        onToggleDecisionRecording(question.key, !recordingOn);
                       }}
                       className="focus-visible:ring-primary relative inline-flex cursor-pointer items-center rounded pr-0.5 pl-1.5 before:absolute before:-inset-1.5 before:content-[''] focus-visible:ring-2 focus-visible:outline-none"
                       data-question-decision-toggle=""
@@ -671,7 +671,7 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
                     type="button"
                     aria-haspopup="dialog"
                     onClick={(event) => {
-                      onOpenDecision!(question.key, event.currentTarget);
+                      onOpenDecision(question.key, event.currentTarget);
                     }}
                     className="focus-visible:ring-primary relative cursor-pointer rounded pr-1.5 pl-0.5 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
                     data-question-decision-open=""
@@ -688,7 +688,7 @@ export const QuestionBlock: React.FC<QuestionBlockProps> = ({
                   type="button"
                   aria-pressed={recordingOn}
                   onClick={() => {
-                    onToggleDecisionRecording!(question.key, !recordingOn);
+                    onToggleDecisionRecording(question.key, !recordingOn);
                   }}
                   className={cx(
                     PILL,

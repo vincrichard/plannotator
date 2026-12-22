@@ -44,26 +44,26 @@ const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
 const originalFileBrowserLimit = process.env.PLANNOTATOR_FILE_BROWSER_MAX_FILES;
 const originalPath = process.env.PATH;
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function linkDirectory(target: string, path: string): void {
+const linkDirectory = (target: string, path: string): void => {
   symlinkSync(target, path, process.platform === "win32" ? "junction" : "dir");
-}
+};
 
-function writeTempFile(
+const writeTempFile = (
   root: string,
   relativePath: string,
   content = "x"
-): string {
+): string => {
   const full = join(root, relativePath);
   mkdirSync(join(full, ".."), { recursive: true });
   writeFileSync(full, content, "utf-8");
   return full;
-}
+};
 
 interface PiTreeNode {
   path: string;
@@ -71,7 +71,7 @@ interface PiTreeNode {
   children?: PiTreeNode[];
 }
 
-function flattenTree(nodes: PiTreeNode[]): string[] {
+const flattenTree = (nodes: PiTreeNode[]): string[] => {
   const paths: string[] = [];
   for (const node of nodes) {
     if (node.type === "file") {
@@ -81,13 +81,11 @@ function flattenTree(nodes: PiTreeNode[]): string[] {
     }
   }
   return paths;
-}
+};
 
-function childEnv(): NodeJS.ProcessEnv {
-  return { ...process.env };
-}
+const childEnv = (): NodeJS.ProcessEnv => ({ ...process.env });
 
-function git(cwd: string, args: string[]): string {
+const git = (cwd: string, args: string[]): string => {
   const result = spawnSync("git", args, {
     cwd,
     encoding: "utf-8",
@@ -97,16 +95,13 @@ function git(cwd: string, args: string[]): string {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
   return result.stdout.trim();
-}
+};
 
-function hasJj(): boolean {
-  return (
-    spawnSync("jj", ["--version"], { encoding: "utf-8", env: childEnv() })
-      .status === 0
-  );
-}
+const hasJj = (): boolean =>
+  spawnSync("jj", ["--version"], { encoding: "utf-8", env: childEnv() })
+    .status === 0;
 
-function jj(cwd: string, args: string[]): string {
+const jj = (cwd: string, args: string[]): string => {
   const result = spawnSync("jj", ["-R", cwd, ...args], {
     encoding: "utf-8",
     env: childEnv(),
@@ -115,9 +110,9 @@ function jj(cwd: string, args: string[]): string {
     throw new Error(result.stderr || `jj ${args.join(" ")} failed`);
   }
   return result.stdout.trim();
-}
+};
 
-function initRepo(): string {
+const initRepo = (): string => {
   const repoDir = makeTempDir("plannotator-pi-review-");
   git(repoDir, ["init"]);
   git(repoDir, ["branch", "-M", "main"]);
@@ -129,15 +124,15 @@ function initRepo(): string {
   git(repoDir, ["commit", "-m", "initial"]);
 
   return repoDir;
-}
+};
 
-function makeMockSem(
+const makeMockSem = (
   dir: string,
   options: {
     runCwdLogPath?: string;
     inputLogPath?: string;
   } = {}
-): string {
+): string => {
   const semPath = join(dir, "sem");
   writeFileSync(
     semPath,
@@ -188,13 +183,15 @@ function makeMockSem(
   );
   chmodSync(semPath, 0o755);
   return semPath;
-}
+};
 
-function makeBlockingSem(dir: string): {
+const makeBlockingSem = (
+  dir: string
+): {
   semPath: string;
   startedPath: string;
   releasePath: string;
-} {
+} => {
   const semPath = join(dir, "sem-blocking");
   const startedPath = join(dir, "started");
   const releasePath = join(dir, "release");
@@ -217,9 +214,9 @@ function makeBlockingSem(dir: string): {
   );
   chmodSync(semPath, 0o755);
   return { semPath, startedPath, releasePath };
-}
+};
 
-async function waitForFile(path: string): Promise<void> {
+const waitForFile = async (path: string): Promise<void> => {
   for (let attempt = 0; attempt < 200; attempt += 1) {
     if (existsSync(path)) {
       return;
@@ -227,9 +224,9 @@ async function waitForFile(path: string): Promise<void> {
     await Bun.sleep(10);
   }
   throw new Error(`Timed out waiting for ${path}`);
-}
+};
 
-function initJjRepo(): string {
+const initJjRepo = (): string => {
   const repoDir = initRepo();
   writeFileSync(join(repoDir, "spacey.ts"), "const x = 1;\n", "utf-8");
   git(repoDir, ["add", "spacey.ts"]);
@@ -258,10 +255,10 @@ function initJjRepo(): string {
   writeFileSync(join(repoDir, "spacey.ts"), "const  x = 1;\n", "utf-8");
 
   return repoDir;
-}
+};
 
-function reservePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
+const reservePort = (): Promise<number> =>
+  new Promise((resolve, reject) => {
     const server = createNetServer();
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
@@ -282,7 +279,6 @@ function reservePort(): Promise<number> {
       });
     });
   });
-}
 
 // Sandbox every test's data dir so a contributor's ~/.plannotator/config.json
 // (e.g. reviewAnalysis.semanticDiff: false) can never change server behavior.
@@ -336,7 +332,7 @@ afterEach(() => {
   }
 });
 
-function observePiWarmState(projectRoot: string): Promise<"ready" | "warm"> {
+const observePiWarmState = (projectRoot: string): Promise<"ready" | "warm"> => {
   const warm = warmFileListCache(projectRoot, "code").then(
     () => "warm" as const
   );
@@ -346,11 +342,11 @@ function observePiWarmState(projectRoot: string): Promise<"ready" | "warm"> {
     });
   });
   return Promise.race([warm, ready]);
-}
+};
 
-async function expectPiReadyBeforeWarm(
+const expectPiReadyBeforeWarm = async (
   start: () => Promise<{ url: string; stop(): void }>
-): Promise<void> {
+): Promise<void> => {
   const projectRoot = makeTempDir("plannotator-pi-startup-warm-");
   const dataRoot = makeTempDir("plannotator-pi-startup-data-");
   writeTempFile(projectRoot, "document.md", "# Test\n");
@@ -368,7 +364,7 @@ async function expectPiReadyBeforeWarm(
   } finally {
     server.stop();
   }
-}
+};
 
 describe("pi startup file-cache warm", () => {
   test("plan server binds before its cache warm can settle", async () => {
@@ -575,9 +571,9 @@ describe("pi annotate client lease", () => {
    * socket the way an abandoned browser tab actually would (triggering the
    * node:http response's "close" event).
    */
-  async function connectClientLease(
+  const connectClientLease = async (
     url: string
-  ): Promise<{ disconnect: () => Promise<void> }> {
+  ): Promise<{ disconnect: () => Promise<void> }> => {
     const controller = new AbortController();
     const response = await fetch(`${url}/api/annotate/client-lease`, {
       signal: controller.signal,
@@ -599,16 +595,16 @@ describe("pi annotate client lease", () => {
         await reader.cancel().catch(() => {});
       },
     };
-  }
+  };
 
   /** Track whether a promise has settled, without racing it against a timer. */
-  function trackSettled<T>(promise: Promise<T>): () => boolean {
+  const trackSettled = <T>(promise: Promise<T>): (() => boolean) => {
     let settled = false;
     promise.then(() => {
       settled = true;
     });
     return () => settled;
-  }
+  };
 
   test("advertises the effective client-lease capability in /api/plan", async () => {
     for (const clientLeaseSupported of [true, false]) {

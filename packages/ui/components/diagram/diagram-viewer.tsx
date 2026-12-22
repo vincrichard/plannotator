@@ -146,7 +146,7 @@ export interface DiagramViewerProps {
   readonly canvasClassName?: string | undefined;
 }
 
-export function DiagramViewer({
+export const DiagramViewer = ({
   kind,
   source,
   theme,
@@ -172,7 +172,7 @@ export function DiagramViewer({
   autoFocus,
   className,
   canvasClassName,
-}: DiagramViewerProps) {
+}: DiagramViewerProps) => {
   const finder = diagramFinder(kind);
   const familyOf = useCallback(
     (svg: Element) =>
@@ -192,7 +192,7 @@ export function DiagramViewer({
     renderId,
     rendered,
     theme,
-    retryToken !== undefined ? { retryToken } : {}
+    retryToken === undefined ? {} : { retryToken }
   );
   useEffect(() => {
     onRenderState?.(render);
@@ -342,14 +342,14 @@ export function DiagramViewer({
               sourceDirty={sourceDirty}
               submitting={commentsState.submitting}
               error={commentsState.submitError}
-              {...(commentingDisabledReason !== undefined
-                ? { disabledReason: commentingDisabledReason }
-                : {})}
+              {...(commentingDisabledReason === undefined
+                ? {}
+                : { disabledReason: commentingDisabledReason })}
               onSubmit={(text) => void commentsState.submit(text)}
               onCancel={commentsState.cancel}
-              {...(askFromComposer !== undefined
-                ? { onAskAI: askFromComposer }
-                : {})}
+              {...(askFromComposer === undefined
+                ? {}
+                : { onAskAI: askFromComposer })}
             />
           )
         }
@@ -423,16 +423,16 @@ export function DiagramViewer({
             svgNode={render.svgNode}
             targetSelector={finder.targetSelector}
             pickTarget={commentsState.pickTarget}
-            {...(canvasClassName !== undefined
-              ? { className: canvasClassName }
-              : {})}
+            {...(canvasClassName === undefined
+              ? {}
+              : { className: canvasClassName })}
             dimmed={render.error !== null}
             onSvgRoot={onSvgRoot}
             onHoverElement={commentsState.setHoverElement}
             onClickElement={commentsState.clickElement}
             onEscape={onEscape}
             overlay={overlay}
-            {...(autoFocus !== undefined ? { autoFocus } : {})}
+            {...(autoFocus === undefined ? {} : { autoFocus })}
           >
             {render.error !== null && (
               <div
@@ -467,4 +467,4 @@ export function DiagramViewer({
       </div>
     </div>
   );
-}
+};

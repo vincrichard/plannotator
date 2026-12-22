@@ -168,27 +168,29 @@ afterEach(async () => {
 
 const M1 = "msg_01K7M1MMMMMMMMMMMMMMMMMMMM";
 
-function file(id: string, name: string, kind: string): InboxAttachmentState {
-  return {
-    id,
-    name,
-    path: `/work/shop/${name}`,
-    kind: kind as InboxAttachmentState["kind"],
-    named_path: null,
-    sent_sha256: "a".repeat(64),
+const file = (
+  id: string,
+  name: string,
+  kind: string
+): InboxAttachmentState => ({
+  id,
+  name,
+  path: `/work/shop/${name}`,
+  kind: kind as InboxAttachmentState["kind"],
+  named_path: null,
+  sent_sha256: "a".repeat(64),
+  size: 1000,
+  sent_at: "2026-10-10T10:42:00.000Z",
+  sent_mtime: "2026-10-10T10:42:00.000Z",
+  message_id: M1,
+  changed_since_sent: false,
+  unavailable: null,
+  current: {
+    sha256: "a".repeat(64),
     size: 1000,
-    sent_at: "2026-10-10T10:42:00.000Z",
-    sent_mtime: "2026-10-10T10:42:00.000Z",
-    message_id: M1,
-    changed_since_sent: false,
-    unavailable: null,
-    current: {
-      sha256: "a".repeat(64),
-      size: 1000,
-      mtime: "2026-10-10T10:42:00.000Z",
-    },
-  };
-}
+    mtime: "2026-10-10T10:42:00.000Z",
+  },
+});
 
 const scope = file("att_01K7AAAAAAAAAAAAAAAAAAAAAA", "SCOPE.md", "markdown");
 const page = file("att_01K7BBBBBBBBBBBBBBBBBBBBBB", "checkout.html", "html");
@@ -236,7 +238,7 @@ interface Server {
   release: () => void;
 }
 
-function serve(): Server {
+const serve = (): Server => {
   const server: Server = {
     saved: [],
     failing: false,
@@ -245,7 +247,7 @@ function serve(): Server {
   };
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    const view = /\/api\/inbox\/attachments\/(att_[0-9A-Z]+)\/view/.exec(url);
+    const view = /\/api\/inbox\/attachments\/(att_[0-9A-Z]+)\/view/u.exec(url);
     if (view) {
       const attachment = [scope, page, flow, policy].find(
         (a) => a.id === view[1]
@@ -299,9 +301,9 @@ function serve(): Server {
     return new Response("{}", { status: 404 });
   }) as unknown as typeof fetch;
   return server;
-}
+};
 
-function Pane({
+const Pane = ({
   start,
   steps,
   records = [],
@@ -309,7 +311,7 @@ function Pane({
   start: InboxAttachmentState;
   steps: { id: string }[];
   records?: InboxAnnotationRecord[];
-}) {
+}) => {
   const [open, setOpen] = useState(start);
   const all = STEPS.map((s) => s.attachment);
   return (
@@ -338,7 +340,7 @@ function Pane({
       }}
     />
   );
-}
+};
 
 async function render(node: React.ReactNode) {
   host = document.createElement("div");
@@ -349,15 +351,17 @@ async function render(node: React.ReactNode) {
   });
 }
 
-async function settle(ms = 25) {
+const settle = async (ms = 25) => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
-async function waitFor(check: () => void, tries = 60): Promise<void> {
+const waitFor = async (check: () => void, tries = 60): Promise<void> => {
   let last: unknown;
-  for (let i = 0; i < tries; i++) {
+  for (let i = 0; i < tries; i += 1) {
     try {
       check();
       return;
@@ -367,9 +371,9 @@ async function waitFor(check: () => void, tries = 60): Promise<void> {
     }
   }
   throw last;
-}
+};
 
-async function type(area: HTMLTextAreaElement, words: string) {
+const type = async (area: HTMLTextAreaElement, words: string) => {
   await act(async () => {
     Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,
@@ -377,7 +381,7 @@ async function type(area: HTMLTextAreaElement, words: string) {
     )!.set!.call(area, words);
     area.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
 const pane = () => host!.querySelector<HTMLElement>("[data-attachment-pane]")!;
 const guard = () => host!.querySelector<HTMLElement>("[data-step-guard]");
@@ -386,20 +390,20 @@ const popoverBox = () =>
     "[data-comment-popover] textarea"
   );
 
-async function pressNext() {
+const pressNext = async () => {
   await act(async () => {
     host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click();
   });
-}
+};
 
-async function saveAndGoOn() {
+const saveAndGoOn = async () => {
   await act(async () => {
     guard()!.querySelector<HTMLButtonElement>("[data-guard-save]")!.click();
   });
-}
+};
 
 /** Select `phrase` in the open markdown file and open its comment popover from the toolbar. */
-async function commentOnPhrase(phrase: string) {
+const commentOnPhrase = async (phrase: string) => {
   await waitFor(() => {
     expect(pane().querySelector(".ib-docscroll")?.textContent).toContain(
       phrase
@@ -441,10 +445,10 @@ async function commentOnPhrase(phrase: string) {
   await waitFor(() => {
     expect(popoverBox()).not.toBeNull();
   });
-}
+};
 
 /** Pin the HTML page's paragraph the way the bridge reports a pinpoint click. */
-async function pinParagraph() {
+const pinParagraph = async () => {
   await waitFor(() => {
     expect(pane().querySelector("iframe")).not.toBeNull();
   });
@@ -470,10 +474,10 @@ async function pinParagraph() {
   await waitFor(() => {
     expect(popoverBox()).not.toBeNull();
   });
-}
+};
 
 /** Click the diagram's node D, which opens its composer. */
-async function clickNodeD() {
+const clickNodeD = async () => {
   await waitFor(() => {
     expect(pane().querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
   });
@@ -501,7 +505,7 @@ async function clickNodeD() {
       pane().querySelector("[data-diagram-composer] textarea")
     ).not.toBeNull();
   });
-}
+};
 
 test.skipIf(!hasDom)(
   "markdown: the popover comment is saved on its file before the step, and the row waits for the save",
@@ -731,7 +735,7 @@ test.skipIf(!hasDom)(
         );
       });
     };
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 6; i += 1) {
       await post();
       await settle(50);
     }

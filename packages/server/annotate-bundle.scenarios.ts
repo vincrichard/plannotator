@@ -63,10 +63,10 @@ const comment = (id: string, documentPath?: string) => ({
 const idsOf = (body: { annotations?: { id: string }[] }) =>
   (body.annotations ?? []).map((a) => a.id);
 
-export function defineAnnotateBundleScenarios(
+export const defineAnnotateBundleScenarios = (
   runtime: string,
   start: StartBundleScenarioServer
-): void {
+): void => {
   describe(`${runtime} annotate bundles`, () => {
     const saved: Partial<
       Record<(typeof ENV_KEYS)[number], string | undefined>
@@ -123,9 +123,9 @@ export function defineAnnotateBundleScenarios(
       { path: flow, renderAs: "mermaid" },
     ];
 
-    async function openBundle(
+    const openBundle = async (
       hostControlToken?: string
-    ): Promise<BundleScenarioServer> {
+    ): Promise<BundleScenarioServer> => {
       const server = await start({
         markdown: "",
         filePath: join(root, "work"),
@@ -136,7 +136,7 @@ export function defineAnnotateBundleScenarios(
       });
       servers.push(server);
       return server;
-    }
+    };
 
     const post = (server: BundleScenarioServer, path: string, body: unknown) =>
       fetch(`${server.url}${path}`, {
@@ -562,4 +562,4 @@ export function defineAnnotateBundleScenarios(
       ).rejects.toThrow("at least two files");
     });
   });
-}
+};

@@ -115,11 +115,11 @@ const SOCKETFILTERFW = "/usr/libexec/ApplicationFirewall/socketfilterfw";
  * close. Settling on exit alone would not hold either, for the same reason:
  * `close` waits for the pipes, so only the timer ends a lingering read.
  */
-export function runQuietly(
+export const runQuietly = (
   command: string,
   args: string[],
   timeoutMs: number
-): Promise<TailscaleRunResult> {
+): Promise<TailscaleRunResult> => {
   const path = command.includes("/")
     ? existsSync(command)
       ? command
@@ -197,18 +197,18 @@ export function runQuietly(
       });
     }, timeoutMs);
   });
-}
+};
 
 /**
  * `value`, or `fallback` once `ms` have passed: no probe (a seam that never
  * answers included) can hold a read of the checks past its deadline.
  */
-function withDeadline<T>(
+const withDeadline = <T>(
   value: T | Promise<T>,
   ms: number,
   fallback: T
-): Promise<T> {
-  return new Promise((resolve) => {
+): Promise<T> =>
+  new Promise((resolve) => {
     const timer = setTimeout(() => {
       resolve(fallback);
     }, ms);
@@ -223,7 +223,6 @@ function withDeadline<T>(
       }
     );
   });
-}
 
 /** The most one read of the checks takes: past it, a probe that has not answered reads as not answering. */
 export const PAIRING_CHECKS_DEADLINE_MS = 15_000;
@@ -237,47 +236,49 @@ export const runTailscaleQuietly: PairingTailscaleRunner = (args, timeoutMs) =>
  * ("Firewall is enabled. (State = 1)", "Firewall has block all state set to
  * enabled." or the older "Block all DISABLED!"). Anything else is unknown.
  */
-export function parseFirewallState(
+export const parseFirewallState = (
   globalState: string,
   blockAll: string
-): FirewallState {
+): FirewallState => {
   const global = globalState.toLowerCase();
-  if (/disabled|state = 0/.test(global)) {
+  if (/disabled|state = 0/u.test(global)) {
     return "off";
   }
-  if (!/enabled|state = [12]/.test(global)) {
+  if (!/enabled|state = [12]/u.test(global)) {
     return "unknown";
   }
   const block = blockAll.toLowerCase();
   if (block.includes("disabled")) {
     return "on";
   }
-  if (/enabled|block all/.test(block) || global.includes("state = 2")) {
+  if (/enabled|block all/u.test(block) || global.includes("state = 2")) {
     return "block_all";
   }
   return "on";
-}
+};
 
 /** The `SSID : <name>` line of `ipconfig getsummary <iface>`; null when absent or redacted. */
-export function parseIpconfigSsid(summary: string): string | null {
-  const match = /^\s*SSID\s*:\s*(.+?)\s*$/m.exec(summary);
+export const parseIpconfigSsid = (summary: string): string | null => {
+  const match = /^\s*SSID\s*:\s*(.+?)\s*$/mu.exec(summary);
   const name = match?.[1] ?? "";
-  if (!name || /^<redacted>$/i.test(name)) {
+  if (!name || /^<redacted>$/iu.test(name)) {
     return null;
   }
   return name;
-}
+};
 
 /**
  * `tailscale status --json`'s `BackendState`, plus the owner's login and
  * whether HTTPS certificates are on (`CertDomains`). An answer that is not
  * a status document is `unknown`.
  */
-export function parseTailscaleBackend(stdout: string): {
+export const parseTailscaleBackend = (
+  stdout: string
+): {
   state: TailscaleBackend;
   login: string | null;
   https_certs: boolean | null;
-} {
+} => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -311,25 +312,25 @@ export function parseTailscaleBackend(stdout: string): {
     https_certs:
       state === "running" ? Array.isArray(certs) && certs.length > 0 : null,
   };
-}
+};
 
 /** The interface that holds `address` (en0 for the Wi-Fi on most Macs). */
-function interfaceOf(address: string): string | null {
+const interfaceOf = (address: string): string | null => {
   for (const [name, entries] of Object.entries(networkInterfaces())) {
     if ((entries ?? []).some((entry) => entry.address === address)) {
       return name;
     }
   }
   return null;
-}
+};
 
-async function stdoutOf(
+const stdoutOf = async (
   command: string,
   args: string[]
-): Promise<string | null> {
+): Promise<string | null> => {
   const result = await runQuietly(command, args, PROBE_TIMEOUT_MS);
   return !result.error && result.status === 0 ? result.stdout : null;
-}
+};
 
 export const defaultPairingProbes: PairingProbes = {
   lanAddress,
@@ -382,9 +383,9 @@ export interface PairingChecksContext {
   deadlineMs?: number;
 }
 
-async function tailscaleChecks(
+const tailscaleChecks = async (
   context: PairingChecksContext
-): Promise<PairingChecks["tailscale"]> {
+): Promise<PairingChecks["tailscale"]> => {
   const tailscale: PairingChecks["tailscale"] = {
     state: "unknown",
     login: null,
@@ -414,7 +415,7 @@ async function tailscaleChecks(
     const said = `${status.stderr}\n${status.stdout}`.trim();
     // The daemon is not running: the CLI cannot reach it and says so.
     if (
-      /failed to connect|is tailscale(d)? running|not running|connection refused/i.test(
+      /failed to connect|is tailscale(d)? running|not running|connection refused/iu.test(
         said
       )
     ) {
@@ -438,12 +439,12 @@ async function tailscaleChecks(
     }
   }
   return tailscale;
-}
+};
 
 /** Read every check once, the probes side by side. Turns nothing on, makes no certificate, publishes nothing. */
-export async function readPairingChecks(
+export const readPairingChecks = async (
   context: PairingChecksContext
-): Promise<PairingChecks> {
+): Promise<PairingChecks> => {
   const probes = { ...defaultPairingProbes, ...context.probes };
   const address = probes.lanAddress();
   const bonjourTool =
@@ -459,7 +460,7 @@ export async function readPairingChecks(
   };
   const [network, firewall, tailscale] = await Promise.all([
     address ? withDeadline(probes.network(address), deadline, null) : null,
-    withDeadline(probes.firewall(), deadline, "unknown" as FirewallState),
+    withDeadline<FirewallState>(probes.firewall(), deadline, "unknown"),
     withDeadline(tailscaleChecks(context), deadline, silent),
   ]);
   return {
@@ -474,4 +475,4 @@ export async function readPairingChecks(
     },
     tailscale,
   };
-}
+};

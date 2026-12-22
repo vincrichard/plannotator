@@ -45,13 +45,13 @@ const PATCH_BEFORE_PUSH =
 const PATCH_AFTER_PUSH =
   "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+c\n";
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function sandbox(): string {
+const sandbox = (): string => {
   for (const key of ENV_KEYS) {
     saved[key] = process.env[key];
   }
@@ -63,7 +63,7 @@ function sandbox(): string {
   const dataDir = makeTempDir("plannotator-draft-pr-data-");
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   return dataDir;
-}
+};
 
 afterEach(() => {
   for (const key of ENV_KEYS) {
@@ -78,11 +78,11 @@ afterEach(() => {
   }
 });
 
-async function withSession(
+const withSession = async (
   rawPatch: string,
   pr: PRMetadata | undefined,
   run: (url: string) => Promise<void>
-): Promise<void> {
+): Promise<void> => {
   const server = await startReviewServer({
     rawPatch,
     gitRef: pr ? "PR #42" : "HEAD",
@@ -94,7 +94,7 @@ async function withSession(
   } finally {
     server.stop();
   }
-}
+};
 
 const draftBody = (generation: number) => ({
   codeAnnotations: [
@@ -115,14 +115,14 @@ const draftBody = (generation: number) => ({
   ts: 1,
 });
 
-async function saveDraft(url: string, generation: number): Promise<void> {
+const saveDraft = async (url: string, generation: number): Promise<void> => {
   const res = await fetch(`${url}/api/draft`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(draftBody(generation)),
   });
   expect(res.status).toBe(200);
-}
+};
 
 describe("PR review drafts across a push", () => {
   test("reopening the PR after new commits restores the unsent comments, flagged as a changed patch", async () => {
@@ -213,7 +213,7 @@ describe("local reviews are unchanged", () => {
     await withSession(PATCH_BEFORE_PUSH, undefined, (url) => saveDraft(url, 3));
     const files = readdirSync(join(dataDir, "drafts"));
     expect(files).toHaveLength(1);
-    expect(files[0]).toMatch(/^[0-9a-f]{16}\.json$/);
+    expect(files[0]).toMatch(/^[0-9a-f]{16}\.json$/u);
     await withSession(PATCH_AFTER_PUSH, undefined, async (url) => {
       expect((await fetch(`${url}/api/draft`)).status).toBe(404);
     });
@@ -240,11 +240,11 @@ const fakeFetcher = async (ref: { number?: number }) => {
   return { metadata: pr43, rawPatch: PATCH_PR_43 };
 };
 
-async function withSwitchableSession(
+const withSwitchableSession = async (
   rawPatch: string,
   pr: PRMetadata,
   run: (url: string) => Promise<void>
-): Promise<void> {
+): Promise<void> => {
   const server = await startReviewServer({
     rawPatch,
     gitRef: "PR",
@@ -257,11 +257,13 @@ async function withSwitchableSession(
   } finally {
     server.stop();
   }
-}
+};
 
-async function switchTo43(url: string): Promise<{
+const switchTo43 = async (
+  url: string
+): Promise<{
   draftState?: { found: boolean; draftGeneration: number | null };
-}> {
+}> => {
   const res = await fetch(`${url}/api/pr-switch`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -271,15 +273,17 @@ async function switchTo43(url: string): Promise<{
     throw new Error(`pr-switch ${res.status}: ${await res.text()}`);
   }
   return await res.json();
-}
+};
 
 describe("in-place PR switches", () => {
   test("submitting after switching A→B clears A too, so its comments do not come back after a push", async () => {
     sandbox();
     await withSwitchableSession(PATCH_BEFORE_PUSH, prMetadata, async (url) => {
-      await saveDraft(url, 3); // saved on A (#42)
+      // saved on A (#42)
+      await saveDraft(url, 3);
       await switchTo43(url);
-      await saveDraft(url, 4); // saved on B (#43)
+      // saved on B (#43)
+      await saveDraft(url, 4);
       const res = await fetch(`${url}/api/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

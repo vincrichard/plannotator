@@ -73,11 +73,11 @@ describe("pi annotate server: durable submit records (#678)", () => {
   });
 
   const mintedProjects: string[] = [];
-  function uniqueProject(label: string): string {
+  const uniqueProject = (label: string): string => {
     const project = `_pi_annotate_submission_test_${label}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     mintedProjects.push(project);
     return project;
-  }
+  };
 
   afterAll(() => {
     const historyDir = join(getPlannotatorDataDir(), "history");
@@ -86,20 +86,19 @@ describe("pi annotate server: durable submit records (#678)", () => {
     }
   });
 
-  function submissionsDir(project: string, docPath: string): string {
-    return join(
+  const submissionsDir = (project: string, docPath: string): string =>
+    join(
       getPlannotatorDataDir(),
       "history",
       project,
       deriveAnnotateHistorySlug(resolve(docPath)),
       "submissions"
     );
-  }
 
   // The project name is baked into the markdown so every test gets a unique
   // content-hashed draft key — drafts live in the real data dir and identical
   // markdown across tests would collide on one draft file.
-  async function startServer(project: string, docPath: string) {
+  const startServer = async (project: string, docPath: string) => {
     const markdown = `# Doc ${project}\n\nBody\n`;
     writeFileSync(docPath, markdown, "utf-8");
     return await startAnnotateServer({
@@ -108,7 +107,7 @@ describe("pi annotate server: durable submit records (#678)", () => {
       htmlContent: "<html></html>",
       project,
     });
-  }
+  };
 
   test("feedback submit writes a durable record and only then deletes the draft", async () => {
     const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-submit-durable-"));

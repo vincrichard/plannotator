@@ -52,7 +52,7 @@ export interface InboxWaitingDecision {
   asked_at: string;
 }
 
-function nonEmpty(value: unknown, field: string): string {
+const nonEmpty = (value: unknown, field: string): string => {
   if (typeof value !== "string" || value.trim() === "") {
     throw new InboxError(
       "validation_error",
@@ -61,9 +61,9 @@ function nonEmpty(value: unknown, field: string): string {
     );
   }
   return value.trim();
-}
+};
 
-function optionalReason(value: unknown): string | null {
+const optionalReason = (value: unknown): string | null => {
   if (value === undefined || value === null) {
     return null;
   }
@@ -73,32 +73,29 @@ function optionalReason(value: unknown): string | null {
     });
   }
   return value.trim() || null;
-}
+};
 
-function agentOf(author: {
+const agentOf = (author: {
   kind: string;
   host?: string | null;
   session?: string | null;
   name?: string | null;
-}): InboxDecisionAgent | null {
-  return author.kind === "agent"
+}): InboxDecisionAgent | null =>
+  author.kind === "agent"
     ? {
         host: author.host ?? null,
         session: author.session ?? null,
         name: author.name ?? null,
       }
     : null;
-}
 
 /** The store's one question state (a question asked after the archive line is live). */
-function questionWire(
+const questionWire = (
   store: InboxStore,
   record: InboxQuestionRecord
-): InboxQuestion {
-  return store.questionWire(record);
-}
+): InboxQuestion => store.questionWire(record);
 
-function parseDraft(value: unknown): InboxDecisionDraft | null {
+const parseDraft = (value: unknown): InboxDecisionDraft | null => {
   if (value === null) {
     return null;
   }
@@ -127,18 +124,18 @@ function parseDraft(value: unknown): InboxDecisionDraft | null {
     typeof draft.text === "string" ? draft.text.trim() || null : null;
   const reason = typeof draft.reason === "string" ? draft.reason.trim() : null;
   return text === null && reason === null ? null : { text, reason };
-}
+};
 
 /**
  * The card's switch and its words on one question, saved at once (the
  * person's state, like a pick, but never touching the answer's revision).
  * `draft` is what Done keeps; Done also turns the switch on.
  */
-export function setQuestionDecision(
+export const setQuestionDecision = (
   store: InboxStore,
   messageId: string,
   input: { key?: unknown; recording?: unknown; draft?: unknown }
-): InboxQuestion {
+): InboxQuestion => {
   const message = store.message(messageId);
   if (!message) {
     throw new InboxError("message_not_found", `No message ${messageId}.`);
@@ -208,7 +205,7 @@ export function setQuestionDecision(
     });
   }
   return questionWire(store, store.writeQuestionDecision(record.id, patch));
-}
+};
 
 /**
  * At Send: a decision for every question this reply sent whose switch is
@@ -218,13 +215,13 @@ export function setQuestionDecision(
  * A question already linked to a decision is skipped, so a replayed Send
  * records nothing twice and a retried one fills in what a crash missed.
  */
-export function recordDecisionsForReply(
+export const recordDecisionsForReply = (
   store: InboxStore,
   replyId: string
 ): {
   recorded: InboxDecision[];
   refused: { key: string; code: string; message: string }[];
-} {
+} => {
   const recorded: InboxDecision[] = [];
   const refused: { key: string; code: string; message: string }[] = [];
   const reply = store.message(replyId);
@@ -283,13 +280,13 @@ export function recordDecisionsForReply(
     }
   }
   return { recorded, refused };
-}
+};
 
-function currentDecision(
+const currentDecision = (
   store: InboxStore,
   id: string,
   version: unknown
-): InboxDecision {
+): InboxDecision => {
   const decision = isInboxId("dec", id) ? store.decision(id) : null;
   if (!decision) {
     throw new InboxError("decision_not_found", `No decision ${id}.`);
@@ -318,14 +315,14 @@ function currentDecision(
     );
   }
   return decision;
-}
+};
 
 /** Retire: the decision no longer holds. It stays, folded under "Replaced or retired". */
-export function retireDecision(
+export const retireDecision = (
   store: InboxStore,
   id: string,
   version: unknown
-): InboxDecision {
+): InboxDecision => {
   const old = currentDecision(store, id, version);
   const at = new Date().toISOString();
   const retired: InboxDecision = {
@@ -336,17 +333,17 @@ export function retireDecision(
   };
   store.writeDecision(retired);
   return retired;
-}
+};
 
 /**
  * Replace: a new decision (version 1, `replaces_id`) in the person's words,
  * and the old one marked `replaced` with `replacement_id`, so both stay.
  */
-export function replaceDecision(
+export const replaceDecision = (
   store: InboxStore,
   id: string,
   input: { version?: unknown; text?: unknown; reason?: unknown }
-): { decision: InboxDecision; replaced: InboxDecision } {
+): { decision: InboxDecision; replaced: InboxDecision } => {
   const old = currentDecision(store, id, input.version);
   const text = nonEmpty(input.text, "text");
   if (text === old.text) {
@@ -387,13 +384,13 @@ export function replaceDecision(
   };
   store.writeDecision(replaced);
   return { decision: next, replaced };
-}
+};
 
 /**
  * record_decision: an agent records a decision in a project. Idempotent on
  * the key: the same key with the same words answers the first decision.
  */
-export function recordAgentDecision(
+export const recordAgentDecision = (
   store: InboxStore,
   input: {
     project_id: string;
@@ -402,7 +399,7 @@ export function recordAgentDecision(
     agent: InboxDecisionAgent;
     idempotency_key?: string | null;
   }
-): { decision: InboxDecision; replayed: boolean } {
+): { decision: InboxDecision; replayed: boolean } => {
   const text = nonEmpty(input.text, "text");
   const reason = optionalReason(input.reason);
   const key = input.idempotency_key?.trim() || null;
@@ -445,25 +442,25 @@ export function recordAgentDecision(
   };
   store.writeDecision(decision);
   return { decision, replayed: false };
-}
+};
 
 /** The Waiting rule: a question that records a decision once answered and sent, not sent yet (open or picked). */
-function waitsOnDecision(
+const waitsOnDecision = (
   store: InboxStore,
   record: InboxQuestionRecord
-): boolean {
+): boolean => {
   if (record.decision_id !== null || !inboxDecisionRecording(record)) {
     return false;
   }
   const { state } = questionWire(store, record);
   return state === "open" || state === "picked";
-}
+};
 
 /** Questions that record a decision once answered and sent, in an open thread; one project's, or every project's. */
-export function waitingDecisions(
+export const waitingDecisions = (
   store: InboxStore,
   projectId?: string | null
-): InboxWaitingDecision[] {
+): InboxWaitingDecision[] => {
   const projects = projectId
     ? [projectId]
     : store.listProjects().map((p) => p.id);
@@ -486,7 +483,7 @@ export function waitingDecisions(
     }
   }
   return out;
-}
+};
 
 /** One project's counts for the Decisions page's project switch. */
 export interface InboxDecisionProjectCounts {
@@ -498,7 +495,7 @@ export interface InboxDecisionProjectCounts {
 }
 
 /** Waiting questions per project, in one pass over every question record (no sort, nothing built per question). */
-function waitingByProject(store: InboxStore): Map<string, number> {
+const waitingByProject = (store: InboxStore): Map<string, number> => {
   const waiting = new Map<string, number>();
   for (const record of store.allQuestionRecords()) {
     if (waitsOnDecision(store, record)) {
@@ -506,25 +503,25 @@ function waitingByProject(store: InboxStore): Map<string, number> {
     }
   }
   return waiting;
-}
+};
 
 /** How many questions in every project record a decision once sent: the sidebar's Decisions count (one pass). */
-export function waitingDecisionCount(store: InboxStore): number {
+export const waitingDecisionCount = (store: InboxStore): number => {
   let total = 0;
   for (const count of waitingByProject(store).values()) {
     total += count;
   }
   return total;
-}
+};
 
 /**
  * Every project's waiting and settled counts, in the store's project order
  * (the sidebar's): one pass over the question records and one over the
  * decisions, grouped by project, whatever the number of projects.
  */
-export function decisionProjectCounts(
+export const decisionProjectCounts = (
   store: InboxStore
-): InboxDecisionProjectCounts[] {
+): InboxDecisionProjectCounts[] => {
   const waiting = waitingByProject(store);
   const settled = new Map<string, number>();
   for (const decision of store.allDecisions()) {
@@ -540,26 +537,24 @@ export function decisionProjectCounts(
     waiting: waiting.get(project.id) ?? 0,
     settled: settled.get(project.id) ?? 0,
   }));
-}
+};
 
 /**
  * The Decisions page for one project: what waits on a call, then every
  * decision, and (additive) every project's counts for the project switch.
  */
-export function decisionsModel(store: InboxStore, projectId: string) {
-  return {
-    project_id: projectId,
-    waiting: waitingDecisions(store, projectId),
-    decisions: store.decisionsOf(projectId),
-    project_counts: decisionProjectCounts(store),
-  };
-}
+export const decisionsModel = (store: InboxStore, projectId: string) => ({
+  project_id: projectId,
+  waiting: waitingDecisions(store, projectId),
+  decisions: store.decisionsOf(projectId),
+  project_counts: decisionProjectCounts(store),
+});
 
 /** The decisions a thread's questions link to, for its "Settled: ..." lines. */
-export function threadDecisions(
+export const threadDecisions = (
   store: InboxStore,
   questionDecisionIds: readonly (string | null)[]
-): InboxDecision[] {
+): InboxDecision[] => {
   const out: InboxDecision[] = [];
   for (const id of questionDecisionIds) {
     const decision = id ? store.decision(id) : null;
@@ -568,7 +563,7 @@ export function threadDecisions(
     }
   }
   return out;
-}
+};
 
 export interface InboxDecisionRouteContext {
   store: InboxStore;
@@ -587,11 +582,11 @@ export interface InboxDecisionRouteContext {
  *   POST /api/inbox/decisions/:id/replace         { version, text, reason? }
  * Origin and Host are checked by the server before this runs.
  */
-export async function handleInboxDecisionRoute(
+export const handleInboxDecisionRoute = async (
   req: Request,
   url: URL,
   context: InboxDecisionRouteContext
-): Promise<Response | null> {
+): Promise<Response | null> => {
   const { store, json } = context;
   const path = url.pathname;
   if (path === "/api/inbox/decisions") {
@@ -614,9 +609,9 @@ export async function handleInboxDecisionRoute(
     });
   }
   const switchMatch =
-    /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/decision$/.exec(path);
+    /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/decision$/u.exec(path);
   const lifeMatch =
-    /^\/api\/inbox\/decisions\/([A-Za-z0-9_]+)\/(retire|replace)$/.exec(path);
+    /^\/api\/inbox\/decisions\/([A-Za-z0-9_]+)\/(retire|replace)$/u.exec(path);
   if (!switchMatch && !lifeMatch) {
     return null;
   }
@@ -641,4 +636,4 @@ export async function handleInboxDecisionRoute(
     return json({ decision: retireDecision(store, id, body.version) });
   }
   return json(replaceDecision(store, id, body));
-}
+};

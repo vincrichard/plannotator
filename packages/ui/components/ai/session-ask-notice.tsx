@@ -33,13 +33,12 @@ export const SessionAskStatus: React.FC<{ response: AIResponse }> = ({
  * Colour for an answer's error line: a busy session is a choice, not a
  * failure, so it reads muted; every other error keeps the destructive tone.
  */
-export function sessionAskErrorTone(
+export const sessionAskErrorTone = (
   response: Pick<AIResponse, "errorCode">
-): string {
-  return response.errorCode === SESSION_ASK_ERROR_CODES.agentBusy
+): string =>
+  response.errorCode === SESSION_ASK_ERROR_CODES.agentBusy
     ? "text-muted-foreground"
     : "text-destructive";
-}
 
 const buttonClass =
   "px-2 py-1 rounded-md text-[10px] font-medium transition-colors";

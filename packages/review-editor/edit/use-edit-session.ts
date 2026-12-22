@@ -207,10 +207,10 @@ export interface EditSessionEditorOptions {
  * keystroke. Returns [] when nothing was captured, the document can no
  * longer be read, or the edits net out to no change.
  */
-export function recoverDirtySessionHunks(session: {
+export const recoverDirtySessionHunks = (session: {
   preEditContent: string;
   latestContents: { contents: string } | null;
-}): SuggestionHunk[] {
+}): SuggestionHunk[] => {
   const latest = session.latestContents;
   if (!latest) {
     return [];
@@ -222,9 +222,11 @@ export function recoverDirtySessionHunks(session: {
     return [];
   }
   return deriveSuggestionHunks(session.preEditContent, edited);
-}
+};
 
-export function useEditSession(params: UseEditSessionParams): EditSessionApi {
+export const useEditSession = (
+  params: UseEditSessionParams
+): EditSessionApi => {
   const {
     enabled,
     viewerRef,
@@ -814,4 +816,4 @@ export function useEditSession(params: UseEditSessionParams): EditSessionApi {
     createEditor,
     editorOptions,
   };
-}
+};

@@ -38,9 +38,9 @@ export type ToastPayload = ToastSuccess | ToastError | null;
  * @param loc - Location object to parse (defaults to window.location; injectable for tests)
  * @returns CallbackConfig if both cb and ct are present and valid, null otherwise
  */
-export function getCallbackConfig(
+export const getCallbackConfig = (
   loc: { readonly search: string; readonly hash: string } = window.location
-): CallbackConfig | null {
+): CallbackConfig | null => {
   const searchParams = new URLSearchParams(loc.search);
   let cb = searchParams.get("cb");
   let ct = searchParams.get("ct");
@@ -64,11 +64,12 @@ export function getCallbackConfig(
       return null;
     }
   } catch {
-    return null; // malformed URL
+    // malformed URL
+    return null;
   }
 
   return { callbackUrl: cb, token: ct };
-}
+};
 
 /**
  * Execute a bot callback POST request.
@@ -80,11 +81,11 @@ export function getCallbackConfig(
  * @param annotatedUrl - Current share URL (with annotations encoded); sent to the bot
  * @returns Toast payload to display
  */
-export async function executeCallback(
+export const executeCallback = async (
   action: CallbackAction,
   config: CallbackConfig,
   annotatedUrl: string
-): Promise<ToastPayload> {
+): Promise<ToastPayload> => {
   const successMsg =
     action === CallbackAction.Approve
       ? "Plan approved! The bot will proceed to implementation."
@@ -112,4 +113,4 @@ export async function executeCallback(
   } catch {
     return { type: "error", message: "Callback failed." };
   }
-}
+};

@@ -44,7 +44,7 @@ afterEach(() => {
   }
 });
 
-function world() {
+const world = () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-attach-"))
   );
@@ -53,20 +53,16 @@ function world() {
   mkdirSync(join(project, "scripts"), { recursive: true });
   const inbox = join(root, "data", "inbox");
   return { root, project, inbox, at: "2026-10-10T00:00:00.000Z" };
-}
+};
 
-function record(w: ReturnType<typeof world>, paths: unknown[]) {
-  return recordInboxAttachments(w.inbox, paths, { base: w.project, at: w.at });
-}
+const record = (w: ReturnType<typeof world>, paths: unknown[]) =>
+  recordInboxAttachments(w.inbox, paths, { base: w.project, at: w.at });
 
-function blobs(w: ReturnType<typeof world>): string[] {
-  return existsSync(inboxBlobsDir(w.inbox))
-    ? readdirSync(inboxBlobsDir(w.inbox))
-    : [];
-}
+const blobs = (w: ReturnType<typeof world>): string[] =>
+  existsSync(inboxBlobsDir(w.inbox)) ? readdirSync(inboxBlobsDir(w.inbox)) : [];
 
 /** A PNG's signature and IHDR at the given size: enough for the sniffer and the dimension read. */
-function png(width: number, height: number): Uint8Array {
+const png = (width: number, height: number): Uint8Array => {
   const bytes = new Uint8Array(33);
   bytes.set([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48,
@@ -76,7 +72,7 @@ function png(width: number, height: number): Uint8Array {
   view.setUint32(16, width);
   view.setUint32(20, height);
   return bytes;
-}
+};
 
 test("code and script files are recorded as kind code, with the sent bytes in a blob", async () => {
   const w = world();
@@ -210,31 +206,31 @@ test(".env is refused by name and through a symlink with another name; folders a
   symlinkSync(join(w.project, ".env"), join(w.project, "load.sh"));
   writeFileSync(join(w.project, "notes.md"), "# Notes\n");
   await expect(record(w, [".env"])).rejects.toThrow(
-    /\.env files are never attached/
+    /\.env files are never attached/u
   );
   await expect(record(w, ["notes.md", "load.sh"])).rejects.toThrow(
-    /attachments\[1\]: load\.sh resolves to \.env/
+    /attachments\[1\]: load\.sh resolves to \.env/u
   );
   writeFileSync(join(w.project, ".env.ts"), "export const KEY = 'secret';\n");
   writeFileSync(join(w.project, ".env.local"), "KEY=1\n");
   writeFileSync(join(w.project, ".env.example"), "KEY=\n");
   await expect(record(w, [".env.ts"])).rejects.toThrow(
-    /\.env\.ts: \.env files are never attached/
+    /\.env\.ts: \.env files are never attached/u
   );
-  await expect(record(w, [".env.local"])).rejects.toThrow(/never attached/);
+  await expect(record(w, [".env.local"])).rejects.toThrow(/never attached/u);
   for (const name of ["prod.env", ".prod.env", ".envrc"]) {
     writeFileSync(join(w.project, name), "KEY=1\n");
-    await expect(record(w, [name])).rejects.toThrow(/never attached/);
+    await expect(record(w, [name])).rejects.toThrow(/never attached/u);
   }
   expect((await record(w, [".env.example"]))[0]?.kind).toBe("text");
   const blobsBefore = blobs(w);
   await expect(record(w, ["notes.md", "scripts"])).rejects.toThrow(
-    /attachments\[1\]: .*a folder/
+    /attachments\[1\]: .*a folder/u
   );
   if (process.platform !== "win32") {
     spawnSync("mkfifo", [join(w.project, "pipe")]);
     await expect(record(w, ["notes.md", "pipe"])).rejects.toThrow(
-      /not a regular file/
+      /not a regular file/u
     );
   }
   expect(blobs(w)).toEqual(blobsBefore);
@@ -243,7 +239,7 @@ test(".env is refused by name and through a symlink with another name; folders a
 test("a large file streams through: its hash and size are right, and nothing else is left in the blob folder", async () => {
   const w = world();
   const big = new Uint8Array(5 * 1024 * 1024 + 17);
-  for (let i = 0; i < big.length; i++) {
+  for (let i = 0; i < big.length; i += 1) {
     big[i] = (i * 31) & 0xff;
   }
   writeFileSync(join(w.project, "dump.bin"), big);

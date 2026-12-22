@@ -26,19 +26,17 @@ export type LocalLinkResolver = (href: string) => LocalLinkResolution | null;
  */
 export const LocalLinkContext = createContext<LocalLinkResolver | null>(null);
 
-export function useLocalLinkResolver(): LocalLinkResolver | null {
-  return useContext(LocalLinkContext);
-}
+export const useLocalLinkResolver = (): LocalLinkResolver | null =>
+  useContext(LocalLinkContext);
 
 /** A click the browser would open in a new tab or window: Cmd/Ctrl/Shift, or not the main button. */
-export function isNewTabClick(event: {
+export const isNewTabClick = (event: {
   metaKey: boolean;
   ctrlKey: boolean;
   shiftKey: boolean;
   button: number;
-}): boolean {
-  return event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0;
-}
+}): boolean =>
+  event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0;
 
 /**
  * Whether a link target names a local path a host resolver is asked about:
@@ -46,13 +44,13 @@ export function isNewTabClick(event: {
  * scheme (`https:`, `mailto:`, `file:` …). A Windows drive path (`C:\x`,
  * `C:/x`) is a path.
  */
-export function isLocalLinkTarget(href: string): boolean {
+export const isLocalLinkTarget = (href: string): boolean => {
   const target = href.trim();
   if (target === "" || target.startsWith("#") || target.startsWith("//")) {
     return false;
   }
-  if (/^[a-z]:[\\/]/i.test(target)) {
+  if (/^[a-z]:[\\/]/iu.test(target)) {
     return true;
   }
-  return !/^[a-z][a-z0-9+.-]*:/i.test(target);
-}
+  return !/^[a-z][a-z0-9+.-]*:/iu.test(target);
+};

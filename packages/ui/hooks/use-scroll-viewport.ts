@@ -2,26 +2,21 @@ import { createContext, useContext, createElement } from "react";
 import type { ReactNode } from "react";
 
 /** Return whether this element is the browser's page-scrolling element. */
-export function isDocumentScrollViewport(
+export const isDocumentScrollViewport = (
   viewport: HTMLElement | null
-): boolean {
-  return (
-    viewport !== null && viewport.ownerDocument.scrollingElement === viewport
-  );
-}
+): boolean =>
+  viewport !== null && viewport.ownerDocument.scrollingElement === viewport;
 
 /** Resolve the document scroller without assuming whether WebKit chose html or body. */
-export function getDocumentScrollViewport(
+export const getDocumentScrollViewport = (
   targetDocument: Document = document
-): HTMLElement | null {
-  return targetDocument.scrollingElement as HTMLElement | null;
-}
+): HTMLElement | null => targetDocument.scrollingElement as HTMLElement | null;
 
 /**
  * Page scrolling needs viewport geometry, not the document element's full
  * content rect. Element-backed scroll areas retain their incumbent geometry.
  */
-export function getScrollViewportRect(viewport: HTMLElement): DOMRect {
+export const getScrollViewportRect = (viewport: HTMLElement): DOMRect => {
   if (!isDocumentScrollViewport(viewport)) {
     return viewport.getBoundingClientRect();
   }
@@ -38,30 +33,30 @@ export function getScrollViewportRect(viewport: HTMLElement): DOMRect {
     viewport.clientHeight;
   const DOMRectConstructor = targetWindow?.DOMRect ?? DOMRect;
   return new DOMRectConstructor(left, top, width, height);
-}
+};
 
-export function getScrollViewportTop(viewport: HTMLElement): number {
+export const getScrollViewportTop = (viewport: HTMLElement): number => {
   if (!isDocumentScrollViewport(viewport)) {
     return viewport.scrollTop;
   }
   return viewport.ownerDocument.defaultView?.scrollY ?? viewport.scrollTop;
-}
+};
 
-export function scrollViewportTo(
+export const scrollViewportTo = (
   viewport: HTMLElement,
   options: ScrollToOptions
-): void {
+): void => {
   if (!isDocumentScrollViewport(viewport)) {
     viewport.scrollTo(options);
     return;
   }
   viewport.ownerDocument.defaultView?.scrollTo(options);
-}
+};
 
-export function offsetScrollViewport(
+export const offsetScrollViewport = (
   viewport: HTMLElement,
   delta: number
-): void {
+): void => {
   if (!isDocumentScrollViewport(viewport)) {
     viewport.scrollTop += delta;
     return;
@@ -70,12 +65,12 @@ export function offsetScrollViewport(
     top: delta,
     behavior: "auto",
   });
-}
+};
 
-export function addScrollViewportListener(
+export const addScrollViewportListener = (
   viewport: HTMLElement,
   listener: EventListener
-): () => void {
+): (() => void) => {
   const target: EventTarget = isDocumentScrollViewport(viewport)
     ? (viewport.ownerDocument.defaultView ?? viewport)
     : viewport;
@@ -83,14 +78,12 @@ export function addScrollViewportListener(
   return () => {
     target.removeEventListener("scroll", listener);
   };
-}
+};
 
 /** A document scroll uses the browser viewport as its IntersectionObserver root. */
-export function getScrollViewportIntersectionRoot(
+export const getScrollViewportIntersectionRoot = (
   viewport: HTMLElement
-): Element | null {
-  return isDocumentScrollViewport(viewport) ? null : viewport;
-}
+): Element | null => (isDocumentScrollViewport(viewport) ? null : viewport);
 
 /**
  * Provides the currently-active scroll viewport element to descendants.
@@ -107,9 +100,8 @@ export function getScrollViewportIntersectionRoot(
 export const ScrollViewportContext = createContext<HTMLElement | null>(null);
 
 /** Returns the active scroll viewport element, or `null` before it mounts. */
-export function useScrollViewport(): HTMLElement | null {
-  return useContext(ScrollViewportContext);
-}
+export const useScrollViewport = (): HTMLElement | null =>
+  useContext(ScrollViewportContext);
 
 /**
  * Render-transparent provider for the active scroll viewport element.
@@ -119,16 +111,11 @@ export function useScrollViewport(): HTMLElement | null {
  * inside it — resolve to the main viewport (not the sidebar's own scroll area).
  * Ships with the package so consumers work without app-shell wiring.
  */
-export function ScrollViewportProvider({
+export const ScrollViewportProvider = ({
   viewport,
   children,
 }: {
   viewport: HTMLElement | null;
   children: ReactNode;
-}) {
-  return createElement(
-    ScrollViewportContext.Provider,
-    { value: viewport },
-    children
-  );
-}
+}) =>
+  createElement(ScrollViewportContext.Provider, { value: viewport }, children);

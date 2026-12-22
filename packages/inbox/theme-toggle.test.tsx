@@ -83,12 +83,12 @@ let reducedMotion = false;
 /** While set, the window's settings read waits for it (a page whose first read has not answered yet). */
 let settingsGate: Promise<void> | null = null;
 
-function loopback(
+const loopback = (
   path: string,
   method = "GET",
   body?: string
-): Promise<{ status: number; text: string }> {
-  return new Promise((done, fail) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((done, fail) => {
     const req = request(
       {
         host: "127.0.0.1",
@@ -117,21 +117,20 @@ function loopback(
     }
     req.end();
   });
-}
 
 const configPath = () => join(dir!, "data", "config.json");
 
 /** config.json `theme` on disk, the value plan review reads. */
-function themeOnDisk(): Theme | undefined {
+const themeOnDisk = (): Theme | undefined => {
   if (!existsSync(configPath())) {
     return undefined;
   }
   return (JSON.parse(readFileSync(configPath(), "utf-8")) as { theme?: Theme })
     .theme;
-}
+};
 
 /** Put config.json `theme` on disk as another Plannotator window would, keeping the file's other keys. */
-function writeThemeOnDisk(theme: Theme | undefined) {
+const writeThemeOnDisk = (theme: Theme | undefined) => {
   const current = existsSync(configPath())
     ? (JSON.parse(readFileSync(configPath(), "utf-8")) as Record<
         string,
@@ -144,19 +143,19 @@ function writeThemeOnDisk(theme: Theme | undefined) {
     delete current.theme;
   }
   writeFileSync(configPath(), JSON.stringify(current, null, 2));
-}
+};
 
 /**
  * The page's own start: the cookie and the store say `mode` with the default
  * palettes (written through init, which never posts to the server), and the
  * Inbox has not read its settings yet.
  */
-function startPage(mode: "light" | "dark" | "system") {
+const startPage = (mode: "light" | "dark" | "system") => {
   resetInboxThemeForTests();
   configStore.init({
     theme: { mode, light: "plannotator", dark: "plannotator" },
   });
-}
+};
 
 beforeAll(async () => {
   if (!hasDom) {
@@ -272,27 +271,31 @@ afterEach(() => {
   window.matchMedia = savedMatchMedia;
 });
 
-async function settle(ms = 40) {
-  for (let i = 0; i < 6; i++) {
+const settle = async (ms = 40) => {
+  for (let i = 0; i < 6; i += 1) {
     await act(async () => {
-      await new Promise((r) => setTimeout(r, ms));
+      await new Promise((r) => {
+        setTimeout(r, ms);
+      });
     });
   }
-}
+};
 
-async function until(check: () => boolean | Promise<boolean>, what: string) {
-  for (let i = 0; i < 100; i++) {
+const until = async (check: () => boolean | Promise<boolean>, what: string) => {
+  for (let i = 0; i < 100; i += 1) {
     if (await check()) {
       return;
     }
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => {
+        setTimeout(r, 50);
+      });
     });
   }
   throw new Error(`timed out waiting for ${what}`);
-}
+};
 
-async function renderApp(hash = "") {
+const renderApp = async (hash = "") => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
@@ -302,14 +305,14 @@ async function renderApp(hash = "") {
   });
   await settle();
   return host;
-}
+};
 
 /** A reload: the window torn down and drawn again from what was kept. */
-async function reload(hash = "") {
+const reload = async (hash = "") => {
   act(() => root?.unmount());
   host?.remove();
   return await renderApp(hash);
-}
+};
 
 const shownLight = () => document.documentElement.classList.contains("light");
 const toggle = (el: ParentNode) =>

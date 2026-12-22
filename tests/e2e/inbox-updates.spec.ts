@@ -89,11 +89,11 @@ test.beforeAll(async () => {
   installer = createServer((_req, res) => {
     res.end(`printf '%s\\n' "$@" > "$HOME/installer-args"\nsleep 3\nexit 0\n`);
   });
-  await new Promise<void>((r) =>
+  await new Promise<void>((r) => {
     installer.listen(0, "127.0.0.1", () => {
       r();
-    })
-  );
+    });
+  });
   installerPort = (installer.address() as { port: number }).port;
 
   inbox = spawn(
@@ -120,10 +120,12 @@ test.beforeAll(async () => {
   let err = "";
   inbox.stderr!.on("data", (c) => (err += c));
   const deadline = Date.now() + 60_000;
-  while (!/Plannotator Inbox: (\S+)/.test(err) && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 100));
+  while (!/Plannotator Inbox: (\S+)/u.test(err) && Date.now() < deadline) {
+    await new Promise((r) => {
+      setTimeout(r, 100);
+    });
   }
-  url = /Plannotator Inbox: (\S+)/.exec(err)?.[1] ?? "";
+  url = /Plannotator Inbox: (\S+)/u.exec(err)?.[1] ?? "";
   expect(url, err).not.toBe("");
 });
 

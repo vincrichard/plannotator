@@ -209,7 +209,7 @@ describe("the guide against what it describes", () => {
       "- Claude Code (`claude-code`): `~/.claude/rules/plannotator-inbox.md`, creates the file."
     );
     expect(help).toMatch(
-      /- OpenCode \(`opencode`\): none\. Creating this file would stop OpenCode 1/
+      /- OpenCode \(`opencode`\): none\. Creating this file would stop OpenCode 1/u
     );
   });
 
@@ -218,11 +218,11 @@ describe("the guide against what it describes", () => {
       resolve(import.meta.dir, "inbox-command.ts"),
       "utf-8"
     );
-    const flags = [...parser.matchAll(/arg === "(--[a-z][a-z0-9-]*)"/g)].map(
+    const flags = [...parser.matchAll(/arg === "(--[a-z][a-z0-9-]*)"/gu)].map(
       (m) => m[1]
     );
     const subcommands = [
-      ...parser.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/g),
+      ...parser.matchAll(/args\[0\] === "([a-z][a-z0-9-]*)"/gu),
     ].map((m) => m[1]);
     expect(flags.length).toBeGreaterThan(0);
     for (const flag of flags) {

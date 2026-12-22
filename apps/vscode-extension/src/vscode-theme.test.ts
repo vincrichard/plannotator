@@ -68,7 +68,7 @@ interface Bridge {
 }
 
 /** Evaluate the injected listener against an isolated DOM. */
-function mountBridge(classes: string, cookie = ""): Bridge {
+const mountBridge = (classes: string, cookie = ""): Bridge => {
   const root = document.createElement("html");
   root.className = classes;
 
@@ -83,8 +83,8 @@ function mountBridge(classes: string, cookie = ""): Bridge {
   const fakeDocument = { documentElement: root, cookie };
 
   const js = buildThemeListenerScript()
-    .replace(/^<script>/, "")
-    .replace(/<\/script>$/, "");
+    .replace(/^<script>/u, "")
+    .replace(/<\/script>$/u, "");
   new Function("window", "document", "MutationObserver", js)(
     fakeWindow,
     fakeDocument,
@@ -101,12 +101,14 @@ function mountBridge(classes: string, cookie = ""): Bridge {
     override: (name) => root.style.getPropertyValue(name),
     vscodeFlag: () => fakeWindow.__PLANNOTATOR_VSCODE,
   };
-}
+};
 
 /** Let a MutationObserver callback run. */
-async function settle(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-}
+const settle = async (): Promise<void> => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+};
 
 describe.skipIf(!hasDom)("theme bridge precedence", () => {
   it("leaves the app's light theme alone in a dark IDE (issue #1053)", () => {
@@ -206,11 +208,10 @@ describe.skipIf(!hasDom)("theme bridge precedence", () => {
  */
 describe.skipIf(!hasDom)("panel cookie seed feeding the bridge", () => {
   /** The jar the proxy hands the page, as a cookie string. */
-  function seededCookie(store: Record<string, string>): string {
-    return Object.entries(applyPanelCookieDefaults(store))
+  const seededCookie = (store: Record<string, string>): string =>
+    Object.entries(applyPanelCookieDefaults(store))
       .map(([k, v]) => `${k}=${v}`)
       .join("; ");
-  }
 
   it("upgrades a legacy dark panel to follow a light IDE (issue #1053)", () => {
     // A panel that ran before the seeding rules: `dark` in the store, written

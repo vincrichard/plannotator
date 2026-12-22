@@ -68,7 +68,7 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 const originalInnerHeight = hasDom ? window.innerHeight : 0;
 
-async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
+const mountPopover = async (props: Partial<CommentPopoverProps> = {}) => {
   const { CommentPopover } = must(popoverMod, "popoverMod");
   const el = document.createElement("div");
   host = el;
@@ -88,8 +88,9 @@ async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
       />
     );
   });
-  await act(async () => {}); // flush the catalog fetch effect
-}
+  // flush the catalog fetch effect
+  await act(async () => {});
+};
 
 beforeEach(() => {
   if (!hasDom) {
@@ -117,7 +118,7 @@ afterEach(async () => {
   }
 });
 
-function textarea(): HTMLTextAreaElement {
+const textarea = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
@@ -125,9 +126,9 @@ function textarea(): HTMLTextAreaElement {
     throw new Error("CommentPopover textarea did not render");
   }
   return el;
-}
+};
 
-async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
+const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(el),
     "value"
@@ -144,25 +145,25 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
       new KeyboardEvent("keyup", { key: value.slice(-1) || "a", bubbles: true })
     );
   });
-}
+};
 
-function menu(): HTMLElement {
+const menu = (): HTMLElement => {
   const el = document.querySelector<HTMLElement>("[data-skill-menu]");
   if (!el) {
     throw new Error("skill menu did not render");
   }
   return el;
-}
+};
 
-function list(): HTMLElement {
+const list = (): HTMLElement => {
   const el = document.querySelector<HTMLElement>("[data-skill-menu-list]");
   if (!el) {
     throw new Error("skill menu list did not render");
   }
   return el;
-}
+};
 
-function clippingAncestor(el: HTMLElement): HTMLElement | null {
+const clippingAncestor = (el: HTMLElement): HTMLElement | null => {
   let ancestor = el.parentElement;
   while (ancestor && ancestor !== document.body) {
     const style = window.getComputedStyle(ancestor);
@@ -170,28 +171,26 @@ function clippingAncestor(el: HTMLElement): HTMLElement | null {
       style.overflow,
       style.overflowX,
       style.overflowY,
-    ].some((value) => /^(auto|clip|hidden|scroll)$/.test(value));
+    ].some((value) => /^(auto|clip|hidden|scroll)$/u.test(value));
     if (clipsOverflow) {
       return ancestor;
     }
     ancestor = ancestor.parentElement;
   }
   return null;
-}
+};
 
-function makeRect(top: number, bottom: number): DOMRect {
-  return {
-    x: 100,
-    y: top,
-    top,
-    bottom,
-    left: 100,
-    right: 460,
-    width: 360,
-    height: bottom - top,
-    toJSON: () => ({}),
-  };
-}
+const makeRect = (top: number, bottom: number): DOMRect => ({
+  x: 100,
+  y: top,
+  top,
+  bottom,
+  left: 100,
+  right: 460,
+  width: 360,
+  height: bottom - top,
+  toJSON: () => ({}),
+});
 
 function setInnerHeight(value: number) {
   Object.defineProperty(window, "innerHeight", { configurable: true, value });
@@ -202,7 +201,7 @@ function setInnerHeight(value: number) {
  * rect and the list's natural content height (rows currently in the DOM, so
  * filtering shrinks it the way real layout would).
  */
-function stubGeometry(wrapper: { top: number; bottom: number }) {
+const stubGeometry = (wrapper: { top: number; bottom: number }) => {
   const wrapperEl = must(menu().parentElement, "menu parent");
   wrapperEl.getBoundingClientRect = () => makeRect(wrapper.top, wrapper.bottom);
   const listEl = list();
@@ -210,22 +209,22 @@ function stubGeometry(wrapper: { top: number; bottom: number }) {
     configurable: true,
     get: () => listEl.querySelectorAll("[data-skill-item]").length * ROW,
   });
-}
+};
 
-async function remeasure() {
+const remeasure = async () => {
   await act(async () => {
     window.dispatchEvent(new Event("resize"));
   });
-}
+};
 
 /**
  * Derive the menu's on-screen rect from the committed placement, as the CSS
  * would resolve it, and assert it lies fully inside the viewport.
  */
-function assertMenuInsideViewport(): {
+const assertMenuInsideViewport = (): {
   direction: string;
   maxListHeight: number;
-} {
+} => {
   const menuEl = menu();
   const listEl = list();
   const direction = menuEl.getAttribute("data-skill-menu-placement");
@@ -235,7 +234,8 @@ function assertMenuInsideViewport(): {
   const maxListHeight = Number.parseFloat(listEl.style.maxHeight);
   expect(Number.isFinite(maxListHeight)).toBe(true);
   const natural = listEl.querySelectorAll("[data-skill-item]").length * ROW;
-  const menuHeight = Math.min(natural, maxListHeight); // chrome is 0 in happy-dom
+  // chrome is 0 in happy-dom
+  const menuHeight = Math.min(natural, maxListHeight);
   const wrapperRect = must(
     menuEl.parentElement,
     "menu parent"
@@ -256,7 +256,7 @@ function assertMenuInsideViewport(): {
     Math.max(0, Math.min(MAX_LIST, Math.round(available)))
   );
   return { direction, maxListHeight };
-}
+};
 
 describe("SkillReferenceMenu adaptive placement", () => {
   test.skipIf(!hasDom)(
@@ -280,7 +280,8 @@ describe("SkillReferenceMenu adaptive placement", () => {
       await remeasure();
       const { direction, maxListHeight } = assertMenuInsideViewport();
       expect(direction).toBe("below");
-      expect(maxListHeight).toBe(MAX_LIST); // full cap fits below
+      // full cap fits below
+      expect(maxListHeight).toBe(MAX_LIST);
     }
   );
 
@@ -320,7 +321,8 @@ describe("SkillReferenceMenu adaptive placement", () => {
       setInnerHeight(400);
       await mountPopover();
       const el = textarea();
-      await type(el, "$"); // 12 rows, natural 480 > any side
+      // 12 rows, natural 480 > any side
+      await type(el, "$");
       stubGeometry({ top: 150, bottom: 280 });
       await remeasure();
       const { direction, maxListHeight } = assertMenuInsideViewport();
@@ -337,7 +339,8 @@ describe("SkillReferenceMenu adaptive placement", () => {
       setInnerHeight(768);
       await mountPopover();
       const el = textarea();
-      await type(el, "$zeb"); // exactly one row: natural 40
+      // exactly one row: natural 40
+      await type(el, "$zeb");
       expect(document.querySelectorAll("[data-skill-item]").length).toBe(1);
       // 136px above: too small for the 256 cap, ample for one 40px row.
       stubGeometry({ top: 150, bottom: 280 });
@@ -375,18 +378,19 @@ describe("SkillReferenceMenu adaptive placement", () => {
       await type(el, "$");
       stubGeometry({ top: 150, bottom: 250 });
       await remeasure();
-      expect(assertMenuInsideViewport().direction).toBe("below"); // 504px below fits the cap
+      // 504px below fits the cap
+      expect(assertMenuInsideViewport().direction).toBe("below");
       // Below the shared 420px keyboard threshold, the entire anchored composer
       // yields to its existing expanded overlay instead of preserving a tiny,
       // menu-clamped popover.
       setInnerHeight(320);
       await remeasure();
       await act(async () => {
-        await new Promise((resolve) =>
+        await new Promise((resolve) => {
           requestAnimationFrame(() => {
             resolve(undefined);
-          })
-        );
+          });
+        });
       });
       expect(
         document.querySelector(".pn-visible-viewport-overlay")
@@ -450,7 +454,8 @@ describe("SkillReferenceMenu adaptive placement", () => {
       setInnerHeight(768);
       await mountPopover();
       const el = textarea();
-      await type(el, "$"); // all 12 rows, zebra (human-only) among them
+      // all 12 rows, zebra (human-only) among them
+      await type(el, "$");
       stubGeometry({ top: 560, bottom: 750 });
       await remeasure();
       const menuEl = menu();

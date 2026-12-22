@@ -19,16 +19,14 @@ import type { CallFlowInstallController } from "../../hooks/use-call-flow-instal
 import { formatCallFlowInstallSize } from "../../utils/call-flow-presentation";
 import { useReviewState } from "../review-state-context";
 
-function errorMessage(
+const errorMessage = (
   error:
     | Exclude<
         import("@plannotator/shared/call-flow-types").CallFlowResponse,
         { status: "ok" }
       >
     | Error
-): string {
-  return error.message || "Call-flow analysis failed.";
-}
+): string => error.message || "Call-flow analysis failed.";
 
 const INSTALL_STAGES: readonly {
   id: CallFlowInstallStage;
@@ -40,14 +38,16 @@ const INSTALL_STAGES: readonly {
   { id: "building", label: "Preparing native runtime" },
 ];
 
-function isNodeInstallError(reason: string | undefined): boolean {
-  return reason === "node-unavailable" || reason === "node-version";
-}
+const isNodeInstallError = (reason: string | undefined): boolean =>
+  reason === "node-unavailable" || reason === "node-version";
 
-function installFailedForLanguage(
+const installFailedForLanguage = (
   status: CallFlowInstallController["status"],
   languageId: CallFlowLanguageId
-): status is Extract<CallFlowInstallController["status"], { state: "error" }> {
+): status is Extract<
+  CallFlowInstallController["status"],
+  { state: "error" }
+> => {
   if (status.state !== "error") {
     return false;
   }
@@ -55,16 +55,15 @@ function installFailedForLanguage(
     return status.currentLanguageId === languageId;
   }
   return status.languageIds?.includes(languageId) === true;
-}
+};
 
-function installIncludesLanguage(
+const installIncludesLanguage = (
   status: CallFlowInstallController["status"],
   languageId: CallFlowLanguageId
-): boolean {
-  return status.state === "running" && status.languageIds.includes(languageId);
-}
+): boolean =>
+  status.state === "running" && status.languageIds.includes(languageId);
 
-function CallFlowLanguagesMenu({
+const CallFlowLanguagesMenu = ({
   languages,
   installable,
   install,
@@ -72,7 +71,7 @@ function CallFlowLanguagesMenu({
   readonly languages: NonNullable<CallFlowAdvert["languages"]>;
   readonly installable: boolean;
   readonly install: CallFlowInstallController;
-}) {
+}) => {
   const installed = languages.filter((language) => language.installed);
   const installedSize = installed.reduce(
     (total, language) => total + language.installSizeBytes,
@@ -172,7 +171,7 @@ function CallFlowLanguagesMenu({
       </Popover.Portal>
     </Popover.Root>
   );
-}
+};
 
 /**
  * Background setup progress shown only for the runtime-missing flavor of an
@@ -180,13 +179,13 @@ function CallFlowLanguagesMenu({
  * feature is disabled. The toggle already captured consent, so the idle state
  * informs rather than asking for a second confirmation.
  */
-export function CallFlowInstallFunnel({
+export const CallFlowInstallFunnel = ({
   advert,
   install,
 }: {
   readonly advert: CallFlowAdvert;
   readonly install: CallFlowInstallController;
-}) {
+}) => {
   const { status } = install;
   if (status.state === "running" || status.state === "done") {
     const activeIndex =
@@ -305,9 +304,9 @@ export function CallFlowInstallFunnel({
       </div>
     </div>
   );
-}
+};
 
-export function ReviewCallFlowPanel() {
+export const ReviewCallFlowPanel = () => {
   const state = useReviewState();
   const analysis = state.callFlowAnalysis;
   const [view, setView] = useState<"paths" | "raw">("paths");
@@ -586,4 +585,4 @@ export function ReviewCallFlowPanel() {
       </div>
     </div>
   );
-}
+};

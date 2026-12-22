@@ -18,14 +18,14 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 const stored = new Map<string, string>();
 
-function getFaviconLink(): HTMLLinkElement | null {
+const getFaviconLink = (): HTMLLinkElement | null => {
   if (!hasDom) {
     return null;
   }
   return document.head.querySelector<HTMLLinkElement>('link[rel="icon"]');
-}
+};
 
-async function mount(manageFavicon = true): Promise<void> {
+const mount = async (manageFavicon = true): Promise<void> => {
   if (!hasDom) {
     return;
   }
@@ -40,9 +40,9 @@ async function mount(manageFavicon = true): Promise<void> {
       </ThemeProvider>
     );
   });
-}
+};
 
-async function unmount(): Promise<void> {
+const unmount = async (): Promise<void> => {
   if (root) {
     const r = root;
     await act(async () => {
@@ -52,7 +52,7 @@ async function unmount(): Promise<void> {
   root = null;
   host?.remove();
   host = null;
-}
+};
 
 describe("ThemeProvider favicon synchronization", () => {
   beforeEach(() => {

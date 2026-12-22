@@ -28,7 +28,7 @@ const BIN = "/Users/ada/.local/bin/plannotator";
 let root: Root | null = null;
 const restorers: (() => void)[] = [];
 
-function override(target: object, key: string, value: unknown): void {
+const override = (target: object, key: string, value: unknown): void => {
   const original = Object.getOwnPropertyDescriptor(target, key);
   Object.defineProperty(target, key, {
     value,
@@ -42,7 +42,7 @@ function override(target: object, key: string, value: unknown): void {
       delete (target as Record<string, unknown>)[key];
     }
   });
-}
+};
 
 afterEach(() => {
   jest.useRealTimers();

@@ -11,11 +11,11 @@ const directory = "/data/t3-code/env/threads/thread/reviews/pn-abc123";
 const overflowPath = `${directory}/feedback.md`;
 const target = "/repo/notes.md";
 
-function both(
+const both = (
   record: T3HostResult,
   kind: "annotate" | "review" | "last",
   options: { gate?: boolean } = {}
-) {
+) => {
   const t3 = t3Decision(record, {
     kind,
     subject: "notes.md",
@@ -32,7 +32,7 @@ function both(
     deliverApproval: options.gate,
   });
   return { t3, mod };
-}
+};
 
 describe("T3 decision messages match the Claude Code mod's", () => {
   const cases: [

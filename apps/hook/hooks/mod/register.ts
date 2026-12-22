@@ -95,13 +95,13 @@ type Engine = any;
 type Next = any;
 type On = (event: string, ...args: unknown[]) => void;
 
-function hexOf(bytes: Uint8Array): string {
+const hexOf = (bytes: Uint8Array): string => {
   let out = "";
   for (const byte of bytes) {
     out += byte.toString(16).padStart(2, "0");
   }
   return out;
-}
+};
 
 /** Debug lines waiting to be appended; at most this many are kept while an append runs. */
 const DEBUG_PENDING_MAX = 500;
@@ -114,88 +114,86 @@ let debugTag: string | null = null;
 const PLUGIN_NAME = "plannotator";
 
 /** Every closure over `$` the logic uses. `debugPath` set: lines go to that file. */
-function hostOf($: Engine, debugPath: string | null): Host {
-  return {
-    now: () => $.clock.now(),
-    sleep: (ms, signal) => $.clock.sleep(ms, signal ? { signal } : undefined),
-    waitForAny: async (paths, timeoutMs) => {
-      await $.process
-        .run(waitArgv(paths, timeoutMs), { timeoutMs: timeoutMs + 5000 })
-        .catch(() => {});
-    },
-    every: (ms, fn) => $.clock.every(ms, fn),
-    run: (argv, init) => $.process.run(argv, init),
-    readFile: (path) => $.fs.read(path),
-    writeFile: (path, text) => $.fs.write(path, text),
-    exists: (path) => $.fs.exists(path),
-    fileSize: async (path) => {
-      const stat = await $.fs.stat(path);
-      return stat && stat.kind === "file" ? Number(stat.size) : null;
-    },
-    storeGet: (key) => $.store.get(key),
-    storeSet: (key, value) => $.store.set(key, value),
-    submit: async (text) => {
-      await $.prompt.submit({ text });
-    },
-    suggest: async (text) => {
-      await $.prompt.suggest({ text });
-    },
-    status: (text) => $.ui.status(text),
-    log: (text) => $.ui.log(text),
-    toast: (text) => $.ui.toast(text),
-    messages: async () => {
-      const messages = await $.session.messages();
-      return (Array.isArray(messages) ? messages : []).map(
-        (message: { role: "user" | "assistant"; text: string }) => ({
-          role: message.role,
-          text: typeof message.text === "string" ? message.text : "",
-        })
-      );
-    },
-    fetch: (url, init) => $.http.fetch(url, init),
-    abortTurn: (turnId) => $.turn.abort({ turnId }),
-    randomHex: (bytes) => hexOf(crypto.getRandomValues(new Uint8Array(bytes))),
-    debug: (text) => {
-      if (!debugPath) {
-        return;
-      }
-      debugTag ??= hexOf(crypto.getRandomValues(new Uint8Array(3)));
-      debugPending.push(`${new Date().toISOString()} [${debugTag}] ${text}`);
-      if (debugPending.length > DEBUG_PENDING_MAX) {
-        debugPending.splice(0, debugPending.length - DEBUG_PENDING_MAX);
-      }
-      if (debugAppending) {
-        return;
-      }
-      // Appended (O_APPEND, launch.ts DEBUG_APPEND_SCRIPT), one batch at a
-      // time: several Claude Code processes share this log, and rewriting the
-      // whole file from each one's buffer clobbered the other's lines.
-      debugAppending = true;
-      void (async () => {
-        try {
-          while (debugPending.length > 0) {
-            const batch = debugPending;
-            debugPending = [];
-            await $.process
-              .run(debugAppendArgv(debugPath), {
-                stdin: `${batch.join("\n")}\n`,
-                timeoutMs: 5000,
-              })
-              .catch(() => {});
-          }
-        } finally {
-          debugAppending = false;
+const hostOf = ($: Engine, debugPath: string | null): Host => ({
+  now: () => $.clock.now(),
+  sleep: (ms, signal) => $.clock.sleep(ms, signal ? { signal } : undefined),
+  waitForAny: async (paths, timeoutMs) => {
+    await $.process
+      .run(waitArgv(paths, timeoutMs), { timeoutMs: timeoutMs + 5000 })
+      .catch(() => {});
+  },
+  every: (ms, fn) => $.clock.every(ms, fn),
+  run: (argv, init) => $.process.run(argv, init),
+  readFile: (path) => $.fs.read(path),
+  writeFile: (path, text) => $.fs.write(path, text),
+  exists: (path) => $.fs.exists(path),
+  fileSize: async (path) => {
+    const stat = await $.fs.stat(path);
+    return stat && stat.kind === "file" ? Number(stat.size) : null;
+  },
+  storeGet: (key) => $.store.get(key),
+  storeSet: (key, value) => $.store.set(key, value),
+  submit: async (text) => {
+    await $.prompt.submit({ text });
+  },
+  suggest: async (text) => {
+    await $.prompt.suggest({ text });
+  },
+  status: (text) => $.ui.status(text),
+  log: (text) => $.ui.log(text),
+  toast: (text) => $.ui.toast(text),
+  messages: async () => {
+    const messages = await $.session.messages();
+    return (Array.isArray(messages) ? messages : []).map(
+      (message: { role: "user" | "assistant"; text: string }) => ({
+        role: message.role,
+        text: typeof message.text === "string" ? message.text : "",
+      })
+    );
+  },
+  fetch: (url, init) => $.http.fetch(url, init),
+  abortTurn: (turnId) => $.turn.abort({ turnId }),
+  randomHex: (bytes) => hexOf(crypto.getRandomValues(new Uint8Array(bytes))),
+  debug: (text) => {
+    if (!debugPath) {
+      return;
+    }
+    debugTag ??= hexOf(crypto.getRandomValues(new Uint8Array(3)));
+    debugPending.push(`${new Date().toISOString()} [${debugTag}] ${text}`);
+    if (debugPending.length > DEBUG_PENDING_MAX) {
+      debugPending.splice(0, debugPending.length - DEBUG_PENDING_MAX);
+    }
+    if (debugAppending) {
+      return;
+    }
+    // Appended (O_APPEND, launch.ts DEBUG_APPEND_SCRIPT), one batch at a
+    // time: several Claude Code processes share this log, and rewriting the
+    // whole file from each one's buffer clobbered the other's lines.
+    debugAppending = true;
+    void (async () => {
+      try {
+        while (debugPending.length > 0) {
+          const batch = debugPending;
+          debugPending = [];
+          await $.process
+            .run(debugAppendArgv(debugPath), {
+              stdin: `${batch.join("\n")}\n`,
+              timeoutMs: 5000,
+            })
+            .catch(() => {});
         }
-      })();
-    },
-    sha256: async (text) =>
-      hexOf(
-        new Uint8Array(
-          await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
-        )
-      ),
-  };
-}
+      } finally {
+        debugAppending = false;
+      }
+    })();
+  },
+  sha256: async (text) =>
+    hexOf(
+      new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
+      )
+    ),
+});
 
 /** What session.start found: the mod may run in this process. Null: inert. */
 interface Allowed {
@@ -231,7 +229,7 @@ let switching: Promise<PlannotatorMod | null> | null = null;
  * (restoring that session's open reviews) when it changed. The old one was
  * disposed at `session.end`, so its decisions never land in another session.
  */
-async function currentMod($: Engine): Promise<PlannotatorMod | null> {
+const currentMod = async ($: Engine): Promise<PlannotatorMod | null> => {
   const settings = allowed;
   if (!settings) {
     return null;
@@ -263,13 +261,13 @@ async function currentMod($: Engine): Promise<PlannotatorMod | null> {
   } finally {
     switching = null;
   }
-}
+};
 
 /** Whether the mod runs here (on unless the user turned it off) and where its data dir is; null: stay inert. */
-async function resolveAllowed(
+const resolveAllowed = async (
   $: Engine,
   e: { isInteractive?: unknown }
-): Promise<Allowed | null> {
+): Promise<Allowed | null> => {
   // A person at the prompt is what makes a later plugin turn mean anything;
   // `-p` and SDK runs keep the classic, blocking flows.
   if (!e.isInteractive) {
@@ -284,7 +282,7 @@ async function resolveAllowed(
     dataDir: await $.env.get("PLANNOTATOR_DATA_DIR"),
     xdgDataHome: await $.env.get("XDG_DATA_HOME"),
     legacyExists: home
-      ? await $.fs.exists(`${String(home).replace(/\/+$/, "")}/.plannotator`)
+      ? await $.fs.exists(`${String(home).replace(/\/+$/u, "")}/.plannotator`)
       : false,
   });
   if (!dataDir) {
@@ -319,10 +317,10 @@ async function resolveAllowed(
       configText
     ),
   };
-}
+};
 
 /** Register the slash commands no one holds (the user's own skills keep theirs; command.run answers them). */
-async function registerCommands($: Engine): Promise<void> {
+const registerCommands = async ($: Engine): Promise<void> => {
   const listed = await $.command.list().catch(() => []);
   const taken = new Set(
     (Array.isArray(listed) ? listed : []).map(
@@ -342,7 +340,7 @@ async function registerCommands($: Engine): Promise<void> {
       })
       .catch(() => {});
   }
-}
+};
 
 /**
  * The `plannotator` tool's full name as the engine registered it
@@ -352,7 +350,7 @@ async function registerCommands($: Engine): Promise<void> {
 let toolName: string | null = null;
 
 /** Register Claude's `plannotator` tool (tool.ts): agent-initiated opens get the slash commands' launch. */
-async function registerTool($: Engine): Promise<void> {
+const registerTool = async ($: Engine): Promise<void> => {
   try {
     const registered = await $.tool.register({
       name: PLANNOTATOR_TOOL_NAME,
@@ -371,14 +369,17 @@ async function registerTool($: Engine): Promise<void> {
       `Plannotator: the plannotator tool is not available in this session (${error instanceof Error ? error.message : String(error)}).`
     );
   }
-}
+};
 
 /**
  * Register `plannotator_inbox` (inbox.ts): its actions are the tools the Inbox
  * offers, so an older Inbox gives fewer actions; before any Inbox ran here,
  * the list bundled with the mod (the first call starts the Inbox).
  */
-async function registerInboxTool($: Engine, settings: Allowed): Promise<void> {
+const registerInboxTool = async (
+  $: Engine,
+  settings: Allowed
+): Promise<void> => {
   const host = hostOf($, settings.debugPath);
   // The reminder speaks only for an Inbox that has run here; the tool is there either way.
   inboxRanHere = await host
@@ -406,10 +407,10 @@ async function registerInboxTool($: Engine, settings: Allowed): Promise<void> {
       `Plannotator: the plannotator_inbox tool is not available in this session (${error instanceof Error ? error.message : String(error)}).`
     );
   }
-}
+};
 
 /** A tool call's arguments: the event minus the keys the engine reserves. */
-function toolArgsOf(e: Record<string, unknown>): Record<string, unknown> {
+const toolArgsOf = (e: Record<string, unknown>): Record<string, unknown> => {
   const {
     tool: _tool,
     tool_use_id: _id,
@@ -418,7 +419,7 @@ function toolArgsOf(e: Record<string, unknown>): Record<string, unknown> {
     ...args
   } = e;
   return args;
-}
+};
 
 export function register(on: On) {
   on("session.start", async ($: Engine, e: any, next: Next) => {

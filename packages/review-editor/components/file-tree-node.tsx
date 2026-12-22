@@ -51,12 +51,12 @@ interface FileTreeNodeProps {
   markdownPreviewedPaths?: ReadonlySet<string> | undefined;
 }
 
-function hasVisibleChildren(
+const hasVisibleChildren = (
   node: TreeNode,
   viewedFiles: Set<string>,
   activeFileIndex: number,
   hideViewedFiles: boolean
-): boolean {
+): boolean => {
   if (!hideViewedFiles) {
     return true;
   }
@@ -77,7 +77,7 @@ function hasVisibleChildren(
       hideViewedFiles
     );
   });
-}
+};
 
 export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
   node,
@@ -295,7 +295,7 @@ export const FileTreeNodeItem: React.FC<FileTreeNodeProps> = ({
               <ContextMenu.Item
                 onClick={() => {
                   void copyTextToClipboard(
-                    `${repoRoot.replace(/\/$/, "")}/${node.path}`
+                    `${repoRoot.replace(/\/$/u, "")}/${node.path}`
                   );
                 }}
                 className="text-foreground/80 data-[highlighted]:bg-muted data-[highlighted]:text-foreground mx-1 flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-xs outline-none"

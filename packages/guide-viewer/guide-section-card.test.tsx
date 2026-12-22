@@ -12,7 +12,7 @@ import type { DiffFile } from "./types";
 
 let codeViewProps: Record<string, unknown>[] = [];
 /** Stand-in diff renderer: records the props the guide chain hands it. */
-function FakeDiffRenderer(props: Record<string, unknown>) {
+const FakeDiffRenderer = (props: Record<string, unknown>) => {
   codeViewProps.push(props);
   const files = props.files as DiffFile[];
   return (
@@ -37,7 +37,7 @@ function FakeDiffRenderer(props: Record<string, unknown>) {
       )}
     </div>
   );
-}
+};
 import { GuideSectionCard } from "./guide-section-card";
 
 const hasDom = typeof document !== "undefined";
@@ -48,15 +48,13 @@ const section: GuideSection = {
   diffs: [{ file: "src/payments/localize.ts", summary: "Localizes payments." }],
 };
 
-function makeFile(path = "src/payments/localize.ts"): DiffFile {
-  return {
-    path,
-    patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new`,
-    additions: 1,
-    deletions: 1,
-    status: "modified",
-  };
-}
+const makeFile = (path = "src/payments/localize.ts"): DiffFile => ({
+  path,
+  patch: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new`,
+  additions: 1,
+  deletions: 1,
+  status: "modified",
+});
 
 interface HostOverrides {
   files?: DiffFile[];
@@ -67,7 +65,7 @@ interface HostOverrides {
 }
 
 /** Build a GuideHost value: known host fields map onto the contract, anything else is forwarded to the renderer. */
-function makeState(overrides: HostOverrides = {}): GuideHostValue {
+const makeState = (overrides: HostOverrides = {}): GuideHostValue => {
   const {
     files = [],
     guideRevealFile = null,
@@ -87,7 +85,7 @@ function makeState(overrides: HostOverrides = {}): GuideHostValue {
     onRevealFile: onGuideRevealFile,
     activeSearchMatch: allFilesActiveSearchMatch,
   };
-}
+};
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -105,10 +103,10 @@ afterEach(async () => {
   }
 });
 
-function renderCard(
+const renderCard = (
   state: GuideHostValue,
   props: Partial<React.ComponentProps<typeof GuideSectionCard>> = {}
-) {
+) => {
   const file = makeFile();
   return (
     <GuideHostProvider value={state}>
@@ -129,7 +127,7 @@ function renderCard(
       </GuideViewportProvider>
     </GuideHostProvider>
   );
-}
+};
 
 describe("GuideSectionCard", () => {
   test.skipIf(!hasDom)(
@@ -223,7 +221,7 @@ describe("GuideSectionCard", () => {
               renderCard(makeState({ files: [file] }), {
                 reviewed,
                 onToggleReviewed: () => {
-                  toggled++;
+                  toggled += 1;
                 },
               })
             );
@@ -262,7 +260,9 @@ describe("GuideSectionCard", () => {
           root.render(renderCard(makeState({ files: [file], threadOpen })));
         });
         await act(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 0));
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
         });
       };
       await render(false);

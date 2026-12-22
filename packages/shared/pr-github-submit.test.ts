@@ -50,7 +50,7 @@ const fail = (stderr: string): CommandResult => ({
 });
 
 /** Fake gh runtime: records every call and answers through `handle`. */
-function ghRuntime(handle: Handler): { runtime: PRRuntime; calls: Call[] } {
+const ghRuntime = (handle: Handler): { runtime: PRRuntime; calls: Call[] } => {
   const calls: Call[] = [];
   const answer = (call: Call) => {
     calls.push(call);
@@ -67,7 +67,7 @@ function ghRuntime(handle: Handler): { runtime: PRRuntime; calls: Call[] } {
       },
     },
   };
-}
+};
 
 const isGraphql = (c: Call) => c.args[1] === "graphql";
 const isCreate = (c: Call) => c.args[1] === REVIEWS;
@@ -134,7 +134,8 @@ describe("submitGhPRReview file-level comments (#1599)", () => {
 
     const [create, t1, t2, submit] = calls;
     expect(calls).toHaveLength(4);
-    expect(create.input).toEqual({ commit_id: "sha", comments: [LINE] }); // no event: pending
+    // no event: pending
+    expect(create.input).toEqual({ commit_id: "sha", comments: [LINE] });
     for (const [thread, comment] of [
       [t1, FILE_A],
       [t2, FILE_GONE],
@@ -256,7 +257,8 @@ describe("submitGhPRReview file-level edge cases", () => {
     ).rejects.toThrow(
       "A pending review remains on the pull request; submit or discard it on GitHub"
     );
-    expect(calls).toHaveLength(1); // no second review posted on top of it
+    // no second review posted on top of it
+    expect(calls).toHaveLength(1);
   });
 
   test("a COMMENT with an empty body gets the placeholder body GitHub requires", async () => {
@@ -534,7 +536,8 @@ describe("request_changes review event (#1611)", () => {
       [LINE],
       [FILE_A]
     );
-    expect(calls.find(isCreate)!.input.event).toBeUndefined(); // still pending until submit
+    // still pending until submit
+    expect(calls.find(isCreate)!.input.event).toBeUndefined();
     expect(calls.find(isSubmit)!.input).toEqual({
       event: "REQUEST_CHANGES",
       body: "See inline comments.",
@@ -602,7 +605,8 @@ describe("request_changes review event (#1611)", () => {
       "Body",
       [LINE]
     );
-    expect(asRequest.calls.length).toBeGreaterThanOrEqual(3); // note, diff refs, discussion
+    // note, diff refs, discussion
+    expect(asRequest.calls.length).toBeGreaterThanOrEqual(3);
     expect(asRequest.calls).toEqual(asComment.calls);
     expect(
       asRequest.calls.some((c) => c.args.some((a) => a.endsWith("/approve")))

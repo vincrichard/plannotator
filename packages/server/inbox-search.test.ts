@@ -98,12 +98,14 @@ async function setup(extra: Parameters<typeof startInboxServer>[0] = {}) {
   };
   /** A search, asked again while the index reports it is still building. */
   const searchSettled = async (query: string) => {
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 200; i += 1) {
       const answer = await get(query);
       if (answer.status !== 200 || !answer.body.indexing) {
         return answer;
       }
-      await new Promise((r) => setTimeout(r, 25));
+      await new Promise((r) => {
+        setTimeout(r, 25);
+      });
     }
     throw new Error("the index never finished");
   };
@@ -188,10 +190,13 @@ describe("GET /api/inbox/search", () => {
       searchIndex: {
         sliceMs: 1,
         now: () => (clock += 1),
-        yieldNow: () => new Promise((r) => setTimeout(r, 30)),
+        yieldNow: () =>
+          new Promise((r) => {
+            setTimeout(r, 30);
+          }),
       },
     });
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 60; i += 1) {
       await w.send(`Thread ${i}`, `Notes number ${i} about the relay.`);
     }
     const first = await w.get("q=relay");
@@ -277,7 +282,7 @@ describe("GET /api/inbox/search", () => {
 
   test("many searches at once agree", async () => {
     const w = await setup();
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 30; i += 1) {
       await w.send(`Deploy ${i}`, `The deploy number ${i} went out.`);
     }
     await w.searchSettled("q=deploy");

@@ -10,34 +10,32 @@ import { katexWoff2Only } from "../../build/katex-woff2-only";
 import pkg from "../../package.json";
 import { DEMO_FILE_CONTENTS } from "../../packages/review-editor/demo-data";
 
-function demoFileContentPlugin(): Plugin {
-  return {
-    name: "demo-file-content",
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        if (!req.url?.startsWith("/api/file-content")) {
-          next();
-          return;
-        }
-        const filePath = new URL(req.url, "http://localhost").searchParams.get(
-          "path"
-        );
-        const entry = filePath ? DEMO_FILE_CONTENTS[filePath] : undefined;
-        if (!entry) {
-          next();
-          return;
-        }
-        res.setHeader("Content-Type", "application/json");
-        res.end(
-          JSON.stringify({
-            oldContent: entry.oldContent,
-            newContent: entry.newContent,
-          })
-        );
-      });
-    },
-  };
-}
+const demoFileContentPlugin = (): Plugin => ({
+  name: "demo-file-content",
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (!req.url?.startsWith("/api/file-content")) {
+        next();
+        return;
+      }
+      const filePath = new URL(req.url, "http://localhost").searchParams.get(
+        "path"
+      );
+      const entry = filePath ? DEMO_FILE_CONTENTS[filePath] : undefined;
+      if (!entry) {
+        next();
+        return;
+      }
+      res.setHeader("Content-Type", "application/json");
+      res.end(
+        JSON.stringify({
+          oldContent: entry.oldContent,
+          newContent: entry.newContent,
+        })
+      );
+    });
+  },
+});
 
 export default defineConfig({
   server: {

@@ -69,12 +69,12 @@ const runtime: ReviewGitRuntime = {
 
 let repo: string;
 
-async function git(...args: string[]): Promise<void> {
+const git = async (...args: string[]): Promise<void> => {
   const result = await runtime.runGit(args, { cwd: repo });
   if (result.exitCode !== 0) {
     throw new Error(`git ${args.join(" ")}: ${result.stderr}`);
   }
-}
+};
 
 beforeAll(async () => {
   repo = mkdtempSync(join(tmpdir(), "pn-fingerprint-"));
@@ -158,7 +158,7 @@ describe("getGitDiffFingerprint", () => {
       ...runtime,
       async readTextFile(requestedPath) {
         if (requestedPath === path) {
-          largeFileReads++;
+          largeFileReads += 1;
         }
         return await runtime.readTextFile(requestedPath);
       },

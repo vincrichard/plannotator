@@ -22,21 +22,17 @@ type Tab = "branches" | "commits";
 // SHA or `HEAD~N` / `HEAD^N` patterns — the picker treats any matching query as
 // a usable commit-ish even if it isn't in `recentCommits`. We require ≥ 4 hex
 // chars for SHAs to avoid offering "abc" (which is more likely a branch name).
-const SHA_PATTERN = /^[0-9a-f]{4,40}$/i;
-const HEAD_REL_PATTERN = /^HEAD(?:[~^]\d+)?$/i;
+const SHA_PATTERN = /^[0-9a-f]{4,40}$/iu;
+const HEAD_REL_PATTERN = /^HEAD(?:[~^]\d+)?$/iu;
 
-function isCommitishQuery(q: string): boolean {
-  return SHA_PATTERN.test(q) || HEAD_REL_PATTERN.test(q);
-}
+const isCommitishQuery = (q: string): boolean =>
+  SHA_PATTERN.test(q) || HEAD_REL_PATTERN.test(q);
 
-function looksLikeSha(ref: string): boolean {
-  return /^[0-9a-f]{7,}$/i.test(ref);
-}
+const looksLikeSha = (ref: string): boolean => /^[0-9a-f]{7,}$/iu.test(ref);
 
 /** Short, human-friendly label for the trigger chip. */
-function chipLabel(base: string): string {
-  return looksLikeSha(base) ? base.slice(0, 7) : base;
-}
+const chipLabel = (base: string): string =>
+  looksLikeSha(base) ? base.slice(0, 7) : base;
 
 export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
   availableBranches,

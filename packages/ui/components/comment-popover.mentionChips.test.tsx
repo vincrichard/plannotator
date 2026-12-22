@@ -72,7 +72,7 @@ afterEach(async () => {
   }
 });
 
-async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
+const mountPopover = async (props: Partial<CommentPopoverProps> = {}) => {
   const { CommentPopover } = must(popoverMod, "popoverMod");
   const el = document.createElement("div");
   host = el;
@@ -92,9 +92,9 @@ async function mountPopover(props: Partial<CommentPopoverProps> = {}) {
     );
   });
   await act(async () => {});
-}
+};
 
-function textarea(): HTMLTextAreaElement {
+const textarea = (): HTMLTextAreaElement => {
   const el = document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
@@ -102,20 +102,17 @@ function textarea(): HTMLTextAreaElement {
     throw new Error("CommentPopover textarea did not render");
   }
   return el;
-}
+};
 
 /** The mirrored highlight layer, or null when the composer has no sources. */
-function overlay(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(
-    "[data-pn-mobile-editable-mirror]"
-  );
-}
+const overlay = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>("[data-pn-mobile-editable-mirror]");
 
-function chips(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>("[data-mention-token]")];
-}
+const chips = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>("[data-mention-token]"),
+];
 
-async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
+const type = async (el: HTMLTextAreaElement, value: string): Promise<void> => {
   const setter = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(el),
     "value"
@@ -129,13 +126,13 @@ async function type(el: HTMLTextAreaElement, value: string): Promise<void> {
     el.selectionStart = el.selectionEnd = value.length;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
-}
+};
 
-async function press(
+const press = async (
   el: HTMLTextAreaElement,
   key: string,
   init: KeyboardEventInit = {}
-) {
+) => {
   const event = new KeyboardEvent("keydown", {
     key,
     bubbles: true,
@@ -146,19 +143,21 @@ async function press(
     el.dispatchEvent(event);
   });
   return event;
-}
+};
 
 /** Type `@<query>`, arrow onto the first row and take it. */
-async function pick(el: HTMLTextAreaElement, typed: string) {
+const pick = async (el: HTMLTextAreaElement, typed: string) => {
   await type(el, typed);
   await press(el, "ArrowDown");
   await press(el, "Enter");
   // The pick restores focus and the caret in a macrotask; let it land so a
   // following keystroke reads the caret the composer actually has.
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
 describe.if(hasDom)("CommentPopover mention chips", () => {
   test("WITHOUT any source there is no overlay element at all", async () => {
@@ -244,7 +243,8 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     const layers = document.querySelectorAll(
       "[data-pn-mobile-editable-mirror]"
     );
-    expect(layers.length).toBe(1); // ONE overlay, two sources
+    // ONE overlay, two sources
+    expect(layers.length).toBe(1);
     expect(
       must(document.querySelector("[data-skill-ref-token]"), "skill ref token")
         .textContent
@@ -264,8 +264,8 @@ describe.if(hasDom)("CommentPopover mention chips", () => {
     });
     await pick(textarea(), "ping @ma");
     const cls = at(chips(), 0).className;
-    expect(cls.split(/\s+/)).toContain("host-chip");
-    expect(cls.split(/\s+/)).toContain("bg-primary/15");
+    expect(cls.split(/\s+/u)).toContain("host-chip");
+    expect(cls.split(/\s+/u)).toContain("bg-primary/15");
   });
 
   test("IME composition hides the overlay and shows the textarea text again", async () => {

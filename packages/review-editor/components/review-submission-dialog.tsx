@@ -114,72 +114,64 @@ interface ReviewSubmissionDialogProps {
 const inBody = (a: CodeAnnotation, withheld: ReadonlySet<string>) =>
   a.outdated || withheld.has(a.id);
 
-function buildAnnotationFileComments(
+const buildAnnotationFileComments = (
   annotations: CodeAnnotation[],
   withheld: ReadonlySet<string>
-): SubmissionTarget["fileComments"] {
-  return (
-    annotations
-      // Outdated comments (#1590) carry line numbers from an earlier version of
-      // the PR; posting them inline would pin them to whatever code sits there
-      // now. They ride the review body instead (buildFileScopedBody).
-      .filter((a) => (a.scope ?? "line") === "line" && !inBody(a, withheld))
-      .map((ann) => {
-        const ccPrefix = formatConventionalPrefix(
-          ann.conventionalLabel,
-          ann.decorations
-        );
-        let body = ccPrefix + (ann.text ?? "");
-        body += formatCallFlowAnnotationTargets(ann);
-        if (ann.suggestedCode) {
-          body += `\n\n\`\`\`suggestion\n${ann.suggestedCode}\n\`\`\``;
-        }
-        const side = (ann.side === "old" ? "LEFT" : "RIGHT") as
-          | "LEFT"
-          | "RIGHT";
-        const isMultiLine =
-          ann.lineStart != null &&
-          ann.lineEnd != null &&
-          ann.lineStart !== ann.lineEnd;
-        return {
-          path: ann.filePath,
-          line: ann.lineEnd ?? ann.lineStart,
-          side,
-          body: body.trim(),
-          ...(isMultiLine && { start_line: ann.lineStart, start_side: side }),
-        };
-      })
-      .filter((c) => c.body.length > 0)
-  );
-}
+): SubmissionTarget["fileComments"] =>
+  annotations
+    // Outdated comments (#1590) carry line numbers from an earlier version of
+    // the PR; posting them inline would pin them to whatever code sits there
+    // now. They ride the review body instead (buildFileScopedBody).
+    .filter((a) => (a.scope ?? "line") === "line" && !inBody(a, withheld))
+    .map((ann) => {
+      const ccPrefix = formatConventionalPrefix(
+        ann.conventionalLabel,
+        ann.decorations
+      );
+      let body = ccPrefix + (ann.text ?? "");
+      body += formatCallFlowAnnotationTargets(ann);
+      if (ann.suggestedCode) {
+        body += `\n\n\`\`\`suggestion\n${ann.suggestedCode}\n\`\`\``;
+      }
+      const side: "LEFT" | "RIGHT" = ann.side === "old" ? "LEFT" : "RIGHT";
+      const isMultiLine =
+        ann.lineStart != null &&
+        ann.lineEnd != null &&
+        ann.lineStart !== ann.lineEnd;
+      return {
+        path: ann.filePath,
+        line: ann.lineEnd ?? ann.lineStart,
+        side,
+        body: body.trim(),
+        ...(isMultiLine && { start_line: ann.lineStart, start_side: side }),
+      };
+    })
+    .filter((c) => c.body.length > 0);
 
 // File-scoped comments posted as GitHub file-level review threads (#1599). The
 // body is the same text the review body fold uses, minus the path prefix.
-function buildFileLevelComments(
+const buildFileLevelComments = (
   annotations: CodeAnnotation[]
-): PRReviewFileLevelComment[] {
-  return (
-    annotations
-      // A comment made in a Markdown preview quotes rendered text, not lines:
-      // it always rides the review body (see buildFileScopedBody).
-      .filter((a) => a.scope === "file" && !a.markdownPreview)
-      .map((a) => ({
-        path: a.filePath,
-        body: `${a.text ?? ""}${formatCallFlowAnnotationTargets(a)}`.trim(),
-      }))
-      .filter((c) => c.path.length > 0 && c.body.length > 0)
-  );
-}
+): PRReviewFileLevelComment[] =>
+  annotations
+    // A comment made in a Markdown preview quotes rendered text, not lines:
+    // it always rides the review body (see buildFileScopedBody).
+    .filter((a) => a.scope === "file" && !a.markdownPreview)
+    .map((a) => ({
+      path: a.filePath,
+      body: `${a.text ?? ""}${formatCallFlowAnnotationTargets(a)}`.trim(),
+    }))
+    .filter((c) => c.path.length > 0 && c.body.length > 0);
 
 // The review-level body: file-scoped comments (prefixed with their path) plus
 // general (review-wide) comments, which belong to no file. Both ride here so
 // neither is dropped from a PR submission. With `fileLevel` (GitHub), file-scoped
 // comments post as file-level threads instead and are left out of the body.
-function buildFileScopedBody(
+const buildFileScopedBody = (
   annotations: CodeAnnotation[],
   withheld: ReadonlySet<string>,
   fileLevel: boolean
-): string {
+): string => {
   const parts: string[] = [];
   for (const a of annotations) {
     const scope = a.scope ?? "line";
@@ -220,12 +212,12 @@ function buildFileScopedBody(
     }
   }
   return parts.join("\n\n");
-}
+};
 
-function buildFailedCommentsMarkdown(
+const buildFailedCommentsMarkdown = (
   partial: PRReviewSubmissionPartial
-): string {
-  return partial.failedFileComments
+): string =>
+  partial.failedFileComments
     .map(({ comment, error }) =>
       [
         `### ${comment.path}:${comment.line}`,
@@ -235,7 +227,6 @@ function buildFailedCommentsMarkdown(
       ].join("\n")
     )
     .join("\n\n");
-}
 
 /**
  * Build the top-level review body without adding product attribution.
@@ -243,10 +234,10 @@ function buildFailedCommentsMarkdown(
  * neutral pointer. Approvals and GitLab discussions can remain bodyless.
  */
 /** What a narrowed retry will send, for the partial-submission notice. */
-export function describePartialRetry(
+export const describePartialRetry = (
   partial: PRReviewSubmissionPartial,
   mrLabel: string
-): string {
+): string => {
   const { retry } = partial;
   const parts: string[] = [];
   if (retry.fileComments.length > 0) {
@@ -269,15 +260,15 @@ export function describePartialRetry(
       ? "posted comments and the general note are not sent again."
       : "posted comments are not sent again.";
   return `Retry sends only ${what}; ${notAgain}`;
-}
+};
 
-export function buildPlatformReviewBody(
+export const buildPlatformReviewBody = (
   action: PRReviewAction,
   platform: ReviewPlatform,
   generalComment: string | undefined,
   target: Pick<SubmissionTarget, "fileComments" | "fileScopedBody"> &
     Partial<Pick<SubmissionTarget, "fileLevelComments">>
-): string {
+): string => {
   const parts: string[] = [];
   if (generalComment?.trim()) {
     parts.push(generalComment);
@@ -300,17 +291,17 @@ export function buildPlatformReviewBody(
     return "See inline comments.";
   }
   return "";
-}
+};
 
 /**
  * Build either the original platform request or the exact retry-safe subset
  * returned by the server after a partial GitLab submission.
  */
-export function buildPRActionRequest(
+export const buildPRActionRequest = (
   action: PRReviewAction,
   body: string,
   target: SubmissionTarget
-): PRActionRequest {
+): PRActionRequest => {
   if (target.status === "partial" && !target.partial) {
     throw new Error(
       "Partial review target is missing its server-authorized retry"
@@ -327,9 +318,9 @@ export function buildPRActionRequest(
     ...(fileLevelComments.length > 0 ? { fileLevelComments } : {}),
     ...(target.prUrl ? { targetPrUrl: target.prUrl } : {}),
   };
-}
+};
 
-export function buildReviewSubmission(
+export const buildReviewSubmission = (
   allAnnotations: CodeAnnotation[],
   editorAnnotations: {
     filePath: string;
@@ -350,7 +341,7 @@ export function buildReviewSubmission(
    *  (GitHub) post file-scoped comments as file-level
    *  threads (#1599); anything else folds them into the review body. */
   platform?: ReviewPlatform
-): ReviewSubmission {
+): ReviewSubmission => {
   const fileLevel =
     platform !== undefined &&
     getPRPlatformCapabilities({ platform }).fileLevelComments;
@@ -507,13 +498,13 @@ export function buildReviewSubmission(
   }
 
   return { targets, orphans };
-}
+};
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export function ReviewSubmissionDialog({
+export const ReviewSubmissionDialog = ({
   isOpen,
   action,
   onActionChange,
@@ -529,7 +520,7 @@ export function ReviewSubmissionDialog({
   recoveryPersistsRefresh,
   mrLabel,
   platformLabel,
-}: ReviewSubmissionDialogProps) {
+}: ReviewSubmissionDialogProps) => {
   const isCompactTouchLayout = useCompactTouchLayout();
   const generalCommentRef = useRef<HTMLTextAreaElement>(null);
   if (!isOpen) {
@@ -1019,4 +1010,4 @@ export function ReviewSubmissionDialog({
       </DialogContent>
     </Dialog>
   );
-}
+};

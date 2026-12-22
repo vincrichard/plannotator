@@ -32,27 +32,25 @@ const AGENT: InboxAuthor = {
 };
 const PERSON: InboxAuthor = { kind: "person" };
 
-function msg(
+const msg = (
   id: string,
   author: InboxAuthor,
   seq: number | undefined,
   extra: Partial<InboxMessageWire> = {}
-): InboxMessageWire {
-  return {
-    id,
-    project_id: "prj_1",
-    thread_id: "m1",
-    reply_to: null,
-    author,
-    subject: null,
-    body: id,
-    created_at: "2026-10-10T10:00:00.000Z",
-    resolved_at: null,
-    idempotency_key: null,
-    ...(seq === undefined ? {} : { seq }),
-    ...extra,
-  };
-}
+): InboxMessageWire => ({
+  id,
+  project_id: "prj_1",
+  thread_id: "m1",
+  reply_to: null,
+  author,
+  subject: null,
+  body: id,
+  created_at: "2026-10-10T10:00:00.000Z",
+  resolved_at: null,
+  idempotency_key: null,
+  ...(seq === undefined ? {} : { seq }),
+  ...extra,
+});
 
 const thread = (messages: InboxMessageWire[]): InboxThread => ({
   thread_id: "m1",

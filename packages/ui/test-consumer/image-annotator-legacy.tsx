@@ -11,19 +11,17 @@ export const legacyAnnotatorState: AnnotatorState = {
 };
 
 /** Legacy direct Toolbar usage retained without the additive redo props. */
-export function LegacyImageAnnotatorToolbar() {
-  return (
-    <Toolbar
-      tool="pen"
-      color="#ffffff"
-      strokeSize={6}
-      canUndo={false}
-      onToolChange={() => {}}
-      onColorChange={() => {}}
-      onStrokeSizeChange={() => {}}
-      onUndo={() => {}}
-      onClear={() => {}}
-      onSave={() => {}}
-    />
-  );
-}
+export const LegacyImageAnnotatorToolbar = () => (
+  <Toolbar
+    tool="pen"
+    color="#ffffff"
+    strokeSize={6}
+    canUndo={false}
+    onToolChange={() => {}}
+    onColorChange={() => {}}
+    onStrokeSizeChange={() => {}}
+    onUndo={() => {}}
+    onClear={() => {}}
+    onSave={() => {}}
+  />
+);

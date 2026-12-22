@@ -45,7 +45,7 @@ import type { VcsSelection } from "../generated/vcs-core.ts";
 const isolatedProcessGroups = new Set<number>();
 let isolatedExitHookInstalled = false;
 
-function reapIsolatedProcessGroups(): void {
+const reapIsolatedProcessGroups = (): void => {
   for (const pid of isolatedProcessGroups) {
     try {
       process.kill(-pid, "SIGKILL");
@@ -54,9 +54,9 @@ function reapIsolatedProcessGroups(): void {
     }
   }
   isolatedProcessGroups.clear();
-}
+};
 
-function trackIsolatedProcessGroup(pid: number): () => void {
+const trackIsolatedProcessGroup = (pid: number): (() => void) => {
   if (process.platform === "win32") {
     return () => {};
   }
@@ -68,9 +68,9 @@ function trackIsolatedProcessGroup(pid: number): () => void {
   }
   isolatedProcessGroups.add(pid);
   return () => isolatedProcessGroups.delete(pid);
-}
+};
 
-async function runCommand(
+const runCommand = async (
   command: string,
   args: string[],
   notFoundMessage: string,
@@ -78,7 +78,7 @@ async function runCommand(
   preparedGitCommand?: PreparedGitCommand,
   commandEnvironment?: NodeJS.ProcessEnv,
   isolateProcessGroup = preparedGitCommand?.isolateProcessGroup ?? false
-): Promise<GitCommandResult> {
+): Promise<GitCommandResult> => {
   const result = await runCommandBytes(
     command,
     args,
@@ -96,7 +96,7 @@ async function runCommand(
       result.stdout.byteLength
     ).toString("utf-8"),
   };
-}
+};
 
 /**
  * The shared spawn: stdout comes back undecoded, so binary blobs (image

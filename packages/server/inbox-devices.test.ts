@@ -203,7 +203,7 @@ describe("the device door, on the binary", () => {
     ]);
     // No way switched on: the window shows no code for it (Pair a phone's step 1 is the gate).
     expect(made.reachable).toBe(false);
-    expect(made.offer.code).toMatch(/^\d{6}$/);
+    expect(made.offer.code).toMatch(/^\d{6}$/u);
     const ttl = Date.parse(made.offer.expires_at) - before;
     expect(ttl).toBeGreaterThan(9.9 * 60_000);
     expect(ttl).toBeLessThanOrEqual(10 * 60_000 + 2000);
@@ -225,7 +225,7 @@ describe("the device door, on the binary", () => {
       "code",
     ]);
     expect(link.searchParams.get("name")).toBe(made.computer.name);
-    expect(link.searchParams.get("secret")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(link.searchParams.get("secret")).toMatch(/^[A-Za-z0-9_-]{43}$/u);
     expect(link.searchParams.get("code")).toBe(made.offer.code);
   });
 
@@ -283,8 +283,8 @@ describe("the device door, on the binary", () => {
       revoked_at: null,
       carriage: true,
     });
-    expect(body.device.id).toMatch(/^dev_[0-9A-HJKMNP-TV-Z]{26}$/);
-    expect(body.token).toMatch(/^tok_[A-Za-z0-9_-]{43}$/);
+    expect(body.device.id).toMatch(/^dev_[0-9A-HJKMNP-TV-Z]{26}$/u);
+    expect(body.token).toMatch(/^tok_[A-Za-z0-9_-]{43}$/u);
     expect(body.secret).toBe(
       new URL(
         made.link.replace("plannotator://", "https://pair.invalid/")
@@ -328,7 +328,7 @@ describe("the device door, on the binary", () => {
       token
     );
     const secretFile = join(dir, "device-secrets", deviceId);
-    expect(readFileSync(secretFile, "utf-8")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(readFileSync(secretFile, "utf-8")).toMatch(/^[A-Za-z0-9_-]{43}$/u);
     if (process.platform !== "win32") {
       expect(statSync(secretFile).mode & 0o777).toBe(0o600);
       expect(statSync(join(dir, "device-secrets")).mode & 0o777).toBe(0o700);
@@ -372,7 +372,7 @@ describe("the device door, on the binary", () => {
     const tries = await offer();
     const wrongCode = tries.offer.code === "000000" ? "000001" : "000000";
     const left: number[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 5; i += 1) {
       const response = await door("pair", {
         token: null,
         body: { code: wrongCode, name: "x", platform: "ios" },
@@ -816,7 +816,7 @@ describe("the device door, on the binary", () => {
       "text",
       "version",
     ]);
-    const assetBase = /<base href="(\/api\/html-assets\/[^"]+\/)">/.exec(
+    const assetBase = /<base href="(\/api\/html-assets\/[^"]+\/)">/u.exec(
       view.html
     )?.[1];
     expect(assetBase).toBeTruthy();
@@ -1185,7 +1185,7 @@ describe("the device door, in process", () => {
         );
         return ok(JSON.stringify({ TCP, Web }));
       }
-      const httpsPort = Number(/--https=(\d+)/.exec(args.join(" "))![1]);
+      const httpsPort = Number(/--https=(\d+)/u.exec(args.join(" "))![1]);
       if (args.includes("off")) {
         serve.delete(httpsPort);
         return ok();
@@ -1370,7 +1370,7 @@ describe("the device door, in process", () => {
         tailscale,
         onRestartRequested: () => (atRestart = serve.get(8443)),
       });
-      expect(serve.get(8443)).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+      expect(serve.get(8443)).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/u);
       expect(serve.get(8443)).not.toBe(`http://127.0.0.1:${next.port}`);
       // Restart to update takes the mapping down before the new run starts (no race with its publish).
       expect(

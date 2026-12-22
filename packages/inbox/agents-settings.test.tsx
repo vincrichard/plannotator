@@ -87,53 +87,51 @@ const note = (agent: string, over: object) =>
     ...over,
   }) as InboxAgentRow["note"];
 
-function model(over: Partial<InboxAgentsModel> = {}): InboxAgentsModel {
-  return {
-    agents: [
-      tool("claude-code", "Claude Code", {
-        note: note("claude-code", {
-          path: "~/.claude/rules/plannotator-inbox.md",
-          create: true,
-        }),
+const model = (over: Partial<InboxAgentsModel> = {}): InboxAgentsModel => ({
+  agents: [
+    tool("claude-code", "Claude Code", {
+      note: note("claude-code", {
+        path: "~/.claude/rules/plannotator-inbox.md",
+        create: true,
       }),
-      mcp("codex", "Codex", "~/.codex/config.toml", {
-        note: note("codex", { path: "~/.codex/AGENTS.md", state: "added" }),
+    }),
+    mcp("codex", "Codex", "~/.codex/config.toml", {
+      note: note("codex", { path: "~/.codex/AGENTS.md", state: "added" }),
+    }),
+    tool("pi", "Pi", {
+      note: note("pi", { path: "~/.pi/agent/CLAUDE.md", state: "edited" }),
+    }),
+    tool("opencode", "OpenCode", {
+      note: note("opencode", {
+        path: "~/.config/opencode/AGENTS.md",
+        state: "unavailable",
+        reason:
+          "Creating this file would stop OpenCode 1 from reading your ~/.claude/CLAUDE.md.",
       }),
-      tool("pi", "Pi", {
-        note: note("pi", { path: "~/.pi/agent/CLAUDE.md", state: "edited" }),
-      }),
-      tool("opencode", "OpenCode", {
-        note: note("opencode", {
-          path: "~/.config/opencode/AGENTS.md",
-          state: "unavailable",
-          reason:
-            "Creating this file would stop OpenCode 1 from reading your ~/.claude/CLAUDE.md.",
-        }),
-      }),
-      mcp("cursor", "Cursor", "~/.cursor/mcp.json", {
-        reach: {
-          kind: "mcp",
-          on: false,
-          state: "removed",
-          path: "~/.cursor/mcp.json",
-          locked: false,
-          reason: null,
-        },
-      }),
-      { ...mcp("amp", "Amp", "~/.config/amp/settings.json"), detected: false },
-    ],
-    last_report: null,
-    connecting: false,
-    connect_env_off: false,
-    tool_env: null,
-    notes_offered: true,
-    note_text:
-      "<!-- plannotator-inbox:start v1 -->\nnote\n<!-- plannotator-inbox:end -->",
-    ...over,
-  };
-}
+    }),
+    mcp("cursor", "Cursor", "~/.cursor/mcp.json", {
+      reach: {
+        kind: "mcp",
+        on: false,
+        state: "removed",
+        path: "~/.cursor/mcp.json",
+        locked: false,
+        reason: null,
+      },
+    }),
+    { ...mcp("amp", "Amp", "~/.config/amp/settings.json"), detected: false },
+  ],
+  last_report: null,
+  connecting: false,
+  connect_env_off: false,
+  tool_env: null,
+  notes_offered: true,
+  note_text:
+    "<!-- plannotator-inbox:start v1 -->\nnote\n<!-- plannotator-inbox:end -->",
+  ...over,
+});
 
-function mount(start: InboxAgentsModel) {
+const mount = (start: InboxAgentsModel) => {
   host = document.createElement("div");
   host.className = "pn-inbox";
   document.body.append(host);
@@ -159,7 +157,7 @@ function mount(start: InboxAgentsModel) {
     render();
   });
   return host;
-}
+};
 
 const group = (el: HTMLElement, id: string) =>
   el.querySelector(`[data-agent="${id}"]`)!;
@@ -272,7 +270,9 @@ test.skipIf(!hasDom)(
     )[1] as HTMLButtonElement;
     await act(async () => {
       reminder.click();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     });
     expect(sent).toEqual([{ agent: "pi", reminder: false }]);
     expect(
@@ -417,7 +417,9 @@ test.skipIf(!hasDom)(
     expect(calls).toBe(1);
     await act(async () => {
       release();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     });
     expect(sw.getAttribute("aria-busy")).toBeNull();
   }

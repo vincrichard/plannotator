@@ -64,7 +64,7 @@ afterEach(() => {
   resetServedHostnamesForTests();
 });
 
-function setEnv(name: string, value: string | undefined): void {
+const setEnv = (name: string, value: string | undefined): void => {
   const previous = process.env[name];
   if (value === undefined) {
     delete process.env[name];
@@ -78,10 +78,10 @@ function setEnv(name: string, value: string | undefined): void {
       process.env[name] = previous;
     }
   });
-}
+};
 
 /** A temp data dir that loadConfig() reads too. */
-function world(config: Json = {}): string {
+const world = (config: Json = {}): string => {
   const dataDir = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-pairing-"))
   );
@@ -90,12 +90,12 @@ function world(config: Json = {}): string {
   setEnv("PLANNOTATOR_INBOX_TAILSCALE", undefined);
   writeFileSync(join(dataDir, "config.json"), JSON.stringify(config));
   return dataDir;
-}
+};
 
 /** The probes as a computer on "Ramos Home" with everything in place; a test overrides what it needs. */
-function probes(
+const probes = (
   overrides: Partial<PairingProbes> = {}
-): Partial<PairingProbes> & { calls: string[] } {
+): Partial<PairingProbes> & { calls: string[] } => {
   const calls: string[] = [];
   return {
     calls,
@@ -105,10 +105,10 @@ function probes(
     firewall: () => (calls.push("firewall"), "off"),
     ...overrides,
   };
-}
+};
 
 /** Tailscale as a scripted CLI: its backend state, who owns this machine, HTTPS certificates, and serve's mappings. */
-function fakeTailscale(
+const fakeTailscale = (
   state: {
     backend?: string;
     missing?: boolean;
@@ -116,7 +116,7 @@ function fakeTailscale(
     stderr?: string;
     timeout?: boolean;
   } = {}
-) {
+) => {
   const serve = new Map<number, string>();
   const calls: string[][] = [];
   const run: TailscaleRunner = (args) => {
@@ -170,7 +170,7 @@ function fakeTailscale(
       );
       return ok(JSON.stringify({ TCP, Web }));
     }
-    const httpsPort = Number(/--https=(\d+)/.exec(args.join(" "))![1]);
+    const httpsPort = Number(/--https=(\d+)/u.exec(args.join(" "))![1]);
     if (args.includes("off")) {
       serve.delete(httpsPort);
       return ok();
@@ -181,13 +181,13 @@ function fakeTailscale(
     );
   };
   return { run, serve, calls, state };
-}
+};
 
-async function start(
+const start = async (
   dataDir: string,
   run: TailscaleRunner,
   extra: Parameters<typeof startInboxServer>[0] = {}
-): Promise<InboxServer> {
+): Promise<InboxServer> => {
   const server = await startInboxServer({
     dataDir,
     binaryPath: null,
@@ -197,7 +197,7 @@ async function start(
   });
   servers.push(server);
   return server;
-}
+};
 
 const get = async (
   inbox: InboxServer,
@@ -498,7 +498,7 @@ describe("GET /api/inbox/pairing/checks", () => {
     expect(child).toBeGreaterThan(0);
     // The whole process group was killed: the grandchild is gone too.
     let alive = true;
-    for (let i = 0; i < 20 && alive; i++) {
+    for (let i = 0; i < 20 && alive; i += 1) {
       try {
         process.kill(child, 0);
         await Bun.sleep(50);
@@ -689,7 +689,7 @@ describe("GET /api/inbox/pairing: what reached the door while the code showed", 
     });
     const made = (await post(inbox, "/api/inbox/pairing")).body;
     const wrong = made.offer.code === "000000" ? "000001" : "000000";
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 5; i += 1) {
       await redeem(inbox, { code: wrong, name: "iPhone", platform: "ios" });
     }
     expect((await get(inbox, "/api/inbox/pairing")).body.offer).toMatchObject({

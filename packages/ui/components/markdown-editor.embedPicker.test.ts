@@ -33,15 +33,14 @@ afterEach(() => {
   }
 });
 
-function buildInsertLine(target: EmbedTarget): string {
-  return `[${target.title ?? target.path}](${target.path}#embed)`;
-}
+const buildInsertLine = (target: EmbedTarget): string =>
+  `[${target.title ?? target.path}](${target.path}#embed)`;
 
-function createView(
+const createView = (
   doc: string,
   config: EmbedPickerConfig,
   includeSlashMenu = false
-): EditorView {
+): EditorView => {
   const extensions = includeSlashMenu
     ? [slashCommands({ items: [embedSlashItem()] }), embedPicker(config)]
     : [embedPicker(config)];
@@ -55,11 +54,11 @@ function createView(
   const view = new EditorView({ state, parent });
   mountedViews.push(view);
   return view;
-}
+};
 
-async function pickerResult(
+const pickerResult = async (
   view: EditorView
-): Promise<CompletionResult | null> {
+): Promise<CompletionResult | null> => {
   const pos = view.state.selection.main.head;
   const sources = view.state.languageDataAt<CompletionSource>(
     "autocomplete",
@@ -76,31 +75,31 @@ async function pickerResult(
     }
   }
   return null;
-}
+};
 
-async function requirePickerResult(
+const requirePickerResult = async (
   view: EditorView
-): Promise<CompletionResult> {
+): Promise<CompletionResult> => {
   const result = await pickerResult(view);
   if (result === null) {
     throw new Error("Expected the embed picker to return completions");
   }
   return result;
-}
+};
 
-function requireOption(result: CompletionResult, label: string): Completion {
+const requireOption = (result: CompletionResult, label: string): Completion => {
   const option = result.options.find((entry) => entry.label === label);
   if (option === undefined) {
     throw new Error(`Expected completion option: ${label}`);
   }
   return option;
-}
+};
 
-function applyOption(
+const applyOption = (
   view: EditorView,
   result: CompletionResult,
   option: Completion
-): void {
+): void => {
   if (typeof option.apply !== "function") {
     throw new TypeError(`Expected ${option.label} to have an apply function`);
   }
@@ -110,21 +109,18 @@ function applyOption(
     result.from,
     result.to ?? view.state.selection.main.head
   );
-}
+};
 
-function hasSlashCommandIcon(
+const hasSlashCommandIcon = (
   completion: Completion
-): completion is Completion & { readonly slashCommandIcon: string } {
-  return (
-    "slashCommandIcon" in completion &&
-    typeof completion.slashCommandIcon === "string"
-  );
-}
+): completion is Completion & { readonly slashCommandIcon: string } =>
+  "slashCommandIcon" in completion &&
+  typeof completion.slashCommandIcon === "string";
 
-function deferred<T>(): {
+const deferred = <T>(): {
   readonly promise: Promise<T>;
   readonly resolve: (value: T) => void;
-} {
+} => {
   let resolvePromise: ((value: T) => void) | null = null;
   const promise = new Promise<T>((resolve) => {
     resolvePromise = resolve;
@@ -138,12 +134,12 @@ function deferred<T>(): {
       resolvePromise(value);
     },
   };
-}
+};
 
-async function settleUpload(): Promise<void> {
+const settleUpload = async (): Promise<void> => {
   await Promise.resolve();
   await Promise.resolve();
-}
+};
 
 describe("embed picker: two-stage completion flow", () => {
   test.skipIf(!hasDom)(

@@ -35,7 +35,7 @@ export interface HostResultRecord {
 }
 
 /** A well-formed `target`, or undefined (a malformed one is dropped, never trusted). */
-function targetOf(value: unknown): string | string[] | undefined {
+const targetOf = (value: unknown): string | string[] | undefined => {
   if (typeof value === "string") {
     return value.trim() ? value : undefined;
   }
@@ -47,7 +47,7 @@ function targetOf(value: unknown): string | string[] | undefined {
     return value as string[];
   }
   return undefined;
-}
+};
 
 /** Feedback longer than this goes to a file Claude reads, never truncated. */
 export const INLINE_LIMIT_BYTES = 12 * 1024;
@@ -56,7 +56,7 @@ export const INLINE_LIMIT_BYTES = 12 * 1024;
 export const PLAN_APPROVAL_NEXT_STEP =
   "Call ExitPlanMode once more with the approved plan, without editing the plan file first; it will be allowed.";
 
-export function parseHostResult(text: string): HostResultRecord | null {
+export const parseHostResult = (text: string): HostResultRecord | null => {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -99,14 +99,13 @@ export function parseHostResult(text: string): HostResultRecord | null {
     ...(rest as unknown as HostResultRecord),
     ...(target === undefined ? {} : { target }),
   };
-}
+};
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
+const plural = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
 
 /** The outcome as the plugin turn's first line names it. */
-export function outcomeOf(record: HostResultRecord): string {
+export const outcomeOf = (record: HostResultRecord): string => {
   const count = record.annotationCount;
   const comments =
     typeof count === "number" && count > 0
@@ -134,7 +133,7 @@ export function outcomeOf(record: HostResultRecord): string {
         : `Feedback${comments}`;
     }
   }
-}
+};
 
 export type Delivery =
   | {
@@ -160,9 +159,8 @@ export interface DeliveryContext {
   target?: PlannotatorTarget;
 }
 
-function byteLength(text: string): number {
-  return new TextEncoder().encode(text).length;
-}
+const byteLength = (text: string): number =>
+  new TextEncoder().encode(text).length;
 
 /**
  * The status lines the review editor posts after a review goes to the PR
@@ -171,11 +169,10 @@ function byteLength(text: string): number {
  * <platform>…" and "Changes requested on <platform>…".
  */
 const PLATFORM_STATUS_LINE =
-  /^(?:(?:Pull request|Merge request) (?:approved|reviewed) on |Changes requested on )/;
+  /^(?:(?:Pull request|Merge request) (?:approved|reviewed) on |Changes requested on )/u;
 
-export function isPlatformStatusLine(message: string): boolean {
-  return PLATFORM_STATUS_LINE.test(message.trim());
-}
+export const isPlatformStatusLine = (message: string): boolean =>
+  PLATFORM_STATUS_LINE.test(message.trim());
 
 /**
  * OLD-CLI GUARD (0.28.0 to 0.28.3). Those CLIs read any review with zero code
@@ -188,14 +185,11 @@ export function isPlatformStatusLine(message: string): boolean {
  * `platform` only on the real status post, which always matches, so it never
  * takes this path.
  */
-function misreadAsPlatformPost(record: HostResultRecord): boolean {
-  return (
-    record.surface === "review" &&
-    record.platform === true &&
-    record.message.trim() !== "" &&
-    !isPlatformStatusLine(record.message)
-  );
-}
+const misreadAsPlatformPost = (record: HostResultRecord): boolean =>
+  record.surface === "review" &&
+  record.platform === true &&
+  record.message.trim() !== "" &&
+  !isPlatformStatusLine(record.message);
 
 /**
  * Decide the delivery. Done / LGTM / Close never start a turn (a log line
@@ -203,10 +197,10 @@ function misreadAsPlatformPost(record: HostResultRecord): boolean {
  * follow-up; everything else is submitted, prefixed with one line naming the
  * subject and outcome, and moved to a file Claude reads when it is too long.
  */
-export function deliveryFor(
+export const deliveryFor = (
   record: HostResultRecord,
   context: DeliveryContext
-): Delivery {
+): Delivery => {
   const { subject } = context;
 
   // Claude closed it itself: nothing for Claude, whatever the record says.
@@ -281,7 +275,7 @@ export function deliveryFor(
     text: `${prefix}\n\nThe full feedback (${kb} KB${counts}) is too long to include here. Read all of it with the Read tool before you continue: ${context.overflowPath}${nextStep}`,
     overflow: { path: context.overflowPath, text: `${body}\n` },
   };
-}
+};
 
 /**
  * The CLI's default review approval prompts (`DEFAULT_REVIEW_APPROVED_PROMPT`
@@ -328,10 +322,10 @@ export const LEGACY_ANNOTATE_NO_FEEDBACK_TEXTS: readonly string[] = [
  * Stdout does not say whether a review was the PR-platform status post, so
  * that line also arrives as feedback; nothing here infers it from the text.
  */
-export function legacyResult(
+export const legacyResult = (
   kind: SessionKind,
   printed: string
-): HostResultRecord {
+): HostResultRecord => {
   const surface =
     kind === "review"
       ? "review"
@@ -381,4 +375,4 @@ export function legacyResult(
     };
   }
   return { v: 1, surface, decision: "annotated", message: text, noop: false };
-}
+};

@@ -13,27 +13,25 @@ import type {
   EnabledSourceSaveCapability,
 } from "./editable-documents";
 
-function sourceSave(
+const sourceSave = (
   hash: string,
   text = "after\n"
-): EnabledSourceSaveCapability {
-  return {
-    enabled: true,
-    kind: "local-text-file",
-    scope: "folder-file",
-    path: "/repo/docs/a.md",
-    basename: "a.md",
-    language: "markdown",
-    hash,
-    mtimeMs: hash === "sha256:after" ? 1000 : 2000,
-    size: text.length,
-    eol: "lf",
-  };
-}
+): EnabledSourceSaveCapability => ({
+  enabled: true,
+  kind: "local-text-file",
+  scope: "folder-file",
+  path: "/repo/docs/a.md",
+  basename: "a.md",
+  language: "markdown",
+  hash,
+  mtimeMs: hash === "sha256:after" ? 1000 : 2000,
+  size: text.length,
+  eol: "lf",
+});
 
-function record(
+const record = (
   overrides: Partial<EditableDocumentRecord> = {}
-): EditableDocumentRecord {
+): EditableDocumentRecord => {
   const source = sourceSave("sha256:after");
   return {
     key: "file:/repo/docs/a.md",
@@ -59,7 +57,7 @@ function record(
     },
     ...overrides,
   };
-}
+};
 
 describe("reconcileEditableDocumentDiskSnapshot", () => {
   test("known disk hash follows an active disk-conflict snapshot", () => {

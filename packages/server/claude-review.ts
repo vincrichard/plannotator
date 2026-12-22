@@ -205,12 +205,11 @@ Step 6: Return structured JSON output matching the schema.
  * the user review message. For builtin:default / no profile the output is
  * byte-identical to today's `CLAUDE_REVIEW_PROMPT + "\n\n---\n\n" + userMessage`.
  */
-export function composeClaudeReviewPrompt(
+export const composeClaudeReviewPrompt = (
   userMessage: string,
   reviewProfile?: ResolvedReviewProfile
-): string {
-  return composeReviewPrompt(CLAUDE_REVIEW_PROMPT, reviewProfile, userMessage);
-}
+): string =>
+  composeReviewPrompt(CLAUDE_REVIEW_PROMPT, reviewProfile, userMessage);
 
 // ---------------------------------------------------------------------------
 // Command builder
@@ -268,20 +267,18 @@ export const CLAUDE_JOB_SHELL_GUIDANCE =
  *   you did not write. Project-scoped skills/agents and `.mcp.json` are not
  *   loaded either, which the job never needed.
  */
-export function claudeJobIsolationArgs(
+export const claudeJobIsolationArgs = (
   opts?: ClaudeJobCommandOptions
-): string[] {
-  return [
-    "--setting-sources",
-    "user",
-    "--strict-mcp-config",
-    "--append-system-prompt",
-    CLAUDE_JOB_SHELL_GUIDANCE,
-    ...(opts?.sandbox === false
-      ? ["--settings", JSON.stringify({ sandbox: { enabled: false } })]
-      : []),
-  ];
-}
+): string[] => [
+  "--setting-sources",
+  "user",
+  "--strict-mcp-config",
+  "--append-system-prompt",
+  CLAUDE_JOB_SHELL_GUIDANCE,
+  ...(opts?.sandbox === false
+    ? ["--settings", JSON.stringify({ sandbox: { enabled: false } })]
+    : []),
+];
 
 /**
  * The Bash commands every Claude agent job (code review, Code Tour, Guided
@@ -386,16 +383,14 @@ export const CLAUDE_JOB_DISALLOWED_TOOLS: readonly string[] = [
 ];
 
 /** `--tools` / `--allowedTools` / `--disallowedTools` for a Claude agent job. */
-export function claudeJobToolArgs(): string[] {
-  return [
-    "--tools",
-    "Agent,Bash,Read,Glob,Grep",
-    "--allowedTools",
-    CLAUDE_JOB_ALLOWED_TOOLS.join(","),
-    "--disallowedTools",
-    CLAUDE_JOB_DISALLOWED_TOOLS.join(","),
-  ];
-}
+export const claudeJobToolArgs = (): string[] => [
+  "--tools",
+  "Agent,Bash,Read,Glob,Grep",
+  "--allowedTools",
+  CLAUDE_JOB_ALLOWED_TOOLS.join(","),
+  "--disallowedTools",
+  CLAUDE_JOB_DISALLOWED_TOOLS.join(","),
+];
 
 export interface ClaudeCommandResult {
   command: string[];
@@ -407,33 +402,31 @@ export interface ClaudeCommandResult {
  * Build the `claude -p` command. Prompt is passed via stdin, not as a
  * positional arg — avoids quoting issues, argv limits, and variadic flag conflicts.
  */
-export function buildClaudeCommand(
+export const buildClaudeCommand = (
   prompt: string,
   model: string = "opus",
   effort?: string,
   opts?: ClaudeJobCommandOptions
-): ClaudeCommandResult {
-  return {
-    command: [
-      "claude",
-      "-p",
-      "--permission-mode",
-      "dontAsk",
-      "--output-format",
-      "stream-json",
-      "--verbose",
-      "--json-schema",
-      CLAUDE_REVIEW_SCHEMA_JSON,
-      "--no-session-persistence",
-      "--model",
-      model,
-      ...(effort ? ["--effort", effort] : []),
-      ...claudeJobToolArgs(),
-      ...claudeJobIsolationArgs(opts),
-    ],
-    stdinPrompt: prompt,
-  };
-}
+): ClaudeCommandResult => ({
+  command: [
+    "claude",
+    "-p",
+    "--permission-mode",
+    "dontAsk",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--json-schema",
+    CLAUDE_REVIEW_SCHEMA_JSON,
+    "--no-session-persistence",
+    "--model",
+    model,
+    ...(effort ? ["--effort", effort] : []),
+    ...claudeJobToolArgs(),
+    ...claudeJobIsolationArgs(opts),
+  ],
+  stdinPrompt: prompt,
+});
 
 // ---------------------------------------------------------------------------
 // JSONL stream output parser
@@ -458,17 +451,17 @@ export function buildClaudeCommand(
  * newest-first order, and may return a value (the guide parser uses it to
  * repair a truncated result line); a non-null return ends the scan.
  */
-export function findClaudeStructuredOutput<T>(
+export const findClaudeStructuredOutput = <T>(
   stdout: string,
   accept: (output: unknown) => T | null,
   onUnparsedLine?: (line: string) => T | null
-): T | null {
+): T | null => {
   if (!stdout.trim()) {
     return null;
   }
 
   const lines = stdout.trim().split("\n");
-  for (let i = lines.length - 1; i >= 0; i--) {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
     const line = (lines[i] ?? "").trim();
     if (!line) {
       continue;
@@ -502,46 +495,44 @@ export function findClaudeStructuredOutput<T>(
   }
 
   return null;
-}
+};
 
 /**
  * Parse Claude Code's stream-json output (JSONL).
  * Extracts structured_output from the newest type:"result" event that carries
  * a valid one (see findClaudeStructuredOutput).
  */
-export function parseClaudeStreamOutput(
+export const parseClaudeStreamOutput = (
   stdout: string
-): ClaudeReviewOutput | null {
-  return findClaudeStructuredOutput(stdout, (output) =>
+): ClaudeReviewOutput | null =>
+  findClaudeStructuredOutput(stdout, (output) =>
     output &&
     typeof output === "object" &&
     Array.isArray((output as { findings?: unknown }).findings)
       ? (output as ClaudeReviewOutput)
       : null
   );
-}
 
 // ---------------------------------------------------------------------------
 // Finding transform — Claude findings → external annotations
 // ---------------------------------------------------------------------------
 
 /** Transform Claude findings into the external annotation format. */
-export function transformClaudeFindings(
+export const transformClaudeFindings = (
   findings: ClaudeFinding[],
   source: string,
   cwd?: string,
   pathTransform?: (path: string) => string
-): ReviewAnnotationInput[] {
+): ReviewAnnotationInput[] =>
   // Routing (line / whole-file / general) is shared with the marker engines in
   // review-findings.ts — nothing is dropped; only the author differs.
-  return transformSeverityFindings(
+  transformSeverityFindings(
     findings,
     source,
     "Claude Code",
     cwd,
     pathTransform
   );
-}
 
 // ---------------------------------------------------------------------------
 // Live log formatter
@@ -551,7 +542,7 @@ export function transformClaudeFindings(
  * Extract log-worthy content from a JSONL line for the LiveLogViewer.
  * Returns a human-readable string, or null if the line should be skipped.
  */
-export function formatClaudeLogEvent(line: string): string | null {
+export const formatClaudeLogEvent = (line: string): string | null => {
   try {
     const event = JSON.parse(line);
 
@@ -588,7 +579,7 @@ export function formatClaudeLogEvent(line: string): string | null {
   } catch {
     return null;
   }
-}
+};
 
 // ---------------------------------------------------------------------------
 // Blocked-shell detection (#1627)
@@ -602,7 +593,7 @@ export const CLAUDE_SHELL_BLOCKED_WARNING =
   '{ "claudeSandbox": false } in ~/.plannotator/config.json and run the job again.';
 
 /** A Bash tool_result that reads as a refusal rather than a command's own failure. */
-function isBashRefusal(content: unknown): boolean {
+const isBashRefusal = (content: unknown): boolean => {
   const text =
     typeof content === "string"
       ? content
@@ -617,17 +608,17 @@ function isBashRefusal(content: unknown): boolean {
             )
             .join(" ")
         : "";
-  return /permission to use bash has been denied|sandbox/i.test(text);
-}
+  return /permission to use bash has been denied|sandbox/iu.test(text);
+};
 
 /** `Bash(<pattern>)` entries of an `--allowedTools` / `--disallowedTools`
  *  value, as matchers for one whole command. Claude Code's rule shapes:
  *  `git log:*` and `git log *` (a trailing ` *` that is the rule's only
  *  wildcard) are the prefix `git log` followed by nothing or whitespace;
  *  `*` elsewhere matches any run of characters; no `*` is an exact command. */
-function ruleMatchers(tools: string): RegExp[] {
+const ruleMatchers = (tools: string): RegExp[] => {
   const out: RegExp[] = [];
-  for (const m of tools.matchAll(/Bash\(([^)]*)\)/g)) {
+  for (const m of tools.matchAll(/Bash\(([^)]*)\)/gu)) {
     let pattern = (m[1] ?? "").trim();
     let prefixForm = false;
     if (pattern.endsWith(":*")) {
@@ -645,12 +636,12 @@ function ruleMatchers(tools: string): RegExp[] {
     }
     const body = pattern
       .split("*")
-      .map((part) => part.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .map((part) => part.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&"))
       .join(".*");
     out.push(new RegExp(`^${body}${prefixForm ? "(\\s|$)" : "$"}`));
   }
   return out;
-}
+};
 
 /**
  * Whether a single command's text is admitted by a job's rules: it matches a
@@ -659,37 +650,37 @@ function ruleMatchers(tools: string): RegExp[] {
  * read-only set. `allowedTools` / `disallowedTools` are the comma-joined
  * `--allowedTools` / `--disallowedTools` values.
  */
-export function claudeRulesAdmit(
+export const claudeRulesAdmit = (
   command: string,
   allowedTools: string,
   disallowedTools = ""
-): boolean {
+): boolean => {
   const cmd = command.trim();
   return (
     ruleMatchers(allowedTools).some((re) => re.test(cmd)) &&
     !ruleMatchers(disallowedTools).some((re) => re.test(cmd))
   );
-}
+};
 
 /** A command the job's allowlist admits outright: one invocation with no shell
  *  operators, substitutions, redirects or variables, matching a `Bash(...)`
  *  allow entry and no deny entry. `dontAsk` never refuses such a command
  *  unless the shell itself is unavailable (the sandbox cannot start and the
  *  unsandboxed fallback needs a permission prompt). */
-function isPlainAllowlistedCommand(
+const isPlainAllowlistedCommand = (
   command: unknown,
   allow: RegExp[],
   deny: RegExp[]
-): boolean {
+): boolean => {
   if (typeof command !== "string") {
     return false;
   }
   const cmd = command.trim();
-  if (!cmd || /[|&;<>`$\n\\(){}]/.test(cmd)) {
+  if (!cmd || /[|&;<>`$\n\\(){}]/u.test(cmd)) {
     return false;
   }
   return allow.some((re) => re.test(cmd)) && !deny.some((re) => re.test(cmd));
-}
+};
 
 /**
  * Decide from a Claude job's stream-json stdout whether its shell was blocked
@@ -708,11 +699,11 @@ function isPlainAllowlistedCommand(
  * values; without an allowlist nothing counts, and a command a deny rule
  * refuses by design never counts.
  */
-export function detectClaudeShellBlocked(
+export const detectClaudeShellBlocked = (
   stdout: string,
   allowedTools: string,
   disallowedTools = ""
-): boolean {
+): boolean => {
   const matchers = ruleMatchers(allowedTools);
   if (matchers.length === 0) {
     return false;
@@ -754,7 +745,7 @@ export function detectClaudeShellBlocked(
           continue;
         }
         if (block.is_error !== true) {
-          succeeded++;
+          succeeded += 1;
         } else if (isBashRefusal(block.content)) {
           refused.add(block.tool_use_id);
         }
@@ -786,16 +777,16 @@ export function detectClaudeShellBlocked(
     }
   }
   return false;
-}
+};
 
 /** The `--allowedTools` value of a spawned command, or "" when absent. */
-export function allowedToolsOf(command: readonly string[]): string {
+export const allowedToolsOf = (command: readonly string[]): string => {
   const i = command.indexOf("--allowedTools");
   return i === -1 ? "" : (command[i + 1] ?? "");
-}
+};
 
 /** The `--disallowedTools` value of a spawned command, or "" when absent. */
-export function disallowedToolsOf(command: readonly string[]): string {
+export const disallowedToolsOf = (command: readonly string[]): string => {
   const i = command.indexOf("--disallowedTools");
   return i === -1 ? "" : (command[i + 1] ?? "");
-}
+};

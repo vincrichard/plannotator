@@ -19,7 +19,7 @@ import type { IconName } from "../icons";
 import { FileName } from "./file-name";
 
 /** The icon a tile (and the stepper's list) shows for a file of this kind. */
-export function iconOf(attachment: InboxAttachmentState): IconName {
+export const iconOf = (attachment: InboxAttachmentState): IconName => {
   switch (readInboxAttachmentKind(attachment.kind)) {
     case "html":
     case "code": {
@@ -39,10 +39,10 @@ export function iconOf(attachment: InboxAttachmentState): IconName {
       return "doc";
     }
   }
-}
+};
 
 /** "1280 × 800, 79 KB" for an image; "PDF, 2.3 MB" otherwise. */
-function sizeLine(attachment: InboxAttachmentState): string {
+const sizeLine = (attachment: InboxAttachmentState): string => {
   const size = formatBytes(attachment.current?.size ?? attachment.size);
   if (
     readInboxAttachmentKind(attachment.kind) === "image" &&
@@ -52,13 +52,13 @@ function sizeLine(attachment: InboxAttachmentState): string {
     return `${attachment.width} × ${attachment.height}, ${size}`;
   }
   return `${inboxAttachmentKindLabel(attachment.kind, attachment.name, attachment.media_type)}, ${size}`;
-}
+};
 
 /** The changed line a tile or caption shows, or null when the file on disk is what was sent. */
-export function changedLine(
+export const changedLine = (
   attachment: InboxAttachmentState,
   short = false
-): string | null {
+): string | null => {
   if (attachment.unavailable) {
     if (short) {
       return attachment.unavailable.code === "attachment_missing"
@@ -76,14 +76,12 @@ export function changedLine(
       : `Changed since it was sent, edited ${whenTime(attachment.current.mtime)}`;
   }
   return null;
-}
+};
 
 /** Whether the window opens this attachment in its pane (every viewer kind), or offers it as a download (a PDF, any other file, and a kind it does not know). */
-export function opensInWindow(
+export const opensInWindow = (
   attachment: Pick<InboxAttachmentState, "kind">
-): boolean {
-  return isInboxAnnotatableKind(attachment.kind);
-}
+): boolean => isInboxAnnotatableKind(attachment.kind);
 
 /**
  * The images of a message, shown in it like an email's: one justified row,
@@ -92,7 +90,7 @@ export function opensInWindow(
  * are one button that opens the image beside the thread. Images load only
  * from the attachment's own route (`<img src>`, so an SVG never runs).
  */
-export function ImageGallery({
+export const ImageGallery = ({
   images,
   annotationCounts,
   onOpen,
@@ -100,7 +98,7 @@ export function ImageGallery({
   images: readonly InboxAttachmentState[];
   annotationCounts: ReadonlyMap<string, number>;
   onOpen: (attachment: InboxAttachmentState) => void;
-}) {
+}) => {
   if (images.length === 0) {
     return null;
   }
@@ -116,7 +114,7 @@ export function ImageGallery({
       ))}
     </div>
   );
-}
+};
 
 /** Tall images are cropped to this width-to-height ratio in the row. */
 const TALL_RATIO = 0.62;
@@ -213,7 +211,7 @@ function GalleryImage({
  * message header's count opens (design record "inbox-attachments-header",
  * variant Count): no heading and no gallery, only the tiles.
  */
-export function AttachmentTiles({
+export const AttachmentTiles = ({
   attachments,
   annotationCounts,
   onOpen,
@@ -227,7 +225,7 @@ export function AttachmentTiles({
   openId?: string | null;
   /** Where the tiles sit: at the foot of the message (with their heading and the image gallery), or in the header's band. */
   placement?: "foot" | "header";
-}) {
+}) => {
   if (attachments.length === 0) {
     return null;
   }
@@ -359,15 +357,13 @@ export function AttachmentTiles({
       </div>
     </div>
   );
-}
+};
 
 /** How many of these files changed since they were sent: the same truth as the tiles' changed line. */
-export function changedCount(
+export const changedCount = (
   attachments: readonly InboxAttachmentState[]
-): number {
-  return attachments.filter((attachment) => changedLine(attachment) !== null)
-    .length;
-}
+): number =>
+  attachments.filter((attachment) => changedLine(attachment) !== null).length;
 
 /**
  * The count in an agent message's "to you" line (design record
@@ -376,7 +372,7 @@ export function changedCount(
  * under the sender row. "· N changed" only when a file changed since it was
  * sent.
  */
-export function AttachmentsCount({
+export const AttachmentsCount = ({
   messageId,
   count,
   changed,
@@ -393,34 +389,32 @@ export function AttachmentsCount({
   controls: string;
   onToggle: () => void;
   onKeyDown: (event: React.KeyboardEvent) => void;
-}) {
-  return (
-    <>
-      <span className="ib-to-sep" aria-hidden="true">
-        ·
-      </span>
-      <button
-        type="button"
-        className="ib-hcount"
-        data-header-files={messageId}
-        aria-expanded={open}
-        aria-controls={controls}
-        aria-label={`${plural(count, "attachment")}${changed > 0 ? `, ${changed} changed` : ""}`}
-        onClick={onToggle}
-        onKeyDown={onKeyDown}
-      >
-        <Icon name="clip" size={13} />
-        <span>{plural(count, "attachment")}</span>
-        {changed > 0 && (
-          <>
-            <span className="ib-to-sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="ib-hflag">{changed} changed</span>
-          </>
-        )}
-        <Icon name="chevD" size={12} className="ib-hchev" />
-      </button>
-    </>
-  );
-}
+}) => (
+  <>
+    <span className="ib-to-sep" aria-hidden="true">
+      ·
+    </span>
+    <button
+      type="button"
+      className="ib-hcount"
+      data-header-files={messageId}
+      aria-expanded={open}
+      aria-controls={controls}
+      aria-label={`${plural(count, "attachment")}${changed > 0 ? `, ${changed} changed` : ""}`}
+      onClick={onToggle}
+      onKeyDown={onKeyDown}
+    >
+      <Icon name="clip" size={13} />
+      <span>{plural(count, "attachment")}</span>
+      {changed > 0 && (
+        <>
+          <span className="ib-to-sep" aria-hidden="true">
+            ·
+          </span>
+          <span className="ib-hflag">{changed} changed</span>
+        </>
+      )}
+      <Icon name="chevD" size={12} className="ib-hchev" />
+    </button>
+  </>
+);

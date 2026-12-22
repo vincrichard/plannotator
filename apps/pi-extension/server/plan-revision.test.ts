@@ -36,9 +36,9 @@ const ENV_KEYS = [
  * and plan snapshots all land there), restoring the environment in finally.
  * Never touches the real data dir (Testing Rules).
  */
-async function sandboxed(
+const sandboxed = async (
   run: (dataDir: string) => Promise<void>
-): Promise<void> {
+): Promise<void> => {
   const saved: Record<string, string | undefined> = {};
   for (const key of ENV_KEYS) {
     saved[key] = process.env[key];
@@ -61,27 +61,26 @@ async function sandboxed(
     }
     rmSync(dataDir, { recursive: true, force: true });
   }
-}
+};
 
-function planPair() {
+const planPair = () => {
   const title = `# Pi plan revision test ${Math.random().toString(36).slice(2, 10)}`;
   const v1 = `${title}\n\n- [ ] First step.\n`;
   const v2 = `${title}\n\n- [ ] First step, revised.\n- [ ] Second step.\n`;
   return { v1, v2 };
-}
+};
 
-async function getJson(url: string) {
+const getJson = async (url: string) => {
   const response = await fetch(url);
   return (await response.json()) as Record<string, any>;
-}
+};
 
-async function post(url: string, body: Record<string, unknown>) {
-  return await fetch(url, {
+const post = async (url: string, body: Record<string, unknown>) =>
+  await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-}
 
 describe("pi plan server revisions", () => {
   test("a pushed revision is served with its version diff and a bumped revision", async () => {

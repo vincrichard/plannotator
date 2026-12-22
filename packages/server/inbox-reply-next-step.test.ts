@@ -45,11 +45,11 @@ afterEach(async () => {
   }
 });
 
-async function setup(): Promise<{
+const setup = async (): Promise<{
   server: InboxServer;
   connection: InboxAgentConnection;
   project: string;
-}> {
+}> => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-next-step-"))
   );
@@ -78,10 +78,10 @@ async function setup(): Promise<{
     command: "/nonexistent/plannotator",
   });
   return { server, connection, project };
-}
+};
 
-const WAITS = /wait_for_reply with this thread_id/;
-const ARRIVES = /reply arrives in this session by itself/;
+const WAITS = /wait_for_reply with this thread_id/u;
+const ARRIVES = /reply arrives in this session by itself/u;
 
 describe("the send tools' next step follows the caller's wake", () => {
   test("send_message through a connection whose wake runs: end the turn, never wait_for_reply", async () => {
@@ -145,12 +145,12 @@ describe("the send tools' next step follows the caller's wake", () => {
     );
     expect(woken.isError).toBe(false);
     expect(woken.text).toMatch(ARRIVES);
-    expect(woken.text).not.toMatch(/wait_for_reply with this thread_id/);
+    expect(woken.text).not.toMatch(/wait_for_reply with this thread_id/u);
     const waiting = await connection.callTool(
       { action: "submit_guide", body, guide, patch, idempotency_key: "g-2" },
       { sessionId: "ses_h", cwd: project }
     );
     expect(waiting.isError).toBe(false);
-    expect(waiting.text).toMatch(/wait_for_reply with this thread_id/);
+    expect(waiting.text).toMatch(/wait_for_reply with this thread_id/u);
   });
 });

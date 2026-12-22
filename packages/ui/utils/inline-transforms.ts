@@ -40,31 +40,23 @@ const EMOJI_MAP: Record<string, string> = {
   bulb: "💡",
 };
 
-function replaceEmoji(s: string): string {
-  return s.replaceAll(
-    /:([a-z_]+):/g,
-    (whole, code) => EMOJI_MAP[code] ?? whole
-  );
-}
+const replaceEmoji = (s: string): string =>
+  s.replaceAll(/:([a-z_]+):/gu, (whole, code) => EMOJI_MAP[code] ?? whole);
 
-function smartypants(s: string): string {
-  return (
-    s
-      .replaceAll(/\.{3}/g, "…")
-      .replaceAll("---", "—")
-      // Narrow en-dash rule to numeric ranges (e.g. "pages 3--5" → "3–5").
-      // Previously matched any non-hyphen context, which rewrote CLI flags
-      // like "bun --watch" into "bun –watch". Letter-to-letter en-dashes
-      // are rare in technical writing; we accept losing them to avoid the
-      // false positive on command-line arguments.
-      .replaceAll(/(\d)--(?=\d)/g, "$1–")
-      .replaceAll(/(^|[\s([{])"/g, "$1“")
-      .replaceAll('"', "”")
-      .replaceAll(/(^|[\s([{])'/g, "$1‘")
-      .replaceAll("'", "’")
-  );
-}
+const smartypants = (s: string): string =>
+  s
+    .replaceAll(/\.{3}/gu, "…")
+    .replaceAll("---", "—")
+    // Narrow en-dash rule to numeric ranges (e.g. "pages 3--5" → "3–5").
+    // Previously matched any non-hyphen context, which rewrote CLI flags
+    // like "bun --watch" into "bun –watch". Letter-to-letter en-dashes
+    // are rare in technical writing; we accept losing them to avoid the
+    // false positive on command-line arguments.
+    .replaceAll(/(\d)--(?=\d)/gu, "$1–")
+    .replaceAll(/(^|[\s([{])"/gu, "$1“")
+    .replaceAll('"', "”")
+    .replaceAll(/(^|[\s([{])'/gu, "$1‘")
+    .replaceAll("'", "’");
 
-export function transformPlainText(text: string): string {
-  return smartypants(replaceEmoji(text));
-}
+export const transformPlainText = (text: string): string =>
+  smartypants(replaceEmoji(text));

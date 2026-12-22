@@ -32,9 +32,8 @@ import type { CompactReviewAction } from "./components/review-header-menu";
  * old client changes nothing either (the field is simply ignored). Pinned by
  * `review-decision.test.ts`.
  */
-export function readApprovalNotesAdvert(value: unknown): boolean {
-  return value === true;
-}
+export const readApprovalNotesAdvert = (value: unknown): boolean =>
+  value === true;
 
 export type ReviewDecisionRoute =
   /** The adaptive primary: Approve at zero, Send Feedback otherwise. */
@@ -52,9 +51,9 @@ export type ReviewDecisionRoute =
    *  approval) from "Approve with a note…" (the composer note alone). */
   | { kind: "approve-with-notes"; withAnnotations: boolean };
 
-export function resolveReviewDecisionAction(
+export const resolveReviewDecisionAction = (
   id: DecisionActionId
-): ReviewDecisionRoute {
+): ReviewDecisionRoute => {
   switch (id) {
     case "primary": {
       return { kind: "primary" };
@@ -74,7 +73,7 @@ export function resolveReviewDecisionAction(
       return { kind: "discard" };
     }
   }
-}
+};
 
 /**
  * The mode the ReviewSubmissionDialog opens in: the review event it posts
@@ -103,11 +102,11 @@ export interface PlatformDialogMode {
  * Returns null for `discard-and-finish`, which the platform spec arm never
  * emits — the dialog owns what happens to unsent annotations.
  */
-export function resolvePlatformDecisionAction(
+export const resolvePlatformDecisionAction = (
   id: DecisionActionId,
   hasAnnotations: boolean,
   requestChangesSupported: boolean
-): PlatformDialogMode | null {
+): PlatformDialogMode | null => {
   switch (id) {
     case "primary": {
       return {
@@ -132,7 +131,7 @@ export function resolvePlatformDecisionAction(
       return null;
     }
   }
-}
+};
 
 export interface ReviewApprovalBodyInput {
   draftGeneration: number;
@@ -157,12 +156,14 @@ export interface ReviewApprovalBodyInput {
  * feedback; "Approve with notes" sends the live annotation export as the
  * feedback with the annotations riding for archive provenance.
  */
-export function buildReviewApprovalBody(input: ReviewApprovalBodyInput): {
+export const buildReviewApprovalBody = (
+  input: ReviewApprovalBodyInput
+): {
   draftGeneration: number;
   approved: true;
   feedback: string;
   annotations: unknown[];
-} {
+} => {
   const note = input.note?.trim() ?? "";
   if (input.withAnnotations) {
     return {
@@ -184,7 +185,7 @@ export function buildReviewApprovalBody(input: ReviewApprovalBodyInput): {
     feedback: note,
     annotations: [],
   };
-}
+};
 
 /**
  * Compact/touch row ids for the spec-driven decision rows. Ids double as
@@ -192,12 +193,12 @@ export function buildReviewApprovalBody(input: ReviewApprovalBodyInput): {
  * `note`, the change-request composer is `feedback` (it IS the change-request
  * send), approve-with-notes is `approve`, the confirm item `discard-finish`.
  */
-export function compactRowIdForReviewDecisionItem(
+export const compactRowIdForReviewDecisionItem = (
   id: DecisionMenuItem["id"]
 ): Extract<
   CompactReviewAction["id"],
   "note" | "feedback" | "approve" | "discard-finish"
-> {
+> => {
   switch (id) {
     case "note-with-approval":
     case "note-with-feedback": {
@@ -213,7 +214,7 @@ export function compactRowIdForReviewDecisionItem(
       return "discard-finish";
     }
   }
-}
+};
 
 /**
  * Platform-arm compact row ids. Same as the agent mapping except
@@ -221,24 +222,22 @@ export function compactRowIdForReviewDecisionItem(
  * empty state carries "Approve with a comment…" AND "Comment…" (#1611), and
  * both would otherwise be `note` and collide as React keys.
  */
-export function compactRowIdForPlatformDecisionItem(
+export const compactRowIdForPlatformDecisionItem = (
   id: DecisionMenuItem["id"]
 ): Extract<
   CompactReviewAction["id"],
   "note" | "comment" | "feedback" | "approve" | "discard-finish"
-> {
-  return id === "note-with-feedback"
+> =>
+  id === "note-with-feedback"
     ? "comment"
     : compactRowIdForReviewDecisionItem(id);
-}
 
 /** The compact primary row id for the spec's primary (data, not copy: the
  *  send icon marks the Send Feedback state; check marks Approve). */
-export function compactPrimaryIdForReviewDecision(
+export const compactPrimaryIdForReviewDecision = (
   primary: Pick<DecisionPrimary, "icon">
-): Extract<CompactReviewAction["id"], "feedback" | "approve"> {
-  return primary.icon === "send" ? "feedback" : "approve";
-}
+): Extract<CompactReviewAction["id"], "feedback" | "approve"> =>
+  primary.icon === "send" ? "feedback" : "approve";
 
 /**
  * The one shape for a human review-level comment: `scope: 'general'` with the
@@ -258,10 +257,10 @@ export function compactPrimaryIdForReviewDecision(
  * Returns null for a whitespace-only note: the composers never commit an
  * empty comment.
  */
-export function createGeneralReviewComment(
+export const createGeneralReviewComment = (
   text: string,
   author?: string
-): CodeAnnotation | null {
+): CodeAnnotation | null => {
   const trimmed = text.trim();
   if (!trimmed) {
     return null;
@@ -278,4 +277,4 @@ export function createGeneralReviewComment(
     createdAt: Date.now(),
     ...(author ? { author } : {}),
   };
-}
+};

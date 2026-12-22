@@ -58,7 +58,7 @@ export class SimAgent {
     const transport = new StdioClientTransport({
       command: options.binary,
       args: ["inbox", "mcp"],
-      ...(transportCwd !== undefined ? { cwd: transportCwd } : {}),
+      ...(transportCwd === undefined ? {} : { cwd: transportCwd }),
       env: options.env,
       stderr: "pipe",
     });
@@ -241,7 +241,7 @@ export const DEMO_MESSAGES = {
 };
 
 /** A scratch git repository named `name` under `parent`, as an agent's project. */
-export function scratchProject(parent: string, name: string): string {
+export const scratchProject = (parent: string, name: string): string => {
   const dir = join(parent, name);
   mkdirSync(dir, { recursive: true });
   spawnSync("git", ["init", "-q"], {
@@ -253,9 +253,9 @@ export function scratchProject(parent: string, name: string): string {
     },
   });
   return realpathSync(dir);
-}
+};
 
-async function main(): Promise<void> {
+const main = async (): Promise<void> => {
   const args = process.argv.slice(2);
   const flag = (name: string) => {
     const i = args.indexOf(name);
@@ -324,7 +324,7 @@ async function main(): Promise<void> {
   } finally {
     await Promise.all([claude.close(), opencode.close(), claude2.close()]);
   }
-}
+};
 
 // A run by hand under Bun; imported (the browser proof), it does nothing.
 if (

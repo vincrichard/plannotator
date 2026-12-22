@@ -18,21 +18,31 @@
  */
 
 export type DecisionActionId =
-  | "primary" // the left segment
-  | "note-with-approval" // "Approve with a note…" (approval flows only)
-  | "request-changes" // "Request changes…"
-  | "note-with-feedback" // "Send with a note…"
-  | "approve-with-notes" // review + gate-annotate; capability-gated
-  | "discard-and-finish"; // "Done/Approve, discard n annotations…"
+  // the left segment
+  | "primary"
+  // "Approve with a note…" (approval flows only)
+  | "note-with-approval"
+  // "Request changes…"
+  | "request-changes"
+  // "Send with a note…"
+  | "note-with-feedback"
+  // review + gate-annotate; capability-gated
+  | "approve-with-notes"
+  // "Done/Approve, discard n annotations…"
+  | "discard-and-finish";
 
 export type DecisionTone = "success" | "primary" | "neutral" | "destructive";
 
 export interface DecisionPrimary {
   id: "primary";
-  label: string; // 'Done' | 'Approve' | 'Send Feedback' | 'Post Comments'
-  shortLabel?: string; // 'Send' — the lg-breakpoint label
-  mobileLabel?: string; // compact/touch row label
-  title: string; // tooltip / aria description
+  // 'Done' | 'Approve' | 'Send Feedback' | 'Post Comments'
+  label: string;
+  // 'Send' — the lg-breakpoint label
+  shortLabel?: string;
+  // compact/touch row label
+  mobileLabel?: string;
+  // tooltip / aria description
+  title: string;
   tone: Exclude<DecisionTone, "destructive">;
   icon?: "check" | "send";
   /**
@@ -46,11 +56,14 @@ export interface DecisionPrimary {
 }
 
 export interface DecisionComposer {
-  title: string; // popover back-button title, e.g. 'Send with a note'
-  actionLabel: string; // the composer's own button, e.g. 'Send feedback with note'
+  // popover back-button title, e.g. 'Send with a note'
+  title: string;
+  // the composer's own button, e.g. 'Send feedback with note'
+  actionLabel: string;
   tone: Exclude<DecisionTone, "destructive">;
   icon?: "check" | "send";
-  placeholder: string; // 'Add a note...'
+  // 'Add a note...'
+  placeholder: string;
 }
 
 export interface DecisionConfirm {
@@ -66,8 +79,10 @@ export interface DecisionMenuItem {
   tone: DecisionTone;
   icon?: "check" | "send";
   dividerBefore?: boolean;
-  composer?: DecisionComposer; // present ⇒ the item morphs the popover
-  confirm?: DecisionConfirm; // present ⇒ the item raises one confirm
+  // present ⇒ the item morphs the popover
+  composer?: DecisionComposer;
+  // present ⇒ the item raises one confirm
+  confirm?: DecisionConfirm;
   /**
    * Platform self-approval (PR6, §3.4): the row renders disabled with the
    * reason in its subtitle. Muted rather than removed, so the menu still
@@ -139,19 +154,18 @@ export interface DecisionPlatformInput {
 
 export const DECISION_NOTE_PLACEHOLDER = "Add a note...";
 
-function annotationNoun(count: number): string {
-  return count === 1 ? "annotation" : "annotations";
-}
+const annotationNoun = (count: number): string =>
+  count === 1 ? "annotation" : "annotations";
 
 /**
  * The empty state: no feedback to send, the primary is the positive finish.
  * `approvalFlow` (gate annotate, or review) makes it `Approve`; plain annotate
  * gets `Done`.
  */
-function buildEmptySpec(
+const buildEmptySpec = (
   input: DecisionSpecInput,
   approvalFlow: boolean
-): DecisionSpec {
+): DecisionSpec => {
   // "Approve with a note…" carries a note on the approve channel, which four
   // runtimes still discard — it renders only where the advert says delivery
   // works (never an item that silently drops content). Non-gate annotate has
@@ -241,16 +255,16 @@ function buildEmptySpec(
         },
     items: positive ? [positive, requestChanges] : [requestChanges],
   };
-}
+};
 
 /**
  * The feedback state: something to send, the primary is `Send Feedback`.
  * Identical across apps; only the discard item's verb follows the flow.
  */
-function buildFeedbackSpec(
+const buildFeedbackSpec = (
   input: DecisionSpecInput,
   approvalFlow: boolean
-): DecisionSpec {
+): DecisionSpec => {
   const { count } = input;
   const noun = annotationNoun(count);
 
@@ -345,7 +359,7 @@ function buildFeedbackSpec(
     },
     items,
   };
-}
+};
 
 /**
  * The platform (PR) arm — PR6, §3.4, per the approved DESIGN_header-pr-mode
@@ -354,10 +368,10 @@ function buildFeedbackSpec(
  * the ReviewSubmissionDialog opens in, nothing more. `discard-and-finish` is
  * never emitted — the dialog owns what happens to unsent annotations.
  */
-function buildPlatformSpec(
+const buildPlatformSpec = (
   input: DecisionSpecInput,
   platform: DecisionPlatformInput
-): DecisionSpec {
+): DecisionSpec => {
   const { count } = input;
   const { selfAuthored } = platform;
   const noun = platform.mrLabel === "MR" ? "merge request" : "pull request";
@@ -463,9 +477,9 @@ function buildPlatformSpec(
       },
     ],
   };
-}
+};
 
-export function buildDecisionSpec(input: DecisionSpecInput): DecisionSpec {
+export const buildDecisionSpec = (input: DecisionSpecInput): DecisionSpec => {
   // PR6 (§3.4): the platform destination maps onto the same spec shape with
   // no composer items; presence of the arm selects it outright.
   if (input.platform) {
@@ -476,4 +490,4 @@ export function buildDecisionSpec(input: DecisionSpecInput): DecisionSpec {
   return input.hasFeedback
     ? buildFeedbackSpec(input, approvalFlow)
     : buildEmptySpec(input, approvalFlow);
-}
+};

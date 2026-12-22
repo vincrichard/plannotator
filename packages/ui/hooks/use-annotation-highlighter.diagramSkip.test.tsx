@@ -87,7 +87,7 @@ const QUOTELESS: Annotation = {
   },
 };
 
-function Harness({
+const Harness = ({
   onReport,
   applyRef,
   annotations = ANNOTATIONS,
@@ -95,7 +95,7 @@ function Harness({
   onReport: (report: Report) => void;
   applyRef: { current: (() => void) | null };
   annotations?: Annotation[];
-}) {
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const { useAnnotationHighlighter } = must(mod, "mod");
   const hook = useAnnotationHighlighter({
@@ -126,7 +126,7 @@ function Harness({
       </div>
     </div>
   );
-}
+};
 
 describe("useAnnotationHighlighter: diagram anchors", () => {
   test.skipIf(!hasDom)(
@@ -143,11 +143,15 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
         );
       });
       await act(async () => {
-        await new Promise((r) => setTimeout(r, 30));
+        await new Promise((r) => {
+          setTimeout(r, 30);
+        });
       });
       await act(async () => {
         applyRef.current?.();
-        await new Promise((r) => setTimeout(r, 30));
+        await new Promise((r) => {
+          setTimeout(r, 30);
+        });
       });
       const last = must(reports[reports.length - 1], "last report");
       expect(last.attempted).not.toContain("d1");
@@ -197,7 +201,9 @@ describe("useAnnotationHighlighter: diagram anchors", () => {
       });
       await act(async () => {
         applyRef.current?.();
-        await new Promise((r) => setTimeout(r, 30));
+        await new Promise((r) => {
+          setTimeout(r, 30);
+        });
       });
       const last = must(reports[reports.length - 1], "last report");
       expect(last.attempted).not.toContain("d2");

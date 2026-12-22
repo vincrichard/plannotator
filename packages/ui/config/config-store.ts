@@ -17,10 +17,10 @@ import type { SettingName, SettingsMap } from "./settings";
 type Listener = () => void;
 
 /** Deep-merge source into target, recursing into plain objects. */
-function deepMerge(
+const deepMerge = (
   target: Record<string, unknown>,
   source: Record<string, unknown>
-): void {
+): void => {
   for (const key of Object.keys(source)) {
     if (
       typeof target[key] === "object" &&
@@ -38,28 +38,27 @@ function deepMerge(
       target[key] = source[key];
     }
   }
-}
+};
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * Remove every leaf `shape` describes from `target`, pruning containers that
  * empty out. Used to retract a queued server write once the server has spoken
  * for the same leaves.
  */
-function deletePaths(
+const deletePaths = (
   target: Record<string, unknown>,
   shape: Record<string, unknown>
-): void {
+): void => {
   for (const key of Object.keys(shape)) {
     if (!(key in target)) {
       continue;
     }
     if (isPlainObject(target[key]) && isPlainObject(shape[key])) {
-      const child = target[key] as Record<string, unknown>;
-      deletePaths(child, shape[key] as Record<string, unknown>);
+      const child = target[key];
+      deletePaths(child, shape[key]);
       if (Object.keys(child).length === 0) {
         delete target[key];
       }
@@ -67,7 +66,7 @@ function deletePaths(
       delete target[key];
     }
   }
-}
+};
 
 /** Server write-back transport: posts a batch of changed server-synced settings. */
 export type ServerSyncFn = (payload: Record<string, unknown>) => void;
@@ -80,7 +79,8 @@ const defaultServerSync: ServerSyncFn = (payload) => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
     keepalive: true,
-  }).catch(() => {}); // best-effort
+    // best-effort
+  }).catch(() => {});
 };
 
 /** Infer the value type from a SettingDef */
@@ -191,7 +191,7 @@ class ConfigStore {
             if (def.toServer) {
               deletePaths(
                 this.pendingServerWrites,
-                def.toServer(fromServer as never) as Record<string, unknown>
+                def.toServer(fromServer as never)
               );
             }
           }
@@ -251,10 +251,7 @@ class ConfigStore {
     def.toCookie(value as never);
 
     if (def.serverKey && def.toServer) {
-      deepMerge(
-        this.pendingServerWrites,
-        def.toServer(value as never) as Record<string, unknown>
-      );
+      deepMerge(this.pendingServerWrites, def.toServer(value as never));
       this.scheduleServerSync();
     }
 
@@ -279,7 +276,7 @@ class ConfigStore {
   }
 
   private notify(): void {
-    this.version++;
+    this.version += 1;
     for (const fn of this.listeners) {
       fn();
     }

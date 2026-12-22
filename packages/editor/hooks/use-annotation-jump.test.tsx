@@ -44,7 +44,7 @@ const Harness: React.FC<{ commitTimeoutMs?: number | undefined }> = ({
       select(id);
     },
     selectAfterCommitMs: 0,
-    ...(commitTimeoutMs !== undefined ? { commitTimeoutMs } : {}),
+    ...(commitTimeoutMs === undefined ? {} : { commitTimeoutMs }),
   });
   api = { jump, setCurrentPath };
   return null;
@@ -53,20 +53,22 @@ const Harness: React.FC<{ commitTimeoutMs?: number | undefined }> = ({
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-async function mount(commitTimeoutMs?: number): Promise<void> {
+const mount = async (commitTimeoutMs?: number): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
     root = createRoot(host!);
     root.render(<Harness commitTimeoutMs={commitTimeoutMs} />);
   });
-}
+};
 
-async function tick(ms = 5): Promise<void> {
+const tick = async (ms = 5): Promise<void> => {
   await act(async () => {
-    await new Promise((r) => setTimeout(r, ms));
+    await new Promise((r) => {
+      setTimeout(r, ms);
+    });
   });
-}
+};
 
 afterEach(async () => {
   if (root) {

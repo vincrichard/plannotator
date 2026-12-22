@@ -81,15 +81,15 @@ const pendingCodeDraft = createComposerDraftStore<{
 }>("annotations");
 let codeDraftBaseline: Record<string, unknown> = {};
 /** Stage before debounce: suspension may reject the eventual old-session request. */
-export function stageCodeDraftRecovery(body: object): void {
+export const stageCodeDraftRecovery = (body: object): void => {
   if (draftRequestHeaders) {
     pendingCodeDraft.set("pending", {
       base: codeDraftBaseline,
       body: body as Record<string, unknown>,
     });
   }
-}
-function recoveredCodeDraft(remote: unknown) {
+};
+const recoveredCodeDraft = (remote: unknown) => {
   codeDraftBaseline =
     remote && typeof remote === "object"
       ? (remote as Record<string, unknown>)
@@ -132,15 +132,15 @@ function recoveredCodeDraft(remote: unknown) {
     Number(pending.body.draftGeneration) || 0
   );
   return result;
-}
+};
 
 let draftRequestHeaders: (() => Record<string, string>) | undefined;
 /** Optional session guard for a host resuming the same logical review on a new transport. */
-export function setDraftRequestHeaders(
+export const setDraftRequestHeaders = (
   headers?: () => Record<string, string>
-): void {
+): void => {
   draftRequestHeaders = headers;
-}
+};
 
 const defaultDraftTransport: DraftTransport = {
   async load() {
@@ -241,19 +241,17 @@ const defaultDraftTransport: DraftTransport = {
 let draftTransport: DraftTransport = defaultDraftTransport;
 
 /** Read the active draft transport at call time (so a late override is honored). */
-export function getDraftTransport(): DraftTransport {
-  return draftTransport;
-}
+export const getDraftTransport = (): DraftTransport => draftTransport;
 
 /** Override the draft transport. Call once at app startup. */
-export function setDraftTransport(t: DraftTransport): void {
+export const setDraftTransport = (t: DraftTransport): void => {
   draftTransport = t;
-}
+};
 
 /** Reset to the default `/api/draft` transport. Mainly for tests. */
-export function resetDraftTransport(): void {
+export const resetDraftTransport = (): void => {
   draftTransport = defaultDraftTransport;
-}
+};
 
 type DraftSourceSaveCapability = Extract<
   SourceSaveCapability,
@@ -310,16 +308,15 @@ interface LegacyDraftData {
   ts: number;
 }
 
-function isLegacyDraft(data: unknown): data is LegacyDraftData {
-  return (
-    !!data &&
-    typeof data === "object" &&
-    "a" in data &&
-    Array.isArray((data as LegacyDraftData).a)
-  );
-}
+const isLegacyDraft = (data: unknown): data is LegacyDraftData =>
+  !!data &&
+  typeof data === "object" &&
+  "a" in data &&
+  Array.isArray((data as LegacyDraftData).a);
 
-function parseDraftEditedDocument(value: unknown): DraftEditedDocument | null {
+const parseDraftEditedDocument = (
+  value: unknown
+): DraftEditedDocument | null => {
   if (!value || typeof value !== "object") {
     return null;
   }
@@ -345,11 +342,11 @@ function parseDraftEditedDocument(value: unknown): DraftEditedDocument | null {
     currentText: doc.currentText,
     ...(savedChange ? { savedChange } : {}),
   };
-}
+};
 
-function isDraftSavedFileChange(value: unknown): value is DraftSavedFileChange {
-  return parseDraftSavedFileChange(value) !== null;
-}
+const isDraftSavedFileChange = (
+  value: unknown
+): value is DraftSavedFileChange => parseDraftSavedFileChange(value) !== null;
 
 function parseDraftSavedFileChange(
   value: unknown,
@@ -383,10 +380,10 @@ function parseDraftSavedFileChange(
     basename: change.basename,
     beforeText: change.beforeText,
     afterText: change.afterText,
-    ...(change.beforeHash !== undefined
-      ? { beforeHash: change.beforeHash }
-      : {}),
-    ...(change.afterHash !== undefined ? { afterHash: change.afterHash } : {}),
+    ...(change.beforeHash === undefined
+      ? {}
+      : { beforeHash: change.beforeHash }),
+    ...(change.afterHash === undefined ? {} : { afterHash: change.afterHash }),
     sourceSave,
   };
 }
@@ -413,7 +410,7 @@ function readDraftGeneration(value: unknown): number | null {
     : null;
 }
 
-function formatTimeAgo(ts: number): string {
+const formatTimeAgo = (ts: number): string => {
   const seconds = Math.floor((Date.now() - ts) / 1000);
   if (seconds < 60) {
     return "just now";
@@ -428,7 +425,7 @@ function formatTimeAgo(ts: number): string {
   }
   const days = Math.floor(hours / 24);
   return `${days} day${days === 1 ? "" : "s"} ago`;
-}
+};
 
 interface UseAnnotationDraftOptions {
   annotations: Annotation[];
@@ -470,7 +467,7 @@ interface UseAnnotationDraftResult {
   flushPendingSave: () => void;
 }
 
-export function useAnnotationDraft({
+export const useAnnotationDraft = ({
   annotations,
   codeAnnotations = [],
   globalAttachments,
@@ -480,7 +477,7 @@ export function useAnnotationDraft({
   isApiMode,
   isSharedSession,
   submitted,
-}: UseAnnotationDraftOptions): UseAnnotationDraftResult {
+}: UseAnnotationDraftOptions): UseAnnotationDraftResult => {
   const [draftBanner, setDraftBanner] = useState<{
     count: number;
     timeAgo: string;
@@ -865,4 +862,4 @@ export function useAnnotationDraft({
     dismissDraft,
     flushPendingSave,
   };
-}
+};

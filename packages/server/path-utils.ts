@@ -8,7 +8,7 @@
  */
 import { relative } from "node:path";
 
-export function toRelativePath(absolutePath: string, cwd?: string): string {
+export const toRelativePath = (absolutePath: string, cwd?: string): string => {
   if (!cwd) {
     return absolutePath;
   }
@@ -19,4 +19,4 @@ export function toRelativePath(absolutePath: string, cwd?: string): string {
   }
   // Normalize to forward slashes for diff path matching
   return rel.replaceAll("\\", "/");
-}
+};

@@ -78,11 +78,11 @@ interface World {
 let world: World;
 
 /** Every line of the project's decisions.jsonl, as written. */
-function decisionLines(): {
+const decisionLines = (): {
   seq: number;
   id: string;
   record: Record<string, any>;
-}[] {
+}[] => {
   const projects = join(world.dataDir, "inbox", "projects");
   const out: { seq: number; id: string; record: Record<string, any> }[] = [];
   for (const key of readdirSync(projects)) {
@@ -97,18 +97,18 @@ function decisionLines(): {
     }
   }
   return out;
-}
+};
 
 /** The current snapshot per decision id. */
-function decisionsOnDisk(): Map<string, Record<string, any>> {
+const decisionsOnDisk = (): Map<string, Record<string, any>> => {
   const out = new Map<string, Record<string, any>>();
   for (const line of decisionLines().sort((a, b) => a.seq - b.seq)) {
     out.set(line.id, line.record);
   }
   return out;
-}
+};
 
-async function shot(name: string): Promise<void> {
+const shot = async (name: string): Promise<void> => {
   const { page } = world;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
@@ -119,35 +119,30 @@ async function shot(name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
-function pane(page: Page) {
-  return page.locator("section.ib-pane");
-}
+const pane = (page: Page) => page.locator("section.ib-pane");
 
 /** The diamonds (the switch) and the words (the card) of the thread's tags, in card order. */
-function switches(page: Page) {
-  return pane(page).getByRole("button", {
+const switches = (page: Page) =>
+  pane(page).getByRole("button", {
     name: "Record as a decision",
     exact: true,
   });
-}
-function words(page: Page) {
-  return pane(page).getByRole("button", {
+const words = (page: Page) =>
+  pane(page).getByRole("button", {
     name: "Records a decision",
     exact: true,
   });
-}
 
-function side(page: Page) {
-  return page.getByRole("complementary", { name: "Inbox navigation" });
-}
+const side = (page: Page) =>
+  page.getByRole("complementary", { name: "Inbox navigation" });
 
 /** Every question card's eyebrow pills (the decision tag beside Open,
  *  Answered, Skipped, …) draw as one row: same top, bottom and height.
  *  The owner saw the dashed "Open" tag sit 2 px taller and lower than the
  *  decision tag beside it (only Open had a border). */
-async function expectEyebrowPillsAligned(page: Page): Promise<void> {
+const expectEyebrowPillsAligned = async (page: Page): Promise<void> => {
   const rows = await pane(page)
     .locator("[data-question-status]")
     .evaluateAll((cards) =>
@@ -182,17 +177,17 @@ async function expectEyebrowPillsAligned(page: Page): Promise<void> {
       }
     }
   }
-}
+};
 
-async function questionOf(
+const questionOf = async (
   agent: SimAgent,
   key: string
-): Promise<Record<string, any>> {
+): Promise<Record<string, any>> => {
   const thread = await agent.readThread(world.threadId);
   return thread.messages[0].questions.find(
     (q: { key: string }) => q.key === key
   );
-}
+};
 
 test.describe.configure({ mode: "serial" });
 
@@ -273,7 +268,7 @@ test.afterAll(async () => {
       ...new Set(
         readdirSync(proofDir)
           .filter((f) => f.endsWith("-light.png"))
-          .map((f) => f.replace(/-light\.png$/, ""))
+          .map((f) => f.replace(/-light\.png$/u, ""))
       ),
     ].sort();
     writeFileSync(
@@ -319,7 +314,7 @@ test("the tag is on for a `Decision: when answered` question and off for a plain
     false
   );
   await expect(
-    side(page).getByRole("button", { name: /^Decisions/ })
+    side(page).getByRole("button", { name: /^Decisions/u })
   ).toContainText("1");
 });
 
@@ -336,7 +331,7 @@ test("switching it off hides the row and holds across a reload", async () => {
     )
     .toBe(false);
   await expect(
-    side(page).getByRole("button", { name: /^Decisions/ })
+    side(page).getByRole("button", { name: /^Decisions/u })
   ).not.toContainText("1");
   await page.reload();
   await expect(switches(page).nth(0)).toHaveAttribute("aria-pressed", "false");
@@ -358,7 +353,7 @@ test("the tag's words open the card under the tag, drafted answer first", async 
   await pane(page)
     .getByText("Retry with the same idempotency key", { exact: true })
     .click();
-  await expect(pane(page).getByText(/^Picked .*, not sent$/)).toHaveCount(1);
+  await expect(pane(page).getByText(/^Picked .*, not sent$/u)).toHaveCount(1);
   // The unsent pick's card says Not sent, not Answered (row 36 of the stress test).
   const picked = pane(page).locator('[data-question-status="answered"]');
   await expect(picked).toHaveCount(1);
@@ -417,7 +412,7 @@ test("Done keeps the edits, on the question record", async () => {
 test('Send records a decision only where the switch is on, and the thread says "Settled"', async () => {
   const { page } = world;
   await pane(page).getByText("Yes", { exact: true }).click();
-  await expect(pane(page).getByText(/^Picked .*, not sent$/)).toHaveCount(2);
+  await expect(pane(page).getByText(/^Picked .*, not sent$/u)).toHaveCount(2);
   const reply = world.claude.waitForReply(world.threadId, 50);
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
   expect((await reply).status).toBe("replied");
@@ -442,7 +437,7 @@ test('Send records a decision only where the switch is on, and the thread says "
   if (!decision) {
     throw new Error("Expected recorded decision");
   }
-  expect(decision.id).toMatch(/^dec_[0-9A-Z]{26}$/);
+  expect(decision.id).toMatch(/^dec_[0-9A-Z]{26}$/u);
   world.decisionId = decision.id;
   // The answered question names it; the switched-off one recorded nothing.
   expect((await questionOf(world.claude, world.q1)).decision_id).toBe(
@@ -511,8 +506,8 @@ test("the Decisions page: Waiting, then Settled; the Settled link opens the row 
   ).toBeVisible();
   // The project switch names the project and its counts (the question just asked waits, the decision is settled).
   await expect(
-    page.getByRole("button", { name: /^Project: billing-svc, / })
-  ).toHaveAccessibleName(/\d+ waiting · \d+ settled$/);
+    page.getByRole("button", { name: /^Project: billing-svc, /u })
+  ).toHaveAccessibleName(/\d+ waiting · \d+ settled$/u);
   await expect(
     page.getByText("What holds true in billing-svc, and what waits on a call.")
   ).toBeVisible();
@@ -528,7 +523,7 @@ test("the Decisions page: Waiting, then Settled; the Settled link opens the row 
   await expect(row).toContainText("From your answer to Claude Code");
   await expect(row).toContainText("Recorded at Send");
   await expect(
-    side(page).getByRole("button", { name: /^Decisions/ })
+    side(page).getByRole("button", { name: /^Decisions/u })
   ).toContainText("1");
   await shot("3.2-decisions");
 
@@ -595,7 +590,7 @@ test('Retire moves it to the folded "Replaced or retired" group', async () => {
   await detail.getByRole("button", { name: "Close the decision" }).click();
   const band = page.locator('[data-decision-group="ended"] .ib-band');
   await expect(band).toHaveAttribute("aria-expanded", "false");
-  await expect(band).toHaveText(/^Replaced or retired\s*1$/);
+  await expect(band).toHaveText(/^Replaced or retired\s*1$/u);
   await expect(page.locator(`[data-decision-id="${id}"]`)).toHaveCount(0);
   await band.click();
   await expect(
@@ -641,7 +636,7 @@ test("Replace writes a new decision and keeps the old one as replaced", async ()
   ).toBeVisible();
   await expect(
     page.locator(`[data-decision-group="ended"] .ib-band`)
-  ).toHaveText(/^Replaced or retired\s*2$/);
+  ).toHaveText(/^Replaced or retired\s*2$/u);
   // The old one, opened from its replacement, says what replaced it.
   await opened.getByRole("button", { name: EDITED }).click();
   const history = page.locator(`[data-decision-pane="${world.decisionId}"]`);
@@ -685,7 +680,7 @@ test("read-only per question: in a half-sent message the sent card has a plain t
   const sentCard = pane(page).locator(`[data-question-key="${first}"]`);
   const openCard = pane(page).locator(`[data-question-key="${second}"]`);
   await sentCard.getByText("Yes", { exact: true }).click();
-  await expect(pane(page).getByText(/^Picked .*, not sent$/)).toHaveCount(1);
+  await expect(pane(page).getByText(/^Picked .*, not sent$/u)).toHaveCount(1);
   // A Send skips what it leaves unanswered unless the person keeps it open: keep the second one open.
   await expect(page.locator(".ib-pfoot [data-skip-chip]")).toContainText(
     "1 unanswered question will be skipped"
@@ -695,7 +690,7 @@ test("read-only per question: in a half-sent message the sent card has a plain t
     "1 unanswered question stays open"
   );
   await page.locator(".ib-pfoot").getByRole("button", { name: "Send" }).click();
-  await expect(sentCard.getByText(/^Sent \d{1,2}:\d{2} [AP]M$/)).toBeVisible();
+  await expect(sentCard.getByText(/^Sent \d{1,2}:\d{2} [AP]M$/u)).toBeVisible();
 
   // The sent one: its tag stays (and its decision is recorded), with no switch and no opener.
   await expect(sentCard).toHaveAttribute(

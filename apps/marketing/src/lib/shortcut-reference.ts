@@ -7,7 +7,7 @@ import { codeReviewSurface } from "../../../../packages/review-editor/shortcuts"
 import { listRegistryShortcutSections } from "../../../../packages/ui/shortcuts";
 import type { ShortcutSurface } from "../../../../packages/ui/shortcuts";
 
-const slugify = (value: string) => value.toLowerCase().replaceAll(/\s+/g, "-");
+const slugify = (value: string) => value.toLowerCase().replaceAll(/\s+/gu, "-");
 
 const allSurfaces: ShortcutSurface[] = [
   planReviewSurface,

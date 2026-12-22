@@ -56,22 +56,19 @@ afterEach(async () => {
 });
 
 /** A PNG's signature and IHDR (2 x 3 px): enough for the sniffer and the dimension read. */
-function png(): Uint8Array {
+const png = (): Uint8Array => {
   const bytes = new Uint8Array(33);
   bytes.set([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48,
     0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 3, 8, 6, 0, 0, 0,
   ]);
   return bytes;
-}
+};
 
-function gif(): Uint8Array {
-  return new Uint8Array([
-    0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0,
-  ]);
-}
+const gif = (): Uint8Array =>
+  new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0, 0]);
 
-function world() {
+const world = () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-img-"))
   );
@@ -108,15 +105,15 @@ function world() {
   const dataDir = join(root, "data");
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   return { root, project, dataDir };
-}
+};
 
-async function start(dataDir: string): Promise<InboxServer> {
+const start = async (dataDir: string): Promise<InboxServer> => {
   const server = await startInboxServer({ dataDir, phones: false });
   servers.push(server);
   return server;
-}
+};
 
-async function agent(server: InboxServer): Promise<Client> {
+const agent = async (server: InboxServer): Promise<Client> => {
   const client = new Client({
     name: "inbox-message-images-test",
     version: "1.0.0",
@@ -128,7 +125,7 @@ async function agent(server: InboxServer): Promise<Client> {
   );
   clients.push(client);
   return client;
-}
+};
 
 async function send(
   client: Client,
@@ -148,19 +145,18 @@ async function send(
   return result.structuredContent;
 }
 
-function image(
+const image = (
   server: InboxServer,
   messageId: string,
   path: string,
   headers: Record<string, string> = {}
-): Promise<Response> {
-  return fetch(
+): Promise<Response> =>
+  fetch(
     `http://127.0.0.1:${server.port}/api/inbox/messages/${messageId}/image?path=${encodeURIComponent(path)}`,
     { headers }
   );
-}
 
-function expectGuardHeaders(response: Response): void {
+const expectGuardHeaders = (response: Response): void => {
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   expect(response.headers.get("content-security-policy")).toBe(
     "sandbox; default-src 'none'; style-src 'unsafe-inline'"
@@ -169,7 +165,7 @@ function expectGuardHeaders(response: Response): void {
     "same-origin"
   );
   expect(response.headers.get("access-control-allow-origin")).toBeNull();
-}
+};
 
 const BODY = [
   "The page after the fix:",
@@ -336,13 +332,13 @@ test("the body's image references are read as the window renders them", () => {
 });
 
 /** A PNG header claiming `width` x `height` pixels. */
-function pngSized(width: number, height: number): Uint8Array {
+const pngSized = (width: number, height: number): Uint8Array => {
   const bytes = png();
   const view = new DataView(bytes.buffer);
   view.setUint32(16, width);
   view.setUint32(20, height);
   return bytes;
-}
+};
 
 test("a FIFO in the project is refused at once, never read (the Inbox does not hang)", async () => {
   const { project, dataDir } = world();

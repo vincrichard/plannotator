@@ -5,9 +5,11 @@ import type { PRMetadata } from "./pr-types";
 import { MAX_REVIEW_FILE_CONTENT_BYTES } from "./review-core";
 import type { GitCommandResult, ReviewGitRuntime } from "./review-core";
 
-function result(stdout = "", stderr = "", exitCode = 0): GitCommandResult {
-  return { stdout, stderr, exitCode };
-}
+const result = (stdout = "", stderr = "", exitCode = 0): GitCommandResult => ({
+  stdout,
+  stderr,
+  exitCode,
+});
 
 const unavailableFileMethods = {
   async getFileInfo() {
@@ -197,14 +199,14 @@ describe("runPRLayerLocalDiff", () => {
     mergeBaseSha: MERGE_BASE,
   };
 
-  function layerRuntime(opts: {
+  const layerRuntime = (opts: {
     missingObjects?: Set<string>;
     /** Objects that become available after a `fetch origin -- <sha>` */
     fetchable?: Set<string>;
     diffStdout?: string;
     diffExitCode?: number;
     diffStderr?: string;
-  }): { runtime: ReviewGitRuntime; calls: string[][] } {
+  }): { runtime: ReviewGitRuntime; calls: string[][] } => {
     const calls: string[][] = [];
     const missing = new Set(opts.missingObjects ?? []);
     return {
@@ -243,7 +245,7 @@ describe("runPRLayerLocalDiff", () => {
         },
       },
     };
-  }
+  };
 
   test("diffs the platform merge-base against the PR head (exact layer diff)", async () => {
     const { runtime, calls } = layerRuntime({});

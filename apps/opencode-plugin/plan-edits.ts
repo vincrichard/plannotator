@@ -14,14 +14,8 @@ export interface PlanEdit {
  * in git status or editor file trees. Managed entirely by the plugin;
  * the agent never sees or touches this file directly.
  */
-export function getPlanBackingPath(project: string): string {
-  return path.join(
-    getPlannotatorDataDir(),
-    "active",
-    project,
-    "_active-plan.md"
-  );
-}
+export const getPlanBackingPath = (project: string): string =>
+  path.join(getPlannotatorDataDir(), "active", project, "_active-plan.md");
 
 /**
  * Apply line-range edits to a plan stored as an array of lines.
@@ -34,10 +28,10 @@ export function getPlanBackingPath(project: string): string {
  *   - edits are applied in order; line numbers refer to the document
  *     state BEFORE any edits in this batch (offsets are adjusted internally)
  */
-export function applyEdits(
+export const applyEdits = (
   existingLines: string[],
   edits: PlanEdit[]
-): string[] {
+): string[] => {
   const sorted = [...edits].sort((a, b) => a.start - b.start);
   const lines = [...existingLines];
   let offset = 0;
@@ -53,16 +47,16 @@ export function applyEdits(
   }
 
   return lines;
-}
+};
 
 /**
  * Validate a batch of edits against the current file state.
  * Returns an error string if invalid, or null if all edits are acceptable.
  */
-export function validateEdits(
+export const validateEdits = (
   existingLines: string[],
   edits: PlanEdit[]
-): string | null {
+): string | null => {
   const lineCount = existingLines.length;
 
   for (const edit of edits) {
@@ -87,7 +81,7 @@ export function validateEdits(
   }
 
   const sorted = [...edits].sort((a, b) => a.start - b.start);
-  for (let i = 1; i < sorted.length; i++) {
+  for (let i = 1; i < sorted.length; i += 1) {
     const prev = sorted[i - 1];
     const curr = sorted[i];
     if (!prev || !curr || prev.start > lineCount) {
@@ -100,16 +94,16 @@ export function validateEdits(
   }
 
   return null;
-}
+};
 
 /**
  * Format the plan content with line numbers for the agent's reference.
  * Returned in the tool response so the agent can track line positions.
  */
-export function formatWithLineNumbers(content: string): string {
+export const formatWithLineNumbers = (content: string): string => {
   const lines = content.split("\n");
   const width = String(lines.length).length;
   return lines
     .map((line, i) => `${String(i + 1).padStart(width)}| ${line}`)
     .join("\n");
-}
+};

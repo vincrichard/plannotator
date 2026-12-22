@@ -12,13 +12,13 @@ import type {
 
 import { runtime as gitRuntime } from "./git";
 
-async function runBut(
+const runBut = async (
   args: string[],
   options?: GitCommandOptions
-): Promise<GitCommandResult> {
+): Promise<GitCommandResult> => {
   try {
     const proc = Bun.spawn(["but", ...args], {
-      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+      ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
       detached: true,
       env: { ...process.env, NO_BG_TASKS: "1" },
       stdin: "ignore",
@@ -67,7 +67,7 @@ async function runBut(
   } catch {
     return { stdout: "", stderr: "but not found", exitCode: 1 };
   }
-}
+};
 
 /** Bun Git + GitButler runtime used by the review server. */
 export const runtime: ReviewGitButlerRuntime = {

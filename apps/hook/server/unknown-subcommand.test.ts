@@ -23,7 +23,7 @@ describe("unknown subcommand", () => {
   test("the known command registry matches the dispatcher", () => {
     const source = readFileSync(resolve(import.meta.dir, "index.ts"), "utf-8");
     const dispatched: ReadonlySet<string> = new Set(
-      [...source.matchAll(/args\[0\] === "([^"]+)"/g)]
+      [...source.matchAll(/args\[0\] === "([^"]+)"/gu)]
         .map((match) => match[1])
         .filter((cmd): cmd is string => cmd !== undefined)
     );
@@ -99,7 +99,9 @@ describe("unknown subcommand", () => {
           stderr: "pipe",
         }
       );
-      const timeout = setTimeout(() => proc.kill(), 15_000);
+      const timeout = setTimeout(() => {
+        proc.kill();
+      }, 15_000);
       const [stderr, code] = await Promise.all([
         new Response(proc.stderr).text(),
         proc.exited,

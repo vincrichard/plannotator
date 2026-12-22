@@ -37,29 +37,28 @@ export const GRAPHVIZ_TARGET_SELECTOR = "g.node, g.edge, g.cluster";
 /** The group's own `<title>` (a direct child; nested groups carry their
  * own), which is the DOT name of the part. Entities (`&#45;&gt;`) come back
  * decoded by the parser. */
-function titleOf(el: Element): string | null {
+const titleOf = (el: Element): string | null => {
   for (const child of [...el.children]) {
     if (child.tagName.toLowerCase() === "title") {
       return (child.textContent ?? "").trim();
     }
   }
   return null;
-}
+};
 
 /** The text the part shows: every `<text>` under it, in order. A node
  * with no label attribute shows its name; a record label shows its fields. */
-function labelOf(el: Element): string {
-  return [...el.querySelectorAll("text")]
+const labelOf = (el: Element): string =>
+  [...el.querySelectorAll("text")]
     .map((text) => text.textContent ?? "")
     .join(" ")
     .replaceAll(/\s+/gu, " ")
     .trim();
-}
 
 /** An edge title is `tail->head` (digraph) or `tail--head` (graph). Split
  * at the FIRST operator: an unquoted DOT id never contains one, and a
  * quoted name that does is not worth a grammar of its own. */
-function splitEdgeTitle(title: string): { from: string; to: string } | null {
+const splitEdgeTitle = (title: string): { from: string; to: string } | null => {
   const m = /^(.*?)(?:->|--)(.*)$/u.exec(title);
   if (m === null) {
     return null;
@@ -70,7 +69,7 @@ function splitEdgeTitle(title: string): { from: string; to: string } | null {
     return null;
   }
   return { from, to };
-}
+};
 
 /**
  * Describe the rendered element under the pointer as a target, or null when
@@ -78,10 +77,10 @@ function splitEdgeTitle(title: string): { from: string; to: string } | null {
  * label group). `renderId` is unused: Graphviz ids carry no prefix and the
  * finder never reads them.
  */
-export function graphvizTargetFromElement(
+export const graphvizTargetFromElement = (
   _svg: Element,
   el: Element
-): DiagramTarget | null {
+): DiagramTarget | null => {
   const title = titleOf(el);
   if (title === null || title === "") {
     return null;
@@ -105,16 +104,16 @@ export function graphvizTargetFromElement(
     };
   }
   return null;
-}
+};
 
 /**
  * Step (1): the group whose title names the target. Step (2): a node whose
  * label equals the stored label. Null when neither holds.
  */
-export function graphvizFindTarget(
+export const graphvizFindTarget = (
   svg: Element,
   target: DiagramTarget
-): Element | null {
+): Element | null => {
   if (target.kind === "diagram") {
     return svg;
   }
@@ -134,7 +133,7 @@ export function graphvizFindTarget(
     }
   }
   return null;
-}
+};
 
 /**
  * The 1-based line range that declares the part: DOT statements are one
@@ -145,10 +144,10 @@ export function graphvizFindTarget(
  * the part is not found as a token, which is what a node that exists only
  * in an unsaved draft reads as until it is saved.
  */
-export function graphvizSourceLine(
+export const graphvizSourceLine = (
   source: string,
   target: DiagramTarget
-): readonly [number, number] | null {
+): readonly [number, number] | null => {
   if (target.kind === "diagram") {
     return diagramWholeSourceLines(source);
   }
@@ -172,7 +171,7 @@ export function graphvizSourceLine(
   };
   const index = lines.findIndex(matches);
   return index === -1 ? null : [index + 1, index + 1];
-}
+};
 
 /** The Graphviz finder behind the renderer slot's `graphviz` entry. */
 export const GRAPHVIZ_FINDER: DiagramFinder = {

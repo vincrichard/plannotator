@@ -12,9 +12,8 @@ import {
 } from "../utils/math";
 import { InlineMarkdown, trimUrlTail } from "./inline-markdown";
 
-function renderInline(text: string): string {
-  return renderToStaticMarkup(createElement(InlineMarkdown, { text }));
-}
+const renderInline = (text: string): string =>
+  renderToStaticMarkup(createElement(InlineMarkdown, { text }));
 
 describe("trimUrlTail", () => {
   test("trims trailing period", () => {
@@ -25,7 +24,7 @@ describe("trimUrlTail", () => {
     expect(trimUrlTail("https://foo.com,")).toBe("https://foo.com");
     expect(trimUrlTail("https://foo.com;")).toBe("https://foo.com");
     expect(trimUrlTail("https://foo.com?")).toBe(
-      "https://foo.com?".replace(/\?$/, "")
+      "https://foo.com?".replace(/\?$/u, "")
     );
   });
 

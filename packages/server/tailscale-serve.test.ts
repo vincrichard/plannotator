@@ -29,11 +29,11 @@ const SERVE_OUTPUT = [
   "Serve started and running in the background.",
 ].join("\n");
 
-function makeRunner(responses: {
+const makeRunner = (responses: {
   status?: TailscaleRunResult;
   serve?: TailscaleRunResult;
   off?: TailscaleRunResult | ((offCallIndex: number) => TailscaleRunResult);
-}) {
+}) => {
   const calls: string[][] = [];
   let offCalls = 0;
   const runner = (args: string[]): TailscaleRunResult => {
@@ -51,9 +51,9 @@ function makeRunner(responses: {
     return responses.serve ?? { status: 0, stdout: SERVE_OUTPUT, stderr: "" };
   };
   return { runner, calls };
-}
+};
 
-function captureStderr(): { output: () => string; restore: () => void } {
+const captureStderr = (): { output: () => string; restore: () => void } => {
   const original = process.stderr.write.bind(process.stderr);
   let captured = "";
   process.stderr.write = (chunk: string | Uint8Array) => {
@@ -67,7 +67,7 @@ function captureStderr(): { output: () => string; restore: () => void } {
       process.stderr.write = original;
     },
   };
-}
+};
 
 afterEach(() => {
   resetTailscaleServeForTests();
@@ -98,7 +98,7 @@ describe("enableTailscaleServe", () => {
       },
     });
     expect(() => enableTailscaleServe(4321, runner)).toThrow(
-      /already routes port 4321/
+      /already routes port 4321/u
     );
     // The pre-existing mapping was neither replaced nor torn down.
     expect(calls.some((args) => args.includes("--bg"))).toBe(false);
@@ -116,7 +116,7 @@ describe("enableTailscaleServe", () => {
       },
     });
     expect(() => enableTailscaleServe(4321, runner)).toThrow(
-      /already routes port 4321/
+      /already routes port 4321/u
     );
     expect(calls.some((args) => args.includes("--bg"))).toBe(false);
   });
@@ -125,7 +125,9 @@ describe("enableTailscaleServe", () => {
     const { runner, calls } = makeRunner({
       status: { status: 0, stdout: "something unexpected", stderr: "" },
     });
-    expect(() => enableTailscaleServe(4321, runner)).toThrow(/could not parse/);
+    expect(() => enableTailscaleServe(4321, runner)).toThrow(
+      /could not parse/u
+    );
     expect(calls.some((args) => args.includes("--bg"))).toBe(false);
   });
 
@@ -154,7 +156,7 @@ describe("enableTailscaleServe", () => {
       stderr: "",
     });
     expect(() => enableTailscaleServe(4321, runner)).toThrow(
-      /not found on PATH/
+      /not found on PATH/u
     );
   });
 
@@ -167,7 +169,7 @@ describe("enableTailscaleServe", () => {
       },
     });
     expect(() => enableTailscaleServe(4321, runner)).toThrow(
-      /https:\/\/ URL for port 4321/
+      /https:\/\/ URL for port 4321/u
     );
     // Our own just-created mapping was taken back down.
     expect(calls.at(-1)).toEqual(["serve", "--https=4321", "off"]);
@@ -177,7 +179,7 @@ describe("enableTailscaleServe", () => {
     const { runner } = makeRunner({
       serve: { status: 1, stdout: "", stderr: "invalid port" },
     });
-    expect(() => enableTailscaleServe(4321, runner)).toThrow(/invalid port/);
+    expect(() => enableTailscaleServe(4321, runner)).toThrow(/invalid port/u);
   });
 });
 
@@ -319,7 +321,7 @@ describe("enableTailscaleServe for the Inbox (8443, persisted, re-pointed)", () 
         ownTargets: ["http://127.0.0.1:52900"],
         persist: true,
       })
-    ).toThrow(/already routes port 8443/);
+    ).toThrow(/already routes port 8443/u);
     expect(calls).toHaveLength(1);
   });
 });

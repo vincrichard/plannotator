@@ -4,9 +4,8 @@ export type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement>;
 
 const fieldSizing = { fieldSizing: "content" } as React.CSSProperties;
 
-function cx(...classes: (string | false | null | undefined)[]): string {
-  return classes.filter(Boolean).join(" ");
-}
+const cx = (...classes: (string | false | null | undefined)[]): string =>
+  classes.filter(Boolean).join(" ");
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
   ({ className, style, ...props }, ref) => (

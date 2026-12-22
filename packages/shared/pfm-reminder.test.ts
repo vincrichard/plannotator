@@ -40,7 +40,7 @@ describe("PFM_REMINDER", () => {
     expect(end).toBeGreaterThan(start);
     const body = lines
       .slice(start + 1, end)
-      .map((l) => l.replace(/^ {2}/, ""))
+      .map((l) => l.replace(/^ {2}/u, ""))
       .join("\n");
     const parsed = parseQuestionBlock("question", body);
     expect(parsed?.kind).toBe("single");
@@ -66,7 +66,7 @@ describe("PFM_REMINDER", () => {
       improvementHookContent: null,
     });
     expect(a).toBe(b);
-    expect(PFM_REMINDER).not.toMatch(/\{\{|\$\{/);
+    expect(PFM_REMINDER).not.toMatch(/\{\{|\$\{/u);
   });
 
   test("stays small enough to inject on every EnterPlanMode call", () => {

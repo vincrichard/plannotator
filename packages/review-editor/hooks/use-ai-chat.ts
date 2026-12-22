@@ -53,13 +53,13 @@ export function useAIChat({
       mode: "code-review",
       review: {
         patch,
-        ...(diffType !== undefined ? { diffType } : {}),
-        ...(base != null ? { base } : {}),
+        ...(diffType === undefined ? {} : { diffType }),
+        ...(base == null ? {} : { base }),
       },
     },
-    ...(providerId !== undefined ? { providerId } : {}),
-    ...(model !== undefined ? { model } : {}),
-    ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+    ...(providerId === undefined ? {} : { providerId }),
+    ...(model === undefined ? {} : { model }),
+    ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
   });
 
   // View state changes mid-session; the session context is baked once. Read the
@@ -85,14 +85,14 @@ export function useAIChat({
         const identity = identityRef.current;
         const contextPreamble = buildSessionReviewIdentity({
           patch: identity.patch,
-          ...(identity.diffType !== undefined
-            ? { diffType: identity.diffType }
-            : {}),
-          ...(identity.base !== undefined ? { base: identity.base } : {}),
+          ...(identity.diffType === undefined
+            ? {}
+            : { diffType: identity.diffType }),
+          ...(identity.base === undefined ? {} : { base: identity.base }),
         });
         const currentViewing = viewingRef.current;
         return chat.ask({
-          ...(currentViewing !== undefined ? { viewing: currentViewing } : {}),
+          ...(currentViewing === undefined ? {} : { viewing: currentViewing }),
           contextPreamble,
           ...params,
         });
@@ -109,7 +109,7 @@ export function useAIChat({
       lastSentContextRef.current = ctx;
       const currentViewing = viewingRef.current;
       return chat.ask({
-        ...(currentViewing !== undefined ? { viewing: currentViewing } : {}),
+        ...(currentViewing === undefined ? {} : { viewing: currentViewing }),
         contextPreamble,
         ...params,
       });

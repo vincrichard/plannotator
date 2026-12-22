@@ -110,7 +110,8 @@ describe("reviewSearch - workspace mode with repo-prefixed paths", () => {
       (m) => m.filePath === "repo-b/src/index.ts"
     );
 
-    expect(repoAIds.length).toBe(2); // "old content" and "new content"
+    // "old content" and "new content"
+    expect(repoAIds.length).toBe(2);
     expect(repoBIds.length).toBe(2);
 
     // IDs should be different

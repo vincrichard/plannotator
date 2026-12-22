@@ -35,7 +35,7 @@ type SessionContextHook = (event: {
   >;
 }) => Promise<void> | void;
 
-function createContext(
+const createContext = (
   options: Record<string, unknown> = {},
   agents: {
     id: string;
@@ -50,7 +50,7 @@ function createContext(
     command?: { transform: (apply: (draft: any) => void) => Promise<unknown> };
     agentListShape?: "envelope" | "array";
   } = {}
-) {
+) => {
   let toolDefinition: Record<string, any> | undefined;
   let sessionContextHook: SessionContextHook | undefined;
   const contextHooks: SessionContextHook[] = [];
@@ -113,7 +113,7 @@ function createContext(
     },
     sessionGet,
   };
-}
+};
 
 describe("OpenCode V2 server plugin", () => {
   test("exports a stable V2 plugin object", () => {
@@ -551,8 +551,8 @@ describe("V2 plan review URL delivery", () => {
 
     // Booleans, not toMatch: a failing regex against a whole source file dumps
     // the file into the report and buries the one line that matters.
-    expect(/sessionID:\s*toolContext\.sessionID/.test(source)).toBe(true);
-    expect(/logReady:\s*createPlanReadyNotifier\(/.test(source)).toBe(true);
+    expect(/sessionID:\s*toolContext\.sessionID/u.test(source)).toBe(true);
+    expect(/logReady:\s*createPlanReadyNotifier\(/u.test(source)).toBe(true);
   });
 
   // Regression: the submit_plan path builds its own client, so it owns that
@@ -568,7 +568,7 @@ describe("V2 plan review URL delivery", () => {
       "utf-8"
     );
 
-    expect(/\}\s*finally\s*\{[^}]*client\.dispose\(\);/.test(source)).toBe(
+    expect(/\}\s*finally\s*\{[^}]*client\.dispose\(\);/u.test(source)).toBe(
       true
     );
   });

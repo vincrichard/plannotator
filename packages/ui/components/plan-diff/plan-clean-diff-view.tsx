@@ -259,12 +259,12 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
         startOffset: 0,
         endOffset: content.length,
         type,
-        ...(text !== undefined ? { text } : {}),
+        ...(text === undefined ? {} : { text }),
         originalText: content,
         createdA: now,
         author: getIdentity(),
-        ...(images !== undefined ? { images } : {}),
-        ...(diffContext !== undefined ? { diffContext } : {}),
+        ...(images === undefined ? {} : { images }),
+        ...(diffContext === undefined ? {} : { diffContext }),
         ...(isQuickLabel ? { isQuickLabel: true } : {}),
         ...(quickLabelTip ? { quickLabelTip } : {}),
       };
@@ -354,7 +354,7 @@ export const PlanCleanDiffView: React.FC<PlanCleanDiffViewProps> = ({
     setCommentPopover({
       anchorEl: hoveredBlock.element,
       contextText: content.slice(0, 80),
-      ...(initialChar !== undefined ? { initialText: initialChar } : {}),
+      ...(initialChar === undefined ? {} : { initialText: initialChar }),
       block: hoveredBlock.block,
       index: hoveredBlock.index,
       diffContext: hoveredBlock.diffContext,
@@ -1011,7 +1011,7 @@ const SimpleBlockRenderer: React.FC<{
       // with a code fence, a list or a nested quote renders them inside one
       // quote. Alerts keep the plain quote look they have always had here.
       if (block.alertKind) {
-        const paragraphs = block.content.split(/\n\n+/);
+        const paragraphs = block.content.split(/\n\n+/u);
         return (
           <blockquote className={BLOCKQUOTE_CLASS_NAME}>
             {paragraphs.map((para, i) => (
@@ -1062,19 +1062,19 @@ const SimpleBlockRenderer: React.FC<{
       }
       const parseRow = (line: string): string[] =>
         line
-          .replace(/^\|/, "")
-          .replace(/\|$/, "")
-          .split(/(?<!\\)\|/)
+          .replace(/^\|/u, "")
+          .replace(/\|$/u, "")
+          .split(/(?<!\\)\|/u)
           .map((cell) => cell.trim().replaceAll("\\|", "|"));
       const headers = parseRow(firstLine);
       const rows: string[][] = [];
-      for (let i = 1; i < lines.length; i++) {
+      for (let i = 1; i < lines.length; i += 1) {
         const rawLine = lines[i];
         if (rawLine === undefined) {
           continue;
         }
         const line = rawLine.trim();
-        if (/^[\|\-:\s]+$/.test(line)) {
+        if (/^[\|\-:\s]+$/u.test(line)) {
           continue;
         }
         rows.push(parseRow(line));
@@ -1168,13 +1168,13 @@ const SimpleCodeBlock: React.FC<{ block: Block }> = ({ block }) => {
  * for blocked schemes so the caller can render the anchor text as plain
  * text instead of a clickable link.
  */
-const DANGEROUS_PROTOCOL = /^\s*(javascript|data|vbscript|file)\s*:/i;
-function sanitizeLinkUrl(url: string): string | null {
+const DANGEROUS_PROTOCOL = /^\s*(javascript|data|vbscript|file)\s*:/iu;
+const sanitizeLinkUrl = (url: string): string | null => {
   if (DANGEROUS_PROTOCOL.test(url)) {
     return null;
   }
   return url;
-}
+};
 
 const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
   const parts: React.ReactNode[] = [];
@@ -1188,7 +1188,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
     // diff engine populates `inlineTokens`. Content is recursively parsed
     // so inline formatting inside a diff token (e.g., **bold** on an
     // added word) still renders.
-    let match = /^<(ins|del)>([\s\S]+?)<\/\1>/.exec(remaining);
+    let match = /^<(ins|del)>([\s\S]+?)<\/\1>/u.exec(remaining);
     if (match && match[1] !== undefined && match[2] !== undefined) {
       const tag = match[1] as "ins" | "del";
       const className =
@@ -1212,7 +1212,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
     }
 
     // Bold: **text** ([\s\S]+? allows matching across hard line breaks)
-    match = /^\*\*([\s\S]+?)\*\*/.exec(remaining);
+    match = /^\*\*([\s\S]+?)\*\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <strong key={key++} className="font-semibold">
@@ -1225,7 +1225,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
     }
 
     // Italic: *text* or _text_ (avoid intraword underscores)
-    match = /^\*([\s\S]+?)\*/.exec(remaining);
+    match = /^\*([\s\S]+?)\*/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <em key={key++}>
@@ -1237,9 +1237,9 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
       continue;
     }
 
-    match = /\w/.test(previousChar)
+    match = /\w/u.test(previousChar)
       ? null
-      : /^_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/.exec(remaining);
+      : /^_([^_\s](?:[\s\S]*?[^_\s])?)_(?!\w)/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <em key={key++}>
@@ -1251,7 +1251,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
       continue;
     }
 
-    match = /^`([^`]+)`/.exec(remaining);
+    match = /^`([^`]+)`/u.exec(remaining);
     if (match && match[1] !== undefined) {
       parts.push(
         <code
@@ -1266,7 +1266,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
       continue;
     }
 
-    match = /^\[([^\]]+)\]\(([^)]+)\)/.exec(remaining);
+    match = /^\[([^\]]+)\]\(([^)]+)\)/u.exec(remaining);
     if (match && match[1] !== undefined && match[2] !== undefined) {
       // Recursively parse the anchor text so <ins>/<del> diff tags (and
       // other inline markdown) inside the link render correctly instead of
@@ -1299,7 +1299,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
     }
 
     // Hard line break: two+ trailing spaces + newline, or backslash + newline
-    match = / {2,}\n|\\\n/.exec(remaining);
+    match = / {2,}\n|\\\n/u.exec(remaining);
     if (match && match.index !== undefined) {
       const before = remaining.slice(0, match.index);
       if (before) {
@@ -1313,7 +1313,7 @@ const InlineMarkdown: React.FC<{ text: string }> = ({ text }) => {
 
     // Include '<' so the loop re-enters when an <ins>/<del> tag is next,
     // rather than swallowing it as plain text.
-    const nextSpecial = remaining.slice(1).search(/[\*_`\[!<]/);
+    const nextSpecial = remaining.slice(1).search(/[\*_`\[!<]/u);
     if (nextSpecial === -1) {
       parts.push(remaining);
       previousChar = remaining[remaining.length - 1] || previousChar;

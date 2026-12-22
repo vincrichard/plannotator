@@ -106,10 +106,10 @@ const GEOMETRY = JSON.parse(
 const CAPTURED = Object.entries(GEOMETRY.elements).map(
   ([id, entry]) => [id.slice(CAPTURE_ID.length), entry] as const
 );
-function capturedFor(el: Element): CapturedElement | null {
+const capturedFor = (el: Element): CapturedElement | null => {
   const found = CAPTURED.find(([suffix]) => el.id.endsWith(suffix));
   return found === undefined ? null : found[1];
-}
+};
 
 const NODE_D: DiagramAnchor = {
   v: 1,
@@ -136,9 +136,12 @@ const NODE_GONE: DiagramAnchor = {
   sourceLine: null,
 };
 
-function comment(id: string, anchor: DiagramAnchor): DiagramComment {
-  return { id, anchor, text: "a comment", author: "reviewer" };
-}
+const comment = (id: string, anchor: DiagramAnchor): DiagramComment => ({
+  id,
+  anchor,
+  text: "a comment",
+  author: "reviewer",
+});
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -222,11 +225,12 @@ afterEach(async () => {
   renderCalls = [];
 });
 
-function getHost(): HTMLElement {
-  return must(host, "host");
-}
+const getHost = (): HTMLElement => must(host, "host");
 
-function setTextareaValue(textarea: HTMLTextAreaElement, value: string): void {
+const setTextareaValue = (
+  textarea: HTMLTextAreaElement,
+  value: string
+): void => {
   const setter = must(
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
       ?.set,
@@ -234,11 +238,11 @@ function setTextareaValue(textarea: HTMLTextAreaElement, value: string): void {
   );
   setter.call(textarea, value);
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
-}
+};
 
-async function mount(
+const mount = async (
   element: React.ReactElement
-): Promise<{ rerender: (next: React.ReactElement) => Promise<void> }> {
+): Promise<{ rerender: (next: React.ReactElement) => Promise<void> }> => {
   const nextHost = document.createElement("div");
   host = nextHost;
   document.body.append(nextHost);
@@ -254,15 +258,17 @@ async function mount(
       });
     },
   };
-}
+};
 
-async function settle(ms = 25): Promise<void> {
+const settle = async (ms = 25): Promise<void> => {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
   });
-}
+};
 
-async function waitFor(check: () => void, tries = 40): Promise<void> {
+const waitFor = async (check: () => void, tries = 40): Promise<void> => {
   let lastError: unknown;
   for (let i = 0; i < tries; i += 1) {
     try {
@@ -274,17 +280,17 @@ async function waitFor(check: () => void, tries = 40): Promise<void> {
     }
   }
   throw lastError;
-}
+};
 
-function q<T extends Element = HTMLElement>(selector: string): T {
+const q = <T extends Element = HTMLElement>(selector: string): T => {
   const el = getHost().querySelector<T>(selector);
   if (el === null) {
     throw new Error(`missing ${selector}`);
   }
   return el;
-}
+};
 
-function pointer(
+const pointer = (
   type: string,
   target: Element,
   init: {
@@ -294,7 +300,7 @@ function pointer(
     mod?: boolean;
     pointerId?: number;
   }
-): void {
+): void => {
   const Ctor =
     (globalThis as { PointerEvent?: typeof MouseEvent }).PointerEvent ??
     MouseEvent;
@@ -311,37 +317,33 @@ function pointer(
     ...(Ctor === MouseEvent ? {} : { pointerId: init.pointerId ?? 1 }),
   });
   target.dispatchEvent(event);
-}
+};
 
-async function clickPart(
+const clickPart = async (
   target: Element | null | undefined,
   shift = false
-): Promise<void> {
+): Promise<void> => {
   const el = must(target, "clickPart target");
   await act(async () => {
     pointer("pointerdown", el, { x: 10, y: 10, shift });
     pointer("pointerup", el, { x: 10, y: 10, shift });
   });
-}
+};
 
-function viewer(
+const viewer = (
   props: Partial<DiagramViewerProps> & { comments?: readonly DiagramComment[] }
-): React.ReactElement {
-  return (
-    <DiagramViewer
-      kind="mermaid"
-      source={SOURCE}
-      theme={THEME}
-      comments={[]}
-      renderId="t"
-      {...props}
-    />
-  );
-}
+): React.ReactElement => (
+  <DiagramViewer
+    kind="mermaid"
+    source={SOURCE}
+    theme={THEME}
+    comments={[]}
+    renderId="t"
+    {...props}
+  />
+);
 
-function nodeD(): Element {
-  return q('[id$="-flowchart-D-1"]');
-}
+const nodeD = (): Element => q('[id$="-flowchart-D-1"]');
 
 describe.if(hasDom)("restore and paint", () => {
   test("paints rings and numbered badges where Chromium put the parts, numbers from array order, and reports the gone ones", async () => {
@@ -913,7 +915,7 @@ describe.if(hasDom)("hover, click, compose", () => {
 });
 
 describe.if(hasDom)("the Source pane", () => {
-  function editor(): EditorView {
+  const editor = (): EditorView => {
     const view = EditorView.findFromDOM(
       q("[data-diagram-source-editor] .cm-editor")
     );
@@ -921,7 +923,7 @@ describe.if(hasDom)("the Source pane", () => {
       throw new Error("no editor");
     }
     return view;
-  }
+  };
 
   async function type(text: string): Promise<void> {
     await act(async () => {

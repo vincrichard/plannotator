@@ -12,14 +12,14 @@ import type { AskAIParams } from "@plannotator/ui/hooks/use-ai-chat";
  * A separate AI keeps what it always had: the export as `contextUpdate` on
  * every question after the first (the first one's session context carries it).
  */
-export function askAIAnnotationParams(options: {
+export const askAIAnnotationParams = (options: {
   sessionBridge: boolean;
   hasSession: boolean;
   /** The feedback export of the current annotations; undefined when none. */
   feedbackExport: string | undefined;
   /** The current drafts as a plain list; '' when none. */
   draftList: () => string;
-}): Pick<AskAIParams, "contextUpdate" | "draftAnnotations"> {
+}): Pick<AskAIParams, "contextUpdate" | "draftAnnotations"> => {
   if (options.sessionBridge) {
     return { draftAnnotations: options.draftList() };
   }
@@ -27,4 +27,4 @@ export function askAIAnnotationParams(options: {
     return { contextUpdate: options.feedbackExport };
   }
   return {};
-}
+};

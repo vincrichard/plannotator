@@ -47,7 +47,7 @@ const MERGE_STATUS_STYLES: Record<
   UNKNOWN: { bg: "bg-muted", text: "text-muted-foreground", label: "Unknown" },
 };
 
-function CheckIcon({ check }: { check: PRCheck }) {
+const CheckIcon = ({ check }: { check: PRCheck }) => {
   if (check.status !== "COMPLETED") {
     // In progress or queued
     return (
@@ -125,7 +125,7 @@ function CheckIcon({ check }: { check: PRCheck }) {
       <circle cx="12" cy="12" r="10" />
     </svg>
   );
-}
+};
 
 export const PRChecksTab: React.FC<PRChecksTabProps> = ({
   context,

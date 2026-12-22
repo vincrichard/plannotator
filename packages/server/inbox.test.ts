@@ -54,16 +54,16 @@ afterEach(async () => {
   }
 });
 
-function tempRoot(): string {
+const tempRoot = (): string => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-server-"))
   );
   roots.push(root);
   return root;
-}
+};
 
 /** A temp git repository to stand for the agent's project. */
-function gitProject(root: string, name = "api"): string {
+const gitProject = (root: string, name = "api"): string => {
   const dir = join(root, name);
   mkdirSync(join(dir, "src"), { recursive: true });
   Bun.spawnSync(["git", "init", "-q"], {
@@ -75,18 +75,18 @@ function gitProject(root: string, name = "api"): string {
     },
   });
   return dir;
-}
+};
 
-async function start(
+const start = async (
   dataDir: string,
   options: Parameters<typeof startInboxServer>[0] = {}
-): Promise<InboxServer> {
+): Promise<InboxServer> => {
   const server = await startInboxServer({ dataDir, ...options });
   servers.push(server);
   return server;
-}
+};
 
-async function mcpClient(server: InboxServer): Promise<Client> {
+const mcpClient = async (server: InboxServer): Promise<Client> => {
   const client = new Client({ name: "inbox-test", version: "1.0.0" });
   await client.connect(
     new StreamableHTTPClientTransport(
@@ -95,22 +95,22 @@ async function mcpClient(server: InboxServer): Promise<Client> {
   );
   clients.push(client);
   return client;
-}
+};
 
 /** A raw HTTP/1.1 request, so the Host and Origin headers are exactly what the test sends. */
-function raw(
+const raw = (
   port: number,
   lines: string[],
   body = ""
-): Promise<{ status: number; text: string }> {
-  return new Promise((resolve, reject) => {
+): Promise<{ status: number; text: string }> =>
+  new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1");
     let data = "";
     socket.on("data", (chunk) => (data += chunk.toString("utf-8")));
     socket.on("error", reject);
     socket.on("end", () => {
       resolve({
-        status: Number(/^HTTP\/1\.1 (\d{3})/.exec(data)?.[1] ?? 0),
+        status: Number(/^HTTP\/1\.1 (\d{3})/u.exec(data)?.[1] ?? 0),
         text: data,
       });
     });
@@ -123,20 +123,18 @@ function raw(
     ].join("\r\n");
     socket.write(headers + body);
   });
-}
 
-async function post(
+const post = async (
   server: InboxServer,
   path: string,
   body: unknown,
   headers: Record<string, string> = {}
-): Promise<Response> {
-  return await fetch(`http://127.0.0.1:${server.port}${path}`, {
+): Promise<Response> =>
+  await fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
-}
 
 const QUESTION_MESSAGE = [
   "The retry worker needs a call before it ships.",
@@ -158,28 +156,26 @@ const QUESTION_MESSAGE = [
   ":::",
 ].join("\n");
 
-function structured<T = Record<string, unknown>>(result: unknown): T {
+const structured = <T = Record<string, unknown>>(result: unknown): T => {
   const value = (result as { structuredContent?: unknown }).structuredContent;
   if (!value) {
     throw new Error(`no structuredContent: ${JSON.stringify(result)}`);
   }
   return value as T;
-}
+};
 
-function answerFor(
+const answerFor = (
   q: InboxQuestion,
   selected: string[],
   extra: Partial<QuestionAnswer> = {}
-): QuestionAnswer {
-  return {
-    v: 1,
-    key: q.key,
-    kind: q.kind,
-    prompt: q.prompt,
-    selected,
-    ...extra,
-  };
-}
+): QuestionAnswer => ({
+  v: 1,
+  key: q.key,
+  kind: q.kind,
+  prompt: q.prompt,
+  selected,
+  ...extra,
+});
 
 describe("startup, registry and health", () => {
   test("binds 127.0.0.1 only, ignoring PLANNOTATOR_REMOTE and PLANNOTATOR_PORT, and writes an owner-only registry", async () => {
@@ -316,10 +312,14 @@ describe("startup, registry and health", () => {
     // The window shows the refusal's `error` as it is: every route family says
     // Inbox, never the review wording plan, annotate and code review keep.
     const routes = [
-      `/api/inbox/threads/${sent.thread_id}/seen`, // inbox.ts
-      `/api/inbox/messages/${sent.message_id}/guide/reviewed`, // inbox-guides.ts
-      `/api/inbox/threads/${sent.thread_id}/message`, // inbox-sessions.ts
-      "/api/inbox/annotations", // inbox-attachments.ts
+      // inbox.ts
+      `/api/inbox/threads/${sent.thread_id}/seen`,
+      // inbox-guides.ts
+      `/api/inbox/messages/${sent.message_id}/guide/reviewed`,
+      // inbox-sessions.ts
+      `/api/inbox/threads/${sent.thread_id}/message`,
+      // inbox-attachments.ts
+      "/api/inbox/annotations",
       "/api/inbox/settings",
     ];
     for (const route of routes) {
@@ -572,7 +572,7 @@ describe("security refusals, by real requests", () => {
     expect(csp).toContain("default-src 'self'");
     // Graphviz attachments compile WebAssembly; eval stays off.
     expect(csp).toContain("'wasm-unsafe-eval'");
-    expect(csp).not.toMatch(/'unsafe-eval'/);
+    expect(csp).not.toMatch(/'unsafe-eval'/u);
     expect(page.headers.get("access-control-allow-origin")).toBeNull();
     // A sentinel string: the embedded window is what `/` serves.
     expect(await page.text()).toContain("data-window-sentinel");
@@ -929,14 +929,14 @@ describe("questions end to end: MCP send, window picks and Send, agent reads", (
     });
     expect(result.isError).toBe(true);
     expect((result.content as { text: string }[])[0].text).toMatch(
-      /^validation_error: project_path/
+      /^validation_error: project_path/u
     );
     const missing = await client.callTool({
       name: "read_thread",
       arguments: { thread_id: "msg_01ARZ3NDEKTSV4RRFFQ69G5FAV" },
     });
     expect((missing.content as { text: string }[])[0].text).toMatch(
-      /^thread_not_found: /
+      /^thread_not_found: /u
     );
   });
 
@@ -1395,7 +1395,7 @@ describe("the window's routes: settings, restart, favicon", () => {
       const server = await start(dataDir);
       const icon = await fetch(`http://127.0.0.1:${server.port}/favicon.png`);
       expect(icon.status).toBe(200);
-      expect(icon.headers.get("content-type")).toMatch(/^image\//);
+      expect(icon.headers.get("content-type")).toMatch(/^image\//u);
     } finally {
       if (previous === undefined) {
         delete process.env.PLANNOTATOR_DATA_DIR;

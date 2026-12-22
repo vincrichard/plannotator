@@ -34,38 +34,36 @@ const startAnnotateServerMock = mock(async (_options: any) => ({
 
 const tempDirs: string[] = [];
 
-function makeTempDir(): string {
+const makeTempDir = (): string => {
   // realpath: macOS tmpdir is a symlink, and git reports the resolved toplevel.
   const dir = realpathSync(
     mkdtempSync(path.join(tmpdir(), "plannotator-opencode-commands-"))
   );
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function makeDeps() {
-  return {
-    client: {
-      app: {
-        log: mock((_entry: unknown) => {}),
-      },
-      session: {
-        prompt: mock(async (_input: unknown) => {}),
-        messages: mock(async (_input: unknown) => ({ data: [] })),
-      },
-      tui: {
-        showToast: mock((_input: any) => {}),
-      },
+const makeDeps = () => ({
+  client: {
+    app: {
+      log: mock((_entry: unknown) => {}),
     },
-    htmlContent: "<html></html>",
-    reviewHtmlContent: "<html></html>",
-    getSharingEnabled: async () => true,
-    getShareBaseUrl: () => "https://share.example.test",
-    getPasteApiUrl: () => "https://paste.example.test",
-    directory: undefined as string | undefined,
-    startAnnotateServer: startAnnotateServerMock,
-  };
-}
+    session: {
+      prompt: mock(async (_input: unknown) => {}),
+      messages: mock(async (_input: unknown) => ({ data: [] })),
+    },
+    tui: {
+      showToast: mock((_input: any) => {}),
+    },
+  },
+  htmlContent: "<html></html>",
+  reviewHtmlContent: "<html></html>",
+  getSharingEnabled: async () => true,
+  getShareBaseUrl: () => "https://share.example.test",
+  getPasteApiUrl: () => "https://paste.example.test",
+  directory: undefined as string | undefined,
+  startAnnotateServer: startAnnotateServerMock,
+});
 
 afterEach(() => {
   startAnnotateServerMock.mockClear();
@@ -74,14 +72,14 @@ afterEach(() => {
   }
 });
 
-function git(cwd: string, args: string[]): void {
+const git = (cwd: string, args: string[]): void => {
   const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
-}
+};
 
-function initGitRepo(name?: string): string {
+const initGitRepo = (name?: string): string => {
   const root = makeTempDir();
   const repoDir = name ? path.join(root, name) : root;
   if (name) {
@@ -95,7 +93,7 @@ function initGitRepo(name?: string): string {
   git(repoDir, ["add", "README.md"]);
   git(repoDir, ["commit", "-q", "-m", "initial"]);
   return repoDir;
-}
+};
 
 describe("handleReviewCommand open state (--base / --diff-type)", () => {
   const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
@@ -686,7 +684,10 @@ describe("annotate feedback agent routing (embedded runtime)", () => {
     },
   ];
 
-  function routingDeps(messages: unknown[], decision: Record<string, unknown>) {
+  const routingDeps = (
+    messages: unknown[],
+    decision: Record<string, unknown>
+  ) => {
     const deps: any = makeDeps();
     deps.client.session.messages = mock(async (_input: unknown) => ({
       data: messages,
@@ -709,7 +710,7 @@ describe("annotate feedback agent routing (embedded runtime)", () => {
       stop: () => {},
     }));
     return deps;
-  }
+  };
 
   test("/plannotator-last returns the picked message's agent", async () => {
     const deps = routingDeps(MESSAGES, {
@@ -799,8 +800,8 @@ describe("embedded commands toast the session URL", () => {
   const REMOTE_URL = "http://remote.example.test:19432";
 
   /** Call the server's ready hook the way the real server does, in remote mode. */
-  function readyThenDecide(decision: Record<string, unknown>) {
-    return mock(async (options: any) => {
+  const readyThenDecide = (decision: Record<string, unknown>) =>
+    mock(async (options: any) => {
       await options.onReady(REMOTE_URL, true, 19_432);
       return {
         port: 19_432,
@@ -810,15 +811,13 @@ describe("embedded commands toast the session URL", () => {
         stop: () => {},
       };
     });
-  }
 
-  function toastedMessages(deps: any): string[] {
-    return deps.client.tui.showToast.mock.calls.map(
+  const toastedMessages = (deps: any): string[] =>
+    deps.client.tui.showToast.mock.calls.map(
       (call: any[]) => call[0].body.message
     );
-  }
 
-  async function withoutBrowser(run: () => Promise<void>): Promise<void> {
+  const withoutBrowser = async (run: () => Promise<void>): Promise<void> => {
     // Remote mode never opens a browser, but the ready file and the skip flag
     // are read from the environment: pin both for the duration of the test.
     const skip = process.env.PLANNOTATOR_SKIP_BROWSER_OPEN;
@@ -844,7 +843,7 @@ describe("embedded commands toast the session URL", () => {
         process.env.PLANNOTATOR_DATA_DIR = dataDir;
       }
     }
-  }
+  };
 
   test("/plannotator-review", async () => {
     await withoutBrowser(async () => {

@@ -63,7 +63,7 @@ declare global {
 }
 
 /** Runs in every page before its own code. */
-function stubPage(): void {
+const stubPage = (): void => {
   const sound = { oscillators: 0, contexts: 0 };
   window.__sound = sound;
   const param = () => ({
@@ -76,7 +76,7 @@ function stubPage(): void {
     currentTime = 0;
     destination = {};
     constructor() {
-      sound.contexts++;
+      sound.contexts += 1;
     }
     resume() {
       return Promise.resolve();
@@ -88,7 +88,7 @@ function stubPage(): void {
       return { gain: param(), connect: (to: unknown) => to };
     }
     createOscillator() {
-      sound.oscillators++;
+      sound.oscillators += 1;
       return {
         type: "sine",
         frequency: param(),
@@ -117,7 +117,7 @@ function stubPage(): void {
     get: () => (front.visible ? "visible" : "hidden"),
   });
   Document.prototype.hasFocus = () => front.focused;
-}
+};
 
 interface World {
   root: string;
@@ -135,7 +135,7 @@ let trapDir = "";
 let scratch = "";
 const worlds: World[] = [];
 
-function compileReleaseBinary(): string {
+const compileReleaseBinary = (): string => {
   const out = join(scratch, "bin", "plannotator");
   const built = spawnSync(
     "bun",
@@ -153,12 +153,12 @@ function compileReleaseBinary(): string {
   );
   expect(built.status, built.stderr).toBe(0);
   return out;
-}
+};
 
-async function newWorld(
+const newWorld = async (
   browser: Browser,
   options: { updatedFrom?: string } = {}
-): Promise<World> {
+): Promise<World> => {
   const root = realpathSync(mkdtempSync(join(scratch, "world-")));
   const dataDir = join(root, "data");
   const home = join(root, "home");
@@ -203,39 +203,39 @@ async function newWorld(
   };
   worlds.push(world);
   return world;
-}
+};
 
-async function openPage(world: World): Promise<Page> {
+const openPage = async (world: World): Promise<Page> => {
   const page = await world.context.newPage();
   page.on("pageerror", (error) => world.errors.push(error.message));
   await page.goto(world.url);
   return page;
-}
+};
 
-async function agent(
+const agent = async (
   world: World,
   name = "Claude Code",
   host = "claude-code"
-): Promise<SimAgent> {
+): Promise<SimAgent> => {
   const sim = await SimAgent.connect({ binary, env: world.env, name, host });
   world.agents.push(sim);
   return sim;
-}
+};
 
-function config(world: World): { inboxSound?: Record<string, unknown> } {
+const config = (world: World): { inboxSound?: Record<string, unknown> } => {
   const path = join(world.dataDir, "config.json");
   return existsSync(path) ? JSON.parse(readFileSync(path, "utf-8")) : {};
-}
+};
 
 const rings = (page: Page) =>
   page.evaluate(() => window.__sound.oscillators / 4);
 
 /** Put the tab in front or away, with the events a browser fires when that happens. */
-async function setFront(
+const setFront = async (
   page: Page,
   visible: boolean,
   focused: boolean
-): Promise<void> {
+): Promise<void> => {
   await page.evaluate(
     ([v, f]) => {
       Object.assign(window.__front, { visible: v, focused: f });
@@ -244,16 +244,16 @@ async function setFront(
     },
     [visible, focused] as const
   );
-}
+};
 
 /** A fresh burst: the tab comes to the front (the burst ends), then goes away. */
-async function awayAgain(page: Page): Promise<void> {
+const awayAgain = async (page: Page): Promise<void> => {
   await setFront(page, true, true);
   await setFront(page, false, false);
-}
+};
 
 /** The page has read the list after the agent's write (the notify step, and so the ring, runs right after). */
-async function settled(page: Page, threadId: string): Promise<void> {
+const settled = async (page: Page, threadId: string): Promise<void> => {
   await expect
     .poll(
       async () =>
@@ -262,7 +262,7 @@ async function settled(page: Page, threadId: string): Promise<void> {
     )
     .toBeGreaterThan(0);
   await page.waitForTimeout(600);
-}
+};
 
 const question = (prompt: string) =>
   [
@@ -276,7 +276,7 @@ const question = (prompt: string) =>
     ":::",
   ].join("\n");
 
-async function shot(page: Page, name: string): Promise<void> {
+const shot = async (page: Page, name: string): Promise<void> => {
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.waitForTimeout(250);
@@ -286,7 +286,7 @@ async function shot(page: Page, name: string): Promise<void> {
     colorScheme: "light",
     reducedMotion: "no-preference",
   });
-}
+};
 
 test.describe.configure({ mode: "serial" });
 // Chromium itself (the headless shell answers every notification permission with "denied").

@@ -62,19 +62,19 @@ const REAL_GIT = (() => {
   return which.stdout.trim();
 })();
 
-function makeTempDir(prefix: string): string {
+const makeTempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
+};
 
-function git(cwd: string, args: string[]): string {
+const git = (cwd: string, args: string[]): string => {
   const result = spawnSync(REAL_GIT, args, { cwd, encoding: "utf-8" });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(" ")} failed`);
   }
   return result.stdout.trim();
-}
+};
 
 /**
  * A repo whose `origin` is a real (local bare) remote that is AHEAD of the
@@ -82,7 +82,7 @@ function git(cwd: string, args: string[]): string {
  * answers with the bare repo's tip while `refs/remotes/origin/main` still
  * points at the previous commit.
  */
-function initRepoBehindRemote(): string {
+const initRepoBehindRemote = (): string => {
   const repoDir = makeTempDir("plannotator-remote-check-repo-");
   const bareDir = makeTempDir("plannotator-remote-check-origin-");
   spawnSync(REAL_GIT, ["init", "-q", "--bare", "-b", "main", bareDir], {
@@ -108,10 +108,10 @@ function initRepoBehindRemote(): string {
   git(repoDir, ["reset", "-q", "--hard", behindSha]);
   writeFileSync(join(repoDir, "local-work.txt"), "in progress\n");
   return repoDir;
-}
+};
 
 /** Puts a counting `git` shim first on PATH. Returns the invocation log path. */
-function installLsRemoteCounter(): string {
+const installLsRemoteCounter = (): string => {
   const binDir = makeTempDir("plannotator-remote-check-bin-");
   const log = join(binDir, "ls-remote.log");
   const shim = join(binDir, "git");
@@ -131,16 +131,16 @@ exec ${JSON.stringify(REAL_GIT)} "$@"
   chmodSync(shim, 0o755);
   process.env.PATH = `${binDir}:${process.env.PATH ?? ""}`;
   return log;
-}
+};
 
-function lsRemoteCount(log: string): number {
+const lsRemoteCount = (log: string): number => {
   if (!existsSync(log)) {
     return 0;
   }
   return readFileSync(log, "utf-8").split("\n").filter(Boolean).length;
-}
+};
 
-async function reservePort(): Promise<number> {
+const reservePort = async (): Promise<number> => {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -150,24 +150,24 @@ async function reservePort(): Promise<number> {
   });
   const address = server.address();
   const port = typeof address === "object" && address ? address.port : 0;
-  await new Promise<void>((resolve) =>
+  await new Promise<void>((resolve) => {
     server.close(() => {
       resolve();
-    })
-  );
+    });
+  });
   return port;
-}
+};
 
-async function preparePiPort(runtime: "Bun" | "Pi"): Promise<void> {
+const preparePiPort = async (runtime: "Bun" | "Pi"): Promise<void> => {
   if (runtime === "Pi") {
     process.env.PLANNOTATOR_PORT = String(await reservePort());
   }
-}
+};
 
-async function finishSession(server: {
+const finishSession = async (server: {
   url: string;
   waitForDecision: () => Promise<unknown>;
-}): Promise<void> {
+}): Promise<void> => {
   await fetch(`${server.url}/api/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -178,7 +178,7 @@ async function finishSession(server: {
     }),
   });
   await server.waitForDecision();
-}
+};
 
 interface FreshResponse {
   fresh: boolean;
@@ -190,14 +190,13 @@ interface DiffResponse {
   snapshotId?: string;
 }
 
-async function fetchDiff(url: string): Promise<DiffResponse> {
-  return (await fetch(`${url}/api/diff`).then((r) => r.json())) as DiffResponse;
-}
+const fetchDiff = async (url: string): Promise<DiffResponse> =>
+  (await fetch(`${url}/api/diff`).then((r) => r.json())) as DiffResponse;
 
-async function waitFor(
+const waitFor = async (
   predicate: () => boolean | Promise<boolean>,
   timeoutMs: number
-): Promise<boolean> {
+): Promise<boolean> => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await predicate()) {
@@ -206,17 +205,20 @@ async function waitFor(
     await Bun.sleep(50);
   }
   return false;
-}
+};
 
 /** Let every startup probe land and settle so later counts are attributable. */
-async function settleStartupProbes(url: string, log: string): Promise<number> {
+const settleStartupProbes = async (
+  url: string,
+  log: string
+): Promise<number> => {
   await fetchDiff(url);
   await waitFor(
     async () => (await fetchDiff(url)).baseBehindRemote === true,
     10_000
   );
   let stable = lsRemoteCount(log);
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 10; i += 1) {
     await Bun.sleep(100);
     const now = lsRemoteCount(log);
     if (now === stable) {
@@ -225,7 +227,7 @@ async function settleStartupProbes(url: string, log: string): Promise<number> {
     stable = now;
   }
   return stable;
-}
+};
 
 afterEach(() => {
   if (originalDataDir === undefined) {
@@ -290,7 +292,7 @@ describe("review remote-check traffic", () => {
         // The client's own cadence, compressed: every one of these is a poll
         // the old code hung a network probe off.
         const behind: (boolean | undefined)[] = [];
-        for (let i = 0; i < 12; i++) {
+        for (let i = 0; i < 12; i += 1) {
           const res = (await fetch(
             `${server.url}/api/diff/fresh${snapshotId ? `?snapshot=${snapshotId}` : ""}`
           ).then((r) => r.json())) as FreshResponse;
@@ -406,7 +408,7 @@ describe("review remote-check traffic", () => {
         expect(payload.base).toBe("origin/main");
         expect(payload.baseBehindRemote).toBeUndefined();
 
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 6; i += 1) {
           const res = (await fetch(
             `${server.url}/api/diff/fresh${payload.snapshotId ? `?snapshot=${payload.snapshotId}` : ""}`
           ).then((r) => r.json())) as FreshResponse;

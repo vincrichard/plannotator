@@ -38,7 +38,7 @@ afterEach(() => {
   }
 });
 
-function world() {
+const world = () => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-project-path-"))
   );
@@ -62,18 +62,18 @@ function world() {
   writeFileSync(command, `#!/bin/sh\necho "$@" >> '${marker}'\nexit 1\n`);
   chmodSync(command, 0o755);
   return { root, repo, notes, marker, command, dataDir: join(root, "data") };
-}
+};
 
-async function threadRoot(
+const threadRoot = async (
   server: InboxServer,
   threadId: string
-): Promise<string> {
+): Promise<string> => {
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
   );
   return ((await response.json()) as { thread: { project: { root: string } } })
     .thread.project.root;
-}
+};
 
 test("project_path names the project: the thread lands there and relative attachments resolve against it; without it, the working folder", async () => {
   const w = world();

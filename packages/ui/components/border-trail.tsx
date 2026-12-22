@@ -8,12 +8,12 @@ export interface BorderTrailProps {
   style?: MotionStyle;
 }
 
-export function BorderTrail({
+export const BorderTrail = ({
   className,
   size = 60,
   transition,
   style,
-}: BorderTrailProps) {
+}: BorderTrailProps) => {
   const defaultTransition: Transition = {
     repeat: Infinity,
     duration: 5,
@@ -38,4 +38,4 @@ export function BorderTrail({
       />
     </div>
   );
-}
+};

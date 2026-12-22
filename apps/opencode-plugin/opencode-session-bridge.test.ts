@@ -19,7 +19,7 @@ import type { OpenCodeSessionBridge } from "./opencode-session-bridge";
 const SESSION = "ses_test";
 
 /** A hand-driven stand-in for the plugin's `ctx.session` + `ctx.event`. */
-function fakeHost(options: { events?: boolean; idle?: boolean } = {}) {
+const fakeHost = (options: { events?: boolean; idle?: boolean } = {}) => {
   const listeners = new Set<(event: unknown) => void>();
   const prompts: any[] = [];
   const generates: any[] = [];
@@ -62,7 +62,9 @@ function fakeHost(options: { events?: boolean; idle?: boolean } = {}) {
       wait: () =>
         idle
           ? Promise.resolve()
-          : new Promise<void>((resolve) => idleWaiters.push(resolve)),
+          : new Promise<void>((resolve) => {
+              idleWaiters.push(resolve);
+            }),
       context: async () => context,
     },
     ...(options.events !== false && {
@@ -121,9 +123,9 @@ function fakeHost(options: { events?: boolean; idle?: boolean } = {}) {
       generateResult(value);
     },
   };
-}
+};
 
-function recordingSink() {
+const recordingSink = () => {
   const deltas: string[] = [];
   const tools: string[] = [];
   let done: string | undefined;
@@ -148,20 +150,22 @@ function recordingSink() {
       return error;
     },
   };
-}
+};
 
-async function waitFor(
+const waitFor = async (
   predicate: () => boolean,
   timeoutMs = 2000
-): Promise<void> {
+): Promise<void> => {
   const start = Date.now();
   while (!predicate()) {
     if (Date.now() - start > timeoutMs) {
       throw new Error("timed out waiting");
     }
-    await new Promise((resolve) => setTimeout(resolve, 2));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 2);
+    });
   }
-}
+};
 
 const bridges: OpenCodeSessionBridge[] = [];
 const releases: (() => void)[] = [];
@@ -174,10 +178,10 @@ afterEach(() => {
   }
 });
 
-function bridgeFor(
+const bridgeFor = (
   host: ReturnType<typeof fakeHost>,
   extra: Record<string, unknown> = {}
-) {
+) => {
   const bridge = createOpenCodeSessionBridge({
     ctx: host.ctx,
     sessionID: SESSION,
@@ -188,7 +192,7 @@ function bridgeFor(
   });
   bridges.push(bridge);
   return bridge;
-}
+};
 
 describe("OpenCode session bridge", () => {
   test("asks as a steered prompt under our own id and streams the turn that answers it", async () => {
@@ -205,7 +209,7 @@ describe("OpenCode session bridge", () => {
     // "steer", so the question co-promotes with the session-URL notice the
     // command left pending instead of waking a separate turn for the notice.
     expect(prompt.delivery).toBe("steer");
-    expect(prompt.id).toMatch(/^msg_[0-9a-f]{12}[0-9A-Za-z]{14}$/);
+    expect(prompt.id).toMatch(/^msg_[0-9a-f]{12}[0-9A-Za-z]{14}$/u);
     expect(prompt.metadata).toEqual({ source: "plannotator-ask" });
 
     // Output from before our question was delivered is not ours.
@@ -331,7 +335,9 @@ describe("OpenCode session bridge", () => {
     );
     await waitFor(() => host.prompts.length === 1);
     controller.abort();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     expect(host.interrupts).toBe(0);
     host.emit("session.inbox.delivered", { inboxID: host.prompts[0].id });
     await waitFor(() => host.interrupts === 1);
@@ -385,7 +391,9 @@ describe("OpenCode session bridge", () => {
     await expect(Promise.resolve(bridge.interrupt?.())).rejects.toThrow(
       TAKEN_OVER_INTERRUPT_TEXT
     );
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     expect(host.interrupts).toBe(0);
 
     // Once that execution ends, interrupting the session works again.
@@ -613,7 +621,9 @@ describe("OpenCode session bridge", () => {
     await waitFor(() => host.generates.length === 2);
     controller.abort();
     host.resolveGenerate({ text: "late" });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
     expect(dropped.done).toBeUndefined();
     expect(dropped.error).toBeUndefined();
   });
@@ -652,7 +662,7 @@ describe("OpenCode message ids", () => {
     const a = createOpenCodeMessageId(1_791_000_000_000);
     const b = createOpenCodeMessageId(1_791_000_000_000);
     const c = createOpenCodeMessageId(1_791_000_000_001);
-    expect(a).toMatch(/^msg_[0-9a-f]{12}[0-9A-Za-z]{14}$/);
+    expect(a).toMatch(/^msg_[0-9a-f]{12}[0-9A-Za-z]{14}$/u);
     expect([c, b, a].sort()).toEqual([a, b, c]);
   });
 

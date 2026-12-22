@@ -231,7 +231,7 @@ describe("jj compare targets", () => {
   // what makes these fixtures reproducible: commit signing, a custom
   // `immutable_heads()` alias or a non-default `git.push-bookmark-prefix` in a
   // real config would otherwise fail or silently reshape them.
-  function createJjSandbox() {
+  const createJjSandbox = () => {
     const root = mkdtempSync(join(tmpdir(), "plannotator-jj-base-"));
     const configPath = join(root, "jj-config.toml");
     writeFileSync(
@@ -283,7 +283,7 @@ describe("jj compare targets", () => {
         rmSync(root, { recursive: true, force: true });
       },
     };
-  }
+  };
 
   const immutableHeadsAlias = (revset: string) => [
     "--config",
@@ -763,7 +763,7 @@ describe("jj evolog", () => {
     const runtime: ReviewJjRuntime = {
       async runJj(args) {
         calls.push(args);
-        callCount++;
+        callCount += 1;
         if (args[0] === "evolog") {
           return {
             stdout: [

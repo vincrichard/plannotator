@@ -69,8 +69,8 @@ interface PlanResponse {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-function stubFetch(planResponse: PlanResponse): typeof fetch {
-  return Object.assign(
+const stubFetch = (planResponse: PlanResponse): typeof fetch =>
+  Object.assign(
     async (
       input: Parameters<typeof fetch>[0],
       init?: Parameters<typeof fetch>[1]
@@ -102,9 +102,8 @@ function stubFetch(planResponse: PlanResponse): typeof fetch {
     },
     { preconnect: originalFetch.preconnect }
   );
-}
 
-function useCompactTouchMedia(): void {
+const useCompactTouchMedia = (): void => {
   window.matchMedia = (query: string): MediaQueryList => ({
     matches: query.includes("max-width") || query.includes("pointer: coarse"),
     media: query,
@@ -115,9 +114,9 @@ function useCompactTouchMedia(): void {
     removeEventListener: () => {},
     dispatchEvent: () => true,
   });
-}
+};
 
-async function mountApp(planResponse: PlanResponse): Promise<void> {
+const mountApp = async (planResponse: PlanResponse): Promise<void> => {
   globalThis.fetch = stubFetch(planResponse);
   // SAFETY: the App only uses EventSource's constructor, handlers, and close.
   globalThis.EventSource = SilentEventSource;
@@ -133,12 +132,14 @@ async function mountApp(planResponse: PlanResponse): Promise<void> {
     attempt += 1
   ) {
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
     });
   }
-}
+};
 
-async function unmountApp(): Promise<void> {
+const unmountApp = async (): Promise<void> => {
   if (root) {
     await act(async () => root?.unmount());
   }
@@ -148,7 +149,7 @@ async function unmountApp(): Promise<void> {
   if (hasDom) {
     document.body.replaceChildren();
   }
-}
+};
 
 const PLAN: PlanResponse = {
   plan: "# Session document\n\nA paragraph to review.",

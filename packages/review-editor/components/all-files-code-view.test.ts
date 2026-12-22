@@ -9,14 +9,14 @@ mock.module("../worker-pool", () => ({
 
 const { projectFileAIMarkers } = await import("./all-files-code-view");
 
-function makeMessage(
+const makeMessage = (
   id: string,
   filePath: string,
   overrides: Partial<Omit<AIChatEntry["question"], "lineStart" | "lineEnd">> & {
     lineStart?: number | undefined;
     lineEnd?: number | undefined;
   } = {}
-): AIChatEntry {
+): AIChatEntry => {
   const { lineStart, lineEnd, ...rest } = overrides;
   const hasLineStart = "lineStart" in overrides;
   const hasLineEnd = "lineEnd" in overrides;
@@ -27,14 +27,14 @@ function makeMessage(
         "Explain why this deliberately long line-scoped question changed.",
       filePath,
       ...(hasLineStart
-        ? lineStart !== undefined
-          ? { lineStart }
-          : {}
+        ? lineStart === undefined
+          ? {}
+          : { lineStart }
         : { lineStart: 3 }),
       ...(hasLineEnd
-        ? lineEnd !== undefined
-          ? { lineEnd }
-          : {}
+        ? lineEnd === undefined
+          ? {}
+          : { lineEnd }
         : { lineEnd: 5 }),
       side: "new",
       createdAt: 1,
@@ -47,7 +47,7 @@ function makeMessage(
       createdAt: 2,
     },
   };
-}
+};
 
 describe("projectFileAIMarkers", () => {
   test("projects only line-scoped messages for the requested file", () => {

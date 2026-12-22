@@ -18,17 +18,17 @@ type ProviderFactory = (config: AIProviderConfig) => Promise<AIProvider>;
 const factories = new Map<string, ProviderFactory>();
 
 /** Register a factory function for a provider type. */
-export function registerProviderFactory(
+export const registerProviderFactory = (
   type: string,
   factory: ProviderFactory
-): void {
+): void => {
   factories.set(type, factory);
-}
+};
 
 /** Create a provider from config using a registered factory. Does NOT auto-register. */
-export async function createProvider(
+export const createProvider = async (
   config: AIProviderConfig
-): Promise<AIProvider> {
+): Promise<AIProvider> => {
   const factory = factories.get(config.type);
   if (!factory) {
     throw new Error(
@@ -37,7 +37,7 @@ export async function createProvider(
     );
   }
   return await factory(config);
-}
+};
 
 // ---------------------------------------------------------------------------
 // Registry

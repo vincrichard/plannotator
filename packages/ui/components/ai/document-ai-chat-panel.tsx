@@ -60,17 +60,17 @@ interface DocumentAIChatPanelProps {
   askSessionSetupHint?: string | null | undefined;
 }
 
-function truncate(text: string, max = 180): string {
+const truncate = (text: string, max = 180): string => {
   if (text.length <= max) {
     return text;
   }
   return `${text.slice(0, max).trimEnd()}...`;
-}
+};
 
-function formatToolInput(
+const formatToolInput = (
   toolName: string,
   input: Record<string, unknown>
-): string | null {
+): string | null => {
   if (!input || Object.keys(input).length === 0) {
     return null;
   }
@@ -103,7 +103,7 @@ function formatToolInput(
   } catch {
     return String(input);
   }
-}
+};
 
 export const DocumentAIChatPanel: React.FC<DocumentAIChatPanelProps> = ({
   messages,

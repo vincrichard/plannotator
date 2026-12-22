@@ -47,11 +47,11 @@ export const SBOM_SENTINELS = [
   "marked",
 ];
 
-function fail(message) {
+const fail = (message) => {
   throw new Error(message);
-}
+};
 
-function parseArgs(argv) {
+const parseArgs = (argv) => {
   const values = new Map();
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index];
@@ -62,17 +62,17 @@ function parseArgs(argv) {
     values.set(key.slice(2), value);
   }
   return values;
-}
+};
 
-function requireArg(args, name) {
+const requireArg = (args, name) => {
   const value = args.get(name);
   if (!value) {
     fail(`Missing required --${name} argument`);
   }
   return value;
-}
+};
 
-function packageNameFromIdentity(identity) {
+const packageNameFromIdentity = (identity) => {
   if (typeof identity !== "string") {
     return null;
   }
@@ -81,9 +81,9 @@ function packageNameFromIdentity(identity) {
     return null;
   }
   return identity.slice(0, separator);
-}
+};
 
-function packageEntriesByName(lock) {
+const packageEntriesByName = (lock) => {
   const entries = new Map();
   for (const value of Object.values(lock.packages ?? {})) {
     if (!Array.isArray(value)) {
@@ -98,9 +98,9 @@ function packageEntriesByName(lock) {
     entries.set(name, existing);
   }
   return entries;
-}
+};
 
-export function buildApplicability(lock) {
+export const buildApplicability = (lock) => {
   if (!lock || typeof lock !== "object" || !lock.workspaces || !lock.packages) {
     fail("bun.lock evidence is missing workspaces or packages");
   }
@@ -188,14 +188,14 @@ export function buildApplicability(lock) {
       lockedPackageNames: allNames.size,
     },
   };
-}
+};
 
-async function sha256(filePath) {
+const sha256 = async (filePath) => {
   const data = await readFile(filePath);
   return createHash("sha256").update(data).digest("hex");
-}
+};
 
-async function validateSubject(subjectsRoot, relativePath) {
+const validateSubject = async (subjectsRoot, relativePath) => {
   const filePath = path.join(subjectsRoot, relativePath);
   const details = await stat(filePath).catch(() => null);
   if (!details?.isFile() || details.size === 0) {
@@ -206,7 +206,7 @@ async function validateSubject(subjectsRoot, relativePath) {
   if (NATIVE_SUBJECTS.includes(relativePath)) {
     const sidecarPath = `${filePath}.sha256`;
     const sidecar = await readFile(sidecarPath, "utf-8").catch(() => "");
-    const match = /^([0-9a-f]{64})\s+\*?(.+)$/i.exec(sidecar.trim());
+    const match = /^([0-9a-f]{64})\s+\*?(.+)$/iu.exec(sidecar.trim());
     if (
       !match ||
       match[1].toLowerCase() !== digest ||
@@ -217,9 +217,9 @@ async function validateSubject(subjectsRoot, relativePath) {
   }
 
   return { path: relativePath, sha256: digest, size: details.size };
-}
+};
 
-export async function prepareReleaseEvidence(options) {
+export const prepareReleaseEvidence = async (options) => {
   const repositoryRoot = path.resolve(options.repositoryRoot);
   const subjectsRoot = path.resolve(options.subjectsRoot);
   const sbomInput = path.resolve(options.sbomInput);
@@ -232,11 +232,11 @@ export async function prepareReleaseEvidence(options) {
       `Release version ${options.version} does not match package.json ${packageJson.version}`
     );
   }
-  if (!/^[0-9a-f]{40}$/.test(options.commit)) {
+  if (!/^[0-9a-f]{40}$/u.test(options.commit)) {
     fail("Commit must be a full 40-character SHA");
   }
   if (
-    !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(
+    !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(
       options.repository
     )
   ) {
@@ -292,9 +292,9 @@ export async function prepareReleaseEvidence(options) {
   );
 
   return { applicability, subjectEvidence };
-}
+};
 
-export async function verifyReleaseSubjects(options) {
+export const verifyReleaseSubjects = async (options) => {
   const evidence = requireObject(
     JSON.parse(await readFile(options.subjectsPath, "utf-8")),
     "subject evidence"
@@ -335,7 +335,7 @@ export async function verifyReleaseSubjects(options) {
     }
   }
   return evidence.subjects.length;
-}
+};
 
 function requireObject(value, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -344,7 +344,7 @@ function requireObject(value, label) {
   return value;
 }
 
-export async function finalizeSbom(options) {
+export const finalizeSbom = async (options) => {
   const cyclonedxFile = await stat(options.cyclonedxPath).catch(() => null);
   if (!cyclonedxFile?.isFile() || cyclonedxFile.size === 0) {
     fail("CycloneDX SBOM is missing or empty");
@@ -374,7 +374,7 @@ export async function finalizeSbom(options) {
   ) {
     fail("Public SBOM must be CycloneDX JSON 1.6 with document version 1");
   }
-  if (!/^urn:uuid:[0-9a-f-]{36}$/i.test(cyclonedx.serialNumber ?? "")) {
+  if (!/^urn:uuid:[0-9a-f-]{36}$/iu.test(cyclonedx.serialNumber ?? "")) {
     fail("CycloneDX serialNumber is invalid");
   }
   if (
@@ -475,9 +475,9 @@ export async function finalizeSbom(options) {
     packages: syft.artifacts.length,
     sentinels: SBOM_SENTINELS,
   };
-}
+};
 
-async function main() {
+const main = async () => {
   const [command, ...argv] = process.argv.slice(2);
   const args = parseArgs(argv);
   if (command === "prepare") {
@@ -524,7 +524,7 @@ async function main() {
     return;
   }
   fail(`Unknown command: ${command ?? "<missing>"}`);
-}
+};
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   main().catch((error) => {

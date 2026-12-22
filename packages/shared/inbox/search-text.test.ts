@@ -48,7 +48,7 @@ describe("tokens", () => {
     // A trailing non-ASCII word forces the segmenter path on the same text.
     fc.assert(
       fc.property(
-        fc.stringMatching(/^[A-Za-z0-9 .,:;'_\-/()]{0,80}$/),
+        fc.stringMatching(/^[A-Za-z0-9 .,:;'_\-/()]{0,80}$/u),
         (ascii) => {
           expect(tokens(`${ascii} é`).filter((t) => t !== "é")).toEqual(
             tokens(ascii)

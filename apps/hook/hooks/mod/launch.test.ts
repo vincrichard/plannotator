@@ -45,28 +45,28 @@ describe("stopArgv (TERM for a CLI without host close)", () => {
     return child;
   }
 
-  async function stop(pid: number, decidedFiles: string[]): Promise<number> {
+  const stop = async (pid: number, decidedFiles: string[]): Promise<number> => {
     const proc = Bun.spawn(stopArgv(String(pid), decidedFiles), {
       stdout: "ignore",
       stderr: "ignore",
     });
     return proc.exited;
-  }
+  };
 
-  function alive(pid: number): boolean {
+  const alive = (pid: number): boolean => {
     try {
       process.kill(pid, 0);
       return true;
     } catch {
       return false;
     }
-  }
+  };
 
-  function tempDir(): string {
+  const tempDir = (): string => {
     const dir = mkdtempSync(join(tmpdir(), "plannotator-stop-"));
     dirs.push(dir);
     return dir;
-  }
+  };
 
   test("a plannotator process is stopped", async () => {
     const child = spawn("sleep 30; : plannotator review");
@@ -126,10 +126,10 @@ describe("the scripts several Claude Code processes share", () => {
     return dir;
   }
 
-  async function run(
+  const run = async (
     argv: string[],
     stdin?: string
-  ): Promise<{ code: number; stdout: string }> {
+  ): Promise<{ code: number; stdout: string }> => {
     const proc = Bun.spawn(argv, {
       stdin: stdin === undefined ? "ignore" : new TextEncoder().encode(stdin),
       stdout: "pipe",
@@ -137,19 +137,19 @@ describe("the scripts several Claude Code processes share", () => {
     });
     const stdout = await new Response(proc.stdout).text();
     return { code: await proc.exited, stdout };
-  }
+  };
 
-  function launchDir(
+  const launchDir = (
     root: string,
     name: string,
     files: Record<string, string>
-  ): string {
+  ): string => {
     mkdirSync(join(root, name));
     for (const [file, text] of Object.entries(files)) {
       writeFileSync(join(root, name, file), text);
     }
     return join(root, name);
-  }
+  };
 
   test("a launch has exactly one claim, even when two processes claim at once; the claimant wins again on retry", async () => {
     const dir = launchDir(tempDir(), "launch", {

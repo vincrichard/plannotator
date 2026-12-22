@@ -48,7 +48,7 @@ describe("splitFileName", () => {
     ]) {
       const [head, tail] = splitFileName(name);
       expect(head + tail).toBe(name);
-      expect(head).not.toMatch(/[\uD800-\uDBFF]$/);
+      expect(head).not.toMatch(/[\uD800-\uDBFF]$/u);
     }
   });
 });

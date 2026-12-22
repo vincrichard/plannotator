@@ -87,25 +87,23 @@ const MARKED_OVERSIZED_STUB = [
 const NOTICE_SELECTOR = "[data-binary-file-notice]";
 const OVERSIZED_NOTICE_SELECTOR = "[data-oversized-file-notice]";
 
-function view(patch: string, filePath: string) {
-  return (
-    <DiffViewer
-      patch={patch}
-      filePath={filePath}
-      diffStyle="unified"
-      annotations={[]}
-      selectedAnnotationId={null}
-      scrollTargetAnnotation={null}
-      pendingSelection={null}
-      onLineSelection={() => {}}
-      onAddAnnotation={() => {}}
-      onAddFileComment={() => {}}
-      onEditAnnotation={() => {}}
-      onSelectAnnotation={() => {}}
-      onDeleteAnnotation={() => {}}
-    />
-  );
-}
+const view = (patch: string, filePath: string) => (
+  <DiffViewer
+    patch={patch}
+    filePath={filePath}
+    diffStyle="unified"
+    annotations={[]}
+    selectedAnnotationId={null}
+    scrollTargetAnnotation={null}
+    pendingSelection={null}
+    onLineSelection={() => {}}
+    onAddAnnotation={() => {}}
+    onAddFileComment={() => {}}
+    onEditAnnotation={() => {}}
+    onSelectAnnotation={() => {}}
+    onDeleteAnnotation={() => {}}
+  />
+);
 
 describe.if(hasDom)("contentless binary card presentation (DOM)", () => {
   let root: Root | null = null;
@@ -126,7 +124,9 @@ describe.if(hasDom)("contentless binary card presentation (DOM)", () => {
     root = createRoot(host);
     await act(async () => {
       root!.render(view(patch, filePath));
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 25);
+      });
     });
     return host;
   }

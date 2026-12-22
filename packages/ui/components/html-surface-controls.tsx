@@ -61,7 +61,7 @@ const DEFAULT_HTML_SURFACE_CONTROL_SHORTCUTS: Required<HtmlSurfaceControlShortcu
 
 /** Description + keycaps. Two lines, so the tooltip answers both "what does
  *  this do" and "what do I press" without a second hover. */
-function ControlTooltip({
+const ControlTooltip = ({
   description,
   binding,
   children,
@@ -69,7 +69,7 @@ function ControlTooltip({
   description: string;
   binding: string | null;
   children: React.ReactElement;
-}) {
+}) => {
   const keys = binding ? formatShortcutBindingTokens(binding) : null;
   return (
     <Tooltip
@@ -96,17 +96,17 @@ function ControlTooltip({
       {children}
     </Tooltip>
   );
-}
+};
 
 /** The shortcut as prose for assistive tech ("Cmd+Shift+X"), which keycaps
  *  alone would not announce. */
-function ShortcutDescription({
+const ShortcutDescription = ({
   id,
   binding,
 }: {
   id: string;
   binding: string | null;
-}) {
+}) => {
   if (!binding) {
     return null;
   }
@@ -115,7 +115,7 @@ function ShortcutDescription({
       {`Shortcut: ${formatShortcutBindingText(binding)}`}
     </span>
   );
-}
+};
 
 /** String overrides. Every key optional; defaults are Plannotator's strings. */
 export interface HtmlSurfaceControlLabels {
@@ -196,7 +196,7 @@ export interface HtmlSurfaceControlsProps {
   shortcuts?: HtmlSurfaceControlShortcuts | undefined;
 }
 
-export function HtmlSurfaceControls({
+export const HtmlSurfaceControls = ({
   armed,
   onToggleArmed,
   toolsHidden = false,
@@ -209,7 +209,7 @@ export function HtmlSurfaceControls({
   compact = false,
   labels,
   shortcuts,
-}: HtmlSurfaceControlsProps) {
+}: HtmlSurfaceControlsProps) => {
   if (compact) {
     return null;
   }
@@ -421,4 +421,4 @@ export function HtmlSurfaceControls({
       )}
     </>
   );
-}
+};

@@ -39,20 +39,18 @@ let originalHeight = 0;
 
 // SAFETY: implements the MediaQueryList surface the composer consumes; nothing
 // matches, which is a fine-pointer desktop.
-function fineMatchMedia(query: string): MediaQueryList {
-  return {
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => true,
-  };
-}
+const fineMatchMedia = (query: string): MediaQueryList => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addListener: () => {},
+  removeListener: () => {},
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
+});
 
-function setViewport(width: number, height: number): void {
+const setViewport = (width: number, height: number): void => {
   Object.defineProperty(window, "innerWidth", {
     configurable: true,
     value: width,
@@ -61,9 +59,9 @@ function setViewport(width: number, height: number): void {
     configurable: true,
     value: height,
   });
-}
+};
 
-async function mount(ui: React.ReactElement): Promise<void> {
+const mount = async (ui: React.ReactElement): Promise<void> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -71,19 +69,19 @@ async function mount(ui: React.ReactElement): Promise<void> {
     root?.render(ui);
   });
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
-}
+};
 
-function dialog(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('[role="dialog"]');
-}
+const dialog = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('[role="dialog"]');
 
-function collapseButton(): HTMLButtonElement | null {
-  return document.querySelector<HTMLButtonElement>('button[title="Collapse"]');
-}
+const collapseButton = (): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>('button[title="Collapse"]');
 
-async function pressEscapeInComposer(): Promise<void> {
+const pressEscapeInComposer = async (): Promise<void> => {
   const textarea = document.querySelector<HTMLTextAreaElement>("textarea");
   if (!textarea) {
     throw new Error("composer textarea did not render");
@@ -97,7 +95,7 @@ async function pressEscapeInComposer(): Promise<void> {
       })
     );
   });
-}
+};
 
 beforeEach(() => {
   if (!hasDom) {

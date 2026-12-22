@@ -81,12 +81,12 @@ interface ToolbarVerticalPlacement {
  * than the viewport has nowhere to go: it is pinned to the top edge and scrolls
  * internally, which is the only case where `maxHeight` actually binds.
  */
-function computeToolbarVerticalPlacement(
+const computeToolbarVerticalPlacement = (
   anchorTop: number,
   height: number | null,
   bounds: VisibleViewportBounds,
   { flip = false }: { flip?: boolean } = {}
-): ToolbarVerticalPlacement {
+): ToolbarVerticalPlacement => {
   if (height !== null && height > bounds.height) {
     return { top: bounds.top, maxHeight: bounds.height };
   }
@@ -101,7 +101,7 @@ function computeToolbarVerticalPlacement(
     top: Math.max(bounds.top, Math.min(preferred, bounds.bottom - measured)),
     maxHeight: bounds.height,
   };
-}
+};
 
 /** Floating comment input form that appears after line selection */
 export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
@@ -217,7 +217,8 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
 
   const handleAskAIClose = () => {
     setAskAIMode(false);
-    onCancel(); // close the whole toolbar
+    // close the whole toolbar
+    onCancel();
   };
 
   const content = (
@@ -270,9 +271,9 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
           onCancel={handleAskAIClose}
           isLoading={isAILoading || sendingQuestion}
           aiHistory={aiHistoryMessages}
-          {...(onViewAIResponse !== undefined
-            ? { onViewResponse: onViewAIResponse }
-            : {})}
+          {...(onViewAIResponse === undefined
+            ? {}
+            : { onViewResponse: onViewAIResponse })}
           onSwitchToComment={() => {
             setAskAIMode(false);
           }}
@@ -336,7 +337,7 @@ export const AnnotationToolbar: React.FC<AnnotationToolbarProps> = ({
               decorations={decorations}
               onSelect={onConventionalLabelChange}
               onDecorationsChange={onDecorationsChange}
-              {...(enabledLabels !== undefined ? { enabledLabels } : {})}
+              {...(enabledLabels === undefined ? {} : { enabledLabels })}
             />
           )}
 

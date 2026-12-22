@@ -46,7 +46,9 @@ describe("configStore.setServerSync seam", () => {
     configStore.set("displayName", "test-tater");
 
     // Server write-back is debounced at 300 ms — wait for the timer to fire.
-    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 350);
+    });
 
     expect(synced.length).toBeGreaterThanOrEqual(1);
     // The payload must contain the displayName key from toServer().
@@ -62,7 +64,9 @@ describe("configStore.setServerSync seam", () => {
     configStore.resetServerSync();
 
     configStore.set("displayName", "another-tater");
-    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 350);
+    });
 
     expect(fakeCalled).toHaveLength(0);
   });

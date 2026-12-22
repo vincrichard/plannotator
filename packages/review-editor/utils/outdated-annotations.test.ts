@@ -14,21 +14,19 @@ import {
 
 const PR_URL = "https://github.com/acme/widgets/pull/42";
 
-function comment(partial: Partial<CodeAnnotation>): CodeAnnotation {
-  return {
-    id: "c",
-    type: "comment",
-    scope: "line",
-    filePath: "src/a.ts",
-    lineStart: 12,
-    lineEnd: 12,
-    side: "new",
-    text: "Rename this.",
-    createdAt: 1,
-    prUrl: PR_URL,
-    ...partial,
-  };
-}
+const comment = (partial: Partial<CodeAnnotation>): CodeAnnotation => ({
+  id: "c",
+  type: "comment",
+  scope: "line",
+  filePath: "src/a.ts",
+  lineStart: 12,
+  lineEnd: 12,
+  side: "new",
+  text: "Rename this.",
+  createdAt: 1,
+  prUrl: PR_URL,
+  ...partial,
+});
 
 describe("agent feedback export", () => {
   test("labels an outdated comment and only that one", () => {

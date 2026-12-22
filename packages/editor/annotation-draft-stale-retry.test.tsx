@@ -71,7 +71,7 @@ const comment = (id: string): Annotation => ({
 
 let flushPendingSave: () => void = () => {};
 
-function Harness({ annotations }: { annotations: Annotation[] }) {
+const Harness = ({ annotations }: { annotations: Annotation[] }) => {
   ({ flushPendingSave } = useAnnotationDraft({
     annotations,
     globalAttachments: [],
@@ -80,14 +80,16 @@ function Harness({ annotations }: { annotations: Annotation[] }) {
     submitted: false,
   }));
   return null;
-}
+};
 
 const tick = (ms: number) =>
   act(async () => {
-    await new Promise<void>((r) => setTimeout(r, ms));
+    await new Promise<void>((r) => {
+      setTimeout(r, ms);
+    });
   });
 
-function sandboxFile(): string {
+const sandboxFile = (): string => {
   tempDir = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-stale-retry-"))
   );
@@ -95,10 +97,10 @@ function sandboxFile(): string {
   const filePath = join(tempDir, "notes.md");
   writeFileSync(filePath, "v2");
   return filePath;
-}
+};
 
 /** Route /api/draft to `session`; returns the generations POSTed. */
-function serve(session: AnnotateDraftSession): number[] {
+const serve = (session: AnnotateDraftSession): number[] => {
   const posted: number[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
@@ -121,9 +123,9 @@ function serve(session: AnnotateDraftSession): number[] {
         );
   }) as typeof fetch;
   return posted;
-}
+};
 
-async function mountHarness(): Promise<void> {
+const mountHarness = async (): Promise<void> => {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -131,7 +133,7 @@ async function mountHarness(): Promise<void> {
     root?.render(<Harness annotations={[]} />);
   });
   await tick(50);
-}
+};
 
 describe.if(hasDom)("session draft saves the server refuses", () => {
   test("a stale refusal adopts the server generation and saves again", async () => {

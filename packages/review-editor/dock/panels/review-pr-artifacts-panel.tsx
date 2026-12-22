@@ -66,14 +66,11 @@ const ARTIFACT_TIMESTAMP_FORMATTER = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
-function isResolvedArtifact(artifact: PRArtifact): boolean {
-  return (
-    artifact.provenance.surface === "review-thread" &&
-    artifact.provenance.resolved
-  );
-}
+const isResolvedArtifact = (artifact: PRArtifact): boolean =>
+  artifact.provenance.surface === "review-thread" &&
+  artifact.provenance.resolved;
 
-function artifactSourceLabel(artifact: PRArtifact): string {
+const artifactSourceLabel = (artifact: PRArtifact): string => {
   switch (artifact.provenance.surface) {
     case "description": {
       return "PR description";
@@ -88,9 +85,9 @@ function artifactSourceLabel(artifact: PRArtifact): string {
       return "Review thread";
     }
   }
-}
+};
 
-function formattedTimestamp(artifact: PRArtifact): string | null {
+const formattedTimestamp = (artifact: PRArtifact): string | null => {
   if (artifact.provenance.surface === "description") {
     return null;
   }
@@ -99,34 +96,31 @@ function formattedTimestamp(artifact: PRArtifact): string | null {
     return null;
   }
   return ARTIFACT_TIMESTAMP_FORMATTER.format(timestamp);
-}
+};
 
-function artifactGroups(
+const artifactGroups = (
   artifacts: readonly PRArtifact[]
-): readonly ArtifactGroup[] {
-  return [
-    {
-      key: "description",
-      label: "PR description",
-      artifacts: artifacts.filter(
-        (artifact) => artifact.provenance.surface === "description"
-      ),
-    },
-    {
-      key: "comments",
-      label: "Comments · newest first",
-      artifacts: artifacts.filter(
-        (artifact) => artifact.provenance.surface !== "description"
-      ),
-    },
-  ];
-}
+): readonly ArtifactGroup[] => [
+  {
+    key: "description",
+    label: "PR description",
+    artifacts: artifacts.filter(
+      (artifact) => artifact.provenance.surface === "description"
+    ),
+  },
+  {
+    key: "comments",
+    label: "Comments · newest first",
+    artifacts: artifacts.filter(
+      (artifact) => artifact.provenance.surface !== "description"
+    ),
+  },
+];
 
-function hiddenStorageKey(prUrl: string): string {
-  return `plannotator-pr-artifacts:hidden:${prUrl}`;
-}
+const hiddenStorageKey = (prUrl: string): string =>
+  `plannotator-pr-artifacts:hidden:${prUrl}`;
 
-function readHiddenArtifacts(key: string): Set<string> {
+const readHiddenArtifacts = (key: string): Set<string> => {
   try {
     const raw = localStorage.getItem(key);
     if (raw === null) {
@@ -141,35 +135,32 @@ function readHiddenArtifacts(key: string): Set<string> {
   } catch {
     return new Set();
   }
-}
+};
 
-function ExternalArtifactState({
+const ExternalArtifactState = ({
   artifact,
   message,
 }: {
   artifact: PRArtifact;
   message: string;
-}): React.JSX.Element {
-  return (
-    <div className="flex h-full min-h-64 flex-col items-center justify-center gap-3 p-8 text-center">
-      <PRArtifactIcon kind={artifact.kind} className="h-12 w-12 opacity-75" />
-      <p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
-        {message}
-      </p>
-      <a
-        href={artifact.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-foreground hover:bg-muted focus-visible:ring-ring inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-xs font-medium focus-visible:ring-2 focus-visible:outline-none"
-      >
-        Open artifact{" "}
-        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-      </a>
-    </div>
-  );
-}
+}): React.JSX.Element => (
+  <div className="flex h-full min-h-64 flex-col items-center justify-center gap-3 p-8 text-center">
+    <PRArtifactIcon kind={artifact.kind} className="h-12 w-12 opacity-75" />
+    <p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
+      {message}
+    </p>
+    <a
+      href={artifact.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-foreground hover:bg-muted focus-visible:ring-ring inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-xs font-medium focus-visible:ring-2 focus-visible:outline-none"
+    >
+      Open artifact <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+    </a>
+  </div>
+);
 
-function ImageArtifactStage({
+const ImageArtifactStage = ({
   artifact,
   notes,
   pending,
@@ -184,7 +175,7 @@ function ImageArtifactStage({
     anchor: ArtifactAnnotationAnchor
   ) => void;
   onSelectNote: (id: string) => void;
-}): React.JSX.Element {
+}): React.JSX.Element => {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   if (failedUrl === artifact.url) {
     return (
@@ -270,9 +261,9 @@ function ImageArtifactStage({
       </div>
     </div>
   );
-}
+};
 
-function VideoArtifactStage({
+const VideoArtifactStage = ({
   artifact,
   notes,
   onRequestComment,
@@ -285,7 +276,7 @@ function VideoArtifactStage({
     anchor: ArtifactAnnotationAnchor
   ) => void;
   onSelectNote: (id: string) => void;
-}): React.JSX.Element {
+}): React.JSX.Element => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
@@ -385,9 +376,9 @@ function VideoArtifactStage({
       </div>
     </div>
   );
-}
+};
 
-function AnnotatableMarkdownStage({
+const AnnotatableMarkdownStage = ({
   markdown,
   artifactUrl,
   provider,
@@ -405,7 +396,7 @@ function AnnotatableMarkdownStage({
   onAddAnnotation: (annotation: Annotation) => void;
   onSelectAnnotation: (id: string | null) => void;
   onAskAI: React.ComponentProps<typeof CommentPopover>["onAskAI"];
-}): React.JSX.Element {
+}): React.JSX.Element => {
   const containerRef = useRef<HTMLDivElement>(null);
   const hook = useAnnotationHighlighter({
     containerRef,
@@ -470,9 +461,9 @@ function AnnotatableMarkdownStage({
         )}
     </OverlayScrollArea>
   );
-}
+};
 
-function MarkdownArtifactStage({
+const MarkdownArtifactStage = ({
   artifact,
   provider,
   annotations,
@@ -488,7 +479,7 @@ function MarkdownArtifactStage({
   onAddAnnotation: (annotation: Annotation) => void;
   onSelectAnnotation: (id: string | null) => void;
   onAskAI: React.ComponentProps<typeof CommentPopover>["onAskAI"];
-}): React.JSX.Element {
+}): React.JSX.Element => {
   const state = useRemoteArtifactDocument(artifact.url);
   if (state.status === "loading") {
     return (
@@ -517,9 +508,9 @@ function MarkdownArtifactStage({
       onAskAI={onAskAI}
     />
   );
-}
+};
 
-function HtmlArtifactStage({
+const HtmlArtifactStage = ({
   artifact,
   provider,
   annotations,
@@ -535,7 +526,7 @@ function HtmlArtifactStage({
   onAddAnnotation: (annotation: Annotation) => void;
   onSelectAnnotation: (id: string | null) => void;
   onAskAI: React.ComponentProps<typeof CommentPopover>["onAskAI"];
-}): React.JSX.Element {
+}): React.JSX.Element => {
   const state = useRemoteArtifactDocument(artifact.url);
   if (state.status === "loading") {
     return (
@@ -567,9 +558,9 @@ function HtmlArtifactStage({
       onAskAI={onAskAI}
     />
   );
-}
+};
 
-function ArtifactStage({
+const ArtifactStage = ({
   artifact,
   provider,
   notes,
@@ -594,7 +585,7 @@ function ArtifactStage({
   ) => void;
   onSelectAnnotation: (id: string | null) => void;
   onAskAI: React.ComponentProps<typeof CommentPopover>["onAskAI"];
-}): React.JSX.Element {
+}): React.JSX.Element => {
   switch (artifact.kind) {
     case "image":
     case "gif": {
@@ -645,7 +636,7 @@ function ArtifactStage({
       );
     }
   }
-}
+};
 
 /** Hosted PR/MR attachments viewer with inline media and shared review annotations. */
 export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
@@ -929,15 +920,15 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
         text,
         originalText: documentAnnotation?.originalText ?? "",
         createdA: documentAnnotation?.createdA ?? now,
-        ...(documentAnnotation?.author !== undefined
-          ? { author: documentAnnotation.author }
-          : {}),
-        ...(documentAnnotation?.startMeta !== undefined
-          ? { startMeta: documentAnnotation.startMeta }
-          : {}),
-        ...(documentAnnotation?.endMeta !== undefined
-          ? { endMeta: documentAnnotation.endMeta }
-          : {}),
+        ...(documentAnnotation?.author === undefined
+          ? {}
+          : { author: documentAnnotation.author }),
+        ...(documentAnnotation?.startMeta === undefined
+          ? {}
+          : { startMeta: documentAnnotation.startMeta }),
+        ...(documentAnnotation?.endMeta === undefined
+          ? {}
+          : { endMeta: documentAnnotation.endMeta }),
         artifact: meta,
       });
       return;
@@ -948,9 +939,9 @@ export const ReviewPRArtifactsPanel: React.FC<IDockviewPanelProps> = () => {
       selected.sourceMarkdown,
       text,
       {
-        ...(documentAnnotation?.id !== undefined
-          ? { id: documentAnnotation.id }
-          : {}),
+        ...(documentAnnotation?.id === undefined
+          ? {}
+          : { id: documentAnnotation.id }),
         artifact: meta,
       }
     );

@@ -41,12 +41,12 @@ afterEach(async () => {
   }
 });
 
-async function setup(): Promise<{
+const setup = async (): Promise<{
   server: InboxServer;
   client: Client;
   project: string;
   dataDir: string;
-}> {
+}> => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), "plannotator-inbox-bridge-"))
   );
@@ -64,7 +64,7 @@ async function setup(): Promise<{
   );
   clients.push(client);
   return { server, client, project, dataDir };
-}
+};
 
 async function agentSends(
   client: Client,
@@ -85,11 +85,11 @@ async function agentSends(
   return result.structuredContent as { message_id: string; thread_id: string };
 }
 
-async function personReplies(
+const personReplies = async (
   server: InboxServer,
   messageId: string,
   words: string
-): Promise<string> {
+): Promise<string> => {
   const response = await fetch(
     `http://127.0.0.1:${server.port}/api/inbox/messages/${messageId}/reply`,
     {
@@ -104,14 +104,14 @@ async function personReplies(
   );
   expect(response.status).toBe(200);
   return ((await response.json()) as { reply: { id: string } }).reply.id;
-}
+};
 
-function bridge(
+const bridge = (
   server: InboxServer,
   path: string,
   body: unknown
-): Promise<Response> {
-  return fetch(`http://127.0.0.1:${server.port}${path}`, {
+): Promise<Response> =>
+  fetch(`http://127.0.0.1:${server.port}${path}`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -119,39 +119,37 @@ function bridge(
     },
     body: JSON.stringify(body),
   });
-}
 
-async function poll(server: InboxServer, session: string, waitMs = 0) {
+const poll = async (server: InboxServer, session: string, waitMs = 0) => {
   const response = await bridge(server, INBOX_BRIDGE_POLL_PATH, {
     session,
     waitMs,
   });
   expect(response.status).toBe(200);
   return parseInboxBridgeCommands(await response.text());
-}
+};
 
-async function thread(
+const thread = async (
   server: InboxServer,
   threadId: string
-): Promise<InboxThread> {
-  return (
+): Promise<InboxThread> =>
+  (
     (await (
       await fetch(
         `http://127.0.0.1:${server.port}/api/inbox/threads/${threadId}`
       )
     ).json()) as { thread: InboxThread }
   ).thread;
-}
 
 /** A raw HTTP/1.1 request, so Host and Origin are exactly what the test sends. */
-function raw(port: number, lines: string[], body: string): Promise<number> {
-  return new Promise((resolve, reject) => {
+const raw = (port: number, lines: string[], body: string): Promise<number> =>
+  new Promise((resolve, reject) => {
     const socket = connect(port, "127.0.0.1");
     let data = "";
     socket.on("data", (chunk) => (data += chunk.toString("utf-8")));
     socket.on("error", reject);
     socket.on("end", () => {
-      resolve(Number(/^HTTP\/1\.1 (\d{3})/.exec(data)?.[1] ?? 0));
+      resolve(Number(/^HTTP\/1\.1 (\d{3})/u.exec(data)?.[1] ?? 0));
     });
     socket.write(
       [
@@ -164,7 +162,6 @@ function raw(port: number, lines: string[], body: string): Promise<number> {
       ].join("\r\n") + body
     );
   });
-}
 
 describe("Inbox connection bridge", () => {
   test("a held poll answers the moment the person sends, with the reply verbatim for the asking session only", async () => {

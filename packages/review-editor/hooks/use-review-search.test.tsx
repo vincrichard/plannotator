@@ -16,7 +16,7 @@ let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 let latest: UseReviewSearchResult | null = null;
 
-function Harness() {
+const Harness = () => {
   const search = useReviewSearch({
     files: [],
     activeFilePath: null,
@@ -32,9 +32,9 @@ function Harness() {
       }}
     />
   );
-}
+};
 
-async function mountHarness(): Promise<HTMLInputElement> {
+const mountHarness = async (): Promise<HTMLInputElement> => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -48,22 +48,21 @@ async function mountHarness(): Promise<HTMLInputElement> {
     throw new Error("search input did not render");
   }
   return input;
-}
+};
 
-async function openSearch(): Promise<void> {
+const openSearch = async (): Promise<void> => {
   await act(async () => {
     latest!.openSearch();
-    await new Promise<void>((resolve) =>
+    await new Promise<void>((resolve) => {
       requestAnimationFrame(() => {
         resolve();
-      })
-    );
+      });
+    });
   });
-}
+};
 
-function fakeElement(tagName: string, isContentEditable = false): HTMLElement {
-  return { tagName, isContentEditable } as HTMLElement;
-}
+const fakeElement = (tagName: string, isContentEditable = false): HTMLElement =>
+  ({ tagName, isContentEditable }) as HTMLElement;
 
 afterEach(async () => {
   if (root) {

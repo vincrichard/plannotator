@@ -57,7 +57,7 @@ interface CurlCall {
 
 /** What the agent's `jq -r` filter prints for a response: the first
  *  non-null field of the `//` chain, or "null" like jq itself. */
-function jqOutput(call: CurlCall, json: any): string {
+const jqOutput = (call: CurlCall, json: any): string => {
   for (const field of call.jqFields ?? []) {
     const value = json?.[field];
     if (value !== null && value !== undefined) {
@@ -65,40 +65,39 @@ function jqOutput(call: CurlCall, json: any): string {
     }
   }
   return "null";
-}
+};
 
 /** Every `curl` command in the text, parsed the way a shell would see it
  *  (line continuations joined; single-quoted `-d` bodies may span lines). */
-function curlCalls(text: string): CurlCall[] {
-  const joined = text.replaceAll(/\\\n\s*/g, " ");
+const curlCalls = (text: string): CurlCall[] => {
+  const joined = text.replaceAll(/\\\n\s*/gu, " ");
   const chunks = joined
-    .split(/(?=\bcurl -s )/)
+    .split(/(?=\bcurl -s )/u)
     .filter((chunk) => chunk.startsWith("curl -s "));
   return chunks.map((chunk) => {
-    const method = /-X (\w+)/.exec(chunk)?.[1];
+    const method = /-X (\w+)/u.exec(chunk)?.[1];
     const url =
-      /(?:^curl -s (?:-X \w+ )?)"?(http[^\s"']+)"?/.exec(chunk)?.[1] ?? "";
-    const body = /-d '([\s\S]*?)'/.exec(chunk)?.[1];
-    const filter = /\| jq -r (?:'([^']+)'|(\.\w+))/.exec(chunk.split("\n")[0]);
+      /(?:^curl -s (?:-X \w+ )?)"?(http[^\s"']+)"?/u.exec(chunk)?.[1] ?? "";
+    const body = /-d '([\s\S]*?)'/u.exec(chunk)?.[1];
+    const filter = /\| jq -r (?:'([^']+)'|(\.\w+))/u.exec(chunk.split("\n")[0]);
     const jqFields = filter
       ? (filter[1] ?? filter[2])
           .split("//")
-          .map((part) => part.trim().replace(/^\./, ""))
+          .map((part) => part.trim().replace(/^\./u, ""))
       : undefined;
     return { method: method ?? (body ? "POST" : "GET"), url, body, jqFields };
   });
-}
+};
 
 /** ```json blocks are complete POST bodies. */
-function jsonBlocks(text: string): string[] {
-  return [...text.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1]);
-}
+const jsonBlocks = (text: string): string[] =>
+  [...text.matchAll(/```json\n([\s\S]*?)```/gu)].map((m) => m[1]);
 
-async function runInstructions(
+const runInstructions = async (
   url: string,
   surface: AnnotateInstructionsSurface,
   substitutions: Record<string, string> = {}
-) {
+) => {
   const text = buildAnnotateAgentInstructions(url, surface);
   const calls = curlCalls(text);
   let lastId = "";
@@ -119,7 +118,8 @@ async function runInstructions(
     }
     if (call.method === "DELETE") {
       continue;
-    } // cleanup lines; run last by the caller if needed
+      // cleanup lines; run last by the caller if needed
+    }
     const res = await fetch(target, {
       method: call.method,
       headers: call.body ? { "Content-Type": "application/json" } : undefined,
@@ -132,7 +132,7 @@ async function runInstructions(
     results.push({ call, status: res.status, json });
   }
   return { text, calls, results };
-}
+};
 
 describe("annotate agent instructions, executed against a live annotate server", () => {
   test("markdown: the read field is the document and every example body is accepted", async () => {

@@ -59,13 +59,13 @@ interface CompletionOverlayProps {
   links?: readonly { href: string; label: string }[];
 }
 
-export function CompletionOverlay({
+export const CompletionOverlay = ({
   submitted,
   title,
   subtitle,
   agentLabel,
   links,
-}: CompletionOverlayProps) {
+}: CompletionOverlayProps) => {
   const { state, enableAndStart } = useAutoClose(!!submitted);
 
   if (!submitted) {
@@ -177,4 +177,4 @@ export function CompletionOverlay({
       </div>
     </div>
   );
-}
+};

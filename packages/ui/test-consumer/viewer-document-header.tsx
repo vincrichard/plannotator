@@ -11,12 +11,10 @@ const annotationHeader: ViewerAnnotationHeaderConfig = {
 };
 
 /** Compile-only proof of the published Viewer-owned document-header API. */
-export function PublishedViewerDocumentHeaderConsumer(props: ViewerProps) {
-  return (
-    <Viewer
-      {...props}
-      annotationHeader={annotationHeader}
-      stickyActions={false}
-    />
-  );
-}
+export const PublishedViewerDocumentHeaderConsumer = (props: ViewerProps) => (
+  <Viewer
+    {...props}
+    annotationHeader={annotationHeader}
+    stickyActions={false}
+  />
+);

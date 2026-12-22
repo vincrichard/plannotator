@@ -43,7 +43,7 @@ export interface RealHost extends Host {
   onSubmit: (text: string) => Promise<void>;
 }
 
-export function realHost(options: RealHostOptions): RealHost {
+export const realHost = (options: RealHostOptions): RealHost => {
   const host: RealHost = {
     submits: [],
     toasts: [],
@@ -68,7 +68,9 @@ export function realHost(options: RealHostOptions): RealHost {
     waitForAny: async (paths, timeoutMs) => {
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline && !paths.some((path) => existsSync(path))) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 50);
+        });
       }
     },
     every: (ms, fn) => {
@@ -92,10 +94,9 @@ export function realHost(options: RealHostOptions): RealHost {
         stdout: "pipe",
         stderr: "pipe",
       });
-      const timeout = setTimeout(
-        () => proc.kill("SIGKILL"),
-        init?.timeoutMs ?? 600_000
-      );
+      const timeout = setTimeout(() => {
+        proc.kill("SIGKILL");
+      }, init?.timeoutMs ?? 600_000);
       try {
         const [stdout, stderr, exitCode] = await Promise.all([
           new Response(proc.stdout).text(),
@@ -152,7 +153,7 @@ export function realHost(options: RealHostOptions): RealHost {
       new Bun.CryptoHasher("sha256").update(text).digest("hex"),
   };
   return host;
-}
+};
 
 /** One Claude Code process on one session, wired to the mod as register.ts wires it. */
 export class ClaudeSession {
@@ -276,7 +277,9 @@ export class ClaudeSession {
   /** `$.prompt.submit`: waits for idle, then its turn starts under the plugin's frame. */
   private async pluginTurn(text: string): Promise<void> {
     while (this.running) {
-      await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
+      await new Promise<void>((resolve) => {
+        this.idleWaiters.push(resolve);
+      });
     }
     await this.startTurn(`${PLUGIN_FRAME}${text}`);
     if (!this.holdPluginTurns) {

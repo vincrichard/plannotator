@@ -33,10 +33,10 @@ afterEach(() => {
   }
 });
 
-async function render(
+const render = async (
   kind: "note" | "tip" | "warning" | "caution" | "important",
   body: string
-): Promise<HTMLElement> {
+): Promise<HTMLElement> => {
   const host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
@@ -48,7 +48,7 @@ async function render(
     host.querySelector<HTMLElement>('[data-block-type="alert"]'),
     "alert element"
   );
-}
+};
 
 const titleRow = (el: HTMLElement) =>
   must(el.querySelector<HTMLElement>(".alert-title"), ".alert-title");
@@ -98,8 +98,10 @@ describe("AlertBlock title line", () => {
         "Important: Read before you deploy"
       );
       expect(srOnly(el)).toBe("Important: ");
-      expect(titleRow(el).querySelector("svg")).not.toBeNull(); // type icon stays
-      expect(paragraphs(el)).toEqual(["The env still names D1."]); // no bold paragraph any more
+      // type icon stays
+      expect(titleRow(el).querySelector("svg")).not.toBeNull();
+      // no bold paragraph any more
+      expect(paragraphs(el)).toEqual(["The env still names D1."]);
       expect(el.querySelector(".alert-body")?.className).toContain("pl-6");
     }
   );

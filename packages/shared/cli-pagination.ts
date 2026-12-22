@@ -5,7 +5,7 @@
  * not valid JSON. Walk the output, split it into top-level arrays, and merge
  * them. Single-page output (the common case) round-trips through the same path.
  */
-export function parsePaginatedArray<T>(stdout: string): T[] {
+export const parsePaginatedArray = <T>(stdout: string): T[] => {
   const trimmed = stdout.trim();
   if (!trimmed) {
     return [];
@@ -17,7 +17,7 @@ export function parsePaginatedArray<T>(stdout: string): T[] {
   let escape = false;
   let start = -1;
 
-  for (let i = 0; i < trimmed.length; i++) {
+  for (let i = 0; i < trimmed.length; i += 1) {
     const c = trimmed[i];
     if (inString) {
       if (escape) {
@@ -37,9 +37,9 @@ export function parsePaginatedArray<T>(stdout: string): T[] {
       if (depth === 0 && c === "[") {
         start = i;
       }
-      depth++;
+      depth += 1;
     } else if (c === "]" || c === "}") {
-      depth--;
+      depth -= 1;
       if (depth === 0 && c === "]" && start !== -1) {
         slices.push(trimmed.slice(start, i + 1));
         start = -1;
@@ -59,4 +59,4 @@ export function parsePaginatedArray<T>(stdout: string): T[] {
     }
   }
   return merged;
-}
+};

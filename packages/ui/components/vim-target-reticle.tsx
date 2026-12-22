@@ -40,14 +40,16 @@ export interface VimTargetReticleProps {
   readonly command: VimHudCommand | null;
 }
 
-function effectiveState(state: VimSelectionState): VimRestorableState | null {
+const effectiveState = (
+  state: VimSelectionState
+): VimRestorableState | null => {
   if (state.phase === "inactive") {
     return null;
   }
   return state.phase === "action" ? state.returnTo : state;
-}
+};
 
-function getRangeRect(range: Range): DOMRect | null {
+const getRangeRect = (range: Range): DOMRect | null => {
   let rects: DOMRect[] = [];
   if (typeof range.getClientRects === "function") {
     try {
@@ -75,9 +77,9 @@ function getRangeRect(range: Range): DOMRect | null {
   const right = Math.max(...visibleRects.map((rect) => rect.right));
   const bottom = Math.max(...visibleRects.map((rect) => rect.bottom));
   return new DOMRect(left, top, right - left, bottom - top);
-}
+};
 
-function getNativeSelectionRect(container: HTMLElement): DOMRect | null {
+const getNativeSelectionRect = (container: HTMLElement): DOMRect | null => {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) {
     return null;
@@ -90,13 +92,13 @@ function getNativeSelectionRect(container: HTMLElement): DOMRect | null {
     return null;
   }
   return getRangeRect(range);
-}
+};
 
-function getTargetRect(
+const getTargetRect = (
   container: HTMLElement,
   state: VimRestorableState,
   target: SemanticTarget | null
-): DOMRect | null {
+): DOMRect | null => {
   if (state.phase === "block" || state.phase === "inline") {
     return target?.element.getBoundingClientRect() ?? null;
   }
@@ -136,14 +138,14 @@ function getTargetRect(
     Math.max(rect.width, 1),
     rect.height || lineHeight || 18
   );
-}
+};
 
-function relativePosition(
+const relativePosition = (
   targetRect: DOMRect,
   containerRect: DOMRect,
   compact: boolean,
   minimumLabelViewportTop: number
-): ReticlePosition {
+): ReticlePosition => {
   const paddingX = compact ? 10 : TARGET_PADDING_X;
   const paddingY = compact ? 6 : TARGET_PADDING_Y;
   const naturalWidth = targetRect.width + paddingX * 2;
@@ -171,7 +173,7 @@ function relativePosition(
             minimumLabelViewportTop - containerRect.top
           ),
   };
-}
+};
 
 /**
  * Draw the video HUD's targeting treatment on top of the real Vim target.
@@ -179,12 +181,12 @@ function relativePosition(
  * Geometry always comes from the live semantic element, caret, or browser
  * selection. The overlay never owns focus and never participates in layout.
  */
-export function VimTargetReticle({
+export const VimTargetReticle = ({
   containerRef,
   state,
   target,
   command,
-}: VimTargetReticleProps) {
+}: VimTargetReticleProps) => {
   const [position, setPosition] = useState<ReticlePosition | null>(null);
   const rafRef = useRef(0);
   const scrollViewport = useScrollViewport();
@@ -313,4 +315,4 @@ export function VimTargetReticle({
       </div>
     </div>
   );
-}
+};

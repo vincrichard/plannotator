@@ -19,36 +19,33 @@ export interface WebMcpActivity {
 let activity: WebMcpActivity = { calls: 0, lastTool: null };
 const listeners = new Set<() => void>();
 
-export function recordToolCall(tool: string): void {
+export const recordToolCall = (tool: string): void => {
   activity = { calls: activity.calls + 1, lastTool: tool };
   for (const listener of listeners) {
     listener();
   }
-}
+};
 
-export function getWebMcpActivity(): WebMcpActivity {
-  return activity;
-}
+export const getWebMcpActivity = (): WebMcpActivity => activity;
 
-export function subscribeWebMcpActivity(listener: () => void): () => void {
+export const subscribeWebMcpActivity = (listener: () => void): (() => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
-}
+};
 
 /** Mainly for tests. */
-export function resetWebMcpActivity(): void {
+export const resetWebMcpActivity = (): void => {
   activity = { calls: 0, lastTool: null };
   for (const listener of listeners) {
     listener();
   }
-}
+};
 
-export function useWebMcpActivity(): WebMcpActivity {
-  return useSyncExternalStore(
+export const useWebMcpActivity = (): WebMcpActivity =>
+  useSyncExternalStore(
     subscribeWebMcpActivity,
     getWebMcpActivity,
     getWebMcpActivity
   );
-}

@@ -144,22 +144,22 @@ interface FoldState {
 }
 
 /** "Today, 9:12 AM": a moment in the thread's meta line. */
-function momentWords(iso: string): string {
+const momentWords = (iso: string): string => {
   const day = dayWords(iso);
   return day
     ? `${day.charAt(0).toUpperCase()}${day.slice(1)}, ${clockTime(iso)}`
     : "";
-}
+};
 
 /** "Today, 9:12 AM to 5:48 PM", both days when they differ, one moment when the times are the same. */
-function spanWords(from: string, to: string): string {
+const spanWords = (from: string, to: string): string => {
   if (dayWords(from) === dayWords(to)) {
     return clockTime(from) === clockTime(to)
       ? momentWords(from)
       : `${momentWords(from)} to ${clockTime(to)}`;
   }
   return `${momentWords(from)} to ${momentWords(to)}`;
-}
+};
 
 const reducedMotion = () =>
   typeof matchMedia === "function" &&
@@ -173,7 +173,7 @@ const reducedMotion = () =>
  * only when none waits there, the messages that were new when the thread
  * opened (`data-new`). An arrival already seen (`data-sighted`) never counts.
  */
-function newBelow(body: HTMLElement): HTMLElement[] {
+const newBelow = (body: HTMLElement): HTMLElement[] => {
   const bottom = body.getBoundingClientRect().bottom - PILL_BAND_PX;
   const below = (selector: string) =>
     [...body.querySelectorAll<HTMLElement>(selector)].filter(
@@ -187,10 +187,10 @@ function newBelow(body: HTMLElement): HTMLElement[] {
     : below(
         "[data-message-article][data-new]:not([data-arrival]):not([data-sighted])"
       );
-}
+};
 
 /** A folded line's snippet: the message's first words, or the person's answers. */
-function SnippetText({ snippet }: { snippet: FoldSnippet }) {
+const SnippetText = ({ snippet }: { snippet: FoldSnippet }) => {
   if (snippet.kind === "words") {
     return <>{snippet.text}</>;
   }
@@ -205,10 +205,10 @@ function SnippetText({ snippet }: { snippet: FoldSnippet }) {
       ))}
     </>
   );
-}
+};
 
 /** What a folded line says a message holds. */
-function HoldingChips({ holdings }: { holdings: Holding[] }) {
+const HoldingChips = ({ holdings }: { holdings: Holding[] }) => {
   if (holdings.length === 0) {
     return <span className="ib-fl-chips" />;
   }
@@ -231,7 +231,7 @@ function HoldingChips({ holdings }: { holdings: Holding[] }) {
       ))}
     </span>
   );
-}
+};
 
 /**
  * The agent messages a Send answers, in thread order: each one with picks
@@ -243,14 +243,14 @@ function HoldingChips({ holdings }: { holdings: Holding[] }) {
  * of its own; when the same session wrote both, the words ride the last
  * pick or skip, so one Send is one reply to that session.
  */
-export function sendTargetsOf(
+export const sendTargetsOf = (
   thread: InboxThread,
   skip = true
 ): {
   message: InboxMessageWire;
   questions: { key: string; revision: number }[];
   skips: boolean;
-}[] {
+}[] => {
   const targets = thread.messages
     .filter(
       (m) =>
@@ -277,7 +277,7 @@ export function sendTargetsOf(
     targets.push({ message: latest, questions: [], skips: false });
   }
   return targets;
-}
+};
 
 /** The skip chip's state: the default, or the person's choice for this Send. */
 export type SkipChoice = "auto" | "skip" | "keep";
@@ -287,22 +287,20 @@ export type SkipChoice = "auto" | "skip" | "keep";
  * when it answers at least one question: a reply of words (or annotations)
  * alone leaves them all open. The chip's choice wins either way.
  */
-export function skipsUnanswered(
+export const skipsUnanswered = (
   choice: SkipChoice,
   answersAny: boolean
-): boolean {
-  return choice === "skip" || (choice === "auto" && answersAny);
-}
+): boolean => choice === "skip" || (choice === "auto" && answersAny);
 
 /**
  * Whether a Send now would carry at least one answer: a saved pick not yet
  * sent, or one being saved (`pending`, keyed `<message id>/<key>`; null is a
  * pick being cleared).
  */
-export function sendAnswersAny(
+export const sendAnswersAny = (
   thread: InboxThread,
   pending: ReadonlyMap<string, QuestionAnswer | null> = new Map()
-): boolean {
+): boolean => {
   for (const m of thread.messages) {
     if (m.author.kind !== "agent") {
       continue;
@@ -322,7 +320,7 @@ export function sendAnswersAny(
     }
   }
   return false;
-}
+};
 
 /** Two agent messages one session wrote (a message with no session matches none). */
 function sameSession(a: InboxMessageWire, b: InboxMessageWire): boolean {
@@ -344,10 +342,10 @@ function sameSession(a: InboxMessageWire, b: InboxMessageWire): boolean {
  * carried words receives nothing, so its session is not asked about). With
  * nothing to send, the latest agent message's.
  */
-function askingSessionOf(
+const askingSessionOf = (
   thread: InboxThread,
   options: { skip: boolean; carries: boolean }
-): AskingSession | null {
+): AskingSession | null => {
   const targets = sendTargetsOf(thread, options.skip);
   const sending = targets.filter((t) => t.questions.length > 0 || t.skips);
   const { message } = (
@@ -362,10 +360,10 @@ function askingSessionOf(
     host: message.author.host ?? "",
     name: agentName(message.author),
   };
-}
+};
 
 /** One message's text, with its question cards (exported for its DOM test). */
-export function MessageBody({
+export const MessageBody = ({
   message,
   projectRoot,
   repo,
@@ -402,7 +400,7 @@ export function MessageBody({
   ) => React.ReactNode | undefined;
   /** The "Replaces …" line under a question's prompt, or null. */
   renderReplacesLine?: (key: string) => React.ReactNode;
-}) {
+}) => {
   const blocks = useMemo(
     () => parseMarkdownToBlocks(message.body, { frontmatter: false }),
     [message.body]
@@ -567,7 +565,7 @@ export function MessageBody({
       />
     </div>
   );
-}
+};
 
 export interface ThreadPaneProps {
   thread: InboxThread;
@@ -669,7 +667,7 @@ export interface ThreadPaneProps {
 }
 
 /** The thread's attachments as they are now and the annotations waiting for a Send, kept fresh. */
-function useThreadAttachments(threadId: string, revision: unknown) {
+const useThreadAttachments = (threadId: string, revision: unknown) => {
   const [model, setModel] = useState<AttachmentsModel | null>(null);
   const load = useCallback(async () => {
     try {
@@ -708,9 +706,9 @@ function useThreadAttachments(threadId: string, revision: unknown) {
     []
   );
   return { model, load, patch };
-}
+};
 
-export function ThreadPane({
+export const ThreadPane = ({
   thread,
   sent,
   onQuestions,
@@ -737,7 +735,7 @@ export function ThreadPane({
   onBackToList,
   landing = null,
   onLanded,
-}: ThreadPaneProps) {
+}: ThreadPaneProps) => {
   const root = thread.messages[0];
   const asker = root ? agentName(root.author) : "Agent";
   // Archived (resolved). What an agent wrote after the archive line behaves as
@@ -2096,7 +2094,7 @@ export function ThreadPane({
       ? picked
           .map((q) =>
             q.answer
-              ? `${q.prompt.replace(/[?.!]\s*$/, "")}: ${answerWords(q.answer)}.`
+              ? `${q.prompt.replace(/[?.!]\s*$/u, "")}: ${answerWords(q.answer)}.`
               : ""
           )
           .filter(Boolean)
@@ -2680,7 +2678,7 @@ export function ThreadPane({
             const run = fold.hidden.findIndex(
               (ids, i) => !fold.revealed.has(i) && ids[0] === message.id
             );
-            const runIds = run !== -1 ? fold.hidden[run] : undefined;
+            const runIds = run === -1 ? undefined : fold.hidden[run];
             if (runIds) {
               const n = runIds.length;
               before.push(
@@ -3435,7 +3433,7 @@ export function ThreadPane({
               key={entry.key}
               data-question-decision-refused={entry.key}
             >
-              Not recorded as a decision: {entry.message.replace(/\.$/, "")}.
+              Not recorded as a decision: {entry.message.replace(/\.$/u, "")}.
               The answer was sent.
             </div>
           ))}
@@ -3514,7 +3512,7 @@ export function ThreadPane({
       )}
     </>
   );
-}
+};
 
 /**
  * What a Send does with the questions left unanswered: "↷ 3 unanswered

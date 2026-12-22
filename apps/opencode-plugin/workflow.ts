@@ -47,9 +47,9 @@ interface OpenCodeConfig {
   [key: string]: any;
 }
 
-export function normalizeWorkflowOptions(
+export const normalizeWorkflowOptions = (
   rawOptions: PlannotatorOpenCodeOptions | null | undefined
-): NormalizedWorkflowOptions {
+): NormalizedWorkflowOptions => {
   const rawWorkflow =
     typeof rawOptions?.workflow === "string" ? rawOptions.workflow.trim() : "";
   const workflow = WORKFLOWS.has(rawWorkflow as WorkflowMode)
@@ -64,7 +64,7 @@ export function normalizeWorkflowOptions(
     planningAgentSet: new Set(planningAgents),
     runtime,
   };
-}
+};
 
 function normalizeRuntime(value: unknown): RuntimeMode {
   const rawRuntime = typeof value === "string" ? value.trim() : "";
@@ -97,7 +97,7 @@ function normalizePlanningAgents(value: unknown): string[] {
   return agents;
 }
 
-function normalizePrimaryTools(value: unknown): string[] {
+const normalizePrimaryTools = (value: unknown): string[] => {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -117,53 +117,44 @@ function normalizePrimaryTools(value: unknown): string[] {
   }
 
   return tools;
-}
+};
 
-export function isPlanningAgent(
+export const isPlanningAgent = (
   agentName: string | undefined,
   options: NormalizedWorkflowOptions
-): boolean {
-  return !!agentName && options.planningAgentSet.has(agentName);
-}
+): boolean => !!agentName && options.planningAgentSet.has(agentName);
 
 /** A planning agent reviews plans; only non-planning agents receive an implementation handoff. */
-export function shouldStartImplementationForAgent(
+export const shouldStartImplementationForAgent = (
   agentName: string | undefined,
   options: NormalizedWorkflowOptions
-): boolean {
-  return !!agentName && !isPlanningAgent(agentName, options);
-}
+): boolean => !!agentName && !isPlanningAgent(agentName, options);
 
-export function shouldRegisterSubmitPlan(
+export const shouldRegisterSubmitPlan = (
   options: NormalizedWorkflowOptions
-): boolean {
-  return options.workflow !== "manual";
-}
+): boolean => options.workflow !== "manual";
 
-export function shouldModifyPrompts(
+export const shouldModifyPrompts = (
   options: NormalizedWorkflowOptions
-): boolean {
-  return options.workflow !== "manual" && options.workflow !== "user-managed";
-}
+): boolean =>
+  options.workflow !== "manual" && options.workflow !== "user-managed";
 
-export function shouldApplyToolDefinitionRewrites(
+export const shouldApplyToolDefinitionRewrites = (
   options: NormalizedWorkflowOptions
-): boolean {
-  return options.workflow !== "manual" && options.workflow !== "user-managed";
-}
+): boolean =>
+  options.workflow !== "manual" && options.workflow !== "user-managed";
 
-export function shouldInjectFullPlanningPrompt(
+export const shouldInjectFullPlanningPrompt = (
   agentName: string | undefined,
   options: NormalizedWorkflowOptions
-): boolean {
-  return shouldModifyPrompts(options) && isPlanningAgent(agentName, options);
-}
+): boolean =>
+  shouldModifyPrompts(options) && isPlanningAgent(agentName, options);
 
-export function shouldInjectGenericPlanReminder(
+export const shouldInjectGenericPlanReminder = (
   agentName: string | undefined,
   isSubagent: boolean,
   options: NormalizedWorkflowOptions
-): boolean {
+): boolean => {
   if (options.workflow !== "all-agents") {
     return false;
   }
@@ -174,22 +165,19 @@ export function shouldInjectGenericPlanReminder(
     return false;
   }
   return !isPlanningAgent(agentName, options);
-}
+};
 
-export function shouldRejectSubmitPlanForAgent(
+export const shouldRejectSubmitPlanForAgent = (
   agentName: string | undefined,
   options: NormalizedWorkflowOptions
-): boolean {
-  return (
-    options.workflow === "plan-agent" && !isPlanningAgent(agentName, options)
-  );
-}
+): boolean =>
+  options.workflow === "plan-agent" && !isPlanningAgent(agentName, options);
 
-export function applyWorkflowConfig(
+export const applyWorkflowConfig = (
   opencodeConfig: OpenCodeConfig,
   options: NormalizedWorkflowOptions,
   allowSubagents: boolean
-): void {
+): void => {
   if (options.workflow === "manual" || options.workflow === "user-managed") {
     return;
   }
@@ -237,7 +225,7 @@ export function applyWorkflowConfig(
       denySubmitPlan(opencodeConfig, agentName);
     }
   }
-}
+};
 
 function allowPlanningAgent(
   opencodeConfig: OpenCodeConfig,
@@ -260,12 +248,11 @@ function denySubmitPlan(
   ensurePermission(agent).submit_plan = "deny";
 }
 
-function normalizeAgentLookupKey(value: string): string {
-  return value
-    .replaceAll(/[\u200B-\u200D\uFEFF]/g, "")
+const normalizeAgentLookupKey = (value: string): string =>
+  value
+    .replaceAll(/[\u200B-\u200D\uFEFF]/gu, "")
     .trim()
     .toLowerCase();
-}
 
 function resolveAgentConfigKey(
   opencodeConfig: OpenCodeConfig,

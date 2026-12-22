@@ -24,22 +24,22 @@ import {
 import { useReviewState } from "../review-state-context";
 import { ReviewFileDiff } from "./review-diff-panel";
 
-function basename(filePath: string): string {
+const basename = (filePath: string): string => {
   const i = filePath.lastIndexOf("/");
   return i === -1 ? filePath : filePath.slice(i + 1);
-}
+};
 
-function dirname(filePath: string): string {
+const dirname = (filePath: string): string => {
   const i = filePath.lastIndexOf("/");
   return i === -1 ? "" : filePath.slice(0, i);
-}
+};
 
 interface FileGroup {
   filePath: string;
   locations: CodeNavLocation[];
 }
 
-function groupByFile(locations: CodeNavLocation[]): FileGroup[] {
+const groupByFile = (locations: CodeNavLocation[]): FileGroup[] => {
   const map = new Map<string, CodeNavLocation[]>();
   for (const loc of locations) {
     const existing = map.get(loc.filePath);
@@ -53,7 +53,7 @@ function groupByFile(locations: CodeNavLocation[]): FileGroup[] {
     filePath,
     locations,
   }));
-}
+};
 
 const CodePreview: React.FC<{
   target: ReferenceTarget;
@@ -89,9 +89,9 @@ const CodePreview: React.FC<{
               readPatchLines(file.patch, "new", target.line, target.line),
               {
                 snippet: target.snippet,
-                ...(target.lineHash !== undefined
-                  ? { lineHash: target.lineHash }
-                  : {}),
+                ...(target.lineHash === undefined
+                  ? {}
+                  : { lineHash: target.lineHash }),
               }
             )
             ? target.line
@@ -152,7 +152,7 @@ const CodePreview: React.FC<{
               isActive,
               unchanged: preview.isWholeFile,
               fileContents: preview.fileContents,
-              ...(changedFile !== undefined ? { source: changedFile } : {}),
+              ...(changedFile === undefined ? {} : { source: changedFile }),
             }}
           />
         </div>
@@ -346,13 +346,13 @@ export const ReviewCodeNavPanel: React.FC<IDockviewPanelProps> = (props) => {
             key={`${selectedLocation.filePath}:${state.snapshotId ?? ""}:${state.reviewBase ?? ""}:${state.activeDiffBase ?? ""}`}
             target={selectedLocation}
             isActive={isActive}
-            {...(section !== undefined ? { section } : {})}
+            {...(section === undefined ? {} : { section })}
             {...(() => {
               const resolvedChangedFile =
                 section?.file ?? owners?.get(selectedLocation.filePath);
-              return resolvedChangedFile !== undefined
-                ? { changedFile: resolvedChangedFile }
-                : {};
+              return resolvedChangedFile === undefined
+                ? {}
+                : { changedFile: resolvedChangedFile };
             })()}
           />
         ) : (

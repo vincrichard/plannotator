@@ -82,16 +82,13 @@ export interface InboxRegistryEntry {
   };
 }
 
-export function inboxRegistryPath(dataDir: string): string {
-  return join(inboxDir(dataDir), INBOX_REGISTRY_FILE);
-}
+export const inboxRegistryPath = (dataDir: string): string =>
+  join(inboxDir(dataDir), INBOX_REGISTRY_FILE);
 
 /** A fresh connection token: 32 random bytes as hex. */
-export function createInboxToken(): string {
-  return randomBytes(32).toString("hex");
-}
+export const createInboxToken = (): string => randomBytes(32).toString("hex");
 
-function isEntry(value: unknown): value is InboxRegistryEntry {
+const isEntry = (value: unknown): value is InboxRegistryEntry => {
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -112,23 +109,25 @@ function isEntry(value: unknown): value is InboxRegistryEntry {
     typeof v.serverSession === "string" &&
     typeof v.startedAt === "string"
   );
-}
+};
 
 /** The registry entry, or null when there is none or it does not parse. */
-export function readInboxRegistry(dataDir: string): InboxRegistryEntry | null {
+export const readInboxRegistry = (
+  dataDir: string
+): InboxRegistryEntry | null => {
   try {
     const value = JSON.parse(readFileSync(inboxRegistryPath(dataDir), "utf-8"));
     return isEntry(value) ? value : null;
   } catch {
     return null;
   }
-}
+};
 
 /** Write the entry atomically (temp file, then rename), owner-only. */
-export function writeInboxRegistry(
+export const writeInboxRegistry = (
   dataDir: string,
   entry: InboxRegistryEntry
-): void {
+): void => {
   const dir = inboxDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = inboxRegistryPath(dataDir);
@@ -140,7 +139,7 @@ export function writeInboxRegistry(
     // Best effort where the filesystem has no modes.
   }
   renameSync(temp, path);
-}
+};
 
 /**
  * The running Inbox `serverSession` rewriting its own entry (a tailnet or
@@ -158,11 +157,11 @@ export function writeInboxRegistry(
  * two writers on the store and never a dead pid left for callers to wait on
  * (this Inbox is stopping). Closing it would take a lock around every write.
  */
-export function updateOwnInboxRegistry(
+export const updateOwnInboxRegistry = (
   dataDir: string,
   serverSession: string,
   change: (entry: InboxRegistryEntry) => void
-): boolean {
+): boolean => {
   const current = readInboxRegistry(dataDir);
   if (current?.serverSession !== serverSession) {
     return false;
@@ -171,7 +170,7 @@ export function updateOwnInboxRegistry(
   change(entry);
   writeInboxRegistry(dataDir, entry);
   return true;
-}
+};
 
 /** What the running Inbox's data-gone check saw (`probeInboxData`). */
 export type InboxDataProbe =
@@ -181,9 +180,8 @@ export type InboxDataProbe =
   /** Could not tell (a permission, an I/O error, a file being replaced): neither a miss nor a pass. */
   | { state: "unknown"; detail: string };
 
-function errnoOf(error: unknown): string | undefined {
-  return (error as NodeJS.ErrnoException | undefined)?.code;
-}
+const errnoOf = (error: unknown): string | undefined =>
+  (error as NodeJS.ErrnoException | undefined)?.code;
 
 const isMissing = (code: string | undefined) =>
   code === "ENOENT" || code === "ENOTDIR";
@@ -201,10 +199,10 @@ const isMissing = (code: string | undefined) =>
  * Unlike `readInboxRegistry` (null on anything, for callers that only ask
  * "is there an entry"), this keeps the errno.
  */
-export function probeInboxData(
+export const probeInboxData = (
   dataDir: string,
   serverSession: string
-): InboxDataProbe {
+): InboxDataProbe => {
   const dir = inboxDir(dataDir);
   const path = inboxRegistryPath(dataDir);
   let text: string;
@@ -242,9 +240,9 @@ export function probeInboxData(
     };
   }
   return { state: "ok" };
-}
+};
 
-export function isPidAlive(pid: number): boolean {
+export const isPidAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
@@ -252,7 +250,7 @@ export function isPidAlive(pid: number): boolean {
     // EPERM: the process exists but belongs to someone else.
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }
-}
+};
 
 type HealthProbe =
   | { kind: "health"; health: InboxHealth }
@@ -261,10 +259,10 @@ type HealthProbe =
   /** Refused, or an answer that is not an Inbox's. */
   | { kind: "none" };
 
-async function probeInboxHealth(
+const probeInboxHealth = async (
   port: number,
   timeoutMs: number
-): Promise<HealthProbe> {
+): Promise<HealthProbe> => {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/inbox/health`, {
       signal: AbortSignal.timeout(timeoutMs),
@@ -282,16 +280,16 @@ async function probeInboxHealth(
       ? { kind: "timeout" }
       : { kind: "none" };
   }
-}
+};
 
 /** `GET /api/inbox/health` on the entry's loopback port, or null when nothing answers as an Inbox. */
-export async function fetchInboxHealth(
+export const fetchInboxHealth = async (
   port: number,
   timeoutMs = 2000
-): Promise<InboxHealth | null> {
+): Promise<InboxHealth | null> => {
   const probe = await probeInboxHealth(port, timeoutMs);
   return probe.kind === "health" ? probe.health : null;
-}
+};
 
 export type InboxStatus =
   | { state: "missing" }
@@ -310,10 +308,10 @@ export type InboxStatus =
   | { state: "running"; entry: InboxRegistryEntry; health: InboxHealth };
 
 /** Read the registry and check it against the process and the port. */
-export async function inboxStatus(
+export const inboxStatus = async (
   dataDir: string,
   timeoutMs = 2000
-): Promise<InboxStatus> {
+): Promise<InboxStatus> => {
   const entry = readInboxRegistry(dataDir);
   if (!entry) {
     return { state: "missing" };
@@ -333,18 +331,18 @@ export async function inboxStatus(
   return probe.kind === "timeout"
     ? { state: "busy", entry }
     : { state: "stopped", entry, reason: "no_answer" };
-}
+};
 
 /**
  * The start lock: one starter at a time, so two agents that find the Inbox
  * stopped at once do not start two writers on one store. Returns a release
  * function, or null when another starter holds a fresh lock.
  */
-export function acquireInboxStartLock(dataDir: string): (() => void) | null {
+export const acquireInboxStartLock = (dataDir: string): (() => void) | null => {
   const dir = inboxDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const lock = join(dir, INBOX_START_LOCK);
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       mkdirSync(lock);
       return () => {
@@ -365,14 +363,14 @@ export function acquireInboxStartLock(dataDir: string): (() => void) | null {
     }
   }
   return null;
-}
+};
 
 /** Wait until `check` answers non-null, polling; null on timeout. */
-export async function waitForInbox<T>(
+export const waitForInbox = async <T>(
   check: () => Promise<T | null>,
   timeoutMs: number,
   intervalMs = 100
-): Promise<T | null> {
+): Promise<T | null> => {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await check();
@@ -382,9 +380,11 @@ export async function waitForInbox<T>(
     if (Date.now() >= deadline) {
       return null;
     }
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    await new Promise((resolve) => {
+      setTimeout(resolve, intervalMs);
+    });
   }
-}
+};
 
 /**
  * Stop a running Inbox (uninstall --purge): ask it over its token-guarded
@@ -392,14 +392,14 @@ export async function waitForInbox<T>(
  * port still answers with this entry's `serverSession`, so a reused pid is
  * never touched. Answers what happened.
  */
-export async function stopInbox(
+export const stopInbox = async (
   dataDir: string,
   options: { timeoutMs?: number } = {}
 ): Promise<
   | { state: "not_running" }
   | { state: "stopped"; pid: number }
   | { state: "still_running"; pid: number }
-> {
+> => {
   const timeoutMs = options.timeoutMs ?? 5000;
   let status = await inboxStatus(dataDir);
   if (status.state === "busy") {
@@ -454,4 +454,4 @@ export async function stopInbox(
     }
   }
   return { state: "still_running", pid: entry.pid };
-}
+};

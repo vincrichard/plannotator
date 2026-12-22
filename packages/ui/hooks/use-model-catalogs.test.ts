@@ -13,16 +13,16 @@ afterEach(() => {
   __resetModelCatalogsForTests();
 });
 
-function stubFetch(
+const stubFetch = (
   handler: (url: string) => Response | Promise<Response>
-): string[] {
+): string[] => {
   const urls: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     urls.push(String(input));
     return await handler(String(input));
   }) as typeof fetch;
   return urls;
-}
+};
 
 describe("loadModelCatalog", () => {
   test("activates the Ask AI provider and returns its discovered list, once per page", async () => {

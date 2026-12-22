@@ -19,7 +19,7 @@ import {
 } from "./annotate-decision";
 
 /** Every input combination the annotate app can hand the spec builder. */
-function annotateInputs(): DecisionSpecInput[] {
+const annotateInputs = (): DecisionSpecInput[] => {
   const inputs: DecisionSpecInput[] = [];
   for (const gate of [false, true]) {
     for (const hasFeedback of [false, true]) {
@@ -37,7 +37,7 @@ function annotateInputs(): DecisionSpecInput[] {
     }
   }
   return inputs;
-}
+};
 
 describe("annotate decision handler exhaustiveness", () => {
   // Guards a menu item with no handler — the failure mode the missing app

@@ -27,7 +27,7 @@ const ROOT = resolve(import.meta.dir, "..");
 const CLI = join(ROOT, "apps/hook/server/index.ts");
 const API = (
   process.env.PLANNOTATOR_BITBUCKET_API_URL || "https://api.bitbucket.org/2.0"
-).replace(/\/+$/, "");
+).replace(/\/+$/u, "");
 const EMAIL = process.env.PLANNOTATOR_BITBUCKET_EMAIL ?? "";
 const TOKEN = process.env.PLANNOTATOR_BITBUCKET_TOKEN ?? "";
 const WS = process.env.BITBUCKET_SMOKE_WORKSPACE ?? "";
@@ -39,7 +39,7 @@ const REPO =
   process.env.BITBUCKET_SMOKE_REPO ??
   `plannotator-smoke-${Date.now().toString(36)}`;
 
-function redact(s: string): string {
+const redact = (s: string): string => {
   let out = s;
   if (TOKEN) {
     out = out.split(TOKEN).join("[REDACTED]");
@@ -49,7 +49,7 @@ function redact(s: string): string {
     out = out.split(basic).join("[REDACTED]");
   }
   return out;
-}
+};
 const log = (...parts: unknown[]) => {
   console.log(
     redact(
@@ -60,19 +60,23 @@ const log = (...parts: unknown[]) => {
   );
 };
 let failures = 0;
-function check(name: string, ok: boolean, detail?: unknown) {
+const check = (name: string, ok: boolean, detail?: unknown) => {
   if (!ok) {
-    failures++;
+    failures += 1;
   }
   log(
     `${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined && !ok ? `  ${JSON.stringify(detail)}` : ""}`
   );
-}
+};
 
 const authHeader = EMAIL
   ? `Basic ${btoa(`${EMAIL}:${TOKEN}`)}`
   : `Bearer ${TOKEN}`;
-async function bb(method: string, path: string, body?: unknown): Promise<any> {
+const bb = async (
+  method: string,
+  path: string,
+  body?: unknown
+): Promise<any> => {
   const reqBody =
     body instanceof FormData
       ? body
@@ -88,7 +92,7 @@ async function bb(method: string, path: string, body?: unknown): Promise<any> {
         ? { "Content-Type": "application/json" }
         : {}),
     },
-    ...(reqBody !== undefined ? { body: reqBody } : {}),
+    ...(reqBody === undefined ? {} : { body: reqBody }),
   });
   const text = await res.text();
   if (!res.ok) {
@@ -97,14 +101,14 @@ async function bb(method: string, path: string, body?: unknown): Promise<any> {
     );
   }
   return text ? JSON.parse(text) : null;
-}
+};
 
-async function commit(
+const commit = async (
   branch: string,
   message: string,
   files: Record<string, string | Uint8Array | null>,
   parent?: string
-): Promise<string> {
+): Promise<string> => {
   const fd = new FormData();
   fd.append("message", message);
   fd.append("branch", branch);
@@ -125,7 +129,7 @@ async function commit(
     `/repositories/${WS}/${REPO}/refs/branches/${encodeURIComponent(branch)}`
   );
   return ref.target.hash;
-}
+};
 
 interface Session {
   proc: ReturnType<typeof Bun.spawn>;
@@ -133,7 +137,7 @@ interface Session {
   dir: string;
   stderr: () => string;
 }
-async function startReview(prUrl: string, local: boolean): Promise<Session> {
+const startReview = async (prUrl: string, local: boolean): Promise<Session> => {
   const dir = mkdtempSync(join(tmpdir(), "plannotator-bb-smoke-"));
   const ready = join(dir, "ready.json");
   let stderr = "";
@@ -165,7 +169,7 @@ async function startReview(prUrl: string, local: boolean): Promise<Session> {
       stderr += new TextDecoder().decode(c);
     }
   })();
-  for (let i = 0; i < 300 && !existsSync(ready); i++) {
+  for (let i = 0; i < 300 && !existsSync(ready); i += 1) {
     await Bun.sleep(100);
   }
   if (!existsSync(ready)) {
@@ -173,23 +177,23 @@ async function startReview(prUrl: string, local: boolean): Promise<Session> {
   }
   const url = (
     JSON.parse(readFileSync(ready, "utf-8")) as { url: string }
-  ).url.replace(/\/$/, "");
+  ).url.replace(/\/$/u, "");
   return { proc, url, dir, stderr: () => stderr };
-}
-async function stopReview(s: Session) {
+};
+const stopReview = async (s: Session) => {
   await fetch(`${s.url}/api/exit`, { method: "POST" }).catch(() => {});
   await Promise.race([s.proc.exited, Bun.sleep(5000)]);
   s.proc.kill();
   rmSync(s.dir, { recursive: true, force: true });
-}
-async function prAction(s: Session, body: unknown) {
+};
+const prAction = async (s: Session, body: unknown) => {
   const res = await fetch(`${s.url}/api/pr-action`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
-}
+};
 
 const png = Uint8Array.from(
   atob(
@@ -265,7 +269,7 @@ try {
     check(
       "diff served for the Bitbucket PR",
       diff.prMetadata?.platform === "bitbucket" &&
-        (diff.rawPatch.match(/^diff --git /gm) ?? []).length === 4,
+        (diff.rawPatch.match(/^diff --git /gmu) ?? []).length === 4,
       diff.prMetadata
     );
     check("metadata carries full head SHA", diff.prMetadata?.headSha === head, {
@@ -274,7 +278,7 @@ try {
     });
     check(
       "image file present as a binary stub",
-      /Binary files \/dev\/null and b\/dot\.png differ/.test(diff.rawPatch)
+      /Binary files \/dev\/null and b\/dot\.png differ/u.test(diff.rawPatch)
     );
     const ctx = await (await fetch(`${s1.url}/api/pr-context`)).json();
     check(
@@ -310,7 +314,7 @@ try {
 
     if (WITH_LOCAL) {
       let cwd: string | null = null;
-      for (let i = 0; i < 120 && !cwd; i++) {
+      for (let i = 0; i < 120 && !cwd; i += 1) {
         await Bun.sleep(1000);
         cwd =
           (
@@ -344,7 +348,7 @@ try {
         job
       );
       let status = "";
-      for (let i = 0; i < 600 && job; i++) {
+      for (let i = 0; i < 600 && job; i += 1) {
         await Bun.sleep(1000);
         const jobs = (await (await fetch(`${s1.url}/api/agents/jobs`)).json())
           .jobs as any[];
@@ -480,7 +484,7 @@ try {
     p2 && { state: p2.state }
   );
 } catch (error) {
-  failures++;
+  failures += 1;
   log(`ERROR ${error instanceof Error ? error.message : String(error)}`);
 } finally {
   if (created && !KEEP) {
@@ -488,7 +492,7 @@ try {
       await bb("DELETE", `/repositories/${WS}/${REPO}`);
       log(`==> Deleted ${WS}/${REPO}`);
     } catch (error) {
-      failures++;
+      failures += 1;
       log(
         `FAIL  could not delete ${WS}/${REPO}: ${error instanceof Error ? error.message : String(error)}`
       );

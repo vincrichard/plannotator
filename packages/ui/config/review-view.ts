@@ -29,11 +29,11 @@ import { SETTINGS } from "./settings";
 /** Store seam for tests (fresh ConfigStoreForTest); production always uses the singleton. */
 type PanelViewConfigStore = typeof configStore;
 
-export function setReviewPanelView(
+export const setReviewPanelView = (
   view: "sections" | "tree",
   options?: { recordLastUsed?: boolean },
   store: PanelViewConfigStore = configStore
-): void {
+): void => {
   store.set("reviewPanelView", view);
   // An explicit persisted choice also becomes the last-used view — otherwise
   // a stale last-used cookie would immediately shadow what the user just
@@ -46,7 +46,7 @@ export function setReviewPanelView(
   if (view === "sections" && store.get("defaultDiffType") !== "since-base") {
     store.set("defaultDiffType", "since-base");
   }
-}
+};
 
 /**
  * The panel view the reviewer has actually persisted, or `undefined` when they
@@ -55,9 +55,10 @@ export function setReviewPanelView(
  * itself no longer needs the distinction (nothing seeds this setting any
  * more); it stays exported for hosts that must not write over a real choice.
  */
-export function getPersistedReviewPanelView(): "sections" | "tree" | undefined {
-  return SETTINGS.reviewPanelView.fromCookie();
-}
+export const getPersistedReviewPanelView = ():
+  | "sections"
+  | "tree"
+  | undefined => SETTINGS.reviewPanelView.fromCookie();
 
 export type ReviewDefaultDiffType =
   | "since-base"
@@ -68,10 +69,10 @@ export type ReviewDefaultDiffType =
   | "merge-base"
   | "all";
 
-export function setReviewDefaultDiffType(
+export const setReviewDefaultDiffType = (
   value: ReviewDefaultDiffType,
   store: PanelViewConfigStore = configStore
-): void {
+): void => {
   store.set("defaultDiffType", value);
   if (value !== "since-base" && store.get("reviewPanelView") !== "tree") {
     store.set("reviewPanelView", "tree");
@@ -79,7 +80,7 @@ export function setReviewDefaultDiffType(
     // diff default), so it syncs the memo like any explicit view write.
     store.set("reviewPanelViewLastUsed", "tree");
   }
-}
+};
 
 /**
  * One-time gate for the auto-mark-viewed notice — the toast that fires the
@@ -96,24 +97,21 @@ export function setReviewDefaultDiffType(
 const AUTO_VIEWED_NOTICE_SEEN_KEY = "plannotator-auto-viewed-notice-seen";
 const AUTO_VIEWED_NOTICE_VERSION = "1";
 
-export function needsAutoViewedNotice(): boolean {
-  return (
-    storage.getItem(AUTO_VIEWED_NOTICE_SEEN_KEY) !== AUTO_VIEWED_NOTICE_VERSION
-  );
-}
+export const needsAutoViewedNotice = (): boolean =>
+  storage.getItem(AUTO_VIEWED_NOTICE_SEEN_KEY) !== AUTO_VIEWED_NOTICE_VERSION;
 
-export function markAutoViewedNoticeSeen(): void {
+export const markAutoViewedNoticeSeen = (): void => {
   storage.setItem(AUTO_VIEWED_NOTICE_SEEN_KEY, AUTO_VIEWED_NOTICE_VERSION);
-}
+};
 
 /**
  * The only writer of `reviewAutoViewed` outside the notice's own "Turn off"
  * action. Stamps the notice gate: an explicit toggle is proof of discovery.
  */
-export function setReviewAutoViewed(
+export const setReviewAutoViewed = (
   value: boolean,
   store: PanelViewConfigStore = configStore
-): void {
+): void => {
   markAutoViewedNoticeSeen();
   store.set("reviewAutoViewed", value);
-}
+};

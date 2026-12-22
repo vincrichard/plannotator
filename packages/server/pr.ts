@@ -112,13 +112,11 @@ export const parsePRUrl = parsePRUrlCore;
 export const parseFileLevelComments = parseFileLevelCommentsCore;
 export const parsePRReviewAction = parsePRReviewActionCore;
 
-export function checkPRAuth(ref: PRRef): Promise<void> {
-  return checkAuthCore(runtime, ref);
-}
+export const checkPRAuth = (ref: PRRef): Promise<void> =>
+  checkAuthCore(runtime, ref);
 
-export function getPRUser(ref: PRRef): Promise<string | null> {
-  return getUserCore(runtime, ref);
-}
+export const getPRUser = (ref: PRRef): Promise<string | null> =>
+  getUserCore(runtime, ref);
 
 export function fetchPR(ref: PRRef): Promise<{
   metadata: PRMetadata;

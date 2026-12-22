@@ -8,6 +8,5 @@
 export const BROWSER_SESSION_STOPPED = "PlannotatorBrowserSessionStopped";
 
 /** True when an error is the typed stopped-session outcome, not a real failure. */
-export function isBrowserSessionStoppedError(err: unknown): boolean {
-  return err instanceof Error && err.name === BROWSER_SESSION_STOPPED;
-}
+export const isBrowserSessionStoppedError = (err: unknown): boolean =>
+  err instanceof Error && err.name === BROWSER_SESSION_STOPPED;

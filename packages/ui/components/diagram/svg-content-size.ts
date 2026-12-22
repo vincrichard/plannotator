@@ -12,17 +12,17 @@ import type { ContentSize } from "./use-diagram-viewport";
  */
 
 /** A numeric svg length: `206`, `206pt`, `206px`. */
-function svgLength(value: string | null): number {
+const svgLength = (value: string | null): number => {
   if (value === null) {
     return Number.NaN;
   }
   return Number.parseFloat(value);
-}
+};
 
 /** The svg's intrinsic size, from its viewBox (Mermaid and Graphviz always
  * write one), else its `width` / `height` attributes (a `pt` or `px` suffix
  * is accepted, as Graphviz writes them). */
-export function svgContentSize(svg: SVGSVGElement): ContentSize | null {
+export const svgContentSize = (svg: SVGSVGElement): ContentSize | null => {
   const viewBox = svg.getAttribute("viewBox");
   if (viewBox !== null) {
     const parts = viewBox
@@ -51,4 +51,4 @@ export function svgContentSize(svg: SVGSVGElement): ContentSize | null {
     height > 0
     ? { width, height }
     : null;
-}
+};

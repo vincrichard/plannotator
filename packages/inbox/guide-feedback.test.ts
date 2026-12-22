@@ -81,38 +81,36 @@ const comments: [
   },
 ];
 
-function record(
+const record = (
   annotation: CodeAnnotation,
   title = "Token refresh",
   messageId = "msg_1"
-): InboxAnnotationRecord {
-  return {
-    id: annotation.id,
-    project_id: "prj_1",
-    thread_id: "msg_1",
-    message_id: messageId,
-    attachment_id: "",
-    path: annotation.filePath,
-    version: "f".repeat(64),
-    guide: {
-      title,
-      file: annotation.filePath,
-      side: annotation.side,
-      line_start: annotation.lineStart,
-      line_end: annotation.lineEnd,
-    },
-    annotation: annotation as unknown as Record<string, unknown>,
-    created_at: "2026-10-11T00:00:00.000Z",
-    updated_at: "2026-10-11T00:00:00.000Z",
-    removed_at: null,
-    sent_reply_id: null,
-  };
-}
+): InboxAnnotationRecord => ({
+  id: annotation.id,
+  project_id: "prj_1",
+  thread_id: "msg_1",
+  message_id: messageId,
+  attachment_id: "",
+  path: annotation.filePath,
+  version: "f".repeat(64),
+  guide: {
+    title,
+    file: annotation.filePath,
+    side: annotation.side,
+    line_start: annotation.lineStart,
+    line_end: annotation.lineEnd,
+  },
+  annotation: annotation as unknown as Record<string, unknown>,
+  created_at: "2026-10-11T00:00:00.000Z",
+  updated_at: "2026-10-11T00:00:00.000Z",
+  removed_at: null,
+  sent_reply_id: null,
+});
 
 describe("guided-review comments as feedback", () => {
   test("the per-file sections are the review app's export", () => {
     expect(guideCommentSections(comments)).toBe(
-      exportReviewFeedback(comments).replace(/^# Code Review Feedback\n\n/, "")
+      exportReviewFeedback(comments).replace(/^# Code Review Feedback\n\n/u, "")
     );
   });
 
@@ -121,7 +119,7 @@ describe("guided-review comments as feedback", () => {
       record(comments[0]),
       record(comments[2], "Second guide", "msg_2"),
     ]);
-    expect(text.match(/^# Feedback on the guided review$/gm)).toHaveLength(2);
+    expect(text.match(/^# Feedback on the guided review$/gmu)).toHaveLength(2);
     expect(text).toContain('"Token refresh"');
     expect(text).toContain('"Second guide"');
 

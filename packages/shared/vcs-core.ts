@@ -246,14 +246,14 @@ const JJ_DIFF_TYPES = new Set([
   "jj-all",
 ]);
 
-function selectNearestProvider(
+const selectNearestProvider = (
   candidates: {
     provider: VcsProvider;
     root: string | null;
     order: number;
   }[],
   cwd?: string
-): VcsProvider | null {
+): VcsProvider | null => {
   if (candidates.length === 0) {
     return null;
   }
@@ -278,7 +278,7 @@ function selectNearestProvider(
     });
 
   return ranked[0]?.provider ?? null;
-}
+};
 
 function isSameOrAncestor(root: string, child: string): boolean {
   const relativePath = relative(resolve(root), child);
@@ -290,294 +290,287 @@ function isSameOrAncestor(root: string, child: string): boolean {
 
 function vcsRootDepth(root: string): number {
   return resolve(root)
-    .split(/[\\/]+/)
+    .split(/[\\/]+/u)
     .filter(Boolean).length;
 }
 
-export function createGitProvider(runtime: ReviewGitRuntime): VcsProvider {
-  return {
-    id: "git",
+export const createGitProvider = (runtime: ReviewGitRuntime): VcsProvider => ({
+  id: "git",
 
-    async detect(cwd?: string): Promise<boolean> {
-      try {
-        const result = await runtime.runGit(
-          ["rev-parse", "--is-inside-work-tree"],
-          { cwd }
-        );
-        return result.exitCode === 0;
-      } catch {
-        return false;
-      }
-    },
-
-    async getRoot(cwd?: string): Promise<string | null> {
-      const result = await runtime.runGit(["rev-parse", "--show-toplevel"], {
-        cwd,
-      });
-      return result.exitCode === 0 ? result.stdout.trim() || null : null;
-    },
-
-    ownsDiffType(diffType: string): boolean {
-      return (
-        GIT_DIFF_TYPES.has(diffType) ||
-        diffType.startsWith("worktree:") ||
-        diffType.startsWith("commit:")
+  async detect(cwd?: string): Promise<boolean> {
+    try {
+      const result = await runtime.runGit(
+        ["rev-parse", "--is-inside-work-tree"],
+        { cwd }
       );
-    },
+      return result.exitCode === 0;
+    } catch {
+      return false;
+    }
+  },
 
-    canStageFiles(diffType: string): boolean {
-      const effectiveDiffType =
-        parseWorktreeDiffType(diffType)?.subType ?? diffType;
-      return (
-        effectiveDiffType === "since-base" ||
-        effectiveDiffType === "local-vs-remote" ||
-        effectiveDiffType === "uncommitted" ||
-        effectiveDiffType === "unstaged"
+  async getRoot(cwd?: string): Promise<string | null> {
+    const result = await runtime.runGit(["rev-parse", "--show-toplevel"], {
+      cwd,
+    });
+    return result.exitCode === 0 ? result.stdout.trim() || null : null;
+  },
+
+  ownsDiffType(diffType: string): boolean {
+    return (
+      GIT_DIFF_TYPES.has(diffType) ||
+      diffType.startsWith("worktree:") ||
+      diffType.startsWith("commit:")
+    );
+  },
+
+  canStageFiles(diffType: string): boolean {
+    const effectiveDiffType =
+      parseWorktreeDiffType(diffType)?.subType ?? diffType;
+    return (
+      effectiveDiffType === "since-base" ||
+      effectiveDiffType === "local-vs-remote" ||
+      effectiveDiffType === "uncommitted" ||
+      effectiveDiffType === "unstaged"
+    );
+  },
+
+  async getContext(cwd?: string): Promise<GitContext> {
+    const context = await getGitContext(runtime, cwd);
+    const session = reviewTurnSession();
+    const lastTurn =
+      session && context.root
+        ? await readReviewTurn(context.root, session)
+        : null;
+    if (lastTurn) {
+      context.diffOptions.splice(
+        context.diffOptions.findIndex((option) => option.id === "uncommitted") +
+          1,
+        0,
+        { id: `commit:${lastTurn}`, label: "Last turn changes" }
       );
-    },
+    }
+    return context;
+  },
 
-    async getContext(cwd?: string): Promise<GitContext> {
-      const context = await getGitContext(runtime, cwd);
-      const session = reviewTurnSession();
-      const lastTurn =
-        session && context.root
-          ? await readReviewTurn(context.root, session)
-          : null;
-      if (lastTurn) {
-        context.diffOptions.splice(
-          context.diffOptions.findIndex(
-            (option) => option.id === "uncommitted"
-          ) + 1,
-          0,
-          { id: `commit:${lastTurn}`, label: "Last turn changes" }
-        );
-      }
-      return context;
-    },
+  runDiff(
+    diffType: DiffType,
+    defaultBranch: string,
+    cwd?: string,
+    options?: GitDiffOptions
+  ): Promise<DiffResult> {
+    return runGitDiff(runtime, diffType, defaultBranch, cwd, options);
+  },
 
-    runDiff(
-      diffType: DiffType,
-      defaultBranch: string,
-      cwd?: string,
-      options?: GitDiffOptions
-    ): Promise<DiffResult> {
-      return runGitDiff(runtime, diffType, defaultBranch, cwd, options);
-    },
+  getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?) {
+    return getGitFileContentsForDiff(
+      runtime,
+      diffType,
+      defaultBranch,
+      filePath,
+      oldPath,
+      cwd
+    );
+  },
 
-    getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?) {
-      return getGitFileContentsForDiff(
-        runtime,
-        diffType,
-        defaultBranch,
-        filePath,
-        oldPath,
-        cwd
-      );
-    },
-
-    getFileBytes(
+  getFileBytes(
+    diffType,
+    defaultBranch,
+    filePath,
+    oldPath,
+    side,
+    maxBytes,
+    cwd?
+  ) {
+    return getGitFileBytesForDiff(
+      runtime,
       diffType,
       defaultBranch,
       filePath,
       oldPath,
       side,
       maxBytes,
-      cwd?
-    ) {
-      return getGitFileBytesForDiff(
-        runtime,
-        diffType,
-        defaultBranch,
-        filePath,
-        oldPath,
-        side,
-        maxBytes,
-        cwd
-      );
-    },
+      cwd
+    );
+  },
 
-    getDiffFingerprint(diffType, defaultBranch, cwd?, options?) {
-      return getGitDiffFingerprint(
-        runtime,
-        diffType,
-        defaultBranch,
-        cwd,
-        options
-      );
-    },
+  getDiffFingerprint(diffType, defaultBranch, cwd?, options?) {
+    return getGitDiffFingerprint(
+      runtime,
+      diffType,
+      defaultBranch,
+      cwd,
+      options
+    );
+  },
 
-    stageFile(filePath: string, cwd?: string): Promise<void> {
-      return gitAddFile(runtime, filePath, cwd);
-    },
+  stageFile(filePath: string, cwd?: string): Promise<void> {
+    return gitAddFile(runtime, filePath, cwd);
+  },
 
-    unstageFile(filePath: string, cwd?: string): Promise<void> {
-      return gitResetFile(runtime, filePath, cwd);
-    },
+  unstageFile(filePath: string, cwd?: string): Promise<void> {
+    return gitResetFile(runtime, filePath, cwd);
+  },
 
-    detectRemoteDefaultCompareTarget(cwd?: string): Promise<string | null> {
-      return detectRemoteDefaultBranch(runtime, cwd);
-    },
+  detectRemoteDefaultCompareTarget(cwd?: string): Promise<string | null> {
+    return detectRemoteDefaultBranch(runtime, cwd);
+  },
 
-    resolveCwd(diffType: string, fallbackCwd?: string): string | undefined {
-      const parsed = parseWorktreeDiffType(diffType);
-      return parsed?.path ?? fallbackCwd;
-    },
+  resolveCwd(diffType: string, fallbackCwd?: string): string | undefined {
+    const parsed = parseWorktreeDiffType(diffType);
+    return parsed?.path ?? fallbackCwd;
+  },
 
-    supportsSnapshot: supportsGitSnapshot,
+  supportsSnapshot: supportsGitSnapshot,
 
-    materializeSnapshot(options: VcsSnapshotOptions): Promise<VcsSnapshot> {
-      return materializeGitSnapshot(runtime, options);
-    },
-  };
-}
+  materializeSnapshot(options: VcsSnapshotOptions): Promise<VcsSnapshot> {
+    return materializeGitSnapshot(runtime, options);
+  },
+});
 
-export function createJjProvider(
+export const createJjProvider = (
   runtime: ReviewJjRuntime,
   gitRuntime: ReviewGitRuntime
-): VcsProvider {
-  return {
-    id: "jj",
+): VcsProvider => ({
+  id: "jj",
 
-    async detect(cwd?: string): Promise<boolean> {
-      return (await detectJjWorkspace(runtime, cwd)) !== null;
-    },
+  async detect(cwd?: string): Promise<boolean> {
+    return (await detectJjWorkspace(runtime, cwd)) !== null;
+  },
 
-    getRoot(cwd?: string): Promise<string | null> {
-      return detectJjWorkspace(runtime, cwd);
-    },
+  getRoot(cwd?: string): Promise<string | null> {
+    return detectJjWorkspace(runtime, cwd);
+  },
 
-    ownsDiffType(diffType: string): boolean {
-      return (
-        JJ_DIFF_TYPES.has(diffType) || parseJjCommitDiffType(diffType) !== null
-      );
-    },
+  ownsDiffType(diffType: string): boolean {
+    return (
+      JJ_DIFF_TYPES.has(diffType) || parseJjCommitDiffType(diffType) !== null
+    );
+  },
 
-    getContext(cwd?: string): Promise<GitContext> {
-      return getJjContext(runtime, cwd);
-    },
+  getContext(cwd?: string): Promise<GitContext> {
+    return getJjContext(runtime, cwd);
+  },
 
-    runDiff(
-      diffType: DiffType,
-      defaultBranch: string,
-      cwd?: string,
-      options?: GitDiffOptions
-    ): Promise<DiffResult> {
-      return runJjDiff(runtime, diffType, defaultBranch, cwd, options);
-    },
+  runDiff(
+    diffType: DiffType,
+    defaultBranch: string,
+    cwd?: string,
+    options?: GitDiffOptions
+  ): Promise<DiffResult> {
+    return runJjDiff(runtime, diffType, defaultBranch, cwd, options);
+  },
 
-    getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?) {
-      return getJjFileContentsForDiff(
-        runtime,
-        diffType,
-        defaultBranch,
-        filePath,
-        oldPath,
-        cwd
-      );
-    },
+  getFileContents(diffType, defaultBranch, filePath, oldPath?, cwd?) {
+    return getJjFileContentsForDiff(
+      runtime,
+      diffType,
+      defaultBranch,
+      filePath,
+      oldPath,
+      cwd
+    );
+  },
 
-    getFileBytes(
+  getFileBytes(
+    diffType,
+    defaultBranch,
+    filePath,
+    oldPath,
+    side,
+    maxBytes,
+    cwd?
+  ) {
+    return getJjFileBytesForDiff(
+      runtime,
       diffType,
       defaultBranch,
       filePath,
       oldPath,
       side,
       maxBytes,
-      cwd?
-    ) {
-      return getJjFileBytesForDiff(
-        runtime,
-        diffType,
-        defaultBranch,
-        filePath,
-        oldPath,
-        side,
-        maxBytes,
-        cwd
-      );
-    },
+      cwd
+    );
+  },
 
-    getDiffFingerprint(diffType, defaultBranch, cwd?) {
-      return getJjDiffFingerprint(runtime, diffType, defaultBranch, cwd);
-    },
+  getDiffFingerprint(diffType, defaultBranch, cwd?) {
+    return getJjDiffFingerprint(runtime, diffType, defaultBranch, cwd);
+  },
 
-    supportsSnapshot: isJjSnapshotDiffType,
+  supportsSnapshot: isJjSnapshotDiffType,
 
-    materializeSnapshot(options: VcsSnapshotOptions): Promise<VcsSnapshot> {
-      return materializeJjSnapshot(runtime, gitRuntime, options);
-    },
-  };
-}
+  materializeSnapshot(options: VcsSnapshotOptions): Promise<VcsSnapshot> {
+    return materializeJjSnapshot(runtime, gitRuntime, options);
+  },
+});
 
 /** Create the provider for an actively checked-out GitButler workspace. */
-export function createGitButlerProvider(
+export const createGitButlerProvider = (
   runtime: ReviewGitButlerRuntime
-): VcsProvider {
-  return {
-    id: "gitbutler",
+): VcsProvider => ({
+  id: "gitbutler",
 
-    async detect(cwd?: string): Promise<boolean> {
-      return (await detectGitButlerWorkspace(runtime, cwd)) !== null;
-    },
+  async detect(cwd?: string): Promise<boolean> {
+    return (await detectGitButlerWorkspace(runtime, cwd)) !== null;
+  },
 
-    getRoot(cwd?: string): Promise<string | null> {
-      return detectGitButlerWorkspace(runtime, cwd);
-    },
+  getRoot(cwd?: string): Promise<string | null> {
+    return detectGitButlerWorkspace(runtime, cwd);
+  },
 
-    ownsDiffType(diffType: string): boolean {
-      return parseGitButlerDiffType(diffType) !== null;
-    },
+  ownsDiffType(diffType: string): boolean {
+    return parseGitButlerDiffType(diffType) !== null;
+  },
 
-    getContext(cwd?: string): Promise<GitContext> {
-      return getGitButlerContext(runtime, cwd);
-    },
+  getContext(cwd?: string): Promise<GitContext> {
+    return getGitButlerContext(runtime, cwd);
+  },
 
-    runDiff(
-      diffType: DiffType,
-      _defaultBranch: string,
-      cwd?: string,
-      options?: GitDiffOptions
-    ): Promise<DiffResult> {
-      return runGitButlerDiff(runtime, diffType, cwd, options);
-    },
+  runDiff(
+    diffType: DiffType,
+    _defaultBranch: string,
+    cwd?: string,
+    options?: GitDiffOptions
+  ): Promise<DiffResult> {
+    return runGitButlerDiff(runtime, diffType, cwd, options);
+  },
 
-    getFileContents(diffType, _defaultBranch, filePath, oldPath?, cwd?) {
-      return getGitButlerFileContentsForDiff(
-        runtime,
-        diffType,
-        filePath,
-        oldPath,
-        cwd
-      );
-    },
-
-    getFileBytes(
+  getFileContents(diffType, _defaultBranch, filePath, oldPath?, cwd?) {
+    return getGitButlerFileContentsForDiff(
+      runtime,
       diffType,
-      _defaultBranch,
+      filePath,
+      oldPath,
+      cwd
+    );
+  },
+
+  getFileBytes(
+    diffType,
+    _defaultBranch,
+    filePath,
+    oldPath,
+    side,
+    maxBytes,
+    cwd?
+  ) {
+    return getGitButlerFileBytesForDiff(
+      runtime,
+      diffType,
       filePath,
       oldPath,
       side,
       maxBytes,
-      cwd?
-    ) {
-      return getGitButlerFileBytesForDiff(
-        runtime,
-        diffType,
-        filePath,
-        oldPath,
-        side,
-        maxBytes,
-        cwd
-      );
-    },
+      cwd
+    );
+  },
 
-    getDiffFingerprint(diffType, _defaultBranch, cwd?, options?) {
-      return getGitButlerDiffFingerprint(runtime, diffType, cwd, options);
-    },
-  };
-}
+  getDiffFingerprint(diffType, _defaultBranch, cwd?, options?) {
+    return getGitButlerDiffFingerprint(runtime, diffType, cwd, options);
+  },
+});
 
-export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
+export const createVcsApi = (providers: readonly VcsProvider[]): VcsApi => {
   const providerList = [...providers];
   const defaultProvider =
     providerList.find((provider) => provider.id === "git") ?? providerList[0];
@@ -587,9 +580,11 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
   }
   const fallbackProvider: VcsProvider = defaultProvider;
 
-  async function collectDetectedProviders(
+  const collectDetectedProviders = async (
     cwd?: string
-  ): Promise<{ provider: VcsProvider; root: string | null; order: number }[]> {
+  ): Promise<
+    { provider: VcsProvider; root: string | null; order: number }[]
+  > => {
     const candidates: {
       provider: VcsProvider;
       root: string | null;
@@ -613,7 +608,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       }
     }
     return candidates;
-  }
+  };
 
   async function detectManagedVcs(
     cwd?: string,
@@ -642,14 +637,14 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
     return (await detectManagedVcs(cwd)) ?? fallbackProvider;
   }
 
-  function getProviderForDiffType(diffType: string): VcsProvider | null {
+  const getProviderForDiffType = (diffType: string): VcsProvider | null => {
     for (const provider of providerList) {
       if (provider.ownsDiffType(diffType)) {
         return provider;
       }
     }
     return null;
-  }
+  };
 
   function getProviderById(
     id: Exclude<VcsSelection, "auto">
@@ -657,7 +652,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
     return providerList.find((provider) => provider.id === id) ?? null;
   }
 
-  function formatVcsName(id: Exclude<VcsSelection, "auto">): string {
+  const formatVcsName = (id: Exclude<VcsSelection, "auto">): string => {
     switch (id) {
       case "git": {
         return "Git";
@@ -672,12 +667,12 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
         return "P4";
       }
     }
-  }
+  };
 
-  async function getProviderForSelection(
+  const getProviderForSelection = async (
     vcsType: VcsSelection | undefined,
     cwd?: string
-  ): Promise<VcsProvider> {
+  ): Promise<VcsProvider> => {
     if (!vcsType || vcsType === "auto") {
       return await detectVcs(cwd);
     }
@@ -691,41 +686,40 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       throw new Error(`${vcsName} workspace not found.`);
     }
     return provider;
-  }
+  };
 
-  async function getProviderForOperation(
+  const getProviderForOperation = async (
     diffType: string,
     cwd?: string
-  ): Promise<VcsProvider> {
-    return await (getProviderForDiffType(diffType) ?? detectVcs(cwd));
-  }
+  ): Promise<VcsProvider> =>
+    await (getProviderForDiffType(diffType) ?? detectVcs(cwd));
 
-  async function getContextWithProvider(
+  const getContextWithProvider = async (
     cwd?: string,
     vcsType?: VcsSelection
-  ): Promise<{ provider: VcsProvider; gitContext: GitContext }> {
+  ): Promise<{ provider: VcsProvider; gitContext: GitContext }> => {
     const provider = await getProviderForSelection(vcsType, cwd);
     return { provider, gitContext: await provider.getContext(cwd) };
-  }
+  };
 
-  function resolveRequestedDiffType(
+  const resolveRequestedDiffType = (
     provider: VcsProvider,
     gitContext: GitContext,
     requestedDiffType: DiffType | undefined,
     configuredDiffType: DiffType
-  ): DiffType {
+  ): DiffType => {
     if (requestedDiffType && provider.ownsDiffType(requestedDiffType)) {
       return requestedDiffType;
     }
     return resolveInitialDiffType(gitContext, configuredDiffType);
-  }
+  };
 
-  function resolveInitialBase(
+  const resolveInitialBase = (
     gitContext: GitContext,
     diffType: DiffType,
     requestedBase: string | undefined,
     ownsRequestedDiffType: boolean
-  ): string {
+  ): string => {
     if (gitContext.vcsType === "jj" || gitContext.vcsType === "gitbutler") {
       if (diffType === "jj-line" && ownsRequestedDiffType && requestedBase) {
         return requestedBase;
@@ -733,7 +727,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       return gitContext.defaultBranch;
     }
     return requestedBase ?? gitContext.defaultBranch;
-  }
+  };
 
   return {
     detectVcs,
@@ -823,9 +817,9 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
               requestedDiffType,
               effectiveDiffType: diffType,
               message: fallback.message,
-              ...(fallback.candidates !== undefined
-                ? { candidates: fallback.candidates }
-                : {}),
+              ...(fallback.candidates === undefined
+                ? {}
+                : { candidates: fallback.candidates }),
             },
           }
         : resultContext;
@@ -836,13 +830,13 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
         base: result.gitContext?.defaultBranch ?? base,
         rawPatch: result.patch,
         gitRef: result.label,
-        ...(result.error !== undefined ? { error: result.error } : {}),
-        ...(result.fingerprint !== undefined
-          ? { fingerprint: result.fingerprint }
-          : {}),
-        ...(result.fileIdentities !== undefined
-          ? { fileIdentities: result.fileIdentities }
-          : {}),
+        ...(result.error === undefined ? {} : { error: result.error }),
+        ...(result.fingerprint === undefined
+          ? {}
+          : { fingerprint: result.fingerprint }),
+        ...(result.fileIdentities === undefined
+          ? {}
+          : { fileIdentities: result.fileIdentities }),
       };
     },
 
@@ -988,7 +982,7 @@ export function createVcsApi(providers: readonly VcsProvider[]): VcsApi {
       return await provider.materializeSnapshot(options);
     },
   };
-}
+};
 
 export function resolveAvailableDiffType(
   gitContext: GitContext,
@@ -1030,12 +1024,12 @@ export function resolveInitialDiffType(
 const SNAPSHOT_TIMEOUT_MS = 20_000;
 const MAX_JJ_SNAPSHOT_PATCH_BYTES = 64 * 1024 * 1024;
 
-async function git(
+const git = async (
   runtime: ReviewGitRuntime,
   cwd: string,
   args: string[],
   stdin?: string
-): Promise<string> {
+): Promise<string> => {
   const result = await runtime.runGit(args, {
     cwd,
     stdin,
@@ -1051,26 +1045,25 @@ async function git(
     );
   }
   return result.stdout.trim();
-}
+};
 
-async function resolveCommit(
+const resolveCommit = async (
   runtime: ReviewGitRuntime,
   cwd: string,
   ref: string
-): Promise<string> {
-  return await git(runtime, cwd, [
+): Promise<string> =>
+  await git(runtime, cwd, [
     "rev-parse",
     "--verify",
     "--end-of-options",
     `${ref}^{commit}`,
   ]);
-}
 
-async function firstParent(
+const firstParent = async (
   runtime: ReviewGitRuntime,
   cwd: string,
   ref: string
-): Promise<string> {
+): Promise<string> => {
   try {
     return await resolveCommit(runtime, cwd, `${ref}^`);
   } catch {
@@ -1078,14 +1071,14 @@ async function firstParent(
       "Snapshot materialization requires a commit with a parent."
     );
   }
-}
+};
 
-async function commitIndex(
+const commitIndex = async (
   runtime: ReviewGitRuntime,
   cwd: string,
   parent: string | undefined,
   message: string
-): Promise<string> {
+): Promise<string> => {
   const tree = await git(runtime, cwd, ["write-tree"]);
   return await git(runtime, cwd, [
     "-c",
@@ -1098,13 +1091,13 @@ async function commitIndex(
     "-m",
     message,
   ]);
-}
+};
 
-async function applyPatchToIndex(
+const applyPatchToIndex = async (
   runtime: ReviewGitRuntime,
   cwd: string,
   patch: string
-): Promise<void> {
+): Promise<void> => {
   if (!patch.trim()) {
     return;
   }
@@ -1115,22 +1108,22 @@ async function applyPatchToIndex(
     ["apply", "--cached", "--binary", "--recount", "--whitespace=nowarn", "-"],
     normalizedPatch
   );
-}
+};
 
-function removeDirectoryBestEffort(path: string): void {
+const removeDirectoryBestEffort = (path: string): void => {
   try {
     rmSync(path, { recursive: true, force: true });
   } catch {
     // Snapshot cleanup must never replace the caller-visible analysis result.
   }
-}
+};
 
-async function createSyntheticSnapshot(
+const createSyntheticSnapshot = async (
   runtime: ReviewGitRuntime,
   sourceCwd: string,
   baseCommit: string,
   patches: readonly string[]
-): Promise<VcsSnapshot> {
+): Promise<VcsSnapshot> => {
   const tempRoot = await mkdtemp(
     join(tmpdir(), "plannotator-review-snapshot-")
   );
@@ -1173,7 +1166,7 @@ async function createSyntheticSnapshot(
     cleanup();
     throw error;
   }
-}
+};
 
 function supportsGitSnapshot(diffType: string): boolean {
   const effective = parseWorktreeDiffType(diffType)?.subType ?? diffType;
@@ -1311,13 +1304,13 @@ async function materializeGitSnapshot(
  * post-check only covers runtimes that ignore the option, so a 64 MB tree can
  * never be fully buffered just to be rejected afterwards.
  */
-async function jjSnapshotPatch(
+const jjSnapshotPatch = async (
   runtime: ReviewJjRuntime,
   options: VcsSnapshotOptions,
   from: string,
   to: string,
   filesets: readonly string[]
-): Promise<string> {
+): Promise<string> => {
   if (options.signal?.aborted) {
     throw new Error(
       "Snapshot materialization was superseded by a newer review snapshot."
@@ -1359,10 +1352,10 @@ async function jjSnapshotPatch(
     );
   }
   return result.stdout
-    .split(/(?=^diff --git )/m)
-    .filter((chunk) => !/^Binary files /m.test(chunk))
+    .split(/(?=^diff --git )/mu)
+    .filter((chunk) => !/^Binary files /mu.test(chunk))
     .join("");
-}
+};
 
 async function materializeJjSnapshot(
   jjRuntime: ReviewJjRuntime,

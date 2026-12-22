@@ -80,7 +80,7 @@ afterAll(async () => {
   }
 });
 
-async function denyWith(body: Record<string, unknown>) {
+const denyWith = async (body: Record<string, unknown>) => {
   const plan = `# Plan answered test ${Math.random().toString(36).slice(2, 10)}\n\nStep one.\n`;
   createdPlans.push(plan);
   const server = await startPlannotatorServer({
@@ -99,7 +99,7 @@ async function denyWith(body: Record<string, unknown>) {
   } finally {
     await server.stop();
   }
-}
+};
 
 const hookMessage = (decision: { feedback?: string; answersOnly?: boolean }) =>
   composePlanDeniedMessage(

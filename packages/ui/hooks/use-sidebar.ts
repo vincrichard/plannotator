@@ -24,10 +24,10 @@ export interface UseSidebarReturn<T extends string = SidebarTab> {
   toggleTab: (tab: T) => void;
 }
 
-export function useSidebar<T extends string = SidebarTab>(
+export const useSidebar = <T extends string = SidebarTab>(
   initialOpen: boolean,
   defaultTab?: T
-): UseSidebarReturn<T> {
+): UseSidebarReturn<T> => {
   const [isOpen, setIsOpen] = useState(initialOpen);
   const [activeTab, setActiveTab] = useState<T>((defaultTab ?? "toc") as T);
 
@@ -57,4 +57,4 @@ export function useSidebar<T extends string = SidebarTab>(
   );
 
   return { isOpen, activeTab, open, close, toggleTab };
-}
+};
