@@ -20,6 +20,7 @@ import type { InboxMessageWire } from "@plannotator/core/inbox-types";
 import { useEffect, useRef } from "react";
 
 import { isPersonReply } from "./folding";
+import { noCleanup, useLatest, useOnPairChange } from "./lifecycle";
 import { pageInFront } from "./sound";
 
 /** How long the first lines must stay on screen. */
@@ -121,8 +122,8 @@ export const latestAgentSeq = (thread: {
   }
   let latest: number | null = null;
   for (const message of thread.messages) {
-    if (message.author.kind === "agent") {
-      latest = Math.max(latest ?? 0, message.seq!);
+    if (message.author.kind === "agent" && message.seq !== undefined) {
+      latest = Math.max(latest ?? 0, message.seq);
     }
   }
   return latest;
@@ -199,7 +200,7 @@ const dialogOpen = (): boolean =>
  */
 const entranceShift = (article: HTMLElement): number => {
   if (
-    !article.hasAttribute("data-arrived") ||
+    article.dataset.arrived === undefined ||
     typeof window === "undefined" ||
     typeof window.getComputedStyle !== "function"
   ) {
@@ -209,9 +210,9 @@ const entranceShift = (article: HTMLElement): number => {
   if (!transform || transform === "none") {
     return 0;
   }
-  const values = /^matrix(3d)?\(([^)]*)\)$/u
-    .exec(transform)?.[2]
-    ?.split(",")
+  const values = /^matrix(?:3d)?\((?<values>[^)]*)\)$/u
+    .exec(transform)
+    ?.groups?.values?.split(",")
     .map(Number);
   if (!values) {
     return 0;
@@ -277,12 +278,9 @@ export const useSeenOnSight = ({
   pill,
   onSeen,
 }: SeenOnSightOptions): void => {
-  const onSeenRef = useRef(onSeen);
-  onSeenRef.current = onSeen;
-  const state = useRef({ covered, pill });
-  state.current = { covered, pill };
-  const candidatesRef = useRef(candidates);
-  candidatesRef.current = candidates;
+  const onSeenRef = useLatest(onSeen);
+  const state = useLatest({ covered, pill });
+  const candidatesRef = useLatest(candidates);
   const key = candidates.join(" ");
   const evaluateRef = useRef<(() => void) | null>(null);
   const timersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -297,9 +295,9 @@ export const useSeenOnSight = ({
   }, []);
 
   // A cover lifting (or falling), or the pill's band changing, decides again without restarting a dwell already running.
-  useEffect(() => {
+  useOnPairChange(covered, pill, () => {
     evaluateRef.current?.();
-  }, [covered, pill]);
+  });
 
   useEffect(() => {
     const currentCandidates = key.length === 0 ? [] : candidatesRef.current;
@@ -314,7 +312,7 @@ export const useSeenOnSight = ({
     }
     const body = bodyRef.current;
     if (!body || currentCandidates.length === 0) {
-      return;
+      return noCleanup;
     }
     const articleOf = (id: string) =>
       body.querySelector<HTMLElement>(
@@ -400,5 +398,5 @@ export const useSeenOnSight = ({
       document.removeEventListener("focusin", evaluate);
     };
     // The candidates by their ids (a new list each render).
-  }, [bodyRef, key]);
+  }, [bodyRef, key, candidatesRef, state, onSeenRef]);
 };

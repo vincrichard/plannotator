@@ -12,11 +12,10 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { markReadToast } from "./mark-read";
+import { NoDom, find, findAs, hasDom, must } from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
-const { InboxToast } = (
-  hasDom ? await import("./components/toast") : {}
-) as typeof import("./components/toast");
+const toastModule = hasDom ? await import("./components/toast") : null;
+const InboxToast = toastModule?.InboxToast ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -40,19 +39,24 @@ const render = (
   const copy = markReadToast(
     {
       subject: "Stripe 409 on the retry worker",
-      author: { name: "Claude Code", host: "claude-code" } as never,
+      author: {
+        kind: "agent",
+        name: "Claude Code",
+        host: "claude-code",
+        session: null,
+      },
       questions: {
         open: 1,
         picked: 0,
-        stopped: 1,
+        stopped: true,
         holds_up: [],
         prompt: null,
-      } as never,
+      },
     },
     1
   );
   act(() => {
-    root!.render(
+    must(root).render(
       <InboxToast
         toast={{ id: 1, ...copy, onUndo, onReply }}
         onDismiss={() => {}}
@@ -60,14 +64,16 @@ const render = (
       />
     );
   });
-  return host.querySelector("[data-inbox-toast]") as HTMLElement;
+  return find(host, "[data-inbox-toast]");
 };
 
 test.skipIf(!hasDom)("a phone: the short line and Undo, which undoes", () => {
   let undone = 0;
   const toast = render(
     true,
-    () => undone++,
+    () => {
+      undone += 1;
+    },
     () => {}
   );
   expect(toast.querySelector(".ib-tline")?.textContent).toBe(
@@ -83,7 +89,7 @@ test.skipIf(!hasDom)("a phone: the short line and Undo, which undoes", () => {
   );
   expect(buttons).toEqual(["Undo"]);
   act(() => {
-    (toast.querySelector("[data-toast-undo]") as HTMLButtonElement).click();
+    findAs(toast, "[data-toast-undo]", HTMLButtonElement).click();
   });
   expect(undone).toBe(1);
 });
@@ -95,7 +101,7 @@ test.skipIf(!hasDom)(
     document.body.append(host);
     root = createRoot(host);
     act(() => {
-      root!.render(
+      must(root).render(
         <InboxToast
           toast={{
             id: 2,
@@ -107,8 +113,8 @@ test.skipIf(!hasDom)(
         />
       );
     });
-    const toast = host.querySelector("[data-inbox-toast]") as HTMLElement;
-    const line = toast.querySelector(".ib-tline")!;
+    const toast = find(host, "[data-inbox-toast]");
+    const line = find(toast, ".ib-tline");
     expect(line.textContent).toBe(
       "The thread did not change: the Inbox could not be reached."
     );

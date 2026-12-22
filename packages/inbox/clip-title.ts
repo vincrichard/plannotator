@@ -30,8 +30,5 @@ export const titleIfClipped = (event: ReactPointerEvent<HTMLElement>): void => {
   }
 };
 
-function isClipped(el: HTMLElement): boolean {
-  return (
-    el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1
-  );
-}
+const isClipped = (el: HTMLElement): boolean =>
+  el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;

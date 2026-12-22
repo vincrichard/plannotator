@@ -8,6 +8,7 @@
  * notification, a link, a reload) goes to the screen under it as a new
  * entry, as every close does on a desktop.
  */
+import { isRecord } from "./values";
 
 /** The parts of `window.history` these use (a test hands in its own). */
 export type HistoryLike = Pick<History, "state" | "pushState" | "back">;
@@ -57,8 +58,8 @@ export const backTo = (
   if (pending !== null) {
     return true;
   }
-  const state = history.state as { ibFrom?: unknown } | null;
-  if (!state || state.ibFrom !== hash) {
+  const state: unknown = history.state;
+  if (!isRecord(state) || state.ibFrom !== hash) {
     return false;
   }
   pending = setTimeout(settle, 1000);

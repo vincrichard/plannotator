@@ -4,14 +4,16 @@ import {
 } from "@plannotator/core/inbox-types";
 import type { InboxAgentsModel } from "@plannotator/core/inbox-types";
 import { useEffect, useRef, useState } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent, ReactElement, ReactNode, RefObject } from "react";
 
 import type { AgentToolHost, SettingsModel } from "../api";
+import { pictureOf } from "../aria";
 import { formatBytes, formatCount, plural, tildePath } from "../format";
 import { HARNESSES } from "../harnesses";
 import type { ConnectContext } from "../harnesses";
 import { HostMark, Icon } from "../icons";
 import type { IconName } from "../icons";
+import { noCleanup, useLatest, useOnChange, withCleanup } from "../lifecycle";
 import {
   SETTINGS_SECTION_LABEL,
   SETTINGS_SECTIONS,
@@ -21,9 +23,11 @@ import type { SettingsSection } from "../settings-route";
 import { SidebarTrigger } from "../shell/sidebar";
 import type { InboxSound } from "../sound";
 import { useInboxTheme } from "../theme";
+import { hasText } from "../values";
 import { AgentsSettings } from "./agents-settings";
 import { ConnectPicker } from "./connect-picker";
 import { DevicesSection, devicesNeedAttention, usePhones } from "./devices";
+import type { PhonesState } from "./devices";
 
 const TOOL_HOSTS: { host: AgentToolHost; name: string }[] = [
   { host: "claude-code", name: "Claude Code" },
@@ -129,16 +133,17 @@ const SoundRow = ({ sound }: { sound: InboxSound }) => {
   const { enabled, volume } = sound.settings;
   const [live, setLive] = useState(volume);
   const slider = useRef<HTMLInputElement>(null);
-  const soundRef = useRef(sound);
-  soundRef.current = sound;
-  useEffect(() => {
+  const soundRef = useLatest(sound);
+  const [savedVolume, setSavedVolume] = useState(volume);
+  if (savedVolume !== volume) {
+    setSavedVolume(volume);
     setLive(volume);
-  }, [volume]);
+  }
   // React's onChange is the input event; letting go is the native change event.
   useEffect(() => {
     const el = slider.current;
     if (!el) {
-      return;
+      return noCleanup;
     }
     const release = () => {
       const next = Number(el.value);
@@ -149,7 +154,7 @@ const SoundRow = ({ sound }: { sound: InboxSound }) => {
     return () => {
       el.removeEventListener("change", release);
     };
-  }, []);
+  }, [soundRef]);
   return (
     <>
       <div className="ib-prow" data-settings-sound={enabled ? "on" : "off"}>
@@ -191,19 +196,17 @@ const SoundRow = ({ sound }: { sound: InboxSound }) => {
           <Switch
             on={enabled}
             labelledBy="ib-sound-label"
-            onClick={() => void sound.setEnabled(!enabled)}
+            onClick={() => {
+              void sound.setEnabled(!enabled);
+            }}
           />
         </span>
       </div>
       {enabled && !sound.armed && (
-        <div
-          className="ib-callout ib-in-card"
-          role="status"
-          data-sound-click-hint=""
-        >
+        <output className="ib-callout ib-in-card" data-sound-click-hint="">
           <Icon name="clickHere" />
           <span>Click once in this tab to allow sound.</span>
-        </div>
+        </output>
       )}
     </>
   );
@@ -452,7 +455,7 @@ const DeleteLink = ({
   const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
   useEffect(() => {
     if (state !== "confirm") {
-      return;
+      return noCleanup;
     }
     const timer = setTimeout(() => {
       setState("idle");
@@ -480,7 +483,7 @@ const DeleteLink = ({
           return;
         }
         setState("busy");
-        onDelete().finally(() => {
+        void withCleanup(onDelete, () => {
           setState("idle");
         });
       }}
@@ -535,7 +538,9 @@ const StoreTable = ({
                 <DeleteLink
                   label="Delete project"
                   what={project.name}
-                  onDelete={() => onDeleteProject(project.id)}
+                  onDelete={async () => {
+                    await onDeleteProject(project.id);
+                  }}
                 />
               </td>
             </tr>,
@@ -547,13 +552,15 @@ const StoreTable = ({
                     data-store-thread={thread.thread_id}
                   >
                     <td>{thread.subject ?? "(no subject)"}</td>
-                    <td className="ib-n ib-n-threads" />
+                    <td className="ib-n ib-n-threads">&nbsp;</td>
                     <td className="ib-n">{formatBytes(thread.bytes)}</td>
                     <td className="ib-a">
                       <DeleteLink
                         label="Delete thread"
                         what={thread.subject ?? "this thread"}
-                        onDelete={() => onDeleteThread(thread.thread_id)}
+                        onDelete={async () => {
+                          await onDeleteThread(thread.thread_id);
+                        }}
                       />
                     </td>
                   </tr>
@@ -584,7 +591,7 @@ const StoreTable = ({
             <td className="ib-n">
               {formatBytes(rest.reduce((n, p) => n + p.bytes, 0))}
             </td>
-            <td className="ib-a" />
+            <td className="ib-a">&nbsp;</td>
           </tr>
         )}
       </tbody>
@@ -603,6 +610,427 @@ const LEDE: Record<SettingsSection, string> = {
   about: "The version, and how Plannotator keeps itself up to date.",
 };
 
+const THEME_WORDS = {
+  system: "Match system",
+  light: "Light",
+  dark: "Dark",
+} as const;
+
+/** One name as it is, several counted, or `none`. */
+const oneOrCount = (names: string[], none: string): string => {
+  const [first] = names;
+  if (first === undefined) {
+    return none;
+  }
+  return names.length === 1 ? first : `${names.length} agents`;
+};
+
+const agentsWithInbox = (
+  settings: SettingsModel,
+  agents: InboxAgentsModel | null | undefined
+): string =>
+  agents
+    ? oneOrCount(
+        agents.agents
+          .filter((row) => row.detected && row.reach.on)
+          .map((row) => row.label),
+        "None"
+      )
+    : oneOrCount(
+        TOOL_HOSTS.filter(({ host }) => settings.inbox_tool.hosts[host]).map(
+          ({ name }) => name
+        ),
+        "Off"
+      );
+
+/** What the phone's list of sections says beside each one. */
+interface SectionFacts {
+  settings: SettingsModel;
+  mode: keyof typeof THEME_WORDS;
+  agents: InboxAgentsModel | null | undefined;
+  pairedPhones: number;
+  archivedTotal: number;
+}
+
+const SECTION_VALUE: Record<SettingsSection, (facts: SectionFacts) => string> =
+  {
+    general: ({ mode }) => THEME_WORDS[mode],
+    agents: ({ settings, agents }) => agentsWithInbox(settings, agents),
+    devices: ({ settings, pairedPhones }) => {
+      if (pairedPhones > 0) {
+        return plural(pairedPhones, "phone");
+      }
+      return settings.tailscale?.on === true ? "Over your tailnet" : "";
+    },
+    archived: ({ archivedTotal }) =>
+      archivedTotal > 0 ? formatCount(archivedTotal) : "",
+    storage: ({ settings }) => formatBytes(settings.store.bytes),
+    about: ({ settings }) => settings.version,
+  };
+
+/** What a section's link carries besides its name: the archived count, or a dot for something to look at. */
+interface SectionBadges {
+  archivedTotal: number;
+  aboutDot: boolean;
+  devicesDot: boolean;
+}
+
+const SectionBadge = ({
+  id,
+  badges,
+}: {
+  id: SettingsSection;
+  badges: SectionBadges;
+}) => {
+  if (id === "archived" && badges.archivedTotal > 0) {
+    return (
+      <span className="ib-scount">{formatCount(badges.archivedTotal)}</span>
+    );
+  }
+  if (id === "about" && badges.aboutDot) {
+    return (
+      <span className="ib-dot" {...pictureOf("A new version is available")} />
+    );
+  }
+  if (id === "devices" && badges.devicesDot) {
+    return (
+      <span
+        className="ib-dot ib-warn"
+        {...pictureOf("Something here is not working")}
+      />
+    );
+  }
+  return null;
+};
+
+/** Follow a section's link in the page; a modified click is the browser's (a new tab, a new window). */
+type Go = (
+  next: SettingsSection | null
+) => (event: MouseEvent<HTMLAnchorElement>) => void;
+
+const LoadError = ({
+  error,
+  onRetry,
+}: {
+  error: string | null;
+  onRetry?: () => void;
+}) => (
+  <div className="ib-callout ib-err" role="alert" data-settings-load-error="">
+    <Icon name="xCircle" />
+    <span>
+      <b>Settings did not load.</b> {error} It may have stopped: run{" "}
+      <code>plannotator inbox</code>, then{" "}
+      <button type="button" className="ib-lnk" onClick={onRetry}>
+        Try again
+      </button>
+      .
+    </span>
+  </div>
+);
+
+const Skeleton = () => (
+  <>
+    <div className="ib-skel" aria-hidden="true" />
+    <div className="ib-skel" aria-hidden="true" />
+  </>
+);
+
+const SectionNav = ({
+  section,
+  badges,
+  go,
+}: {
+  section: SettingsSection | null;
+  badges: SectionBadges;
+  go: Go;
+}) => (
+  <nav className="ib-snav" aria-label="Settings sections">
+    <div className="ib-eyebrow" aria-hidden="true">
+      Settings
+    </div>
+    <ul>
+      {SETTINGS_SECTIONS.map((id) => (
+        <li key={id}>
+          <a
+            href={`#${settingsHash({ section: id })}`}
+            aria-current={id === section ? "page" : undefined}
+            onClick={go(id)}
+            data-settings-link={id}
+          >
+            <Icon name={SECTION_ICON[id]} />
+            {SETTINGS_SECTION_LABEL[id]}
+            <SectionBadge id={id} badges={badges} />
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+);
+
+const PHONE_GROUPS = [
+  { label: "Settings", sections: SETTINGS_SECTIONS.slice(0, 3) },
+  { label: "Your data and Plannotator", sections: SETTINGS_SECTIONS.slice(3) },
+];
+
+/** A phone's `#settings`: the sections, each with what it is set to. */
+const SectionList = ({
+  listRef,
+  facts,
+  badges,
+  go,
+  children,
+}: {
+  listRef: RefObject<HTMLDivElement | null>;
+  facts: SectionFacts | null;
+  badges: SectionBadges;
+  go: Go;
+  children: ReactNode;
+}) => (
+  <div className="ib-plist" data-settings-list="" ref={listRef}>
+    <div className="ib-plist-h">
+      <SidebarTrigger />
+      <h1>Settings</h1>
+    </div>
+    {PHONE_GROUPS.map(({ label, sections }) => (
+      <ul className="ib-card" key={label} aria-label={label}>
+        {sections.map((id) => (
+          <li key={id}>
+            <a
+              href={`#${settingsHash({ section: id })}`}
+              onClick={go(id)}
+              data-settings-link={id}
+            >
+              <span className="ib-tile">
+                <Icon name={SECTION_ICON[id]} />
+              </span>
+              {SETTINGS_SECTION_LABEL[id]}
+              <span className="ib-v">
+                {facts ? SECTION_VALUE[id](facts) : ""}
+              </span>
+              {/* The archived count is the row's value here; only the dots add to it. */}
+              {id !== "archived" && <SectionBadge id={id} badges={badges} />}
+              <Icon name="chevR" size={15} className="ib-chev" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    ))}
+    {children}
+  </div>
+);
+
+const StorageSection = ({
+  store,
+  onDeleteThread,
+  onDeleteProject,
+}: {
+  store: SettingsModel["store"];
+  onDeleteThread: (threadId: string) => Promise<void>;
+  onDeleteProject: (projectId: string) => Promise<void>;
+}) => (
+  <section className="ib-sgroup" aria-labelledby="ib-g-store">
+    <h2 id="ib-g-store">By project</h2>
+    <p>
+      Delete asks twice. A deleted thread or project cannot be brought back.
+    </p>
+    {store.projects.length > 0 ? (
+      <div className="ib-card">
+        <StoreTable
+          store={store}
+          onDeleteThread={onDeleteThread}
+          onDeleteProject={onDeleteProject}
+        />
+      </div>
+    ) : (
+      <div className="ib-card ib-sempty">
+        <Icon name="disk" />
+        Nothing stored yet.
+      </div>
+    )}
+  </section>
+);
+
+const Lede = ({
+  section,
+  settings,
+}: {
+  section: SettingsSection;
+  settings: SettingsModel;
+}) => {
+  if (section === "storage") {
+    return (
+      <p className="ib-lede">
+        <b data-store-bytes={settings.store.bytes}>
+          {formatBytes(settings.store.bytes)}
+        </b>{" "}
+        in {tildePath(settings.store.dir, settings.home)}: messages, attached
+        files as they were sent, and annotations.
+      </p>
+    );
+  }
+  return (
+    <p className="ib-lede">
+      {section === "devices" && !settings.phones
+        ? "Browsers on your other devices."
+        : LEDE[section]}
+    </p>
+  );
+};
+
+/** The sections drawn from the settings; the window hands Settings the other two. */
+type ReadSection = Exclude<SettingsSection, "archived" | "about">;
+
+/** The section on screen, once the settings are read. */
+const SectionBody = ({
+  section,
+  settings,
+  phones,
+  page,
+}: {
+  section: ReadSection;
+  settings: SettingsModel;
+  phones: PhonesState | null;
+  page: SettingsPageProps;
+}) => {
+  const {
+    onToggleNotifications,
+    onToggleTool,
+    onToggleTailscale,
+    onDeleteThread,
+    onDeleteProject,
+  } = page;
+  const bodies: Record<ReadSection, () => ReactElement> = {
+    general: () => (
+      <GeneralSection
+        settings={settings}
+        permission={page.permission}
+        onToggleNotifications={onToggleNotifications}
+        {...(page.sound === undefined ? {} : { sound: page.sound })}
+      />
+    ),
+    agents: () => (
+      <AgentsSection
+        settings={settings}
+        context={page.context}
+        onToggleTool={onToggleTool}
+        {...(page.agents === undefined ? {} : { agents: page.agents })}
+        {...(page.onAgents === undefined ? {} : { onAgents: page.onAgents })}
+      />
+    ),
+    devices: () => (
+      <DevicesSection
+        phones={phones}
+        tailscale={settings.tailscale}
+        via={settings.via ?? "local"}
+        tailscaleBusy={page.tailscaleBusy}
+        onToggleTailscale={onToggleTailscale}
+        pairing={page.pairing === true && phones !== null}
+        onPairing={(open) => page.onPairing?.(open)}
+      />
+    ),
+    storage: () => (
+      <StorageSection
+        store={settings.store}
+        onDeleteThread={onDeleteThread}
+        onDeleteProject={onDeleteProject}
+      />
+    ),
+  };
+  return bodies[section]();
+};
+
+/** One section's page: its title, its lede and its groups, or why they did not load. */
+const SectionPage = ({
+  section,
+  headingRef,
+  phones,
+  page,
+  go,
+}: {
+  section: SettingsSection;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  phones: PhonesState | null;
+  page: SettingsPageProps;
+  go: Go;
+}) => {
+  const { settings, error, onRetry, phone = false } = page;
+  return (
+    <div className="ib-spg" data-settings-section={section}>
+      {phone && (
+        <div className="ib-sphead">
+          <a href="#settings" className="ib-pback" onClick={go(null)}>
+            <Icon name="chevL" /> Settings
+          </a>
+        </div>
+      )}
+      <h1 ref={headingRef} tabIndex={-1}>
+        {SETTINGS_SECTION_LABEL[section]}
+      </h1>
+      {!settings && error !== null && (
+        <LoadError
+          error={error}
+          {...(onRetry === undefined ? {} : { onRetry })}
+        />
+      )}
+      {settings ? (
+        <>
+          <Lede section={section} settings={settings} />
+          {hasText(error) && (
+            <div
+              className="ib-callout ib-err"
+              role="alert"
+              data-settings-error=""
+            >
+              <Icon name="xCircle" />
+              <span>{error}</span>
+            </div>
+          )}
+          {section === "about" && page.about}
+          {section === "archived" &&
+            (page.archived ?? (
+              <div className="ib-card ib-sempty">
+                <Icon name="archive" />
+                Archived threads are listed here.
+              </div>
+            ))}
+          {section !== "about" && section !== "archived" && (
+            <SectionBody
+              section={section}
+              settings={settings}
+              phones={phones}
+              page={page}
+            />
+          )}
+        </>
+      ) : (
+        <Skeleton />
+      )}
+    </div>
+  );
+};
+
+/** A new section takes focus to its heading, so a keyboard or screen reader starts at the top of it. Back to a phone's list of sections ("‹ Settings"), focus goes to the row of the section just left. Never on the first load. */
+const useSectionFocus = (section: SettingsSection | null) => {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const shown = useRef<{ section: SettingsSection | null } | null>(null);
+  useOnChange(section, (now) => {
+    const before = shown.current;
+    shown.current = { section: now };
+    if (before === null) {
+      return;
+    }
+    if (now !== null) {
+      headingRef.current?.focus();
+    } else if (before.section) {
+      listRef.current
+        ?.querySelector<HTMLElement>(`[data-settings-link="${before.section}"]`)
+        ?.focus();
+    }
+  });
+  return { headingRef, listRef };
+};
+
 /**
  * Settings (design of record `.product/approved/inbox-settings-tabs/`,
  * Workspaces' SettingsFrame in the Inbox's scale): a focused page with
@@ -611,67 +1039,22 @@ const LEDE: Record<SettingsSection, string> = {
  * phone, a list of the sections, then one section with "‹ Settings".
  */
 export const SettingsPage = (props: SettingsPageProps) => {
-  const {
-    settings,
-    context,
-    error,
-    onToggleTool,
-    onToggleTailscale,
-    tailscaleBusy,
-    permission,
-    onToggleNotifications,
-    onDeleteThread,
-    onDeleteProject,
-    about,
-    aboutDot,
-    sound,
-    archived,
-    archivedTotal,
-    pairing = false,
-    onSection,
-    onPairing,
-    onBack,
-    onRetry,
-    phone = false,
-  } = props;
+  const { settings, error, onSection, onBack, onRetry, phone = false } = props;
   const section: SettingsSection | null =
     props.section ?? (phone ? null : "general");
   const phonesOn = settings?.phones === true;
-  const phones = usePhones(phonesOn);
-  const via = settings?.via ?? "local";
+  const phonesState = usePhones(phonesOn);
+  const phones = phonesOn ? phonesState : null;
   const { mode } = useInboxTheme();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const firstSection = useRef(true);
+  const { headingRef, listRef } = useSectionFocus(section);
+  const archivedTotal = props.archivedTotal ?? 0;
+  const badges: SectionBadges = {
+    archivedTotal,
+    aboutDot: props.aboutDot === true,
+    devicesDot: devicesNeedAttention(phones, settings?.tailscale),
+  };
 
-  // A new section takes focus to its heading, so a keyboard or screen reader starts at the top of it. Back to
-  // a phone's list of sections ("‹ Settings"), focus goes to the row of the section just left.
-  const lastSection = useRef<SettingsSection | null>(section);
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const left = lastSection.current;
-    lastSection.current = section;
-    if (firstSection.current) {
-      firstSection.current = false;
-      return;
-    }
-    if (section === null) {
-      if (left) {
-        list.current
-          ?.querySelector<HTMLElement>(`[data-settings-link="${left}"]`)
-          ?.focus();
-      }
-      return;
-    }
-    heading.current?.focus();
-  }, [section]);
-
-  const devicesDot = devicesNeedAttention(
-    phonesOn ? phones : null,
-    settings?.tailscale
-  );
-  const loadFailed = !settings && error !== null;
-
-  const go = (next: SettingsSection | null) => (event: MouseEvent) => {
+  const go: Go = (next) => (event) => {
     if (
       event.metaKey ||
       event.ctrlKey ||
@@ -684,268 +1067,6 @@ export const SettingsPage = (props: SettingsPageProps) => {
     event.preventDefault();
     onSection?.(next);
   };
-
-  const badge = (id: SettingsSection): ReactNode => {
-    if (id === "archived" && archivedTotal) {
-      return <span className="ib-scount">{formatCount(archivedTotal)}</span>;
-    }
-    if (id === "about" && aboutDot) {
-      return (
-        <span
-          className="ib-dot"
-          aria-label="A new version is available"
-          role="img"
-        />
-      );
-    }
-    if (id === "devices" && devicesDot) {
-      return (
-        <span
-          className="ib-dot ib-warn"
-          aria-label="Something here is not working"
-          role="img"
-        />
-      );
-    }
-    return null;
-  };
-
-  /** The phone list's value beside each section. */
-  const value = (id: SettingsSection): string => {
-    if (!settings) {
-      return "";
-    }
-    switch (id) {
-      case "general": {
-        return mode === "system"
-          ? "Match system"
-          : mode === "light"
-            ? "Light"
-            : "Dark";
-      }
-      case "agents": {
-        if (props.agents) {
-          const connected = props.agents.agents
-            .filter((row) => row.detected && row.reach.on)
-            .map((row) => row.label);
-          return connected.length === 0
-            ? "None"
-            : connected.length === 1
-              ? (connected[0] ?? "None")
-              : `${connected.length} agents`;
-        }
-        const on = TOOL_HOSTS.filter(
-          ({ host }) => settings.inbox_tool.hosts[host]
-        ).map(({ name }) => name);
-        return on.length === 0
-          ? "Off"
-          : on.length === 1
-            ? (on[0] ?? "Off")
-            : `${on.length} agents`;
-      }
-      case "devices": {
-        if (phonesOn && phones.devices && phones.devices.length > 0) {
-          return plural(phones.devices.length, "phone");
-        }
-        return settings.tailscale?.on ? "Over your tailnet" : "";
-      }
-      case "archived": {
-        return archivedTotal ? formatCount(archivedTotal) : "";
-      }
-      case "storage": {
-        return formatBytes(settings.store.bytes);
-      }
-      case "about": {
-        return settings.version;
-      }
-    }
-  };
-
-  let body: ReactNode = null;
-  if (section && settings) {
-    switch (section) {
-      case "general": {
-        body = (
-          <GeneralSection
-            settings={settings}
-            permission={permission}
-            onToggleNotifications={onToggleNotifications}
-            {...(sound === undefined ? {} : { sound })}
-          />
-        );
-        break;
-      }
-      case "agents": {
-        body = (
-          <AgentsSection
-            settings={settings}
-            context={context}
-            onToggleTool={onToggleTool}
-            {...(props.agents === undefined ? {} : { agents: props.agents })}
-            {...(props.onAgents === undefined
-              ? {}
-              : { onAgents: props.onAgents })}
-          />
-        );
-        break;
-      }
-      case "devices": {
-        body = (
-          <DevicesSection
-            phones={phonesOn ? phones : null}
-            tailscale={settings.tailscale}
-            via={via}
-            tailscaleBusy={tailscaleBusy}
-            onToggleTailscale={onToggleTailscale}
-            pairing={pairing && phonesOn}
-            onPairing={(open) => onPairing?.(open)}
-          />
-        );
-        break;
-      }
-      case "archived": {
-        body = archived ?? (
-          <div className="ib-card ib-sempty">
-            <Icon name="archive" />
-            Archived threads are listed here.
-          </div>
-        );
-        break;
-      }
-      case "storage": {
-        body = (
-          <section className="ib-sgroup" aria-labelledby="ib-g-store">
-            <h2 id="ib-g-store">By project</h2>
-            <p>
-              Delete asks twice. A deleted thread or project cannot be brought
-              back.
-            </p>
-            {settings.store.projects.length > 0 ? (
-              <div className="ib-card">
-                <StoreTable
-                  store={settings.store}
-                  onDeleteThread={onDeleteThread}
-                  onDeleteProject={onDeleteProject}
-                />
-              </div>
-            ) : (
-              <div className="ib-card ib-sempty">
-                <Icon name="disk" />
-                Nothing stored yet.
-              </div>
-            )}
-          </section>
-        );
-        break;
-      }
-      case "about": {
-        body = about;
-        break;
-      }
-    }
-  }
-
-  const lede =
-    section === "storage" && settings ? (
-      <p className="ib-lede">
-        <b data-store-bytes={settings.store.bytes}>
-          {formatBytes(settings.store.bytes)}
-        </b>{" "}
-        in {tildePath(settings.store.dir, settings.home)}: messages, attached
-        files as they were sent, and annotations.
-      </p>
-    ) : section === "devices" && settings && !phonesOn ? (
-      <p className="ib-lede">Browsers on your other devices.</p>
-    ) : section ? (
-      <p className="ib-lede">{LEDE[section]}</p>
-    ) : null;
-
-  const page =
-    phone && section === null ? (
-      <div className="ib-plist" data-settings-list="" ref={list}>
-        <div className="ib-plist-h">
-          <SidebarTrigger />
-          <h1>Settings</h1>
-        </div>
-        {[SETTINGS_SECTIONS.slice(0, 3), SETTINGS_SECTIONS.slice(3)].map(
-          (group, i) => (
-            <ul
-              className="ib-card"
-              key={i}
-              aria-label={i === 0 ? "Settings" : "Your data and Plannotator"}
-            >
-              {group.map((id) => (
-                <li key={id}>
-                  <a
-                    href={`#${settingsHash({ section: id })}`}
-                    onClick={go(id)}
-                    data-settings-link={id}
-                  >
-                    <span className="ib-tile">
-                      <Icon name={SECTION_ICON[id]} />
-                    </span>
-                    {SETTINGS_SECTION_LABEL[id]}
-                    <span className="ib-v">{value(id)}</span>
-                    {/* The archived count is the row's value here; only the dots add to it. */}
-                    {id !== "archived" && badge(id)}
-                    <Icon name="chevR" size={15} className="ib-chev" />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )
-        )}
-        {loadFailed && (
-          <LoadError
-            error={error}
-            {...(onRetry === undefined ? {} : { onRetry })}
-          />
-        )}
-      </div>
-    ) : (
-      <div className="ib-spg" data-settings-section={section ?? "general"}>
-        {phone && (
-          <div className="ib-sphead">
-            <a href="#settings" className="ib-pback" onClick={go(null)}>
-              <Icon name="chevL" /> Settings
-            </a>
-          </div>
-        )}
-        <h1 ref={heading} tabIndex={-1}>
-          {section ? SETTINGS_SECTION_LABEL[section] : "General"}
-        </h1>
-        {loadFailed ? (
-          <>
-            <LoadError
-              error={error}
-              {...(onRetry === undefined ? {} : { onRetry })}
-            />
-            <div className="ib-skel" aria-hidden="true" />
-            <div className="ib-skel" aria-hidden="true" />
-          </>
-        ) : settings ? (
-          <>
-            {lede}
-            {error && settings && (
-              <div
-                className="ib-callout ib-err"
-                role="alert"
-                data-settings-error=""
-              >
-                <Icon name="xCircle" />
-                <span>{error}</span>
-              </div>
-            )}
-            {body}
-          </>
-        ) : (
-          <>
-            <div className="ib-skel" aria-hidden="true" />
-            <div className="ib-skel" aria-hidden="true" />
-          </>
-        )}
-      </div>
-    );
 
   return (
     <div className="ib-spage ib-sframe" aria-label="Settings">
@@ -961,54 +1082,40 @@ export const SettingsPage = (props: SettingsPageProps) => {
           </button>
         )}
         <div className="ib-scols">
-          {!phone && (
-            <nav className="ib-snav" aria-label="Settings sections">
-              <div className="ib-eyebrow" aria-hidden="true">
-                Settings
-              </div>
-              <ul>
-                {SETTINGS_SECTIONS.map((id) => (
-                  <li key={id}>
-                    <a
-                      href={`#${settingsHash({ section: id })}`}
-                      aria-current={id === section ? "page" : undefined}
-                      onClick={go(id)}
-                      data-settings-link={id}
-                    >
-                      <Icon name={SECTION_ICON[id]} />
-                      {SETTINGS_SECTION_LABEL[id]}
-                      {badge(id)}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+          {!phone && <SectionNav section={section} badges={badges} go={go} />}
+          {section === null ? (
+            <SectionList
+              listRef={listRef}
+              facts={
+                settings && {
+                  settings,
+                  mode,
+                  agents: props.agents,
+                  pairedPhones: phones?.devices?.length ?? 0,
+                  archivedTotal,
+                }
+              }
+              badges={badges}
+              go={go}
+            >
+              {!settings && error !== null && (
+                <LoadError
+                  error={error}
+                  {...(onRetry === undefined ? {} : { onRetry })}
+                />
+              )}
+            </SectionList>
+          ) : (
+            <SectionPage
+              section={section}
+              headingRef={headingRef}
+              phones={phones}
+              page={props}
+              go={go}
+            />
           )}
-          {page}
         </div>
       </div>
     </div>
   );
 };
-
-function LoadError({
-  error,
-  onRetry,
-}: {
-  error: string | null;
-  onRetry?: () => void;
-}) {
-  return (
-    <div className="ib-callout ib-err" role="alert" data-settings-load-error="">
-      <Icon name="xCircle" />
-      <span>
-        <b>Settings did not load.</b> {error} It may have stopped: run{" "}
-        <code>plannotator inbox</code>, then{" "}
-        <button type="button" className="ib-lnk" onClick={onRetry}>
-          Try again
-        </button>
-        .
-      </span>
-    </div>
-  );
-}

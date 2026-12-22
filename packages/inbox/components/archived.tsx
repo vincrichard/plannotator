@@ -1,11 +1,13 @@
 import type { InboxListRow } from "@plannotator/core/inbox-types";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { inboxApi } from "../api";
 import type { ArchivedModel } from "../api";
 import { titleIfClipped } from "../clip-title";
 import { agentName, dayWords, formatCount, plural } from "../format";
 import { AuthorMark, Icon } from "../icons";
+import { useOnChange, withCleanup } from "../lifecycle";
+import { hasText } from "../values";
 
 /** Rows the block reads at a time ("Show more" reads the next ones). The server allows up to 200 per read. */
 export const ARCHIVED_PAGE = 50;
@@ -33,20 +35,20 @@ interface Loaded {
 
 /** Read the first `count` archived rows, as many reads as the server's page limit needs. */
 const readArchived = async (count: number): Promise<Loaded> => {
-  const rows: InboxListRow[] = [];
-  let model: ArchivedModel | null = null;
-  do {
-    model = await inboxApi.archived({
-      offset: rows.length,
-      limit: Math.min(READ_MAX, count - rows.length),
+  // Each page starts where the last one ended.
+  const readFrom = async (before: InboxListRow[]): Promise<Loaded> => {
+    const model = await inboxApi.archived({
+      offset: before.length,
+      limit: Math.min(READ_MAX, count - before.length),
     });
-    rows.push(...model.threads);
-  } while (
-    rows.length < count &&
-    rows.length < model.total &&
-    model.threads.length > 0
-  );
-  return { projects: model.projects, total: model.total, rows };
+    const rows = [...before, ...model.threads];
+    return rows.length < count &&
+      rows.length < model.total &&
+      model.threads.length > 0
+      ? await readFrom(rows)
+      : { projects: model.projects, total: model.total, rows };
+  };
+  return await readFrom([]);
 };
 
 /** One archived thread: no project label, since a header names it when several projects have some. */
@@ -65,7 +67,7 @@ const ArchivedRow = ({
       <AuthorMark author={row.author} />
       <span className="ib-arcinfo">
         <span className="ib-arcsub">
-          {row.thread_name && (
+          {hasText(row.thread_name) && (
             <span className="ib-key">
               <span className="ib-keyt" dir="auto" data-clip="">
                 {row.thread_name}
@@ -78,7 +80,7 @@ const ArchivedRow = ({
         </span>
         <span className="ib-d">
           {agentName(row.author)} · Archived{" "}
-          {row.resolved_at ? dayWords(row.resolved_at) : ""} ·{" "}
+          {hasText(row.resolved_at) ? dayWords(row.resolved_at) : ""} ·{" "}
           {plural(row.message_count, "message")}
         </span>
       </span>
@@ -140,7 +142,8 @@ export const ArchivedBlock = ({
   const generation = useRef(0);
 
   const load = useCallback(async () => {
-    const mine = ++generation.current;
+    generation.current += 1;
+    const mine = generation.current;
     try {
       const next = await readArchived(want.current);
       if (mine !== generation.current) {
@@ -155,32 +158,37 @@ export const ArchivedBlock = ({
     }
   }, []);
 
-  useEffect(() => {
+  useOnChange(refreshKey, () => {
     void load();
-  }, [load, refreshKey]);
+  });
 
   const showMore = async () => {
     if (!loaded) {
       return;
     }
     setMore(true);
-    try {
-      const page = await inboxApi.archived({
-        offset: loaded.rows.length,
-        limit: ARCHIVED_PAGE,
-      });
-      const seen = new Set(loaded.rows.map((row) => row.thread_id));
-      const rows = [
-        ...loaded.rows,
-        ...page.threads.filter((row) => !seen.has(row.thread_id)),
-      ];
-      want.current = Math.max(want.current, rows.length);
-      setLoaded({ projects: page.projects, total: page.total, rows });
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : String(error_));
-    } finally {
-      setMore(false);
-    }
+    await withCleanup(
+      async () => {
+        try {
+          const page = await inboxApi.archived({
+            offset: loaded.rows.length,
+            limit: ARCHIVED_PAGE,
+          });
+          const seen = new Set(loaded.rows.map((row) => row.thread_id));
+          const rows = [
+            ...loaded.rows,
+            ...page.threads.filter((row) => !seen.has(row.thread_id)),
+          ];
+          want.current = Math.max(want.current, rows.length);
+          setLoaded({ projects: page.projects, total: page.total, rows });
+        } catch (error_) {
+          setError(error_ instanceof Error ? error_.message : String(error_));
+        }
+      },
+      () => {
+        setMore(false);
+      }
+    );
   };
 
   const unarchive = async (row: InboxListRow) => {
@@ -215,7 +223,9 @@ export const ArchivedBlock = ({
           key={row.thread_id}
           row={row}
           busy={busy !== null}
-          onUnarchive={() => void unarchive(row)}
+          onUnarchive={() => {
+            void unarchive(row);
+          }}
         />
       ))}
     </ul>
@@ -274,14 +284,16 @@ export const ArchivedBlock = ({
               className="ib-btn ib-sm"
               disabled={more}
               data-archived-more=""
-              onClick={() => void showMore()}
+              onClick={() => {
+                void showMore();
+              }}
             >
               Show {Math.min(ARCHIVED_PAGE, left)} more
             </button>
           </span>
         </div>
       )}
-      {error && <div className="ib-error">{error}</div>}
+      {hasText(error) && <div className="ib-error">{error}</div>}
     </div>
   );
 };

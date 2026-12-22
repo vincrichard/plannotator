@@ -94,8 +94,8 @@ export const isEditableTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof Element)) {
     return false;
   }
-  const el = target as HTMLElement;
-  if (el.isContentEditable) {
+  const el = target;
+  if (el instanceof HTMLElement && el.isContentEditable) {
     return true;
   }
   if (el.closest('[contenteditable]:not([contenteditable="false"])')) {
@@ -105,7 +105,7 @@ export const isEditableTarget = (target: EventTarget | null): boolean => {
   if (tag === "TEXTAREA" || tag === "SELECT") {
     return true;
   }
-  if (tag === "INPUT") {
+  if (el instanceof HTMLInputElement) {
     return ![
       "button",
       "checkbox",
@@ -116,7 +116,7 @@ export const isEditableTarget = (target: EventTarget | null): boolean => {
       "color",
       "file",
       "image",
-    ].includes((el as HTMLInputElement).type);
+    ].includes(el.type);
   }
   return false;
 };
@@ -157,6 +157,39 @@ export interface StepKeyContext {
   blocked: boolean;
 }
 
+/** Someone types there, or a dialog or popover over the window (the image annotator, a composer) keeps its keys. */
+const keysTaken = (target: Element | null): boolean =>
+  isEditableTarget(target) ||
+  (target?.closest(
+    '[role="dialog"], [role="alertdialog"], [data-popover-layer], [data-pn-image-annotator-stage]'
+  ) ?? null) !== null ||
+  (typeof document !== "undefined" &&
+    document.querySelector("[data-pn-image-annotator-stage]") !== null);
+
+const isInside = (
+  pane: StepKeyContext["pane"],
+  target: Element | null
+): boolean =>
+  Boolean(pane) && target !== null && (pane?.contains(target) ?? false);
+
+const hasSelection = (): boolean => {
+  const selection =
+    typeof window === "undefined" ? null : window.getSelection();
+  return (
+    selection !== null &&
+    !selection.isCollapsed &&
+    selection.toString().trim() !== ""
+  );
+};
+
+/** The arrow is someone else's: used already, or the element, a sideways scroller (Pierre's in its shadow root included) or a selection needs it. */
+const arrowTaken = (event: KeyboardEvent, target: Element | null): boolean =>
+  event.shiftKey ||
+  event.defaultPrevented ||
+  (target?.closest(ARROW_OWNERS) ?? null) !== null ||
+  scrollsSideways(event) ||
+  hasSelection();
+
 /**
  * Whether a keydown steps, and which way: 1 next, -1 previous, null not a
  * step. `]` `[` always, except while typing, with ⌘ / Ctrl / Alt (⌘[ ⌘] are
@@ -177,61 +210,18 @@ export const stepKeyIntent = (
   if (!bracket && !arrow) {
     return null;
   }
-  if (event.isComposing || event.repeat) {
+  if (event.isComposing || event.repeat || context.blocked) {
     return null;
   }
   if (event.metaKey || event.ctrlKey || event.altKey) {
     return null;
   }
-  if (context.blocked) {
-    return null;
-  }
   const target = event.target instanceof Element ? event.target : null;
-  if (isEditableTarget(target)) {
+  if (keysTaken(target) || !(context.full || isInside(context.pane, target))) {
     return null;
   }
-  // A dialog or popover over the window (the image annotator, a composer) keeps its keys.
-  if (
-    target?.closest(
-      '[role="dialog"], [role="alertdialog"], [data-popover-layer], [data-pn-image-annotator-stage]'
-    )
-  ) {
+  if (arrow && arrowTaken(event, target)) {
     return null;
-  }
-  if (
-    typeof document !== "undefined" &&
-    document.querySelector("[data-pn-image-annotator-stage]")
-  ) {
-    return null;
-  }
-  if (!context.full) {
-    const { pane } = context;
-    const inside =
-      !!pane && !!target && (pane === target || pane.contains(target));
-    if (!inside) {
-      return null;
-    }
-  }
-  if (arrow) {
-    if (event.shiftKey || event.defaultPrevented) {
-      return null;
-    }
-    if (target?.closest(ARROW_OWNERS)) {
-      return null;
-    }
-    // A block that scrolls sideways (a wide code line, a table), Pierre's code scroller in its shadow root included.
-    if (scrollsSideways(event)) {
-      return null;
-    }
-    const selection =
-      typeof window === "undefined" ? null : window.getSelection();
-    if (
-      selection &&
-      !selection.isCollapsed &&
-      selection.toString().trim() !== ""
-    ) {
-      return null;
-    }
   }
   return key === "]" || key === "ArrowRight" ? 1 : -1;
 };

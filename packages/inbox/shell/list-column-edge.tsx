@@ -7,6 +7,7 @@
 
 import { useCallback, useLayoutEffect, useRef } from "react";
 
+import { useOnLayoutChange } from "../lifecycle";
 import { CollapsibleEdge, ResizeHandle } from "./collapsible-edge";
 import { useResizablePanel } from "./use-resizable-panel";
 
@@ -51,14 +52,14 @@ export const ListColumnEdge = ({ controls }: { controls?: string }) => {
     },
   });
 
-  useLayoutEffect(() => {
+  useOnLayoutChange(resize.width, (width) => {
     const column = columnOf();
     if (column) {
-      column.style.width = `${resize.width}px`;
+      column.style.width = `${width}px`;
     }
-  }, [resize.width]);
+  });
   useLayoutEffect(() => {
-    const column = columnOf();
+    const column = edge.current?.parentElement;
     return () => {
       if (column) {
         column.style.width = "";

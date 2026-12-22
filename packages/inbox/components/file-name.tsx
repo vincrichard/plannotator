@@ -1,6 +1,8 @@
 import { sliceText } from "@plannotator/core/inbox-questions";
 import { useEffect } from "react";
 
+import { hasText } from "../values";
+
 /**
  * A file name that is cut in the middle when it runs short, never at its
  * end: the end is what tells two files apart (the date, the version, the
@@ -26,7 +28,7 @@ export const FileName = ({
 }) => {
   useEffect(keepNamesWholeOnCopy, []);
   const [head, tail] = splitFileName(name);
-  const cls = `ib-fname${wrap ? " ib-fname-wrap" : ""}${className ? ` ${className}` : ""}`;
+  const cls = `ib-fname${wrap ? " ib-fname-wrap" : ""}${hasText(className) ? ` ${className}` : ""}`;
   if (wrap || !tail) {
     return (
       <span className={cls} dir="auto" data-clip={wrap ? undefined : ""}>
@@ -57,18 +59,20 @@ let copyListeners = 0;
  * line break between them: a copy that takes in a cut name gets the name
  * whole instead. Installed once while any FileName is on the page.
  */
-function keepNamesWholeOnCopy(): () => void {
-  if (copyListeners++ === 0) {
+const keepNamesWholeOnCopy = (): (() => void) => {
+  if (copyListeners === 0) {
     document.addEventListener("copy", onCopy);
   }
+  copyListeners += 1;
   return () => {
-    if (--copyListeners === 0) {
+    copyListeners -= 1;
+    if (copyListeners === 0) {
       document.removeEventListener("copy", onCopy);
     }
   };
-}
+};
 
-function onCopy(event: ClipboardEvent): void {
+const onCopy = (event: ClipboardEvent): void => {
   const selection = document.getSelection();
   if (!selection || selection.isCollapsed || !event.clipboardData) {
     return;
@@ -97,7 +101,7 @@ function onCopy(event: ClipboardEvent): void {
   }
   event.clipboardData.setData("text/plain", whole);
   event.preventDefault();
-}
+};
 
 /** Names this short are never cut in the middle: there is nothing to keep apart. */
 const SHORT = 16;
@@ -110,7 +114,7 @@ const TAIL_STEM = 12;
  * space when that part is short, else its last few characters), never
  * splitting a character. `end` is empty for a short name.
  */
-export function splitFileName(name: string): [string, string] {
+export const splitFileName = (name: string): [string, string] => {
   if (name.length <= SHORT) {
     return [name, ""];
   }
@@ -138,4 +142,4 @@ export function splitFileName(name: string): [string, string] {
   const tail = `${keep}${ext}`;
   const head = name.slice(0, name.length - tail.length);
   return head ? [head, tail] : [name, ""];
-}
+};

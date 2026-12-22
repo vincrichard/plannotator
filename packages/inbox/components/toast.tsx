@@ -1,6 +1,8 @@
 import { useLayoutEffect, useState } from "react";
 
 import { Icon } from "../icons";
+import { noCleanup } from "../lifecycle";
+import { hasText } from "../values";
 
 export interface InboxToastModel {
   /** Bumped per toast, so a new one replays its entrance. */
@@ -28,32 +30,33 @@ export const InboxToast = ({
   onDismiss: () => void;
   phone?: boolean;
 }) => {
+  const { onReply, onUndo } = toast;
   if (phone) {
     return <PhoneToast key={toast.id} toast={toast} onDismiss={onDismiss} />;
   }
   return (
-    <div className="ib-toast" role="status" key={toast.id} data-inbox-toast="">
-      <Icon name={toast.warn ? "warn" : "checkCircle"} size={16} />
+    <output className="ib-toast" key={toast.id} data-inbox-toast="">
+      <Icon name={toast.warn === true ? "warn" : "checkCircle"} size={16} />
       <div className="ib-tmsg">
         <span>{toast.text}</span>
-        {toast.sub && <small>{toast.sub}</small>}
+        {hasText(toast.sub) && <small>{toast.sub}</small>}
       </div>
       <div className="ib-tacts">
-        {toast.onReply && (
+        {onReply && (
           <button
             type="button"
             className="ib-tb"
-            onClick={toast.onReply}
+            onClick={onReply}
             data-toast-reply=""
           >
             Reply
           </button>
         )}
-        {toast.onUndo && (
+        {onUndo && (
           <button
             type="button"
             className="ib-tb"
-            onClick={toast.onUndo}
+            onClick={onUndo}
             data-toast-undo=""
           >
             Undo <kbd className="ib-kbd ib-wide">Z</kbd>
@@ -68,7 +71,7 @@ export const InboxToast = ({
           <Icon name="x" size={14} />
         </button>
       </div>
-    </div>
+    </output>
   );
 };
 
@@ -84,7 +87,7 @@ const useFootHeight = (): number | null => {
       "section.ib-pane .ib-pfoot"
     );
     if (!foot) {
-      return;
+      return noCleanup;
     }
     const read = () => {
       const box = foot.getBoundingClientRect();
@@ -92,7 +95,7 @@ const useFootHeight = (): number | null => {
     };
     read();
     if (typeof ResizeObserver === "undefined") {
-      return;
+      return noCleanup;
     }
     const observer = new ResizeObserver(read);
     observer.observe(foot);
@@ -108,33 +111,33 @@ const useFootHeight = (): number | null => {
  * it). A short note (`short`: "Read. Will move to Quiet.") is one line, and the
  * thread's banner says the rest; anything else, an error, wraps.
  */
-function PhoneToast({
+const PhoneToast = ({
   toast,
   onDismiss,
 }: {
   toast: InboxToastModel;
   onDismiss: () => void;
-}) {
+}) => {
   const foot = useFootHeight();
+  const { onUndo } = toast;
   return (
-    <div
+    <output
       className="ib-toast ib-toast-phone"
-      role="status"
       key={toast.id}
       data-inbox-toast=""
       style={
         foot === null ? undefined : { bottom: `${Math.round(foot) + 8}px` }
       }
     >
-      <Icon name={toast.warn ? "warn" : "checkCircle"} size={16} />
-      <span className={toast.short ? "ib-tline ib-tone" : "ib-tline"}>
+      <Icon name={toast.warn === true ? "warn" : "checkCircle"} size={16} />
+      <span className={hasText(toast.short) ? "ib-tline ib-tone" : "ib-tline"}>
         {toast.short ?? toast.text}
       </span>
-      {toast.onUndo ? (
+      {onUndo ? (
         <button
           type="button"
           className="ib-tb"
-          onClick={toast.onUndo}
+          onClick={onUndo}
           data-toast-undo=""
         >
           Undo
@@ -149,6 +152,6 @@ function PhoneToast({
           <Icon name="x" size={14} />
         </button>
       )}
-    </div>
+    </output>
   );
-}
+};

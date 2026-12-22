@@ -3,7 +3,10 @@ import {
   isInboxAnnotatableKind,
   readInboxAttachmentKind,
 } from "@plannotator/core/inbox-types";
-import type { InboxAttachmentState } from "@plannotator/core/inbox-types";
+import type {
+  InboxAttachmentKind,
+  InboxAttachmentState,
+} from "@plannotator/core/inbox-types";
 import { useState } from "react";
 
 import {
@@ -16,40 +19,35 @@ import {
 import { formatBytes, plural, shortTime, whenTime } from "../format";
 import { Icon } from "../icons";
 import type { IconName } from "../icons";
+import { hasText } from "../values";
 import { FileName } from "./file-name";
 
-/** The icon a tile (and the stepper's list) shows for a file of this kind. */
-export const iconOf = (attachment: InboxAttachmentState): IconName => {
-  switch (readInboxAttachmentKind(attachment.kind)) {
-    case "html":
-    case "code": {
-      return "code";
-    }
-    case "mermaid":
-    case "graphviz": {
-      return "diagram";
-    }
-    case "image": {
-      return "photo";
-    }
-    case "file": {
-      return "cube";
-    }
-    default: {
-      return "doc";
-    }
-  }
+const KIND_ICONS: Readonly<Record<InboxAttachmentKind, IconName>> = {
+  markdown: "doc",
+  text: "doc",
+  pdf: "doc",
+  html: "code",
+  code: "code",
+  mermaid: "diagram",
+  graphviz: "diagram",
+  image: "photo",
+  file: "cube",
 };
+
+/** The icon a tile (and the stepper's list) shows for a file of this kind. */
+export const iconOf = (attachment: InboxAttachmentState): IconName =>
+  KIND_ICONS[readInboxAttachmentKind(attachment.kind)];
 
 /** "1280 × 800, 79 KB" for an image; "PDF, 2.3 MB" otherwise. */
 const sizeLine = (attachment: InboxAttachmentState): string => {
   const size = formatBytes(attachment.current?.size ?? attachment.size);
+  const { width = 0, height = 0 } = attachment;
   if (
     readInboxAttachmentKind(attachment.kind) === "image" &&
-    attachment.width &&
-    attachment.height
+    width !== 0 &&
+    height !== 0
   ) {
-    return `${attachment.width} × ${attachment.height}, ${size}`;
+    return `${width} × ${height}, ${size}`;
   }
   return `${inboxAttachmentKindLabel(attachment.kind, attachment.name, attachment.media_type)}, ${size}`;
 };
@@ -119,7 +117,7 @@ export const ImageGallery = ({
 /** Tall images are cropped to this width-to-height ratio in the row. */
 const TALL_RATIO = 0.62;
 
-function GalleryImage({
+const GalleryImage = ({
   image,
   count,
   onOpen,
@@ -127,7 +125,7 @@ function GalleryImage({
   image: InboxAttachmentState;
   count: number;
   onOpen: (attachment: InboxAttachmentState) => void;
-}) {
+}) => {
   const [natural, setNatural] = useState<{
     width: number;
     height: number;
@@ -143,7 +141,7 @@ function GalleryImage({
   const changed = changedLine(image, true);
   // A changed image keeps its comment count beside the changed line.
   const detail = `${changed ?? sizeLine(image)}${count > 0 ? `, ${plural(count, "comment")}` : ""}`;
-  const label = `View ${image.name}, ${inboxAttachmentKindLabel(image.kind, image.name, image.media_type)}${changed ? `, ${changed.toLowerCase()}` : ""}${count > 0 ? `, ${plural(count, "comment")}` : ""}`;
+  const label = `View ${image.name}, ${inboxAttachmentKindLabel(image.kind, image.name, image.media_type)}${hasText(changed) ? `, ${changed.toLowerCase()}` : ""}${count > 0 ? `, ${plural(count, "comment")}` : ""}`;
   return (
     <button
       type="button"
@@ -194,11 +192,11 @@ function GalleryImage({
       </span>
       <span className="ib-gal-cap">
         <FileName name={image.name} className="ib-nm" />
-        <span className={changed ? "ib-ch" : "ib-kd"}>{detail}</span>
+        <span className={hasText(changed) ? "ib-ch" : "ib-kd"}>{detail}</span>
       </span>
     </button>
   );
-}
+};
 
 /**
  * The files at the foot of a message (record 2.1): an image gallery first,
@@ -284,7 +282,7 @@ export const AttachmentTiles = ({
           const text = (
             <span className="ib-att-text">
               <FileName name={attachment.name} className="ib-nm" />
-              {changed ? (
+              {hasText(changed) ? (
                 <span className="ib-ch" title={detailLong}>
                   <span aria-hidden="true">{detail}</span>
                   <span className="ib-sr" id={detailId}>

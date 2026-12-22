@@ -16,12 +16,14 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { inboxImageSrcResolver, inboxMessageImageBase } from "./images";
+import { actAsync } from "./testing/act";
+import { NoDom, hasDom, must } from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
-const Viewer = (
-  hasDom ? (await import("@plannotator/ui/components/viewer")).Viewer : null
-) as (typeof import("@plannotator/ui/components/viewer"))["Viewer"];
+const viewerModule = hasDom
+  ? await import("@plannotator/ui/components/viewer")
+  : null;
+const Viewer = viewerModule?.Viewer ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -51,8 +53,8 @@ test.skipIf(!hasDom)(
     ].join("\n");
     host = document.createElement("div");
     document.body.append(host);
-    await act(async () => {
-      root = createRoot(host!);
+    await actAsync(() => {
+      root = createRoot(must(host));
       root.render(
         <Viewer
           blocks={parseMarkdownToBlocks(body, { frontmatter: false })}
@@ -73,7 +75,7 @@ test.skipIf(!hasDom)(
       );
     });
     const src = (alt: string) =>
-      host!
+      must(host)
         .querySelector<HTMLImageElement>(`img[alt="${alt}"]`)
         ?.getAttribute("src");
     expect(src("after")).toBe(

@@ -7,7 +7,7 @@
  */
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 
 import { normalizeSource } from "../../tests/helpers/source-text";
 import {
@@ -81,7 +81,7 @@ test("the edges: stacking starts exactly where a pane would get less than its mi
 
 test("the widths are the ones inbox.css draws the columns at", () => {
   const css = normalizeSource(
-    readFileSync(join(import.meta.dir, "inbox.css"), "utf-8")
+    readFileSync(path.join(import.meta.dir, "inbox.css"), "utf-8")
   );
   const expectRule = (rule: string) => {
     expect(css).toContain(normalizeSource(rule));

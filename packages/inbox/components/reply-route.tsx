@@ -1,10 +1,12 @@
 import type { InboxMessageWire } from "@plannotator/core/inbox-types";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { LiveSession, LiveSessionsModel } from "../api";
 import { whenTime } from "../format";
 import { HostMark, Icon } from "../icons";
+import { useListenerIn, useOnPairChange } from "../lifecycle";
+import { hasText } from "../values";
 import { hostName, sessionWords } from "./new-message";
 
 /**
@@ -219,14 +221,22 @@ export const RouteChoice = ({
 }) => {
   const formRef = useRef<HTMLFormElement>(null);
   // Send (or Cmd/Ctrl+Enter) puts focus on the selected radio; so does the race.
-  useEffect(() => {
-    if (!state.open) {
+  useOnPairChange(state.open, state.focus, (open) => {
+    if (open) {
+      formRef.current
+        ?.querySelector<HTMLInputElement>("input[type=radio]:checked")
+        ?.focus();
+    }
+  });
+  // Esc goes back to the reply, from any control in the choice. The Escape is
+  // marked used, so the window's own Esc (close the thread) leaves it alone.
+  useListenerIn(formRef, "keydown", (event) => {
+    if (event.key !== "Escape") {
       return;
     }
-    formRef.current
-      ?.querySelector<HTMLInputElement>("input[type=radio]:checked")
-      ?.focus();
-  }, [state.open, state.focus]);
+    event.preventDefault();
+    onBack();
+  });
 
   // The first five rows, or up to the selected one when it is further down,
   // so it stays in view and in its place when "Show N more" opens the rest.
@@ -258,16 +268,6 @@ export const RouteChoice = ({
       className="ib-routeform"
       ref={formRef}
       data-route-choice=""
-      // Esc goes back to the reply, from any control in the choice. The
-      // Escape is marked used, so the window's own Esc (close the thread)
-      // leaves it alone.
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") {
-          return;
-        }
-        event.preventDefault();
-        onBack();
-      }}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
@@ -345,7 +345,7 @@ export const RouteChoice = ({
           </span>
         </label>
       </fieldset>
-      {state.error && (
+      {hasText(state.error) && (
         <div className="ib-error ib-route-error" role="alert">
           {state.error}
         </div>
@@ -372,6 +372,8 @@ export const RouteChoice = ({
   );
 };
 
+const NOTHING_WENT = { went: 0, total: 1 };
+
 /**
  * The race: the chosen session ended before the reply went. The row greys,
  * the next live row is selected, and the error says so. A Send that answers
@@ -381,7 +383,7 @@ export const RouteChoice = ({
 export const routeRace = (
   state: RouteState,
   ended: string,
-  sent: { went: number; total: number } = { went: 0, total: 1 }
+  sent: { went: number; total: number } = NOTHING_WENT
 ): RouteState => {
   const rows = state.rows.map((row) =>
     row.live.session === ended ? { ...row, ended: true } : row
@@ -425,4 +427,6 @@ export const redirectedName = (
 
 /** Whether the person's reply went to another session than the one that asked. */
 export const isRedirected = (message: InboxMessageWire): boolean =>
-  message.author.kind === "person" && !!message.to && !!message.reply_to;
+  message.author.kind === "person" &&
+  Boolean(message.to) &&
+  hasText(message.reply_to);

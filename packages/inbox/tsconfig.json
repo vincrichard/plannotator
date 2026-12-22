@@ -21,12 +21,10 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  // guide-feedback.test.ts compares the window's export with review-editor's, which does not compile under these settings.
   "exclude": [
     "node_modules",
     "dist",
     "guide/guide-reader.tsx",
-    "guide/surface-guide-reader.tsx",
-    "guide-feedback.test.ts"
+    "guide/surface-guide-reader.tsx"
   ]
 }

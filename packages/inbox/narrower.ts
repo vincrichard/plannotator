@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
+import { noCleanup, useOnLayoutChange } from "./lifecycle";
+import { hasText } from "./values";
+
 /**
  * Whether an element is narrower than `min`, read before paint and on every
  * resize: a screen picks its narrow layout from its own width, not the
@@ -23,7 +26,7 @@ export const useNarrowerThan = <T extends HTMLElement = HTMLElement>(
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) {
-      return;
+      return noCleanup;
     }
     const read = (width: number) => {
       const next = width > 0 ? width < min : unmeasured;
@@ -35,7 +38,7 @@ export const useNarrowerThan = <T extends HTMLElement = HTMLElement>(
       if (active instanceof HTMLElement && el.contains(active)) {
         for (const attr of ROW_ATTRS) {
           const id = active.closest(`[${attr}]`)?.getAttribute(attr);
-          if (id) {
+          if (hasText(id)) {
             focused.current = { attr, id };
             break;
           }
@@ -46,7 +49,7 @@ export const useNarrowerThan = <T extends HTMLElement = HTMLElement>(
     };
     read(el.getBoundingClientRect().width);
     if (typeof ResizeObserver === "undefined") {
-      return;
+      return noCleanup;
     }
     // The border box, as getBoundingClientRect reads it: contentRect leaves out
     // the column's 1px border, so a 900px column would read 899 here.
@@ -61,7 +64,7 @@ export const useNarrowerThan = <T extends HTMLElement = HTMLElement>(
       observer.disconnect();
     };
   }, [min, unmeasured]);
-  useLayoutEffect(() => {
+  useOnLayoutChange(narrower, () => {
     const target = focused.current;
     focused.current = null;
     if (!target || !ref.current) {
@@ -71,7 +74,7 @@ export const useNarrowerThan = <T extends HTMLElement = HTMLElement>(
       ...ref.current.querySelectorAll<HTMLElement>(`[${target.attr}]`),
     ].find((r) => r.getAttribute(target.attr) === target.id);
     row?.focus({ preventScroll: true });
-  }, [narrower]);
+  });
   return [ref, narrower] as const;
 };
 

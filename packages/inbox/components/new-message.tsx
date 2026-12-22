@@ -4,8 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { InboxApiError, inboxApi } from "../api";
 import type { LiveSession, LiveSessionsModel } from "../api";
+import { popoverDialog } from "../aria";
 import { whenTime, tildePath } from "../format";
 import { HostMark, Icon } from "../icons";
+import { noCleanup, useOnChange, withCleanup } from "../lifecycle";
+import { hasText } from "../values";
 
 /**
  * New message (record 5.x, PLAN step 8; owner Q4: "just another button next
@@ -56,7 +59,7 @@ export const sessionWords = (session: LiveSession): string => {
   }
   if (session.busy === true) {
     parts.push("Working now; takes it when the turn ends.");
-  } else if (session.busy === false && session.idle_since) {
+  } else if (session.busy === false && hasText(session.idle_since)) {
     parts.push(`Idle since ${whenTime(session.idle_since)}.`);
   } else if (!session.wrote_thread) {
     parts.push(`Seen ${whenTime(session.last_seen_at)}.`);
@@ -80,6 +83,12 @@ export const useLiveSessions = (
   asker: string | null = null
 ) => {
   const [model, setModel] = useState<LiveSessionsModel | null>(null);
+  // Another thread or asker starts from nothing, not from the last one's sessions.
+  const [readFor, setReadFor] = useState({ threadId, asker });
+  if (readFor.threadId !== threadId || readFor.asker !== asker) {
+    setReadFor({ threadId, asker });
+    setModel(null);
+  }
   const load = useCallback(async (): Promise<LiveSessionsModel | null> => {
     try {
       const next = await inboxApi.sessions(threadId, asker);
@@ -89,10 +98,13 @@ export const useLiveSessions = (
       return null;
     }
   }, [threadId, asker]);
+  useOnChange(load, (read) => {
+    void read();
+  });
   useEffect(() => {
-    setModel(null);
-    void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
+    const timer = setInterval(() => {
+      void load();
+    }, REFRESH_MS);
     return () => {
       clearInterval(timer);
     };
@@ -112,11 +124,12 @@ export const NewMessageButton = ({
   // Greyed when no session is live, yet still pressable (not disabled): pressing it says why (5.3).
   const none =
     mode?.kind === "none" || (live !== null && live.sessions.length === 0);
+  const someLive = live ? "some" : undefined;
   return (
     <button
       type="button"
       className={`ib-btn${mode?.kind === "pick" ? " ib-on" : ""}${none ? " ib-dis" : ""}`}
-      data-live={none ? "none" : live ? "some" : undefined}
+      data-live={none ? "none" : someLive}
       aria-expanded={mode?.kind === "pick" || mode?.kind === "none"}
       data-new-message=""
       aria-label="New message"
@@ -152,7 +165,7 @@ export const NewMessagePopover = ({
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (mode?.kind !== "pick" && mode?.kind !== "none") {
-      return;
+      return noCleanup;
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -160,10 +173,10 @@ export const NewMessagePopover = ({
       }
     };
     const onDown = (event: MouseEvent) => {
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof Element ? event.target : null;
       if (
         target &&
-        !ref.current?.contains(target) &&
+        ref.current?.contains(target) !== true &&
         !target.closest("[data-new-message]")
       ) {
         onClose();
@@ -220,7 +233,7 @@ export const NewMessagePopover = ({
       <div
         className="ib-state ib-nmpop"
         ref={ref}
-        role="dialog"
+        {...popoverDialog}
         aria-label="No live session"
         data-not-running=""
       >
@@ -281,22 +294,27 @@ export const NewMessageComposer = ({
     }
     setSending(true);
     setError(null);
-    try {
-      await inboxApi.newMessage(thread.thread_id, {
-        session: target.session,
-        body,
-        idempotency_key: key.current,
-      });
-      await onSent();
-    } catch (error_) {
-      setError(
-        error_ instanceof InboxApiError
-          ? error_.message
-          : "The message was not sent. Send again to retry."
-      );
-    } finally {
-      setSending(false);
-    }
+    await withCleanup(
+      async () => {
+        try {
+          await inboxApi.newMessage(thread.thread_id, {
+            session: target.session,
+            body,
+            idempotency_key: key.current,
+          });
+          await onSent();
+        } catch (error_) {
+          setError(
+            error_ instanceof InboxApiError
+              ? error_.message
+              : "The message was not sent. Send again to retry."
+          );
+        }
+      },
+      () => {
+        setSending(false);
+      }
+    );
   };
 
   return (
@@ -304,7 +322,7 @@ export const NewMessageComposer = ({
       <div className="ib-reply-l" data-new-message-to={target.session}>
         New message to {name} in {thread.project.name}{" "}
         <span className="ib-mut">
-          (live session, {target.busy ? "working" : "idle"})
+          (live session, {target.busy === true ? "working" : "idle"})
         </span>
       </div>
       <div className="ib-rbox">
@@ -333,7 +351,9 @@ export const NewMessageComposer = ({
         <button
           type="button"
           className="ib-btn ib-pri"
-          onClick={() => void send()}
+          onClick={() => {
+            void send();
+          }}
           disabled={sending}
         >
           <Icon name="send" size={15} />
@@ -344,12 +364,12 @@ export const NewMessageComposer = ({
         </button>
         <span className="ib-sp" />
         <span className="ib-st">
-          {target.busy
+          {target.busy === true
             ? `${name} takes it when its turn ends.`
             : `${name} takes it as its next turn.`}
         </span>
       </div>
-      {error && (
+      {hasText(error) && (
         <div className="ib-error" role="alert">
           {error}
         </div>

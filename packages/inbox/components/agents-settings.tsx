@@ -11,6 +11,8 @@ import { inboxApi } from "../api";
 import { HARNESSES } from "../harnesses";
 import type { ConnectContext } from "../harnesses";
 import { HostMark, Icon } from "../icons";
+import { withCleanup } from "../lifecycle";
+import { hasText } from "../values";
 import { ConnectPicker } from "./connect-picker";
 
 interface Change {
@@ -40,9 +42,13 @@ const Switch = ({
     className="ib-sw"
     aria-checked={on}
     aria-label={label}
-    aria-busy={busy || undefined}
+    aria-busy={busy === true || undefined}
     disabled={disabled}
-    onClick={() => !busy && onClick()}
+    onClick={() => {
+      if (busy !== true) {
+        onClick();
+      }
+    }}
   />
 );
 
@@ -57,36 +63,25 @@ const viaOf = (row: InboxAgentRow): string => {
   return "connected by hand";
 };
 
-const stateOf = (
-  row: InboxAgentRow
-): {
+interface AgentState {
   text: string;
   tone: "on" | "off" | "bad";
-} => {
-  switch (row.reach.state) {
-    case "connected": {
-      return { text: "Connected", tone: "on" };
-    }
-    case "removed": {
-      return { text: "Removed outside Plannotator", tone: "bad" };
-    }
-    case "foreign": {
-      return { text: "Has its own entry", tone: "bad" };
-    }
-    case "unreadable": {
-      return { text: "Can't read its config", tone: "bad" };
-    }
-    case "manual": {
-      return { text: "Connect by hand", tone: "off" };
-    }
-    case "not_connected": {
-      return { text: "Not connected", tone: "off" };
-    }
-    default: {
-      return { text: "Off", tone: "off" };
-    }
-  }
+}
+
+const STATES: Record<InboxAgentRow["reach"]["state"], AgentState> = {
+  connected: { text: "Connected", tone: "on" },
+  removed: { text: "Removed outside Plannotator", tone: "bad" },
+  foreign: { text: "Has its own entry", tone: "bad" },
+  unreadable: { text: "Can't read its config", tone: "bad" },
+  manual: { text: "Connect by hand", tone: "off" },
+  not_connected: { text: "Not connected", tone: "off" },
+  off: { text: "Off", tone: "off" },
 };
+const NOT_FOUND: AgentState = {
+  text: "Not found on this computer",
+  tone: "off",
+};
+const TONE_CLASS = { on: "", off: " ib-agoff", bad: " ib-agbad" } as const;
 
 /** Agents whose instructions live in their own settings, not a file. */
 const NO_NOTE_FILE: Partial<Record<InboxAgentId, string>> = {
@@ -110,18 +105,195 @@ const Row = ({
   warn?: boolean;
   na?: boolean;
 }) => (
-  <div className={`ib-agrow${na ? " ib-agna" : ""}`}>
+  <div className={`ib-agrow${na === true ? " ib-agna" : ""}`}>
     <span className="ib-agk">{k}</span>
     <span className="ib-agv">{v}</span>
     <span className="ib-agr">{r}</span>
-    {sub && (
-      <span className={`ib-agsub${warn ? " ib-agwarn" : ""}`}>
-        <Icon name={warn ? "warn" : "info"} />
+    {Boolean(sub) && (
+      <span className={`ib-agsub${warn === true ? " ib-agwarn" : ""}`}>
+        <Icon name={warn === true ? "warn" : "info"} />
         <span>{sub}</span>
       </span>
     )}
   </div>
 );
+
+/** What the agent reaches the Inbox with, or why Plannotator leaves its config alone. */
+const ReachWords = ({ reach }: { reach: InboxAgentRow["reach"] }) => {
+  if (reach.kind === "tool") {
+    return (
+      <>
+        the <code>plannotator_inbox</code> tool
+      </>
+    );
+  }
+  if (reach.kind !== "mcp") {
+    return 'Add it by hand: "Not found on this computer" below has its command.';
+  }
+  if (reach.state === "removed") {
+    return (
+      <>
+        <code>plannotator-inbox</code> is no longer in <code>{reach.path}</code>
+        . Plannotator won&apos;t add it back on its own; turn this on to add it.
+      </>
+    );
+  }
+  if (reach.state === "foreign") {
+    return (
+      <>
+        <code>{reach.path}</code> has its own <code>plannotator-inbox</code>{" "}
+        entry, so Plannotator leaves it alone.
+      </>
+    );
+  }
+  if (reach.state === "unreadable") {
+    return (
+      <>
+        <code>{reach.path}</code> can&apos;t be read ({reach.reason}), so
+        Plannotator leaves it alone.
+      </>
+    );
+  }
+  return (
+    <>
+      <code>plannotator-inbox</code>
+      {hasText(reach.path) && (
+        <>
+          {" "}
+          in <code>{reach.path}</code>
+        </>
+      )}
+    </>
+  );
+};
+
+type AgentNote = NonNullable<InboxAgentRow["note"]>;
+
+const isNoteOn = (note: AgentNote): boolean =>
+  note.state === "added" || note.state === "edited";
+
+/** The file cannot take a note now; its reason says why. */
+const isNoteStuck = (note: AgentNote): boolean =>
+  note.state === "unavailable" ||
+  note.state === "damaged" ||
+  note.state === "refused";
+
+const noteStateWords = (note: AgentNote): string => {
+  if (isNoteOn(note)) {
+    return note.created ? "created by Plannotator" : "marked section";
+  }
+  if (note.state === "absent") {
+    return note.create ? "would create" : "no note yet";
+  }
+  return note.state === "unavailable" ? "no file yet" : "";
+};
+
+const noteSubWords = (note: AgentNote): string | null => {
+  if (isNoteOn(note) && hasText(note.reason)) {
+    return note.reason;
+  }
+  if (note.state === "edited") {
+    return "You edited this note, so Plannotator won't update it. Turning it off removes it as you left it.";
+  }
+  if (isNoteStuck(note)) {
+    return note.reason;
+  }
+  if (note.shared_with && note.shared_with.length > 0) {
+    return `This file is shared with ${note.shared_with.map((agent) => INBOX_AGENT_LABELS[agent]).join(" and ")}: one section, kept while either has it on.`;
+  }
+  return hasText(note.target)
+    ? `This file is a link to ${note.target}; the note goes there.`
+    : null;
+};
+
+/** A row's switch, with "<agent>'s next session" beside it once it was changed. */
+const SwitchCell = ({
+  pending,
+  ...control
+}: {
+  /** When the change applies, once there is one. */
+  pending: string | null;
+  on: boolean;
+  label: string;
+  disabled?: boolean;
+  busy: boolean;
+  onClick: () => void;
+}) => (
+  <>
+    {pending !== null && <span className="ib-agpending">{pending}</span>}
+    <Switch {...control} />
+  </>
+);
+
+/** The note's file and state, its text on Show, and its switch where the file can take it. */
+const NoteRow = ({
+  note,
+  label,
+  noteText,
+  pending,
+  busy,
+  onChange,
+}: {
+  note: AgentNote;
+  label: string;
+  noteText: string;
+  pending: string | null;
+  busy: boolean;
+  onChange: (change: Change) => void;
+}) => {
+  const [show, setShow] = useState(false);
+  const id = useId();
+  const noteOn = isNoteOn(note);
+  const words = noteStateWords(note);
+  const sub = noteSubWords(note);
+  return (
+    <>
+      <Row
+        k="Note in its instructions"
+        v={
+          <>
+            <code>{note.path}</code>
+            {words && <> · {words}</>}
+            <button
+              type="button"
+              className="ib-lnk"
+              aria-expanded={show}
+              aria-controls={`${id}-note`}
+              onClick={() => {
+                setShow((open) => !open);
+              }}
+            >
+              {show ? "Hide" : "Show"}
+            </button>
+          </>
+        }
+        r={
+          (noteOn || note.state === "absent") && (
+            <SwitchCell
+              pending={pending}
+              on={noteOn}
+              label={`Note in its instructions: ${label}`}
+              busy={busy}
+              onClick={() => {
+                onChange({ note: !noteOn });
+              }}
+            />
+          )
+        }
+        sub={sub}
+        warn={isNoteStuck(note) && sub !== null}
+      />
+      {show && (
+        <div className="ib-agrow ib-agnote" id={`${id}-note`}>
+          <span />
+          <div className="ib-cbox">
+            <pre>{noteText}</pre>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
 
 const AgentGroup = ({
   row,
@@ -136,82 +308,14 @@ const AgentGroup = ({
   pending: Set<string>;
   busy: boolean;
 }) => {
-  const [show, setShow] = useState(false);
-  const id = useId();
-  const state = row.detected
-    ? stateOf(row)
-    : { text: "Not found on this computer", tone: "off" as const };
-  const next = `${row.label}'s next session`;
-  const { reach } = row;
-  const reachValue =
-    reach.kind === "tool" ? (
-      <>
-        the <code>plannotator_inbox</code> tool
-      </>
-    ) : reach.kind === "mcp" ? (
-      reach.state === "removed" ? (
-        <>
-          <code>plannotator-inbox</code> is no longer in{" "}
-          <code>{reach.path}</code>. Plannotator won't add it back on its own;
-          turn this on to add it.
-        </>
-      ) : reach.state === "foreign" ? (
-        <>
-          <code>{reach.path}</code> has its own <code>plannotator-inbox</code>{" "}
-          entry, so Plannotator leaves it alone.
-        </>
-      ) : reach.state === "unreadable" ? (
-        <>
-          <code>{reach.path}</code> can't be read ({reach.reason}), so
-          Plannotator leaves it alone.
-        </>
-      ) : (
-        <>
-          <code>plannotator-inbox</code>
-          {reach.path ? (
-            <>
-              {" "}
-              in <code>{reach.path}</code>
-            </>
-          ) : null}
-        </>
-      )
-    ) : (
-      'Add it by hand: "Not found on this computer" below has its command.'
-    );
+  const state = row.detected ? STATES[row.reach.state] : NOT_FOUND;
+  const pendingOf = (change: keyof Change): string | null =>
+    pending.has(`${row.id}:${change}`) ? `${row.label}'s next session` : null;
+  const { reach, tool, reminder, note } = row;
   const reachSwitchable =
     (reach.kind === "tool" || reach.kind === "mcp") &&
     reach.state !== "foreign" &&
     reach.state !== "unreadable";
-  const { note } = row;
-  const noteOn = note?.state === "added" || note?.state === "edited";
-  const noteState = note
-    ? note.state === "added" || note.state === "edited"
-      ? note.created
-        ? "created by Plannotator"
-        : "marked section"
-      : note.state === "absent"
-        ? note.create
-          ? "would create"
-          : "no note yet"
-        : note.state === "unavailable"
-          ? "no file yet"
-          : ""
-    : "";
-  const noteSub =
-    noteOn && note?.reason
-      ? note.reason
-      : note?.state === "edited"
-        ? "You edited this note, so Plannotator won't update it. Turning it off removes it as you left it."
-        : note?.state === "unavailable" ||
-            note?.state === "damaged" ||
-            note?.state === "refused"
-          ? note.reason
-          : note?.shared_with && note.shared_with.length > 0
-            ? `This file is shared with ${note.shared_with.map((id) => INBOX_AGENT_LABELS[id]).join(" and ")}: one section, kept while either has it on.`
-            : note?.target
-              ? `This file is a link to ${note.target}; the note goes there.`
-              : null;
 
   return (
     <div className="ib-agent" data-agent={row.id}>
@@ -219,36 +323,30 @@ const AgentGroup = ({
         <HostMark host={row.id} big />
         <b>{row.label}</b>
         <span className="ib-agvia">{viaOf(row)}</span>
-        <span
-          className={`ib-agstate${state.tone === "off" ? " ib-agoff" : state.tone === "bad" ? " ib-agbad" : ""}`}
-        >
+        <span className={`ib-agstate${TONE_CLASS[state.tone]}`}>
           <span className="ib-agdot" />
           {state.text}
         </span>
       </div>
       <Row
         k="Reaches the Inbox"
-        v={reachValue}
+        v={<ReachWords reach={reach} />}
         r={
-          reachSwitchable ? (
-            <>
-              {pending.has(`${row.id}:reach`) && (
-                <span className="ib-agpending">{next}</span>
-              )}
-              <Switch
-                on={reach.on}
-                label={`Reaches the Inbox: ${row.label}`}
-                disabled={reach.locked}
-                busy={busy}
-                onClick={() => {
-                  onChange({ reach: !reach.on });
-                }}
-              />
-            </>
-          ) : null
+          reachSwitchable && (
+            <SwitchCell
+              pending={pendingOf("reach")}
+              on={reach.on}
+              label={`Reaches the Inbox: ${row.label}`}
+              disabled={reach.locked}
+              busy={busy}
+              onClick={() => {
+                onChange({ reach: !reach.on });
+              }}
+            />
+          )
         }
       />
-      {row.tool && reach.kind !== "tool" && (
+      {tool && reach.kind !== "tool" && (
         <Row
           k="The Inbox tool"
           v={
@@ -258,109 +356,54 @@ const AgentGroup = ({
             </>
           }
           r={
-            <>
-              {pending.has(`${row.id}:tool`) && (
-                <span className="ib-agpending">{next}</span>
-              )}
-              <Switch
-                on={row.tool.on}
-                label={`The Inbox tool: ${row.label}`}
-                disabled={row.tool.locked}
-                busy={busy}
-                onClick={() => {
-                  onChange({ tool: !row.tool!.on });
-                }}
-              />
-            </>
+            <SwitchCell
+              pending={pendingOf("tool")}
+              on={tool.on}
+              label={`The Inbox tool: ${row.label}`}
+              disabled={tool.locked}
+              busy={busy}
+              onClick={() => {
+                onChange({ tool: !tool.on });
+              }}
+            />
           }
         />
       )}
-      {row.reminder && (
+      {reminder && (
         <Row
           k="Reminder at session start"
           v={
-            row.reminder.needs_tool
+            reminder.needs_tool
               ? "Needs the tool"
               : "one line when a session starts"
           }
           r={
-            <>
-              {pending.has(`${row.id}:reminder`) && (
-                <span className="ib-agpending">{next}</span>
-              )}
-              <Switch
-                on={row.reminder.on}
-                label={`Reminder at session start: ${row.label}`}
-                disabled={row.reminder.locked || row.reminder.needs_tool}
-                busy={busy}
-                onClick={() => {
-                  onChange({ reminder: !row.reminder!.on });
-                }}
-              />
-            </>
+            <SwitchCell
+              pending={pendingOf("reminder")}
+              on={reminder.on}
+              label={`Reminder at session start: ${row.label}`}
+              disabled={reminder.locked || reminder.needs_tool}
+              busy={busy}
+              onClick={() => {
+                onChange({ reminder: !reminder.on });
+              }}
+            />
           }
         />
       )}
-      {note ? (
-        <>
-          <Row
-            k="Note in its instructions"
-            v={
-              <>
-                <code>{note.path}</code>
-                {noteState && <> · {noteState}</>}
-                <button
-                  type="button"
-                  className="ib-lnk"
-                  aria-expanded={show}
-                  aria-controls={`${id}-note`}
-                  onClick={() => {
-                    setShow((open) => !open);
-                  }}
-                >
-                  {show ? "Hide" : "Show"}
-                </button>
-              </>
-            }
-            r={
-              note.state === "absent" ||
-              note.state === "added" ||
-              note.state === "edited" ? (
-                <>
-                  {pending.has(`${row.id}:note`) && (
-                    <span className="ib-agpending">{next}</span>
-                  )}
-                  <Switch
-                    on={noteOn}
-                    label={`Note in its instructions: ${row.label}`}
-                    busy={busy}
-                    onClick={() => {
-                      onChange({ note: !noteOn });
-                    }}
-                  />
-                </>
-              ) : null
-            }
-            sub={noteSub}
-            warn={
-              (note.state === "unavailable" ||
-                note.state === "damaged" ||
-                note.state === "refused") &&
-              noteSub !== null
-            }
-          />
-          {show && (
-            <div className="ib-agrow ib-agnote" id={`${id}-note`}>
-              <span />
-              <div className="ib-cbox">
-                <pre>{noteText}</pre>
-              </div>
-            </div>
-          )}
-        </>
-      ) : NO_NOTE_FILE[row.id] ? (
+      {note && (
+        <NoteRow
+          note={note}
+          label={row.label}
+          noteText={noteText}
+          pending={pendingOf("note")}
+          busy={busy}
+          onChange={onChange}
+        />
+      )}
+      {!note && hasText(NO_NOTE_FILE[row.id]) && (
         <Row k="Note in its instructions" v={NO_NOTE_FILE[row.id]} na />
-      ) : null}
+      )}
     </div>
   );
 };
@@ -386,7 +429,7 @@ export const AgentsSettings = ({
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   // The three Plannotator hosts stay listed (their Inbox tool switch) even when not found on this computer.
-  const shown = model.agents.filter((row) => row.detected || row.tool);
+  const shown = model.agents.filter((row) => row.detected || Boolean(row.tool));
   const detected = model.agents.filter((row) => row.detected);
   const undetected = model.agents.filter((row) => !row.detected && !row.tool);
 
@@ -396,29 +439,34 @@ export const AgentsSettings = ({
     }
     setError(null);
     setBusy((current) => new Set([...current, agent]));
-    try {
-      const next = await inboxApi.saveAgent(agent, input);
-      onModel(next);
-      if (next.error) {
-        setError(next.error);
-      } else {
-        setPending(
-          (current) =>
-            new Set([
-              ...current,
-              ...Object.keys(input).map((key) => `${agent}:${key}`),
-            ])
-        );
+    await withCleanup(
+      async () => {
+        try {
+          const next = await inboxApi.saveAgent(agent, input);
+          onModel(next);
+          if (hasText(next.error)) {
+            setError(next.error);
+          } else {
+            setPending(
+              (current) =>
+                new Set([
+                  ...current,
+                  ...Object.keys(input).map((key) => `${agent}:${key}`),
+                ])
+            );
+          }
+        } catch (error_) {
+          setError(error_ instanceof Error ? error_.message : String(error_));
+        }
+      },
+      () => {
+        setBusy((current) => {
+          const next = new Set(current);
+          next.delete(agent);
+          return next;
+        });
       }
-    } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : String(error_));
-    } finally {
-      setBusy((current) => {
-        const next = new Set(current);
-        next.delete(agent);
-        return next;
-      });
-    }
+    );
   };
 
   return (
@@ -428,7 +476,7 @@ export const AgentsSettings = ({
           <Icon name="lock" />
           <span>
             <code>PLANNOTATOR_INBOX_TOOL={model.tool_env ? "1" : "0"}</code> is
-            set in this Inbox's environment, so the Inbox tool stays{" "}
+            set in this Inbox&apos;s environment, so the Inbox tool stays{" "}
             {model.tool_env ? "on" : "off"} in Claude Code, Pi and OpenCode, and
             so does their reminder. Notes and MCP servers are not affected.
           </span>
@@ -439,12 +487,12 @@ export const AgentsSettings = ({
           <Icon name="info" />
           <span>
             <code>PLANNOTATOR_INBOX_CONNECT=0</code> is set, so{" "}
-            <code>plannotator inbox</code> doesn't connect agents by itself. The
-            switches below still work.
+            <code>plannotator inbox</code> doesn&apos;t connect agents by
+            itself. The switches below still work.
           </span>
         </div>
       )}
-      {model.notes_env_off && (
+      {model.notes_env_off === true && (
         <div className="ib-callout" role="note">
           <Icon name="info" />
           <span>
@@ -454,7 +502,7 @@ export const AgentsSettings = ({
           </span>
         </div>
       )}
-      {error && (
+      {hasText(error) && (
         <p className="ib-error" role="alert">
           {error}
         </p>
@@ -467,7 +515,9 @@ export const AgentsSettings = ({
             noteText={model.note_text}
             pending={pending}
             busy={busy.has(row.id)}
-            onChange={(input) => void change(row.id, input)}
+            onChange={(input) => {
+              void change(row.id, input);
+            }}
           />
         ))}
         {detected.length === 0 && (

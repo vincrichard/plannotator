@@ -17,6 +17,7 @@ import { useCallback } from "react";
 
 import { inboxApi } from "./api";
 import type { InboxThemeConfig } from "./api";
+import { isRecord, noop } from "./values";
 
 /**
  * The config store's server write-back, for the Inbox: it has no /api/config,
@@ -28,9 +29,10 @@ import type { InboxThemeConfig } from "./api";
  * (a page with no cookies): sending them would undo the person's palettes.
  */
 export const inboxThemeSync: ServerSyncFn = (payload) => {
-  const mode = (payload.theme as InboxThemeConfig | undefined)?.mode;
+  const { theme } = payload;
+  const mode = isRecord(theme) ? theme.mode : undefined;
   if (mode === "light" || mode === "dark" || mode === "system") {
-    void inboxApi.saveTheme({ mode }).catch(() => {});
+    void inboxApi.saveTheme({ mode }).catch(noop);
   }
 };
 
@@ -74,11 +76,11 @@ const landInstantlyIfReducedMotion = (): void => {
   }
   const root = document.documentElement;
   root.classList.add("ib-theme-instant");
-  requestAnimationFrame(() =>
+  requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       root.classList.remove("ib-theme-instant");
-    })
-  );
+    });
+  });
 };
 
 export interface InboxTheme {

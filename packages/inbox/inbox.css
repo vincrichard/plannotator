@@ -761,6 +761,10 @@ dialog.ib-dlg::backdrop {
   width: 100%;
   text-align: left;
 }
+/* A group is a fieldset (its role), without a fieldset's own minimum width. */
+.ib-group {
+  min-inline-size: 0;
+}
 .ib-group + .ib-group {
   margin-top: 12px;
 }
@@ -1319,6 +1323,10 @@ dialog.ib-dlg::backdrop {
   align-items: center;
   gap: 6px;
   margin-top: 10px;
+}
+/* A status region is an `<output>`, which a browser lays out inline. */
+output.ib-error {
+  display: block;
 }
 .ib-error {
   font-size: 12.5px;
@@ -3429,6 +3437,7 @@ button.ib-drow:hover {
 }
 /* A typed comment that would be lost: the question row directly above the bar, part of the layout. */
 .ib-stepguard {
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -8182,6 +8191,8 @@ dialog.ib-sp::backdrop {
   opacity: 1;
 }
 .ib-sp-group {
+  /* A fieldset grows to its widest line unless told otherwise. */
+  min-inline-size: 0;
   padding-bottom: 4px;
 }
 .ib-sp-gh {

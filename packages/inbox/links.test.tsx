@@ -20,15 +20,25 @@ import {
   attachmentForLink,
   normalizeLinkPath,
 } from "./links";
+import { actAsync, eachInTurn } from "./testing/act";
+import { messageWith } from "./testing/fixtures";
+import {
+  NoDom,
+  find,
+  findAs,
+  hasDom,
+  must,
+  stubFetch,
+  urlOf,
+} from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
-const { MessageBody } = (
-  hasDom ? await import("./components/thread") : { MessageBody: null }
-) as typeof import("./components/thread");
-const Viewer = (
-  hasDom ? (await import("@plannotator/ui/components/viewer")).Viewer : null
-) as (typeof import("@plannotator/ui/components/viewer"))["Viewer"];
+const threadModule = hasDom ? await import("./components/message-body") : null;
+const MessageBody = threadModule?.MessageBody ?? NoDom;
+const viewerModule = hasDom
+  ? await import("@plannotator/ui/components/viewer")
+  : null;
+const Viewer = viewerModule?.Viewer ?? NoDom;
 const { parseMarkdownToBlocks } = await import("@plannotator/ui/utils/parser");
 
 const ROOT = "/work/app";
@@ -139,7 +149,7 @@ const message = (
   body: string,
   attachments: InboxAttachment[]
 ): InboxMessageWire =>
-  ({
+  messageWith({
     id: "msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
     thread_id: "msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
     project_id: "prj_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
@@ -152,13 +162,13 @@ const message = (
     body,
     attachments,
     questions: [],
-  }) as unknown as InboxMessageWire;
+  });
 
 const mount = async (node: React.ReactNode) => {
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await actAsync(() => {
+    root = createRoot(must(host));
     root.render(node);
   });
 };
@@ -169,10 +179,10 @@ test.skipIf(!hasDom)(
     const opened: string[] = [];
     const fetched: string[] = [];
     const realFetch = globalThis.fetch;
-    globalThis.fetch = ((input: RequestInfo | URL) => {
-      fetched.push(String(input));
-      return Promise.resolve(new Response("{}"));
-    }) as typeof fetch;
+    globalThis.fetch = stubFetch((input: RequestInfo | URL) => {
+      fetched.push(urlOf(input));
+      return new Response("{}");
+    });
     try {
       const body = [
         ":::question",
@@ -192,7 +202,9 @@ test.skipIf(!hasDom)(
         <MessageBody
           message={message(body, [MOCK])}
           projectRoot={ROOT}
-          onOpenAttachment={(a) => opened.push(a.id)}
+          onOpenAttachment={(a) => {
+            opened.push(a.id);
+          }}
           readOnly={false}
           answers={new Map()}
           onPick={() => {}}
@@ -204,11 +216,13 @@ test.skipIf(!hasDom)(
       );
 
       // The link inside the question's context is a real, focusable link that opens the pane.
-      const mock = [
-        ...host!.querySelectorAll<HTMLAnchorElement>(
-          'a[data-local-link="open"]'
-        ),
-      ].find((a) => a.textContent?.includes("the mock"))!;
+      const mock = must(
+        [
+          ...must(host).querySelectorAll<HTMLAnchorElement>(
+            'a[data-local-link="open"]'
+          ),
+        ].find((a) => a.textContent?.includes("the mock"))
+      );
       expect(mock).toBeDefined();
       // Its href is the window's own deep link to the file, so a new tab opens it there.
       expect(mock.getAttribute("href")).toBe(
@@ -218,59 +232,61 @@ test.skipIf(!hasDom)(
       expect(mock.getAttribute("title")).toBe(
         "Open design/mock.html beside the thread"
       );
-      await act(async () => {
+      await actAsync(() => {
         mock.click();
       });
       expect(opened).toEqual(["att_mock"]);
 
       // A raw-HTML link to the same attachment opens it too.
-      const rawMock = [
-        ...host!.querySelectorAll<HTMLAnchorElement>(
-          'a[data-local-link="open"]'
-        ),
-      ].find((a) => a.textContent === "raw mock")!;
+      const rawMock = must(
+        [
+          ...must(host).querySelectorAll<HTMLAnchorElement>(
+            'a[data-local-link="open"]'
+          ),
+        ].find((a) => a.textContent === "raw mock")
+      );
       expect(rawMock.getAttribute("href")).toBe(
         "#thread=msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ&file=att_mock"
       );
-      await act(async () => {
+      await actAsync(() => {
         rawMock.click();
       });
       expect(opened).toEqual(["att_mock", "att_mock"]);
 
       // A Cmd/Ctrl click is the browser's (a new tab at the deep link), never the pane.
-      for (const link of [mock, rawMock]) {
+      await eachInTurn([mock, rawMock], async (link) => {
         const modified = new MouseEvent("click", {
           bubbles: true,
           cancelable: true,
           ctrlKey: true,
         });
-        await act(async () => {
+        await actAsync(() => {
           link.dispatchEvent(modified);
         });
         expect(modified.defaultPrevented).toBe(false);
-      }
+      });
       expect(opened).toEqual(["att_mock", "att_mock"]);
 
       // Not attached: no href anywhere, so a click goes nowhere and nothing is fetched.
-      const notes = host!.querySelector<HTMLElement>(
-        '[data-local-link="unavailable"]'
-      )!;
+      const notes = find(must(host), '[data-local-link="unavailable"]');
       expect(notes.textContent).toBe("my notes");
       expect(notes.tagName).toBe("SPAN");
       expect(notes.getAttribute("title")).toContain("Not attached");
-      const rawOther = [
-        ...host!.querySelectorAll<HTMLElement>(
-          '[data-local-link="unavailable"]'
-        ),
-      ].find((el) => el.textContent === "raw other")!;
+      const rawOther = must(
+        [
+          ...must(host).querySelectorAll<HTMLElement>(
+            '[data-local-link="unavailable"]'
+          ),
+        ].find((el) => el.textContent === "raw other")
+      );
       expect(rawOther.hasAttribute("href")).toBe(false);
-      await act(async () => {
+      await actAsync(() => {
         notes.click();
         rawOther.click();
       });
       expect(opened).toEqual(["att_mock", "att_mock"]);
       expect(
-        host!.querySelector('a[href="notes.md"], a[href="secret.md"]')
+        must(host).querySelector('a[href="notes.md"], a[href="secret.md"]')
       ).toBeNull();
       expect(
         fetched.filter(
@@ -279,12 +295,14 @@ test.skipIf(!hasDom)(
       ).toEqual([]);
 
       // External: a new tab, no opener, as before.
-      const external = host!.querySelector<HTMLAnchorElement>(
-        'a[href="https://example.com/docs"]'
-      )!;
+      const external = findAs(
+        must(host),
+        'a[href="https://example.com/docs"]',
+        HTMLAnchorElement
+      );
       expect(external.getAttribute("target")).toBe("_blank");
       expect(external.getAttribute("rel")).toBe("noopener noreferrer");
-      expect(external.hasAttribute("data-local-link")).toBe(false);
+      expect(external.dataset.localLink !== undefined).toBe(false);
     } finally {
       globalThis.fetch = realFetch;
     }
@@ -311,8 +329,8 @@ test.skipIf(!hasDom)(
         readOnly
       />
     );
-    expect(host!.querySelector("[data-local-link]")).toBeNull();
-    expect(host!.querySelector('a[href="mock.html"]')).not.toBeNull();
-    expect(host!.querySelector('a[href="notes.md"]')).not.toBeNull();
+    expect(must(host).querySelector("[data-local-link]")).toBeNull();
+    expect(must(host).querySelector('a[href="mock.html"]')).not.toBeNull();
+    expect(must(host).querySelector('a[href="notes.md"]')).not.toBeNull();
   }
 );

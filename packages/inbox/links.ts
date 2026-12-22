@@ -23,6 +23,8 @@ import type {
  */
 import { useMemo } from "react";
 
+import { hasText, textOr } from "./values";
+
 export type LinkableAttachment = Pick<
   InboxAttachment,
   "id" | "path" | "named_path" | "name" | "kind"
@@ -47,7 +49,7 @@ export const normalizeLinkPath = (path: string): string => {
       continue;
     }
     if (segment === "..") {
-      if (out.length > 0 && out[out.length - 1] !== "..") {
+      if (out.length > 0 && out.at(-1) !== "..") {
         out.pop();
       } else if (!absolute) {
         out.push("..");
@@ -95,7 +97,7 @@ export const attachmentForLink = <T extends LinkableAttachment>(
   const known = new Map<string, T>();
   for (const attachment of attachments) {
     known.set(normalizeLinkPath(attachment.path), attachment);
-    if (attachment.named_path) {
+    if (hasText(attachment.named_path)) {
       known.set(normalizeLinkPath(attachment.named_path), attachment);
     }
   }
@@ -126,7 +128,7 @@ export const attachmentForLink = <T extends LinkableAttachment>(
     const named = attachments.filter(
       (attachment) => attachment.name === candidate
     );
-    const only = named[0];
+    const [only] = named;
     if (named.length === 1 && only !== undefined) {
       return only;
     }
@@ -142,7 +144,9 @@ export const attachmentDisplayPath = (
   attachment: Pick<LinkableAttachment, "path" | "named_path">,
   root: string
 ): string => {
-  const path = normalizeLinkPath(attachment.named_path || attachment.path);
+  const path = normalizeLinkPath(
+    textOr(attachment.named_path, attachment.path)
+  );
   const base = normalizeLinkPath(root);
   if (base && path.startsWith(`${base.replace(/\/$/u, "")}/`)) {
     return path.slice(base.replace(/\/$/u, "").length + 1);
@@ -185,7 +189,8 @@ export const useRefRepo = (
   const display = repo?.display ?? null;
   const host = repo?.host ?? undefined;
   return useMemo(
-    () => (display ? { display, ...(host ? { host } : {}) } : null),
+    () =>
+      hasText(display) ? { display, ...(hasText(host) ? { host } : {}) } : null,
     [display, host]
   );
 };

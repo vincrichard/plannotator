@@ -14,11 +14,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
+import { actAsync, eachInTurn } from "./testing/act";
+import { messageWith } from "./testing/fixtures";
+import { NoDom, hasDom, must } from "./testing/helpers";
+
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
-const { MessageBody } = (
-  hasDom ? await import("./components/thread") : { MessageBody: null }
-) as typeof import("./components/thread");
+const threadModule = hasDom ? await import("./components/message-body") : null;
+const MessageBody = threadModule?.MessageBody ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -34,7 +36,7 @@ const message = (
   body: string,
   author: InboxMessageWire["author"]
 ): InboxMessageWire =>
-  ({
+  messageWith({
     id: "msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
     thread_id: "msg_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
     project_id: "prj_01K7ZZZZZZZZZZZZZZZZZZZZZZ",
@@ -42,7 +44,7 @@ const message = (
     body,
     attachments: [],
     questions: [],
-  }) as unknown as InboxMessageWire;
+  });
 
 const AGENT = {
   kind: "agent",
@@ -51,15 +53,15 @@ const AGENT = {
   name: "Claude Code",
 } as const;
 
-async function render(
+const render = async (
   body: string,
   repo: InboxProjectRepo | null | undefined,
   author: InboxMessageWire["author"] = AGENT
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await actAsync(() => {
+    root = createRoot(must(host));
     root.render(
       <MessageBody
         message={message(body, author)}
@@ -76,7 +78,7 @@ async function render(
       />
     );
   });
-}
+};
 
 test.skipIf(!hasDom)(
   "an agent's #123 links to the issue in the project's GitHub repository, in a new tab",
@@ -85,19 +87,23 @@ test.skipIf(!hasDom)(
       display: "acme/widgets",
       host: "github.com",
     });
-    const link = [...host!.querySelectorAll<HTMLAnchorElement>("a")].find(
-      (a) => a.textContent === "#123"
-    )!;
+    const link = must(
+      [...must(host).querySelectorAll<HTMLAnchorElement>("a")].find(
+        (a) => a.textContent === "#123"
+      )
+    );
     expect(link.getAttribute("href")).toBe(
       "https://github.com/acme/widgets/issues/123"
     );
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     expect(
-      host!.querySelector('a[href="https://github.com/acme/widgets/issues/45"]')
+      must(host).querySelector(
+        'a[href="https://github.com/acme/widgets/issues/45"]'
+      )
     ).not.toBeNull();
     // Links only: the repo badge `repoInfo` would draw is not on the message.
-    expect(host!.textContent).not.toContain("acme/widgets");
+    expect(must(host).textContent).not.toContain("acme/widgets");
   }
 );
 
@@ -110,7 +116,7 @@ test.skipIf(!hasDom)(
       { kind: "person" }
     );
     expect(
-      host!.querySelector(
+      must(host).querySelector(
         'a[href="https://gitlab.example.com/group/sub/platform/-/issues/9"]'
       )
     ).not.toBeNull();
@@ -120,14 +126,17 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "without a repo (a folder, or an older Inbox) the ref stays unlinked",
   async () => {
-    for (const repo of [null, undefined]) {
-      await render("This fixes #123.", repo);
-      expect(host!.querySelector("a")).toBeNull();
-      expect(host!.textContent).toContain("#123");
-      act(() => root?.unmount());
-      host?.remove();
-      root = null;
-      host = null;
-    }
+    await eachInTurn(
+      [{ repo: null }, { repo: undefined }],
+      async ({ repo }) => {
+        await render("This fixes #123.", repo);
+        expect(must(host).querySelector("a")).toBeNull();
+        expect(must(host).textContent).toContain("#123");
+        act(() => root?.unmount());
+        host?.remove();
+        root = null;
+        host = null;
+      }
+    );
   }
 );

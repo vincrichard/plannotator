@@ -2,7 +2,9 @@ import type { InboxDecisionDraft } from "@plannotator/core/inbox-types";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { popoverDialog } from "../aria";
 import { DecisionDiamond, Icon } from "../icons";
+import { hasText } from "../values";
 
 /** The card's width in the record (3.1). */
 const CARD_WIDTH = 400;
@@ -84,8 +86,11 @@ export const DecisionCard = ({
 
   useLayoutEffect(() => {
     const onDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (card.current?.contains(target) || anchor.contains(target)) {
+      const { target } = event;
+      if (
+        target instanceof Node &&
+        (card.current?.contains(target) === true || anchor.contains(target))
+      ) {
         return;
       }
       onCancel();
@@ -97,8 +102,8 @@ export const DecisionCard = ({
   }, [anchor, onCancel]);
 
   const submit = async () => {
-    const statement = text.trim();
-    if (!statement) {
+    const words = text.trim();
+    if (!words) {
       setError("Write the decision first.");
       return;
     }
@@ -106,7 +111,7 @@ export const DecisionCard = ({
     setError(null);
     try {
       // Unedited words stay the draft, which follows the answer.
-      const keptText = statement === (drafted.text ?? "") ? null : statement;
+      const keptText = words === (drafted.text ?? "") ? null : words;
       const keptReason =
         reason.trim() === drafted.reason ? null : reason.trim();
       await onDone(
@@ -123,11 +128,24 @@ export const DecisionCard = ({
   };
 
   return createPortal(
-    <div className="pn-inbox ib-deccard-layer">
+    <div
+      className="pn-inbox ib-deccard-layer"
+      role="presentation"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          onCancel();
+        } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          void submit();
+        }
+      }}
+    >
       <form
         ref={card}
         className="ib-deccard"
-        role="dialog"
+        {...popoverDialog}
         aria-labelledby={`${id}-title`}
         data-decision-card=""
         style={
@@ -135,19 +153,6 @@ export const DecisionCard = ({
             ? { top: place.top, left: place.left }
             : { visibility: "hidden" }
         }
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            onCancel();
-          } else if (
-            event.key === "Enter" &&
-            (event.metaKey || event.ctrlKey)
-          ) {
-            event.preventDefault();
-            void submit();
-          }
-        }}
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
@@ -184,7 +189,7 @@ export const DecisionCard = ({
           <Icon name="folder" size={14} />
           In {projectName}, when you send
         </div>
-        {error && (
+        {hasText(error) && (
           <div className="ib-error" role="alert">
             {error}
           </div>

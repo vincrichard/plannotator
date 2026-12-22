@@ -23,8 +23,9 @@ import {
 import type { DiffFile } from "@plannotator/guide-viewer";
 import { parseDiffToFiles } from "@plannotator/guide-viewer/diff-parser";
 import type { ResolvedGuideBlock } from "@plannotator/guide-viewer/guide-view";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
+import { useOnChange } from "../lifecycle";
 import { GuideDiff } from "./guide-reader";
 import type ReaderShape from "./surface-reader-module";
 import type { SurfaceGuideReaderProps } from "./types";
@@ -142,11 +143,11 @@ export default function SurfaceGuideReader({
 
   const page = section === null ? null : (pages[section] ?? null);
   // A new screen starts at its top.
-  useEffect(() => {
+  useOnChange(section, () => {
     window.scrollTo(0, 0);
     document.scrollingElement?.scrollTo(0, 0);
     setFocusedFile(null);
-  }, [section]);
+  });
 
   if (page === null || section === null) {
     const next = ticks.findIndex((t) => !t);
@@ -226,6 +227,7 @@ export default function SurfaceGuideReader({
     );
   }
 
+  const shownBlock = focusedBlock ?? page.blocks?.[0]?.id;
   return (
     <GuideHostProvider value={host}>
       <div className="sf-gpage" data-section-page={section}>
@@ -234,11 +236,7 @@ export default function SurfaceGuideReader({
             section={page.section}
             files={page.files}
             {...(page.blocks === undefined ? {} : { blocks: page.blocks })}
-            {...(focusedBlock === undefined
-              ? page.blocks?.[0]?.id !== undefined
-                ? { focusedBlock: page.blocks[0].id }
-                : {}
-              : { focusedBlock })}
+            {...(shownBlock === undefined ? {} : { focusedBlock: shownBlock })}
             index={section}
             total={pages.length}
             showReviewed={false}

@@ -27,47 +27,55 @@ import {
   expect,
   test,
 } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { request } from "node:http";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { InboxApp } = (
-  hasDom ? await import("./app") : {}
-) as typeof import("./app");
-const { storage } = (
-  hasDom ? await import("@plannotator/ui/utils/storage") : {}
-) as typeof import("@plannotator/ui/utils/storage");
-const { PHONE_QUERY } = (
-  hasDom ? await import("./phone") : {}
-) as typeof import("./phone");
+import { eachInTurn, pause, until } from "./testing/act";
+import {
+  NoDom,
+  SilentEventSource,
+  bodyText,
+  elementNamed,
+  find,
+  findAs,
+  hasDom,
+  isNumber,
+  isObject,
+  isText,
+  listOf,
+  mediaAnswers,
+  must,
+  parseJson,
+  readGlobal,
+  setGlobal,
+  setPageUrl,
+  shapeOf,
+  stubFetch,
+  urlOf,
+} from "./testing/helpers";
+import { askInbox, askJson, bootInbox } from "./testing/inbox-process";
+import type { InboxProcess } from "./testing/inbox-process";
 
-const SERVER_SCRIPT = resolve(
-  import.meta.dir,
-  "../../tests/helpers/inbox-dom-server.ts"
-);
+const appModule = hasDom ? await import("./app") : null;
+const InboxApp = appModule?.InboxApp ?? NoDom;
+const storageModule = hasDom
+  ? await import("@plannotator/ui/utils/storage")
+  : null;
+const phoneModule = hasDom ? await import("./phone") : null;
+
 const SIDEBAR_COOKIE = "plannotator-inbox-sidebar-open";
 
-interface Server {
-  child: ReturnType<typeof Bun.spawn>;
-  port: number;
-  dataDir: string;
-  thread: string;
+interface World {
+  waiting: string;
 }
+type Server = InboxProcess<World>;
 
-let dir: string | null = null;
+const isWorld = shapeOf<World>({ waiting: isText });
+
 let phonesServer: Server | null = null;
 let plainServer: Server | null = null;
 /** The server the window under test talks to. */
@@ -81,96 +89,10 @@ let phone = false;
 /** Every request the window made in this test, as `METHOD path`. */
 const requests: string[] = [];
 
-const call = (
-  port: number,
-  path: string,
-  method = "GET",
-  body?: string
-): Promise<{ status: number; text: string }> =>
-  new Promise((done, fail) => {
-    const req = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path,
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          Host: `127.0.0.1:${port}`,
-        },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          done({
-            status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf-8"),
-          });
-        });
-      }
-    );
-    req.on("error", fail);
-    if (body) {
-      req.write(body);
-    }
-    req.end();
-  });
-
-const spawnServer = async (name: string, extra: string[]): Promise<Server> => {
-  const dataDir = join(dir!, name, "data");
-  mkdirSync(join(dir!, name, "projects"), { recursive: true });
-  const child = Bun.spawn(
-    [
-      "bun",
-      SERVER_SCRIPT,
-      dataDir,
-      join(dir!, name, "projects"),
-      "1",
-      ...extra,
-    ],
-    {
-      env: {
-        ...process.env,
-        DOM_TESTS: "0",
-        PLANNOTATOR_DATA_DIR: dataDir,
-        HOME: join(dir!, name),
-      },
-      stdout: "pipe",
-      // A paired phone makes the server try the relay, which tests point at a closed port; its refusals are noise here.
-      stderr: "ignore",
-    }
-  );
-  const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
-  let line = "";
-  while (!line.includes("\n")) {
-    const { value, done } = await reader.read();
-    if (done) {
-      throw new Error("the Inbox did not start");
-    }
-    line += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  const started = JSON.parse(line.trim()) as {
-    port: number;
-    worlds: { waiting: string }[];
-  };
-  const firstWorld = started.worlds[0];
-  if (!firstWorld) {
-    throw new Error("Expected a seeded world");
-  }
-  return {
-    child,
-    port: started.port,
-    dataDir,
-    thread: firstWorld.waiting,
-  };
-};
-
 /** What this computer looks like to step 1, as the phones server reads it on every call. */
 const machine = (state: Record<string, unknown>) => {
   writeFileSync(
-    join(phonesServer!.dataDir, "machine.json"),
+    path.join(must(phonesServer).dataDir, "machine.json"),
     JSON.stringify(state)
   );
 };
@@ -179,15 +101,22 @@ beforeAll(async () => {
   if (!hasDom) {
     return;
   }
-  (
-    window as unknown as { happyDOM: { setURL: (url: string) => void } }
-  ).happyDOM.setURL("http://localhost:4000/");
-  dir = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-inbox-settings-dom-"))
-  );
+  setPageUrl("http://localhost:4000/");
   [phonesServer, plainServer] = await Promise.all([
-    spawnServer("phones", ["phones"]),
-    spawnServer("plain", []),
+    bootInbox({
+      name: "settings-phones",
+      seed: "phones",
+      world: isWorld,
+      fakeTailscale: false,
+      // A paired phone makes the server try the relay, which tests point at a closed port; its refusals are noise here.
+      stderr: "ignore",
+    }),
+    bootInbox({
+      name: "settings-plain",
+      world: isWorld,
+      fakeTailscale: false,
+      stderr: "ignore",
+    }),
   ]);
 }, 60_000);
 
@@ -195,14 +124,7 @@ afterAll(async () => {
   if (!hasDom) {
     return;
   }
-  for (const server of [phonesServer, plainServer]) {
-    server?.child.kill();
-    await server?.child.exited;
-  }
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  dir = null;
+  await Promise.all([phonesServer?.stop(), plainServer?.stop()]);
 });
 
 beforeEach(() => {
@@ -212,38 +134,30 @@ beforeEach(() => {
   phone = false;
   current = phonesServer;
   machine({});
-  storage.removeItem(SIDEBAR_COOKIE);
+  must(storageModule).storage.removeItem(SIDEBAR_COOKIE);
   savedFetch = globalThis.fetch;
   requests.length = 0;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    requests.push(`${init?.method ?? "GET"} ${String(input)}`);
-    const answer = await call(
-      current!.port,
-      String(input),
-      init?.method ?? "GET",
-      init?.body ? String(init.body) : undefined
-    );
-    return new Response(answer.text, {
-      status: answer.status,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
-  savedEventSource = (globalThis as Record<string, unknown>).EventSource;
-  (globalThis as Record<string, unknown>).EventSource = class {
-    addEventListener() {}
-    close() {}
-  };
+  globalThis.fetch = stubFetch(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push(`${init?.method ?? "GET"} ${urlOf(input)}`);
+      const answer = await askInbox(
+        must(current).port,
+        urlOf(input),
+        init?.method ?? "GET",
+        bodyText(init)
+      );
+      return new Response(answer.text, {
+        status: answer.status,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+  );
+  savedEventSource = readGlobal("EventSource");
+  setGlobal("EventSource", SilentEventSource);
   savedMatchMedia = window.matchMedia;
-  window.matchMedia = (query: string) => ({
-    media: query,
-    matches: query === PHONE_QUERY ? phone : false,
-    onchange: null,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-    dispatchEvent: () => false,
-  });
+  window.matchMedia = mediaAnswers((query) =>
+    query === must(phoneModule).PHONE_QUERY ? phone : false
+  );
   window.location.hash = "";
 });
 
@@ -256,54 +170,45 @@ afterEach(async () => {
   root = null;
   host = null;
   globalThis.fetch = savedFetch;
-  (globalThis as Record<string, unknown>).EventSource = savedEventSource;
+  setGlobal("EventSource", savedEventSource);
   window.matchMedia = savedMatchMedia;
   // Leave the phones server as each test found it: the tailnet off, no phone paired.
   if (phonesServer) {
-    await call(
+    await askInbox(
       phonesServer.port,
       "/api/inbox/tailnet",
       "POST",
       JSON.stringify({ on: false })
     );
-    const { devices } = JSON.parse(
-      (await call(phonesServer.port, "/api/inbox/devices")).text
-    ) as { devices: { id: string }[] };
-    for (const device of devices) {
-      await call(
-        phonesServer.port,
+    const { devices } = await askJson(
+      phonesServer.port,
+      "/api/inbox/devices",
+      shapeOf<{ devices: { id: string }[] }>({
+        devices: listOf(shapeOf<{ id: string }>({ id: isText })),
+      })
+    );
+    const { port } = phonesServer;
+    await eachInTurn(devices, async (device) => {
+      await askInbox(
+        port,
         `/api/inbox/devices/${device.id}/revoke`,
         "POST",
         "{}"
       );
-    }
-  }
-});
-
-const until = async (check: () => boolean | Promise<boolean>, what: string) => {
-  for (let i = 0; i < 120; i += 1) {
-    if (await check()) {
-      return;
-    }
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 50);
-      });
     });
   }
-  throw new Error(`timed out waiting for ${what}`);
-};
+});
 
 const renderApp = async (hash: string) => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(<InboxApp />);
   });
   await until(
-    () => host!.querySelector(".ib-sframe, .ib-listcol") !== null,
+    () => must(host).querySelector(".ib-sframe, .ib-listcol") !== null,
     "the window"
   );
   return host;
@@ -312,19 +217,21 @@ const renderApp = async (hash: string) => {
 const heading = (el: ParentNode) =>
   el.querySelector(".ib-spg > h1")?.textContent ?? null;
 const navLink = (el: ParentNode, section: string) =>
-  el.querySelector(
-    `.ib-snav a[data-settings-link="${section}"]`
-  ) as HTMLAnchorElement;
+  findAs(el, `.ib-snav a[data-settings-link="${section}"]`, HTMLAnchorElement);
+const expectStatus = async (
+  answer: ReturnType<typeof askInbox>,
+  status: number
+) => {
+  const { status: got } = await answer;
+  expect(got).toBe(status);
+};
 const sidebarState = (el: ParentNode) =>
-  el.querySelector("[data-collapsible]")?.getAttribute("data-state") ?? null;
+  el.querySelector<HTMLElement>("[data-collapsible]")?.dataset.state ?? null;
 const switchNamed = (el: ParentNode, name: string) =>
   [...el.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find((sw) => {
     const label =
       sw.getAttribute("aria-label") ??
-      (sw.getAttribute("aria-labelledby")
-        ? document.getElementById(sw.getAttribute("aria-labelledby")!)
-            ?.textContent
-        : null);
+      elementNamed(sw.getAttribute("aria-labelledby"))?.textContent;
     return label?.trim() === name;
   }) ?? null;
 const buttonText = (el: ParentNode, text: string) =>
@@ -355,14 +262,15 @@ test.skipIf(!hasDom)(
       "#settings/storage",
       "#settings/about",
     ]);
-    for (const section of [
+    const walked = [
       "agents",
       "devices",
       "archived",
       "storage",
       "about",
       "general",
-    ] as const) {
+    ] as const;
+    await eachInTurn(walked, async (section) => {
       act(() => {
         navLink(el, section).click();
       });
@@ -374,9 +282,11 @@ test.skipIf(!hasDom)(
         () => navLink(el, section).getAttribute("aria-current") === "page",
         `${section} marked current`
       );
-      expect(el.querySelectorAll(".ib-snav a[aria-current]").length).toBe(1);
+      expect(
+        el.querySelectorAll<HTMLElement>(".ib-snav a[aria-current]").length
+      ).toBe(1);
       expect(document.activeElement).toBe(el.querySelector(".ib-spg > h1"));
-    }
+    });
     act(() => root?.unmount());
     host?.remove();
     const again = await renderApp("#settings/nonsense");
@@ -390,47 +300,49 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "the Inbox sidebar closes while Settings is open and comes back on leaving, without its cookie being written; ← Inbox returns to where the person was",
   async () => {
-    const el = await renderApp(`#thread=${current!.thread}`);
+    const el = await renderApp(
+      `#thread=${must(must(current).worlds[0]).waiting}`
+    );
     await until(() => sidebarState(el) === "expanded", "the sidebar open");
     act(() => {
-      (el.querySelector(".ib-setrow .ib-nav") as HTMLButtonElement).click();
+      findAs(el, ".ib-setrow .ib-nav", HTMLButtonElement).click();
     });
     await until(() => heading(el) === "General", "Settings");
     expect(sidebarState(el)).toBe("collapsed");
-    expect(storage.getItem(SIDEBAR_COOKIE)).toBeNull();
+    expect(must(storageModule).storage.getItem(SIDEBAR_COOKIE)).toBeNull();
     // Moving between sections keeps it closed and keeps where Back goes.
     act(() => {
       navLink(el, "storage").click();
     });
     await until(() => heading(el) === "Storage", "Storage");
     act(() => {
-      (el.querySelector("[data-settings-back]") as HTMLButtonElement).click();
+      findAs(el, "[data-settings-back]", HTMLButtonElement).click();
     });
     await until(
-      () => window.location.hash === `#thread=${current!.thread}`,
+      () =>
+        window.location.hash ===
+        `#thread=${must(must(current).worlds[0]).waiting}`,
       "back to the thread"
     );
     await until(() => sidebarState(el) === "expanded", "the sidebar back");
-    expect(storage.getItem(SIDEBAR_COOKIE)).toBeNull();
+    expect(must(storageModule).storage.getItem(SIDEBAR_COOKIE)).toBeNull();
 
     // A person who keeps it closed: closed in Settings, closed after, and the cookie still says so.
-    storage.setItem(SIDEBAR_COOKIE, "false");
+    must(storageModule).storage.setItem(SIDEBAR_COOKIE, "false");
     act(() => root?.unmount());
     host?.remove();
     const closed = await renderApp("#settings/about");
     await until(() => heading(closed) === "About", "About");
     expect(sidebarState(closed)).toBe("collapsed");
     act(() => {
-      (
-        closed.querySelector("[data-settings-back]") as HTMLButtonElement
-      ).click();
+      findAs(closed, "[data-settings-back]", HTMLButtonElement).click();
     });
     await until(
       () => !window.location.hash.startsWith("#settings"),
       "the list"
     );
     expect(sidebarState(closed)).toBe("collapsed");
-    expect(storage.getItem(SIDEBAR_COOKIE)).toBe("false");
+    expect(must(storageModule).storage.getItem(SIDEBAR_COOKIE)).toBe("false");
   }
 );
 
@@ -484,7 +396,7 @@ test.skipIf(!hasDom)(
     await until(
       () =>
         switchNamed(el, "This Wi-Fi") !== null &&
-        !switchNamed(el, "This Wi-Fi")!.disabled,
+        !must(switchNamed(el, "This Wi-Fi")).disabled,
       "the ways read"
     );
     expect(switchNamed(el, "Tailscale")).not.toBeNull();
@@ -516,7 +428,9 @@ test.skipIf(!hasDom)(
     expect(switchNamed(el, "Tell me when a new version is out")).not.toBeNull();
     expect(switchNamed(el, "Keep Plannotator up to date")).not.toBeNull();
     expect(el.textContent).toContain("Where things are");
-    expect(el.textContent).toContain(`http://127.0.0.1:${current!.port}/mcp`);
+    expect(el.textContent).toContain(
+      `http://127.0.0.1:${must(current).port}/mcp`
+    );
   }
 );
 
@@ -526,22 +440,24 @@ test.skipIf(!hasDom)(
     const el = await renderApp("#settings/devices");
     await until(() => buttonText(el, "Pair a phone") !== null, "Devices");
     act(() => {
-      buttonText(el, "Pair a phone")!.click();
+      must(buttonText(el, "Pair a phone")).click();
     });
     await until(
       () => window.location.hash === "#settings/devices/pair",
       "the pairing address"
     );
     await until(
-      () => el.querySelectorAll("[data-pair-way] [data-check]").length > 0,
+      () =>
+        el.querySelectorAll<HTMLElement>("[data-pair-way] [data-check]")
+          .length > 0,
       "the checks"
     );
     expect(
-      el.querySelector("[data-pair-step]")?.getAttribute("data-pair-step")
+      el.querySelector<HTMLElement>("[data-pair-step]")?.dataset.pairStep
     ).toBe("reach");
     expect(
-      [...el.querySelectorAll("[data-pair-way]")].map((w) =>
-        w.getAttribute("data-pair-way")
+      [...el.querySelectorAll<HTMLElement>("[data-pair-way]")].map(
+        (w) => w.dataset.pairWay
       )
     ).toEqual(["wifi", "tailscale"]);
     expect(el.querySelector('[data-pair-way="wifi"]')?.textContent).toContain(
@@ -550,8 +466,7 @@ test.skipIf(!hasDom)(
     expect(el.textContent).toContain("is not available yet");
 
     // The gate: with no way on, Show the code makes no code and says why.
-    const show = () =>
-      el.querySelector("[data-show-code]") as HTMLButtonElement;
+    const show = () => findAs(el, "[data-show-code]", HTMLButtonElement);
     // Deliberate pin: the button's two action labels are the design's decision (shots 11 and 12), not incidental copy.
     expect(show().textContent).toBe("Show the code");
     expect(show().getAttribute("aria-disabled")).toBe("true");
@@ -560,25 +475,25 @@ test.skipIf(!hasDom)(
     });
     await until(
       () =>
-        el.querySelector("[data-pair-hint]")?.getAttribute("data-pair-hint") ===
+        el.querySelector<HTMLElement>("[data-pair-hint]")?.dataset.pairHint ===
         "need-way",
       "the hint to turn a way on"
     );
     expect(el.querySelector("[data-pair-offer]")).toBeNull();
-    expect(
-      JSON.parse((await call(current!.port, "/api/inbox/pairing")).text).offer
-    ).toBeNull();
+    const pairing = await askJson(
+      must(current).port,
+      "/api/inbox/pairing",
+      isObject
+    );
+    expect(pairing.offer).toBeNull();
 
     act(() => {
-      (
-        el.querySelector('[data-turn-on="tailscale"]') as HTMLButtonElement
-      ).click();
+      findAs(el, '[data-turn-on="tailscale"]', HTMLButtonElement).click();
     });
     await until(
       () =>
-        el
-          .querySelector('[data-pair-way="tailscale"]')
-          ?.getAttribute("data-way-on") === "true",
+        el.querySelector<HTMLElement>('[data-pair-way="tailscale"]')?.dataset
+          .wayOn === "true",
       "Tailscale on"
     );
     // Deliberate pin, as above.
@@ -596,17 +511,11 @@ test.skipIf(!hasDom)(
       () => el.querySelector("[data-pair-offer]") !== null,
       "the code"
     );
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 300);
-      });
-    });
+    await pause(300);
     expect(
       requests.filter((r) => r === "POST /api/inbox/pairing")
     ).toHaveLength(1);
-    const code = el
-      .querySelector("[data-pair-code]")!
-      .getAttribute("data-pair-code")!;
+    const code = must(find(el, "[data-pair-code]").dataset.pairCode);
     expect(code).toMatch(/^\d{6}$/u);
     expect(
       el.querySelector('[data-pair-address="tailscale"]')?.textContent
@@ -614,47 +523,48 @@ test.skipIf(!hasDom)(
     expect(el.querySelector("[data-pair-qr]")).not.toBeNull();
 
     // A phone over the tailnet types the wrong digits: the code's screen says so.
-    const doorPort = (
-      JSON.parse(
-        readFileSync(join(current!.dataDir, "inbox", "inbox.json"), "utf-8")
-      ) as { tailnet: { door_port: number } }
-    ).tailnet.door_port;
+    const registry = parseJson(
+      readFileSync(
+        path.join(must(current).dataDir, "inbox", "inbox.json"),
+        "utf-8"
+      ),
+      shapeOf<{ tailnet: { door_port: number } }>({
+        tailnet: shapeOf<{ door_port: number }>({ door_port: isNumber }),
+      })
+    );
+    const doorPort = registry.tailnet.door_port;
     const wrong = code === "000000" ? "000001" : "000000";
-    expect(
-      (
-        await call(
-          doorPort,
-          "/api/inbox/device/pair",
-          "POST",
-          JSON.stringify({ code: wrong, name: "x", platform: "ios" })
-        )
-      ).status
-    ).toBe(401);
+    await expectStatus(
+      askInbox(
+        doorPort,
+        "/api/inbox/device/pair",
+        "POST",
+        JSON.stringify({ code: wrong, name: "x", platform: "ios" })
+      ),
+      401
+    );
     await until(
       () => el.querySelector('[data-pair-note="wrong_code"]') !== null,
       "the wrong-digits note"
     );
     expect(
-      el
-        .querySelector('[data-pair-note="wrong_code"]')
-        ?.getAttribute("data-via")
+      el.querySelector<HTMLElement>('[data-pair-note="wrong_code"]')?.dataset
+        .via
     ).toBe("tailnet");
     expect(
-      el
-        .querySelector('[data-pair-note="wrong_code"]')
-        ?.getAttribute("data-tries-left")
+      el.querySelector<HTMLElement>('[data-pair-note="wrong_code"]')?.dataset
+        .triesLeft
     ).toBe("4");
 
-    expect(
-      (
-        await call(
-          doorPort,
-          "/api/inbox/device/pair",
-          "POST",
-          JSON.stringify({ code, name: "Test iPhone", platform: "ios" })
-        )
-      ).status
-    ).toBe(201);
+    await expectStatus(
+      askInbox(
+        doorPort,
+        "/api/inbox/device/pair",
+        "POST",
+        JSON.stringify({ code, name: "Test iPhone", platform: "ios" })
+      ),
+      201
+    );
     await until(() => el.querySelector("[data-pair-done]") !== null, "Paired");
     expect(el.querySelector("[data-pair-done] h4")?.textContent).toBe(
       "Paired with Test iPhone"
@@ -663,7 +573,7 @@ test.skipIf(!hasDom)(
       "over Tailscale"
     );
     act(() => {
-      (el.querySelector("[data-pair-finish]") as HTMLButtonElement).click();
+      findAs(el, "[data-pair-finish]", HTMLButtonElement).click();
     });
     await until(
       () => window.location.hash === "#settings/devices",
@@ -693,40 +603,44 @@ test.skipIf(!hasDom)(
       firewall: "block_all",
     });
     // Tailscale's switch is on (the scripted serve answers), though its check says signed out.
-    expect(
-      (
-        await call(
-          current!.port,
-          "/api/inbox/tailnet",
-          "POST",
-          JSON.stringify({ on: true })
-        )
-      ).status
-    ).toBe(200);
+    await expectStatus(
+      askInbox(
+        must(current).port,
+        "/api/inbox/tailnet",
+        "POST",
+        JSON.stringify({ on: true })
+      ),
+      200
+    );
     const el = await renderApp("#settings/devices/pair");
     await until(
-      () => el.querySelectorAll("[data-pair-way] [data-check]").length > 0,
+      () =>
+        el.querySelectorAll<HTMLElement>("[data-pair-way] [data-check]")
+          .length > 0,
       "the checks"
     );
     // Nothing on the Wi-Fi passes; on Tailscale only the line before "signed out" (the command answered).
     expect(
-      el.querySelectorAll('[data-pair-way="wifi"] [data-check="ok"]').length
+      el.querySelectorAll<HTMLElement>(
+        '[data-pair-way="wifi"] [data-check="ok"]'
+      ).length
     ).toBe(0);
     expect(
-      el.querySelectorAll('[data-pair-way="tailscale"] [data-check="ok"]')
-        .length
+      el.querySelectorAll<HTMLElement>(
+        '[data-pair-way="tailscale"] [data-check="ok"]'
+      ).length
     ).toBe(1);
     expect(
-      el.querySelectorAll('[data-pair-way] [data-check="fail"]').length
+      el.querySelectorAll<HTMLElement>('[data-pair-way] [data-check="fail"]')
+        .length
     ).toBe(3);
     expect(
-      el
-        .querySelector('[data-pair-way="tailscale"]')
-        ?.getAttribute("data-way-on")
+      el.querySelector<HTMLElement>('[data-pair-way="tailscale"]')?.dataset
+        .wayOn
     ).toBe("true");
     // No "neither works" stop: a way is on.
     expect(el.querySelector("[data-neither-works]")).toBeNull();
-    const show = el.querySelector("[data-show-code]") as HTMLButtonElement;
+    const show = findAs(el, "[data-show-code]", HTMLButtonElement);
     // Deliberate pin: the design's action label once a way is on.
     expect(show.textContent).toBe("Continue to the code");
     expect(show.getAttribute("aria-disabled")).toBe("false");
@@ -745,20 +659,19 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "step 1 is always first, even with a way already on; neither way able to work says so and offers no code; Turn on stays offered beside Check again",
   async () => {
-    expect(
-      (
-        await call(
-          current!.port,
-          "/api/inbox/tailnet",
-          "POST",
-          JSON.stringify({ on: true })
-        )
-      ).status
-    ).toBe(200);
+    await expectStatus(
+      askInbox(
+        must(current).port,
+        "/api/inbox/tailnet",
+        "POST",
+        JSON.stringify({ on: true })
+      ),
+      200
+    );
     const el = await renderApp("#settings/devices");
     await until(() => buttonText(el, "Pair a phone") !== null, "Devices");
     act(() => {
-      buttonText(el, "Pair a phone")!.click();
+      must(buttonText(el, "Pair a phone")).click();
     });
     await until(
       () => el.querySelector('[data-pair-step="reach"]') !== null,
@@ -772,12 +685,12 @@ test.skipIf(!hasDom)(
       "Tailscale says it is on"
     );
     // Deliberate pin: the design's action label once a way is on.
-    expect(
-      (el.querySelector("[data-show-code]") as HTMLButtonElement).textContent
-    ).toBe("Continue to the code");
+    expect(findAs(el, "[data-show-code]", HTMLButtonElement).textContent).toBe(
+      "Continue to the code"
+    );
 
-    await call(
-      current!.port,
+    await askInbox(
+      must(current).port,
       "/api/inbox/tailnet",
       "POST",
       JSON.stringify({ on: false })
@@ -799,13 +712,9 @@ test.skipIf(!hasDom)(
       ).not.toBeNull();
     }
     act(() => {
-      (none.querySelector("[data-show-code]") as HTMLButtonElement).click();
+      findAs(none, "[data-show-code]", HTMLButtonElement).click();
     });
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 200);
-      });
-    });
+    await pause(200);
     expect(none.querySelector("[data-pair-offer]")).toBeNull();
   }
 );
@@ -813,46 +722,45 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "a code another window replaced reads as replaced, not as this tab's own state",
   async () => {
-    expect(
-      (
-        await call(
-          current!.port,
-          "/api/inbox/tailnet",
-          "POST",
-          JSON.stringify({ on: true })
-        )
-      ).status
-    ).toBe(200);
+    await expectStatus(
+      askInbox(
+        must(current).port,
+        "/api/inbox/tailnet",
+        "POST",
+        JSON.stringify({ on: true })
+      ),
+      200
+    );
     const el = await renderApp("#settings/devices/pair");
     await until(
       () =>
-        (
-          el.querySelector("[data-show-code]") as HTMLButtonElement | null
-        )?.getAttribute("aria-disabled") === "false",
+        el
+          .querySelector<HTMLButtonElement>("[data-show-code]")
+          ?.getAttribute("aria-disabled") === "false",
       "a way on"
     );
     act(() => {
-      (el.querySelector("[data-show-code]") as HTMLButtonElement).click();
+      findAs(el, "[data-show-code]", HTMLButtonElement).click();
     });
     await until(
       () =>
-        el.querySelector("[data-pair-offer]")?.getAttribute("data-expired") ===
+        el.querySelector<HTMLElement>("[data-pair-offer]")?.dataset.expired ===
         "false",
       "the code"
     );
     // Another window's New code: the Inbox keeps one offer, so this tab's code no longer pairs.
-    expect(
-      (await call(current!.port, "/api/inbox/pairing", "POST", "{}")).status
-    ).toBe(201);
+    await expectStatus(
+      askInbox(must(current).port, "/api/inbox/pairing", "POST", "{}"),
+      201
+    );
     await until(
       () =>
-        el
-          .querySelector("[data-pair-closed]")
-          ?.getAttribute("data-pair-closed") === "replaced",
+        el.querySelector<HTMLElement>("[data-pair-closed]")?.dataset
+          .pairClosed === "replaced",
       "the code shown as replaced"
     );
     expect(
-      el.querySelector("[data-pair-offer]")?.getAttribute("data-expired")
+      el.querySelector<HTMLElement>("[data-pair-offer]")?.dataset.expired
     ).toBe("true");
     // Not this tab's expiry: no troubleshooting list for a code nobody could reach.
     expect(el.querySelector("[data-pair-trouble]")).toBeNull();
@@ -873,8 +781,8 @@ test.skipIf(!hasDom)(
     expect(buttonText(el, "Pair a phone")).toBeNull();
     // Over your tailnet is the section's only group.
     expect(
-      [...el.querySelectorAll(".ib-spg .ib-sgroup")].map((g) =>
-        g.hasAttribute("data-settings-tailscale")
+      [...el.querySelectorAll<HTMLElement>(".ib-spg .ib-sgroup")].map(
+        (g) => g.dataset.settingsTailscale !== undefined
       )
     ).toEqual([true]);
   }
@@ -893,7 +801,7 @@ test.skipIf(!hasDom)(
     const links = [
       ...el.querySelectorAll<HTMLAnchorElement>("[data-settings-list] a"),
     ];
-    expect(links.map((a) => a.getAttribute("data-settings-link"))).toEqual([
+    expect(links.map((a) => a.dataset.settingsLink)).toEqual([
       "general",
       "agents",
       "devices",
@@ -902,13 +810,11 @@ test.skipIf(!hasDom)(
       "about",
     ]);
     act(() => {
-      links
-        .find((a) => a.getAttribute("data-settings-link") === "devices")!
-        .click();
+      must(links.find((a) => a.dataset.settingsLink === "devices")).click();
     });
     await until(() => heading(el) === "Devices", "Devices");
     expect(window.location.hash).toBe("#settings/devices");
-    const back = el.querySelector(".ib-sphead .ib-pback") as HTMLAnchorElement;
+    const back = findAs(el, ".ib-sphead .ib-pback", HTMLAnchorElement);
     expect(back.textContent).toContain("Settings");
     act(() => {
       back.click();

@@ -21,6 +21,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { DependencyList, RefObject } from "react";
 
+import { noCleanup } from "./lifecycle";
+
 /** The list column's narrowest width beside a thread (inbox.css `.ib-listcol.ib-resizable`). */
 export const LIST_MIN_WIDTH = 380;
 /** The room #1854's resize edge leaves the thread beside the list (inbox.css `max-width: calc(100% - 480px)`); it never shrinks the list below 380 px for it. */
@@ -135,7 +137,7 @@ export const useStack = (
   useLayoutEffect(() => {
     const root = ref.current;
     if (phone || !root) {
-      return;
+      return noCleanup;
     }
     window.addEventListener("resize", measure);
     if (typeof ResizeObserver === "undefined") {

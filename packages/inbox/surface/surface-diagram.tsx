@@ -43,14 +43,14 @@ export default function SurfaceDiagram({
   const comments = useMemo<DiagramComment[]>(
     () =>
       annotations.flatMap((a) =>
-        a.diagramAnchor == null
+        a.diagramAnchor === undefined
           ? []
           : [
               {
                 id: a.id,
                 anchor: a.diagramAnchor,
                 text: a.text ?? "",
-                ...(a.author !== undefined ? { author: a.author } : {}),
+                ...(a.author === undefined ? {} : { author: a.author }),
               },
             ]
       ),

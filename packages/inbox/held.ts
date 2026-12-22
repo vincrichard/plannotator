@@ -11,6 +11,8 @@ import type {
   InboxListSection,
 } from "@plannotator/core/inbox-types";
 
+import { hasText, sorted } from "./values";
+
 export interface HeldNotice {
   count: number;
   /** "1 new in docs-site", or "3 new" across projects; null when nothing waits. */
@@ -70,7 +72,7 @@ const hasNewAgentActivity = (
     return false;
   }
   if (old === undefined) {
-    return !(openedHere?.has(row.thread_id) && row.unseen === 0);
+    return !(openedHere?.has(row.thread_id) === true && row.unseen === 0);
   }
   // An older row on screen without the field: compare with its last_at, as before.
   const before =
@@ -240,7 +242,7 @@ export const settleOwn = (
   }
   return latest.map((section) => ({
     ...section,
-    threads: (buckets.get(section.id) ?? []).sort(newestFirst),
+    threads: sorted(buckets.get(section.id) ?? [], newestFirst),
   }));
 };
 
@@ -304,7 +306,7 @@ export const filterSections = (
   sections: readonly InboxListSection[],
   projectId: string | null
 ): InboxListSection[] => {
-  if (!projectId) {
+  if (!hasText(projectId)) {
     return sections.map((s) => ({ ...s }));
   }
   return sections.map((s) => ({
@@ -328,7 +330,7 @@ export const waitingCount = (
       continue;
     }
     for (const row of section.threads) {
-      if (!projectId || row.project.id === projectId) {
+      if (!hasText(projectId) || row.project.id === projectId) {
         n += 1;
       }
     }

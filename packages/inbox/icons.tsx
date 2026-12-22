@@ -14,6 +14,8 @@ import {
 } from "@plannotator/ui/components/icons/agent-icons";
 import type React from "react";
 
+import { hasText } from "./values";
+
 const PATHS = {
   inbox:
     "M2.25 13.5h3.86a2.25 2.25 0 0 1 2.012 1.244l.256.512a2.25 2.25 0 0 0 2.013 1.244h3.218a2.25 2.25 0 0 0 2.013-1.244l.256-.512a2.25 2.25 0 0 1 2.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 0 0-2.15-1.588H6.911a2.25 2.25 0 0 0-2.15 1.588L2.35 13.177a2.25 2.25 0 0 0-.1.661Z",
@@ -148,12 +150,13 @@ export const Icon = ({
   size?: number;
   className?: string;
 }) => {
-  const style = size
-    ? ({ width: size, height: size } as React.CSSProperties)
-    : undefined;
+  const style =
+    size === undefined || size === 0
+      ? undefined
+      : { width: size, height: size };
   return (
     <svg
-      className={`ib-ic${className ? ` ${className}` : ""}`}
+      className={`ib-ic${hasText(className) ? ` ${className}` : ""}`}
       viewBox="0 0 24 24"
       style={style}
       aria-hidden="true"
@@ -180,7 +183,7 @@ export const TabGlyph = ({ harness }: { harness: string }) => {
     return <CodexIcon className="ib-tglyph ib-img" />;
   }
   const d = TAB_GLYPHS[harness];
-  if (!d) {
+  if (!hasText(d)) {
     return null;
   }
   return (
@@ -196,6 +199,30 @@ export const TabGlyph = ({ harness }: { harness: string }) => {
 };
 
 /** The mark for an agent host: the real brand marks for the hosts ui carries, a neutral glyph otherwise. */
+const tabGlyph = (host: keyof typeof TAB_GLYPHS) => (
+  <svg
+    className="ib-glyph"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d={TAB_GLYPHS[host]} />
+  </svg>
+);
+
+const HOST_MARKS = new Map<string, React.ReactNode>([
+  ["claude-code", <ClaudeIcon key="claude" />],
+  ["claude", <ClaudeIcon key="claude" />],
+  ["claude-app", <ClaudeIcon key="claude" />],
+  ["gemini", tabGlyph("gemini")],
+  ["zed", tabGlyph("zed")],
+  ["vscode", tabGlyph("vscode")],
+  ["pi", <PiIcon key="pi" />],
+  ["opencode", <OpenCodeIcon key="opencode" />],
+  ["codex", <CodexIcon key="codex" />],
+  ["cursor", <CursorIcon key="cursor" />],
+]);
+
 export const HostMark = ({
   host,
   big,
@@ -203,50 +230,10 @@ export const HostMark = ({
   host: string | null | undefined;
   big?: boolean;
 }) => {
-  let mark: React.ReactNode;
-  switch (host) {
-    case "claude-code":
-    case "claude":
-    case "claude-app": {
-      mark = <ClaudeIcon />;
-      break;
-    }
-    case "gemini":
-    case "zed":
-    case "vscode": {
-      mark = (
-        <svg
-          className="ib-glyph"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <path d={TAB_GLYPHS[host]} />
-        </svg>
-      );
-      break;
-    }
-    case "pi": {
-      mark = <PiIcon />;
-      break;
-    }
-    case "opencode": {
-      mark = <OpenCodeIcon />;
-      break;
-    }
-    case "codex": {
-      mark = <CodexIcon />;
-      break;
-    }
-    case "cursor": {
-      mark = <CursorIcon />;
-      break;
-    }
-    default: {
-      mark = <Icon name="code" />;
-    }
-  }
-  return <span className={`ib-mk${big ? " ib-big" : ""}`}>{mark}</span>;
+  const mark = HOST_MARKS.get(host ?? "") ?? <Icon name="code" />;
+  return (
+    <span className={`ib-mk${big === true ? " ib-big" : ""}`}>{mark}</span>
+  );
 };
 
 export const AuthorMark = ({
@@ -265,7 +252,7 @@ export const AuthorMark = ({
 /** The record's decision diamond (16-unit box), as the Decisions page and the card draw it. */
 export const DecisionDiamond = ({ className }: { className?: string }) => (
   <svg
-    className={`ib-dm${className ? ` ${className}` : ""}`}
+    className={`ib-dm${hasText(className) ? ` ${className}` : ""}`}
     viewBox="0 0 16 16"
     aria-hidden="true"
     focusable="false"

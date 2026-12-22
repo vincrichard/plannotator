@@ -10,6 +10,7 @@ import { expect, test } from "bun:test";
 import type {
   InboxAgentRow,
   InboxAgentsModel,
+  InboxNoteAgentId,
 } from "@plannotator/core/inbox-types";
 
 import {
@@ -22,7 +23,7 @@ import {
 } from "./agents";
 
 const row = (
-  id: InboxAgentRow["id"],
+  id: InboxNoteAgentId,
   over: Partial<InboxAgentRow> = {}
 ): InboxAgentRow => ({
   id,
@@ -38,7 +39,7 @@ const row = (
   },
   reminder: null,
   note: {
-    agent: id as never,
+    agent: id,
     path: `~/${id}.md`,
     target: null,
     state: "absent",
@@ -64,7 +65,7 @@ const model = (over: Partial<InboxAgentsModel> = {}): InboxAgentsModel => ({
         reason: null,
       },
     }),
-    row("cursor", { note: null }),
+    { ...row("codex", { note: null }), id: "cursor", label: "cursor" },
   ],
   last_report: null,
   connecting: false,
@@ -110,12 +111,13 @@ test("each agent is asked once: an agent asked before is left out, one that conn
   ).toEqual([]);
 });
 
+const legacy = (notes_offered: boolean): InboxAgentsModel => {
+  const m = model({ notes_offered });
+  delete m.notes_asked;
+  return m;
+};
+
 test("an Inbox of 0.28.18 or older (no notes_asked): answered means nobody is asked; never answered means everyone", () => {
-  const legacy = (notes_offered: boolean): InboxAgentsModel => {
-    const m = model({ notes_offered });
-    delete m.notes_asked;
-    return m;
-  };
   expect(ids(legacy(true))).toEqual([]);
   expect(ids(legacy(false))).toEqual(["codex", "gemini", "claude-code"]);
 });

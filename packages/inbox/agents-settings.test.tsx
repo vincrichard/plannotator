@@ -13,15 +13,27 @@ import { afterEach, expect, test } from "bun:test";
 import type {
   InboxAgentRow,
   InboxAgentsModel,
+  InboxNoteAgentId,
+  InboxAgentNoteStatus,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { AgentsSettings } = (
-  hasDom ? await import("./components/agents-settings") : {}
-) as typeof import("./components/agents-settings");
+import {
+  NoDom,
+  bodyJson,
+  find,
+  findAs,
+  hasDom,
+  must,
+  stubFetch,
+} from "./testing/helpers";
+
+const agentsSettingsModule = hasDom
+  ? await import("./components/agents-settings")
+  : null;
+const AgentsSettings = agentsSettingsModule?.AgentsSettings ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -75,17 +87,19 @@ const mcp = (
   note: null,
   ...over,
 });
-const note = (agent: string, over: object) =>
-  ({
-    agent,
-    path: null,
-    target: null,
-    state: "absent",
-    create: false,
-    created: false,
-    reason: null,
-    ...over,
-  }) as InboxAgentRow["note"];
+const note = (
+  agent: InboxNoteAgentId,
+  over: Partial<InboxAgentNoteStatus>
+): InboxAgentNoteStatus => ({
+  agent,
+  path: null,
+  target: null,
+  state: "absent",
+  create: false,
+  created: false,
+  reason: null,
+  ...over,
+});
 
 const model = (over: Partial<InboxAgentsModel> = {}): InboxAgentsModel => ({
   agents: [
@@ -137,7 +151,7 @@ const mount = (start: InboxAgentsModel) => {
   document.body.append(host);
   let current = start;
   const render = () => {
-    root!.render(
+    must(root).render(
       <AgentsSettings
         model={current}
         onModel={(next) => {
@@ -153,22 +167,21 @@ const mount = (start: InboxAgentsModel) => {
     );
   };
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     render();
   });
   return host;
 };
 
-const group = (el: HTMLElement, id: string) =>
-  el.querySelector(`[data-agent="${id}"]`)!;
+const group = (el: HTMLElement, id: string) => find(el, `[data-agent="${id}"]`);
 const rows = (el: Element) =>
-  [...el.querySelectorAll(".ib-agrow")].map((r) => ({
+  [...el.querySelectorAll<HTMLElement>(".ib-agrow")].map((r) => ({
     k: r.querySelector(".ib-agk")?.textContent,
     v: r.querySelector(".ib-agv")?.textContent,
     sw:
-      (
-        r.querySelector('[role="switch"]') as HTMLButtonElement | null
-      )?.getAttribute("aria-checked") ?? null,
+      r
+        .querySelector<HTMLButtonElement>('[role="switch"]')
+        ?.getAttribute("aria-checked") ?? null,
     sub: r.querySelector(".ib-agsub")?.textContent ?? null,
   }));
 
@@ -177,8 +190,8 @@ test.skipIf(!hasDom)(
   () => {
     const el = mount(model());
     expect(
-      [...el.querySelectorAll("[data-agent]")].map((g) =>
-        g.getAttribute("data-agent")
+      [...el.querySelectorAll<HTMLElement>("[data-agent]")].map(
+        (g) => g.dataset.agent
       )
     ).toEqual(["claude-code", "codex", "pi", "opencode", "cursor"]);
     expect(
@@ -221,7 +234,7 @@ test.skipIf(!hasDom)(
     expect(rows(group(el, "pi"))[2]?.sub).toBe(
       "You edited this note, so Plannotator won't update it. Turning it off removes it as you left it."
     );
-    const opencode = rows(group(el, "opencode"))[2];
+    const opencode = rows(group(el, "opencode")).at(2);
     expect(opencode?.sw).toBeNull();
     expect(opencode?.sub).toContain("OpenCode 1");
     expect(group(el, "cursor").querySelector(".ib-agstate")?.textContent).toBe(
@@ -249,44 +262,40 @@ test.skipIf(!hasDom)(
   async () => {
     const el = mount(model());
     const sent: unknown[] = [];
-    globalThis.fetch = (async (
-      _input: RequestInfo | URL,
-      init?: RequestInit
-    ) => {
-      sent.push(JSON.parse(String(init?.body)));
-      const next = model();
-      const piBefore = next.agents[2];
-      next.agents[2] = tool("pi", "Pi", {
-        reminder: { on: false, locked: false, needs_tool: false },
-        ...(piBefore ? { note: piBefore.note } : {}),
-      });
-      return new Response(JSON.stringify({ ...next, error: null }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
-    }) as typeof fetch;
-    const reminder = group(el, "pi").querySelectorAll(
-      '[role="switch"]'
-    )[1] as HTMLButtonElement;
+    globalThis.fetch = stubFetch(
+      (_input: RequestInfo | URL, init?: RequestInit) => {
+        sent.push(bodyJson(init));
+        const next = model();
+        const piBefore = next.agents.at(2);
+        next.agents[2] = tool("pi", "Pi", {
+          reminder: { on: false, locked: false, needs_tool: false },
+          ...(piBefore ? { note: piBefore.note } : {}),
+        });
+        return Response.json({ ...next, error: null });
+      }
+    );
+    const reminder = must(
+      group(el, "pi").querySelectorAll<HTMLElement>('[role="switch"]')[1]
+    );
     await act(async () => {
       reminder.click();
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      await Bun.sleep(0);
     });
     expect(sent).toEqual([{ agent: "pi", reminder: false }]);
     expect(
       group(el, "pi")
-        .querySelectorAll('[role="switch"]')[1]
+        .querySelectorAll<HTMLElement>('[role="switch"]')[1]
         ?.getAttribute("aria-checked")
     ).toBe("false");
     expect(group(el, "pi").querySelector(".ib-agpending")?.textContent).toBe(
       "Pi's next session"
     );
 
-    const show = [...group(el, "codex").querySelectorAll("button")].find(
-      (b) => b.textContent === "Show"
-    )!;
+    const show = must(
+      [...group(el, "codex").querySelectorAll("button")].find(
+        (b) => b.textContent === "Show"
+      )
+    );
     act(() => {
       show.click();
     });
@@ -315,12 +324,11 @@ test.skipIf(!hasDom)(
     expect(el.querySelector('[role="note"]')?.textContent).toContain(
       "PLANNOTATOR_INBOX_TOOL=0 is set in this Inbox's environment"
     );
-    const switches = group(el, "claude-code").querySelectorAll(
-      '[role="switch"]'
-    );
-    expect([...switches].map((s) => (s as HTMLButtonElement).disabled)).toEqual(
-      [true, true]
-    );
+    const switches = group(
+      el,
+      "claude-code"
+    ).querySelectorAll<HTMLButtonElement>('[role="switch"]');
+    expect([...switches].map((s) => s.disabled)).toEqual([true, true]);
     expect(rows(group(el, "claude-code"))[1]?.v).toBe("Needs the tool");
   }
 );
@@ -329,9 +337,11 @@ test.skipIf(!hasDom)(
   "the agents not found fold behind the harness picker, editors included",
   () => {
     const el = mount(model());
-    const more = [...el.querySelectorAll("button")].find((b) =>
-      b.textContent?.startsWith("Not found on this computer")
-    )!;
+    const more = must(
+      [...el.querySelectorAll("button")].find((b) =>
+        b.textContent?.startsWith("Not found on this computer")
+      )
+    );
     expect(more.textContent).toBe(
       "Not found on this computer1 agent · connect one by hand"
     );
@@ -340,7 +350,9 @@ test.skipIf(!hasDom)(
       more.click();
     });
     expect(
-      [...el.querySelectorAll('[role="tab"]')].map((t) => t.textContent)
+      [...el.querySelectorAll<HTMLElement>('[role="tab"]')].map(
+        (t) => t.textContent
+      )
     ).toContain("VS Code");
   }
 );
@@ -368,7 +380,7 @@ test.skipIf(!hasDom)(
       tool: { on: false, locked: false },
       reminder: { on: false, locked: false, needs_tool: true },
     };
-    const secondAgent = base.agents[1];
+    const [, secondAgent] = base.agents;
     if (!secondAgent) {
       throw new Error("Expected second agent row");
     }
@@ -395,18 +407,14 @@ test.skipIf(!hasDom)(
   async () => {
     const el = mount(model());
     let calls = 0;
-    let release: () => void = () => {};
-    globalThis.fetch = (async () => {
+    const { promise: released, resolve: release } =
+      Promise.withResolvers<undefined>();
+    globalThis.fetch = stubFetch(async () => {
       calls += 1;
-      await new Promise<void>((resolve) => (release = resolve));
-      return new Response(JSON.stringify({ ...model(), error: null }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
-    }) as unknown as typeof fetch;
-    const sw = group(el, "codex").querySelector(
-      '[role="switch"]'
-    ) as HTMLButtonElement;
+      await released;
+      return Response.json({ ...model(), error: null });
+    });
+    const sw = findAs(group(el, "codex"), '[role="switch"]', HTMLButtonElement);
     act(() => {
       sw.click();
     });
@@ -417,9 +425,7 @@ test.skipIf(!hasDom)(
     expect(calls).toBe(1);
     await act(async () => {
       release();
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      await Bun.sleep(0);
     });
     expect(sw.getAttribute("aria-busy")).toBeNull();
   }
@@ -433,7 +439,7 @@ test.skipIf(!hasDom)(
       "~/.config/opencode/AGENTS.md · no file yetShow"
     );
     expect(
-      [...el.querySelectorAll('[role="note"]')]
+      [...el.querySelectorAll<HTMLElement>('[role="note"]')]
         .map((n) => n.textContent)
         .join(" ")
     ).toContain("PLANNOTATOR_INBOX_NOTES=0 is set");

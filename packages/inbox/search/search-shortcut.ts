@@ -48,8 +48,8 @@ export const isOpenSearchKey = (
   if (event.isComposing || event.altKey || event.shiftKey) {
     return false;
   }
-  const own =
-    mac === isMac ? isModKeyHeld(event) : mac ? event.metaKey : event.ctrlKey;
+  const named = mac ? event.metaKey : event.ctrlKey;
+  const own = mac === isMac ? isModKeyHeld(event) : named;
   const other = mac ? event.ctrlKey : event.metaKey;
   if (!own || other) {
     return false;

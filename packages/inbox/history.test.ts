@@ -19,8 +19,11 @@ const fakeHistory = (): HistoryLike & {
   backs: number;
   land: () => void;
 } => {
+  const entries: { state: unknown; url: string }[] = [
+    { state: null, url: "/" },
+  ];
   const h = {
-    entries: [{ state: null as unknown, url: "/" }],
+    entries,
     index: 0,
     backs: 0,
     queued: 0,

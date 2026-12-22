@@ -9,6 +9,8 @@ import type {
 } from "../api";
 import { shortTime } from "../format";
 import { Icon, TailscaleMark } from "../icons";
+import { noCleanup, useOnChange, withCleanup } from "../lifecycle";
+import { hasText, noop } from "../values";
 import { PairFlow } from "./pair-flow";
 
 const PLATFORM: Record<string, string> = { ios: "iPhone", android: "Android" };
@@ -16,6 +18,9 @@ const PLATFORM: Record<string, string> = { ios: "iPhone", android: "Android" };
 /** The certificate's SHA-256 in groups of four, for a person comparing it by eye. */
 const grouped = (hex: string): string =>
   hex.match(/.{1,4}/gu)?.join(" ") ?? hex;
+
+const messageOf = (error: unknown, otherwise: string): string =>
+  error instanceof Error ? error.message : otherwise;
 
 /** Remove, asked twice like Delete thread: "Remove? Click again", then the phone's token stops working. */
 const RemoveLink = ({
@@ -28,7 +33,7 @@ const RemoveLink = ({
   const [state, setState] = useState<"idle" | "confirm" | "busy">("idle");
   useEffect(() => {
     if (state !== "confirm") {
-      return;
+      return noCleanup;
     }
     const timer = setTimeout(() => {
       setState("idle");
@@ -56,7 +61,7 @@ const RemoveLink = ({
           return;
         }
         setState("busy");
-        onRemove().finally(() => {
+        void withCleanup(onRemove, () => {
           setState("idle");
         });
       }}
@@ -99,93 +104,106 @@ export const usePhones = (enabled: boolean): PhonesState => {
   }, []);
 
   const refreshWays = useCallback(() => {
-    inboxApi
-      .tailnet()
-      .then(({ tailnet: state }) => {
-        setTailnet(state);
-      })
-      .catch(() => {});
-    inboxApi
-      .lan()
-      .then(({ lan: state }) => {
-        setLan(state);
-      })
-      .catch(() => {});
+    const readTailnet = async () => {
+      const { tailnet: state } = await inboxApi.tailnet();
+      setTailnet(state);
+    };
+    const readLan = async () => {
+      const { lan: state } = await inboxApi.lan();
+      setLan(state);
+    };
+    // A way that cannot be read keeps what it last showed.
+    readTailnet().catch(noop);
+    readLan().catch(noop);
   }, []);
 
-  useEffect(() => {
-    if (!enabled) {
-      return;
+  const readDevicesFirst = async () => {
+    try {
+      await readDevices();
+    } catch (error_) {
+      setError(messageOf(error_, String(error_)));
     }
-    readDevices().catch((error_) => {
-      setError(error_ instanceof Error ? error_.message : String(error_));
-    });
-    refreshWays();
-  }, [enabled, readDevices, refreshWays]);
+  };
+  useOnChange(enabled, (serves) => {
+    if (serves) {
+      void readDevicesFirst();
+      refreshWays();
+    }
+  });
 
-  const switchTailnet = async (on: boolean) => {
+  /** Save one switch; false, with the reason in `error`, when it was refused. */
+  const save = async (work: () => Promise<void>, onRefused: () => void) => {
     setError(null);
     setBusy(true);
     try {
-      const { tailnet: state } = await inboxApi.setTailnet(on);
-      setTailnet(state);
+      await work();
       return true;
     } catch (error_) {
-      // A refused turn on leaves the switch off; a refused turn off leaves it on (the Inbox kept it).
-      if (on) {
-        setTailnet((current) =>
-          current ? { ...current, on: false, address: null } : current
-        );
-      }
-      setError(
-        error_ instanceof Error ? error_.message : "The switch was not saved."
-      );
+      onRefused();
+      setError(messageOf(error_, "The switch was not saved."));
       return false;
-    } finally {
-      setBusy(false);
     }
   };
 
-  const switchLan = async (on: boolean) => {
-    setError(null);
-    setBusy(true);
-    try {
-      const { lan: state } = await inboxApi.setLan(on);
-      setLan(state);
-      return true;
-    } catch (error_) {
-      if (on) {
-        setLan((current) =>
-          current
-            ? {
-                ...current,
-                on: false,
-                address: null,
-                fingerprint: null,
-                bonjour: false,
-              }
-            : current
-        );
+  const switchTailnet = async (on: boolean) =>
+    await withCleanup(
+      async () =>
+        await save(
+          async () => {
+            const { tailnet: state } = await inboxApi.setTailnet(on);
+            setTailnet(state);
+          },
+          () => {
+            // A refused turn on leaves the switch off; a refused turn off leaves it on (the Inbox kept it).
+            if (on) {
+              setTailnet((current) =>
+                current ? { ...current, on: false, address: null } : current
+              );
+            }
+          }
+        ),
+      () => {
+        setBusy(false);
       }
-      setError(
-        error_ instanceof Error ? error_.message : "The switch was not saved."
-      );
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+    );
+
+  const switchLan = async (on: boolean) =>
+    await withCleanup(
+      async () =>
+        await save(
+          async () => {
+            const { lan: state } = await inboxApi.setLan(on);
+            setLan(state);
+          },
+          () => {
+            if (on) {
+              setLan((current) =>
+                current
+                  ? {
+                      ...current,
+                      on: false,
+                      address: null,
+                      fingerprint: null,
+                      bonjour: false,
+                    }
+                  : current
+              );
+            }
+          }
+        ),
+      () => {
+        setBusy(false);
+      }
+    );
 
   const remove = async (id: string) => {
     setError(null);
     try {
       await inboxApi.removeDevice(id);
     } catch (error_) {
-      setError(
-        error_ instanceof Error ? error_.message : "The phone was not removed."
-      );
+      setError(messageOf(error_, "The phone was not removed."));
     }
-    await readDevices().catch(() => {});
+    await readDevices().catch(noop);
   };
 
   return {
@@ -205,18 +223,23 @@ export const usePhones = (enabled: boolean): PhonesState => {
   };
 };
 
+const wayFailing = (state: LanState | TailnetState | null): boolean =>
+  state?.on === true && (state.error !== null || state.address === null);
+
 /** A way a phone reaches this computer, or Over your tailnet, is switched on and not working: the nav's Devices dot. */
 export const devicesNeedAttention = (
   phones: PhonesState | null,
   tailscale: TailscaleSettings | undefined
 ): boolean => {
-  const way = (state: LanState | TailnetState | null) =>
-    state?.on === true && (state.error !== null || state.address === null);
   const browser = tailscale
     ? (tailscale.on && tailscale.error !== null) ||
       (tailscale.exposed?.length ?? 0) > 0
     : false;
-  return way(phones?.lan ?? null) || way(phones?.tailnet ?? null) || browser;
+  return (
+    wayFailing(phones?.lan ?? null) ||
+    wayFailing(phones?.tailnet ?? null) ||
+    browser
+  );
 };
 
 /** A switch whose name is its row's visible title (label in name). */
@@ -245,6 +268,130 @@ const Switch = ({
   />
 );
 
+/** The address the Inbox is served at, or that it is off, and who can open it. */
+const TailnetAddress = ({
+  url,
+  on,
+  who,
+  colon,
+}: {
+  url: string | null;
+  on: boolean;
+  who: string;
+  colon: string;
+}) => {
+  if (hasText(url)) {
+    return (
+      <>
+        On ·{" "}
+        <a href={url} target="_blank" rel="noreferrer">
+          {url}
+        </a>{" "}
+        · only {who} can open it
+        {colon}
+      </>
+    );
+  }
+  return on ? "On · not published" : `Off · only ${who} could open it${colon}`;
+};
+
+/** The address and who can open it; several logins go one per line, never one long sentence of addresses. */
+const TailnetWho = ({ state }: { state: TailscaleSettings }) => {
+  const who =
+    state.allowed.length > 0
+      ? state.allowed.join(", ")
+      : (state.owner ?? "the Tailscale login that owns this computer");
+  const logins = state.allowed.length > 1 ? state.allowed : null;
+  return (
+    <span className="ib-desc" data-tailscale-url={state.url ?? ""}>
+      <TailnetAddress
+        url={state.url}
+        on={state.on}
+        who={logins ? "these logins" : who}
+        colon={logins ? ":" : ""}
+      />
+      {logins && (hasText(state.url) || !state.on) && (
+        <span className="ib-logins" data-tailscale-logins="">
+          {logins.map((login) => (
+            <span key={login}>{login}</span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+};
+
+/** What the switch covers, or why it cannot be changed here. */
+const TailnetNote = ({
+  state,
+  remote,
+  busy,
+  onKeep,
+}: {
+  state: TailscaleSettings;
+  remote: boolean;
+  busy: boolean;
+  onKeep: () => void;
+}) => {
+  if (state.env !== null) {
+    return `PLANNOTATOR_INBOX_TAILSCALE is set in this Inbox's environment, so it stays ${state.env ? "on" : "off"}.`;
+  }
+  if (remote) {
+    return "You opened this page over your tailnet. Turning this off ends that connection; turn it on again from this computer.";
+  }
+  if (state.source !== "flag") {
+    return "Applies now and at every start. What you send from there becomes a turn in an agent session on this computer.";
+  }
+  return (
+    <span>
+      On for this run (plannotator inbox --tailscale).{" "}
+      <button
+        type="button"
+        className="ib-lnk"
+        data-tailscale-keep=""
+        disabled={busy}
+        onClick={onKeep}
+      >
+        Keep it on at every start
+      </button>
+    </span>
+  );
+};
+
+/** The Inbox's own port is reachable through a hand-made mapping: say so, and offer the safe address. */
+const ExposedWarning = ({
+  ports,
+  busy,
+  onReplace,
+}: {
+  ports: readonly number[];
+  busy: boolean;
+  /** Null where it cannot be replaced from (a page over the tailnet, or the env var decides). */
+  onReplace: (() => void) | null;
+}) => (
+  <div className="ib-callout ib-warn ib-in-card" data-tailscale-exposed="">
+    <Icon name="warn" />
+    <span>
+      A tailscale serve mapping
+      {ports.length > 0 ? ` on port ${ports.join(", ")}` : ""} points at the
+      Inbox&apos;s own port. It exposes the whole Inbox, agent tools included,
+      to everyone on your tailnet, so the Inbox refuses every request that comes
+      through it.{" "}
+      {onReplace && (
+        <button
+          type="button"
+          className="ib-lnk"
+          data-tailscale-replace=""
+          disabled={busy}
+          onClick={onReplace}
+        >
+          Replace it with the owner-only address
+        </button>
+      )}
+    </span>
+  </div>
+);
+
 /**
  * Over your tailnet, in Devices: the browser on your other devices, which
  * the phone app does not need (owner, decision 2: written out). One switch,
@@ -267,13 +414,9 @@ const OverYourTailnet = ({
     .map((e) => e.https_port)
     .filter((p): p is number => p !== null);
   const remote = via === "tailnet";
-  const who =
-    state.allowed.length > 0
-      ? state.allowed.join(", ")
-      : (state.owner ?? "the Tailscale login that owns this computer");
-  const logins = state.allowed.length > 1 ? state.allowed : null;
   const locked = state.env !== null;
   const exposed = (state.exposed?.length ?? 0) > 0;
+  const failing = state.on && hasText(state.error) && !exposed;
   return (
     <section
       className="ib-sgroup"
@@ -294,34 +437,11 @@ const OverYourTailnet = ({
             <span className="ib-l">
               <span id="ib-ts-label">Reach the Inbox over Tailscale</span>
               {exposed && <span className="ib-chip ib-chip-warn">Exposed</span>}
-              {state.on && state.error && !exposed && (
+              {failing && (
                 <span className="ib-chip ib-chip-err">Not working</span>
               )}
             </span>
-            <span className="ib-desc" data-tailscale-url={state.url ?? ""}>
-              {state.url ? (
-                <>
-                  On ·{" "}
-                  <a href={state.url} target="_blank" rel="noreferrer">
-                    {state.url}
-                  </a>{" "}
-                  · only {logins ? "these logins" : who} can open it
-                  {logins ? ":" : ""}
-                </>
-              ) : state.on ? (
-                "On · not published"
-              ) : (
-                `Off · only ${logins ? "these logins" : who} could open it${logins ? ":" : ""}`
-              )}
-              {/* Several logins, one per line: never one long sentence of addresses. */}
-              {logins && (state.url || !state.on) && (
-                <span className="ib-logins" data-tailscale-logins="">
-                  {logins.map((login) => (
-                    <span key={login}>{login}</span>
-                  ))}
-                </span>
-              )}
-            </span>
+            <TailnetWho state={state} />
           </span>
           <span className="ib-ctl">
             <Switch
@@ -335,36 +455,19 @@ const OverYourTailnet = ({
           </span>
         </div>
         {exposed && (
-          <div
-            className="ib-callout ib-warn ib-in-card"
-            data-tailscale-exposed=""
-          >
-            <Icon name="warn" />
-            <span>
-              A tailscale serve mapping
-              {exposedPorts.length
-                ? ` on port ${exposedPorts.join(", ")}`
-                : ""}{" "}
-              points at the Inbox&apos;s own port. It exposes the whole Inbox,
-              agent tools included, to everyone on your tailnet, so the Inbox
-              refuses every request that comes through it.{" "}
-              {!remote && !locked && (
-                <button
-                  type="button"
-                  className="ib-lnk"
-                  data-tailscale-replace=""
-                  disabled={busy}
-                  onClick={() => {
+          <ExposedWarning
+            ports={exposedPorts}
+            busy={busy}
+            onReplace={
+              remote || locked
+                ? null
+                : () => {
                     onToggle(true, true);
-                  }}
-                >
-                  Replace it with the owner-only address
-                </button>
-              )}
-            </span>
-          </div>
+                  }
+            }
+          />
         )}
-        {state.on && state.error && !exposed && (
+        {failing && (
           <div className="ib-callout ib-err ib-in-card" data-tailscale-error="">
             <Icon name="xCircle" />
             <span>{state.error}</span>
@@ -373,92 +476,117 @@ const OverYourTailnet = ({
       </div>
       <div className="ib-note">
         <Icon name="info" />
-        {locked ? (
-          `PLANNOTATOR_INBOX_TAILSCALE is set in this Inbox's environment, so it stays ${state.env ? "on" : "off"}.`
-        ) : remote ? (
-          "You opened this page over your tailnet. Turning this off ends that connection; turn it on again from this computer."
-        ) : state.source === "flag" ? (
-          <span>
-            On for this run (plannotator inbox --tailscale).{" "}
-            <button
-              type="button"
-              className="ib-lnk"
-              data-tailscale-keep=""
-              disabled={busy}
-              onClick={() => {
-                onToggle(true);
-              }}
-            >
-              Keep it on at every start
-            </button>
-          </span>
-        ) : (
-          "Applies now and at every start. What you send from there becomes a turn in an agent session on this computer."
-        )}
+        <TailnetNote
+          state={state}
+          remote={remote}
+          busy={busy}
+          onKeep={() => {
+            onToggle(true);
+          }}
+        />
       </div>
     </section>
   );
 };
 
+/** Each way's name and what it says while it is off. */
+const WAYS = {
+  wifi: {
+    title: "This Wi-Fi",
+    off: "Off · phones on the same Wi-Fi, over an encrypted connection they check",
+  },
+  tailscale: {
+    title: "Tailscale",
+    off: "Off · phones with Tailscale, at home or away, without opening this computer to the internet",
+  },
+} as const;
+
+const WayCallouts = ({
+  noBonjour,
+  failing,
+}: {
+  noBonjour: boolean;
+  failing: boolean;
+}) => (
+  <>
+    {noBonjour && (
+      <div className="ib-callout ib-in-card" data-lan-no-bonjour="">
+        <Icon name="info" />
+        <span>
+          Phones will not see this computer in their nearby list (no dns-sd or
+          avahi-publish). Scanning the code still pairs them.
+        </span>
+      </div>
+    )}
+    {failing && (
+      <div className="ib-callout ib-err ib-in-card">
+        <Icon name="xCircle" />
+        <span>
+          The switch stays on so one click turns it off. Turn it off and on
+          again to try once more.
+        </span>
+      </div>
+    )}
+  </>
+);
+
+/** What tells the two ways apart: the icon, and the row's data attributes. */
+const wayMarks = (
+  kind: "wifi" | "tailscale",
+  onOff: "on" | "off",
+  address: string
+) =>
+  kind === "wifi"
+    ? {
+        icon: <Icon name="wifi" />,
+        row: { "data-lan": onOff },
+        address: { "data-lan-address": address },
+      }
+    : {
+        icon: <TailscaleMark />,
+        row: { "data-tailnet": onOff },
+        address: { "data-tailnet-address": address },
+      };
+
+/** Why a way that is on does not work yet; null for one that is off. */
+const idleWords = (state: LanState | TailnetState | null): string | null =>
+  state?.on === true ? (state.error ?? "Not reachable yet") : null;
+
 /** One way a phone reaches this computer, as a row with its switch, address and, when not working, why. */
 const WayRow = ({
-  kind,
-  state,
+  way,
   busy,
   onSwitch,
 }: {
-  kind: "wifi" | "tailscale";
-  state: LanState | TailnetState | null;
+  way:
+    | { kind: "wifi"; state: LanState | null }
+    | { kind: "tailscale"; state: TailnetState | null };
   busy: boolean;
   onSwitch: (on: boolean) => void;
 }) => {
-  const isWifi = kind === "wifi";
+  const { kind, state } = way;
   const on = state?.on === true;
-  const working = on && state.address !== null && !state.error;
-  const lan = isWifi ? (state as LanState | null) : null;
+  const working = on && !wayFailing(state) && !hasText(state.error);
+  const lan = way.kind === "wifi" ? way.state : null;
   const id = `ib-way-row-${kind}`;
+  const { title, off } = WAYS[kind];
+  const onOff = on ? "on" : "off";
+  const address = state?.address ?? "";
+  const marks = wayMarks(kind, onOff, address);
   return (
     <>
-      <div
-        className="ib-prow"
-        data-lan={isWifi ? (on ? "on" : "off") : undefined}
-        data-tailnet={isWifi ? undefined : on ? "on" : "off"}
-      >
-        <span className="ib-tile">
-          {isWifi ? <Icon name="wifi" /> : <TailscaleMark />}
-        </span>
+      <div className="ib-prow" {...marks.row}>
+        <span className="ib-tile">{marks.icon}</span>
         <span className="ib-txt">
           <span className="ib-l">
-            <span id={id}>{isWifi ? "This Wi-Fi" : "Tailscale"}</span>
+            <span id={id}>{title}</span>
             {on && !working && (
               <span className="ib-chip ib-chip-err">Not working</span>
             )}
           </span>
-          <span
-            className="ib-desc"
-            data-lan-address={isWifi ? (state?.address ?? "") : undefined}
-            data-tailnet-address={isWifi ? undefined : (state?.address ?? "")}
-          >
-            {working ? (
-              <>
-                On · {state.address}
-                {lan?.fingerprint && (
-                  <span data-lan-fingerprint={lan.fingerprint}>
-                    {" "}
-                    · certificate{" "}
-                    <span className="ib-sfp" title={grouped(lan.fingerprint)}>
-                      {grouped(lan.fingerprint).slice(0, 19)}…
-                    </span>
-                  </span>
-                )}
-              </>
-            ) : on ? (
-              (state?.error ?? "Not reachable yet")
-            ) : isWifi ? (
-              "Off · phones on the same Wi-Fi, over an encrypted connection they check"
-            ) : (
-              "Off · phones with Tailscale, at home or away, without opening this computer to the internet"
-            )}
+          <span className="ib-desc" {...marks.address}>
+            {working ? `On · ${address}` : (idleWords(state) ?? off)}
+            {working && <Certificate fingerprint={lan?.fingerprint ?? null} />}
           </span>
         </span>
         <span className="ib-ctl">
@@ -472,27 +600,25 @@ const WayRow = ({
           />
         </span>
       </div>
-      {isWifi && working && lan && !lan.bonjour && (
-        <div className="ib-callout ib-in-card" data-lan-no-bonjour="">
-          <Icon name="info" />
-          <span>
-            Phones will not see this computer in their nearby list (no dns-sd or
-            avahi-publish). Scanning the code still pairs them.
-          </span>
-        </div>
-      )}
-      {on && !working && state?.error && (
-        <div className="ib-callout ib-err ib-in-card">
-          <Icon name="xCircle" />
-          <span>
-            The switch stays on so one click turns it off. Turn it off and on
-            again to try once more.
-          </span>
-        </div>
-      )}
+      <WayCallouts
+        noBonjour={working && lan?.bonjour === false}
+        failing={on && !working && hasText(state.error)}
+      />
     </>
   );
 };
+
+/** The Wi-Fi listener's certificate, shortened, whole in its title. */
+const Certificate = ({ fingerprint }: { fingerprint: string | null }) =>
+  hasText(fingerprint) && (
+    <span data-lan-fingerprint={fingerprint}>
+      {" "}
+      · certificate{" "}
+      <span className="ib-sfp" title={grouped(fingerprint)}>
+        {grouped(fingerprint).slice(0, 19)}…
+      </span>
+    </span>
+  );
 
 export interface DevicesSectionProps {
   /** Null: this Inbox does not serve phones (PLANNOTATOR_INBOX_PHONES off), so Devices shows Over your tailnet only. */
@@ -533,6 +659,12 @@ export const DevicesSection = ({
     wasPairing.current = pairing;
   }, [pairing]);
   const devices = phones?.devices ?? [];
+  const switchLan = async (next: boolean) => await phones?.switchLan(next);
+  const switchTailnet = async (next: boolean) =>
+    await phones?.switchTailnet(next);
+  const refreshWays = () => {
+    phones?.refreshWays();
+  };
   return (
     <>
       {phones && (
@@ -563,9 +695,9 @@ export const DevicesSection = ({
                 tailnet={phones.tailnet}
                 busy={phones.busy}
                 error={phones.error}
-                onSwitchLan={phones.switchLan}
-                onSwitchTailnet={phones.switchTailnet}
-                onRefreshWays={phones.refreshWays}
+                onSwitchLan={switchLan}
+                onSwitchTailnet={switchTailnet}
+                onRefreshWays={refreshWays}
                 readDevices={phones.readDevices}
                 onClose={(paired) => {
                   phones.clearError();
@@ -594,7 +726,9 @@ export const DevicesSection = ({
                     <span className="ib-ctl">
                       <RemoveLink
                         name={device.name}
-                        onRemove={() => phones.remove(device.id)}
+                        onRemove={async () => {
+                          await phones.remove(device.id);
+                        }}
                       />
                     </span>
                   </div>
@@ -612,14 +746,10 @@ export const DevicesSection = ({
                       </span>
                     )}
                     {justPaired && (
-                      <span
-                        className="ib-desc ib-paired"
-                        data-paired=""
-                        role="status"
-                      >
+                      <output className="ib-desc ib-paired" data-paired="">
                         <Icon name="check" size={13} /> Paired with{" "}
                         {devices[0]?.name ?? "your phone"}.
-                      </span>
+                      </output>
                     )}
                   </span>
                   <span className="ib-ctl">
@@ -640,7 +770,7 @@ export const DevicesSection = ({
                 </div>
               </div>
             )}
-            {phones.error && !pairing && (
+            {hasText(phones.error) && !pairing && (
               <div className="ib-callout ib-err" role="alert">
                 <Icon name="xCircle" />
                 <span>{phones.error}</span>
@@ -660,16 +790,18 @@ export const DevicesSection = ({
               </p>
               <div className="ib-card">
                 <WayRow
-                  kind="wifi"
-                  state={phones.lan}
+                  way={{ kind: "wifi", state: phones.lan }}
                   busy={phones.busy || remote}
-                  onSwitch={(on) => void phones.switchLan(on)}
+                  onSwitch={(on) => {
+                    void phones.switchLan(on);
+                  }}
                 />
                 <WayRow
-                  kind="tailscale"
-                  state={phones.tailnet}
+                  way={{ kind: "tailscale", state: phones.tailnet }}
                   busy={phones.busy || remote}
-                  onSwitch={(on) => void phones.switchTailnet(on)}
+                  onSwitch={(on) => {
+                    void phones.switchTailnet(on);
+                  }}
                 />
               </div>
             </section>

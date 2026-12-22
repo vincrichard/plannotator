@@ -13,25 +13,29 @@ import { cancelFrame, frame, useMotionValue } from "motion/react";
 import type { MotionValue } from "motion/react";
 import { useEffect, useLayoutEffect, useState } from "react";
 
+import { noCleanup } from "../lifecycle";
+import { noop } from "../values";
 import type { ShellAnimate } from "./shell-animate";
 
 let shellAnimate: ShellAnimate | null = null;
 let shellAnimateLoad: Promise<ShellAnimate> | null = null;
 
+const importShellAnimate = async (): Promise<ShellAnimate> => {
+  try {
+    const { animate } = await import("./shell-animate");
+    shellAnimate = animate;
+    return animate;
+  } catch (error) {
+    shellAnimateLoad = null;
+    throw error;
+  }
+};
+
 /** Load the shell spring's animator once per session. A failed fetch clears
  * the memo so the next toggle retries. */
-export const loadShellAnimate = (): Promise<ShellAnimate> => {
-  shellAnimateLoad ??= import("./shell-animate").then(
-    (module) => {
-      shellAnimate = module.animate;
-      return module.animate;
-    },
-    (error: unknown) => {
-      shellAnimateLoad = null;
-      throw error;
-    }
-  );
-  return shellAnimateLoad;
+export const loadShellAnimate = async (): Promise<ShellAnimate> => {
+  shellAnimateLoad ??= importShellAnimate();
+  return await shellAnimateLoad;
 };
 
 /** Warm the animator from the sidebar provider's mount effect, which runs
@@ -40,7 +44,7 @@ export const loadShellAnimate = (): Promise<ShellAnimate> => {
  * would push an idle callback past the first click. */
 export const preloadShellAnimate = (): void => {
   if (shellAnimate === null) {
-    void loadShellAnimate().catch(() => {});
+    void loadShellAnimate().catch(noop);
   }
 };
 
@@ -63,7 +67,9 @@ export const useCombinedMotionValue = <T>(
   };
   update();
   useLayoutEffect(() => {
-    const schedule = () => frame.preRender(update, false, true);
+    const schedule = () => {
+      frame.preRender(update, false, true);
+    };
     const subscriptions = values.map((value) => value.on("change", schedule));
     return () => {
       for (const unsubscribe of subscriptions) {
@@ -98,7 +104,7 @@ export const usePrefersReducedMotion = (): boolean => {
   );
   useEffect(() => {
     if (typeof window.matchMedia !== "function") {
-      return;
+      return noCleanup;
     }
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
     const onChange = () => {
@@ -120,6 +126,79 @@ export interface ShellProgress {
    * close spring reaches zero (the unmount/inert bookkeeping moment). */
   mounted: boolean;
 }
+
+/** Take `progress` to its end from wherever it is now; `onClosed` runs once a close has landed. Returns the way to stop it in place. */
+const travel = (
+  progress: MotionValue<number>,
+  open: boolean,
+  reducedMotion: boolean,
+  onClosed: () => void
+): (() => void) => {
+  progress.stop();
+  const target = open ? 1 : 0;
+  if (reducedMotion) {
+    progress.set(target);
+    if (!open) {
+      onClosed();
+    }
+    return noCleanup;
+  }
+  if (progress.get() === target) {
+    // Already settled (initial mount, or a redundant flip): no travel,
+    // but the close bookkeeping must still complete.
+    if (!open) {
+      onClosed();
+    }
+    return noCleanup;
+  }
+  let controls: { stop: () => void } | null = null;
+  let cancelled = false;
+  const start = (animate: ShellAnimate) => {
+    if (cancelled) {
+      return;
+    }
+    controls = animate(progress, target, {
+      ...shellSpring,
+      onComplete: () => {
+        if (!open) {
+          onClosed();
+        }
+      },
+    });
+  };
+  // The animator is loaded once the shell mounts, so this is the
+  // synchronous path; a toggle that beats that load waits for the one
+  // chunk fetch and then springs from the current progress.
+  const loadThenStart = async () => {
+    let animate: ShellAnimate;
+    try {
+      animate = await loadShellAnimate();
+    } catch {
+      // The chunk did not load: land on the target the way reduced
+      // motion does, so the close bookkeeping still completes.
+      if (cancelled) {
+        return;
+      }
+      progress.set(target);
+      if (!open) {
+        onClosed();
+      }
+      return;
+    }
+    start(animate);
+  };
+  if (shellAnimate === null) {
+    void loadThenStart();
+  } else {
+    start(shellAnimate);
+  }
+  // Interruption path: a new toggle (or unmount) stops the spring in
+  // place; the next run animates from wherever progress is now.
+  return () => {
+    cancelled = true;
+    controls?.stop();
+  };
+};
 
 /**
  * THE shell open/close motion controller (motion contract, owner complaint
@@ -143,68 +222,17 @@ export const useShellProgress = (open: boolean): ShellProgress => {
   const reducedMotion = usePrefersReducedMotion();
   const progress = useMotionValue(open ? 1 : 0);
   const [mounted, setMounted] = useState(open);
+  if (open && !mounted) {
+    setMounted(true);
+  }
 
-  useEffect(() => {
-    progress.stop();
-    const target = open ? 1 : 0;
-    if (open) {
-      setMounted(true);
-    }
-    if (reducedMotion) {
-      progress.set(target);
-      if (!open) {
+  useEffect(
+    () =>
+      travel(progress, open, reducedMotion, () => {
         setMounted(false);
-      }
-      return;
-    }
-    if (progress.get() === target) {
-      // Already settled (initial mount, or a redundant flip): no travel,
-      // but the close bookkeeping must still complete.
-      if (!open) {
-        setMounted(false);
-      }
-      return;
-    }
-    let controls: { stop: () => void } | null = null;
-    let cancelled = false;
-    const start = (animate: ShellAnimate) => {
-      if (cancelled) {
-        return;
-      }
-      controls = animate(progress, target, {
-        ...shellSpring,
-        onComplete: () => {
-          if (!open) {
-            setMounted(false);
-          }
-        },
-      });
-    };
-    // The animator is loaded once the shell mounts, so this is the
-    // synchronous path; a toggle that beats that load waits for the one
-    // chunk fetch and then springs from the current progress.
-    if (shellAnimate === null) {
-      void loadShellAnimate().then(start, () => {
-        // The chunk did not load: land on the target the way reduced
-        // motion does, so the close bookkeeping still completes.
-        if (cancelled) {
-          return;
-        }
-        progress.set(target);
-        if (!open) {
-          setMounted(false);
-        }
-      });
-    } else {
-      start(shellAnimate);
-    }
-    // Interruption path: a new toggle (or unmount) stops the spring in
-    // place; the next run animates from wherever progress is now.
-    return () => {
-      cancelled = true;
-      controls?.stop();
-    };
-  }, [open, reducedMotion, progress]);
+      }),
+    [open, reducedMotion, progress]
+  );
 
   return { progress, mounted };
 };

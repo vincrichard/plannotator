@@ -70,13 +70,11 @@ export const MotionStyleDiv = ({
   const setRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       element.current = node;
-      if (typeof ref === "function") {
-        return ref(node);
-      }
-      if (ref) {
+      const release = typeof ref === "function" ? ref(node) : undefined;
+      if (ref && typeof ref !== "function") {
         ref.current = node;
       }
-      return;
+      return release;
     },
     [ref]
   );
@@ -99,7 +97,9 @@ export const MotionStyleDiv = ({
         node.style[property] = css;
       }
     };
-    const schedule = () => frame.render(render, false, true);
+    const schedule = () => {
+      frame.render(render, false, true);
+    };
     const subscriptions = KEYS.flatMap((key) => {
       const value = values[key];
       return value === undefined ? [] : [value.on("change", schedule)];

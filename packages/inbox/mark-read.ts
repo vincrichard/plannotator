@@ -94,13 +94,13 @@ export const markReadToast = (
     : `Read: ${subject} ${deferred ? "will move" : "moved"} to Quiet.`;
   const what = closed === 1 ? "the question" : plural(closed, "question");
   const told = closed > 0 ? `${agent} is told not to wait on ${what}.` : "";
-  const short = archived
-    ? deferred
-      ? "Read. Will go back to Archived."
-      : "Read. Back in Archived."
-    : deferred
-      ? "Read. Will move to Quiet."
-      : "Read. Moved to Quiet.";
+  const archivedShort = deferred
+    ? "Read. Will go back to Archived."
+    : "Read. Back in Archived.";
+  const quietShort = deferred
+    ? "Read. Will move to Quiet."
+    : "Read. Moved to Quiet.";
+  const short = archived ? archivedShort : quietShort;
   if (before.questions.stopped) {
     return {
       text,

@@ -17,11 +17,12 @@ import type {
   NotificationLine,
   SoundIntroDialogProps,
 } from "./components/sound-intro";
+import { NoDom, find, findAs, focused, hasDom, must } from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
-const { SoundIntroDialog, notificationLine } = (
-  hasDom ? await import("./components/sound-intro") : {}
-) as typeof import("./components/sound-intro");
+const soundIntroModule = hasDom
+  ? await import("./components/sound-intro")
+  : null;
+const SoundIntroDialog = soundIntroModule?.SoundIntroDialog ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -39,35 +40,43 @@ const calls = () => {
   const props: SoundIntroDialogProps = {
     line: "on",
     playing: false,
-    onPlay: () => seen.push("play"),
-    onTurnOnNotifications: () => seen.push("turn-on-notifications"),
-    onKeep: () => seen.push("keep"),
-    onTurnOff: () => seen.push("off"),
+    onPlay: () => {
+      seen.push("play");
+    },
+    onTurnOnNotifications: () => {
+      seen.push("turn-on-notifications");
+    },
+    onKeep: () => {
+      seen.push("keep");
+    },
+    onTurnOff: () => {
+      seen.push("off");
+    },
   };
   return { seen, props };
 };
 
-function render(props: SoundIntroDialogProps) {
+const render = (props: SoundIntroDialogProps) => {
   host = document.createElement("div");
   host.className = "pn-inbox";
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(<SoundIntroDialog {...props} />);
   });
-  return host.querySelector(
-    'dialog[data-dialog="sound-intro"]'
-  ) as HTMLDialogElement;
-}
+  return findAs(host, 'dialog[data-dialog="sound-intro"]', HTMLDialogElement);
+};
 
 const button = (dialog: HTMLElement, name: string) =>
-  [...dialog.querySelectorAll("button")].find(
-    (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name
-  ) as HTMLButtonElement;
+  must(
+    [...dialog.querySelectorAll("button")].find(
+      (b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === name
+    )
+  );
 
 /** The dialog's Play: named by its own words, "Play" or "Playing…". */
 const playButton = (dialog: HTMLElement) =>
-  dialog.querySelector("[data-sound-play]") as HTMLButtonElement;
+  findAs(dialog, "[data-sound-play]", HTMLButtonElement);
 
 const key = (target: Element, init: KeyboardEventInit) => {
   act(() => {
@@ -91,7 +100,7 @@ describe.if(hasDom)("the sound dialog", () => {
     );
     expect(dialog.querySelector("[data-sound-nline]")).toBeNull();
     expect(
-      [...dialog.querySelectorAll(".ib-acts-row button")].map(
+      [...dialog.querySelectorAll<HTMLElement>(".ib-acts-row button")].map(
         (b) => b.textContent
       )
     ).toEqual(["Turn it off", "Keep it on"]);
@@ -110,21 +119,19 @@ describe.if(hasDom)("the sound dialog", () => {
     ],
   ];
   for (const [line, text, action] of lines) {
-    test(`notifications ${line}: one line${action ? ` with ${action}` : ", no button (a page cannot unblock itself)"}`, () => {
+    test(`notifications ${line}: one line${action === null ? ", no button (a page cannot unblock itself)" : ` with ${action}`}`, () => {
       const { seen, props } = calls();
       const dialog = render({ ...props, line });
-      const el = dialog.querySelector(
-        `[data-sound-nline="${line}"]`
-      ) as HTMLElement;
+      const el = find(dialog, `[data-sound-nline="${line}"]`);
       expect(el.textContent).toBe(text);
       expect(el.closest('[aria-live="polite"]')).not.toBeNull();
-      if (action) {
+      if (action === null) {
+        expect(el.querySelector("button")).toBeNull();
+      } else {
         act(() => {
           button(dialog, action).click();
         });
         expect(seen).toEqual(["turn-on-notifications"]);
-      } else {
-        expect(el.querySelector("button")).toBeNull();
       }
     });
   }
@@ -132,13 +139,16 @@ describe.if(hasDom)("the sound dialog", () => {
   test("Keep it on has the first focus; Escape keeps the sound on and never reaches the page", () => {
     const { seen, props } = calls();
     let pageHeard = 0;
-    const onPage = (event: KeyboardEvent) =>
-      event.key === "Escape" && pageHeard++;
+    const onPage = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        pageHeard += 1;
+      }
+    };
     window.addEventListener("keydown", onPage);
     try {
       const dialog = render({ ...props, line: "not-allowed" });
       expect(document.activeElement?.textContent).toBe("Keep it on");
-      key(document.activeElement!, { key: "Escape" });
+      key(must(document.activeElement), { key: "Escape" });
       expect(seen).toEqual(["keep"]);
       expect(pageHeard).toBe(0);
       expect(dialog).toBeTruthy();
@@ -170,7 +180,7 @@ describe.if(hasDom)("the sound dialog", () => {
     });
     expect(seen).toEqual(["play", "off"]);
     act(() => {
-      root!.render(<SoundIntroDialog {...props} playing />);
+      must(root).render(<SoundIntroDialog {...props} playing />);
     });
     expect(playButton(dialog).textContent).toBe("Playing…");
   });
@@ -180,26 +190,34 @@ describe.if(hasDom)("the sound dialog", () => {
     const dialog = render({ ...props, line: "not-allowed" });
     button(dialog, "Allow").focus();
     act(() => {
-      root!.render(<SoundIntroDialog {...props} line="on" />);
+      must(root).render(<SoundIntroDialog {...props} line="on" />);
     });
     expect(dialog.querySelector("[data-sound-nline]")).toBeNull();
     expect(document.activeElement?.textContent).toBe("Keep it on");
     act(() => {
-      root!.render(<SoundIntroDialog {...props} line="blocked" />);
+      must(root).render(<SoundIntroDialog {...props} line="blocked" />);
     });
-    expect(document.activeElement?.getAttribute("data-sound-nline")).toBe(
-      "blocked"
-    );
+    expect(focused()?.dataset.soundNline).toBe("blocked");
   });
 });
 
 describe.if(hasDom)("notificationLine", () => {
   test("the browser first, then the Inbox switch", () => {
-    expect(notificationLine(true, "granted")).toBe("on");
-    expect(notificationLine(true, "default")).toBe("not-allowed");
-    expect(notificationLine(false, "granted")).toBe("off");
-    expect(notificationLine(false, "default")).toBe("off");
-    expect(notificationLine(false, "denied")).toBe("blocked");
-    expect(notificationLine(true, "unsupported")).toBe("on");
+    expect(must(soundIntroModule).notificationLine(true, "granted")).toBe("on");
+    expect(must(soundIntroModule).notificationLine(true, "default")).toBe(
+      "not-allowed"
+    );
+    expect(must(soundIntroModule).notificationLine(false, "granted")).toBe(
+      "off"
+    );
+    expect(must(soundIntroModule).notificationLine(false, "default")).toBe(
+      "off"
+    );
+    expect(must(soundIntroModule).notificationLine(false, "denied")).toBe(
+      "blocked"
+    );
+    expect(must(soundIntroModule).notificationLine(true, "unsupported")).toBe(
+      "on"
+    );
   });
 });

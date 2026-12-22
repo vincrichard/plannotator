@@ -61,11 +61,9 @@ export const SoundIntroDialog = ({
     shownLine.current = line;
     const dialog = wrap.current?.closest("dialog");
     const target =
-      (wrap.current?.querySelector("button") as HTMLElement | null) ??
-      (wrap.current?.querySelector(
-        "[data-sound-nline]"
-      ) as HTMLElement | null) ??
-      (dialog?.querySelector("[data-sound-keep]") as HTMLElement | null);
+      wrap.current?.querySelector<HTMLElement>("button") ??
+      wrap.current?.querySelector<HTMLElement>("[data-sound-nline]") ??
+      dialog?.querySelector<HTMLElement>("[data-sound-keep]");
     target?.focus();
   }, [line]);
 
@@ -151,10 +149,10 @@ export const SoundIntroDialog = ({
 };
 
 /** Focus after the dialog when nothing focusable opened it: the page's heading. */
-function pageHeading(): HTMLElement | null {
+const pageHeading = (): HTMLElement | null => {
   const heading = document.querySelector<HTMLElement>(".ib-main h1");
   if (heading && !heading.hasAttribute("tabindex")) {
     heading.setAttribute("tabindex", "-1");
   }
   return heading;
-}
+};

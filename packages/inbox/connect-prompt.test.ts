@@ -67,7 +67,9 @@ describe("connectPrompt", () => {
 
   test("five steps, numbered in order; the instructions-note step is gone", () => {
     const text = connectPrompt([BIN, "inbox", "mcp"]);
-    const steps = [...text.matchAll(/^(\d+)\. /gmu)].map((m) => Number(m[1]));
+    const steps = [...text.matchAll(/^(?<step>\d+)\. /gmu)].map((m) =>
+      Number(m.groups?.step)
+    );
     expect(steps).toEqual([1, 2, 3, 4, 5]);
     expect(text).not.toContain("instructions file");
     expect(text).toContain('"plannotator-inbox-connect-v1-<your host>"');

@@ -1,7 +1,6 @@
 import type { InboxDecision } from "@plannotator/core/inbox-types";
-import { useEffect, useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
-import { InboxApiError } from "../api";
 import type {
   DecisionProjectCounts,
   DecisionsModel,
@@ -16,8 +15,10 @@ import {
   shortTime,
 } from "../format";
 import { DecisionDiamond, Icon } from "../icons";
+import { useListenerIn, withCleanup } from "../lifecycle";
 import { useNarrowerThan } from "../narrower";
 import { SidebarTrigger } from "../shell/sidebar";
+import { hasText, reversed } from "../values";
 import { DecisionsProjectPicker } from "./decisions-project-picker";
 
 /**
@@ -63,25 +64,38 @@ export interface DecisionsPageProps {
 }
 
 /** Who and how, in the row's two muted columns. */
-const sourceWords = (decision: InboxDecision): { who: string; how: string } => {
-  const agent = agentName(
-    decision.source.agent ? { kind: "agent", ...decision.source.agent } : null
-  );
-  switch (decision.source.kind) {
-    case "answer": {
-      return { who: `From your answer to ${agent}`, how: "Recorded at Send" };
-    }
-    case "agent": {
-      return { who: `Recorded by ${agent}`, how: "record_decision" };
-    }
-    case "person": {
-      return {
-        who: "Written by you",
-        how: decision.replaces_id ? "Replace" : "Written",
-      };
-    }
-  }
+const SOURCE_WORDS: Record<
+  InboxDecision["source"]["kind"],
+  (decision: InboxDecision, agent: string) => { who: string; how: string }
+> = {
+  answer: (_decision, agent) => ({
+    who: `From your answer to ${agent}`,
+    how: "Recorded at Send",
+  }),
+  agent: (_decision, agent) => ({
+    who: `Recorded by ${agent}`,
+    how: "record_decision",
+  }),
+  person: (decision) => ({
+    who: "Written by you",
+    how: hasText(decision.replaces_id) ? "Replace" : "Written",
+  }),
 };
+
+const sourceWords = (decision: InboxDecision): { who: string; how: string } => {
+  const { kind, agent } = decision.source;
+  return SOURCE_WORDS[kind](
+    decision,
+    agentName(agent ? { kind: "agent", ...agent } : null)
+  );
+};
+
+/** The decision another one names, when the page holds it. */
+const decisionById = (
+  all: readonly InboxDecision[],
+  id: string | null | undefined
+): InboxDecision | undefined =>
+  hasText(id) ? all.find((d) => d.id === id) : undefined;
 
 const STATE_WORDS: Record<InboxDecision["state"], string> = {
   current: "Settled",
@@ -149,7 +163,7 @@ const DecisionRow = ({
   return (
     <button
       type="button"
-      className={`ib-drow${narrow ? " ib-dnarrow" : ""}${selected ? " ib-sel" : ""}${ended ? " ib-ended" : ""}`}
+      className={`ib-drow${narrow ? " ib-dnarrow" : ""}${selected ? " ib-sel" : ""}${hasText(ended) ? " ib-ended" : ""}`}
       onClick={onOpen}
       aria-current={selected ? "true" : undefined}
       data-decision-id={decision.id}
@@ -160,19 +174,240 @@ const DecisionRow = ({
         <span className="ib-dtxt">
           <span className="ib-st">{decision.text}</span>
           <span className="ib-src">
-            {ended ? `${ended} · ` : ""}
+            {hasText(ended) ? `${ended} · ` : ""}
             {who} · {when}
           </span>
         </span>
       ) : (
         <>
           <span className="ib-st">{decision.text}</span>
-          <span className="ib-src">{ended ? `${ended} · ${who}` : who}</span>
+          <span className="ib-src">
+            {hasText(ended) ? `${ended} · ${who}` : who}
+          </span>
           <span className="ib-src">{how}</span>
           <span className="ib-when">{when}</span>
         </>
       )}
     </button>
+  );
+};
+
+/** The pane's head: the way back where it covers the list, the decision's state, and Close beside the list. */
+const PaneHead = ({
+  state,
+  phone,
+  stacked,
+  onClose,
+}: {
+  state: InboxDecision["state"];
+  phone: boolean;
+  stacked: boolean;
+  onClose: () => void;
+}) => (
+  <div className="ib-phead">
+    {phone && (
+      <button
+        type="button"
+        className="ib-pback"
+        onClick={onClose}
+        aria-label="Back to Decisions"
+        data-phone-back=""
+      >
+        <Icon name="chevL" size={18} />
+        <span className="ib-pback-l">Decisions</span>
+      </button>
+    )}
+    {/* A stacked decision covers the list: the way back leads, where the list was. */}
+    {stacked && !phone && (
+      <>
+        <button
+          type="button"
+          className="ib-pback"
+          onClick={onClose}
+          aria-label="Back to Decisions"
+          title="Back to Decisions"
+          data-stack-back=""
+        >
+          <Icon name="chevL" size={16} />
+          <span className="ib-pback-l">Decisions</span>
+        </button>
+        <span className="ib-vsep" aria-hidden="true" />
+      </>
+    )}
+    <span className="ib-dstate">
+      <DecisionDiamond />
+      {STATE_WORDS[state]}
+    </span>
+    <span className="ib-sp" />
+    {!phone && !stacked && (
+      <button
+        type="button"
+        className="ib-iconbtn"
+        onClick={onClose}
+        title="Close"
+        aria-label="Close the decision"
+      >
+        <Icon name="x" />
+      </button>
+    )}
+  </div>
+);
+
+const DecisionLink = ({
+  decision,
+  onOpen,
+}: {
+  decision: InboxDecision;
+  onOpen: (id: string) => void;
+}) => (
+  <button
+    type="button"
+    className="ib-link"
+    onClick={() => {
+      onOpen(decision.id);
+    }}
+  >
+    {decision.text}
+  </button>
+);
+
+const DecisionFacts = ({
+  decision,
+  all,
+  onOpen,
+  onOpenThread,
+}: {
+  decision: InboxDecision;
+  all: readonly InboxDecision[];
+  onOpen: (id: string) => void;
+  onOpenThread: (threadId: string) => void;
+}) => {
+  const { thread_id: threadId } = decision.source;
+  const replaces = decisionById(all, decision.replaces_id);
+  const replacement = decisionById(all, decision.replacement_id);
+  const changed = dateTime(decision.changed_at ?? decision.created_at);
+  return (
+    <dl className="ib-dfacts">
+      <dt>Why</dt>
+      <dd>
+        {decision.reason ?? <span className="ib-mut">No reason given.</span>}
+      </dd>
+      <dt>Source</dt>
+      <dd>
+        <span>{sourceWords(decision).who}</span>
+        {hasText(threadId) && (
+          <button
+            type="button"
+            className="ib-link"
+            onClick={() => {
+              onOpenThread(threadId);
+            }}
+          >
+            Open the thread
+          </button>
+        )}
+      </dd>
+      <dt>Recorded</dt>
+      <dd>{dateTime(decision.created_at)}</dd>
+      {replaces && (
+        <>
+          <dt>Replaces</dt>
+          <dd>
+            <DecisionLink decision={replaces} onOpen={onOpen} />
+          </dd>
+        </>
+      )}
+      {decision.state === "replaced" && (
+        <>
+          <dt>Replaced</dt>
+          <dd>
+            {changed}
+            {replacement && (
+              <>
+                {" by "}
+                <DecisionLink decision={replacement} onOpen={onOpen} />
+              </>
+            )}
+          </dd>
+        </>
+      )}
+      {decision.state === "retired" && (
+        <>
+          <dt>Retired</dt>
+          <dd>{changed}</dd>
+        </>
+      )}
+    </dl>
+  );
+};
+
+/** What replaces the decision. Escape gives it up, and is used up doing so. */
+const ReplaceForm = ({
+  text,
+  reason,
+  busy,
+  onText,
+  onReason,
+  onSubmit,
+  onCancel,
+}: {
+  text: string;
+  reason: string;
+  busy: boolean;
+  onText: (text: string) => void;
+  onReason: (reason: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) => {
+  const id = useId();
+  const form = useRef<HTMLFormElement>(null);
+  useListenerIn(form, "keydown", (event) => {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      onCancel();
+    }
+  });
+  return (
+    <form
+      className="ib-dform"
+      ref={form}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <label htmlFor={`${id}-text`}>Decision</label>
+      <textarea
+        id={`${id}-text`}
+        className="ib-ta"
+        rows={2}
+        value={text}
+        autoFocus
+        onChange={(event) => {
+          onText(event.target.value);
+        }}
+      />
+      <label htmlFor={`${id}-reason`}>
+        Why <span>(optional)</span>
+      </label>
+      <textarea
+        id={`${id}-reason`}
+        className="ib-ta"
+        rows={2}
+        value={reason}
+        onChange={(event) => {
+          onReason(event.target.value);
+        }}
+      />
+      <div className="ib-acts">
+        <button type="submit" className="ib-btn ib-pri" disabled={busy}>
+          Replace
+        </button>
+        <button type="button" className="ib-btn ib-ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 };
 
@@ -201,40 +436,42 @@ const DecisionPane = ({
   phone: boolean;
   stacked: boolean;
 }) => {
-  const id = useId();
   const [replacing, setReplacing] = useState(false);
   const [text, setText] = useState(decision.text);
   const [reason, setReason] = useState(decision.reason ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
+  // Another decision, or this one rewritten: start from what it says now.
+  const [shown, setShown] = useState(decision);
+  if (
+    shown.id !== decision.id ||
+    shown.text !== decision.text ||
+    shown.reason !== decision.reason
+  ) {
+    setShown(decision);
     setReplacing(false);
     setText(decision.text);
     setReason(decision.reason ?? "");
     setError(null);
-  }, [decision.id, decision.text, decision.reason]);
+  }
 
-  const { who } = sourceWords(decision);
-  const replaces = decision.replaces_id
-    ? all.find((d) => d.id === decision.replaces_id)
-    : undefined;
-  const replacement = decision.replacement_id
-    ? all.find((d) => d.id === decision.replacement_id)
-    : undefined;
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError(null);
-    try {
-      await action();
-    } catch (error_) {
-      setError(
-        error_ instanceof InboxApiError || error_ instanceof Error
-          ? error_.message
-          : "Nothing changed."
-      );
-    } finally {
-      setBusy(false);
-    }
+    await withCleanup(
+      async () => {
+        try {
+          await action();
+        } catch (error_) {
+          setError(
+            error_ instanceof Error ? error_.message : "Nothing changed."
+          );
+        }
+      },
+      () => {
+        setBusy(false);
+      }
+    );
   };
 
   return (
@@ -243,179 +480,39 @@ const DecisionPane = ({
       aria-label={decision.text}
       data-decision-pane={decision.id}
     >
-      <div className="ib-phead">
-        {phone && (
-          <button
-            type="button"
-            className="ib-pback"
-            onClick={onClose}
-            aria-label="Back to Decisions"
-            data-phone-back=""
-          >
-            <Icon name="chevL" size={18} />
-            <span className="ib-pback-l">Decisions</span>
-          </button>
-        )}
-        {/* A stacked decision covers the list: the way back leads, where the list was. */}
-        {stacked && !phone && (
-          <>
-            <button
-              type="button"
-              className="ib-pback"
-              onClick={onClose}
-              aria-label="Back to Decisions"
-              title="Back to Decisions"
-              data-stack-back=""
-            >
-              <Icon name="chevL" size={16} />
-              <span className="ib-pback-l">Decisions</span>
-            </button>
-            <span className="ib-vsep" aria-hidden="true" />
-          </>
-        )}
-        <span className="ib-dstate">
-          <DecisionDiamond />
-          {STATE_WORDS[decision.state]}
-        </span>
-        <span className="ib-sp" />
-        {!phone && !stacked && (
-          <button
-            type="button"
-            className="ib-iconbtn"
-            onClick={onClose}
-            title="Close"
-            aria-label="Close the decision"
-          >
-            <Icon name="x" />
-          </button>
-        )}
-      </div>
+      <PaneHead
+        state={decision.state}
+        phone={phone}
+        stacked={stacked}
+        onClose={onClose}
+      />
       <div className="ib-pbody">
         <h2 className="ib-subject">{decision.text}</h2>
-        <dl className="ib-dfacts">
-          <dt>Why</dt>
-          <dd>
-            {decision.reason ?? (
-              <span className="ib-mut">No reason given.</span>
-            )}
-          </dd>
-          <dt>Source</dt>
-          <dd>
-            <span>{who}</span>
-            {decision.source.thread_id && (
-              <button
-                type="button"
-                className="ib-link"
-                onClick={() => {
-                  onOpenThread(decision.source.thread_id!);
-                }}
-              >
-                Open the thread
-              </button>
-            )}
-          </dd>
-          <dt>Recorded</dt>
-          <dd>{dateTime(decision.created_at)}</dd>
-          {replaces && (
-            <>
-              <dt>Replaces</dt>
-              <dd>
-                <button
-                  type="button"
-                  className="ib-link"
-                  onClick={() => {
-                    onOpen(replaces.id);
-                  }}
-                >
-                  {replaces.text}
-                </button>
-              </dd>
-            </>
-          )}
-          {decision.state === "replaced" && (
-            <>
-              <dt>Replaced</dt>
-              <dd>
-                {dateTime(decision.changed_at ?? decision.created_at)}
-                {replacement && (
-                  <>
-                    {" by "}
-                    <button
-                      type="button"
-                      className="ib-link"
-                      onClick={() => {
-                        onOpen(replacement.id);
-                      }}
-                    >
-                      {replacement.text}
-                    </button>
-                  </>
-                )}
-              </dd>
-            </>
-          )}
-          {decision.state === "retired" && (
-            <>
-              <dt>Retired</dt>
-              <dd>{dateTime(decision.changed_at ?? decision.created_at)}</dd>
-            </>
-          )}
-        </dl>
+        <DecisionFacts
+          decision={decision}
+          all={all}
+          onOpen={onOpen}
+          onOpenThread={onOpenThread}
+        />
       </div>
       {decision.state === "current" && (
         <div className="ib-pfoot">
           {replacing ? (
-            <form
-              className="ib-dform"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(() => onReplace(decision, text, reason));
+            <ReplaceForm
+              text={text}
+              reason={reason}
+              busy={busy}
+              onText={setText}
+              onReason={setReason}
+              onSubmit={() => {
+                void run(async () => {
+                  await onReplace(decision, text, reason);
+                });
               }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.stopPropagation();
-                  setReplacing(false);
-                }
+              onCancel={() => {
+                setReplacing(false);
               }}
-            >
-              <label htmlFor={`${id}-text`}>Decision</label>
-              <textarea
-                id={`${id}-text`}
-                className="ib-ta"
-                rows={2}
-                value={text}
-                autoFocus
-                onChange={(event) => {
-                  setText(event.target.value);
-                }}
-              />
-              <label htmlFor={`${id}-reason`}>
-                Why <span>(optional)</span>
-              </label>
-              <textarea
-                id={`${id}-reason`}
-                className="ib-ta"
-                rows={2}
-                value={reason}
-                onChange={(event) => {
-                  setReason(event.target.value);
-                }}
-              />
-              <div className="ib-acts">
-                <button type="submit" className="ib-btn ib-pri" disabled={busy}>
-                  Replace
-                </button>
-                <button
-                  type="button"
-                  className="ib-btn ib-ghost"
-                  onClick={() => {
-                    setReplacing(false);
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
+            />
           ) : (
             <div className="ib-acts">
               <button
@@ -431,13 +528,17 @@ const DecisionPane = ({
                 type="button"
                 className="ib-btn"
                 disabled={busy}
-                onClick={() => void run(() => onRetire(decision))}
+                onClick={() => {
+                  void run(async () => {
+                    await onRetire(decision);
+                  });
+                }}
               >
                 Retire
               </button>
             </div>
           )}
-          {error && (
+          {hasText(error) && (
             <div className="ib-error" role="alert">
               {error}
             </div>
@@ -451,9 +552,9 @@ const DecisionPane = ({
 export const DecisionsPage = (props: DecisionsPageProps) => {
   const { model, project } = props;
   const decisions = model?.decisions ?? [];
-  const settled = decisions.filter((d) => d.state === "current").reverse();
-  const ended = decisions.filter((d) => d.state !== "current").reverse();
-  const open = props.openId
+  const settled = reversed(decisions.filter((d) => d.state === "current"));
+  const ended = reversed(decisions.filter((d) => d.state !== "current"));
+  const open = hasText(props.openId)
     ? (decisions.find((d) => d.id === props.openId) ?? null)
     : null;
   const [foldOpen, setFoldOpen] = useState(false);
@@ -488,13 +589,12 @@ export const DecisionsPage = (props: DecisionsPageProps) => {
         <p className="ib-dsub">
           What holds true in {project.name}, and what waits on a call.
         </p>
-        {props.error && <div className="ib-error">{props.error}</div>}
+        {hasText(props.error) && <div className="ib-error">{props.error}</div>}
         {model && (
           <>
             {model.waiting.length > 0 && (
-              <div
+              <fieldset
                 className="ib-group"
-                role="group"
                 aria-label="Waiting"
                 data-decision-group="waiting"
               >
@@ -514,11 +614,10 @@ export const DecisionsPage = (props: DecisionsPageProps) => {
                     }}
                   />
                 ))}
-              </div>
+              </fieldset>
             )}
-            <div
+            <fieldset
               className="ib-group"
-              role="group"
               aria-label="Settled"
               data-decision-group="settled"
             >
@@ -542,11 +641,10 @@ export const DecisionsPage = (props: DecisionsPageProps) => {
                   }}
                 />
               ))}
-            </div>
+            </fieldset>
             {ended.length > 0 && (
-              <div
+              <fieldset
                 className="ib-group"
-                role="group"
                 aria-label="Replaced or retired"
                 data-decision-group="ended"
               >
@@ -574,7 +672,7 @@ export const DecisionsPage = (props: DecisionsPageProps) => {
                       }}
                     />
                   ))}
-              </div>
+              </fieldset>
             )}
           </>
         )}

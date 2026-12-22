@@ -23,12 +23,22 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { whenTime } from "./format";
+import { pause } from "./testing/act";
+import {
+  NoDom,
+  bodyJson,
+  find,
+  findAs,
+  hasDom,
+  must,
+  stubFetch,
+  typeInto,
+  urlOf,
+} from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
-const { ThreadPane } = (
-  hasDom ? await import("./components/thread") : {}
-) as typeof import("./components/thread");
+const threadModule = hasDom ? await import("./components/thread") : null;
+const ThreadPane = threadModule?.ThreadPane ?? NoDom;
 
 const PROJECT: InboxProject = {
   id: "prj_1",
@@ -177,41 +187,43 @@ beforeEach(() => {
       replayed: false,
       decisions_refused: [],
     });
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input);
-    if (init?.method === "POST") {
-      posted.push({ path, body: JSON.parse(String(init.body)) });
-      if (path.endsWith("/reply")) {
-        return replyAnswer();
+  globalThis.fetch = stubFetch(
+    (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = urlOf(input);
+      if (init?.method === "POST") {
+        posted.push({ path, body: bodyJson(init) });
+        if (path.endsWith("/reply")) {
+          return replyAnswer();
+        }
+        return Response.json({ questions: [] });
       }
-      return Response.json({ questions: [] });
+      if (path.includes("/attachments")) {
+        return Response.json({
+          serverSession: "s",
+          attachments: [],
+          annotations: [],
+        });
+      }
+      if (path.includes("/sessions")) {
+        // With `liveness`, `?asker=` is answered for whichever session the window asks about.
+        const asked = new URL(path, "http://inbox.test").searchParams.get(
+          "asker"
+        );
+        const asker =
+          liveness && asked !== null && asked !== ""
+            ? { session: asked, live: liveness[asked] ?? false }
+            : sessions.asker;
+        return Response.json({
+          serverSession: "s",
+          home: "/home/me",
+          project: PROJECT,
+          ...sessions,
+          ...(asker ? { asker } : {}),
+        });
+      }
+      return Response.json({});
     }
-    if (path.includes("/attachments")) {
-      return Response.json({
-        serverSession: "s",
-        attachments: [],
-        annotations: [],
-      });
-    }
-    if (path.includes("/sessions")) {
-      // With `liveness`, `?asker=` is answered for whichever session the window asks about.
-      const asked = new URL(path, "http://inbox.test").searchParams.get(
-        "asker"
-      );
-      const asker =
-        liveness && asked
-          ? { session: asked, live: liveness[asked] ?? false }
-          : sessions.asker;
-      return Response.json({
-        serverSession: "s",
-        home: "/home/me",
-        project: PROJECT,
-        ...sessions,
-        ...(asker ? { asker } : {}),
-      });
-    }
-    return Response.json({});
-  }) as typeof fetch;
+  );
 });
 
 afterEach(() => {
@@ -226,21 +238,17 @@ afterEach(() => {
 });
 
 const settle = async () => {
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
-  });
+  await pause();
 };
 
-async function render(
+const render = async (
   thread: InboxThread,
   sent: { at: string; checked_at: string | null } | null = null
-) {
+) => {
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(
       <div className="pn-inbox">
         <ThreadPane
@@ -261,7 +269,7 @@ async function render(
   await settle();
   await settle();
   return host;
-}
+};
 
 const button = (el: HTMLElement, text: string): HTMLButtonElement => {
   const found = [...el.querySelectorAll("button")].find(
@@ -280,34 +288,26 @@ const writeReply = async (el: HTMLElement, words = WORDS) => {
     button(el, "Reply").click();
   });
   await settle();
-  const text = el.querySelector("textarea") as HTMLTextAreaElement;
-  const setter = Object.getOwnPropertyDescriptor(
-    HTMLTextAreaElement.prototype,
-    "value"
-  )!.set!;
+  const text = findAs(el, "textarea", HTMLTextAreaElement);
   act(() => {
-    setter.call(text, words);
-    text.dispatchEvent(new Event("input", { bubbles: true }));
+    typeInto(text, words);
   });
   return text;
 };
 
 const replies = () => posted.filter((p) => p.path.endsWith("/reply"));
 const radio = (el: HTMLElement, session: string) =>
-  el.querySelector(
-    `[data-route-session="${session}"] input`
-  ) as HTMLInputElement;
+  findAs(el, `[data-route-session="${session}"] input`, HTMLInputElement);
 const key = (target: Element, init: KeyboardEventInit) => {
-  act(
-    () =>
-      void target.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          bubbles: true,
-          cancelable: true,
-          ...init,
-        })
-      )
-  );
+  act(() => {
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      })
+    );
+  });
 };
 
 test.skipIf(!hasDom)(
@@ -322,14 +322,14 @@ test.skipIf(!hasDom)(
       el.querySelector(`[data-message-article="${M1}"] .ib-to`)?.textContent
     ).toBe("to you · session ended");
     const text = await writeReply(el);
-    const note = el.querySelector("[data-asker-ended]") as HTMLElement;
-    expect(note.getAttribute("data-asker-ended")).toBe("live");
+    const note = find(el, "[data-asker-ended]");
+    expect(note.dataset.askerEnded).toBe("live");
     expect(note.textContent).toContain(
       "The Claude Code session that asked has ended."
     );
     expect(note.textContent).toContain("pick a live session in ledger");
     // The note lives in one always-mounted status region, which describes the box.
-    const region = el.querySelector("[data-asker-note]") as HTMLElement;
+    const region = find(el, "[data-asker-note]");
     expect(region.getAttribute("role")).toBe("status");
     expect(region.contains(note)).toBe(true);
     expect(text.getAttribute("aria-describedby")).toBe(region.id);
@@ -400,7 +400,7 @@ test.skipIf(!hasDom)(
     });
     await settle();
     expect(replies()).toEqual([]);
-    const choice = el.querySelector("[data-route-choice]") as HTMLElement;
+    const choice = find(el, "[data-route-choice]");
     expect(choice.querySelector("legend")?.textContent).toBe(
       "Where should this reply go?"
     );
@@ -413,22 +413,20 @@ test.skipIf(!hasDom)(
     expect(text.value).toBe(WORDS);
     expect(radio(el, "ses_other").checked).toBe(true);
     expect(document.activeElement).toBe(radio(el, "ses_other"));
-    expect(
-      (el.querySelector("[data-route-send]") as HTMLElement).textContent
-    ).toBe("Send to Claude Code");
+    expect(find(el, "[data-route-send]").textContent).toBe(
+      "Send to Claude Code"
+    );
     // The label follows the selection.
     act(() => {
       radio(el, "ses_pi").click();
     });
-    expect(
-      (el.querySelector("[data-route-send]") as HTMLElement).textContent
-    ).toBe("Send to Pi");
+    expect(find(el, "[data-route-send]").textContent).toBe("Send to Pi");
     act(() => {
       radio(el, "leave").click();
     });
-    expect(
-      (el.querySelector("[data-route-send]") as HTMLElement).textContent
-    ).toBe("Leave it for the next agent");
+    expect(find(el, "[data-route-send]").textContent).toBe(
+      "Leave it for the next agent"
+    );
     act(() => {
       radio(el, "ses_pi").click();
     });
@@ -460,12 +458,10 @@ test.skipIf(!hasDom)(
       radio(el, "leave").click();
     });
     key(radio(el, "leave"), { key: "Escape" });
-    await new Promise((resolve) => {
-      setTimeout(resolve, 30);
-    });
+    await Bun.sleep(30);
     await settle();
     expect(el.querySelector("[data-route-choice]")).toBeNull();
-    const again = el.querySelector("textarea") as HTMLTextAreaElement;
+    const again = findAs(el, "textarea", HTMLTextAreaElement);
     expect(again.value).toBe(WORDS);
     expect(document.activeElement).toBe(again);
     expect(again.selectionStart).toBe(WORDS.length);
@@ -475,18 +471,20 @@ test.skipIf(!hasDom)(
     expect(radio(el, "leave").checked).toBe(true);
     expect(document.activeElement).toBe(radio(el, "leave"));
     // Esc with focus on a button of the choice goes back too, and marks the Escape used (the window's own Esc closes the thread otherwise).
-    const primary = el.querySelector("[data-route-send]") as HTMLButtonElement;
+    const primary = findAs(el, "[data-route-send]", HTMLButtonElement);
     primary.focus();
     const esc = new KeyboardEvent("keydown", {
       key: "Escape",
       bubbles: true,
       cancelable: true,
     });
-    act(() => void primary.dispatchEvent(esc));
+    act(() => {
+      primary.dispatchEvent(esc);
+    });
     await settle();
     expect(esc.defaultPrevented).toBe(true);
     expect(el.querySelector("[data-route-choice]")).toBeNull();
-    key(el.querySelector("textarea") as HTMLTextAreaElement, {
+    key(findAs(el, "textarea", HTMLTextAreaElement), {
       key: "Enter",
       ctrlKey: true,
     });
@@ -502,7 +500,7 @@ test.skipIf(!hasDom)(
     });
     await settle();
     act(() => {
-      (el.querySelector("[data-route-send]") as HTMLButtonElement).click();
+      findAs(el, "[data-route-send]", HTMLButtonElement).click();
     });
     await settle();
     expect(replies()).toHaveLength(1);
@@ -538,14 +536,12 @@ test.skipIf(!hasDom)(
     });
     await settle();
     act(() => {
-      (el.querySelector("[data-route-send]") as HTMLButtonElement).click();
+      findAs(el, "[data-route-send]", HTMLButtonElement).click();
     });
     await settle();
     await settle();
-    const row = el.querySelector(
-      '[data-route-session="ses_other"]'
-    ) as HTMLElement;
-    expect(row.hasAttribute("data-ended")).toBe(true);
+    const row = find(el, '[data-route-session="ses_other"]');
+    expect(row.dataset.ended !== undefined).toBe(true);
     expect(radio(el, "ses_other").disabled).toBe(true);
     expect(row.textContent).toContain("Ended just now.");
     expect(radio(el, "ses_pi").checked).toBe(true);
@@ -553,9 +549,7 @@ test.skipIf(!hasDom)(
     expect(el.querySelector(".ib-route-error")?.textContent).toBe(
       "That Claude Code session ended before your reply went. Nothing was sent. Pi is selected now."
     );
-    expect(
-      (el.querySelector("[data-route-send]") as HTMLElement).textContent
-    ).toBe("Send to Pi");
+    expect(find(el, "[data-route-send]").textContent).toBe("Send to Pi");
   }
 );
 
@@ -568,7 +562,7 @@ test.skipIf(!hasDom)(
     };
     const el = await render(threadOf(asking(true)));
     expect(
-      el.querySelector("[data-asker-ended]")?.getAttribute("data-asker-ended")
+      el.querySelector<HTMLElement>("[data-asker-ended]")?.dataset.askerEnded
     ).toBe("live");
     act(() => {
       button(el, "Send").click();
@@ -579,9 +573,7 @@ test.skipIf(!hasDom)(
     act(() => {
       button(el, "Back to the reply").click();
     });
-    await new Promise((resolve) => {
-      setTimeout(resolve, 30);
-    });
+    await Bun.sleep(30);
     await settle();
     expect(document.activeElement?.textContent).toBe("Send");
   }
@@ -593,8 +585,8 @@ test.skipIf(!hasDom)(
     sessions = { sessions: [], asker: { session: "ses_asker", live: false } };
     const el = await render(threadOf(asking()));
     await writeReply(el);
-    const note = el.querySelector("[data-asker-ended]") as HTMLElement;
-    expect(note.getAttribute("data-asker-ended")).toBe("none-live");
+    const note = find(el, "[data-asker-ended]");
+    expect(note.dataset.askerEnded).toBe("none-live");
     expect(note.textContent).toContain(
       "and no agent is running in ledger now. Your reply will wait here until an agent reads this thread."
     );
@@ -738,7 +730,7 @@ test.skipIf(!hasDom)(
       asker: { session: "ses_asker", live: false },
     };
     replyAnswer = () =>
-      posted.at(-1)!.path.includes(M1)
+      must(posted.at(-1)).path.includes(M1)
         ? Response.json(
             {
               error: "That session is not live any more.",
@@ -758,7 +750,7 @@ test.skipIf(!hasDom)(
     });
     await settle();
     act(() => {
-      (el.querySelector("[data-route-send]") as HTMLButtonElement).click();
+      findAs(el, "[data-route-send]", HTMLButtonElement).click();
     });
     await settle();
     await settle();
@@ -798,7 +790,7 @@ test.skipIf(!hasDom)(
     document.body.append(host);
     const draw = (showAll: boolean) => {
       act(() => {
-        root ??= createRoot(host!);
+        root ??= createRoot(must(host));
         root.render(
           <RouteChoice
             name="route-t"
@@ -815,8 +807,8 @@ test.skipIf(!hasDom)(
       });
     };
     const order = () =>
-      [...host!.querySelectorAll("[data-route-session]")].map((n) =>
-        n.getAttribute("data-route-session")
+      [...must(host).querySelectorAll<HTMLElement>("[data-route-session]")].map(
+        (n) => n.dataset.routeSession
       );
     draw(false);
     expect(order()).toEqual([
@@ -881,7 +873,7 @@ test.skipIf(!hasDom)(
     const el = await render(threadOf(asking(true), laterUpdate()));
     expect(el.querySelector("[data-asker-ended]")).toBeNull();
     act(() => {
-      button(el.querySelector(".ib-pfoot") as HTMLElement, "Send").click();
+      button(find(el, ".ib-pfoot"), "Send").click();
     });
     await settle();
     expect(el.querySelector("[data-route-choice]")).toBeNull();
@@ -904,7 +896,7 @@ test.skipIf(!hasDom)(
     };
     const el = await render(threadOf(asking(true), laterUpdate()));
     act(() => {
-      button(el.querySelector(".ib-pfoot") as HTMLElement, "Send").click();
+      button(find(el, ".ib-pfoot"), "Send").click();
     });
     await settle();
     expect(el.querySelector("[data-route-choice]")).not.toBeNull();

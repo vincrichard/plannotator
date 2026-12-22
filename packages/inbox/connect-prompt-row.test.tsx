@@ -15,13 +15,21 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { Sidebar, CONNECT_COPIED_MS, CONNECT_COPY_FAILED_MS } = (
-  hasDom ? await import("./components/sidebar") : {}
-) as typeof import("./components/sidebar");
-const { SidebarProvider } = (
-  hasDom ? await import("./shell/sidebar") : {}
-) as typeof import("./shell/sidebar");
+import { actAsync } from "./testing/act";
+import {
+  NoDom,
+  find,
+  findAs,
+  hasDom,
+  must,
+  noop,
+  stubProperty,
+} from "./testing/helpers";
+
+const sidebarModule = hasDom ? await import("./components/sidebar") : null;
+const Sidebar = sidebarModule?.Sidebar ?? NoDom;
+const shellModule = hasDom ? await import("./shell/sidebar") : null;
+const SidebarProvider = shellModule?.SidebarProvider ?? NoDom;
 
 const BIN = "/Users/ada/.local/bin/plannotator";
 
@@ -29,19 +37,7 @@ let root: Root | null = null;
 const restorers: (() => void)[] = [];
 
 const override = (target: object, key: string, value: unknown): void => {
-  const original = Object.getOwnPropertyDescriptor(target, key);
-  Object.defineProperty(target, key, {
-    value,
-    configurable: true,
-    writable: true,
-  });
-  restorers.push(() => {
-    if (original) {
-      Object.defineProperty(target, key, original);
-    } else {
-      delete (target as Record<string, unknown>)[key];
-    }
-  });
+  restorers.push(stubProperty(target, key, { value, writable: true }));
 };
 
 afterEach(() => {
@@ -50,19 +46,18 @@ afterEach(() => {
   root = null;
   document.body.innerHTML = "";
   while (restorers.length > 0) {
-    restorers.pop()!();
+    must(restorers.pop())();
   }
 });
 
-function render(mcpCommand: readonly string[] | null) {
+const render = (mcpCommand: readonly string[] | null) => {
   const host = document.createElement("div");
   host.className = "pn-inbox";
   document.body.append(host);
   root = createRoot(host);
-  const noop = () => {};
   const draw = (command: readonly string[] | null) => {
     act(() => {
-      root!.render(
+      must(root).render(
         <SidebarProvider>
           <Sidebar
             page="inbox"
@@ -88,32 +83,34 @@ function render(mcpCommand: readonly string[] | null) {
   };
   draw(mcpCommand);
   const row = () =>
-    host.querySelector<HTMLButtonElement>("button[data-connect-prompt]")!;
-  const live = () =>
-    host.querySelector<HTMLElement>("[data-connect-prompt-live]")!;
+    findAs(host, "button[data-connect-prompt]", HTMLButtonElement);
+  const live = () => find(host, "[data-connect-prompt-live]");
   return { host, row, live, redraw: draw };
-}
+};
 
-async function click(button: HTMLButtonElement) {
+const click = async (button: HTMLButtonElement) => {
   button.focus();
-  await act(async () => {
+  await actAsync(() => {
     button.click();
   });
-}
+};
 
 test.skipIf(!hasDom)(
   "a click copies the prompt naming this binary, says Copied, keeps focus, and goes back after 2 s",
   async () => {
     const written: string[] = [];
     override(navigator, "clipboard", {
-      writeText: async (text: string) => void written.push(text),
+      writeText: async (text: string) => {
+        written.push(text);
+        await Promise.resolve();
+      },
     });
     jest.useFakeTimers();
     const { host, row, live } = render([BIN, "inbox", "mcp"]);
 
     // The row sits just above Settings, in the foot.
-    const foot = host.querySelector(".ib-side-foot")!;
-    const navs = [...foot.querySelectorAll(".ib-nav")];
+    const foot = find(host, ".ib-side-foot");
+    const navs = [...foot.querySelectorAll<HTMLElement>(".ib-nav")];
     expect(navs.map((b) => b.textContent)).toEqual([
       "Copy connect prompt",
       "Settings",
@@ -129,9 +126,13 @@ test.skipIf(!hasDom)(
     expect(document.activeElement).toBe(row());
     expect(live().textContent).toBe("Connect prompt copied.");
 
-    act(() => jest.advanceTimersByTime(CONNECT_COPIED_MS - 1));
+    act(() => {
+      jest.advanceTimersByTime(must(sidebarModule).CONNECT_COPIED_MS - 1);
+    });
     expect(row().textContent).toBe("Copied");
-    act(() => jest.advanceTimersByTime(1));
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
     expect(row().textContent).toBe("Copy connect prompt");
     expect(document.activeElement).toBe(row());
 
@@ -148,7 +149,10 @@ test.skipIf(!hasDom)(
   async () => {
     const written: string[] = [];
     override(navigator, "clipboard", {
-      writeText: async (text: string) => void written.push(text),
+      writeText: async (text: string) => {
+        written.push(text);
+        await Promise.resolve();
+      },
     });
     const { row, redraw } = render(null);
     await click(row());
@@ -163,7 +167,9 @@ test.skipIf(!hasDom)(
   "a failed copy says Couldn't copy in the row and announces it",
   async () => {
     override(navigator, "clipboard", {
-      writeText: () => Promise.reject(new Error("denied")),
+      writeText: async () => {
+        await Promise.reject(new Error("denied"));
+      },
     });
     override(document, "execCommand", () => false);
     jest.useFakeTimers();
@@ -175,7 +181,9 @@ test.skipIf(!hasDom)(
     expect(live().textContent).toBe("Couldn't copy the connect prompt.");
     expect(document.activeElement).toBe(row());
 
-    act(() => jest.advanceTimersByTime(CONNECT_COPY_FAILED_MS));
+    act(() => {
+      jest.advanceTimersByTime(must(sidebarModule).CONNECT_COPY_FAILED_MS);
+    });
     expect(row().textContent).toBe("Copy connect prompt");
   }
 );

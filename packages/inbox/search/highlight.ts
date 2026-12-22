@@ -10,22 +10,27 @@
 
 import { inboxSearchRanges } from "@plannotator/core/inbox-search";
 
+import { noop } from "../values";
+
 /** The highlight's name in `CSS.highlights` (inbox.css styles `::highlight(ib-search-hit)`). */
 export const SEARCH_HIGHLIGHT = "ib-search-hit";
 
 interface HighlightRegistry {
-  set(name: string, value: unknown): void;
-  delete(name: string): void;
+  set: (name: string, value: Highlight) => void;
+  delete: (name: string) => void;
 }
 
 const registry = (): {
   highlights: HighlightRegistry;
-  Highlight: new (...ranges: Range[]) => unknown;
+  Highlight: new (...ranges: Range[]) => Highlight;
 } | null => {
-  const css = (globalThis as { CSS?: { highlights?: HighlightRegistry } }).CSS;
-  const { Highlight } = globalThis as {
-    Highlight?: new (...ranges: Range[]) => unknown;
-  };
+  const {
+    CSS: css,
+    Highlight,
+  }: {
+    CSS?: { highlights?: HighlightRegistry };
+    Highlight?: new (...ranges: Range[]) => Highlight;
+  } = globalThis;
   if (!css?.highlights || typeof Highlight !== "function") {
     return null;
   }
@@ -49,11 +54,10 @@ export const searchHitRanges = (
         ? NodeFilter.FILTER_REJECT
         : NodeFilter.FILTER_ACCEPT,
   });
-  for (
-    let node = walker.nextNode() as Text | null;
-    node;
-    node = walker.nextNode() as Text | null
-  ) {
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!(node instanceof Text)) {
+      continue;
+    }
     for (const [start, end] of inboxSearchRanges(node.data, terms, {
       prefixAll: true,
     })) {
@@ -74,7 +78,7 @@ export const highlightSearchHits = (
   const api = registry();
   const ranges = searchHitRanges(root, terms);
   if (!api || ranges.length === 0) {
-    return { count: ranges.length, clear: () => {} };
+    return { count: ranges.length, clear: noop };
   }
   api.highlights.set(SEARCH_HIGHLIGHT, new api.Highlight(...ranges));
   return {

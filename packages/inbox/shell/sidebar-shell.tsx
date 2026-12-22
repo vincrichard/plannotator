@@ -12,8 +12,10 @@
 import { useMotionValue } from "motion/react";
 import type { MotionValue } from "motion/react";
 import { useEffect, useId, useRef } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 
+import { noop } from "../values";
+import type { StyleWithVariables } from "../values";
 import { CollapsibleEdge, ResizeHandle } from "./collapsible-edge";
 import { MotionStyleDiv } from "./motion-style-div";
 import { Sidebar, SidebarProvider, useSidebar } from "./sidebar";
@@ -42,7 +44,7 @@ export const SidebarShell = ({
   children: ReactNode;
 }) => {
   // Latest-ref via effect, read only by the hook's pointer handlers.
-  const widthApplyRef = useRef<(width: number) => void>(() => {});
+  const widthApplyRef = useRef<(width: number) => void>(noop);
   const sidebarResize = useResizablePanel({
     storageKey: "plannotator-inbox-sidebar-width",
     defaultWidth: SIDEBAR_DEFAULT,
@@ -82,13 +84,16 @@ export const SidebarShell = ({
     sidebarWidth.set(sidebarResize.width);
   }, [sidebarWidth, sidebarResize.width]);
 
+  const widthStyle: StyleWithVariables = {
+    "--sidebar-width": `${sidebarResize.width}px`,
+  };
   return (
     <SidebarProvider
       open={open}
       onOpenChange={onOpenChange}
       widthValue={sidebarWidth}
       className={className}
-      style={{ "--sidebar-width": `${sidebarResize.width}px` } as CSSProperties}
+      style={widthStyle}
     >
       <Sidebar id={panelId}>{navigation}</Sidebar>
       <SidebarPeek>{navigation}</SidebarPeek>
@@ -102,7 +107,7 @@ export const SidebarShell = ({
   );
 };
 
-function SidebarEdge({
+const SidebarEdge = ({
   sidebarResize,
   sidebarWidth,
   panelId,
@@ -110,7 +115,7 @@ function SidebarEdge({
   sidebarResize: ReturnType<typeof useResizablePanel>;
   sidebarWidth: MotionValue<number>;
   panelId: string;
-}) {
+}) => {
   const { open, setOpen, isMobile } = useSidebar();
   if (!open || isMobile) {
     return null;
@@ -141,4 +146,4 @@ function SidebarEdge({
       </CollapsibleEdge>
     </MotionStyleDiv>
   );
-}
+};

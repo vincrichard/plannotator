@@ -16,6 +16,7 @@ import type {
   PairingChecks,
   TailnetState,
 } from "./api";
+import { hasText, reversed } from "./values";
 
 export type CheckStatus = "ok" | "warn" | "fail" | "later";
 
@@ -51,10 +52,10 @@ export const canShowCode = (
 /** What this computer can tell about the Wi-Fi way. */
 export const wifiCheckLines = (checks: PairingChecks["wifi"]): CheckLine[] => {
   const lines: CheckLine[] = [];
-  if (checks.address) {
+  if (hasText(checks.address)) {
     lines.push({
       status: "ok",
-      text: checks.network
+      text: hasText(checks.network)
         ? `On Wi-Fi “${checks.network}” at ${checks.address}`
         : `On this network at ${checks.address}`,
     });
@@ -108,136 +109,127 @@ export const wifiCheckLines = (checks: PairingChecks["wifi"]): CheckLine[] => {
   return lines;
 };
 
-/** What this computer can tell about the Tailscale way. */
-export const tailscaleCheckLines = (
-  checks: PairingChecks["tailscale"]
-): CheckLine[] => {
-  const installed: CheckLine = { status: "ok", text: "Tailscale is installed" };
-  const later: CheckLine = {
-    status: "later",
-    text: "The rest is checked once it runs.",
-  };
-  switch (checks.state) {
-    case "cli_missing": {
-      // ENOENT: the command is missing, which the Mac App Store app is until its command-line tool is turned on.
-      return [
-        {
-          status: "fail",
-          text: "The tailscale command isn't on PATH.",
-          fix: "With the Tailscale app, turn on its command-line tool (Tailscale → Settings → Install CLI); otherwise install Tailscale from https://tailscale.com/download and sign in with tailscale up. Then Check again.",
-        },
-      ];
-    }
-    case "no_answer": {
-      return [
-        {
-          status: "warn",
-          text: "Tailscale didn't answer in time.",
-          fix: "Check again in a moment.",
-        },
-      ];
-    }
-    case "stopped": {
-      return [
-        installed,
-        {
-          status: "fail",
-          text: "Tailscale is not running on this computer.",
-          fix: "Open Tailscale, then Check again.",
-        },
-        later,
-      ];
-    }
-    case "signed_out": {
-      return [
-        installed,
-        {
-          status: "fail",
-          text: "Tailscale is signed out on this computer.",
-          fix: "Open Tailscale and sign in, then Check again.",
-        },
-        later,
-      ];
-    }
-    case "needs_approval": {
-      return [
-        installed,
-        {
-          status: "fail",
-          text: "This computer is waiting for approval on your tailnet.",
-          fix: "Approve it in the Tailscale admin console, then Check again.",
-        },
-        later,
-      ];
-    }
-    case "starting": {
-      return [
-        installed,
-        {
-          status: "warn",
-          text: "Tailscale is starting.",
-          fix: "Check again in a moment.",
-        },
-      ];
-    }
-    case "unknown": {
-      return [
-        {
-          status: "warn",
-          text: "This computer could not tell how Tailscale is doing.",
-          fix: checks.error
-            ? `Tailscale said: ${checks.error}`
-            : "Check again in a moment.",
-        },
-      ];
-    }
-    case "running": {
-      const lines: CheckLine[] = [
-        {
-          status: "ok",
-          text: checks.login
-            ? `Tailscale is running, signed in as ${checks.login}`
-            : "Tailscale is running",
-        },
-      ];
-      if (checks.https_certs === true) {
-        lines.push({
-          status: "ok",
-          text: "HTTPS certificates are on for your tailnet",
-        });
-      } else if (checks.https_certs === false) {
-        lines.push({
-          status: "fail",
-          text: "HTTPS certificates are off for your tailnet.",
-          fix: "Turn on HTTPS Certificates in the Tailscale admin console (DNS), then Check again.",
-        });
-      }
-      if (checks.port_free === true) {
-        lines.push({ status: "ok", text: "Port 8443 is free for the Inbox" });
-      } else if (checks.port_free === false) {
-        lines.push({
-          status: "fail",
-          text: "Another tailscale serve mapping uses port 8443.",
-          fix: 'Remove it with "tailscale serve --https=8443 off" if nothing needs it.',
-        });
-      }
-      return lines;
-    }
-  }
+const INSTALLED: CheckLine = { status: "ok", text: "Tailscale is installed" };
+const LATER: CheckLine = {
+  status: "later",
+  text: "The rest is checked once it runs.",
 };
+
+type TailscaleChecks = PairingChecks["tailscale"];
+
+const TAILSCALE_LINES: Record<
+  TailscaleChecks["state"],
+  (checks: TailscaleChecks) => CheckLine[]
+> = {
+  // ENOENT: the command is missing, which the Mac App Store app is until its command-line tool is turned on.
+  cli_missing: () => [
+    {
+      status: "fail",
+      text: "The tailscale command isn't on PATH.",
+      fix: "With the Tailscale app, turn on its command-line tool (Tailscale → Settings → Install CLI); otherwise install Tailscale from https://tailscale.com/download and sign in with tailscale up. Then Check again.",
+    },
+  ],
+  no_answer: () => [
+    {
+      status: "warn",
+      text: "Tailscale didn't answer in time.",
+      fix: "Check again in a moment.",
+    },
+  ],
+  stopped: () => [
+    INSTALLED,
+    {
+      status: "fail",
+      text: "Tailscale is not running on this computer.",
+      fix: "Open Tailscale, then Check again.",
+    },
+    LATER,
+  ],
+  signed_out: () => [
+    INSTALLED,
+    {
+      status: "fail",
+      text: "Tailscale is signed out on this computer.",
+      fix: "Open Tailscale and sign in, then Check again.",
+    },
+    LATER,
+  ],
+  needs_approval: () => [
+    INSTALLED,
+    {
+      status: "fail",
+      text: "This computer is waiting for approval on your tailnet.",
+      fix: "Approve it in the Tailscale admin console, then Check again.",
+    },
+    LATER,
+  ],
+  starting: () => [
+    INSTALLED,
+    {
+      status: "warn",
+      text: "Tailscale is starting.",
+      fix: "Check again in a moment.",
+    },
+  ],
+  unknown: (checks) => [
+    {
+      status: "warn",
+      text: "This computer could not tell how Tailscale is doing.",
+      fix: hasText(checks.error)
+        ? `Tailscale said: ${checks.error}`
+        : "Check again in a moment.",
+    },
+  ],
+  running: (checks) => {
+    const lines: CheckLine[] = [
+      {
+        status: "ok",
+        text: hasText(checks.login)
+          ? `Tailscale is running, signed in as ${checks.login}`
+          : "Tailscale is running",
+      },
+    ];
+    if (checks.https_certs === true) {
+      lines.push({
+        status: "ok",
+        text: "HTTPS certificates are on for your tailnet",
+      });
+    } else if (checks.https_certs === false) {
+      lines.push({
+        status: "fail",
+        text: "HTTPS certificates are off for your tailnet.",
+        fix: "Turn on HTTPS Certificates in the Tailscale admin console (DNS), then Check again.",
+      });
+    }
+    if (checks.port_free === true) {
+      lines.push({ status: "ok", text: "Port 8443 is free for the Inbox" });
+    } else if (checks.port_free === false) {
+      lines.push({
+        status: "fail",
+        text: "Another tailscale serve mapping uses port 8443.",
+        fix: 'Remove it with "tailscale serve --https=8443 off" if nothing needs it.',
+      });
+    }
+    return lines;
+  },
+};
+
+/** What this computer can tell about the Tailscale way. */
+export const tailscaleCheckLines = (checks: TailscaleChecks): CheckLine[] =>
+  TAILSCALE_LINES[checks.state](checks);
 
 export const hasFailure = (lines: readonly CheckLine[]): boolean =>
   lines.some((line) => line.status === "fail");
 
 /** What the phone needs for the Wi-Fi way: what this computer cannot check. */
 export const wifiPhoneNeeds = (network: string | null): string[] => [
-  `Joined to the same Wi-Fi${network ? `, “${network}”` : " as this computer"}. A guest network often keeps devices apart.`,
+  `Joined to the same Wi-Fi${hasText(network) ? `, “${network}”` : " as this computer"}. A guest network often keeps devices apart.`,
   "Allow “Local Network” when Plannotator asks (later: iPhone Settings → Privacy & Security → Local Network).",
 ];
 
 /** What the phone needs for the Tailscale way. */
 export const tailscalePhoneNeeds = (login: string | null): string[] => [
-  `The Tailscale app, signed in to the same tailnet${login ? ` (${login})` : ""} and switched on.`,
+  `The Tailscale app, signed in to the same tailnet${hasText(login) ? ` (${login})` : ""} and switched on.`,
 ];
 
 /** The line beside Continue: what happens next, or what is missing. */
@@ -248,7 +240,7 @@ export const continueHint = (
   if (!on.wifi && !on.tailscale) {
     return "Turn on a way to continue.";
   }
-  const wifi = network ? `on “${network}”` : "on this Wi-Fi";
+  const wifi = hasText(network) ? `on “${network}”` : "on this Wi-Fi";
   if (on.wifi && on.tailscale) {
     return `Your phone will reach this computer ${wifi}, or over Tailscale from anywhere.`;
   }
@@ -284,7 +276,7 @@ export const attemptNotes = (
 ): AttemptNote[] => {
   const notes: AttemptNote[] = [];
   const seen = new Set<string>();
-  for (const attempt of [...attempts].reverse()) {
+  for (const attempt of reversed(attempts)) {
     if (attempt.result === "redeemed" || seen.has(attempt.result)) {
       continue;
     }
@@ -336,7 +328,7 @@ export const attemptNotes = (
 export const pairedVia = (
   attempts: readonly PairingAttempt[]
 ): PairingAttempt["via"] | null =>
-  [...attempts].reverse().find((a) => a.result === "redeemed")?.via ?? null;
+  reversed(attempts).find((a) => a.result === "redeemed")?.via ?? null;
 
 /** The numbered list when the code expired and no phone reached this computer, for the ways that were on. */
 export const troubleshooting = (
@@ -346,27 +338,29 @@ export const troubleshooting = (
 ): { key: string; title: string; text: string }[] => {
   const items: { key: string; title: string; text: string }[] = [];
   if (on.wifi) {
-    items.push({
-      key: "wifi",
-      title: "Same Wi-Fi?",
-      text: `Check that the phone is on ${network ? `“${network}”` : "the same Wi-Fi as this computer"}, not mobile data or a guest network. Guest and office networks often keep devices apart.`,
-    });
-    items.push({
-      key: "local",
-      title: "Local Network allowed?",
-      text: "On the iPhone: Settings → Privacy & Security → Local Network → Plannotator on.",
-    });
-    items.push({
-      key: "vpn",
-      title: "A VPN on the phone?",
-      text: "Some VPNs hide the local network. Pause it, or use Tailscale instead.",
-    });
+    items.push(
+      {
+        key: "wifi",
+        title: "Same Wi-Fi?",
+        text: `Check that the phone is on ${hasText(network) ? `“${network}”` : "the same Wi-Fi as this computer"}, not mobile data or a guest network. Guest and office networks often keep devices apart.`,
+      },
+      {
+        key: "local",
+        title: "Local Network allowed?",
+        text: "On the iPhone: Settings → Privacy & Security → Local Network → Plannotator on.",
+      },
+      {
+        key: "vpn",
+        title: "A VPN on the phone?",
+        text: "Some VPNs hide the local network. Pause it, or use Tailscale instead.",
+      }
+    );
   }
   if (on.tailscale) {
     items.push({
       key: "tailscale",
       title: "Tailscale on, on the phone?",
-      text: `Open Tailscale on the phone and check it is connected${login ? ` and signed in as ${login}` : " and signed in to the same tailnet"}.`,
+      text: `Open Tailscale on the phone and check it is connected${hasText(login) ? ` and signed in as ${login}` : " and signed in to the same tailnet"}.`,
     });
   }
   items.push({

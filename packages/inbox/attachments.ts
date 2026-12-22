@@ -25,9 +25,11 @@ import {
   parseMarkdownToBlocks,
 } from "@plannotator/ui/utils/parser";
 
+import { hasText, sorted } from "./values";
+
 /** Plannotator's blocks for a file: one diagram block for a diagram source, one code block for code, the markdown pipeline for text, none for HTML or a binary kind. */
 export const attachmentBlocks = (
-  kindValue: InboxAttachmentKind | string,
+  kindValue: string,
   text: string,
   name: string
 ): Block[] => {
@@ -78,7 +80,7 @@ const CODE_VIEW_TEXT_EXTENSIONS = new Set([
 
 /** The kind the window draws a file as: its stored kind, except data and log files, drawn as code. */
 export const inboxViewKind = (
-  kindValue: InboxAttachmentKind | string,
+  kindValue: string,
   name: string
 ): InboxAttachmentKind => {
   const kind = readInboxAttachmentKind(kindValue);
@@ -89,7 +91,7 @@ export const inboxViewKind = (
   if (lower.endsWith(".env.example")) {
     return "code";
   }
-  const ext = /\.([a-z0-9]+)$/u.exec(lower)?.[1];
+  const ext = /\.(?<ext>[a-z0-9]+)$/u.exec(lower)?.groups?.ext;
   return ext !== undefined && CODE_VIEW_TEXT_EXTENSIONS.has(ext)
     ? "code"
     : kind;
@@ -116,8 +118,8 @@ const CODE_EXTENSION_LANGUAGES: Record<string, string> = {
 
 /** The highlighting language for a code file's name, or undefined (plain text). */
 export const codeLanguageOf = (name: string): string | undefined => {
-  const ext = /\.([A-Za-z0-9]+)$/u.exec(name)?.[1]?.toLowerCase();
-  if (!ext) {
+  const ext = /\.(?<ext>[A-Za-z0-9]+)$/u.exec(name)?.groups?.ext?.toLowerCase();
+  if (!hasText(ext)) {
     return CODE_NAME_LANGUAGES[name.toLowerCase()];
   }
   return CODE_EXTENSION_LANGUAGES[ext] ?? ext;
@@ -155,7 +157,7 @@ export const hasLineLongerThan = (text: string, max: number): boolean => {
  * shell or Python `#` comment would read as a heading). Highlighted only up to
  * CODE_HIGHLIGHT_MAX_CHARS.
  */
-export function codeDocumentBlocks(text: string, name: string): Block[] {
+export const codeDocumentBlocks = (text: string, name: string): Block[] => {
   const language =
     text.length <= CODE_HIGHLIGHT_MAX_CHARS ? codeLanguageOf(name) : undefined;
   return [
@@ -168,10 +170,25 @@ export function codeDocumentBlocks(text: string, name: string): Block[] {
       startLine: 1,
     },
   ];
-}
+};
 
-export const annotationOf = (record: InboxAnnotationRecord): Annotation =>
-  record.annotation as unknown as Annotation;
+const isAnnotation = (
+  value: Record<string, unknown>
+): value is Annotation & Record<string, unknown> =>
+  typeof value.id === "string";
+const isGuideComment = (
+  value: Record<string, unknown>
+): value is CodeAnnotation & Record<string, unknown> =>
+  typeof value.id === "string";
+
+/** The stored annotation as the viewer made it (the store keeps none without an id). */
+export const annotationOf = (record: InboxAnnotationRecord): Annotation => {
+  const { annotation } = record;
+  if (!isAnnotation(annotation)) {
+    throw new TypeError(`Annotation ${record.id} cannot be read.`);
+  }
+  return annotation;
+};
 
 /** The small tag beside a file in the chip's list: the element a pin is on ("button"), or the diagram part ("node B"). */
 export const annotationTag = (annotation: Annotation): string | null => {
@@ -182,7 +199,7 @@ export const annotationTag = (annotation: Annotation): string | null => {
       : `${diagram.kind}${"id" in diagram && diagram.id ? ` ${diagram.id}` : ""}`;
   }
   const tag = annotation.elementContext?.tag ?? annotation.htmlAnchor?.tagName;
-  return tag ? tag.toLowerCase() : null;
+  return hasText(tag) ? tag.toLowerCase() : null;
 };
 
 /** The quoted text a row shows: the selection, or the element or part it names. */
@@ -266,14 +283,22 @@ export const CODE_EXCERPT_MAX_CHARS = 4096;
 
 /** A short hash of code lines (FNV-1a, 64 bits as two 32-bit halves with different seeds), to tell whether long lines still read the same. */
 export const codeHash = (text: string): string => {
-  let a = 0x81_1c_9d_c5;
-  let b = 0x01_00_01_93 ^ 0x9e_37_79_b9;
+  const [a, b] = [0, 1];
+  // XOR through Atomics: 32-bit words, exactly as `^` on them.
+  const state = Uint32Array.of(0x81_1c_9d_c5, 0x9f_37_78_2a);
   for (let i = 0; i < text.length; i += 1) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01_00_01_93);
-    b = Math.imul(b ^ c, 0x01_00_01_93) ^ (b >>> 15);
+    // One UTF-16 unit, a surrogate half included.
+    const unit = text.at(i)?.codePointAt(0) ?? 0;
+    const shifted = Math.floor(Atomics.load(state, b) / 2 ** 15);
+    for (const half of [a, b]) {
+      Atomics.xor(state, half, unit);
+      state[half] = Math.imul(Atomics.load(state, half), 0x01_00_01_93);
+    }
+    Atomics.xor(state, b, shifted);
   }
-  return `${(a >>> 0).toString(16).padStart(8, "0")}${(b >>> 0).toString(16).padStart(8, "0")}`;
+  return [a, b]
+    .map((half) => Atomics.load(state, half).toString(16).padStart(8, "0"))
+    .join("");
 };
 
 /** Whether the file's lines still read as a comment's: by hash for an excerpt, by the text itself for a record that kept it whole (every record before excerpts). */
@@ -290,8 +315,10 @@ export const codeRangeMatches = (
 type CodeCommentAnnotation = Annotation & { inboxCode?: InboxCodeRange };
 
 /** The line range a code comment is on, or null for any other annotation. */
-export const codeRangeOf = (annotation: Annotation): InboxCodeRange | null => {
-  const range = (annotation as CodeCommentAnnotation).inboxCode;
+export const codeRangeOf = (
+  annotation: CodeCommentAnnotation
+): InboxCodeRange | null => {
+  const range = annotation.inboxCode;
   if (
     !range ||
     !Number.isInteger(range.lineStart) ||
@@ -326,7 +353,7 @@ export const codeCommentAnnotation = (input: {
     text: input.text,
     originalText: quote,
     createdA: input.createdA ?? Date.now(),
-    ...(input.author ? { author: input.author } : {}),
+    ...(hasText(input.author) ? { author: input.author } : {}),
     inboxCode:
       input.code.length > CODE_EXCERPT_MAX_CHARS
         ? {
@@ -364,7 +391,7 @@ export const codeAnnotationOf = (
     ...(annotation.text === undefined ? {} : { text: annotation.text }),
     originalCode: range.code,
     createdAt: annotation.createdA,
-    ...(annotation.author ? { author: annotation.author } : {}),
+    ...(hasText(annotation.author) ? { author: annotation.author } : {}),
   };
 };
 
@@ -407,7 +434,7 @@ export const imageCommentAnnotation = (input: {
   text: input.text,
   originalText: input.name,
   createdA: input.createdA ?? Date.now(),
-  ...(input.author ? { author: input.author } : {}),
+  ...(hasText(input.author) ? { author: input.author } : {}),
   ...(input.markup ? { images: [input.markup] } : {}),
 });
 
@@ -415,7 +442,7 @@ export const imageCommentAnnotation = (input: {
 export const guideCommentOf = (
   record: InboxAnnotationRecord
 ): CodeAnnotation | null =>
-  record.guide ? (record.annotation as unknown as CodeAnnotation) : null;
+  record.guide && isGuideComment(record.annotation) ? record.annotation : null;
 
 /** "line 12" / "lines 12-14", as the review app's cards read. */
 const lineRangeLabel = (start: number, end: number): string =>
@@ -458,25 +485,33 @@ const guideCommentEntry = (
     comment.lineStart === comment.lineEnd
       ? `Line ${comment.lineStart}`
       : `Lines ${comment.lineStart}-${comment.lineEnd}`;
-  const token = comment.tokenText
-    ? ` — \`\`${comment.tokenText.replaceAll("`", "\\`")}\`\`${comment.charStart == null ? "" : ` (chars ${comment.charStart}-${comment.charEnd})`}`
+  const chars =
+    comment.charStart === null || comment.charStart === undefined
+      ? ""
+      : ` (chars ${comment.charStart}-${comment.charEnd})`;
+  const token = hasText(comment.tokenText)
+    ? ` — \`\`${comment.tokenText.replaceAll("`", "\\`")}\`\`${chars}`
     : "";
-  const prefix = comment.conventionalLabel
-    ? `**${comment.conventionalLabel}${comment.decorations?.length ? ` (${comment.decorations.join(", ")})` : ""}:** `
+  const decorations = comment.decorations ?? [];
+  const prefix = hasText(comment.conventionalLabel)
+    ? `**${comment.conventionalLabel}${decorations.length > 0 ? ` (${decorations.join(", ")})` : ""}:** `
     : "";
   let output = `${heading} ${range} (${comment.side})${token}\n`;
-  if (comment.text) {
+  if (hasText(comment.text)) {
     output += `${prefix}${comment.text}\n`;
   } else if (prefix) {
     output += `${prefix.trimEnd()}\n`;
   }
-  if (comment.selectedText) {
+  if (hasText(comment.selectedText)) {
     output += `\n**Highlighted text:**\n\`\`\`\n${comment.selectedText}\n\`\`\`\n`;
   }
-  if ((comment.suggestedCode || comment.text) && comment.originalCode) {
+  if (
+    (hasText(comment.suggestedCode) || hasText(comment.text)) &&
+    hasText(comment.originalCode)
+  ) {
     output += `\n**Replaces:**\n\`\`\`\n${comment.originalCode}\n\`\`\`\n`;
   }
-  if (comment.suggestedCode) {
+  if (hasText(comment.suggestedCode)) {
     output += `\n**Suggested code:**\n\`\`\`\n${comment.suggestedCode}\n\`\`\`\n`;
   }
   return `${output}\n`;
@@ -496,7 +531,7 @@ export const guideCommentSections = (
   let output = "";
   for (const [file, list] of byFile) {
     output += `## ${file}\n\n`;
-    for (const comment of [...list].sort((a, b) => a.lineStart - b.lineStart)) {
+    for (const comment of sorted(list, (a, b) => a.lineStart - b.lineStart)) {
       output += guideCommentEntry(comment, "###");
     }
   }

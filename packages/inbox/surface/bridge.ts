@@ -38,7 +38,7 @@ interface ShellChannels {
 }
 
 export const postToShell = (message: ToShell): void => {
-  const shell = window as unknown as ShellChannels;
+  const shell: ShellChannels & Window = window;
   const wire = { v: INBOX_SURFACE_BRIDGE_VERSION, ...message };
   if (shell.webkit) {
     shell.webkit.messageHandlers?.plannotatorSurface?.postMessage(wire);
@@ -68,7 +68,6 @@ export const listenToShell = (
     configurable: true,
   });
   return () => {
-    delete (window as unknown as { plannotatorSurface?: unknown })
-      .plannotatorSurface;
+    Reflect.deleteProperty(window, "plannotatorSurface");
   };
 };

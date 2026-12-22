@@ -10,7 +10,7 @@ import { lazy, Suspense } from "react";
 
 import type { SearchPaletteProps } from "../search/search-palette";
 
-const SearchPalette = lazy(() => import("#search-palette"));
+const SearchPalette = lazy(async () => await import("#search-palette"));
 
 export type { SearchLanding } from "../search/search-palette";
 

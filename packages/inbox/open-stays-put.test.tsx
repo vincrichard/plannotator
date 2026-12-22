@@ -24,46 +24,52 @@ import {
   expect,
   test,
 } from "bun:test";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { request } from "node:http";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 
-import type { InboxListSection } from "@plannotator/core/inbox-types";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { PHONE_QUERY } from "./phone";
 import { rowInSlot, SETTLE_BEAT_MS } from "./settle";
+import { pause, until } from "./testing/act";
+import { readThread, sectionOnServer } from "./testing/answers";
+import {
+  NoDom,
+  bodyJson,
+  bodyText,
+  find,
+  findAs,
+  focused,
+  hasDom,
+  isText,
+  listOf,
+  mediaAnswers,
+  must,
+  mustHtml,
+  noop,
+  parseJson,
+  readGlobal,
+  setGlobal,
+  shapeOf,
+  stubFetch,
+  stubProperty,
+  urlOf,
+} from "./testing/helpers";
+import { askInbox, bootInbox } from "./testing/inbox-process";
+import type { InboxProcess } from "./testing/inbox-process";
 
-const hasDom = typeof document !== "undefined";
-const { InboxApp } = (
-  hasDom ? await import("./app") : {}
-) as typeof import("./app");
-
-const SERVER_SCRIPT = resolve(
-  import.meta.dir,
-  "../../tests/helpers/inbox-dom-server.ts"
-);
+const appModule = hasDom ? await import("./app") : null;
+const InboxApp = appModule?.InboxApp ?? NoDom;
 
 interface World {
   project: string;
   news: string[];
 }
-let child: ReturnType<typeof Bun.spawn> | null = null;
-let childOut: ReadableStreamDefaultReader<Uint8Array> | null = null;
-let port = 0;
+
+const isWorld = shapeOf<World>({ project: isText, news: listOf(isText) });
+let inbox: InboxProcess<World> | null = null;
 let worlds: World[] = [];
 let world: World = { project: "", news: [] };
-let dir: string | null = null;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
@@ -75,69 +81,25 @@ let posted: string[] = [];
 /** The JSON bodies the window posted, with their paths. */
 let postedBodies: { path: string; body: Record<string, unknown> }[] = [];
 
-const loopback = (
-  path: string,
-  method = "GET",
-  body?: string
-): Promise<{ status: number; text: string }> =>
-  new Promise((done, fail) => {
-    const req = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path,
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          Host: `127.0.0.1:${port}`,
-        },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          done({
-            status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf-8"),
-          });
-        });
-      }
-    );
-    req.on("error", fail);
-    if (body) {
-      req.write(body);
-    }
-    req.end();
-  });
+const loopback = async (path: string, method = "GET", body?: string) =>
+  await askInbox(must(inbox).port, path, method, body);
 
-const serverSection = async (threadId: string): Promise<string | undefined> => {
-  const model = JSON.parse((await loopback("/api/inbox/threads")).text) as {
-    sections: InboxListSection[];
-  };
-  return model.sections.find((s) =>
-    s.threads.some((t) => t.thread_id === threadId)
-  )?.id;
-};
-
-const readLine = async (): Promise<string> => {
-  let line = "";
-  while (!line.includes("\n")) {
-    const { value, done } = await childOut!.read();
-    if (done) {
-      throw new Error("the Inbox stopped");
-    }
-    line += new TextDecoder().decode(value);
-  }
-  return line.trim();
-};
+const serverSection = async (threadId: string): Promise<string | undefined> =>
+  await sectionOnServer(must(inbox).port, threadId);
 
 /** An agent writes while the person reads (the server's stdin). */
 const agentSends = async (body: string, reply_to?: string): Promise<string> => {
-  (child!.stdin as import("bun").FileSink).write(
-    `${JSON.stringify({ send: { project: world.project, session: "ses_late", body, ...(reply_to ? { reply_to } : {}) } })}\n`
+  const answer = await must(inbox).ask(
+    JSON.stringify({
+      send: {
+        project: world.project,
+        session: "ses_late",
+        body,
+        ...(reply_to === undefined ? {} : { reply_to }),
+      },
+    })
   );
-  (child!.stdin as import("bun").FileSink).flush();
-  return (JSON.parse(await readLine()) as { sent: string }).sent;
+  return parseJson(answer, shapeOf<{ sent: string }>({ sent: isText })).sent;
 };
 
 const TESTS = 9;
@@ -146,118 +108,81 @@ beforeAll(async () => {
   if (!hasDom) {
     return;
   }
-  dir = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-inbox-staysput-dom-"))
-  );
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "tailscale"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(dir, "bin", "tailscale"), 0o755);
-  child = Bun.spawn(
-    [
-      "bun",
-      SERVER_SCRIPT,
-      join(dir, "data"),
-      join(dir, "projects"),
-      String(TESTS),
-      "news",
-    ],
-    {
-      env: {
-        ...process.env,
-        DOM_TESTS: "0",
-        PLANNOTATOR_DATA_DIR: join(dir, "data"),
-        HOME: dir,
-        PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-      },
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "inherit",
-    }
-  );
-  childOut = (child.stdout as ReadableStream<Uint8Array>).getReader();
-  const started = JSON.parse(await readLine()) as {
-    port: number;
-    worlds: World[];
-  };
-  port = started.port;
-  worlds = started.worlds;
+  inbox = await bootInbox({
+    name: "staysput",
+    tests: TESTS,
+    seed: "news",
+    world: isWorld,
+  });
+  ({ worlds } = inbox);
 });
 
 afterAll(async () => {
   if (!hasDom) {
     return;
   }
-  childOut?.releaseLock();
-  child?.kill();
-  await child?.exited;
-  child = null;
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  dir = null;
+  await inbox?.stop();
+  inbox = null;
 });
 
 /** What the window's media queries answer in this test. */
 let media = { phone: false, reduce: false };
 
+/** The window's own stream listener, called when the test says the store moved. */
+const keepRecordListener = (
+  type: string,
+  listener: (event: { data: string }) => void
+) => {
+  if (type === "record") {
+    pokeStream = () => {
+      listener({ data: "" });
+    };
+  }
+};
+
 beforeEach(() => {
   if (!hasDom) {
     return;
   }
-  world = worlds.shift()!;
+  world = must(worlds.shift());
   media = { phone: false, reduce: false };
   savedFetch = globalThis.fetch;
   posted = [];
   postedBodies = [];
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if ((init?.method ?? "GET") === "POST") {
-      posted.push(String(input));
-      postedBodies.push({
-        path: String(input),
-        body: init?.body
-          ? (JSON.parse(String(init.body)) as Record<string, unknown>)
-          : {},
+  globalThis.fetch = stubFetch(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "POST") {
+        posted.push(urlOf(input));
+        postedBodies.push({
+          path: urlOf(input),
+          body: bodyJson(init),
+        });
+      }
+      const answer = await loopback(
+        urlOf(input),
+        init?.method ?? "GET",
+        bodyText(init)
+      );
+      return new Response(answer.text, {
+        status: answer.status,
+        headers: { "Content-Type": "application/json" },
       });
     }
-    const answer = await loopback(
-      String(input),
-      init?.method ?? "GET",
-      init?.body ? String(init.body) : undefined
-    );
-    return new Response(answer.text, {
-      status: answer.status,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
-  savedEventSource = (globalThis as Record<string, unknown>).EventSource;
-  (globalThis as Record<string, unknown>).EventSource = class {
-    addEventListener(
-      type: string,
-      listener: (event: MessageEvent<string>) => void
-    ) {
-      if (type === "record") {
-        pokeStream = () => {
-          listener({ data: "" } as MessageEvent<string>);
-        };
-      }
+  );
+  savedEventSource = readGlobal("EventSource");
+  setGlobal(
+    "EventSource",
+    class {
+      close = noop;
+      addEventListener = keepRecordListener;
     }
-    close() {}
-  };
+  );
   savedMatchMedia = window.matchMedia;
-  window.matchMedia = (query: string) => ({
-    matches:
-      query === PHONE_QUERY
-        ? media.phone
-        : query.includes("prefers-reduced-motion: reduce")
-          ? media.reduce
-          : false,
-    media: query,
-    onchange: null,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-    dispatchEvent: () => false,
+  window.matchMedia = mediaAnswers((query) => {
+    if (query === PHONE_QUERY) {
+      return media.phone;
+    }
+    return query.includes("prefers-reduced-motion: reduce") && media.reduce;
   });
   window.location.hash = "";
 });
@@ -272,38 +197,20 @@ afterEach(() => {
   host = null;
   pokeStream = null;
   globalThis.fetch = savedFetch;
-  (globalThis as Record<string, unknown>).EventSource = savedEventSource;
+  setGlobal("EventSource", savedEventSource);
   window.matchMedia = savedMatchMedia;
 });
-
-const wait = async (ms: number) => {
-  await act(async () => {
-    await new Promise((r) => {
-      setTimeout(r, ms);
-    });
-  });
-};
-
-const until = async (check: () => boolean | Promise<boolean>, what: string) => {
-  for (let i = 0; i < 100; i += 1) {
-    if (await check()) {
-      return;
-    }
-    await wait(50);
-  }
-  throw new Error(`timed out waiting for ${what}`);
-};
 
 const renderApp = async (hash: string): Promise<HTMLElement> => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(<InboxApp />);
   });
   await until(
-    () => host!.querySelector(".ib-lbody [data-thread-id]") !== null,
+    () => must(host).querySelector(".ib-lbody [data-thread-id]") !== null,
     "the list"
   );
   return host;
@@ -314,14 +221,15 @@ const rowOf = (el: HTMLElement, id: string) =>
     `.ib-listcol .ib-lbody [data-thread-id="${id}"]`
   );
 const sectionOfRow = (el: HTMLElement, id: string) =>
-  rowOf(el, id)
-    ?.closest("[data-section-id]")
-    ?.getAttribute("data-section-id") ?? null;
+  rowOf(el, id)?.closest<HTMLElement>("[data-section-id]")?.dataset.sectionId ??
+  null;
 /** The thread ids in the order the list shows them. */
 const order = (el: HTMLElement) =>
-  [...el.querySelectorAll(".ib-listcol .ib-lbody [data-thread-id]")].map((r) =>
-    r.getAttribute("data-thread-id")!
-  );
+  [
+    ...el.querySelectorAll<HTMLElement>(
+      ".ib-listcol .ib-lbody [data-thread-id]"
+    ),
+  ].map((r) => must(r.dataset.threadId));
 
 /** Open a row the way a keyboard does: focus it, then press it. */
 const openRow = async (
@@ -329,7 +237,7 @@ const openRow = async (
   id: string,
   looked: "quiet" | null = "quiet"
 ) => {
-  const row = rowOf(el, id)!;
+  const row = must(rowOf(el, id));
   act(() => {
     row.focus();
     row.click();
@@ -347,7 +255,7 @@ const openRow = async (
       "the look on the server"
     );
   }
-  await wait(120);
+  await pause(120);
 };
 
 /** Close the thread with the keyboard (Escape). */
@@ -381,7 +289,7 @@ const mouseClick = (el: HTMLElement) => {
 
 const newsAt = (index: number): string => {
   const id = world.news[index];
-  if (!id) {
+  if (id === undefined || id === "") {
     throw new Error(`Expected world.news[${index}]`);
   }
   return id;
@@ -394,13 +302,13 @@ test.skipIf(!hasDom)(
     // By id, never by position: rows written in the same millisecond order by id.
     const first = newsAt(0);
     expect(sectionOfRow(el, first)).toBe("new");
-    expect(rowOf(el, first)!.classList.contains("ib-u")).toBe(true);
+    expect(must(rowOf(el, first)).classList.contains("ib-u")).toBe(true);
     const before = order(el);
     await openRow(el, first);
     // On the server the look moved it to Quiet; on screen it has not moved.
     expect(sectionOfRow(el, first)).toBe("new");
     expect(order(el)).toEqual(before);
-    const row = rowOf(el, first)!;
+    const row = must(rowOf(el, first));
     expect(row.classList.contains("ib-u")).toBe(false);
     expect(row.getAttribute("aria-current")).toBe("true");
     expect(document.activeElement).toBe(row);
@@ -418,16 +326,16 @@ test.skipIf(!hasDom)(
     await openRow(el, second);
     expect(order(el)).toEqual(before);
     expect(sectionOfRow(el, first)).toBe("new");
-    expect(rowOf(el, first)!.classList.contains("ib-u")).toBe(false);
+    expect(must(rowOf(el, first)).classList.contains("ib-u")).toBe(false);
 
     closeThread();
     // The list widened; the rows wait out the beat, and focus is on the closed row.
-    await wait(20);
+    await pause(20);
     expect(el.querySelector("section.ib-pane")).toBeNull();
     expect(order(el)).toEqual(before);
     expect(document.activeElement).toBe(rowOf(el, second));
     // Then they settle: both read rows leave for folded Quiet.
-    await wait(SETTLE_BEAT_MS + 60);
+    await pause(SETTLE_BEAT_MS + 60);
     await until(
       () => rowOf(el, first) === null && rowOf(el, second) === null,
       "the settle"
@@ -437,7 +345,9 @@ test.skipIf(!hasDom)(
     ).toBe("2");
     // Focus is never dropped to the page: the row that now sits in the closed row's slot has it.
     // (The next row on screen, else the one before: which rows follow depends on ids when times tie.)
-    const slot = rowInSlot(before, second, (id) => rowOf(el, id) !== null)!;
+    const slot = must(
+      rowInSlot(before, second, (id) => rowOf(el, id) !== null)
+    );
     expect(slot).toBeTruthy();
     expect(document.activeElement).toBe(rowOf(el, slot));
   }
@@ -451,28 +361,24 @@ test.skipIf(!hasDom)(
     await openRow(el, first);
     const late = await agentSends("A late note from the agent.");
     act(() => {
-      pokeStream!();
+      must(pokeStream)();
     });
     await until(
       () => el.querySelector("[data-inbox-notice]") !== null,
       'the "1 new" notice'
     );
-    expect(el.querySelector("[data-inbox-notice]")!.textContent).toContain(
-      "1 new in"
-    );
+    expect(find(el, "[data-inbox-notice]").textContent).toContain("1 new in");
     expect(rowOf(el, late)).toBeNull();
 
     closeThread();
-    await wait(SETTLE_BEAT_MS + 60);
+    await pause(SETTLE_BEAT_MS + 60);
     await until(() => rowOf(el, first) === null, "the settle");
     // Closing settled only the person's own read: the agent's message still waits.
     expect(rowOf(el, late)).toBeNull();
-    expect(el.querySelector("[data-inbox-notice]")!.textContent).toContain(
-      "1 new in"
-    );
+    expect(find(el, "[data-inbox-notice]").textContent).toContain("1 new in");
 
     // Show from the keyboard: its line goes away, and focus goes to the row it brought in, not to the page.
-    const notice = el.querySelector("[data-inbox-notice]") as HTMLButtonElement;
+    const notice = findAs(el, "[data-inbox-notice]", HTMLButtonElement);
     act(() => {
       notice.focus();
       notice.dispatchEvent(
@@ -498,13 +404,11 @@ test.skipIf(!hasDom)(
     const first = newsAt(0);
     // The thread holds two agent messages before the person opens it.
     await agentSends("A follow-up before you looked.", first);
-    const read = JSON.parse(
-      (await loopback(`/api/inbox/threads/${first}`)).text
-    ) as { thread: { messages: { seq: number; author: { kind: string } }[] } };
+    const { messages } = await readThread(must(inbox).port, first);
     const newest = Math.max(
-      ...read.thread.messages
+      ...messages
         .filter((m) => m.author.kind === "agent")
-        .map((m) => m.seq)
+        .map((m) => must(m.seq))
     );
     const el = await renderApp(`#project=${world.project}`);
     await openRow(el, first);
@@ -518,13 +422,13 @@ test.skipIf(!hasDom)(
     // nothing out), so the store keeps it unseen and the list's "N new" never names the open thread.
     const arrival = await agentSends("Arrived while you read.", first);
     act(() => {
-      pokeStream!();
+      must(pokeStream)();
     });
     await until(
       () => el.querySelector(`[data-message-article="${arrival}"]`) !== null,
       "the arrival in the thread"
     );
-    await wait(1300);
+    await pause(1300);
     expect(await serverSection(first)).toBe("new");
     expect(el.querySelector("[data-inbox-notice]")).toBeNull();
     expect(
@@ -539,16 +443,14 @@ test.skipIf(!hasDom)(
   "under reduced motion the close settles at once, with nothing animated",
   async () => {
     media.reduce = true;
-    const { animate } = HTMLElement.prototype;
     let animations = 0;
-    HTMLElement.prototype.animate = function (
-      ...args: Parameters<typeof animate>
-    ) {
-      animations += 1;
-      return animate
-        ? animate.apply(this, args)
-        : ({ cancel() {} } as Animation);
-    };
+    const restoreAnimate = stubProperty(HTMLElement.prototype, "animate", {
+      writable: true,
+      value: () => {
+        animations += 1;
+        return { cancel: noop };
+      },
+    });
     try {
       const el = await renderApp(`#project=${world.project}`);
       const first = newsAt(0);
@@ -561,7 +463,7 @@ test.skipIf(!hasDom)(
       ).toBe(true);
       expect(animations).toBe(0);
     } finally {
-      HTMLElement.prototype.animate = animate;
+      restoreAnimate();
     }
   }
 );
@@ -578,13 +480,13 @@ test.skipIf(!hasDom)(
     // Back from the keyboard (Escape).
     closeThread();
     await until(() => el.querySelector("section.ib-pane") === null, "Back");
-    await wait(SETTLE_BEAT_MS + 60);
+    await pause(SETTLE_BEAT_MS + 60);
     // As left: the row read is in place, no longer bold, with focus on it.
     expect(order(el)).toEqual(before);
-    expect(rowOf(el, first)!.classList.contains("ib-u")).toBe(false);
+    expect(must(rowOf(el, first)).classList.contains("ib-u")).toBe(false);
     expect(document.activeElement).toBe(rowOf(el, first));
     act(() => {
-      (document.activeElement as HTMLElement).blur();
+      mustHtml(document.activeElement).blur();
     });
 
     await openRow(el, second);
@@ -593,9 +495,11 @@ test.skipIf(!hasDom)(
     expect(sectionOfRow(el, second)).toBe("new");
     // A tap on Back: the list as left, and no row is handed focus (nothing the person did not choose).
     // (A real phone hides the list under the thread, which takes focus off the row opened; happy-dom does not.)
-    act(() => (document.activeElement as HTMLElement | null)?.blur?.());
+    act(() => {
+      focused()?.blur();
+    });
     mouseClick(
-      el.querySelector("section.ib-pane [data-phone-back]") as HTMLButtonElement
+      findAs(el, "section.ib-pane [data-phone-back]", HTMLButtonElement)
     );
     await until(() => el.querySelector("section.ib-pane") === null, "Back");
     expect(sectionOfRow(el, second)).toBe("new");
@@ -616,20 +520,22 @@ test.skipIf(!hasDom)(
       "One question:\n\n:::question\nShip it?\n\n- [ ] Yes\n- [ ] No\n:::"
     );
     act(() => {
-      pokeStream!();
+      must(pokeStream)();
     });
     await until(
       () => el.querySelector("[data-inbox-notice]") !== null,
       'the "1 new" notice'
     );
-    mouseClick(el.querySelector("[data-inbox-notice]") as HTMLButtonElement);
+    mouseClick(findAs(el, "[data-inbox-notice]", HTMLButtonElement));
     await until(() => rowOf(el, asked) !== null, "Show");
     mouseClick(
-      el.querySelector(
-        'section.ib-pane [aria-label="Close the thread"]'
-      ) as HTMLButtonElement
+      findAs(
+        el,
+        'section.ib-pane [aria-label="Close the thread"]',
+        HTMLButtonElement
+      )
     );
-    await wait(SETTLE_BEAT_MS + 120);
+    await pause(SETTLE_BEAT_MS + 120);
     await until(() => rowOf(el, first) === null, "the settle");
     expect(
       document.activeElement?.closest("[data-thread-id]") ?? null
@@ -639,7 +545,7 @@ test.skipIf(!hasDom)(
         new KeyboardEvent("keydown", { key: "e", bubbles: true })
       );
     });
-    await wait(150);
+    await pause(150);
     expect(posted.filter((path) => path.endsWith("/read"))).toEqual([]);
   }
 );
@@ -655,36 +561,36 @@ test.skipIf(!hasDom)(
       "One question:\n\n:::question\nShip it?\n\n- [ ] Yes\n- [ ] No\n:::"
     );
     act(() => {
-      pokeStream!();
+      must(pokeStream)();
     });
     await until(
       () => el.querySelector("[data-inbox-notice]") !== null,
       'the "1 new" notice'
     );
     act(() => {
-      (el.querySelector("[data-inbox-notice]") as HTMLButtonElement).click();
+      findAs(el, "[data-inbox-notice]", HTMLButtonElement).click();
     });
     await until(() => rowOf(el, asked) !== null, "Show");
     await openRow(el, asked, null);
     await until(
       () =>
         el.querySelector("[data-mark-read]") !== null &&
-        !(el.querySelector("[data-mark-read]") as HTMLButtonElement).disabled,
+        !findAs(el, "[data-mark-read]", HTMLButtonElement).disabled,
       "Mark read"
     );
     act(() => {
-      (el.querySelector("[data-mark-read]") as HTMLButtonElement).click();
+      findAs(el, "[data-mark-read]", HTMLButtonElement).click();
     });
     await until(
       () => document.querySelector("[data-inbox-toast]") !== null,
       "the toast"
     );
-    expect(document.querySelector("[data-inbox-toast]")!.textContent).toContain(
+    expect(find(document, "[data-inbox-toast]").textContent).toContain(
       "will move to Quiet"
     );
     expect(sectionOfRow(el, asked)).toBe("waiting");
     closeThread();
-    await wait(SETTLE_BEAT_MS + 60);
+    await pause(SETTLE_BEAT_MS + 60);
     await until(() => rowOf(el, asked) === null, "the settle");
   }
 );
@@ -697,12 +603,14 @@ test.skipIf(!hasDom)(
     await openRow(el, first);
     // The person used a mouse earlier; then their screen reader presses Close, which is a click counting none.
     pointerDown();
-    act(() => (document.activeElement as HTMLElement | null)?.blur?.());
     act(() => {
-      (
-        el.querySelector(
-          'section.ib-pane [aria-label="Close the thread"]'
-        ) as HTMLButtonElement
+      focused()?.blur();
+    });
+    act(() => {
+      findAs(
+        el,
+        'section.ib-pane [aria-label="Close the thread"]',
+        HTMLButtonElement
       ).click();
     });
     await until(

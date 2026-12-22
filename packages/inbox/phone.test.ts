@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 
 import { normalizeSource } from "../../tests/helpers/source-text";
 import { PHONE_QUERY, keyboardLayout } from "./phone";
@@ -43,7 +43,7 @@ describe("the keyboard on a phone", () => {
 });
 
 test("inbox.css spells PHONE_QUERY in its phone block, and no other phone break", () => {
-  const css = readFileSync(join(import.meta.dir, "inbox.css"), "utf-8");
+  const css = readFileSync(path.join(import.meta.dir, "inbox.css"), "utf-8");
   expect(normalizeSource(css)).toContain(
     normalizeSource(`@media ${PHONE_QUERY} {`)
   );

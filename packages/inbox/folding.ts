@@ -19,6 +19,8 @@ import type {
 import { QUESTION_ANSWERS_HEADING } from "@plannotator/core/question-block";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
+import { hasText } from "./values";
+
 /**
  * Where "new since you looked" starts: the seq of the person's last look at
  * the thread, or of their own last reply (a reply is a look at everything
@@ -29,7 +31,7 @@ import type { QuestionAnswer } from "@plannotator/core/question-block";
  * carries no seqs (an older Inbox): nothing is new then.
  */
 export const lookBoundary = (thread: InboxThread): number | null => {
-  const first = thread.messages[0];
+  const [first] = thread.messages;
   if (!first || thread.messages.some((m) => typeof m.seq !== "number")) {
     return null;
   }
@@ -56,9 +58,8 @@ export const lastNonNote = (
 };
 
 /** The person's own message (a reply or a New message), never one of the Inbox's notes. */
-export function isPersonReply(message: InboxMessageWire): boolean {
-  return message.author.kind === "person" && !isInboxNote(message);
-}
+export const isPersonReply = (message: InboxMessageWire): boolean =>
+  message.author.kind === "person" && !isInboxNote(message);
 
 /** The agent messages after the boundary: new since the person's last look. */
 export const newSinceLook = (
@@ -116,7 +117,7 @@ export const planFolds = (
   if (messages.length < 2 || boundary === null) {
     return { folded, hidden };
   }
-  const last = messages[messages.length - 1];
+  const last = messages.at(-1);
   // The last real message stays open too when the Inbox's notes trail it: it
   // carries the reply's "Saved for / Delivered to" line.
   const lastReal = lastNonNote(messages);
@@ -146,14 +147,14 @@ export const planFolds = (
 
 /** The words an answer reads as: "Pagefind", "Guides, API reference", "skipped". */
 export const answerWords = (answer: QuestionAnswer): string => {
-  if (answer.skipped) {
+  if (answer.skipped === true) {
     return "skipped";
   }
   const parts = [...answer.selected];
-  if (answer.other) {
+  if (hasText(answer.other)) {
     parts.push(answer.other);
   }
-  if (answer.text) {
+  if (hasText(answer.text)) {
     parts.push(answer.text);
   }
   return parts.join(", ");
@@ -161,6 +162,8 @@ export const answerWords = (answer: QuestionAnswer): string => {
 
 /** One answered question on a folded line: its prompt, then the answer. */
 export interface AnsweredPart {
+  /** The question, `<message id>/<key>`. */
+  id: string;
   /** The prompt as the line shows it: plain, cut at a word near 40 characters. */
   prompt: string;
   /** The whole prompt, plain: the line's title and its screen-reader label. */
@@ -197,17 +200,24 @@ export const cutAtWord = (text: string, max: number): string => {
 };
 
 const answeredParts = (questions: readonly InboxQuestion[]): AnsweredPart[] =>
-  questions.map((q) => {
+  questions.flatMap((q) => {
+    if (!q.answer) {
+      return [];
+    }
     const full = plainPrompt(q.prompt);
-    return {
-      prompt: cutAtWord(full, SNIPPET_PROMPT_MAX),
-      full,
-      answer: answerWords(q.answer!),
-    };
+    return [
+      {
+        id: `${q.message_id}/${q.key}`,
+        prompt: cutAtWord(full, SNIPPET_PROMPT_MAX),
+        full,
+        answer: answerWords(q.answer),
+      },
+    ];
   });
 
 const ANSWERS_HEADING_LINE = new RegExp(
-  `^#{1,6}\\s+${QUESTION_ANSWERS_HEADING}\\s*$`
+  `^#{1,6}\\s+${QUESTION_ANSWERS_HEADING}\\s*$`,
+  "u"
 );
 
 /**
@@ -267,7 +277,7 @@ export const foldSnippet = (
     return { kind: "answers", parts: answeredParts(questions) };
   }
   const words = firstWords(message.body);
-  const firstQuestion = questions[0];
+  const [firstQuestion] = questions;
   if (!words && firstQuestion) {
     return { kind: "words", text: plainPrompt(firstQuestion.prompt) };
   }
@@ -280,6 +290,9 @@ export const snippetText = (snippet: FoldSnippet): string =>
     ? snippet.text
     : snippet.parts.map((p) => `${p.full}: ${p.answer}`).join("; ");
 
+/** Stands around an inline code's number while the other marks are cleaned. */
+const CODE_MARK = "\u0000";
+
 /**
  * Inline markdown as plain text: images out, link and wiki-link labels kept,
  * tags out, and paired emphasis marks (`**x**`, `__x__`, `~~x~~`, `*x*`,
@@ -287,20 +300,22 @@ export const snippetText = (snippet: FoldSnippet): string =>
  * `snake_case` and `2 * 3` keep their characters. Inline code keeps its text
  * (only the backticks go).
  */
-export function cleanInline(text: string): string {
+export const cleanInline = (text: string): string => {
   const code: string[] = [];
-  let out = text.replaceAll(
-    /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/gu,
-    (_m, _ticks: string, inner: string) => {
-      code.push(inner.trim());
-      return `\u0000${code.length - 1}\u0000`;
-    }
-  );
+  let out = text
+    .replaceAll(CODE_MARK, "")
+    .replaceAll(
+      /(?<ticks>`+)(?<inner>[^`]|[^`][\s\S]*?[^`])\k<ticks>(?!`)/gu,
+      (_m, _ticks: string, inner: string) => {
+        code.push(inner.trim());
+        return `${CODE_MARK}${code.length - 1}${CODE_MARK}`;
+      }
+    );
   out = out
     .replaceAll(/!\[[^\]]*\]\([^)]*\)/gu, "")
-    .replaceAll(/\[([^\]]*)\]\([^)]*\)/gu, "$1")
+    .replaceAll(/\[(?<label>[^\]]*)\]\([^)]*\)/gu, "$<label>")
     .replaceAll(
-      /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/gu,
+      /\[\[(?<target>[^\]|]*)(?:\|(?<label>[^\]]*))?\]\]/gu,
       (_m, target: string, label?: string) => label ?? target
     )
     .replaceAll(/<\/?[A-Za-z][^>]*>/gu, "");
@@ -309,23 +324,23 @@ export function cleanInline(text: string): string {
   const close = `(?=$|\\s|[,;:!?)\\]"'’]|\\.(?!\\w))`;
   for (const mark of ["\\*\\*", "__", "~~", "\\*", "_"]) {
     const pair = new RegExp(
-      `(^|[^\\w*~])${mark}(?=\\S)([\\s\\S]*?\\S)${mark}${close}`,
-      "g"
+      `(?<before>^|[^\\w*~])${mark}(?=\\S)(?<words>[\\s\\S]*?\\S)${mark}${close}`,
+      "gu"
     );
-    out = out.replaceAll(pair, "$1$2");
+    out = out.replaceAll(pair, "$<before>$<words>");
   }
-  return out.replaceAll(
-    /\u0000(\d+)\u0000/gu,
-    (_m, i: string) => code[Number(i)] ?? ""
-  );
-}
+  return out
+    .split(CODE_MARK)
+    .map((part, i) => (i % 2 === 1 ? (code[Number(part)] ?? "") : part))
+    .join("");
+};
 
 /**
  * The first words of a message's markdown as plain text: question blocks,
  * fences, tables, images and raw HTML dropped, link and emphasis marks
  * removed, whitespace collapsed, cut at a word near `max` characters.
  */
-export function firstWords(markdown: string, max = 240): string {
+export const firstWords = (markdown: string, max = 240): string => {
   const lines: string[] = [];
   let fence: string | null = null;
   let directive = 0;
@@ -337,9 +352,9 @@ export function firstWords(markdown: string, max = 240): string {
       }
       continue;
     }
-    const open = /^(`{3,}|~{3,})/u.exec(line);
+    const open = /^(?:`{3,}|~{3,})/u.exec(line);
     if (open) {
-      fence = open[1]!;
+      [fence] = open;
       continue;
     }
     if (/^:{3,}\s*[A-Za-z]/u.test(line)) {
@@ -372,7 +387,7 @@ export function firstWords(markdown: string, max = 240): string {
   }
   const text = cleanInline(lines.join(" ")).replaceAll(/\s+/gu, " ").trim();
   return cutAtWord(text, max);
-}
+};
 
 /** One thing a message holds, for its folded line. */
 export interface Holding {
@@ -448,8 +463,8 @@ export const holdingsOf = (
       count: files,
     });
   }
-  if (message.author.kind === "person" && (message.sent_annotations ?? 0) > 0) {
-    const n = message.sent_annotations!;
+  const n = message.sent_annotations ?? 0;
+  if (message.author.kind === "person" && n > 0) {
     out.push({
       kind: "annotations",
       text: String(n),

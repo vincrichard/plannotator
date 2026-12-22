@@ -10,106 +10,46 @@
  * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from the test.yml DOM list.
  */
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { request } from "node:http";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { InboxApp } = (
-  hasDom ? await import("./app") : {}
-) as typeof import("./app");
+import { settle, until } from "./testing/act";
+import {
+  NoDom,
+  SilentEventSource,
+  findAs,
+  hasDom,
+  isUnknown,
+  must,
+  readGlobal,
+  setGlobal,
+} from "./testing/helpers";
+import { askInbox, bootInbox, fetchFrom } from "./testing/inbox-process";
+import type { InboxProcess } from "./testing/inbox-process";
 
-const SERVER_SCRIPT = resolve(
-  import.meta.dir,
-  "../../tests/helpers/inbox-dom-server.ts"
-);
+const appModule = hasDom ? await import("./app") : null;
+const InboxApp = appModule?.InboxApp ?? NoDom;
 
-let child: ReturnType<typeof Bun.spawn> | null = null;
-let port = 0;
-let dir: string | null = null;
+let inbox: InboxProcess<unknown> | null = null;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 let savedEventSource: unknown;
 
-const loopback = (
-  path: string,
-  method = "GET",
-  body?: string
-): Promise<{ status: number; text: string }> =>
-  new Promise((done, fail) => {
-    const req = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path,
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          Host: `127.0.0.1:${port}`,
-        },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          done({
-            status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf-8"),
-          });
-        });
-      }
-    );
-    req.on("error", fail);
-    if (body) {
-      req.write(body);
-    }
-    req.end();
-  });
+const loopback = async (path: string, method = "GET", body?: string) =>
+  await askInbox(must(inbox).port, path, method, body);
 
 /** One Inbox per test: the env decides whether update checks are on. */
 const startInbox = async (env: Record<string, string> = {}) => {
-  dir = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-inbox-whatsnew-dom-"))
-  );
-  child = Bun.spawn(
-    [
-      "bun",
-      SERVER_SCRIPT,
-      join(dir, "data"),
-      join(dir, "projects"),
-      "1",
-      "whats-new",
-    ],
-    {
-      env: {
-        ...process.env,
-        DOM_TESTS: "0",
-        PLANNOTATOR_DATA_DIR: join(dir, "data"),
-        HOME: dir,
-        PLANNOTATOR_UPDATE_CHECK: "",
-        ...env,
-      },
-      stdout: "pipe",
-      stderr: "inherit",
-    }
-  );
-  const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
-  let line = "";
-  while (!line.includes("\n")) {
-    const { value, done } = await reader.read();
-    if (done) {
-      throw new Error("the Inbox did not start");
-    }
-    line += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  port = (JSON.parse(line.trim()) as { port: number }).port;
+  inbox = await bootInbox({
+    name: "whatsnew",
+    seed: "whats-new",
+    world: isUnknown,
+    fakeTailscale: false,
+    env: { PLANNOTATOR_UPDATE_CHECK: "", ...env },
+  });
 };
 
 beforeEach(() => {
@@ -117,22 +57,9 @@ beforeEach(() => {
     return;
   }
   savedFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const answer = await loopback(
-      String(input),
-      init?.method ?? "GET",
-      init?.body ? String(init.body) : undefined
-    );
-    return new Response(answer.text, {
-      status: answer.status,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
-  savedEventSource = (globalThis as Record<string, unknown>).EventSource;
-  (globalThis as Record<string, unknown>).EventSource = class {
-    addEventListener() {}
-    close() {}
-  };
+  globalThis.fetch = fetchFrom(() => must(inbox).port);
+  savedEventSource = readGlobal("EventSource");
+  setGlobal("EventSource", SilentEventSource);
   window.location.hash = "";
 });
 
@@ -145,45 +72,16 @@ afterEach(async () => {
   root = null;
   host = null;
   globalThis.fetch = savedFetch;
-  (globalThis as Record<string, unknown>).EventSource = savedEventSource;
-  child?.kill();
-  await child?.exited;
-  child = null;
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  dir = null;
+  setGlobal("EventSource", savedEventSource);
+  await inbox?.stop();
+  inbox = null;
 });
-
-const until = async (check: () => boolean, what: string) => {
-  for (let i = 0; i < 100; i += 1) {
-    if (check()) {
-      return;
-    }
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 50);
-      });
-    });
-  }
-  throw new Error(`timed out waiting for ${what}`);
-};
-
-const settle = async (ms = 40) => {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, ms);
-      });
-    });
-  }
-};
 
 const renderApp = () => {
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(<InboxApp />);
   });
   return host;
@@ -198,9 +96,11 @@ test.skipIf(!hasDom)(
       () => !!el.querySelector('[data-whats-new-link="0.28.19"]'),
       "the What's new link"
     );
-    const link = el.querySelector(
-      '[data-whats-new-link="0.28.19"]'
-    ) as HTMLButtonElement;
+    const link = findAs(
+      el,
+      '[data-whats-new-link="0.28.19"]',
+      HTMLButtonElement
+    );
     expect(link.textContent).toContain("What's new in 0.28.19");
     act(() => {
       link.click();
@@ -228,8 +128,7 @@ test.skipIf(!hasDom)(
     await settle();
     expect(el.querySelector("[data-whats-new-link]")).toBeNull();
     // The route has nothing to show either, and asked nobody.
-    expect(
-      (await loopback("/api/inbox/whats-new?version=0.28.19")).status
-    ).toBe(404);
+    const { status } = await loopback("/api/inbox/whats-new?version=0.28.19");
+    expect(status).toBe(404);
   }
 );

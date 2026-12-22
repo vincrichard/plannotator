@@ -9,20 +9,24 @@ import type {
   HarnessId,
 } from "../harnesses";
 import { Icon, TabGlyph } from "../icons";
+import { hasText } from "../values";
 
 export const CopyButton = ({ text }: { text: string }) => {
   const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (await copyTextToClipboard(text)) {
+      setCopied(true);
+      setTimeout(() => {
+        setCopied(false);
+      }, 1500);
+    }
+  };
   return (
     <button
       type="button"
       className="ib-copy"
-      onClick={async () => {
-        if (await copyTextToClipboard(text)) {
-          setCopied(true);
-          setTimeout(() => {
-            setCopied(false);
-          }, 1500);
-        }
+      onClick={() => {
+        void copy();
       }}
     >
       {copied ? "Copied" : "Copy"}
@@ -33,7 +37,7 @@ export const CopyButton = ({ text }: { text: string }) => {
 /** A code box with Copy, under its file path when it has one. */
 export const CodeBox = ({ text, label }: { text: string; label?: string }) => (
   <>
-    {label && <div className="ib-clab">{label}</div>}
+    {hasText(label) && <div className="ib-clab">{label}</div>}
     <div className="ib-cbox">
       <pre>{text}</pre>
       <CopyButton text={text} />
@@ -119,7 +123,7 @@ export const ConnectPicker = ({
   }
   const panel = harnessPanel(harness.id, context);
   return (
-    <div className={`ib-connect${compact ? " ib-compact" : ""}`}>
+    <div className={`ib-connect${compact === true ? " ib-compact" : ""}`}>
       <div className="ib-ctabs" role="tablist" aria-label="Agent harness">
         {harnesses.map((h) => (
           <button
@@ -132,7 +136,7 @@ export const ConnectPicker = ({
               setSelected(h.id);
             }}
           >
-            {icons && <TabGlyph harness={h.id} />}
+            {icons === true && <TabGlyph harness={h.id} />}
             {h.label}
           </button>
         ))}
@@ -141,7 +145,7 @@ export const ConnectPicker = ({
         {panel.artefacts.map((artefact, i) => (
           <ArtefactView key={i} artefact={artefact} />
         ))}
-        {panel.note && <p className="ib-cnote">{panel.note}</p>}
+        {hasText(panel.note) && <p className="ib-cnote">{panel.note}</p>}
         {panel.another && (
           <Another
             summary={panel.another.summary}

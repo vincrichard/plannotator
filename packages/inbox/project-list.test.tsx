@@ -19,13 +19,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { InboxList, WIDE_ROWS_MIN_LIST_WIDTH } = (
-  hasDom ? await import("./components/inbox-list") : {}
-) as typeof import("./components/inbox-list");
-const { SidebarProvider } = (
-  hasDom ? await import("./shell/sidebar") : {}
-) as typeof import("./shell/sidebar");
+import { NoDom, find, hasDom, must, noop } from "./testing/helpers";
+import { sizeObserver } from "./testing/size-observer";
+
+const inboxListModule = hasDom ? await import("./components/inbox-list") : null;
+const InboxList = inboxListModule?.InboxList ?? NoDom;
+const shellModule = hasDom ? await import("./shell/sidebar") : null;
+const SidebarProvider = shellModule?.SidebarProvider ?? NoDom;
 
 const AGENT = {
   kind: "agent" as const,
@@ -120,7 +120,7 @@ const render = (filtered: boolean, narrow = false): HTMLElement => {
   document.body.append(host);
   root = createRoot(host);
   act(() => {
-    root!.render(
+    must(root).render(
       <SidebarProvider>
         <InboxList
           title={filtered ? "billing-svc" : "Inbox"}
@@ -144,15 +144,13 @@ const rowEl = (el: HTMLElement, id: string): HTMLElement => {
     `.ib-row[data-thread-id="${id}"]`
   );
   expect(found).not.toBeNull();
-  return found!;
+  return must(found);
 };
 
 describe.if(hasDom)("the wide list", () => {
   test("every project: each row has the project cell and the badge cell before the subject", () => {
     const el = render(false);
-    expect(
-      el.querySelector(".ib-listcol")!.classList.contains("ib-noproj")
-    ).toBe(false);
+    expect(find(el, ".ib-listcol").classList.contains("ib-noproj")).toBe(false);
     for (const id of ["msg_stop", "msg_hold", "msg_wait", "msg_sent"]) {
       const r = rowEl(el, id);
       const cells = [...r.children];
@@ -170,10 +168,8 @@ describe.if(hasDom)("the wide list", () => {
 
   test("one project: no project cell and no badge cell; the subject cell starts the row", () => {
     const el = render(true);
-    expect(
-      el.querySelector(".ib-listcol")!.classList.contains("ib-noproj")
-    ).toBe(true);
-    expect(el.querySelectorAll(".ib-row .ib-p").length).toBe(0);
+    expect(find(el, ".ib-listcol").classList.contains("ib-noproj")).toBe(true);
+    expect(el.querySelectorAll<HTMLElement>(".ib-row .ib-p").length).toBe(0);
     for (const id of ["msg_stop", "msg_hold", "msg_wait", "msg_sent"]) {
       const cells = [...rowEl(el, id).children];
       expect(cells.map((c) => c.className)).toEqual([
@@ -184,37 +180,33 @@ describe.if(hasDom)("the wide list", () => {
     }
     // No badge: the agent mark is the subject cell's first child.
     expect(
-      rowEl(el, "msg_wait").querySelector(".ib-subj")!.firstElementChild!
-        .className
+      must(find(rowEl(el, "msg_wait"), ".ib-subj").firstElementChild).className
     ).toBe("ib-mk");
     expect(
-      rowEl(el, "msg_sent").querySelector(".ib-subj")!.firstElementChild!
-        .className
+      must(find(rowEl(el, "msg_sent"), ".ib-subj").firstElementChild).className
     ).toBe("ib-mk");
     // A badge leads the subject cell, the mark follows it.
     for (const [id, badge] of [
       ["msg_stop", "Stopped"],
       ["msg_hold", "Holds up 2"],
     ] as const) {
-      const subj = rowEl(el, id).querySelector(".ib-subj")!;
+      const subj = find(rowEl(el, id), ".ib-subj");
       expect(subj.children[0]?.className).toBe("ib-badge");
       expect(subj.children[0]?.textContent).toBe(badge);
       expect(subj.children[1]?.className).toBe("ib-mk");
     }
     // The thread chip and the guided review mark stay in the subject cell.
-    const wait = rowEl(el, "msg_wait").querySelector(".ib-subj")!;
-    expect(wait.querySelector(".ib-key")!.textContent).toBe("refund-webhooks");
-    const mark = wait.querySelector("[data-guide-mark]")!;
+    const wait = find(rowEl(el, "msg_wait"), ".ib-subj");
+    expect(find(wait, ".ib-key").textContent).toBe("refund-webhooks");
+    const mark = find(wait, "[data-guide-mark]");
     expect(mark.getAttribute("aria-label")).toBe("Guided review");
   });
 
   test("beside an open thread: a narrow row's first line names its agent in one project, the project in all", () => {
     let el = render(true, true);
     const l1 = (id: string) =>
-      el.querySelector<HTMLElement>(
-        `.ib-nrow[data-thread-id="${id}"] .ib-l1 .ib-p`
-      )!.textContent;
-    expect(el.querySelectorAll(".ib-row").length).toBe(0);
+      find(el, `.ib-nrow[data-thread-id="${id}"] .ib-l1 .ib-p`).textContent;
+    expect(el.querySelectorAll<HTMLElement>(".ib-row").length).toBe(0);
     expect(l1("msg_wait")).toBe("Claude Code");
     expect(l1("msg_sent")).toBe("Pi");
     act(() => root?.unmount());
@@ -228,27 +220,13 @@ describe.if(hasDom)("the wide list", () => {
     const saved = globalThis.ResizeObserver;
     let width = 800;
     // happy-dom lays nothing out: report the list's width the way a browser's observer would.
-    globalThis.ResizeObserver = class {
-      constructor(private readonly callback: ResizeObserverCallback) {}
-      observe() {
-        // A browser's entry: the border box, and a content box 1px narrower (the column's border).
-        this.callback(
-          [
-            {
-              contentRect: { width: width - 1 },
-              borderBoxSize: [{ inlineSize: width, blockSize: 0 }],
-            } as unknown as ResizeObserverEntry,
-          ],
-          this
-        );
-      }
-      unobserve() {}
-      disconnect() {}
-    };
+    globalThis.ResizeObserver = sizeObserver((watch) => {
+      watch.report(width);
+    });
     try {
       let el = render(false);
-      expect(el.querySelectorAll(".ib-row").length).toBe(0);
-      expect(el.querySelectorAll(".ib-nrow").length).toBe(4);
+      expect(el.querySelectorAll<HTMLElement>(".ib-row").length).toBe(0);
+      expect(el.querySelectorAll<HTMLElement>(".ib-nrow").length).toBe(4);
       // The guided review mark stays on the two-line row.
       expect(
         el.querySelector(
@@ -258,12 +236,12 @@ describe.if(hasDom)("the wide list", () => {
       act(() => root?.unmount());
       host?.remove();
       el = render(true);
-      expect(el.querySelectorAll(".ib-row").length).toBe(4);
+      expect(el.querySelectorAll<HTMLElement>(".ib-row").length).toBe(4);
       act(() => root?.unmount());
       host?.remove();
-      width = WIDE_ROWS_MIN_LIST_WIDTH;
+      width = must(inboxListModule).WIDE_ROWS_MIN_LIST_WIDTH;
       el = render(false);
-      expect(el.querySelectorAll(".ib-row").length).toBe(4);
+      expect(el.querySelectorAll<HTMLElement>(".ib-row").length).toBe(4);
     } finally {
       globalThis.ResizeObserver = saved;
     }
@@ -271,32 +249,15 @@ describe.if(hasDom)("the wide list", () => {
 
   test("a focused row keeps focus when the list crosses the two-line width, both ways", () => {
     const saved = globalThis.ResizeObserver;
-    let resize: (width: number) => void = () => {};
+    let resize: (width: number) => void = noop;
     // happy-dom lays nothing out: the stub reports the widths a browser's observer would.
-    globalThis.ResizeObserver = class {
-      constructor(private readonly callback: ResizeObserverCallback) {}
-      observe() {
-        resize = (width) => {
-          this.callback(
-            [
-              {
-                contentRect: { width: width - 1 },
-                borderBoxSize: [{ inlineSize: width, blockSize: 0 }],
-              } as unknown as ResizeObserverEntry,
-            ],
-            this
-          );
-        };
-        resize(1200);
-      }
-      unobserve() {}
-      disconnect() {}
-    };
+    globalThis.ResizeObserver = sizeObserver((watch) => {
+      resize = watch.report;
+      resize(1200);
+    });
     try {
       const el = render(false);
-      const wide = el.querySelector<HTMLElement>(
-        '.ib-row[data-thread-id="msg_hold"]'
-      )!;
+      const wide = find(el, '.ib-row[data-thread-id="msg_hold"]');
       wide.focus();
       expect(document.activeElement).toBe(wide);
       act(() => {

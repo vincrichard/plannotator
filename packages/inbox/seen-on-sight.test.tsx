@@ -40,12 +40,22 @@ import {
   samplePoints,
   unseenArrivals,
 } from "./seen-on-sight";
+import { questionWith } from "./testing/fixtures";
+import {
+  NoDom,
+  find,
+  findAs,
+  hasDom,
+  must,
+  noop,
+  stubFetch,
+  stubProperty,
+  urlOf,
+} from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
-const { ThreadPane } = (
-  hasDom ? await import("./components/thread") : {}
-) as typeof import("./components/thread");
+const threadModule = hasDom ? await import("./components/thread") : null;
+const ThreadPane = threadModule?.ThreadPane ?? NoDom;
 
 const PROJECT: InboxProject = {
   id: "prj_1",
@@ -124,18 +134,8 @@ let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 const restore: (() => void)[] = [];
 
-const stub = <T extends object>(
-  target: T,
-  key: string,
-  descriptor: PropertyDescriptor
-) => {
-  const saved = Object.getOwnPropertyDescriptor(target, key);
-  Object.defineProperty(target, key, { configurable: true, ...descriptor });
-  restore.push(() =>
-    saved
-      ? Object.defineProperty(target, key, saved)
-      : delete (target as Record<string, unknown>)[key]
-  );
+const stub = (target: object, key: string, descriptor: PropertyDescriptor) => {
+  restore.push(stubProperty(target, key, descriptor));
 };
 
 const rect = (top: number, height: number) => ({
@@ -151,10 +151,15 @@ const rect = (top: number, height: number) => ({
 });
 
 /** One turn of the event loop that the fake timers leave alone (they fake `setTimeout`, not `setImmediate`): fetch replies and effects settle. */
-const settle = () =>
-  new Promise<void>((resolve) => {
-    setImmediate(resolve);
+const settle = async () => {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  setImmediate(() => {
+    resolve(undefined);
   });
+  await promise;
+};
+
+const noEntries = () => [];
 
 beforeEach(() => {
   if (!hasDom) {
@@ -167,23 +172,25 @@ beforeEach(() => {
   focused = true;
   observers.length = 0;
   savedFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input);
-    if (init?.method === "POST") {
-      return Response.json({ questions: [] });
+  globalThis.fetch = stubFetch(
+    (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = urlOf(input);
+      if (init?.method === "POST") {
+        return Response.json({ questions: [] });
+      }
+      if (path.includes("/attachments")) {
+        return Response.json({
+          serverSession: "s",
+          attachments: [],
+          annotations: [],
+        });
+      }
+      if (path.includes("/sessions")) {
+        return Response.json({ home: null, project: PROJECT, sessions: [] });
+      }
+      return Response.json({});
     }
-    if (path.includes("/attachments")) {
-      return Response.json({
-        serverSession: "s",
-        attachments: [],
-        annotations: [],
-      });
-    }
-    if (path.includes("/sessions")) {
-      return Response.json({ home: null, project: PROJECT, sessions: [] });
-    }
-    return Response.json({});
-  }) as typeof fetch;
+  );
   stub(HTMLElement.prototype, "getBoundingClientRect", {
     value(this: HTMLElement) {
       if (this.classList.contains("ib-pbody")) {
@@ -191,7 +198,7 @@ beforeEach(() => {
       }
       const article = this.closest<HTMLElement>("[data-message-article]");
       const box = article
-        ? (boxes[article.getAttribute("data-message-article")!] ?? {
+        ? (boxes[must(article.dataset.messageArticle)] ?? {
             top: 5000,
             height: 300,
           })
@@ -218,7 +225,7 @@ beforeEach(() => {
       for (const article of document.querySelectorAll<HTMLElement>(
         "[data-message-article]"
       )) {
-        const box = boxes[article.getAttribute("data-message-article")!];
+        const box = boxes[must(article.dataset.messageArticle)];
         if (box && y >= box.top && y < box.top + box.height) {
           return article.querySelector(".ib-sender, .ib-fline") ?? article;
         }
@@ -233,9 +240,15 @@ beforeEach(() => {
     value: class {
       observed: Element[] = [];
       live = true;
-      constructor(callback: () => void) {
+      unobserve = noop;
+      takeRecords = noEntries;
+      constructor(onCross: () => void) {
         observers.push({
-          fire: () => this.live && callback(),
+          fire: () => {
+            if (this.live) {
+              onCross();
+            }
+          },
           observed: this.observed,
         });
       }
@@ -245,10 +258,6 @@ beforeEach(() => {
       disconnect() {
         this.live = false;
         this.observed.length = 0;
-      }
-      unobserve() {}
-      takeRecords() {
-        return [];
       }
     },
   });
@@ -268,8 +277,8 @@ afterEach(() => {
     host = null;
     globalThis.fetch = savedFetch;
     try {
-      for (const undo of restore.splice(0).reverse()) {
-        undo();
+      while (restore.length > 0) {
+        restore.pop()?.();
       }
     } finally {
       jest.useRealTimers();
@@ -308,7 +317,7 @@ interface PaneProps {
 }
 
 const pane = ({
-  thread,
+  thread: shownThread,
   onSeen,
   file = null,
   phone = false,
@@ -318,7 +327,7 @@ const pane = ({
 }: PaneProps) => (
   <div className="pn-inbox">
     <ThreadPane
-      thread={thread}
+      thread={shownThread}
       sent={null}
       onQuestions={() => {}}
       onChanged={async () => {}}
@@ -345,12 +354,12 @@ const openThenArrive = async (
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(pane({ ...props, thread: threadOf(props.base ?? OPENED) }));
   });
   await wait(0);
   act(() => {
-    root!.render(
+    must(root).render(
       pane({ ...props, thread: threadOf(props.base ?? OPENED, ...arrivals) })
     );
   });
@@ -360,14 +369,14 @@ const openThenArrive = async (
 
 const rerender = (props: PaneProps) => {
   act(() => {
-    root!.render(pane(props));
+    must(root).render(pane(props));
   });
 };
 const fireObservers = () => {
   act(() => {
-    observers.forEach((o) => {
+    for (const o of observers) {
       o.fire();
-    });
+    }
   });
 };
 
@@ -376,26 +385,26 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     boxes = { msg_A2: { top: 400, height: 200 } };
     const seen: number[] = [];
     const el = await openThenArrive(
-      { onSeen: (through) => seen.push(through) },
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+      },
       A2
     );
     await wait(60);
-    expect(el.querySelector("[data-fold-live]")!.textContent).toBe(
+    expect(find(el, "[data-fold-live]").textContent).toBe(
       "New message from Claude Code"
     );
     expect(
-      el
-        .querySelector('[data-message-article="msg_A2"]')!
-        .hasAttribute("data-arrived")
+      find(el, '[data-message-article="msg_A2"]').dataset.arrived !== undefined
     ).toBe(true);
     await wait(SEEN_DWELL_MS / 2);
     expect(seen).toEqual([]);
     await wait(SEEN_DWELL_MS / 2 + 150);
     expect(seen).toEqual([6]);
     expect(
-      el
-        .querySelector('[data-message-article="msg_A2"]')!
-        .hasAttribute("data-sighted")
+      find(el, '[data-message-article="msg_A2"]').dataset.sighted !== undefined
     ).toBe(true);
   });
 
@@ -406,13 +415,13 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
       6,
       ":::question\nRetry on 409?\n\n- [ ] Yes\n- [ ] No\n:::",
       {
-        questions: [{ key: "q-1", state: "open" } as never],
+        questions: [questionWith({ key: "q-1", state: "open" })],
       }
     );
     boxes = { msg_A2: { top: 400, height: 200 } };
     const el = await openThenArrive({ onSeen: () => {} }, ask);
     await wait(60);
-    expect(el.querySelector("[data-fold-live]")!.textContent).toBe(
+    expect(find(el, "[data-fold-live]").textContent).toBe(
       "New message from Claude Code, with a question"
     );
   });
@@ -421,11 +430,20 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     visibility = "hidden";
     boxes = { msg_A2: { top: 400, height: 200 } };
     const seen: number[] = [];
-    await openThenArrive({ onSeen: (through) => seen.push(through) }, A2);
+    await openThenArrive(
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+      },
+      A2
+    );
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
     visibility = "visible";
-    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
     await wait(SEEN_DWELL_MS + 150);
     expect(seen).toEqual([6]);
   });
@@ -434,11 +452,20 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     focused = false;
     boxes = { msg_A2: { top: 400, height: 200 } };
     const seen: number[] = [];
-    await openThenArrive({ onSeen: (through) => seen.push(through) }, A2);
+    await openThenArrive(
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+      },
+      A2
+    );
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
     focused = true;
-    act(() => void window.dispatchEvent(new Event("focus")));
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
     await wait(SEEN_DWELL_MS + 150);
     expect(seen).toEqual([6]);
   });
@@ -446,12 +473,23 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
   test("leaving the window mid-dwell restarts it: half a second, a blur, half a second is not seen", async () => {
     boxes = { msg_A2: { top: 400, height: 200 } };
     const seen: number[] = [];
-    await openThenArrive({ onSeen: (through) => seen.push(through) }, A2);
+    await openThenArrive(
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+      },
+      A2
+    );
     await wait(SEEN_DWELL_MS / 2);
     focused = false;
-    act(() => void window.dispatchEvent(new Event("blur")));
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
     focused = true;
-    act(() => void window.dispatchEvent(new Event("focus")));
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
     await wait(SEEN_DWELL_MS / 2 + 150);
     expect(seen).toEqual([]);
     await wait(SEEN_DWELL_MS / 2);
@@ -463,14 +501,22 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     const seen: number[] = [];
     const file = { id: "att_1", version: "current" as const, focus: null };
     await openThenArrive(
-      { onSeen: (through) => seen.push(through), file, phone: true },
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+        file,
+        phone: true,
+      },
       A2
     );
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
     rerender({
       thread: thread(A2),
-      onSeen: (through) => seen.push(through),
+      onSeen: (through) => {
+        seen.push(through);
+      },
       file: null,
       phone: true,
     });
@@ -482,14 +528,21 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     boxes = { msg_A2: { top: 400, height: 200 } };
     const seen: number[] = [];
     await openThenArrive(
-      { onSeen: (through) => seen.push(through), covered: true },
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+        covered: true,
+      },
       A2
     );
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
     rerender({
       thread: thread(A2),
-      onSeen: (through) => seen.push(through),
+      onSeen: (through) => {
+        seen.push(through);
+      },
       covered: false,
     });
     await wait(SEEN_DWELL_MS + 150);
@@ -507,24 +560,26 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     stub(HTMLElement.prototype, "scrollIntoView", {
       value(this: HTMLElement) {
         scrolled.push(
-          this.getAttribute("data-message-article") ??
-            (this.hasAttribute("data-new-divider") ? "divider" : this.className)
+          this.dataset.messageArticle ??
+            (this.dataset.newDivider === undefined ? this.className : "divider")
         );
       },
     });
     const el = await openThenArrive(
-      { onSeen: (through) => seen.push(through) },
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+      },
       A2
     );
-    const pill = el.querySelector<HTMLButtonElement>("[data-new-pill]")!;
+    const pill = findAs(el, "[data-new-pill]", HTMLButtonElement);
     // The root was new when the thread opened (it carries the New tag) but it is in view: only the arrival counts.
     expect(
-      el
-        .querySelector('[data-message-article="msg_A1"]')!
-        .hasAttribute("data-new")
+      find(el, '[data-message-article="msg_A1"]').dataset.new !== undefined
     ).toBe(false);
     expect(pill.textContent).toBe("1 new");
-    expect(pill.hasAttribute("data-off")).toBe(false);
+    expect(pill.dataset.off !== undefined).toBe(false);
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
     act(() => {
@@ -537,19 +592,17 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     );
     // The person reaches it: the scroll brings its first lines into view.
     boxes.msg_A2 = { top: 500, height: 200 };
-    act(
-      () =>
-        void el.querySelector(".ib-pbody")!.dispatchEvent(new Event("scroll"))
-    );
+    act(() => {
+      find(el, ".ib-pbody").dispatchEvent(new Event("scroll"));
+    });
     await wait(SEEN_DWELL_MS + 150);
     expect(seen).toEqual([6]);
     // Seen: it leaves the pill's count even when scrolled away again.
     boxes.msg_A2 = { top: 2000, height: 200 };
-    act(
-      () =>
-        void el.querySelector(".ib-pbody")!.dispatchEvent(new Event("scroll"))
-    );
-    expect(pill.hasAttribute("data-off")).toBe(true);
+    act(() => {
+      find(el, ".ib-pbody").dispatchEvent(new Event("scroll"));
+    });
+    expect(pill.dataset.off !== undefined).toBe(true);
   });
 
   // The failure this guards: a phone's New message sheet (or the decision card,
@@ -559,7 +612,14 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     boxes = { msg_A2: { top: 400, height: 200 } };
     covers = [{ top: 300, bottom: 800 }];
     const seen: number[] = [];
-    await openThenArrive({ onSeen: (through) => seen.push(through) }, A2);
+    await openThenArrive(
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+      },
+      A2
+    );
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
     // Only the lower half of the first lines under the toast: still hidden.
@@ -598,28 +658,29 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     stub(HTMLElement.prototype, "scrollIntoView", {
       value(this: HTMLElement) {
         scrolled.push(
-          this.getAttribute("data-message-article") ??
-            (this.hasAttribute("data-new-divider") ? "divider" : this.className)
+          this.dataset.messageArticle ??
+            (this.dataset.newDivider === undefined ? this.className : "divider")
         );
       },
     });
     const seen: number[] = [];
     const el = await openThenArrive(
       {
-        onSeen: (through) => seen.push(through),
+        onSeen: (through) => {
+          seen.push(through);
+        },
         base: [R, B1, B2, B3],
         lookSeq: 2,
         seenThrough: 7,
       },
       C
     );
-    const pill = el.querySelector<HTMLButtonElement>("[data-new-pill]")!;
+    const pill = findAs(el, "[data-new-pill]", HTMLButtonElement);
     // Three messages were new at the open and are below too; the pill counts the arrival alone.
     expect(
-      ["msg_B1", "msg_B2", "msg_B3", "msg_C"].every((id) =>
-        el
-          .querySelector(`[data-message-article="${id}"]`)!
-          .hasAttribute("data-new")
+      ["msg_B1", "msg_B2", "msg_B3", "msg_C"].every(
+        (id) =>
+          find(el, `[data-message-article="${id}"]`).dataset.new !== undefined
       )
     ).toBe(true);
     expect(pill.textContent).toBe("1 new");
@@ -633,17 +694,15 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     );
     // Seen there; scrolled back up, the pill falls back to what was new at the open, and goes to its divider.
     boxes.msg_C = { top: 400, height: 200 };
-    act(
-      () =>
-        void el.querySelector(".ib-pbody")!.dispatchEvent(new Event("scroll"))
-    );
+    act(() => {
+      find(el, ".ib-pbody").dispatchEvent(new Event("scroll"));
+    });
     await wait(SEEN_DWELL_MS + 150);
     expect(seen).toEqual([9]);
     boxes.msg_C = { top: 2000, height: 200 };
-    act(
-      () =>
-        void el.querySelector(".ib-pbody")!.dispatchEvent(new Event("scroll"))
-    );
+    act(() => {
+      find(el, ".ib-pbody").dispatchEvent(new Event("scroll"));
+    });
     expect(pill.textContent).toBe("3 new");
     act(() => {
       pill.click();
@@ -658,7 +717,15 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
       msg_A3: { top: 2000, height: 200 },
     };
     const seen: number[] = [];
-    await openThenArrive({ onSeen: (through) => seen.push(through) }, A2, A3);
+    await openThenArrive(
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+      },
+      A2,
+      A3
+    );
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
   });
@@ -671,16 +738,18 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     };
     const seen: number[] = [];
     const el = await openThenArrive(
-      { onSeen: (through) => seen.push(through) },
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+      },
       A2,
       A3
     );
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
     expect(
-      el
-        .querySelector('[data-message-article="msg_A3"]')!
-        .hasAttribute("data-sighted")
+      find(el, '[data-message-article="msg_A3"]').dataset.sighted !== undefined
     ).toBe(true);
     // Back up to A2: now both are seen, and the look goes up to A3.
     boxes = {
@@ -696,18 +765,22 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     boxes = { msg_A2: { top: 400, height: 200 } };
     const seen: number[] = [];
     const el = await openThenArrive(
-      { onSeen: (through) => seen.push(through) },
+      {
+        onSeen: (through) => {
+          seen.push(through);
+        },
+      },
       A2
     );
     act(() => {
-      el.querySelector<HTMLButtonElement>(
-        '[data-message-article="msg_A2"] [data-fold-head]'
-      )!.click();
+      findAs(
+        el,
+        '[data-message-article="msg_A2"] [data-fold-head]',
+        HTMLButtonElement
+      ).click();
     });
     expect(
-      el
-        .querySelector('[data-message-article="msg_A2"]')!
-        .hasAttribute("data-folded")
+      find(el, '[data-message-article="msg_A2"]').dataset.folded !== undefined
     ).toBe(true);
     await wait(SEEN_DWELL_MS + 200);
     expect(seen).toEqual([]);
@@ -732,7 +805,7 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
     // Its first lines end at 760 + 30 + 96 = 886; the view ends at 800, with 12 px of room.
     expect(scrolls).toEqual([886 - (800 - 12)]);
     act(() => {
-      root!.unmount();
+      must(root).unmount();
     });
     root = null;
     end = false;
@@ -743,7 +816,7 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
 
   test("an arrival's first lines are measured where it sits, not where its entrance draws it", () => {
     const article = document.createElement("article");
-    article.setAttribute("data-message-article", "msg_X");
+    article.dataset.messageArticle = "msg_X";
     const sender = document.createElement("div");
     sender.className = "ib-sender";
     article.append(sender);
@@ -756,13 +829,13 @@ describe.skipIf(!hasDom)("seen on sight in the thread pane", () => {
         bottom: 436 + FIRST_LINES_PX,
         line: 436,
       });
-      article.setAttribute("data-arrived", "");
+      article.dataset.arrived = "";
       const computed = window.getComputedStyle;
       stub(window, "getComputedStyle", {
         writable: true,
         value: (element: Element) =>
           element === article
-            ? ({ transform: "matrix(1, 0, 0, 1, 0, 6)" } as CSSStyleDeclaration)
+            ? { transform: "matrix(1, 0, 0, 1, 0, 6)" }
             : computed(element),
       });
       expect(measureFirstLines(article)).toEqual({
@@ -872,7 +945,7 @@ describe("the rules", () => {
     expect(unseenArrivals(messages, 8)).toEqual([]);
     expect(unseenArrivals(messages, null)).toEqual([]);
     expect(latestAgentSeq({ messages })).toBe(8);
-    const first = messages[0];
+    const [first] = messages;
     if (!first) {
       throw new Error("Expected first message");
     }

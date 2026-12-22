@@ -15,9 +15,11 @@ import type {
   InboxNoteAgentId,
 } from "@plannotator/core/inbox-types";
 
+import { hasText } from "./values";
+
 /** Agents that can take a note now: found, reaching the Inbox, no note yet, a file to put it in, and not failed this run. */
 export const noteCandidates = (model: InboxAgentsModel): InboxAgentRow[] => {
-  const failed = new Set(model.last_report?.failed.map((f) => f.agent) ?? []);
+  const failed = new Set(model.last_report?.failed.map((f) => f.agent));
   return model.agents.filter(
     (row) =>
       row.detected &&
@@ -44,7 +46,7 @@ export const notesAskedOf = (
  * Gemini CLI and Claude Code"). None with PLANNOTATOR_INBOX_NOTES=0.
  */
 export const noteQuestionRows = (model: InboxAgentsModel): InboxAgentRow[] => {
-  if (model.notes_env_off) {
+  if (model.notes_env_off === true) {
     return [];
   }
   const asked = new Set<string>(notesAskedOf(model));
@@ -64,7 +66,7 @@ export const cardReport = (
   model: InboxAgentsModel
 ): InboxConnectReport | null => {
   const report = model.last_report;
-  if (!report || report.seen || report.skipped) {
+  if (!report || report.seen === true || report.skipped) {
     return null;
   }
   const news =
@@ -83,8 +85,9 @@ export interface BandLines {
   foreign: { agent: InboxAgentId; text: string }[];
 }
 
+const label = (id: InboxAgentId) => INBOX_AGENT_LABELS[id];
+
 export const bandLines = (report: InboxConnectReport): BandLines => {
-  const label = (id: InboxAgentId) => INBOX_AGENT_LABELS[id];
   const manual = [...new Set((report.manual_why ?? []).map((m) => m.agent))];
   return {
     connected:
@@ -101,7 +104,7 @@ export const bandLines = (report: InboxConnectReport): BandLines => {
     })),
     foreign: report.foreign.map((f) => ({
       agent: f.agent,
-      text: `${label(f.agent)} has its own plannotator-inbox entry${f.path ? ` in ${f.path}` : ""}; Plannotator left it alone.`,
+      text: `${label(f.agent)} has its own plannotator-inbox entry${hasText(f.path) ? ` in ${f.path}` : ""}; Plannotator left it alone.`,
     })),
   };
 };
@@ -112,7 +115,7 @@ export const bandLines = (report: InboxConnectReport): BandLines => {
  * denied))"); when that message ends in a parenthesis of its own, the outer
  * pair is unwrapped to a colon, so the line never ends "))".
  */
-export function tidyReason(reason: string): string {
+export const tidyReason = (reason: string): string => {
   const text = reason.trim();
   if (!text.endsWith("))")) {
     return text;
@@ -121,7 +124,11 @@ export function tidyReason(reason: string): string {
   for (let i = text.length - 1; i >= 0; i -= 1) {
     if (text[i] === ")") {
       depth += 1;
-    } else if (text[i] === "(" && --depth === 0) {
+    } else if (text[i] === "(") {
+      depth -= 1;
+      if (depth !== 0) {
+        continue;
+      }
       if (i === 0 || text[i - 1] !== " ") {
         return text;
       }
@@ -129,20 +136,19 @@ export function tidyReason(reason: string): string {
     }
   }
   return text;
-}
+};
 
 /** A clause ended with one full stop (none added after ".", "!" or "?"). */
-export function sentence(text: string): string {
-  return /[.!?]$/u.test(text) ? text : `${text}.`;
-}
+export const sentence = (text: string): string =>
+  /[.!?]$/u.test(text) ? text : `${text}.`;
 
 /** "Codex", "Codex and Gemini CLI", "Codex, Gemini CLI and Claude Code". */
-export function joinNames(names: readonly string[]): string {
+export const joinNames = (names: readonly string[]): string => {
   if (names.length <= 1) {
     return names.join("");
   }
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+};
 
 /** Who the primary names: up to three agents by name, "N agents" for four or more. */
 export const whoLabel = (names: readonly string[]): string =>

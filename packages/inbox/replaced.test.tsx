@@ -20,11 +20,22 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
+import { actAsync, pause } from "./testing/act";
+import {
+  NoDom,
+  bodyJson,
+  find,
+  findAs,
+  focused,
+  hasDom,
+  must,
+  stubFetch,
+  urlOf,
+} from "./testing/helpers";
+
 // Viewer pulls in web-highlighter, which reads `window` at module-eval time.
-const { ThreadPane } = (
-  hasDom ? await import("./components/thread") : {}
-) as typeof import("./components/thread");
+const threadModule = hasDom ? await import("./components/thread") : null;
+const ThreadPane = threadModule?.ThreadPane ?? NoDom;
 
 const PROJECT: InboxProject = {
   id: "prj_1",
@@ -203,7 +214,7 @@ const after = (kind: "replace" | "withdraw"): InboxThread => {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
-let posted: { path: string; body: unknown }[] = [];
+let posted: { path: string; body: Record<string, unknown> }[] = [];
 let replyAnswer: () => Response = () => new Response("{}");
 let picksAnswer: () => Response = () => Response.json({ questions: [] });
 
@@ -221,30 +232,32 @@ beforeEach(() => {
       decisions_refused: [],
     });
   picksAnswer = () => Response.json({ questions: [] });
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input);
-    if (init?.method === "POST") {
-      posted.push({ path, body: JSON.parse(String(init.body)) });
-      if (path.endsWith("/reply")) {
-        return replyAnswer();
+  globalThis.fetch = stubFetch(
+    (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = urlOf(input);
+      if (init?.method === "POST") {
+        posted.push({ path, body: bodyJson(init) });
+        if (path.endsWith("/reply")) {
+          return replyAnswer();
+        }
+        if (path.endsWith("/picks")) {
+          return picksAnswer();
+        }
+        return Response.json({});
       }
-      if (path.endsWith("/picks")) {
-        return picksAnswer();
+      if (path.includes("/attachments")) {
+        return Response.json({
+          serverSession: "s",
+          attachments: [],
+          annotations: [],
+        });
+      }
+      if (path.includes("/sessions")) {
+        return Response.json({ home: null, project: PROJECT, sessions: [] });
       }
       return Response.json({});
     }
-    if (path.includes("/attachments")) {
-      return Response.json({
-        serverSession: "s",
-        attachments: [],
-        annotations: [],
-      });
-    }
-    if (path.includes("/sessions")) {
-      return Response.json({ home: null, project: PROJECT, sessions: [] });
-    }
-    return Response.json({});
-  }) as typeof fetch;
+  );
 });
 
 afterEach(() => {
@@ -259,11 +272,7 @@ afterEach(() => {
 });
 
 const settle = async () => {
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
-  });
+  await pause();
 };
 
 const pane = (
@@ -286,34 +295,32 @@ const pane = (
   </div>
 );
 
-async function render(thread: InboxThread, onChanged?: () => Promise<void>) {
+const render = async (thread: InboxThread, onChanged?: () => Promise<void>) => {
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(pane(thread, onChanged));
   });
   await settle();
   return host;
-}
+};
 
-const button = (el: HTMLElement, text: string): HTMLButtonElement => {
+const button = (el: HTMLElement, text: string): HTMLElement => {
   // A jump link is an inline element with the button role (ReplacedQuestion's JumpLink).
-  const found = [...el.querySelectorAll('button, [role="button"]')].find(
-    (b) => b.textContent?.trim() === text
-  );
+  const found = [
+    ...el.querySelectorAll<HTMLElement>('button, [role="button"]'),
+  ].find((b) => b.textContent?.trim() === text);
   if (!found) {
     throw new Error(
       `no button "${text}" in ${[...el.querySelectorAll("button")].map((b) => b.textContent?.trim()).join(" | ")}`
     );
   }
-  return found as HTMLButtonElement;
+  return found;
 };
 
 const card = (el: HTMLElement, messageId: string, key: string): HTMLElement =>
-  el.querySelector(
-    `[data-message-id="${messageId}"] [data-question-key="${key}"]`
-  ) as HTMLElement;
+  find(el, `[data-message-id="${messageId}"] [data-question-key="${key}"]`);
 
 test.skipIf(!hasDom)(
   "the replaced card: tag, the row naming the new question, the unsent pick, no answer controls, old options folded",
@@ -323,11 +330,11 @@ test.skipIf(!hasDom)(
     const q1 = questionAt(thread.messages[0]?.questions, 0);
     const q2 = questionAt(thread.messages[0]?.questions, 1);
     const old = card(el, M1, q1.key);
-    expect(old.getAttribute("data-question-state")).toBe("superseded");
+    expect(old.dataset.questionState).toBe("superseded");
     expect(old.querySelector("[data-replaced-tag]")?.textContent).toBe(
       "Replaced"
     );
-    const row = old.querySelector("[data-replaced-row]")!;
+    const row = find(old, "[data-replaced-row]");
     expect(row.textContent).toContain(
       "How many times should the jobs queue retry a Stripe 409?"
     );
@@ -340,17 +347,13 @@ test.skipIf(!hasDom)(
     ).toBe(true);
     expect(old.textContent).not.toContain("Skip");
     expect(old.textContent).not.toContain("Add note");
-    expect(
-      (old.querySelector("[data-old-options]") as HTMLElement).hidden
-    ).toBe(true);
+    expect(find(old, "[data-old-options]").hidden).toBe(true);
     act(() => {
       button(old, "Show the old options").click();
     });
-    expect(
-      (old.querySelector("[data-old-options]") as HTMLElement).hidden
-    ).toBe(false);
+    expect(find(old, "[data-old-options]").hidden).toBe(false);
     // The other question of the message is still an answer card.
-    expect(card(el, M1, q2.key).getAttribute("data-question-state")).toBeNull();
+    expect(card(el, M1, q2.key).dataset.questionState).toBeUndefined();
     // The newer card says what it replaces, and that the pick there was not sent.
     const fresh = card(
       el,
@@ -379,14 +382,12 @@ test.skipIf(!hasDom)(
       questionAt(thread.messages[1]?.questions, 0).key
     );
     act(() => {
-      (
-        card(el, M1, q1.key).querySelector(".ib-q-link") as HTMLButtonElement
-      ).click();
+      find(card(el, M1, q1.key), ".ib-q-link").click();
     });
     expect(document.activeElement).toBe(fresh);
     expect(fresh.classList.contains("ib-q-target")).toBe(true);
     act(() => {
-      (fresh.querySelector(".ib-q-link") as HTMLButtonElement).click();
+      find(fresh, ".ib-q-link").click();
     });
     expect(document.activeElement).toBe(card(el, M1, q1.key));
   }
@@ -407,9 +408,7 @@ test.skipIf(!hasDom)(
     act(() => {
       button(old, "Read why↓").click();
     });
-    expect(document.activeElement?.getAttribute("data-message-article")).toBe(
-      M2
-    );
+    expect(focused()?.dataset.messageArticle).toBe(M2);
   }
 );
 
@@ -420,10 +419,10 @@ test.skipIf(!hasDom)(
     act(() => {
       button(el, "Edit the reply").click();
     });
-    const text = el.querySelector("textarea") as HTMLTextAreaElement;
+    const text = findAs(el, "textarea", HTMLTextAreaElement);
     // The person types; then the agent replaces question 1.
     act(() => {
-      root!.render(pane(after("replace")));
+      must(root).render(pane(after("replace")));
     });
     await settle();
     expect(el.querySelector("[data-replaced-notice]")?.textContent).toContain(
@@ -439,7 +438,7 @@ test.skipIf(!hasDom)(
       button(el, "Send").click();
     });
     await settle();
-    const guard = el.querySelector("[data-stale-guard]") as HTMLElement;
+    const guard = find(el, "[data-stale-guard]");
     expect(guard).not.toBeNull();
     expect(guard.getAttribute("role")).toBe("alertdialog");
     expect(guard.querySelector("h3")?.textContent).toBe(
@@ -455,16 +454,14 @@ test.skipIf(!hasDom)(
     );
 
     // Esc is Keep editing: the draft is back, focus on Send.
-    act(() =>
+    act(() => {
       guard.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
-      )
-    );
+      );
+    });
     await settle();
     expect(el.querySelector("[data-stale-guard]")).toBeNull();
-    expect((el.querySelector("textarea") as HTMLTextAreaElement).value).toBe(
-      text.value
-    );
+    expect(findAs(el, "textarea", HTMLTextAreaElement).value).toBe(text.value);
     expect(document.activeElement?.textContent).toBe("Send");
 
     // Once per replacement: Send now goes, with the words only (no pick).
@@ -476,15 +473,9 @@ test.skipIf(!hasDom)(
     await settle();
     const replies = posted.filter((p) => p.path.endsWith("/reply"));
     expect(replies).toHaveLength(1);
-    expect((replies[0]?.body as { questions: unknown[] }).questions).toEqual(
-      []
-    );
-    expect(
-      (replies[0]?.body as { skip_unanswered?: boolean }).skip_unanswered
-    ).toBe(false);
-    expect((replies[0]?.body as { words: string }).words).toBe(
-      text.value.trim()
-    );
+    expect(must(replies[0]).body.questions).toEqual([]);
+    expect(must(replies[0]).body.skip_unanswered).toBe(false);
+    expect(must(replies[0]).body.words).toBe(text.value.trim());
   }
 );
 
@@ -496,7 +487,7 @@ test.skipIf(!hasDom)(
       button(el, "Edit the reply").click();
     });
     act(() => {
-      root!.render(pane(after("replace")));
+      must(root).render(pane(after("replace")));
     });
     await settle();
     act(() => {
@@ -504,22 +495,16 @@ test.skipIf(!hasDom)(
     });
     await settle();
     act(() => {
-      (
-        el.querySelector("[data-guard-answer-new]") as HTMLButtonElement
-      ).click();
+      findAs(el, "[data-guard-answer-new]", HTMLButtonElement).click();
     });
     await settle();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    await Bun.sleep(20);
     const thread = after("replace");
     expect(el.querySelector("[data-stale-guard]")).toBeNull();
     expect(document.activeElement).toBe(
       card(el, M2, questionAt(thread.messages[1]?.questions, 0).key)
     );
-    expect(
-      (el.querySelector("textarea") as HTMLTextAreaElement).value
-    ).not.toBe("");
+    expect(findAs(el, "textarea", HTMLTextAreaElement).value).not.toBe("");
     expect(posted.filter((p) => p.path.endsWith("/reply"))).toEqual([]);
   }
 );
@@ -531,8 +516,9 @@ test.skipIf(!hasDom)(
     const onChanged = async () => {
       current = after("replace");
       act(() => {
-        root!.render(pane(current, onChanged));
+        must(root).render(pane(current, onChanged));
       });
+      await Promise.resolve();
     };
     replyAnswer = () =>
       Response.json(
@@ -546,7 +532,7 @@ test.skipIf(!hasDom)(
     });
     await settle();
     await settle();
-    const guard = el.querySelector("[data-stale-guard]") as HTMLElement;
+    const guard = find(el, "[data-stale-guard]");
     expect(guard).not.toBeNull();
     expect(guard.querySelector("h3")?.textContent).toBe(
       "Question 1 changed before you sent"
@@ -567,8 +553,9 @@ test.skipIf(!hasDom)(
       reads += 1;
       current = after("withdraw");
       act(() => {
-        root!.render(pane(current, onChanged));
+        must(root).render(pane(current, onChanged));
       });
+      await Promise.resolve();
     };
     picksAnswer = () =>
       Response.json(
@@ -579,10 +566,15 @@ test.skipIf(!hasDom)(
         { status: 422 }
       );
     const el = await render(current, onChanged);
-    const yes = [...card(el, M1, q2.key).querySelectorAll("label")]
-      .find((l) => l.textContent?.includes("Yes"))!
-      .querySelector("input")!;
-    await act(async () => {
+    const yes = find(
+      must(
+        [...card(el, M1, q2.key).querySelectorAll("label")].find((l) =>
+          l.textContent?.includes("Yes")
+        )
+      ),
+      "input"
+    );
+    await actAsync(() => {
       yes.click();
     });
     await settle();
@@ -590,8 +582,6 @@ test.skipIf(!hasDom)(
     expect(posted.some((p) => p.path.endsWith("/picks"))).toBe(true);
     expect(reads).toBe(1);
     expect(el.querySelector(".ib-error")).toBeNull();
-    expect(card(el, M1, q2.key).getAttribute("data-question-state")).toBe(
-      "superseded"
-    );
+    expect(card(el, M1, q2.key).dataset.questionState).toBe("superseded");
   }
 );

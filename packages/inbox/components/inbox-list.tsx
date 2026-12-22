@@ -5,6 +5,7 @@ import type {
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { pictureOf } from "../aria";
 import { titleIfClipped } from "../clip-title";
 import { agentName, formatCount, questionCount, shortTime } from "../format";
 import { AuthorMark, Icon } from "../icons";
@@ -12,6 +13,7 @@ import { offersRowMarkRead } from "../mark-read";
 import { useNarrowerThan } from "../narrower";
 import { ListColumnEdge } from "../shell/list-column-edge";
 import { SidebarTrigger, useSidebar } from "../shell/sidebar";
+import { hasText } from "../values";
 
 export interface InboxListProps {
   title: string;
@@ -85,7 +87,7 @@ const countOf = (row: InboxListRow): string => {
  */
 const SubjectLine = ({ row }: { row: InboxListRow }) => (
   <>
-    {row.thread_name && (
+    {hasText(row.thread_name) && (
       <span className="ib-key">
         <span className="ib-keyt" dir="auto" data-clip="">
           {row.thread_name}
@@ -102,8 +104,7 @@ const SubjectLine = ({ row }: { row: InboxListRow }) => (
       <span
         className="ib-att"
         data-guide-mark=""
-        role="img"
-        aria-label="Guided review"
+        {...pictureOf("Guided review")}
         title="Guided review"
       >
         <Icon name="book" size={13} />
@@ -140,7 +141,7 @@ const WideRow = ({
 }) => {
   const badge = badgeOf(row);
   const sent = row.section === "sent";
-  const badgeEl = badge && <span className="ib-badge">{badge}</span>;
+  const badgeEl = hasText(badge) && <span className="ib-badge">{badge}</span>;
   return (
     <button
       type="button"
@@ -188,7 +189,7 @@ const RowWithAction = ({
   return (
     <div className="ib-rw" data-row={row.thread_id}>
       {children}
-      {offer && (
+      {offer === true && (
         <button
           type="button"
           className="ib-ract"
@@ -246,7 +247,7 @@ const NarrowRow = ({
         </span>
       </div>
       <div className="ib-l2">
-        {badge && <span className="ib-badge">{badge}</span>}
+        {hasText(badge) && <span className="ib-badge">{badge}</span>}
         <AuthorMark author={row.author} />
         <SubjectLine row={row} />
       </div>
@@ -291,10 +292,10 @@ const PhoneRow = ({
       <span className="ib-m2" dir="auto">
         {subjectOf(row)}
       </span>
-      {(badge || row.thread_name || count || guide) && (
+      {(hasText(badge) || hasText(row.thread_name) || count || guide) && (
         <span className="ib-m3">
-          {badge && <span className="ib-badge">{badge}</span>}
-          {row.thread_name && (
+          {hasText(badge) && <span className="ib-badge">{badge}</span>}
+          {hasText(row.thread_name) && (
             <span className="ib-key">
               <span className="ib-keyt" dir="auto">
                 {row.thread_name}
@@ -312,8 +313,7 @@ const PhoneRow = ({
             <span
               className="ib-att"
               data-guide-mark=""
-              role="img"
-              aria-label="Guided review"
+              {...pictureOf("Guided review")}
               title="Guided review"
             >
               <Icon name="book" size={13} />
@@ -338,7 +338,7 @@ export const InboxList = (props: InboxListProps) => {
       return;
     }
     shownScope.current = scope;
-    if (props.phone && bodyRef.current) {
+    if (props.phone === true && bodyRef.current) {
       bodyRef.current.scrollTop = 0;
     }
   }, [props.scope, props.phone]);
@@ -369,7 +369,7 @@ export const InboxList = (props: InboxListProps) => {
         <h1 dir="auto" data-clip="">
           {props.title}
         </h1>
-        {props.path && (
+        {hasText(props.path) && (
           <span className="ib-path" data-clip="">
             {props.path}
           </span>
@@ -389,7 +389,7 @@ export const InboxList = (props: InboxListProps) => {
       </div>
       <div className="ib-lbody" ref={bodyRef}>
         {props.ask}
-        {props.notice && (
+        {hasText(props.notice) && (
           <button
             type="button"
             className="ib-notice"
@@ -405,11 +405,10 @@ export const InboxList = (props: InboxListProps) => {
           const quiet = section.id === "quiet";
           const open = !quiet || quietOpen;
           return (
-            <div
+            <fieldset
               key={section.id}
               className="ib-group"
               data-section-id={section.id}
-              role="group"
               aria-label={section.label}
             >
               {quiet ? (
@@ -438,7 +437,7 @@ export const InboxList = (props: InboxListProps) => {
               {open &&
                 section.threads.map((row) =>
                   // A phone's row has no hover action (a hover on a touch screen is a first tap): Mark read is in the thread's header there.
-                  props.phone ? (
+                  props.phone === true ? (
                     <PhoneRow
                       key={row.thread_id}
                       row={row}
@@ -477,7 +476,7 @@ export const InboxList = (props: InboxListProps) => {
                     </RowWithAction>
                   )
                 )}
-            </div>
+            </fieldset>
           );
         })}
       </div>

@@ -12,6 +12,9 @@ import {
   useState,
 } from "react";
 
+import { noCleanup } from "../lifecycle";
+import { hasText } from "../values";
+
 interface UseResizablePanelOptions {
   storageKey: string;
   defaultWidth?: number;
@@ -76,10 +79,10 @@ const getStoredWidth = (
   storageKey: string,
   minWidth: number,
   maxWidth: number
-) => {
+): number | null => {
   const saved = storage.getItem(storageKey);
-  if (!saved) {
-    return;
+  if (!hasText(saved)) {
+    return null;
   }
   const n = Number(saved);
   // Clamp finite out-of-range values instead of rejecting (contract §3:
@@ -87,7 +90,7 @@ const getStoredWidth = (
   // range (e.g. the pre-polish 220 minimum) restores to the nearest viable
   // width, not the default. Non-finite garbage still falls to the default.
   if (!Number.isFinite(n)) {
-    return;
+    return null;
   }
   return Math.min(maxWidth, Math.max(minWidth, n));
 };
@@ -114,7 +117,8 @@ export const useResizablePanel = ({
     if (reserveViewport === undefined) {
       return maxWidth;
     }
-    const room = container?.()?.clientWidth || window.innerWidth;
+    const measured = container?.()?.clientWidth ?? 0;
+    const room = measured === 0 ? window.innerWidth : measured;
     return Math.max(minWidth, Math.min(maxWidth, room - reserveViewport));
   }, [maxWidth, minWidth, reserveViewport, container]);
 
@@ -143,7 +147,7 @@ export const useResizablePanel = ({
   const [liveMax, setLiveMax] = useState(effectiveMax);
   useLayoutEffect(() => {
     if (reserveViewport === undefined) {
-      return;
+      return noCleanup;
     }
     const onResize = () => {
       setLiveMax(effectiveMax());
@@ -271,16 +275,14 @@ export const useResizablePanel = ({
         if (Math.abs(latestXRef.current - startXRef.current) > clickThreshold) {
           movedRef.current = true;
         }
-        if (rafRef.current == null) {
-          rafRef.current = requestAnimationFrame(flush);
-        }
+        rafRef.current ??= requestAnimationFrame(flush);
       };
       const cleanup = () => {
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
       };
-      function onUp(ev: PointerEvent) {
+      const onUp = (ev: PointerEvent) => {
         // pointercancel = the browser aborted the gesture (palm
         // rejection, a system gesture, focus loss). It is NOT a
         // completed click — only clean up drag state, never collapse.
@@ -291,7 +293,7 @@ export const useResizablePanel = ({
         const endedClosed = closedRef.current;
         draggingRef.current = false;
         closedRef.current = false;
-        if (rafRef.current != null) {
+        if (rafRef.current !== null) {
           cancelAnimationFrame(rafRef.current);
           rafRef.current = null;
         }
@@ -310,7 +312,7 @@ export const useResizablePanel = ({
           }
         }
         cleanup();
-      }
+      };
 
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
@@ -351,6 +353,6 @@ export const useResizablePanel = ({
       isDragging,
       onPointerDown,
       style: { touchAction: "none" },
-    } as ResizeHandleProps,
+    } satisfies ResizeHandleProps,
   };
 };

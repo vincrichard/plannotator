@@ -17,6 +17,8 @@ import {
   settleOwn,
   settleThread,
 } from "./held";
+import { rowWith } from "./testing/fixtures";
+import { must } from "./testing/helpers";
 
 const row = (
   id: string,
@@ -24,16 +26,26 @@ const row = (
   last_at: string,
   last_author: "agent" | "person"
 ): InboxListRow =>
-  ({
+  rowWith({
     thread_id: id,
     project: { id: `prj_${project}`, name: project },
     last_at,
     last_author,
-  }) as InboxListRow;
+  });
 
 const sections = (...rows: InboxListRow[]): InboxListSection[] => [
   { id: "waiting", label: "Waiting on you", threads: rows },
 ];
+
+const work = (id: string, at: string) => ({
+  ...row(id, "api", at, "agent"),
+  project: { id: "prj_work", name: "api" },
+});
+
+const home = (id: string, at: string) => ({
+  ...row(id, "api", at, "agent"),
+  project: { id: "prj_home", name: "api" },
+});
 
 describe("heldNotice", () => {
   test("a new thread and a newer agent message count; the person's own reply does not", () => {
@@ -66,14 +78,6 @@ describe("heldNotice", () => {
   // The stress test of 2026-10-12, row 5: two projects named "api" (work and
   // personal) changed, and the notice said "2 new in api".
   test("two projects that share a name are two projects", () => {
-    const work = (id: string, at: string) => ({
-      ...row(id, "api", at, "agent"),
-      project: { id: "prj_work", name: "api" },
-    });
-    const home = (id: string, at: string) => ({
-      ...row(id, "api", at, "agent"),
-      project: { id: "prj_home", name: "api" },
-    });
     const shown = sections(work("a", "2026-10-07T10:00:00Z"));
     expect(
       heldNotice(
@@ -134,7 +138,7 @@ describe("heldNotice", () => {
       ...row("a", "billing-svc", "2026-10-12T10:02:00Z", "person"),
       last_agent_at: "2026-10-12T10:01:00Z",
       sent: { at: "2026-10-12T10:02:00Z", checked_at: null },
-    } as InboxListRow;
+    } satisfies InboxListRow;
     expect(heldNotice(shown, sections(replacedThenSent)).count).toBe(0);
     expect(settleOwn(shown, sections(replacedThenSent))[0]?.threads[0]).toBe(
       replacedThenSent
@@ -150,7 +154,7 @@ describe("heldNotice", () => {
       ...row("a", "billing-svc", "2026-10-12T10:04:00Z", "agent"),
       last_agent_at: "2026-10-12T10:04:00Z",
       sent: null,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     expect(heldNotice(shown, sections(later))).toEqual({
       count: 1,
       text: "1 new in billing-svc",
@@ -160,7 +164,7 @@ describe("heldNotice", () => {
       ...row("b", "billing-svc", "2026-10-12T10:05:00Z", "agent"),
       last_agent_at: "2026-10-12T10:05:00Z",
       sent: null,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     expect(heldNotice(shown, sections(replacedThenSent, fresh))).toEqual({
       count: 1,
       text: "1 new in billing-svc",
@@ -178,7 +182,7 @@ describe("heldNotice", () => {
       sent: null,
       section: "waiting",
       unseen: 1,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const shown: InboxListSection[] = [
       { id: "waiting", label: "Waiting on you", threads: [other] },
     ];
@@ -188,14 +192,14 @@ describe("heldNotice", () => {
       section: "sent",
       unseen: 0,
       sent: { at: "2026-10-12T11:00:00Z", checked_at: null },
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const checked = {
       ...row("checked", "docs-site", "2026-10-12T11:00:00Z", "person"),
       last_agent_at: "2026-10-12T09:00:00Z",
       section: "quiet",
       unseen: 0,
       sent: { at: "2026-10-12T11:00:00Z", checked_at: "2026-10-12T11:05:00Z" },
-    } as InboxListRow;
+    } satisfies InboxListRow;
     // The agent wrote, then the Inbox's note went: `sent` reads past the note, so it is null and the row is news.
     const noted = {
       ...row("noted", "docs-site", "2026-10-12T11:10:00Z", "person"),
@@ -203,7 +207,7 @@ describe("heldNotice", () => {
       section: "new",
       unseen: 1,
       sent: null,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const latest: InboxListSection[] = [
       { id: "waiting", label: "Waiting on you", threads: [other] },
       { id: "new", label: "New since you looked", threads: [noted] },
@@ -237,11 +241,11 @@ describe("refreshHeldRows", () => {
       ...row("a", "billing-svc", "2026-10-07T10:05:00Z", "person"),
       section: "sent",
       sent: { at: "2026-10-07T10:05:00Z", checked_at: null },
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const other = {
       ...row("b", "docs-site", "2026-10-07T10:00:00Z", "agent"),
       section: "waiting",
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const shown: InboxListSection[] = [
       { id: "waiting", label: "Waiting on you", threads: [other] },
       { id: "sent", label: "Sent", threads: [sentRow] },
@@ -250,12 +254,12 @@ describe("refreshHeldRows", () => {
       ...sentRow,
       section: "quiet",
       sent: { at: sentRow.last_at, checked_at: "2026-10-07T10:06:00Z" },
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const newer = {
       ...other,
       last_at: "2026-10-07T10:07:00Z",
       subject: "A newer agent message",
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const latest: InboxListSection[] = [
       { id: "sent", label: "Sent", threads: [] },
       { id: "quiet", label: "Quiet", threads: [newer, delivered] },
@@ -276,47 +280,50 @@ describe("refreshHeldRows", () => {
   });
 });
 
-describe("settleOwn", () => {
-  const at = (minute: number) =>
-    `2026-10-12T10:${String(minute).padStart(2, "0")}:00Z`;
-  const r = (
-    id: string,
-    section: InboxListRow["section"],
-    minute: number,
-    last_author: "agent" | "person" = "agent"
-  ) => ({
-    ...row(id, "docs-site", at(minute), last_author),
-    section,
-  });
-  const six = (
-    by: Partial<Record<InboxListRow["section"], InboxListRow[]>>
-  ): InboxListSection[] =>
-    (["stopped", "holding", "waiting", "new", "sent", "quiet"] as const).map(
-      (id) => ({ id, label: id, threads: by[id] ?? [] })
-    );
-  const ids = (sections: InboxListSection[]) =>
-    Object.fromEntries(
-      sections
-        .filter((s) => s.threads.length)
-        .map((s) => [s.id, s.threads.map((t) => t.thread_id)])
-    );
+const at = (minute: number) =>
+  `2026-10-12T10:${String(minute).padStart(2, "0")}:00Z`;
 
+const six = (
+  by: Partial<Record<InboxListRow["section"], InboxListRow[]>>
+): InboxListSection[] =>
+  (["stopped", "holding", "waiting", "new", "sent", "quiet"] as const).map(
+    (id) => ({ id, label: id, threads: by[id] ?? [] })
+  );
+
+const ids = (listed: InboxListSection[]) =>
+  Object.fromEntries(
+    listed
+      .filter((s) => s.threads.length)
+      .map((s) => [s.id, s.threads.map((t) => t.thread_id)])
+  );
+
+const docsRow = (
+  id: string,
+  section: InboxListRow["section"],
+  minute: number,
+  last_author: "agent" | "person" = "agent"
+) => ({
+  ...row(id, "docs-site", at(minute), last_author),
+  section,
+});
+
+describe("settleOwn", () => {
   // The failure this guards: closing a thread brought in what agents did
   // while the person read (owner's decision 4: that waits for Show), or kept
   // the person's own reads where they were.
   test("the person's own reads and actions take their places; agent activity stays as it was on screen", () => {
     const shown = six({
-      new: [r("read", "new", 5), r("next", "new", 4)],
-      stopped: [r("answered", "stopped", 3)],
-      waiting: [r("wrote", "waiting", 2)],
+      new: [docsRow("read", "new", 5), docsRow("next", "new", 4)],
+      stopped: [docsRow("answered", "stopped", 3)],
+      waiting: [docsRow("wrote", "waiting", 2)],
     });
     const latest = six({
       // The look moved "read" to Quiet; the person's Send moved "answered" to Sent.
-      quiet: [r("read", "quiet", 5)],
-      sent: [r("answered", "sent", 6, "person")],
-      new: [r("next", "new", 4)],
+      quiet: [docsRow("read", "quiet", 5)],
+      sent: [docsRow("answered", "sent", 6, "person")],
+      new: [docsRow("next", "new", 4)],
       // An agent wrote in "wrote" and started "fresh": both wait behind "N new".
-      stopped: [r("fresh", "stopped", 8), r("wrote", "stopped", 7)],
+      stopped: [docsRow("fresh", "stopped", 8), docsRow("wrote", "stopped", 7)],
     });
     const settled = settleOwn(shown, latest);
     expect(ids(settled)).toEqual({
@@ -337,15 +344,15 @@ describe("settleOwn", () => {
 
   test("each section is in the list's order (newest first, ties on the id), with held rows among the rest", () => {
     const shown = six({
-      waiting: [r("b", "waiting", 4), r("held", "waiting", 3)],
+      waiting: [docsRow("b", "waiting", 4), docsRow("held", "waiting", 3)],
     });
     const latest = six({
       waiting: [
-        r("a", "waiting", 5, "person"),
-        r("b", "waiting", 4),
-        r("c", "waiting", 4, "person"),
+        docsRow("a", "waiting", 5, "person"),
+        docsRow("b", "waiting", 4),
+        docsRow("c", "waiting", 4, "person"),
       ],
-      stopped: [r("held", "stopped", 9)],
+      stopped: [docsRow("held", "stopped", 9)],
     });
     expect(ids(settleOwn(shown, latest))).toEqual({
       waiting: ["a", "b", "c", "held"],
@@ -353,8 +360,10 @@ describe("settleOwn", () => {
   });
 
   test("a thread gone from the store leaves; the section list is the latest one, empty sections included", () => {
-    const shown = six({ new: [r("gone", "new", 1), r("kept", "new", 2)] });
-    const latest = six({ new: [r("kept", "new", 2)] });
+    const shown = six({
+      new: [docsRow("gone", "new", 1), docsRow("kept", "new", 2)],
+    });
+    const latest = six({ new: [docsRow("kept", "new", 2)] });
     const settled = settleOwn(shown, latest);
     expect(settled.map((s) => s.id)).toEqual([
       "stopped",
@@ -373,14 +382,14 @@ describe("settleOwn", () => {
   // close instead of waiting behind "N new".
   test("a thread archived while open leaves at the settle; an agent bringing it back waits for Show", () => {
     const open = {
-      ...r("archived", "waiting", 3),
+      ...docsRow("archived", "waiting", 3),
       resolved_at: null,
       unread: true,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const other = {
-      ...r("other", "waiting", 2),
+      ...docsRow("other", "waiting", 2),
       resolved_at: null,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const shown = markHeldRowArchived(
       six({ waiting: [open, other] }),
       "archived",
@@ -392,10 +401,10 @@ describe("settleOwn", () => {
     });
     // An agent wrote in it after the archive: it is back in the list, as news, which waits.
     const cameBack = {
-      ...r("archived", "new", 6),
+      ...docsRow("archived", "new", 6),
       resolved_at: at(4),
       back_from_archive: true,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const latest = six({ new: [cameBack], waiting: [other] });
     expect(ids(settleOwn(shown, latest))).toEqual({ waiting: ["other"] });
     expect(heldNotice(settleOwn(shown, latest), latest).count).toBe(1);
@@ -412,17 +421,17 @@ describe("a thread the person brought back", () => {
       ...row("other", "docs-site", "2026-10-12T10:00:00Z", "agent"),
       section: "waiting",
       unseen: 1,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const back = {
       ...row("back", "docs-site", "2026-10-12T09:00:00Z", "agent"),
       section: "waiting",
       unseen: 0,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const fresh = {
       ...row("fresh", "docs-site", "2026-10-12T11:00:00Z", "agent"),
       section: "new",
       unseen: 1,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const shown: InboxListSection[] = [
       { id: "waiting", label: "Waiting on you", threads: [other] },
     ];
@@ -450,12 +459,12 @@ describe("a thread the person brought back", () => {
       ...row("other", "docs-site", "2026-10-12T10:00:00Z", "agent"),
       section: "waiting",
       unseen: 1,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const readOnPhone = {
       ...row("phone", "docs-site", "2026-10-12T11:00:00Z", "agent"),
       section: "quiet",
       unseen: 0,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const shown: InboxListSection[] = [
       { id: "waiting", label: "Waiting on you", threads: [other] },
     ];
@@ -485,13 +494,13 @@ describe("markHeldRowArchived", () => {
       section: "waiting",
       unread: true,
       resolved_at: null,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const b = {
       ...row("b", "docs-site", "2026-10-07T09:00:00Z", "agent"),
       section: "waiting",
       unread: true,
       resolved_at: null,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const marked = markHeldRowArchived(
       sections(a, b),
       "a",
@@ -517,47 +526,47 @@ describe("markHeldRowArchived", () => {
 // "inbox-new-in-open-thread", approved 2026-10-12): the open thread's row
 // tells its state in place and is never in "N new"; on close it settles where
 // its state puts it, an unseen arrival bringing it back unread.
-describe("the open thread", () => {
-  const at = (minute: number) =>
-    `2026-10-12T10:${String(minute).padStart(2, "0")}:00Z`;
-  const r = (
-    id: string,
-    project: string,
-    minute: number,
-    section: InboxListRow["section"],
-    unseen: number
-  ) =>
-    ({
-      ...row(id, project, at(minute), "agent"),
-      last_agent_at: at(minute),
-      sent: null,
-      section,
-      unseen,
-      unread: section !== "quiet" && section !== "sent",
-    }) as InboxListRow;
-  const bySection = (...rows: InboxListRow[]): InboxListSection[] =>
-    (["stopped", "holding", "waiting", "new", "sent", "quiet"] as const).map(
-      (id) => ({ id, label: id, threads: rows.filter((x) => x.section === id) })
-    );
-  const ids = (list: InboxListSection[]) =>
-    list
-      .filter((s) => s.threads.length > 0)
-      .map((s) => `${s.id}:${s.threads.map((t) => t.thread_id).join(",")}`);
+const bySection = (...rows: InboxListRow[]): InboxListSection[] =>
+  (["stopped", "holding", "waiting", "new", "sent", "quiet"] as const).map(
+    (id) => ({ id, label: id, threads: rows.filter((x) => x.section === id) })
+  );
 
+const idLines = (list: InboxListSection[]) =>
+  list
+    .filter((s) => s.threads.length > 0)
+    .map((s) => `${s.id}:${s.threads.map((t) => t.thread_id).join(",")}`);
+
+const closedAs = (asOf: InboxListRow | null) => ({ threadId: "open", asOf });
+
+const openRow = (
+  id: string,
+  project: string,
+  minute: number,
+  section: InboxListRow["section"],
+  unseen: number
+) => ({
+  ...row(id, project, at(minute), "agent"),
+  last_agent_at: at(minute),
+  sent: null,
+  section,
+  unseen,
+  unread: section !== "quiet" && section !== "sent",
+});
+
+describe("the open thread", () => {
   // Opened from New: the look unbolded it on screen, in place. Then the agent posts in it.
-  const openShown = {
-    ...r("open", "billing-svc", 1, "new", 0),
+  const openShown: InboxListRow = {
+    ...openRow("open", "billing-svc", 1, "new", 0),
     unread: false,
-  } as InboxListRow;
-  const other = r("other", "docs-site", 0, "new", 1);
+  };
+  const other = openRow("other", "docs-site", 0, "new", 1);
   const shown = bySection(openShown, other);
-  const arrived = r("open", "billing-svc", 5, "new", 1);
-  const asked = r("open", "billing-svc", 5, "waiting", 1);
-  const seen = r("open", "billing-svc", 5, "quiet", 0);
-  const elsewhere = r("elsewhere", "docs-site", 6, "new", 1);
+  const arrived = openRow("open", "billing-svc", 5, "new", 1);
+  const asked = openRow("open", "billing-svc", 5, "waiting", 1);
+  const seen = openRow("open", "billing-svc", 5, "quiet", 0);
+  const elsewhere = openRow("elsewhere", "docs-site", 6, "new", 1);
   /** The thread open now; and as it stood when it closed (what arrived while open is its own business, nothing after). */
   const OPEN = { threadId: "open" };
-  const closedAs = (asOf: InboxListRow | null) => ({ threadId: "open", asOf });
 
   test('an arrival in the open thread is never in "N new"; another thread\'s still is, and the line names only that one', () => {
     expect(
@@ -576,9 +585,11 @@ describe("the open thread", () => {
       bySection(asked, other, elsewhere),
       OPEN
     );
-    expect(ids(onArrival)).toEqual(["new:open,other"]);
-    expect(onArrival.find((s) => s.id === "new")!.threads[0]).toBe(asked);
-    expect(onArrival.find((s) => s.id === "new")!.threads[0]).toMatchObject({
+    expect(idLines(onArrival)).toEqual(["new:open,other"]);
+    expect(must(onArrival.find((s) => s.id === "new")).threads[0]).toBe(asked);
+    expect(
+      must(onArrival.find((s) => s.id === "new")).threads[0]
+    ).toMatchObject({
       unread: true,
       unseen: 1,
     });
@@ -587,22 +598,24 @@ describe("the open thread", () => {
       bySection(seen, other, elsewhere),
       OPEN
     );
-    expect(ids(onSeen)).toEqual(["new:open,other"]);
-    expect(onSeen.find((s) => s.id === "new")!.threads[0]).toMatchObject({
+    expect(idLines(onSeen)).toEqual(["new:open,other"]);
+    expect(must(onSeen.find((s) => s.id === "new")).threads[0]).toMatchObject({
       unread: false,
       unseen: 0,
     });
     // Without the exemption the arrival waits behind "N new": the row keeps what it showed.
     expect(
-      refreshHeldRows(shown, bySection(asked, other)).find(
-        (s) => s.id === "new"
-      )!.threads[0]
+      must(
+        refreshHeldRows(shown, bySection(asked, other)).find(
+          (s) => s.id === "new"
+        )
+      ).threads[0]
     ).toBe(openShown);
   });
 
   test("closed before the arrival was seen: it settles unread, in New, or in Waiting when it asks", () => {
     expect(
-      ids(
+      idLines(
         settleOwn(
           shown,
           bySection(arrived, other),
@@ -617,8 +630,10 @@ describe("the open thread", () => {
       undefined,
       closedAs(asked)
     );
-    expect(ids(settled)).toEqual(["waiting:open", "new:other"]);
-    expect(settled.find((s) => s.id === "waiting")!.threads[0]).toMatchObject({
+    expect(idLines(settled)).toEqual(["waiting:open", "new:other"]);
+    expect(
+      must(settled.find((s) => s.id === "waiting")).threads[0]
+    ).toMatchObject({
       unread: true,
     });
     // Another thread's agent activity still waits behind Show.
@@ -627,14 +642,16 @@ describe("the open thread", () => {
       text: "1 new in docs-site",
     });
     // Without the exemption (the old rule) the unseen arrival waited behind Show and the row kept its old state.
-    expect(ids(settleOwn(shown, bySection(asked, other)))).toEqual([
+    expect(idLines(settleOwn(shown, bySection(asked, other)))).toEqual([
       "new:open,other",
     ]);
   });
 
   test("closed after the arrival was seen: it settles where its state puts it (Quiet)", () => {
     expect(
-      ids(settleOwn(shown, bySection(seen, other), undefined, closedAs(seen)))
+      idLines(
+        settleOwn(shown, bySection(seen, other), undefined, closedAs(seen))
+      )
     ).toEqual(["new:other", "quiet:open"]);
   });
 
@@ -644,7 +661,7 @@ describe("the open thread", () => {
       heldNotice(away, bySection(arrived, other), new Set(["open"]), OPEN).count
     ).toBe(0);
     expect(
-      ids(
+      idLines(
         settleOwn(
           away,
           bySection(arrived, other, elsewhere),
@@ -664,7 +681,7 @@ describe("the open thread", () => {
       ...openShown,
       section: "quiet",
       unseen: 0,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const onScreen = bySection({ ...atClose }, other);
     expect(
       heldNotice(
@@ -675,14 +692,16 @@ describe("the open thread", () => {
       )
     ).toEqual({ count: 1, text: "1 new in billing-svc" });
     expect(
-      refreshHeldRows(
-        onScreen,
-        bySection(asked, other),
-        closedAs(atClose)
-      ).find((s) => s.id === "quiet")!.threads[0]
+      must(
+        refreshHeldRows(
+          onScreen,
+          bySection(asked, other),
+          closedAs(atClose)
+        ).find((s) => s.id === "quiet")
+      ).threads[0]
     ).toMatchObject({ unseen: 0 });
     expect(
-      ids(
+      idLines(
         settleOwn(
           onScreen,
           bySection(asked, other),
@@ -704,10 +723,10 @@ describe("the open thread", () => {
   // not see vanished from the list on close.
   test("archived while open, then the agent writes in it before the close: unseen, it settles back unread", () => {
     const open = {
-      ...r("open", "billing-svc", 1, "new", 0),
+      ...openRow("open", "billing-svc", 1, "new", 0),
       unread: false,
       resolved_at: null,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const archivedShown = markHeldRowArchived(
       bySection(open, other),
       "open",
@@ -715,10 +734,10 @@ describe("the open thread", () => {
     );
     // The agent's reply brings it back from the archive while it is still open: the row tells it in place.
     const cameBack = {
-      ...r("open", "billing-svc", 4, "new", 1),
+      ...openRow("open", "billing-svc", 4, "new", 1),
       resolved_at: at(2),
       back_from_archive: true,
-    } as InboxListRow;
+    } satisfies InboxListRow;
     const whileOpen = refreshHeldRows(
       archivedShown,
       bySection(cameBack, other),
@@ -737,17 +756,19 @@ describe("the open thread", () => {
       undefined,
       closedAs(cameBack)
     );
-    expect(ids(settled)).toEqual(["new:open,other"]);
-    expect(settled.find((s) => s.id === "new")!.threads[0]).toMatchObject({
+    expect(idLines(settled)).toEqual(["new:open,other"]);
+    expect(must(settled.find((s) => s.id === "new")).threads[0]).toMatchObject({
       unread: true,
       unseen: 1,
     });
     // The same reply after the close (the row at the close was the archived one): it waits behind "N new".
-    const archivedAtClose = archivedShown
-      .flatMap((s) => s.threads)
-      .find((t) => t.thread_id === "open")!;
+    const archivedAtClose = must(
+      archivedShown
+        .flatMap((s) => s.threads)
+        .find((t) => t.thread_id === "open")
+    );
     expect(
-      ids(
+      idLines(
         settleOwn(
           archivedShown,
           bySection(cameBack, other),
@@ -759,10 +780,10 @@ describe("the open thread", () => {
   });
 
   test("settleThread (the list the thread covered): only that row moves, to its place in the section its state gives it", () => {
-    const quietOpen = r("open", "billing-svc", 1, "quiet", 0);
-    const q2 = r("q2", "docs-site", 9, "quiet", 0);
-    const w1 = r("w1", "docs-site", 7, "waiting", 1);
-    const w2 = r("w2", "docs-site", 3, "waiting", 1);
+    const quietOpen = openRow("open", "billing-svc", 1, "quiet", 0);
+    const q2 = openRow("q2", "docs-site", 9, "quiet", 0);
+    const w1 = openRow("w1", "docs-site", 7, "waiting", 1);
+    const w2 = openRow("w2", "docs-site", 3, "waiting", 1);
     const before = bySection(quietOpen, q2, w1, w2, other);
     const moved = settleThread(
       before,
@@ -770,11 +791,15 @@ describe("the open thread", () => {
       "open"
     );
     // Newest first in Waiting: w1 (10:07), open (10:05), w2 (10:03). The new thread `elsewhere` stays out.
-    expect(ids(moved)).toEqual(["waiting:w1,open,w2", "new:other", "quiet:q2"]);
-    expect(moved.find((s) => s.id === "new")!.threads[0]).toBe(other);
+    expect(idLines(moved)).toEqual([
+      "waiting:w1,open,w2",
+      "new:other",
+      "quiet:q2",
+    ]);
+    expect(must(moved.find((s) => s.id === "new")).threads[0]).toBe(other);
     // No row for it in the list read: nothing changes.
-    expect(ids(settleThread(before, bySection(q2), "open"))).toEqual(
-      ids(before)
+    expect(idLines(settleThread(before, bySection(q2), "open"))).toEqual(
+      idLines(before)
     );
   });
 });

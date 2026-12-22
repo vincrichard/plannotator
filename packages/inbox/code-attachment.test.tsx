@@ -27,15 +27,18 @@ import {
   hasLineLongerThan,
   inboxViewKind,
 } from "./attachments";
+import { actAsync, until } from "./testing/act";
+import { NoDom, hasDom, must, noop, stubFetch } from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
 // The pane pulls in the Viewer, which reads `window` at module-eval time.
-const { AttachmentPane } = (
-  hasDom ? await import("./components/attachment-pane") : {}
-) as typeof import("./components/attachment-pane");
-const { AttachmentTiles } = (
-  hasDom ? await import("./components/attachment-tiles") : {}
-) as typeof import("./components/attachment-tiles");
+const attachmentPaneModule = hasDom
+  ? await import("./components/attachment-pane")
+  : null;
+const AttachmentPane = attachmentPaneModule?.AttachmentPane ?? NoDom;
+const attachmentTilesModule = hasDom
+  ? await import("./components/attachment-tiles")
+  : null;
+const AttachmentTiles = attachmentTilesModule?.AttachmentTiles ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -71,35 +74,29 @@ const attachment: InboxAttachmentState = {
   unavailable: null,
 };
 
-async function render(node: React.ReactNode) {
+const render = async (node: React.ReactNode) => {
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await actAsync(() => {
+    root = createRoot(must(host));
     root.render(node);
   });
-}
+};
 
 const openPane = async (
   text: string,
   file: InboxAttachmentState = attachment,
   records: InboxAnnotationRecord[] = []
 ) => {
-  globalThis.fetch = (async () =>
-    new Response(
-      JSON.stringify({
-        serverSession: "s",
-        attachment: file,
-        version: "current",
-        text,
-        html: null,
-      }),
-      {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }
-    )) as unknown as typeof fetch;
-  const noop = () => {};
+  globalThis.fetch = stubFetch(() =>
+    Response.json({
+      serverSession: "s",
+      attachment: file,
+      version: "current",
+      text,
+      html: null,
+    })
+  );
   await render(
     <AttachmentPane
       attachment={file}
@@ -121,30 +118,23 @@ const openPane = async (
       strip={{ picks: 0, annotations: 0, onBack: noop, onWriteReply: noop }}
     />
   );
-  await act(async () => {
-    for (
-      let i = 0;
-      i < 200 && !host!.querySelector("[data-code-view] diffs-container");
-      i += 1
-    ) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
-    }
-  });
+  await until(
+    () => must(host).querySelector("[data-code-view] diffs-container") !== null,
+    "the code view"
+  );
 };
 
 test.skipIf(!hasDom)(
   "the pane draws a script in the code view (Pierre), with line comments offered and no document toolstrip",
   async () => {
     await openPane(SCRIPT);
-    const view = host!.querySelector("[data-code-view]");
+    const view = must(host).querySelector("[data-code-view]");
     expect(view).not.toBeNull();
     // The code review engine's single-file view, never the markdown pipeline (a `#` comment is not a heading).
-    expect(view!.querySelector("diffs-container")).not.toBeNull();
-    expect(host!.querySelector(".ib-docscroll")).toBeNull();
-    expect(host!.querySelector(".ib-toolstrip")).toBeNull();
-    expect(view!.textContent).toContain("Click a line number");
+    expect(must(view).querySelector("diffs-container")).not.toBeNull();
+    expect(must(host).querySelector(".ib-docscroll")).toBeNull();
+    expect(must(host).querySelector(".ib-toolstrip")).toBeNull();
+    expect(must(view).textContent).toContain("Click a line number");
   }
 );
 
@@ -170,7 +160,7 @@ test.skipIf(!hasDom)(
       />
     );
     expect(
-      host!.querySelector(`[data-attachment-id="${attachment.id}"]`)
+      must(host).querySelector(`[data-attachment-id="${attachment.id}"]`)
         ?.textContent
     ).toContain("Code (.sh)");
   }
@@ -227,7 +217,7 @@ const textComment = (): InboxAnnotationRecord => {
     attachment_id: yaml.id,
     path: yaml.path,
     version: "current",
-    annotation: annotation as unknown as Record<string, unknown>,
+    annotation: { ...annotation },
     created_at: yaml.sent_at,
     updated_at: yaml.sent_at,
     removed_at: null,
@@ -240,12 +230,12 @@ test.skipIf(!hasDom)(
   async () => {
     await openPane(YAML, yaml, [textComment()]);
     expect(
-      host!.querySelector("[data-code-view] diffs-container")
+      must(host).querySelector("[data-code-view] diffs-container")
     ).not.toBeNull();
-    expect(host!.querySelector(".ib-docscroll")).toBeNull();
-    const chip = [...host!.querySelectorAll("[data-annotation-panel] *")].find(
-      (el) => el.textContent === "Unanchored"
-    );
+    expect(must(host).querySelector(".ib-docscroll")).toBeNull();
+    const chip = [
+      ...must(host).querySelectorAll<HTMLElement>("[data-annotation-panel] *"),
+    ].find((el) => el.textContent === "Unanchored");
     expect(chip).toBeDefined();
   }
 );
@@ -253,15 +243,17 @@ test.skipIf(!hasDom)(
 // Row 60: a comment on a minified file's one line stored the whole 323 KB line.
 test("a comment on a very long line keeps an excerpt with the length and a hash; old whole-line records still match", () => {
   const line = `var a=${"x".repeat(330_000)};`;
-  const stored = codeRangeOf(
-    codeCommentAnnotation({
-      id: "a",
-      lineStart: 1,
-      lineEnd: 1,
-      text: "too long",
-      code: line,
-    })
-  )!;
+  const stored = must(
+    codeRangeOf(
+      codeCommentAnnotation({
+        id: "a",
+        lineStart: 1,
+        lineEnd: 1,
+        text: "too long",
+        code: line,
+      })
+    )
+  );
   expect(stored.code.length).toBeLessThanOrEqual(CODE_EXCERPT_MAX_CHARS);
   expect(line.startsWith(stored.code.slice(0, -1))).toBe(true);
   expect(stored.length).toBe(line.length);
@@ -270,15 +262,17 @@ test("a comment on a very long line keeps an excerpt with the length and a hash;
   expect(codeRangeMatches(stored, `${line} `)).toBe(false);
 
   // A short comment is kept whole, with no hash: the same record as before.
-  const short = codeRangeOf(
-    codeCommentAnnotation({
-      id: "b",
-      lineStart: 2,
-      lineEnd: 2,
-      text: "ok",
-      code: "const a = 1;",
-    })
-  )!;
+  const short = must(
+    codeRangeOf(
+      codeCommentAnnotation({
+        id: "b",
+        lineStart: 2,
+        lineEnd: 2,
+        text: "ok",
+        code: "const a = 1;",
+      })
+    )
+  );
   expect(short).toEqual({ lineStart: 2, lineEnd: 2, code: "const a = 1;" });
   // A record from before excerpts (the whole lines, no hash) matches by its text.
   expect(codeRangeMatches({ lineStart: 1, lineEnd: 1, code: line }, line)).toBe(

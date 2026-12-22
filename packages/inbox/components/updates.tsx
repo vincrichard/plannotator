@@ -9,7 +9,7 @@
 import type { InboxHealth } from "@plannotator/core/inbox-types";
 import { Viewer } from "@plannotator/ui/components/viewer";
 import { parseMarkdownToBlocks } from "@plannotator/ui/utils/parser";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 
 import type { UpdateDetails, UpdateSwitches, WhatsNewModel } from "../api";
@@ -21,13 +21,14 @@ import {
   whenTime,
 } from "../format";
 import { Icon } from "../icons";
+import { noCleanup, useListenerIn } from "../lifecycle";
 import { SidebarTrigger } from "../shell/sidebar";
+import { hasText, noop } from "../values";
 import { CopyButton } from "./connect-picker";
 
 type Update = NonNullable<InboxHealth["update"]>;
 
 const NO_ANNOTATIONS: never[] = [];
-const noop = () => {};
 
 /** a > b for X.Y.Z versions (anything else: false). */
 const newerThan = (a: string, b: string): boolean => {
@@ -52,7 +53,7 @@ const newerThan = (a: string, b: string): boolean => {
 
 /** "Oct 9", from an ISO date. */
 const releasedOn = (iso: string | null | undefined): string | null => {
-  if (!iso) {
+  if (!hasText(iso)) {
     return null;
   }
   const date = new Date(iso);
@@ -83,25 +84,17 @@ const LABEL: Record<Update["state"], string> = {
   failed: "Update failed",
 };
 
-const tipFor = (update: Update, restarting: boolean): string => {
-  if (restarting) {
-    return `Restarting into ${update.version}`;
-  }
-  switch (update.state) {
-    case "available": {
-      return `Plannotator ${update.version} is available`;
-    }
-    case "ready": {
-      return `Plannotator ${update.version} is ready`;
-    }
-    case "updating": {
-      return `Installing Plannotator ${update.version}`;
-    }
-    case "failed": {
-      return `Plannotator ${update.version} didn't install`;
-    }
-  }
+const TIPS: Record<Update["state"], (version: string) => string> = {
+  available: (version) => `Plannotator ${version} is available`,
+  ready: (version) => `Plannotator ${version} is ready`,
+  updating: (version) => `Installing Plannotator ${version}`,
+  failed: (version) => `Plannotator ${version} didn't install`,
 };
+
+const tipFor = (update: Update, restarting: boolean): string =>
+  restarting
+    ? `Restarting into ${update.version}`
+    : TIPS[update.state](update.version);
 
 /**
  * Up to date: nothing. Available and Ready: the filled Update. Updating and
@@ -116,7 +109,7 @@ export const UpdateButton = ({
   onWhatsNew,
 }: UpdateButtonProps) => {
   if (!update) {
-    return updated ? (
+    return hasText(updated) ? (
       <button
         type="button"
         className="ib-nav ib-quiet"
@@ -133,12 +126,11 @@ export const UpdateButton = ({
   const busy = restarting || update.state === "updating";
   const label = restarting ? "Restarting…" : LABEL[update.state];
   const tip = tipFor(update, restarting);
+  const action = busy ? label : `Update to Plannotator ${update.version}`;
   const aria =
     update.state === "failed"
       ? `Update failed: Plannotator ${update.version} didn't install`
-      : busy
-        ? label
-        : `Update to Plannotator ${update.version}`;
+      : action;
   return (
     <div
       className="ib-upd"
@@ -187,6 +179,29 @@ export interface ModalProps {
   className?: string;
 }
 
+/** Tab cycles inside the dialog, both ways. */
+const keepTabInside = (dialog: HTMLElement, event: KeyboardEvent): void => {
+  const items = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const [first] = items;
+  const last = items.at(-1);
+  if (!first || !last) {
+    return;
+  }
+  const active = document.activeElement;
+  let target: HTMLElement | null = null;
+  if (!dialog.contains(active)) {
+    target = first;
+  } else if (event.shiftKey && active === first) {
+    target = last;
+  } else if (!event.shiftKey && active === last) {
+    target = first;
+  }
+  if (target) {
+    event.preventDefault();
+    target.focus();
+  }
+};
+
 /** A native modal dialog: focus stays inside, Escape closes, focus returns to what opened it. */
 export const Modal = ({
   label,
@@ -201,12 +216,13 @@ export const Modal = ({
 }: ModalProps) => {
   const ref = useRef<HTMLDialogElement>(null);
   const opener = useRef<Element | null>(null);
-  const fallback = useRef(fallbackFocus);
-  fallback.current = fallbackFocus;
+  const focusFallback = useEffectEvent(() => {
+    fallbackFocus?.()?.focus();
+  });
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) {
-      return;
+      return noCleanup;
     }
     opener.current = document.activeElement;
     if (typeof dialog.showModal === "function" && !dialog.open) {
@@ -218,11 +234,9 @@ export const Modal = ({
     } else {
       dialog.setAttribute("open", "");
     }
-    (
-      dialog.querySelector(
-        ".ib-btn.ib-pri:not([disabled])"
-      ) as HTMLElement | null
-    )?.focus();
+    dialog
+      .querySelector<HTMLElement>(".ib-btn.ib-pri:not([disabled])")
+      ?.focus();
     return () => {
       if (
         opener.current instanceof HTMLElement &&
@@ -231,62 +245,40 @@ export const Modal = ({
       ) {
         opener.current.focus();
       } else {
-        fallback.current?.()?.focus();
+        focusFallback();
       }
     };
   }, []);
+  // The backdrop is the dialog's own box: a click that lands on it closes.
+  useListenerIn(ref, "click", (event) => {
+    if (event.target === ref.current) {
+      onClose();
+    }
+  });
+  useListenerIn(ref, "keydown", (event) => {
+    if (ownKeys !== true) {
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    } else if (event.key === "Tab" && ref.current) {
+      keepTabInside(ref.current, event);
+    }
+  });
   return (
     <dialog
       ref={ref}
-      className={className ? `ib-dlg ${className}` : "ib-dlg"}
-      aria-label={labelledBy ? undefined : label}
+      className={hasText(className) ? `ib-dlg ${className}` : "ib-dlg"}
+      aria-label={hasText(labelledBy) ? undefined : label}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
-      aria-modal={ownKeys ? "true" : undefined}
+      aria-modal={ownKeys === true ? "true" : undefined}
       data-dialog={testId}
-      onKeyDown={
-        ownKeys
-          ? (event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                onClose();
-                return;
-              }
-              if (event.key !== "Tab") {
-                return;
-              }
-              const items = [
-                ...(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ??
-                  []),
-              ];
-              const first = items[0];
-              const last = items[items.length - 1];
-              if (!first || !last) {
-                return;
-              }
-              const active = document.activeElement;
-              if (!ref.current?.contains(active)) {
-                event.preventDefault();
-                first.focus();
-              } else if (event.shiftKey && active === first) {
-                event.preventDefault();
-                last.focus();
-              } else if (!event.shiftKey && active === last) {
-                event.preventDefault();
-                first.focus();
-              }
-            }
-          : undefined
-      }
       onCancel={(event) => {
         event.preventDefault();
         onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === ref.current) {
-          onClose();
-        }
       }}
     >
       <div className="ib-dlg-in">{children}</div>
@@ -316,6 +308,67 @@ export interface UpdateDialogProps {
 /** The open sessions the dialog names; the rest are counted. */
 const SESSIONS_SHOWN = 5;
 
+/** What Update now does, for a copy the install script manages. */
+const WhatHappens = ({
+  update,
+  details,
+}: {
+  update: Update;
+  details: UpdateDetails | null;
+}) => (
+  <>
+    <h3>What happens</h3>
+    <ul className="ib-what">
+      <li>
+        <Icon name="restart" />
+        <span>
+          Runs the install script for v{update.version}
+          {details && details.flags.length > 0 ? (
+            <>
+              {" "}
+              with the choices from your last install:{" "}
+              <code>{details.flags.join(" ")}</code>.
+            </>
+          ) : (
+            "."
+          )}
+        </span>
+      </li>
+      <li>
+        <Icon name="doc" />
+        <span>
+          Open reviews keep running on {update.current} until you finish them;
+          new ones open on {update.version}.
+          {details && details.sessions.length > 0 && (
+            // The first few, then how many more: thirty open reviews never push Update now off the dialog (decision 7).
+            <ul className="ib-sess">
+              {details.sessions.slice(0, SESSIONS_SHOWN).map((s) => (
+                <li key={`${s.label}-${s.started_at}`}>
+                  {s.project} · {s.mode === "review" ? "code review" : s.mode},
+                  opened {whenTime(s.started_at)}
+                </li>
+              ))}
+              {details.sessions.length > SESSIONS_SHOWN && (
+                <li data-sessions-more="">
+                  and {formatCount(details.sessions.length - SESSIONS_SHOWN)}{" "}
+                  more
+                </li>
+              )}
+            </ul>
+          )}
+        </span>
+      </li>
+      <li>
+        <Icon name="inbox" />
+        <span>
+          The Inbox restarts when the update is in. Your picks, drafts and
+          threads are saved.
+        </span>
+      </li>
+    </ul>
+  </>
+);
+
 /** Available → press. Update now in the first step (the owner's answer 4). */
 export const UpdateDialog = ({
   details,
@@ -342,67 +395,15 @@ export const UpdateDialog = ({
       <h2>Update to Plannotator {update.version}</h2>
       <p className="ib-sub">
         You have {update.current}
-        {released ? ` · released ${released}` : ""}
+        {hasText(released) ? ` · released ${released}` : ""}
       </p>
-      {details?.summary && <p className="ib-sum">{details.summary}</p>}
+      {hasText(details?.summary) && <p className="ib-sum">{details.summary}</p>}
       <button type="button" className="ib-lnk" onClick={onWhatsNew}>
         <Icon name="book" size={14} />
         What&apos;s new in {update.version}
       </button>
       {managed ? (
-        <>
-          <h3>What happens</h3>
-          <ul className="ib-what">
-            <li>
-              <Icon name="restart" />
-              <span>
-                Runs the install script for v{update.version}
-                {details && details.flags.length > 0 ? (
-                  <>
-                    {" "}
-                    with the choices from your last install:{" "}
-                    <code>{details.flags.join(" ")}</code>.
-                  </>
-                ) : (
-                  "."
-                )}
-              </span>
-            </li>
-            <li>
-              <Icon name="doc" />
-              <span>
-                Open reviews keep running on {update.current} until you finish
-                them; new ones open on {update.version}.
-                {details && details.sessions.length > 0 && (
-                  // The first few, then how many more: thirty open reviews never push Update now off the dialog (decision 7).
-                  <ul className="ib-sess">
-                    {details.sessions.slice(0, SESSIONS_SHOWN).map((s) => (
-                      <li key={`${s.label}-${s.started_at}`}>
-                        {s.project} ·{" "}
-                        {s.mode === "review" ? "code review" : s.mode}, opened{" "}
-                        {whenTime(s.started_at)}
-                      </li>
-                    ))}
-                    {details.sessions.length > SESSIONS_SHOWN && (
-                      <li data-sessions-more="">
-                        and{" "}
-                        {formatCount(details.sessions.length - SESSIONS_SHOWN)}{" "}
-                        more
-                      </li>
-                    )}
-                  </ul>
-                )}
-              </span>
-            </li>
-            <li>
-              <Icon name="inbox" />
-              <span>
-                The Inbox restarts when the update is in. Your picks, drafts and
-                threads are saved.
-              </span>
-            </li>
-          </ul>
-        </>
+        <WhatHappens update={update} details={details} />
       ) : (
         <>
           <h3>Update this copy yourself</h3>
@@ -413,7 +414,7 @@ export const UpdateDialog = ({
           {details && <CommandRow text={details.command} />}
         </>
       )}
-      {details?.plugin_command ? (
+      {hasText(details?.plugin_command) ? (
         <>
           <h3>Updates separately</h3>
           <p className="ib-sum" style={{ margin: 0 }}>
@@ -430,7 +431,7 @@ export const UpdateDialog = ({
           </p>
         )
       )}
-      {managed && auto?.supported && (
+      {managed && auto?.supported === true && (
         <label className="ib-opt">
           <input
             type="checkbox"
@@ -451,7 +452,7 @@ export const UpdateDialog = ({
           </span>
         </label>
       )}
-      {error && <div className="ib-error">{error}</div>}
+      {hasText(error) && <div className="ib-error">{error}</div>}
       <div className="ib-acts-row">
         <button
           type="button"
@@ -580,16 +581,10 @@ export const WhatsNewPage = ({
   onBack: () => void;
   onUpdate: () => void;
 }) => {
-  const blocks = useMemo(
-    () => parseMarkdownToBlocks(model?.notes ?? "", { frontmatter: false }),
-    [model?.notes]
-  );
   const released = releasedOn(model?.published_at);
   const canUpdate =
-    !!model &&
-    !!update &&
-    update.version === model.version &&
-    (update.state === "available" || update.state === "ready");
+    model?.version === update?.version &&
+    (update?.state === "available" || update?.state === "ready");
   return (
     <div
       className="ib-wn"
@@ -604,7 +599,7 @@ export const WhatsNewPage = ({
             <h1>What&apos;s new in {model?.version ?? "…"}</h1>
             {model && (
               <div className="ib-meta">
-                {released ? `Released ${released} · ` : ""}You have{" "}
+                {hasText(released) ? `Released ${released} · ` : ""}You have{" "}
                 {model.current}
               </div>
             )}
@@ -636,32 +631,8 @@ export const WhatsNewPage = ({
             )}
           </div>
         </div>
-        {error && <div className="ib-error">{error}</div>}
-        {model && model.notes ? (
-          <div className="ib-body ib-wn-body">
-            <Viewer
-              blocks={blocks}
-              markdown={model.notes}
-              annotations={NO_ANNOTATIONS}
-              onAddAnnotation={noop}
-              onSelectAnnotation={noop}
-              selectedAnnotationId={null}
-              mode="selection"
-              taterMode={false}
-              maxWidth={null}
-              stickyActions={false}
-              disableCodePathValidation
-              answerOnly
-              readOnly
-            />
-          </div>
-        ) : (
-          model && (
-            <p className="ib-sum">
-              The release has no notes. They are on GitHub.
-            </p>
-          )
-        )}
+        {hasText(error) && <div className="ib-error">{error}</div>}
+        {model && <ReleaseNotes notes={model.notes} />}
         {/* The skipped releases come after this release's notes, folded when there are more than a few (decision 7). */}
         {model && model.skipped.length > 0 && (
           <SkippedReleases current={model.current} skipped={model.skipped} />
@@ -671,16 +642,44 @@ export const WhatsNewPage = ({
   );
 };
 
+const ReleaseNotes = ({ notes }: { notes: string }) => {
+  const blocks = useMemo(
+    () => parseMarkdownToBlocks(notes, { frontmatter: false }),
+    [notes]
+  );
+  return notes === "" ? (
+    <p className="ib-sum">The release has no notes. They are on GitHub.</p>
+  ) : (
+    <div className="ib-body ib-wn-body">
+      <Viewer
+        blocks={blocks}
+        markdown={notes}
+        annotations={NO_ANNOTATIONS}
+        onAddAnnotation={noop}
+        onSelectAnnotation={noop}
+        selectedAnnotationId={null}
+        mode="selection"
+        taterMode={false}
+        maxWidth={null}
+        stickyActions={false}
+        disableCodePathValidation
+        answerOnly
+        readOnly
+      />
+    </div>
+  );
+};
+
 /** More skipped releases than this are folded under their heading. */
 const SKIPPED_SHOWN = 3;
 
-function SkippedReleases({
+const SkippedReleases = ({
   current,
   skipped,
 }: {
   current: string;
   skipped: WhatsNewModel["skipped"];
-}) {
+}) => {
   const items = (
     <ul>
       {skipped.map((h) => (
@@ -709,9 +708,248 @@ function SkippedReleases({
       {items}
     </details>
   );
-}
+};
 
 // ───────────────────────────── Settings → About ─────────────────────────────
+
+interface WherePaths {
+  data: string;
+  mcpUrl: string;
+  mcpCommand: string;
+}
+
+/** What the version line says after when it last checked. */
+const versionStatus = (
+  version: string,
+  details: UpdateDetails | null
+): string => {
+  const latest = details?.latest;
+  if (version === "dev") {
+    return "a development build";
+  }
+  if (hasText(details?.check.error)) {
+    return `the last check failed: ${details.check.error}`;
+  }
+  if (details?.update?.state === "updating") {
+    return `installing ${details.update.version}`;
+  }
+  if (details?.update?.state === "ready") {
+    return `${details.update.version} is installed; restart to use it`;
+  }
+  if (latest && newerThan(latest.version, version)) {
+    return `${latest.version} is available`;
+  }
+  return hasText(details?.check.last_attempt_at) ? "up to date" : "";
+};
+
+const checkedWords = (last: string | null | undefined): string => {
+  if (!hasText(last)) {
+    return "not checked yet";
+  }
+  const day = dayWords(last);
+  return day === "today" || day === "yesterday"
+    ? `checked ${day} ${clockTime(last)}`
+    : `checked ${day}`;
+};
+
+const ABOUT_UPDATE: Record<Update["state"], string> = {
+  available: "Update now",
+  ready: "Restart to update",
+  updating: "Updating…",
+  failed: "Update failed…",
+};
+
+/** Why a switch is locked, or what off means. */
+const switchesNote = (
+  checksEnv: boolean | null | undefined,
+  autoEnv: boolean | null | undefined
+): string => {
+  if (checksEnv !== null && checksEnv !== undefined) {
+    return `PLANNOTATOR_UPDATE_CHECK is set in this Inbox's environment, so update checks are ${checksEnv ? "on" : "off"}.`;
+  }
+  if (autoEnv !== null && autoEnv !== undefined) {
+    return `PLANNOTATOR_AUTO_UPDATE is set in this Inbox's environment, so automatic updates are ${autoEnv ? "on" : "off"}.`;
+  }
+  return "Off makes no request to GitHub at all. Check now always asks.";
+};
+
+const SwitchRow = ({
+  id,
+  title,
+  words,
+  on,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  title: string;
+  words: string;
+  on: boolean;
+  disabled: boolean;
+  onChange: (next: boolean) => void;
+}) => (
+  <div className="ib-prow">
+    <span className="ib-txt">
+      <span className="ib-l" id={id}>
+        {title}
+      </span>
+      <span className="ib-desc">{words}</span>
+    </span>
+    <span className="ib-ctl">
+      <button
+        type="button"
+        role="switch"
+        className="ib-sw"
+        aria-checked={on}
+        aria-labelledby={id}
+        disabled={disabled}
+        onClick={() => {
+          onChange(!on);
+        }}
+      />
+    </span>
+  </div>
+);
+
+/** "Keep Plannotator up to date": only for a copy the install script manages, and only while checks are on. */
+const AutoUpdateRow = ({
+  checks,
+  auto,
+  supported,
+  onChange,
+}: {
+  checks: UpdateSwitches["update_check"] | undefined;
+  auto: UpdateSwitches["auto_update"] | undefined;
+  supported: boolean;
+  onChange: (next: boolean) => void;
+}) => {
+  const checksOff = checks !== undefined && !checks.on;
+  const words = checksOff
+    ? "Needs update checks"
+    : "Installs new versions automatically";
+  return (
+    <SwitchRow
+      id="ib-upd-auto"
+      title="Keep Plannotator up to date"
+      words={
+        supported ? words : "Only for the binary the install script manages"
+      }
+      on={auto?.on ?? false}
+      disabled={!auto || auto.env !== null || !supported || checksOff}
+      onChange={onChange}
+    />
+  );
+};
+
+const WhereThingsAre = ({ where }: { where: WherePaths }) => (
+  <section className="ib-sgroup" aria-labelledby="ib-g-where">
+    <h2 id="ib-g-where">Where things are</h2>
+    <div className="ib-card">
+      <div className="ib-prow">
+        <span className="ib-txt">
+          <span className="ib-l">Data</span>
+          <span className="ib-desc">
+            <code>{where.data}</code>
+          </span>
+        </span>
+      </div>
+      <div className="ib-prow">
+        <span className="ib-txt">
+          <span className="ib-l">MCP for other agents</span>
+          <span className="ib-desc">
+            <code>{where.mcpUrl}</code> · or the command{" "}
+            <code>{where.mcpCommand}</code>
+          </span>
+        </span>
+      </div>
+    </div>
+  </section>
+);
+
+/** The version, when it was last checked and what came of it, Update now and Check now. */
+const VersionRow = ({
+  version,
+  details,
+  checking,
+  update,
+  onCheckNow,
+  onUpdate,
+  onWhatsNew,
+}: {
+  version: string;
+  details: UpdateDetails | null;
+  checking: boolean;
+  update: InboxHealth["update"] | undefined;
+  onCheckNow: () => void;
+  onUpdate: (() => void) | undefined;
+  onWhatsNew: ((version: string) => void) | undefined;
+}) => {
+  const latest = details?.latest;
+  const available =
+    update?.version ??
+    (latest && newerThan(latest.version, version) ? latest.version : null);
+  return (
+    <div className="ib-prow">
+      <span className="ib-tile">
+        <Icon name="inbox" />
+      </span>
+      <span className="ib-txt">
+        <span className="ib-l">
+          Plannotator {version}
+          {hasText(available) && update?.state !== "updating" && (
+            <span className="ib-chip ib-chip-pri">
+              {available} is available
+            </span>
+          )}
+        </span>
+        <span className="ib-desc" data-update-status="">
+          {[
+            checkedWords(details?.check.last_attempt_at),
+            versionStatus(version, details),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+            .replace(/^./u, (first) => first.toUpperCase())}
+          {hasText(available) && onWhatsNew && (
+            <>
+              {" · "}
+              <button
+                type="button"
+                className="ib-lnk"
+                onClick={() => {
+                  onWhatsNew(available);
+                }}
+              >
+                What&apos;s new in {available}
+              </button>
+            </>
+          )}
+        </span>
+      </span>
+      <span className="ib-ctl">
+        {update && onUpdate && (
+          <button
+            type="button"
+            className="ib-btn ib-sm ib-pri"
+            onClick={onUpdate}
+            disabled={update.state === "updating"}
+            data-about-update=""
+          >
+            {ABOUT_UPDATE[update.state]}
+          </button>
+        )}
+        <button
+          type="button"
+          className="ib-btn ib-sm"
+          onClick={onCheckNow}
+          disabled={checking || version === "dev"}
+        >
+          {checking ? "Checking…" : "Check now"}
+        </button>
+      </span>
+    </div>
+  );
+};
 
 /**
  * Settings → About (design of record `.product/approved/inbox-settings-tabs/`):
@@ -743,45 +981,10 @@ export const AboutBlock = ({
   onUpdate?: () => void;
   onWhatsNew?: (version: string) => void;
   /** "Where things are": the data folder and the MCP address and command. */
-  where?: { data: string; mcpUrl: string; mcpCommand: string } | null;
+  where?: WherePaths | null;
 }) => {
-  const latest = details?.latest;
-  const last = details?.check.last_attempt_at;
-  let status = "";
-  if (version === "dev") {
-    status = "a development build";
-  } else if (details?.check.error) {
-    status = `the last check failed: ${details.check.error}`;
-  } else if (details?.update?.state === "updating") {
-    status = `installing ${details.update.version}`;
-  } else if (details?.update?.state === "ready") {
-    status = `${details.update.version} is installed; restart to use it`;
-  } else if (latest && newerThan(latest.version, version)) {
-    status = `${latest.version} is available`;
-  } else if (last) {
-    status = "up to date";
-  }
-  const day = last ? dayWords(last) : "";
-  const checked = last
-    ? day === "today" || day === "yesterday"
-      ? `checked ${day} ${clockTime(last)}`
-      : `checked ${day}`
-    : "not checked yet";
   const checks = switches?.update_check;
   const auto = switches?.auto_update;
-  const autoSupported = details?.auto_update.supported ?? false;
-  const available =
-    update?.version ??
-    (latest && newerThan(latest.version, version) ? latest.version : null);
-  const updateLabel =
-    update?.state === "ready"
-      ? "Restart to update"
-      : update?.state === "failed"
-        ? "Update failed…"
-        : "Update now";
-  const locked =
-    (checks?.env !== null && checks?.env !== undefined) ||
-    (auto?.env !== null && auto?.env !== undefined);
   return (
     <>
       <section
@@ -790,150 +993,41 @@ export const AboutBlock = ({
         aria-label="Version and updates"
       >
         <div className="ib-card">
-          <div className="ib-prow">
-            <span className="ib-tile">
-              <Icon name="inbox" />
-            </span>
-            <span className="ib-txt">
-              <span className="ib-l">
-                Plannotator {version}
-                {available && update?.state !== "updating" && (
-                  <span className="ib-chip ib-chip-pri">
-                    {available} is available
-                  </span>
-                )}
-              </span>
-              <span className="ib-desc" data-update-status="">
-                {[checked, status]
-                  .filter(Boolean)
-                  .join(" · ")
-                  .replace(/^./u, (first) => first.toUpperCase())}
-                {available && onWhatsNew && (
-                  <>
-                    {" · "}
-                    <button
-                      type="button"
-                      className="ib-lnk"
-                      onClick={() => {
-                        onWhatsNew(available);
-                      }}
-                    >
-                      What&apos;s new in {available}
-                    </button>
-                  </>
-                )}
-              </span>
-            </span>
-            <span className="ib-ctl">
-              {update && onUpdate && (
-                <button
-                  type="button"
-                  className="ib-btn ib-sm ib-pri"
-                  onClick={onUpdate}
-                  disabled={update.state === "updating"}
-                  data-about-update=""
-                >
-                  {update.state === "updating" ? "Updating…" : updateLabel}
-                </button>
-              )}
-              <button
-                type="button"
-                className="ib-btn ib-sm"
-                onClick={onCheckNow}
-                disabled={checking || version === "dev"}
-              >
-                {checking ? "Checking…" : "Check now"}
-              </button>
-            </span>
-          </div>
-          <div className="ib-prow">
-            <span className="ib-txt">
-              <span className="ib-l" id="ib-upd-check">
-                Tell me when a new version is out
-              </span>
-              <span className="ib-desc">Once a day, from this computer</span>
-            </span>
-            <span className="ib-ctl">
-              <button
-                type="button"
-                role="switch"
-                className="ib-sw"
-                aria-checked={checks?.on ?? true}
-                aria-labelledby="ib-upd-check"
-                disabled={!checks || checks.env !== null}
-                onClick={() => {
-                  onToggle({ update_check: !(checks?.on ?? true) });
-                }}
-              />
-            </span>
-          </div>
-          <div className="ib-prow">
-            <span className="ib-txt">
-              <span className="ib-l" id="ib-upd-auto">
-                Keep Plannotator up to date
-              </span>
-              <span className="ib-desc">
-                {autoSupported
-                  ? checks && !checks.on
-                    ? "Needs update checks"
-                    : "Installs new versions automatically"
-                  : "Only for the binary the install script manages"}
-              </span>
-            </span>
-            <span className="ib-ctl">
-              <button
-                type="button"
-                role="switch"
-                className="ib-sw"
-                aria-checked={auto?.on ?? false}
-                aria-labelledby="ib-upd-auto"
-                disabled={
-                  !auto ||
-                  auto.env !== null ||
-                  !autoSupported ||
-                  (checks !== undefined && !checks.on)
-                }
-                onClick={() => {
-                  onToggle({ auto_update: !(auto?.on ?? false) });
-                }}
-              />
-            </span>
-          </div>
+          <VersionRow
+            version={version}
+            details={details}
+            checking={checking}
+            update={update}
+            onCheckNow={onCheckNow}
+            onUpdate={onUpdate}
+            onWhatsNew={onWhatsNew}
+          />
+          <SwitchRow
+            id="ib-upd-check"
+            title="Tell me when a new version is out"
+            words="Once a day, from this computer"
+            on={checks?.on ?? true}
+            disabled={!checks || checks.env !== null}
+            onChange={(next) => {
+              onToggle({ update_check: next });
+            }}
+          />
+          <AutoUpdateRow
+            checks={checks}
+            auto={auto}
+            supported={details?.auto_update.supported ?? false}
+            onChange={(next) => {
+              onToggle({ auto_update: next });
+            }}
+          />
         </div>
         <div className="ib-note">
           <Icon name="info" />
-          {locked
-            ? checks?.env !== null && checks?.env !== undefined
-              ? `PLANNOTATOR_UPDATE_CHECK is set in this Inbox's environment, so update checks are ${checks.env ? "on" : "off"}.`
-              : `PLANNOTATOR_AUTO_UPDATE is set in this Inbox's environment, so automatic updates are ${auto?.env ? "on" : "off"}.`
-            : "Off makes no request to GitHub at all. Check now always asks."}
+          {switchesNote(checks?.env, auto?.env)}
         </div>
-        {error && <div className="ib-error">{error}</div>}
+        {hasText(error) && <div className="ib-error">{error}</div>}
       </section>
-      {where && (
-        <section className="ib-sgroup" aria-labelledby="ib-g-where">
-          <h2 id="ib-g-where">Where things are</h2>
-          <div className="ib-card">
-            <div className="ib-prow">
-              <span className="ib-txt">
-                <span className="ib-l">Data</span>
-                <span className="ib-desc">
-                  <code>{where.data}</code>
-                </span>
-              </span>
-            </div>
-            <div className="ib-prow">
-              <span className="ib-txt">
-                <span className="ib-l">MCP for other agents</span>
-                <span className="ib-desc">
-                  <code>{where.mcpUrl}</code> · or the command{" "}
-                  <code>{where.mcpCommand}</code>
-                </span>
-              </span>
-            </div>
-          </div>
-        </section>
-      )}
+      {where && <WhereThingsAre where={where} />}
     </>
   );
 };

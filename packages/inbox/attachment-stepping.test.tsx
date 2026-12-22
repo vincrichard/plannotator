@@ -21,14 +21,34 @@ import type { Root } from "react-dom/client";
 
 import { attachmentSequence, stepAnnouncement } from "./stepping";
 import type { AttachmentStep } from "./stepping";
+import { actAsync, eachInTurn, pause } from "./testing/act";
+import { messageWith } from "./testing/fixtures";
+import {
+  NoDom,
+  bodyText,
+  find,
+  findAs,
+  focused,
+  hasDom,
+  isObject,
+  isText,
+  must,
+  mustHtml,
+  noop,
+  parseJson,
+  stubFetch,
+  typeInto,
+} from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
-const { AttachmentPane } = (
-  hasDom ? await import("./components/attachment-pane") : {}
-) as typeof import("./components/attachment-pane");
-const { ImageAttachmentView } = (
-  hasDom ? await import("./components/image-attachment-view") : {}
-) as typeof import("./components/image-attachment-view");
+const attachmentPaneModule = hasDom
+  ? await import("./components/attachment-pane")
+  : null;
+const AttachmentPane = attachmentPaneModule?.AttachmentPane ?? NoDom;
+const imageAttachmentViewModule = hasDom
+  ? await import("./components/image-attachment-view")
+  : null;
+const ImageAttachmentView =
+  imageAttachmentViewModule?.ImageAttachmentView ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -51,14 +71,14 @@ const M2 = "msg_01K7M2MMMMMMMMMMMMMMMMMMMM";
 const file = (
   id: string,
   name: string,
-  kind: string,
+  kind: InboxAttachmentState["kind"],
   messageId: string,
   extra: Partial<InboxAttachmentState> = {}
 ): InboxAttachmentState => ({
   id,
   name,
   path: `/work/shop/${name}`,
-  kind: kind as InboxAttachmentState["kind"],
+  kind,
   named_path: null,
   sent_sha256: "a".repeat(64),
   size: 1000,
@@ -99,7 +119,7 @@ const shotB = file(
 const zip = file("att_01K7DDDDDDDDDDDDDDDDDDDDDD", "fixtures.zip", "file", M2);
 
 const message = (id: string, createdAt: string): InboxMessageWire =>
-  ({
+  messageWith({
     id,
     created_at: createdAt,
     author: {
@@ -108,7 +128,7 @@ const message = (id: string, createdAt: string): InboxMessageWire =>
       session: "ses_a",
       name: "Claude",
     },
-  }) as unknown as InboxMessageWire;
+  });
 
 // The model lists files in any order; the thread's order is message by message.
 const STEPS: AttachmentStep[] = attachmentSequence(
@@ -151,10 +171,21 @@ test("a step announces position, name, kind, a change, and the message it came i
   );
 });
 
+interface SavedAnnotation {
+  attachment_id: string;
+  annotation: { id: string; text?: string };
+}
+const isSavedAnnotation = (value: unknown): value is SavedAnnotation =>
+  isObject(value) &&
+  isText(value.attachment_id) &&
+  isObject(value.annotation) &&
+  isText(value.annotation.id);
+const saves = async () => await Promise.resolve(true);
+
 interface Harness {
   steps: { id: string; version: string }[];
   closed: number;
-  saved: object[];
+  saved: SavedAnnotation[];
 }
 
 /** The pane as the thread drives it: a step opens the next file in place. */
@@ -172,7 +203,6 @@ const Pane = ({
   phone?: boolean;
 }) => {
   const [open, setOpen] = useState(start);
-  const noop = () => {};
   const all = steps.map((s) => s.attachment);
   return (
     <AttachmentPane
@@ -191,29 +221,34 @@ const Pane = ({
       onSaved={noop}
       onRemoved={noop}
       onOpenAt={noop}
-      onClose={() => harness.closed++}
+      onClose={() => {
+        closed(harness);
+      }}
       strip={{ picks: 0, annotations: 0, onBack: noop, onWriteReply: noop }}
       steps={steps}
       phone={phone}
       onStep={(id, version) => {
         harness.steps.push({ id, version });
-        setOpen(all.find((a) => a.id === id)!);
+        setOpen(must(all.find((a) => a.id === id)));
       }}
     />
   );
 };
 
-async function render(node: React.ReactNode) {
+const render = async (node: React.ReactNode) => {
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await actAsync(() => {
+    root = createRoot(must(host));
     root.render(node);
   });
-}
+};
 
-const pane = () => host!.querySelector<HTMLElement>("[data-attachment-pane]")!;
-const openId = () => pane().getAttribute("data-attachment-pane");
+const pane = () => find(must(host), "[data-attachment-pane]");
+const openId = () => pane().dataset.attachmentPane;
+const closed = (harness: Harness) => {
+  harness.closed += 1;
+};
 const harnessOf = (): Harness => ({ steps: [], closed: 0, saved: [] });
 
 /** A keydown as the browser sends it, from `target`. */
@@ -226,18 +261,14 @@ const key = async (
     cancelable: true,
     ...init,
   });
-  await act(async () => {
+  await actAsync(() => {
     target.dispatchEvent(event);
   });
   return event;
 };
 
 const settle = async () => {
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 60);
-    });
-  });
+  await pause(60);
 };
 
 test.skipIf(!hasDom)(
@@ -246,49 +277,49 @@ test.skipIf(!hasDom)(
     const harness = harnessOf();
     await render(<Pane start={shotA} harness={harness} />);
     expect(
-      host!.querySelector("[data-step-label]")!.getAttribute("aria-label")
+      find(must(host), "[data-step-label]").getAttribute("aria-label")
     ).toBe("1 of 4, desktop.png. Show all attachments");
-    const prev = host!.querySelector<HTMLButtonElement>("[data-step-prev]")!;
+    const prev = findAs(must(host), "[data-step-prev]", HTMLButtonElement);
     expect(prev.getAttribute("aria-disabled")).toBe("true");
     expect(prev.getAttribute("aria-label")).toBe("Previous attachment");
     expect(
-      host!.querySelector("[data-step-next]")!.getAttribute("aria-label")
+      find(must(host), "[data-step-next]").getAttribute("aria-label")
     ).toBe("Next attachment: refund-policy.pdf");
 
     // [ at the first file: no step, the note.
     await key(pane(), { key: "[" });
     expect(harness.steps).toEqual([]);
-    expect(host!.querySelector("[data-step-end-note]")!.textContent).toBe(
+    expect(find(must(host), "[data-step-end-note]").textContent).toBe(
       "First attachment in this thread"
     );
 
-    for (const expected of [spec, shotB, zip]) {
+    await eachInTurn([spec, shotB, zip], async (expected) => {
       await key(pane(), { key: "]" });
       expect(openId()).toBe(expected.id);
-    }
+    });
     // Across messages: the message it came in is announced.
     await settle();
-    expect(host!.querySelector("[data-step-live]")!.textContent).toMatch(
+    expect(find(must(host), "[data-step-live]").textContent).toMatch(
       /^4 of 4, fixtures\.zip, ZIP file, from Claude's /u
     );
     expect(pane().getAttribute("aria-label")).toBe(
       "fixtures.zip, attachment 4 of 4"
     );
     // The end: › greys with aria-disabled (focusable), ] stops, and the note says so.
-    const next = host!.querySelector<HTMLButtonElement>("[data-step-next]")!;
+    const next = findAs(must(host), "[data-step-next]", HTMLButtonElement);
     expect(next.getAttribute("aria-disabled")).toBe("true");
     expect(next.disabled).toBe(false);
     expect(next.getAttribute("aria-label")).toBe("Next attachment");
-    await act(async () => {
+    await actAsync(() => {
       next.click();
     });
     expect(openId()).toBe(zip.id);
     expect(harness.steps).toHaveLength(3);
-    expect(host!.querySelector("[data-step-end-note]")!.textContent).toBe(
+    expect(find(must(host), "[data-step-end-note]").textContent).toBe(
       "Last attachment in this thread"
     );
     await settle();
-    expect(host!.querySelector("[data-step-live]")!.textContent).toBe(
+    expect(find(must(host), "[data-step-live]").textContent).toBe(
       "Last attachment in this thread"
     );
     // ← goes back.
@@ -305,9 +336,9 @@ test.skipIf(!hasDom)(
     // Typing in a field: [ ] and the arrows are text.
     const field = document.createElement("textarea");
     pane().append(field);
-    for (const k of ["]", "[", "ArrowRight"]) {
+    await eachInTurn(["]", "[", "ArrowRight"], async (k) => {
       await key(field, { key: k });
-    }
+    });
     const input = document.createElement("input");
     pane().append(input);
     await key(input, { key: "]" });
@@ -327,19 +358,20 @@ test.skipIf(!hasDom)(
     await key(pane(), { key: "ArrowRight", shiftKey: true });
     // The diagram canvas pans with arrows (] still steps from it).
     const canvas = document.createElement("div");
-    canvas.setAttribute("data-diagram-canvas", "");
+    canvas.dataset.diagramCanvas = "";
     canvas.tabIndex = 0;
     pane().append(canvas);
     await key(canvas, { key: "ArrowRight" });
     // A menu, a listbox, a tab list keep their arrows.
-    for (const role of ["menu", "listbox", "tablist", "radiogroup", "slider"]) {
+    const owners = ["menu", "listbox", "tablist", "radiogroup", "slider"];
+    await eachInTurn(owners, async (role) => {
       const owner = document.createElement("div");
       owner.setAttribute("role", role);
       const inner = document.createElement("button");
       owner.append(inner);
       pane().append(owner);
       await key(inner, { key: "ArrowRight" });
-    }
+    });
     // A handler already used the arrow.
     const used = new KeyboardEvent("keydown", {
       key: "ArrowRight",
@@ -347,7 +379,7 @@ test.skipIf(!hasDom)(
       cancelable: true,
     });
     used.preventDefault();
-    await act(async () => {
+    await actAsync(() => {
       pane().dispatchEvent(used);
     });
     // A text selection in the document: the arrows are the person's.
@@ -356,9 +388,9 @@ test.skipIf(!hasDom)(
     pane().append(text);
     const range = document.createRange();
     range.selectNodeContents(text);
-    window.getSelection()!.addRange(range);
+    must(window.getSelection()).addRange(range);
     await key(pane(), { key: "ArrowRight" });
-    window.getSelection()!.removeAllRanges();
+    must(window.getSelection()).removeAllRanges();
     expect(harness.steps).toEqual([]);
 
     // None of that held: ] from the diagram canvas steps, and a plain → steps.
@@ -384,7 +416,6 @@ test.skipIf(!hasDom)(
       },
     });
     try {
-      const noop = () => {};
       // At its own size and wider than the stage: the stage claims the arrows.
       await render(
         <ImageAttachmentView
@@ -393,21 +424,19 @@ test.skipIf(!hasDom)(
           annotations={[]}
           selectedId={null}
           readOnly={false}
-          onSave={async () => true}
+          onSave={saves}
           onError={noop}
           initialFit="actual"
         />
       );
-      expect(
-        host!.querySelector(".ib-imgstage")!.getAttribute("data-fit")
-      ).toBe("actual");
-      expect(
-        host!.querySelector(".ib-imgstage")!.getAttribute("data-claims-arrows")
-      ).toBe("true");
+      expect(find(must(host), ".ib-imgstage").dataset.fit).toBe("actual");
+      expect(find(must(host), ".ib-imgstage").dataset.claimsArrows).toBe(
+        "true"
+      );
       act(() => {
-        root!.unmount();
+        must(root).unmount();
       });
-      host!.remove();
+      must(host).remove();
       // Fitted: it does not.
       await render(
         <ImageAttachmentView
@@ -416,32 +445,29 @@ test.skipIf(!hasDom)(
           annotations={[]}
           selectedId={null}
           readOnly={false}
-          onSave={async () => true}
+          onSave={saves}
           onError={noop}
         />
       );
       expect(
-        host!.querySelector(".ib-imgstage")!.hasAttribute("data-claims-arrows")
+        find(must(host), ".ib-imgstage").dataset.claimsArrows !== undefined
       ).toBe(false);
       act(() => {
-        root!.unmount();
+        must(root).unmount();
       });
-      host!.remove();
+      must(host).remove();
     } finally {
       if (own) {
         Object.defineProperty(HTMLElement.prototype, "scrollWidth", own);
       } else {
-        delete (HTMLElement.prototype as unknown as Record<string, unknown>)
-          .scrollWidth;
+        Reflect.deleteProperty(HTMLElement.prototype, "scrollWidth");
       }
     }
 
     // In the pane, a part that claims the arrows keeps them; ] still steps.
     const harness = harnessOf();
     await render(<Pane start={shotA} harness={harness} />);
-    host!
-      .querySelector(".ib-imgstage")!
-      .setAttribute("data-claims-arrows", "true");
+    find(must(host), ".ib-imgstage").dataset.claimsArrows = "true";
     await key(pane(), { key: "ArrowRight" });
     expect(harness.steps).toEqual([]);
     await key(pane(), { key: "]" });
@@ -472,64 +498,63 @@ test.skipIf(!hasDom)(
   async () => {
     const harness = harnessOf();
     await render(<Pane start={shotA} harness={harness} />);
-    const labelButton =
-      host!.querySelector<HTMLButtonElement>("[data-step-label]")!;
-    await act(async () => {
+    const labelButton = findAs(
+      must(host),
+      "[data-step-label]",
+      HTMLButtonElement
+    );
+    await actAsync(() => {
       labelButton.click();
     });
-    const list = host!.querySelector<HTMLElement>('[role="menu"]')!;
+    const list = find(must(host), '[role="menu"]');
     expect(labelButton.getAttribute("aria-expanded")).toBe("true");
     expect(
-      [...list.querySelectorAll('[role="menuitemradio"]')].map((i) =>
-        i.getAttribute("data-step-item")
+      [...list.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].map(
+        (i) => i.dataset.stepItem
       )
     ).toEqual(STEPS.map((s) => s.attachment.id));
-    expect(list.querySelectorAll(".ib-stepgroup")).toHaveLength(2);
-    expect(
-      list
-        .querySelector('[aria-checked="true"]')!
-        .getAttribute("data-step-item")
-    ).toBe(shotA.id);
+    expect(list.querySelectorAll<HTMLElement>(".ib-stepgroup")).toHaveLength(2);
+    expect(find(list, '[aria-checked="true"]').dataset.stepItem).toBe(shotA.id);
     // The open file's item has focus; ] does not step under the list.
-    expect(document.activeElement?.getAttribute("data-step-item")).toBe(
-      shotA.id
-    );
+    expect(focused()?.dataset.stepItem).toBe(shotA.id);
     await key(pane(), { key: "]" });
     expect(harness.steps).toEqual([]);
-    await key(document.activeElement!, { key: "End" });
-    expect(document.activeElement?.getAttribute("data-step-item")).toBe(zip.id);
-    await act(async () => {
-      (document.activeElement as HTMLElement).click();
+    await key(must(document.activeElement), { key: "End" });
+    expect(focused()?.dataset.stepItem).toBe(zip.id);
+    await actAsync(() => {
+      mustHtml(document.activeElement).click();
     });
     expect(openId()).toBe(zip.id);
-    expect(host!.querySelector('[role="menu"]')).toBeNull();
+    expect(must(host).querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(
-      host!.querySelector("[data-step-label]")
+      must(host).querySelector("[data-step-label]")
     );
     // Escape closes it and hands focus back to the label.
-    await act(async () => {
-      host!.querySelector<HTMLButtonElement>("[data-step-label]")!.click();
+    await actAsync(() => {
+      findAs(must(host), "[data-step-label]", HTMLButtonElement).click();
     });
-    await key(document.activeElement!, { key: "Escape" });
-    expect(host!.querySelector('[role="menu"]')).toBeNull();
+    await key(must(document.activeElement), { key: "Escape" });
+    expect(must(host).querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(
-      host!.querySelector("[data-step-label]")
+      must(host).querySelector("[data-step-label]")
     );
   }
 );
 
+const box = () =>
+  findAs(must(host), "[data-image-composer] textarea", HTMLTextAreaElement);
+
+const guard = () => must(host).querySelector<HTMLElement>("[data-step-guard]");
+
 test.skipIf(!hasDom)(
   "a typed image comment asks first: keep writing, discard, or save it and go on",
   async () => {
-    const saved: object[] = [];
-    globalThis.fetch = (async (
-      _input: RequestInfo | URL,
-      init?: RequestInit
-    ) => {
-      const body = JSON.parse(String(init?.body ?? "{}"));
-      saved.push(body);
-      return new Response(
-        JSON.stringify({
+    const saved: SavedAnnotation[] = [];
+    globalThis.fetch = stubFetch(
+      (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = parseJson(bodyText(init) ?? "{}", isSavedAnnotation);
+        saved.push(body);
+        return Response.json({
           annotation: {
             id: body.annotation.id,
             attachment_id: body.attachment_id,
@@ -538,59 +563,46 @@ test.skipIf(!hasDom)(
             annotation: body.annotation,
             message_id: M1,
           },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      );
-    }) as unknown as typeof fetch;
+        });
+      }
+    );
     const harness = harnessOf();
     await render(<Pane start={shotA} harness={harness} />);
-    const box = () =>
-      host!.querySelector<HTMLTextAreaElement>(
-        "[data-image-composer] textarea"
-      )!;
     const type = async (words: string) => {
-      const setter = Object.getOwnPropertyDescriptor(
-        HTMLTextAreaElement.prototype,
-        "value"
-      )!.set!;
-      await act(async () => {
-        setter.call(box(), words);
-        box().dispatchEvent(new Event("input", { bubbles: true }));
+      await actAsync(() => {
+        typeInto(box(), words);
       });
     };
     await type("The Pay button sits under the fold.");
-    await act(async () => {
-      host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click();
+    await actAsync(() => {
+      findAs(must(host), "[data-step-next]", HTMLButtonElement).click();
     });
-    const guard = () => host!.querySelector<HTMLElement>("[data-step-guard]");
     expect(guard()).not.toBeNull();
-    expect(guard()!.textContent).toContain(
+    expect(must(guard()).textContent).toContain(
       "Your comment on desktop.png is not saved yet."
     );
-    expect(guard()!.querySelector("[data-guard-discard]")!.textContent).toBe(
+    expect(find(must(guard()), "[data-guard-discard]").textContent).toBe(
       "Discard and go to refund-policy.pdf"
     );
     expect(document.activeElement).toBe(
-      guard()!.querySelector("[data-guard-save]")
+      must(guard()).querySelector("[data-guard-save]")
     );
     expect(harness.steps).toEqual([]);
     // The row owns the keys while it is open.
     await key(pane(), { key: "]" });
     expect(harness.steps).toEqual([]);
     // Esc is Keep writing: the text is focused, the cursor at its end.
-    await key(guard()!.querySelector("[data-guard-save]")!, { key: "Escape" });
+    await key(find(must(guard()), "[data-guard-save]"), { key: "Escape" });
     expect(guard()).toBeNull();
     expect(document.activeElement).toBe(box());
     expect(box().selectionStart).toBe(box().value.length);
 
     // Discard: the file changes and the next image's box starts empty.
-    await act(async () => {
-      host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click();
+    await actAsync(() => {
+      findAs(must(host), "[data-step-next]", HTMLButtonElement).click();
     });
-    await act(async () => {
-      guard()!
-        .querySelector<HTMLButtonElement>("[data-guard-discard]")!
-        .click();
+    await actAsync(() => {
+      findAs(must(guard()), "[data-guard-discard]", HTMLButtonElement).click();
     });
     expect(openId()).toBe(spec.id);
     expect(saved).toEqual([]);
@@ -602,38 +614,32 @@ test.skipIf(!hasDom)(
     await type("Move it above the fold.");
     await key(pane(), { key: "]" });
     expect(guard()).not.toBeNull();
-    await act(async () => {
-      guard()!.querySelector<HTMLButtonElement>("[data-guard-save]")!.click();
+    await actAsync(() => {
+      findAs(must(guard()), "[data-guard-save]", HTMLButtonElement).click();
     });
     await settle();
     expect(openId()).toBe(zip.id);
     expect(saved).toHaveLength(1);
-    expect((saved[0] as { attachment_id: string }).attachment_id).toBe(
-      shotB.id
-    );
-    expect((saved[0] as { annotation: { text: string } }).annotation.text).toBe(
-      "Move it above the fold."
-    );
+    expect(must(saved[0]).attachment_id).toBe(shotB.id);
+    expect(must(saved[0]).annotation.text).toBe("Move it above the fold.");
 
     // Close asks too.
     await key(pane(), { key: "[" });
     expect(openId()).toBe(shotB.id);
     await type("One more thought.");
-    await act(async () => {
-      host!
-        .querySelector<HTMLButtonElement>(
-          '[aria-label="Close checkout-mobile.png"]'
-        )!
-        .click();
+    await actAsync(() => {
+      findAs(
+        must(host),
+        '[aria-label="Close checkout-mobile.png"]',
+        HTMLButtonElement
+      ).click();
     });
     expect(harness.closed).toBe(0);
-    expect(guard()!.querySelector("[data-guard-discard]")!.textContent).toBe(
+    expect(find(must(guard()), "[data-guard-discard]").textContent).toBe(
       "Discard and close the file"
     );
-    await act(async () => {
-      guard()!
-        .querySelector<HTMLButtonElement>("[data-guard-discard]")!
-        .click();
+    await actAsync(() => {
+      findAs(must(guard()), "[data-guard-discard]", HTMLButtonElement).click();
     });
     expect(harness.closed).toBe(1);
   }
@@ -643,14 +649,14 @@ test.skipIf(!hasDom)(
   "the header drops the file name when the thread has more than one file; one file keeps it and has no stepper",
   async () => {
     await render(<Pane start={shotA} harness={harnessOf()} />);
-    expect(host!.querySelector("[data-header-name]")).toBeNull();
-    expect(host!.querySelector("[data-step-name]")!.textContent).toBe(
+    expect(must(host).querySelector("[data-header-name]")).toBeNull();
+    expect(find(must(host), "[data-step-name]").textContent).toBe(
       "desktop.png"
     );
     act(() => {
-      root!.unmount();
+      must(root).unmount();
     });
-    host!.remove();
+    must(host).remove();
 
     const only = attachmentSequence(
       [message(M1, "2026-10-10T10:42:00.000Z")],
@@ -659,32 +665,33 @@ test.skipIf(!hasDom)(
     await render(
       <Pane start={shotA} harness={harnessOf()} steps={only} full={false} />
     );
-    expect(host!.querySelector("[data-header-name]")!.textContent).toBe(
+    expect(find(must(host), "[data-header-name]").textContent).toBe(
       "desktop.png"
     );
-    expect(host!.querySelector("[data-attachment-stepper]")).toBeNull();
+    expect(must(host).querySelector("[data-attachment-stepper]")).toBeNull();
     // Beside the thread with one file there is no bar at all.
-    expect(host!.querySelector("[data-view-foot]")).toBeNull();
+    expect(must(host).querySelector("[data-view-foot]")).toBeNull();
     expect(pane().getAttribute("aria-label")).toBe("desktop.png");
   }
 );
+
+const wide = (el: HTMLElement) => {
+  el.style.overflowX = "auto";
+  Object.defineProperty(el, "scrollWidth", {
+    configurable: true,
+    get: () => 2000,
+  });
+  Object.defineProperty(el, "clientWidth", {
+    configurable: true,
+    get: () => 600,
+  });
+};
 
 test.skipIf(!hasDom)(
   "the arrows stand down inside a block that scrolls sideways, through a shadow root too",
   async () => {
     const harness = harnessOf();
     await render(<Pane start={spec} harness={harness} />);
-    const wide = (el: HTMLElement) => {
-      el.style.overflowX = "auto";
-      Object.defineProperty(el, "scrollWidth", {
-        configurable: true,
-        get: () => 2000,
-      });
-      Object.defineProperty(el, "clientWidth", {
-        configurable: true,
-        get: () => 600,
-      });
-    };
     const block = document.createElement("pre");
     wide(block);
     const line = document.createElement("code");
@@ -715,15 +722,17 @@ test.skipIf(!hasDom)(
   async () => {
     const harness = harnessOf();
     await render(<Pane start={zip} harness={harness} phone />);
-    const label = host!.querySelector<HTMLButtonElement>("[data-step-label]")!;
+    const label = findAs(must(host), "[data-step-label]", HTMLButtonElement);
     expect(label.textContent).toContain("4 of 4");
-    await act(async () => {
-      host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click();
+    await actAsync(() => {
+      findAs(must(host), "[data-step-next]", HTMLButtonElement).click();
     });
-    const note = host!.querySelector("[data-step-end-note]")!;
+    const note = find(must(host), "[data-step-end-note]");
     expect(note.textContent).toBe("Last attachment in this thread");
     expect(label.contains(note)).toBe(true);
     expect(label.textContent).not.toContain("4 of 4");
-    expect(host!.querySelectorAll("[data-step-end-note]")).toHaveLength(1);
+    expect(
+      must(host).querySelectorAll<HTMLElement>("[data-step-end-note]")
+    ).toHaveLength(1);
   }
 );

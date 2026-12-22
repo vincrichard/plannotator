@@ -13,7 +13,9 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { postToShell } from "./bridge";
 
 // `#surface-guide-reader` is packages/inbox/guide/surface-guide-reader.tsx (package.json `imports`).
-const SurfaceGuideReader = lazy(() => import("#surface-guide-reader"));
+const SurfaceGuideReader = lazy(
+  async () => await import("#surface-guide-reader")
+);
 
 interface Props {
   open: SurfaceOpenGuide;

@@ -18,6 +18,7 @@ import {
   recordQuote,
   recordTag,
 } from "./attachments";
+import { attachmentWith } from "./testing/fixtures";
 
 const comments: [
   CodeAnnotation,
@@ -100,7 +101,7 @@ const record = (
     line_start: annotation.lineStart,
     line_end: annotation.lineEnd,
   },
-  annotation: annotation as unknown as Record<string, unknown>,
+  annotation: { ...annotation },
   created_at: "2026-10-11T00:00:00.000Z",
   updated_at: "2026-10-11T00:00:00.000Z",
   removed_at: null,
@@ -144,12 +145,12 @@ describe("guided-review comments as feedback", () => {
     const both = attachmentFeedback(
       [files, record(comments[0])],
       [
-        {
+        attachmentWith({
           id: "att_1",
           path: "/p/notes.md",
           name: "notes.md",
           kind: "markdown",
-        } as never,
+        }),
       ],
       new Map([["att_1\0current", "# Notes\n"]]),
       "/p"
@@ -161,12 +162,12 @@ describe("guided-review comments as feedback", () => {
       attachmentFeedback(
         [files],
         [
-          {
+          attachmentWith({
             id: "att_1",
             path: "/p/notes.md",
             name: "notes.md",
             kind: "markdown",
-          } as never,
+          }),
         ],
         new Map(),
         "/p"

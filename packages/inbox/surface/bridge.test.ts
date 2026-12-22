@@ -6,17 +6,23 @@
  */
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
+import {
+  isObject,
+  parseObject,
+  readGlobal,
+  setGlobal,
+} from "../testing/helpers";
 import { listenToShell, postToShell } from "./bridge";
 
 // The bridge needs only a global `window`, not a DOM: the default run has no
 // happy-dom, so globalThis stands in for it here (this file runs in every sweep).
 const borrowed = typeof window === "undefined";
 if (borrowed) {
-  (globalThis as { window?: unknown }).window = globalThis;
+  setGlobal("window", globalThis);
 }
 afterAll(() => {
   if (borrowed) {
-    delete (globalThis as { window?: unknown }).window;
+    Reflect.deleteProperty(globalThis, "window");
   }
 });
 
@@ -24,13 +30,17 @@ interface Channels {
   webkit?: unknown;
   plannotatorShell?: unknown;
 }
-const win = window as unknown as Channels;
+const win: Channels & Window = window;
 
 const webkitChannel = (): unknown[] => {
   const got: unknown[] = [];
   win.webkit = {
     messageHandlers: {
-      plannotatorSurface: { postMessage: (m: unknown) => got.push(m) },
+      plannotatorSurface: {
+        postMessage: (m: unknown) => {
+          got.push(m);
+        },
+      },
     },
   };
   return got;
@@ -38,7 +48,11 @@ const webkitChannel = (): unknown[] => {
 
 const androidChannel = (): unknown[] => {
   const got: unknown[] = [];
-  win.plannotatorShell = { postMessage: (m: unknown) => got.push(m) };
+  win.plannotatorShell = {
+    postMessage: (m: unknown) => {
+      got.push(m);
+    },
+  };
   return got;
 };
 
@@ -46,6 +60,15 @@ afterEach(() => {
   delete win.webkit;
   delete win.plannotatorShell;
 });
+
+/** What the shell does: hand the page a message. */
+const fromShell = (message: object) => {
+  const surface = readGlobal("plannotatorSurface");
+  if (!isObject(surface) || typeof surface.receive !== "function") {
+    throw new TypeError("Expected the surface to listen");
+  }
+  Reflect.apply(surface.receive, surface, [message]);
+};
 
 describe("postToShell", () => {
   test("iOS: the message object goes to the WebKit handler with its version", () => {
@@ -59,7 +82,7 @@ describe("postToShell", () => {
     postToShell({ type: "selection", quote: "retries on 409", draft: null });
     expect(got).toHaveLength(1);
     expect(typeof got[0]).toBe("string");
-    expect(JSON.parse(got[0] as string)).toEqual({
+    expect(parseObject(String(got[0]))).toEqual({
       v: 1,
       type: "selection",
       quote: "retries on 409",
@@ -97,13 +120,11 @@ describe("listenToShell on Android", () => {
   test("a message in another bridge version is answered with error over plannotatorShell", () => {
     const got = androidChannel();
     const seen: unknown[] = [];
-    const stop = listenToShell((m) => seen.push(m));
+    const stop = listenToShell((m) => {
+      seen.push(m);
+    });
     try {
-      (
-        window as unknown as {
-          plannotatorSurface: { receive: (m: unknown) => void };
-        }
-      ).plannotatorSurface.receive({
+      fromShell({
         v: 2,
         type: "set_mode",
         mode: "interact",
@@ -113,7 +134,7 @@ describe("listenToShell on Android", () => {
     }
     expect(seen).toEqual([]);
     expect(got).toHaveLength(1);
-    expect(JSON.parse(got[0] as string)).toMatchObject({
+    expect(parseObject(String(got[0]))).toMatchObject({
       v: 1,
       type: "error",
       code: "bridge_version",

@@ -6,6 +6,7 @@ import type { ProjectFolder } from "../api";
 import { connectPrompt } from "../connect-prompt";
 import { formatCount } from "../format";
 import { Icon } from "../icons";
+import { noCleanup, useOnLayoutChange } from "../lifecycle";
 import { openSearchAriaKeys, openSearchHint } from "../search/search-shortcut";
 import { useSidebar } from "../shell/sidebar";
 import { useInboxTheme } from "../theme";
@@ -55,16 +56,22 @@ export interface SidebarProps {
  * Whether a scroll area has more below what it shows: the project list fades
  * at its foot while it does, so a list cut mid-name says it scrolls.
  */
-const useMoreBelow = <T extends HTMLElement>(deps: unknown) => {
-  const ref = useRef<T>(null);
+const moreBelow = (area: HTMLElement): boolean =>
+  area.scrollTop + area.clientHeight < area.scrollHeight - 1;
+const useMoreBelow = (count: number) => {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [more, setMore] = useState(false);
+  useOnLayoutChange(count, () => {
+    if (el) {
+      setMore(moreBelow(el));
+    }
+  });
   useLayoutEffect(() => {
-    const el = ref.current;
     if (!el) {
-      return;
+      return noCleanup;
     }
     const read = () => {
-      setMore(el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+      setMore(moreBelow(el));
     };
     read();
     el.addEventListener("scroll", read, { passive: true });
@@ -75,8 +82,8 @@ const useMoreBelow = <T extends HTMLElement>(deps: unknown) => {
       el.removeEventListener("scroll", read);
       observer?.disconnect();
     };
-  }, [deps]);
-  return [ref, more] as const;
+  }, [el]);
+  return [setEl, more] as const;
 };
 
 /**
@@ -87,9 +94,7 @@ const useMoreBelow = <T extends HTMLElement>(deps: unknown) => {
 export const Sidebar = (props: SidebarProps) => {
   const firstRun = props.projects.length === 0;
   const { setOpenMobile } = useSidebar();
-  const [projsRef, moreProjects] = useMoreBelow<HTMLDivElement>(
-    props.projects.length
-  );
+  const [projsRef, moreProjects] = useMoreBelow(props.projects.length);
   const pick = (go: () => void) => () => {
     setOpenMobile(false);
     go();
@@ -191,7 +196,7 @@ export const Sidebar = (props: SidebarProps) => {
         )}
       </div>
       <div className="ib-side-foot">
-        {props.soundNeedsClick && (
+        {props.soundNeedsClick === true && (
           // The click itself is what allows sound (sound.ts listens for the first one anywhere in the tab).
           <button type="button" className="ib-sound-hint" data-sound-hint="">
             <Icon name="clickHere" />
@@ -236,6 +241,12 @@ export const CONNECT_COPIED_ANNOUNCEMENT = "Connect prompt copied.";
 export const CONNECT_COPY_FAILED_ANNOUNCEMENT =
   "Couldn't copy the connect prompt.";
 
+const COPY_STATES = {
+  idle: { icon: "copy", label: "Copy connect prompt" },
+  copied: { icon: "check", label: "Copied" },
+  failed: { icon: "warn", label: "Couldn't copy" },
+} as const;
+
 /**
  * "Copy connect prompt" (owner approval 2026-10-13, design record
  * `inbox-sidebar-connect-prompt`): one plain row above Settings that copies
@@ -245,11 +256,11 @@ export const CONNECT_COPY_FAILED_ANNOUNCEMENT =
  * on it, and a polite live region says the same. Not navigation, so the
  * phone sheet stays open to show it. Shown everywhere, the tailnet included.
  */
-function CopyConnectPrompt({
+const CopyConnectPrompt = ({
   mcpCommand,
 }: {
   mcpCommand: readonly string[] | null;
-}) {
+}) => {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const [announcement, setAnnouncement] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -263,7 +274,8 @@ function CopyConnectPrompt({
     []
   );
   const copy = async () => {
-    const mine = ++attempt.current;
+    attempt.current += 1;
+    const mine = attempt.current;
     const ok = await copyTextToClipboard(connectPrompt(mcpCommand));
     if (mine !== attempt.current) {
       return;
@@ -290,32 +302,19 @@ function CopyConnectPrompt({
         type="button"
         className="ib-nav ib-cp"
         data-connect-prompt={state}
-        onClick={() => void copy()}
+        onClick={() => {
+          void copy();
+        }}
       >
-        <Icon
-          name={
-            state === "copied" ? "check" : state === "failed" ? "warn" : "copy"
-          }
-        />
-        <span className="ib-cp-l">
-          {state === "copied"
-            ? "Copied"
-            : state === "failed"
-              ? "Couldn't copy"
-              : "Copy connect prompt"}
-        </span>
+        <Icon name={COPY_STATES[state].icon} />
+        <span className="ib-cp-l">{COPY_STATES[state].label}</span>
       </button>
-      <div
-        className="ib-sr"
-        role="status"
-        aria-live="polite"
-        data-connect-prompt-live=""
-      >
+      <output className="ib-sr" aria-live="polite" data-connect-prompt-live="">
         {announcement}
-      </div>
+      </output>
     </>
   );
-}
+};
 
 /**
  * Light or dark in one click, at the far right of the Settings row. It writes
@@ -323,7 +322,7 @@ function CopyConnectPrompt({
  * goes back to matching the system). A click here never opens Settings and
  * never closes the phone sheet or the peek.
  */
-function ThemeToggle() {
+const ThemeToggle = () => {
   const { shown, flip } = useInboxTheme();
   const next = shown === "dark" ? "light" : "dark";
   const label = `Switch to ${next} mode`;
@@ -339,4 +338,4 @@ function ThemeToggle() {
       <Icon name={next === "light" ? "sun" : "moon"} />
     </button>
   );
-}
+};

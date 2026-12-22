@@ -39,9 +39,11 @@ import type {
   ConventionalLabel,
   TokenAnnotationMeta,
 } from "@plannotator/ui/types";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { FC } from "react";
 
+import { useLatest } from "../lifecycle";
+import { noop } from "../values";
 import type ReaderShape from "./reader-module";
 import type { GuideReaderProps } from "./types";
 
@@ -49,7 +51,6 @@ import type { GuideReaderProps } from "./types";
 type SelectedLineRange = NonNullable<AllFilesCodeViewProps["pendingSelection"]>;
 
 const NO_ANNOTATIONS: never[] = [];
-const noop = () => {};
 
 /** One card's comment wiring: the review app's annotation props of `AllFilesCodeView`. */
 export interface GuideDiffComments {
@@ -80,6 +81,25 @@ export interface GuideDiffComments {
   onDeleteAnnotation: (id: string) => void;
 }
 
+const NO_COMMENTS: GuideDiffComments = {
+  annotations: NO_ANNOTATIONS,
+  selectedAnnotationId: null,
+  scrollTargetAnnotation: null,
+  pendingSelection: null,
+  onLineSelection: noop,
+  onAddAnnotationForFile: noop,
+  onEditAnnotation: noop,
+  onSelectAnnotation: noop,
+  onDeleteAnnotation: noop,
+};
+
+/** Line comments on, or a read-only diff. */
+const commentWiring = (comments: GuideDiffComments | undefined) => ({
+  readOnly: !comments,
+  commentOnly: comments !== undefined,
+  ...(comments ?? NO_COMMENTS),
+});
+
 /**
  * The diff renderer, configured from Plannotator's diff settings like guides.show's (the surface's reader draws with it too).
  * `compactTouchLayout` is the review app's own phone header (the surface passes it): the full path, its ellipsis at the leading edge
@@ -103,8 +123,7 @@ export const GuideDiff: FC<
   return (
     <AllFilesCodeView
       {...props}
-      readOnly={!comments}
-      commentOnly={!!comments}
+      {...commentWiring(comments)}
       contextExpansionAvailable={false}
       diffStyle={diffStyle}
       diffOverflow={diffOverflow}
@@ -115,15 +134,6 @@ export const GuideDiff: FC<
       expandUnchanged={expandUnchanged}
       {...(fontFamily ? { fontFamily } : {})}
       {...(fontSize ? { fontSize } : {})}
-      annotations={comments?.annotations ?? NO_ANNOTATIONS}
-      selectedAnnotationId={comments?.selectedAnnotationId ?? null}
-      scrollTargetAnnotation={comments?.scrollTargetAnnotation ?? null}
-      pendingSelection={comments?.pendingSelection ?? null}
-      onLineSelection={comments?.onLineSelection ?? noop}
-      onAddAnnotationForFile={comments?.onAddAnnotationForFile ?? noop}
-      onEditAnnotation={comments?.onEditAnnotation ?? noop}
-      onSelectAnnotation={comments?.onSelectAnnotation ?? noop}
-      onDeleteAnnotation={comments?.onDeleteAnnotation ?? noop}
     />
   );
 };
@@ -133,6 +143,23 @@ const sourceLine = (snapshot: GuideSnapshot): string =>
   [snapshot.source.repo, snapshot.source.branch, snapshot.review.gitRef]
     .filter(Boolean)
     .join(" · ");
+
+/** Where a chosen comment is, for the card and the line to bring into view. */
+const revealOf = (
+  scrollTarget: { id: string; token: number } | null,
+  annotations: readonly CodeAnnotation[]
+) => {
+  const target =
+    scrollTarget && annotations.find((a) => a.id === scrollTarget.id);
+  return target
+    ? {
+        path: target.filePath,
+        token: scrollTarget.token,
+        lineNumber: target.lineStart,
+        side: target.side,
+      }
+    : null;
+};
 
 const newCommentId = (): string =>
   `ann-guide-${typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
@@ -178,10 +205,9 @@ export default function GuideReader({
   // Line comments: the selection the toolbar opens on, as the review app keeps it (one, on the focused card).
   const [pendingSelection, setPendingSelection] =
     useState<SelectedLineRange | null>(null);
-  const commentsRef = useRef(comments);
-  commentsRef.current = comments;
-  const pendingRef = useRef(pendingSelection);
-  pendingRef.current = pendingSelection;
+
+  const commentsRef = useLatest(comments);
+  const pendingRef = useLatest(pendingSelection);
   const commentAnnotations = comments?.annotations;
   const annotations = useMemo(
     () => (commentAnnotations ? [...commentAnnotations] : NO_ANNOTATIONS),
@@ -234,7 +260,7 @@ export default function GuideReader({
       });
       setPendingSelection(null);
     },
-    [files]
+    [files, pendingRef, commentsRef]
   );
   const editComment = useCallback<GuideDiffComments["onEditAnnotation"]>(
     (id, text, suggestedCode, originalCode, conventionalLabel, decorations) => {
@@ -258,36 +284,28 @@ export default function GuideReader({
       }
       wiring.onSave(next);
     },
-    []
+    [commentsRef]
   );
   const selectComment = useCallback(
     (id: string | null) => commentsRef.current?.onSelect(id),
-    []
+    [commentsRef]
   );
   const deleteComment = useCallback(
     (id: string) => commentsRef.current?.onDelete(id),
-    []
+    [commentsRef]
   );
 
   // A comment chosen in the panel: its file's card comes into view first.
   const scrollTarget = comments?.scrollTarget ?? null;
-  const annotationsRef = useRef(annotations);
-  annotationsRef.current = annotations;
-  const revealFile = useMemo(() => {
-    if (!scrollTarget) {
-      return null;
-    }
-    const target = annotationsRef.current.find((a) => a.id === scrollTarget.id);
-    return target
-      ? {
-          path: target.filePath,
-          token: scrollTarget.token,
-          lineNumber: target.lineStart,
-          side: target.side,
-        }
-      : null;
-    // Only a new target moves the view, not an edit of the comments.
-  }, [scrollTarget]);
+  // Only a new target moves the view, not an edit of the comments.
+  const [reveal, setReveal] = useState(() => ({
+    scrollTarget,
+    file: revealOf(scrollTarget, annotations),
+  }));
+  if (reveal.scrollTarget !== scrollTarget) {
+    setReveal({ scrollTarget, file: revealOf(scrollTarget, annotations) });
+  }
+  const revealFile = reveal.file;
 
   const getDiffRendererProps = useCallback(
     ({

@@ -27,6 +27,7 @@ import { configurePlannotatorUI } from "@plannotator/ui/configure";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { attachmentFeedback } from "../attachments";
+import { noop } from "../values";
 import { listenToShell, postToShell } from "./bridge";
 import { SurfaceDocument } from "./surface-document";
 import type { SurfaceDocumentHandle } from "./surface-document";
@@ -39,18 +40,23 @@ declare const __APP_VERSION__: string;
 // wrapped (6.2).
 const memory = new Map<string, string>();
 configurePlannotatorUI({
-  serverSync: () => {},
+  serverSync: noop,
   webmcp: { enabled: false, namePrefix: "plannotator." },
   storageBackend: {
     getItem: (key) => memory.get(key) ?? null,
-    setItem: (key, value) => void memory.set(key, value),
-    removeItem: (key) => void memory.delete(key),
-  },
-  skillCatalogTransport: async () => [],
-  uploadTransport: {
-    upload: async () => {
-      throw new Error("Images cannot be added to a comment here.");
+    setItem: (key, value) => {
+      void memory.set(key, value);
     },
+    removeItem: (key) => {
+      void memory.delete(key);
+    },
+  },
+  skillCatalogTransport: async () => await Promise.resolve([]),
+  uploadTransport: {
+    upload: async () =>
+      await Promise.reject(
+        new Error("Images cannot be added to a comment here.")
+      ),
   },
 });
 configStore.set("diffStyle", "unified");
@@ -86,7 +92,7 @@ const Surface = () => {
     (message: SurfaceShellMessage) => {
       switch (message.type) {
         case "comment_selection": {
-          if (!documentRef.current?.takeSelection()) {
+          if (documentRef.current?.takeSelection() !== true) {
             postToShell({ type: "selection", quote: null, draft: null });
           }
           break;
@@ -165,6 +171,9 @@ const Surface = () => {
           documentRef.current?.remove(message.id);
           break;
         }
+        default: {
+          break;
+        }
       }
     },
     [setMode]
@@ -185,7 +194,10 @@ const Surface = () => {
       if (!event.isTrusted) {
         return;
       }
-      const link = (event.target as Element | null)?.closest?.("a[href]");
+      const link =
+        event.target instanceof Element
+          ? event.target.closest("a[href]")
+          : null;
       if (!link || event.defaultPrevented) {
         return;
       }
@@ -194,7 +206,7 @@ const Surface = () => {
         return;
       }
       event.preventDefault();
-      if (/^(https?|mailto):/iu.test(href)) {
+      if (/^(?:https?|mailto):/iu.test(href)) {
         postToShell({ type: "link", href });
       }
     };

@@ -22,14 +22,26 @@ import {
   imageCommentAnnotation,
 } from "./attachments";
 import { inboxImageSrcResolver } from "./images";
+import { actAsync, until } from "./testing/act";
+import {
+  NoDom,
+  find,
+  findAs,
+  hasDom,
+  must,
+  noop,
+  stubFetch,
+  urlOf,
+} from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
-const { AttachmentPane } = (
-  hasDom ? await import("./components/attachment-pane") : {}
-) as typeof import("./components/attachment-pane");
-const { AttachmentTiles } = (
-  hasDom ? await import("./components/attachment-tiles") : {}
-) as typeof import("./components/attachment-tiles");
+const attachmentPaneModule = hasDom
+  ? await import("./components/attachment-pane")
+  : null;
+const AttachmentPane = attachmentPaneModule?.AttachmentPane ?? NoDom;
+const attachmentTilesModule = hasDom
+  ? await import("./components/attachment-tiles")
+  : null;
+const AttachmentTiles = attachmentTilesModule?.AttachmentTiles ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -43,14 +55,14 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-async function render(node: React.ReactNode) {
+const render = async (node: React.ReactNode) => {
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await actAsync(() => {
+    root = createRoot(must(host));
     root.render(node);
   });
-}
+};
 
 const base = {
   named_path: null,
@@ -65,14 +77,14 @@ const base = {
 const file = (
   id: string,
   name: string,
-  kind: string,
+  kind: InboxAttachmentState["kind"],
   extra: Partial<InboxAttachmentState> = {}
 ): InboxAttachmentState => ({
   ...base,
   id,
   name,
   path: `/work/api/${name}`,
-  kind: kind as InboxAttachmentState["kind"],
+  kind,
   size: 81_000,
   current: { sha256: "a".repeat(64), size: 81_000, mtime: base.sent_mtime },
   ...extra,
@@ -88,7 +100,8 @@ const spec = file("att_01K7BBBBBBBBBBBBBBBBBBBBBB", "payments-api.pdf", "pdf", {
 });
 const zip = file("att_01K7CCCCCCCCCCCCCCCCCCCCCC", "fixtures.zip", "file");
 // A kind a newer Inbox might write: this window treats it as a file to download.
-const future = file("att_01K7DDDDDDDDDDDDDDDDDDDDDD", "clip.mov", "video");
+const future = file("att_01K7DDDDDDDDDDDDDDDDDDDDDD", "clip.mov", "file");
+Object.assign(future, { kind: "video" });
 
 test.skipIf(!hasDom)(
   "an image shows inline in the message and as a tile with its thumbnail, both from its image route",
@@ -98,32 +111,34 @@ test.skipIf(!hasDom)(
       <AttachmentTiles
         attachments={[shot, spec]}
         annotationCounts={new Map([[shot.path, 2]])}
-        onOpen={(a) => opened.push(a.id)}
+        onOpen={(a) => {
+          opened.push(a.id);
+        }}
       />
     );
     const route = `/api/inbox/attachments/${shot.id}/image`;
-    const inline = host!.querySelector<HTMLButtonElement>(
-      `[data-gallery-image="${shot.id}"]`
-    )!;
+    const inline = findAs(
+      must(host),
+      `[data-gallery-image="${shot.id}"]`,
+      HTMLButtonElement
+    );
     expect(inline).not.toBeNull();
     // (happy-dom fails every image load, so the frame's src is read off the frame.)
-    expect(
-      inline.querySelector(".ib-gal-frame")!.getAttribute("data-src")
-    ).toBe(route);
+    expect(find(inline, ".ib-gal-frame").dataset.src).toBe(route);
     expect(inline.getAttribute("aria-label")).toBe(
       "View checkout.png, PNG image, 2 comments"
     );
     expect(inline.textContent).toContain("1280 × 800");
-    const tile = host!.querySelector<HTMLButtonElement>(
-      `button[data-attachment-id="${shot.id}"]`
-    )!;
-    expect(tile.querySelector(".ib-thumb img")!.getAttribute("src")).toBe(
-      route
+    const tile = findAs(
+      must(host),
+      `button[data-attachment-id="${shot.id}"]`,
+      HTMLButtonElement
     );
-    await act(async () => {
+    expect(find(tile, ".ib-thumb img").getAttribute("src")).toBe(route);
+    await actAsync(() => {
       inline.click();
     });
-    await act(async () => {
+    await actAsync(() => {
       tile.click();
     });
     expect(opened).toEqual([shot.id, shot.id]);
@@ -141,24 +156,26 @@ test.skipIf(!hasDom)(
       />
     );
     for (const attachment of [spec, zip, future]) {
-      const link = host!.querySelector<HTMLAnchorElement>(
-        `[data-attachment-id="${attachment.id}"]`
-      )!;
+      const link = findAs(
+        must(host),
+        `[data-attachment-id="${attachment.id}"]`,
+        HTMLAnchorElement
+      );
       expect(link.tagName).toBe("A");
       expect(link.getAttribute("href")).toBe(
         `/api/inbox/attachments/${attachment.id}/download`
       );
       expect(link.getAttribute("download")).toBe(attachment.name);
-      expect(link.getAttribute("data-attachment-kind")).toBe(
+      expect(link.dataset.attachmentKind).toBe(
         attachment === spec ? "pdf" : "file"
       );
     }
-    expect(host!.querySelector("[data-image-gallery]")).toBeNull();
+    expect(must(host).querySelector("[data-image-gallery]")).toBeNull();
     // A changed or missing current file downloads the version that was sent.
     act(() => {
-      root!.unmount();
+      must(root).unmount();
     });
-    host!.remove();
+    must(host).remove();
     await render(
       <AttachmentTiles
         attachments={[
@@ -173,9 +190,7 @@ test.skipIf(!hasDom)(
       />
     );
     expect(
-      host!
-        .querySelector(`[data-attachment-id="${zip.id}"]`)!
-        .getAttribute("href")
+      find(must(host), `[data-attachment-id="${zip.id}"]`).getAttribute("href")
     ).toBe(`/api/inbox/attachments/${zip.id}/download?version=sent`);
   }
 );
@@ -184,11 +199,10 @@ test.skipIf(!hasDom)(
   "the image pane draws the image from its route and offers a comment box with Mark up; no text is fetched",
   async () => {
     const fetched: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      fetched.push(String(input));
+    globalThis.fetch = stubFetch((input: RequestInfo | URL) => {
+      fetched.push(urlOf(input));
       return new Response("{}", { status: 404 });
-    }) as unknown as typeof fetch;
-    const noop = () => {};
+    });
     await render(
       <AttachmentPane
         attachment={shot}
@@ -210,15 +224,15 @@ test.skipIf(!hasDom)(
         strip={{ picks: 0, annotations: 0, onBack: noop, onWriteReply: noop }}
       />
     );
-    expect(host!.querySelector(".ib-imgstage")!.getAttribute("data-src")).toBe(
+    expect(find(must(host), ".ib-imgstage").dataset.src).toBe(
       `/api/inbox/attachments/${shot.id}/image`
     );
     expect(
-      host!.querySelector("[data-image-composer] textarea")
+      must(host).querySelector("[data-image-composer] textarea")
     ).not.toBeNull();
-    expect(host!.querySelector("[data-markup-open]")).not.toBeNull();
+    expect(must(host).querySelector("[data-markup-open]")).not.toBeNull();
     expect(
-      host!.querySelector("[data-attachment-download]")!.getAttribute("href")
+      find(must(host), "[data-attachment-download]").getAttribute("href")
     ).toBe(`/api/inbox/attachments/${shot.id}/download`);
     // An image is never read as text.
     expect(fetched.filter((url) => url.includes("/view"))).toEqual([]);
@@ -229,18 +243,15 @@ test.skipIf(!hasDom)(
   "a text file too large to show (413 attachment_too_large) opens as the Download card",
   async () => {
     const log = file("att_01K7GGGGGGGGGGGGGGGGGGGGGG", "worker.log", "text");
-    globalThis.fetch = (async () =>
-      new Response(
-        JSON.stringify({
+    globalThis.fetch = stubFetch(() =>
+      Response.json(
+        {
           error: "worker.log is too large to show here.",
           code: "attachment_too_large",
-        }),
-        {
-          status: 413,
-          headers: { "Content-Type": "application/json" },
-        }
-      )) as unknown as typeof fetch;
-    const noop = () => {};
+        },
+        { status: 413 }
+      )
+    );
     await render(
       <AttachmentPane
         attachment={log}
@@ -262,27 +273,20 @@ test.skipIf(!hasDom)(
         strip={{ picks: 0, annotations: 0, onBack: noop, onWriteReply: noop }}
       />
     );
-    await act(async () => {
-      for (
-        let i = 0;
-        i < 100 && !host!.querySelector("[data-download-card]");
-        i += 1
-      ) {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 10);
-        });
-      }
-    });
-    const card = host!.querySelector("[data-download-card]")!;
+    await until(
+      () => must(host).querySelector("[data-download-card]") !== null,
+      "the download card"
+    );
+    const card = find(must(host), "[data-download-card]");
     expect(card).not.toBeNull();
-    expect(card.querySelector("a[download]")!.getAttribute("href")).toBe(
+    expect(find(card, "a[download]").getAttribute("href")).toBe(
       `/api/inbox/attachments/${log.id}/download`
     );
-    expect(host!.querySelector('[role="alert"]')).toBeNull();
+    expect(must(host).querySelector('[role="alert"]')).toBeNull();
   }
 );
 
-const renderPane = (
+const renderPane = async (
   attachment: InboxAttachmentState,
   options: {
     phone?: boolean;
@@ -290,10 +294,8 @@ const renderPane = (
     records?: InboxAnnotationRecord[];
   } = {}
 ) => {
-  globalThis.fetch = (async () =>
-    new Response("{}", { status: 404 })) as unknown as typeof fetch;
-  const noop = () => {};
-  return render(
+  globalThis.fetch = stubFetch(() => new Response("{}", { status: 404 }));
+  await render(
     <AttachmentPane
       attachment={attachment}
       attachments={[attachment, ...(options.others ?? [])]}
@@ -324,22 +326,22 @@ test.skipIf(!hasDom)(
   async () => {
     await renderPane(spec);
     expect(
-      host!
-        .querySelector("[data-attachment-pane]")!
-        .classList.contains("ib-nopanel")
+      find(must(host), "[data-attachment-pane]").classList.contains(
+        "ib-nopanel"
+      )
     ).toBe(true);
     act(() => {
-      root!.unmount();
+      must(root).unmount();
     });
-    host!.remove();
+    must(host).remove();
 
     await renderPane(spec, { phone: true });
-    expect(host!.querySelector("[data-download-card]")).not.toBeNull();
-    expect(host!.querySelector("[data-annotations-sheet]")).toBeNull();
+    expect(must(host).querySelector("[data-download-card]")).not.toBeNull();
+    expect(must(host).querySelector("[data-annotations-sheet]")).toBeNull();
     act(() => {
-      root!.unmount();
+      must(root).unmount();
     });
-    host!.remove();
+    must(host).remove();
 
     // Another file's comment: the panel lists it, so a phone keeps the button to open it.
     const note = record(
@@ -353,34 +355,38 @@ test.skipIf(!hasDom)(
     );
     await renderPane(spec, { phone: true, others: [shot], records: [note] });
     expect(
-      host!
-        .querySelector("[data-attachment-pane]")!
-        .classList.contains("ib-nopanel")
+      find(must(host), "[data-attachment-pane]").classList.contains(
+        "ib-nopanel"
+      )
     ).toBe(false);
-    const button = host!.querySelector<HTMLButtonElement>(
-      "[data-annotations-sheet]"
-    )!;
+    const button = findAs(
+      must(host),
+      "[data-annotations-sheet]",
+      HTMLButtonElement
+    );
     expect(button).not.toBeNull();
     expect(button.getAttribute("aria-label")).toMatch(/^Comments, \d+$/u);
-    const panel = host!.querySelector(".ib-apanel")!;
+    const panel = find(must(host), ".ib-apanel");
     expect(button.getAttribute("aria-controls")).toBe(panel.id);
     // The sheet's close, and Escape inside it, close it and give focus back to the button.
-    await act(async () => {
+    await actAsync(() => {
       button.click();
     });
     expect(button.getAttribute("aria-expanded")).toBe("true");
-    const close = panel.querySelector<HTMLButtonElement>(
-      'button[aria-label="Close the comments"]'
-    )!;
-    await act(async () => {
+    const close = findAs(
+      panel,
+      'button[aria-label="Close the comments"]',
+      HTMLButtonElement
+    );
+    await actAsync(() => {
       close.click();
     });
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(button);
-    await act(async () => {
+    await actAsync(() => {
       button.click();
     });
-    await act(async () => {
+    await actAsync(() => {
       close.dispatchEvent(
         new KeyboardEvent("keydown", {
           key: "Escape",
@@ -395,6 +401,12 @@ test.skipIf(!hasDom)(
 );
 
 // Row 52: a 1×1 image was blown up to a block of one colour; row 51: a panorama became a sliver.
+const thumb = (a: InboxAttachmentState) =>
+  find(must(host), `button[data-attachment-id="${a.id}"] .ib-thumb img`);
+
+const frame = (a: InboxAttachmentState) =>
+  find(must(host), `[data-gallery-image="${a.id}"] .ib-gal-frame`);
+
 test.skipIf(!hasDom)(
   "a tiny image draws at its own size in its thumbnail, and a panorama is cropped to 4:1 from the left",
   async () => {
@@ -415,44 +427,34 @@ test.skipIf(!hasDom)(
         onOpen={() => {}}
       />
     );
-    const thumb = (a: InboxAttachmentState) =>
-      host!.querySelector(
-        `button[data-attachment-id="${a.id}"] .ib-thumb img`
-      )!;
-    expect(thumb(dot).hasAttribute("data-small")).toBe(true);
-    expect(thumb(shot).hasAttribute("data-small")).toBe(false);
-    const frame = (a: InboxAttachmentState) =>
-      host!.querySelector<HTMLElement>(
-        `[data-gallery-image="${a.id}"] .ib-gal-frame`
-      )!;
+    expect(thumb(dot).dataset.small !== undefined).toBe(true);
+    expect(thumb(shot).dataset.small !== undefined).toBe(false);
     expect(frame(pano).classList.contains("ib-wide")).toBe(true);
     expect(frame(pano).getAttribute("style")).toMatch(
-      /aspect-ratio: 4( \/ 1)?;/u
+      /aspect-ratio: 4(?: \/ 1)?;/u
     );
     expect(frame(shot).classList.contains("ib-wide")).toBe(false);
   }
 );
 
-function record(
+const record = (
   attachment: InboxAttachmentState,
   annotation: object,
   id: string
-): InboxAnnotationRecord {
-  return {
-    id,
-    project_id: "prj_x",
-    thread_id: "msg_x",
-    message_id: attachment.message_id,
-    attachment_id: attachment.id,
-    path: attachment.path,
-    version: "current",
-    annotation: annotation as Record<string, unknown>,
-    created_at: base.sent_at,
-    updated_at: base.sent_at,
-    removed_at: null,
-    sent_reply_id: null,
-  };
-}
+): InboxAnnotationRecord => ({
+  id,
+  project_id: "prj_x",
+  thread_id: "msg_x",
+  message_id: attachment.message_id,
+  attachment_id: attachment.id,
+  path: attachment.path,
+  version: "current",
+  annotation: { ...annotation },
+  created_at: base.sent_at,
+  updated_at: base.sent_at,
+  removed_at: null,
+  sent_reply_id: null,
+});
 
 test("the Send feedback carries an image comment with its marked-up copy, and a code comment with its lines", () => {
   const markupPath = `/home/me/.plannotator/inbox/markups/${"b".repeat(64)}.png`;

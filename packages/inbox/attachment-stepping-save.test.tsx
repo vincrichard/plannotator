@@ -13,24 +13,44 @@
  */
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 
 import type {
   InboxAnnotationRecord,
   InboxAttachmentState,
-  InboxMessageWire,
 } from "@plannotator/core/inbox-types";
-import { act, useState } from "react";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { attachmentSequence } from "./stepping";
 import type { AttachmentStep } from "./stepping";
+import { actAsync, pause, repeat } from "./testing/act";
+import { annotationWith, messageWith } from "./testing/fixtures";
+import {
+  NoDom,
+  bodyText,
+  find,
+  findAs,
+  hasDom,
+  isNumber,
+  isObject,
+  isText,
+  must,
+  noop,
+  parseJson,
+  readGlobal,
+  setFieldValue,
+  shapeOf,
+  stubFetch,
+  stubProperty,
+  urlOf,
+} from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
-const { AttachmentPane } = (
-  hasDom ? await import("./components/attachment-pane") : {}
-) as typeof import("./components/attachment-pane");
+const attachmentPaneModule = hasDom
+  ? await import("./components/attachment-pane")
+  : null;
+const AttachmentPane = attachmentPaneModule?.AttachmentPane ?? NoDom;
 const diagramSvg = hasDom
   ? await import("@plannotator/ui/test-setup/diagram-svg")
   : null;
@@ -39,7 +59,7 @@ const htmlViewer = hasDom
   ? await import("@plannotator/ui/components/html-viewer/html-viewer")
   : null;
 
-const FIXTURES = join(
+const FIXTURES = path.join(
   import.meta.dir,
   "..",
   "ui",
@@ -49,23 +69,35 @@ const FIXTURES = join(
 );
 const CAPTURE_ID = "diagram-fixture";
 const SVG = readFileSync(
-  join(FIXTURES, "06-flowchart-review-decision.svg"),
+  path.join(FIXTURES, "06-flowchart-review-decision.svg"),
   "utf-8"
 );
-const GEOMETRY = JSON.parse(
+interface CapturedBox {
+  bbox: { x: number; y: number; width: number; height: number };
+  ctm: Record<string, unknown>;
+}
+const isCapturedBox = shapeOf<CapturedBox>({
+  bbox: shapeOf<CapturedBox["bbox"]>({
+    x: isNumber,
+    y: isNumber,
+    width: isNumber,
+    height: isNumber,
+  }),
+  ctm: isObject,
+});
+const isCapturedElements = (
+  value: unknown
+): value is Record<string, CapturedBox> =>
+  isObject(value) && Object.values(value).every(isCapturedBox);
+const GEOMETRY = parseJson(
   readFileSync(
-    join(FIXTURES, "06-flowchart-review-decision.geometry.json"),
+    path.join(FIXTURES, "06-flowchart-review-decision.geometry.json"),
     "utf-8"
-  )
-) as {
-  elements: Record<
-    string,
-    {
-      bbox: { x: number; y: number; width: number; height: number };
-      ctm: DOMMatrix;
-    }
-  >;
-};
+  ),
+  shapeOf<{ elements: Record<string, CapturedBox> }>({
+    elements: isCapturedElements,
+  })
+);
 const CAPTURED = Object.entries(GEOMETRY.elements).map(
   ([id, entry]) => [id.slice(CAPTURE_ID.length), entry] as const
 );
@@ -86,65 +118,83 @@ const MARKDOWN = [
 ].join("\n");
 const PAGE = "<html><body><p>Pinpoint target</p></body></html>";
 
-const svgProto = (hasDom
-  ? (
-      (globalThis as { SVGGraphicsElement?: typeof SVGElement })
-        .SVGGraphicsElement ?? SVGElement
-    ).prototype
-  : {}) as unknown as Record<string, unknown>;
-const elementProto = (hasDom ? Element.prototype : {}) as unknown as Record<
-  string,
-  unknown
->;
-const savedProto = {
-  getBBox: svgProto.getBBox,
-  getScreenCTM: svgProto.getScreenCTM,
+/** Mermaid's runtime, answering every diagram with the captured one. */
+const FIXTURE_RUNTIME = {
+  initialize: noop,
+  render: async (id: string) =>
+    await Promise.resolve({ svg: SVG.replaceAll(CAPTURE_ID, id) }),
+};
+/** happy-dom may lack SVGGraphicsElement; its SVGElement then carries the geometry. */
+const svgPrototype = (): object | null => {
+  const graphics = readGlobal("SVGGraphicsElement") ?? readGlobal("SVGElement");
+  return typeof graphics === "function" && isObject(graphics.prototype)
+    ? graphics.prototype
+    : null;
+};
+/** Put back what beforeAll put on the browser's prototypes. */
+const restorers: (() => void)[] = [];
+const extent = (width: number, height: number) => ({
+  x: 0,
+  y: 0,
+  width,
+  height,
+});
+const captured = (el: Element) =>
+  CAPTURED.find(([suffix]) => el.id.endsWith(suffix))?.[1];
+const bboxOf = function bboxOf(this: Element) {
+  if (this.tagName.toLowerCase() === "svg") {
+    return extent(452, 182);
+  }
+  const found = captured(this);
+  return found ? { ...found.bbox } : extent(0, 0);
+};
+const screenMatrixOf = function screenMatrixOf(this: Element) {
+  return this.tagName.toLowerCase() === "svg"
+    ? { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }
+    : (captured(this)?.ctm ?? null);
 };
 let restoreParser: (() => void) | null = null;
-const noop = (): void => {};
 
 beforeAll(() => {
   if (!hasDom) {
     return;
   }
-  restoreParser = diagramSvg!.installInertDiagramSvgParser();
-  mermaid!.setMermaidRuntime(
-    {
-      initialize: noop,
-      render: (id: string) =>
-        Promise.resolve({ svg: SVG.replaceAll(CAPTURE_ID, id) }),
-    } as unknown as Parameters<
-      typeof import("@plannotator/ui/utils/mermaid").setMermaidRuntime
-    >[0],
-    "host"
+  restoreParser = must(diagramSvg).installInertDiagramSvgParser();
+  Reflect.apply(must(mermaid).setMermaidRuntime, undefined, [
+    FIXTURE_RUNTIME,
+    "host",
+  ]);
+  for (const [key, value] of [
+    ["setPointerCapture", noop],
+    ["releasePointerCapture", noop],
+    ["hasPointerCapture", () => false],
+  ] as const) {
+    if (Reflect.get(Element.prototype, key) === undefined) {
+      Object.defineProperty(Element.prototype, key, {
+        configurable: true,
+        writable: true,
+        value,
+      });
+    }
+  }
+  const svgProto = must(svgPrototype());
+  restorers.push(
+    stubProperty(svgProto, "getBBox", { writable: true, value: bboxOf }),
+    stubProperty(svgProto, "getScreenCTM", {
+      writable: true,
+      value: screenMatrixOf,
+    })
   );
-  elementProto.setPointerCapture ??= noop;
-  elementProto.releasePointerCapture ??= noop;
-  elementProto.hasPointerCapture ??= () => false;
-  svgProto.getBBox = function getBBox(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { x: 0, y: 0, width: 452, height: 182 };
-    }
-    const found = CAPTURED.find(([suffix]) => this.id.endsWith(suffix));
-    return found ? { ...found[1].bbox } : { x: 0, y: 0, width: 0, height: 0 };
-  };
-  svgProto.getScreenCTM = function getScreenCTM(this: Element) {
-    if (this.tagName.toLowerCase() === "svg") {
-      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-    }
-    return (
-      CAPTURED.find(([suffix]) => this.id.endsWith(suffix))?.[1].ctm ?? null
-    );
-  };
 });
 
 afterAll(() => {
   if (!hasDom) {
     return;
   }
-  svgProto.getBBox = savedProto.getBBox;
-  svgProto.getScreenCTM = savedProto.getScreenCTM;
-  mermaid!.__setMermaidRuntimeLoaderForTests(undefined);
+  for (const restore of restorers.splice(0)) {
+    restore();
+  }
+  must(mermaid).__setMermaidRuntimeLoaderForTests(undefined);
   restoreParser?.();
 });
 
@@ -154,7 +204,7 @@ const realFetch = globalThis.fetch;
 
 afterEach(async () => {
   if (root) {
-    await act(async () => root?.unmount());
+    await actAsync(() => root?.unmount());
   }
   host?.remove();
   root = null;
@@ -171,12 +221,12 @@ const M1 = "msg_01K7M1MMMMMMMMMMMMMMMMMMMM";
 const file = (
   id: string,
   name: string,
-  kind: string
+  kind: InboxAttachmentState["kind"]
 ): InboxAttachmentState => ({
   id,
   name,
   path: `/work/shop/${name}`,
-  kind: kind as InboxAttachmentState["kind"],
+  kind,
   named_path: null,
   sent_sha256: "a".repeat(64),
   size: 1000,
@@ -200,7 +250,7 @@ const policy = file(
   "refund-policy.pdf",
   "pdf"
 );
-const message = {
+const message = messageWith({
   id: M1,
   created_at: "2026-10-10T10:42:00.000Z",
   author: {
@@ -209,7 +259,7 @@ const message = {
     session: "ses_a",
     name: "Claude",
   },
-} as unknown as InboxMessageWire;
+});
 const STEPS: AttachmentStep[] = attachmentSequence(
   [message],
   [scope, page, flow, policy]
@@ -220,17 +270,24 @@ const TEXT: Record<string, { text: string; html: string | null }> = {
   [flow.id]: { text: FLOW, html: null },
 };
 
+interface SavedAnnotation {
+  attachment_id: string;
+  annotation: {
+    id: string;
+    text?: string;
+    htmlAnchor?: unknown;
+    diagramAnchor?: unknown;
+  };
+}
+const isSavedAnnotation = (value: unknown): value is SavedAnnotation =>
+  isObject(value) &&
+  isText(value.attachment_id) &&
+  isObject(value.annotation) &&
+  isText(value.annotation.id);
+
 interface Server {
   /** The bodies of every annotation save. */
-  saved: {
-    attachment_id: string;
-    annotation: {
-      id: string;
-      text?: string;
-      htmlAnchor?: unknown;
-      diagramAnchor?: unknown;
-    };
-  }[];
+  saved: SavedAnnotation[];
   /** The next saves fail with a 500 while true. */
   failing: boolean;
   /** A save answers only once released (the row must wait for it). */
@@ -245,68 +302,71 @@ const serve = (): Server => {
     hold: false,
     release: noop,
   };
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    const view = /\/api\/inbox\/attachments\/(att_[0-9A-Z]+)\/view/u.exec(url);
-    if (view) {
-      const attachment = [scope, page, flow, policy].find(
-        (a) => a.id === view[1]
-      )!;
-      const body = TEXT[attachment.id];
-      if (!body) {
-        throw new Error(`Missing fixture text for ${attachment.id}`);
-      }
-      return new Response(
-        JSON.stringify({
+  globalThis.fetch = stubFetch(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = urlOf(input);
+      const view =
+        /\/api\/inbox\/attachments\/(?<id>att_[0-9A-Z]+)\/view/u.exec(url);
+      if (view) {
+        const attachment = must(
+          [scope, page, flow, policy].find((a) => a.id === view.groups?.id)
+        );
+        const body = TEXT[attachment.id];
+        if (!body) {
+          throw new Error(`Missing fixture text for ${attachment.id}`);
+        }
+        return Response.json({
           serverSession: "s",
           attachment,
           version: "current",
           text: body.text,
           html: body.html,
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
-      );
-    }
-    if (url.endsWith("/api/inbox/annotations")) {
-      const body = JSON.parse(String(init?.body ?? "{}"));
-      server.saved.push(body);
-      if (server.hold) {
-        await new Promise<void>((resolve) => (server.release = resolve));
+        });
       }
-      if (server.failing) {
-        return new Response(
-          JSON.stringify({
-            error: "The Inbox is not answering.",
-            code: "unavailable",
-          }),
-          { status: 500, headers: { "Content-Type": "application/json" } }
+      if (url.endsWith("/api/inbox/annotations")) {
+        const body = parseJson(bodyText(init) ?? "{}", isSavedAnnotation);
+        server.saved.push(body);
+        if (server.hold) {
+          const { promise, resolve } = Promise.withResolvers<undefined>();
+          server.release = () => {
+            resolve(undefined);
+          };
+          await promise;
+        }
+        if (server.failing) {
+          return Response.json(
+            {
+              error: "The Inbox is not answering.",
+              code: "unavailable",
+            },
+            { status: 500 }
+          );
+        }
+        const owner = must(
+          [scope, page, flow, policy].find((a) => a.id === body.attachment_id)
         );
+        const record: Partial<InboxAnnotationRecord> = {
+          id: body.annotation.id,
+          attachment_id: owner.id,
+          path: owner.path,
+          version: "current",
+          annotation: { ...body.annotation },
+          message_id: M1,
+        };
+        return Response.json({ annotation: record });
       }
-      const owner = [scope, page, flow, policy].find(
-        (a) => a.id === body.attachment_id
-      )!;
-      const record: Partial<InboxAnnotationRecord> = {
-        id: body.annotation.id,
-        attachment_id: owner.id,
-        path: owner.path,
-        version: "current",
-        annotation: body.annotation,
-        message_id: M1,
-      };
-      return new Response(JSON.stringify({ annotation: record }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      return new Response("{}", { status: 404 });
     }
-    return new Response("{}", { status: 404 });
-  }) as unknown as typeof fetch;
+  );
   return server;
 };
+
+const NO_RECORDS: InboxAnnotationRecord[] = [];
 
 const Pane = ({
   start,
   steps,
-  records = [],
+  records = NO_RECORDS,
 }: {
   start: InboxAttachmentState;
   steps: { id: string }[];
@@ -336,69 +396,60 @@ const Pane = ({
       steps={STEPS}
       onStep={(id) => {
         steps.push({ id });
-        setOpen(all.find((a) => a.id === id)!);
+        setOpen(must(all.find((a) => a.id === id)));
       }}
     />
   );
 };
 
-async function render(node: React.ReactNode) {
+const render = async (node: React.ReactNode) => {
   host = document.createElement("div");
   document.body.append(host);
-  await act(async () => {
-    root = createRoot(host!);
+  await actAsync(() => {
+    root = createRoot(must(host));
     root.render(node);
   });
-}
+};
 
 const settle = async (ms = 25) => {
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
-  });
+  await pause(ms);
 };
 
 const waitFor = async (check: () => void, tries = 60): Promise<void> => {
-  let last: unknown;
-  for (let i = 0; i < tries; i += 1) {
-    try {
-      check();
-      return;
-    } catch (error) {
-      last = error;
-      await settle();
+  try {
+    check();
+  } catch (error) {
+    if (tries <= 1) {
+      throw error;
     }
+    await settle();
+    await waitFor(check, tries - 1);
   }
-  throw last;
 };
 
 const type = async (area: HTMLTextAreaElement, words: string) => {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value"
-    )!.set!.call(area, words);
+  await actAsync(() => {
+    setFieldValue(area, words);
     area.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
 
-const pane = () => host!.querySelector<HTMLElement>("[data-attachment-pane]")!;
-const guard = () => host!.querySelector<HTMLElement>("[data-step-guard]");
+const pane = () => find(must(host), "[data-attachment-pane]");
+const guard = () => must(host).querySelector<HTMLElement>("[data-step-guard]");
 const popoverBox = () =>
   document.querySelector<HTMLTextAreaElement>(
     "[data-comment-popover] textarea"
   );
 
 const pressNext = async () => {
-  await act(async () => {
-    host!.querySelector<HTMLButtonElement>("[data-step-next]")!.click();
+  await actAsync(() => {
+    findAs(must(host), "[data-step-next]", HTMLButtonElement).click();
   });
 };
 
 const saveAndGoOn = async () => {
-  await act(async () => {
-    guard()!.querySelector<HTMLButtonElement>("[data-guard-save]")!.click();
+  await actAsync(() => {
+    findAs(must(guard()), "[data-guard-save]", HTMLButtonElement).click();
   });
 };
 
@@ -410,23 +461,23 @@ const commentOnPhrase = async (phrase: string) => {
     );
   });
   const walker = document.createTreeWalker(
-    pane().querySelector(".ib-docscroll")!,
+    find(pane(), ".ib-docscroll"),
     NodeFilter.SHOW_TEXT
   );
   let node: Text | null = null;
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (n.textContent?.includes(phrase)) {
-      node = n as Text;
+    if (n instanceof Text && n.data.includes(phrase)) {
+      node = n;
     }
   }
-  const at = node!.textContent.indexOf(phrase);
+  const at = must(node).textContent.indexOf(phrase);
   const range = document.createRange();
-  range.setStart(node!, at);
-  range.setEnd(node!, at + phrase.length);
-  window.getSelection()!.removeAllRanges();
-  window.getSelection()!.addRange(range);
-  const article = node!.parentElement!.closest("article") ?? pane();
-  await act(async () => {
+  range.setStart(must(node), at);
+  range.setEnd(must(node), at + phrase.length);
+  must(window.getSelection()).removeAllRanges();
+  must(window.getSelection()).addRange(range);
+  const article = must(must(node).parentElement).closest("article") ?? pane();
+  await actAsync(() => {
     article.dispatchEvent(
       new MouseEvent("mouseup", { bubbles: true, cancelable: true })
     );
@@ -438,7 +489,7 @@ const commentOnPhrase = async (phrase: string) => {
     ),
   ].find((b) => b.title === "Comment");
   if (comment) {
-    await act(async () => {
+    await actAsync(() => {
       comment.click();
     });
   }
@@ -452,8 +503,8 @@ const pinParagraph = async () => {
   await waitFor(() => {
     expect(pane().querySelector("iframe")).not.toBeNull();
   });
-  const iframe = pane().querySelector("iframe")!;
-  await act(async () => {
+  const iframe = findAs(pane(), "iframe", HTMLIFrameElement);
+  await actAsync(() => {
     window.dispatchEvent(
       new MessageEvent("message", {
         source: iframe.contentWindow,
@@ -481,10 +532,8 @@ const clickNodeD = async () => {
   await waitFor(() => {
     expect(pane().querySelector('[id$="-flowchart-D-1"]')).not.toBeNull();
   });
-  const node = pane().querySelector('[id$="-flowchart-D-1"]')!;
-  const Ctor =
-    (globalThis as { PointerEvent?: typeof MouseEvent }).PointerEvent ??
-    MouseEvent;
+  const node = find(pane(), '[id$="-flowchart-D-1"]');
+  const Ctor = typeof PointerEvent === "undefined" ? MouseEvent : PointerEvent;
   const fire = (kind: string) =>
     node.dispatchEvent(
       new Ctor(kind, {
@@ -496,7 +545,7 @@ const clickNodeD = async () => {
         ...(Ctor === MouseEvent ? {} : { pointerId: 1 }),
       })
     );
-  await act(async () => {
+  await actAsync(() => {
     fire("pointerdown");
     fire("pointerup");
   });
@@ -515,7 +564,7 @@ test.skipIf(!hasDom)(
     const steps: { id: string }[] = [];
     await render(<Pane start={scope} steps={steps} />);
     await commentOnPhrase("Partial refunds stay out of v1.");
-    await type(popoverBox()!, "Partial refunds are in for v1.");
+    await type(must(popoverBox()), "Partial refunds are in for v1.");
     await pressNext();
     expect(guard()).not.toBeNull();
     await saveAndGoOn();
@@ -524,9 +573,9 @@ test.skipIf(!hasDom)(
     expect(server.saved).toHaveLength(1);
     expect(steps).toEqual([]);
     expect(
-      guard()!.querySelector("[data-guard-save]")!.getAttribute("aria-busy")
+      find(must(guard()), "[data-guard-save]").getAttribute("aria-busy")
     ).toBe("true");
-    await act(async () => {
+    await actAsync(() => {
       server.release();
     });
     await waitFor(() => {
@@ -547,7 +596,7 @@ test.skipIf(!hasDom)(
     const steps: { id: string }[] = [];
     await render(<Pane start={scope} steps={steps} />);
     await commentOnPhrase("Payment retries stop after five attempts.");
-    await type(popoverBox()!, "Make it per merchant.");
+    await type(must(popoverBox()), "Make it per merchant.");
     await pressNext();
     await saveAndGoOn();
     await waitFor(() => {
@@ -556,7 +605,7 @@ test.skipIf(!hasDom)(
       );
     });
     expect(steps).toEqual([]);
-    expect(pane().getAttribute("data-attachment-pane")).toBe(scope.id);
+    expect(pane().dataset.attachmentPane).toBe(scope.id);
     expect(guard()).toBeNull();
   }
 );
@@ -568,9 +617,9 @@ test.skipIf(!hasDom)(
     const steps: { id: string }[] = [];
     await render(<Pane start={page} steps={steps} />);
     await pinParagraph();
-    await type(popoverBox()!, "Say the amount on the button.");
+    await type(must(popoverBox()), "Say the amount on the button.");
     await pressNext();
-    expect(guard()!.querySelector("[data-guard-discard]")!.textContent).toBe(
+    expect(find(must(guard()), "[data-guard-discard]").textContent).toBe(
       "Discard and go to retry.mmd"
     );
     await saveAndGoOn();
@@ -594,9 +643,7 @@ test.skipIf(!hasDom)(
     await render(<Pane start={flow} steps={steps} />);
     await clickNodeD();
     await type(
-      pane().querySelector<HTMLTextAreaElement>(
-        "[data-diagram-composer] textarea"
-      )!,
+      findAs(pane(), "[data-diagram-composer] textarea", HTMLTextAreaElement),
       "Who approves on a holiday?"
     );
     await pressNext();
@@ -620,13 +667,13 @@ test.skipIf(!hasDom)(
     await render(<Pane start={policy} steps={steps} />);
     // A comment popover whose Cmd/Ctrl+Enter does nothing (it refused the words).
     const layer = document.createElement("div");
-    layer.setAttribute("data-comment-popover", "true");
+    layer.dataset.commentPopover = "true";
     const box = document.createElement("textarea");
     box.value = "Typed and not saved.";
     layer.append(box);
     document.body.append(layer);
-    await act(async () => {
-      host!.querySelector<HTMLButtonElement>("[data-step-prev]")!.click();
+    await actAsync(() => {
+      findAs(must(host), "[data-step-prev]", HTMLButtonElement).click();
     });
     expect(guard()).not.toBeNull();
     await saveAndGoOn();
@@ -643,7 +690,7 @@ test.skipIf(!hasDom)(
   async () => {
     const server = serve();
     const steps: { id: string }[] = [];
-    const record = {
+    const record = annotationWith({
       id: "ann-1",
       attachment_id: scope.id,
       path: scope.path,
@@ -659,7 +706,7 @@ test.skipIf(!hasDom)(
         originalText: "Payment",
         createdA: 1,
       },
-    } as unknown as InboxAnnotationRecord;
+    });
     await render(<Pane start={scope} steps={steps} records={[record]} />);
     await waitFor(() => {
       expect(
@@ -667,39 +714,43 @@ test.skipIf(!hasDom)(
       ).not.toBeNull();
     });
     // Opening the editor without changing a word does not ask.
-    await act(async () => {
-      pane()
-        .querySelector<HTMLButtonElement>(
-          '[data-annotation-id="ann-1"] button[title="Edit annotation"]'
-        )!
-        .click();
+    await actAsync(() => {
+      findAs(
+        pane(),
+        '[data-annotation-id="ann-1"] button[title="Edit annotation"]',
+        HTMLButtonElement
+      ).click();
     });
-    const box = pane().querySelector<HTMLTextAreaElement>(
-      '[data-annotation-id="ann-1"] textarea'
-    )!;
+    const box = findAs(
+      pane(),
+      '[data-annotation-id="ann-1"] textarea',
+      HTMLTextAreaElement
+    );
     expect(box.value).toBe("Five is fine.");
     await pressNext();
     expect(guard()).toBeNull();
     expect(steps.map((s) => s.id)).toEqual([page.id]);
-    await act(async () => {
-      host!.querySelector<HTMLButtonElement>("[data-step-prev]")!.click();
+    await actAsync(() => {
+      findAs(must(host), "[data-step-prev]", HTMLButtonElement).click();
     });
     await waitFor(() => {
       expect(
         pane().querySelector('[data-annotation-id="ann-1"]')
       ).not.toBeNull();
     });
-    await act(async () => {
-      pane()
-        .querySelector<HTMLButtonElement>(
-          '[data-annotation-id="ann-1"] button[title="Edit annotation"]'
-        )!
-        .click();
+    await actAsync(() => {
+      findAs(
+        pane(),
+        '[data-annotation-id="ann-1"] button[title="Edit annotation"]',
+        HTMLButtonElement
+      ).click();
     });
     await type(
-      pane().querySelector<HTMLTextAreaElement>(
-        '[data-annotation-id="ann-1"] textarea'
-      )!,
+      findAs(
+        pane(),
+        '[data-annotation-id="ann-1"] textarea',
+        HTMLTextAreaElement
+      ),
       "Make it eight for big accounts."
     );
     await pressNext();
@@ -724,9 +775,9 @@ test.skipIf(!hasDom)(
     await waitFor(() => {
       expect(pane().querySelector("iframe")).not.toBeNull();
     });
-    const iframe = pane().querySelector("iframe")!;
+    const iframe = findAs(pane(), "iframe", HTMLIFrameElement);
     const post = async () => {
-      await act(async () => {
+      await actAsync(() => {
         window.dispatchEvent(
           new MessageEvent("message", {
             source: iframe.contentWindow,
@@ -735,23 +786,23 @@ test.skipIf(!hasDom)(
         );
       });
     };
-    for (let i = 0; i < 6; i += 1) {
+    await repeat(6, async () => {
       await post();
       await settle(50);
-    }
+    });
     expect(steps).toEqual([]);
 
     // A typed comment raises the row; the page's own steps, even with focus, are ignored under it.
     await pinParagraph();
-    await type(popoverBox()!, "Not saved yet.");
+    await type(must(popoverBox()), "Not saved yet.");
     await pressNext();
     expect(guard()).not.toBeNull();
-    await act(async () => {
+    await actAsync(() => {
       iframe.focus();
     });
-    await settle(htmlViewer!.STEP_MESSAGE_MIN_INTERVAL_MS + 20);
+    await settle(must(htmlViewer).STEP_MESSAGE_MIN_INTERVAL_MS + 20);
     await post();
     expect(steps).toEqual([]);
-    expect(pane().getAttribute("data-attachment-pane")).toBe(page.id);
+    expect(pane().dataset.attachmentPane).toBe(page.id);
   }
 );

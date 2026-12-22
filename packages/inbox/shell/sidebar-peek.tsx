@@ -15,6 +15,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
+import { useOnChange } from "../lifecycle";
 import { useSidebar } from "./sidebar";
 
 // Hover-intent: how long the cursor must rest on the left edge before the peek
@@ -29,17 +30,15 @@ const DESKTOP_LG_QUERY = "(min-width: 1024px)";
 
 const useIsDesktopLg = (): boolean => useSyncExternalStore(subscribe, snapshot);
 
-function subscribe(onChange: () => void): () => void {
+const subscribe = (onChange: () => void): (() => void) => {
   const mediaQuery = window.matchMedia(DESKTOP_LG_QUERY);
   mediaQuery.addEventListener("change", onChange);
   return () => {
     mediaQuery.removeEventListener("change", onChange);
   };
-}
+};
 
-function snapshot(): boolean {
-  return window.matchMedia(DESKTOP_LG_QUERY).matches;
-}
+const snapshot = (): boolean => window.matchMedia(DESKTOP_LG_QUERY).matches;
 
 export const SidebarPeek = ({ children }: { children: ReactNode }) => {
   const { open } = useSidebar();
@@ -95,13 +94,13 @@ export const SidebarPeek = ({ children }: { children: ReactNode }) => {
   }, [clearShow, clearHide]);
 
   // If the real sidebar opens, drop any pending peek state.
-  useEffect(() => {
-    if (open) {
+  useOnChange(open, (nowOpen) => {
+    if (nowOpen) {
       clearShow();
       clearHide();
       setVisible(false);
     }
-  }, [open, clearShow, clearHide]);
+  });
 
   // Clean up timers on unmount.
   useEffect(

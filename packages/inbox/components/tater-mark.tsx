@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import spriteSheet from "../assets/tater-sidebar.webp";
+import { noCleanup } from "../lifecycle";
 
 export const TaterMark = () => {
   const ref = useRef<HTMLSpanElement>(null);
@@ -14,7 +15,7 @@ export const TaterMark = () => {
   useEffect(() => {
     const el = ref.current;
     if (el === null || typeof IntersectionObserver === "undefined") {
-      return;
+      return noCleanup;
     }
     const io = new IntersectionObserver(([entry]) => {
       setOffscreen(!(entry?.isIntersecting ?? true));

@@ -16,6 +16,8 @@ import type {
 import { INBOX_SECTIONS } from "@plannotator/core/inbox-types";
 import type { InboxSectionId } from "@plannotator/core/inbox-types";
 
+import { hasText, sorted } from "../values";
+
 export const GROUP_LABELS: Readonly<
   Record<InboxSearchGroupId, { heading: string; noun: string }>
 > = {
@@ -53,7 +55,7 @@ export const NO_FILTERS: SearchFilters = {
 };
 
 export const filtersSet = (filters: SearchFilters): boolean =>
-  Boolean(filters.project || filters.status || filters.from);
+  hasText(filters.project) || filters.status !== null || filters.from !== null;
 
 /** The rows "Show 50 more" adds at a time, and the most one group shows before it. */
 export const SEARCH_PAGE = 50;
@@ -126,6 +128,14 @@ export const searchGroups = (
   return out;
 };
 
+/** Who wrote it, as a chip or a scope says it. */
+const FROM_WORDS: Readonly<Record<InboxSearchFrom, string>> = {
+  me: "From me",
+  agent: "From agents",
+};
+const statusLabel = (status: InboxSearchStatus | null): string =>
+  STATUS_OPTIONS.find((o) => o.value === status)?.label ?? "Any status";
+
 const numbers = new Intl.NumberFormat("en-US");
 export const formatCount = (n: number): string => numbers.format(n);
 
@@ -187,6 +197,9 @@ export const resultTarget = (
     case "project": {
       return { hash: `#project=${enc(row.id)}`, land: null };
     }
+    default: {
+      throw new TypeError(`Unknown result ${JSON.stringify(row)}`);
+    }
   }
 };
 
@@ -218,21 +231,14 @@ export const chipText = (
   projectName: (id: string) => string
 ): string => {
   if (kind === "project") {
-    return filters.project
+    return hasText(filters.project)
       ? `in ${projectName(filters.project)}`
       : "All projects";
   }
   if (kind === "status") {
-    return (
-      STATUS_OPTIONS.find((o) => o.value === filters.status)?.label ??
-      "Any status"
-    );
+    return statusLabel(filters.status);
   }
-  return filters.from === "me"
-    ? "From me"
-    : filters.from === "agent"
-      ? "From agents"
-      : "From anyone";
+  return filters.from ? FROM_WORDS[filters.from] : "From anyone";
 };
 
 /** "Searched only plannotator, Archived": the scope a "No matches" names. */
@@ -241,14 +247,14 @@ export const scopeWords = (
   projectName: (id: string) => string
 ): string[] => {
   const out: string[] = [];
-  if (filters.project) {
+  if (hasText(filters.project)) {
     out.push(projectName(filters.project));
   }
   if (filters.status) {
-    out.push(STATUS_OPTIONS.find((o) => o.value === filters.status)!.label);
+    out.push(statusLabel(filters.status));
   }
   if (filters.from) {
-    out.push(filters.from === "me" ? "From me" : "From agents");
+    out.push(FROM_WORDS[filters.from]);
   }
   return out;
 };
@@ -263,13 +269,13 @@ export const sectionLabel = (id: InboxSectionId | null): string | null =>
 export const countWords = (
   answer: {
     totals: Record<InboxSearchGroupId, number> | null;
-    recent: unknown;
+    recent: readonly unknown[] | null;
     indexing?: boolean;
   } | null,
   q: string,
   filtered: boolean
 ): string => {
-  if (!answer || answer.indexing) {
+  if (!answer || answer.indexing === true) {
     return "";
   }
   if (answer.recent) {
@@ -282,11 +288,10 @@ export const countWords = (
   const groups = INBOX_SEARCH_GROUPS.filter((id) => totals[id] > 0);
   const n = groups.reduce((sum, id) => sum + totals[id], 0);
   if (n === 0) {
-    return q.trim()
-      ? `No matches for ${q.trim()}`
-      : filtered
-        ? "No threads match these filters"
-        : "";
+    if (q.trim()) {
+      return `No matches for ${q.trim()}`;
+    }
+    return filtered ? "No threads match these filters" : "";
   }
   return `${formatCount(n)} ${n === 1 ? "result" : "results"} in ${groups.length} ${groups.length === 1 ? "group" : "groups"}`;
 };
@@ -327,7 +332,7 @@ export const markedRuns = (
 ): { text: string; mark: boolean }[] => {
   const out: { text: string; mark: boolean }[] = [];
   let at = 0;
-  for (const [start, length] of [...marks].sort((a, b) => a[0] - b[0])) {
+  for (const [start, length] of sorted(marks, (a, b) => a[0] - b[0])) {
     if (start < at || length <= 0) {
       continue;
     }

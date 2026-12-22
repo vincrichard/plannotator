@@ -21,17 +21,17 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import { PHONE_QUERY } from "./phone";
+import { NoDom, find, hasDom, mediaAnswers, must } from "./testing/helpers";
+import type { SizeWatch } from "./testing/size-observer";
+import { sizeObserver } from "./testing/size-observer";
 
-const hasDom = typeof document !== "undefined";
-const { InboxList, WIDE_ROWS_MIN_LIST_WIDTH } = (
-  hasDom ? await import("./components/inbox-list") : {}
-) as typeof import("./components/inbox-list");
-const { SidebarProvider } = (
-  hasDom ? await import("./shell/sidebar") : {}
-) as typeof import("./shell/sidebar");
-const { LIST_COLUMN_MIN, READING_PANE_MIN, LIST_COLUMN_WIDTH_KEY } = (
-  hasDom ? await import("./shell/list-column-edge") : {}
-) as typeof import("./shell/list-column-edge");
+const inboxListModule = hasDom ? await import("./components/inbox-list") : null;
+const InboxList = inboxListModule?.InboxList ?? NoDom;
+const shellModule = hasDom ? await import("./shell/sidebar") : null;
+const SidebarProvider = shellModule?.SidebarProvider ?? NoDom;
+const listColumnEdgeModule = hasDom
+  ? await import("./shell/list-column-edge")
+  : null;
 const { setStorageBackend, resetStorageBackend } =
   await import("@plannotator/ui/utils/storage");
 
@@ -85,24 +85,21 @@ const SECTIONS: InboxListSection[] = [
 
 // A ResizeObserver that reports what a browser would for the list: its border
 // box (the inline width) and a content box 1px narrower (its right border).
-const observed: { el: Element; callback: ResizeObserverCallback }[] = [];
+const observed: SizeWatch[] = [];
 const savedObserver = hasDom ? globalThis.ResizeObserver : undefined;
 const reportListWidth = () => {
-  for (const { el, callback } of observed) {
-    if (!el.classList.contains("ib-listcol")) {
+  for (const { target: el, connected, report } of observed) {
+    if (!(
+      connected &&
+      el instanceof HTMLElement &&
+      el.matches(".ib-listcol")
+    )) {
       continue;
     }
     const width =
-      Number.parseFloat((el as HTMLElement).style.width) || LIST_COLUMN_MIN;
-    callback(
-      [
-        {
-          contentRect: { width: width - 1 },
-          borderBoxSize: [{ inlineSize: width, blockSize: 0 }],
-        } as unknown as ResizeObserverEntry,
-      ],
-      {} as ResizeObserver
-    );
+      Number(el.style.width.replace("px", "")) ||
+      must(listColumnEdgeModule).LIST_COLUMN_MIN;
+    report(width);
   }
 };
 
@@ -121,8 +118,12 @@ beforeEach(() => {
   stored.clear();
   setStorageBackend({
     getItem: (key) => stored.get(key) ?? null,
-    setItem: (key, value) => void stored.set(key, value),
-    removeItem: (key) => void stored.delete(key),
+    setItem: (key, value) => {
+      stored.set(key, value);
+    },
+    removeItem: (key) => {
+      stored.delete(key);
+    },
   });
   savedInnerWidth = window.innerWidth;
   room = ROOM;
@@ -134,20 +135,9 @@ beforeEach(() => {
       return this.classList.contains("ib-main") ? room : 0;
     },
   });
-  globalThis.ResizeObserver = class {
-    constructor(private readonly callback: ResizeObserverCallback) {}
-    observe(el: Element) {
-      observed.push({ el, callback: this.callback });
-    }
-    unobserve() {}
-    disconnect() {
-      for (let i = observed.length - 1; i >= 0; i -= 1) {
-        if (observed[i]?.callback === this.callback) {
-          observed.splice(i, 1);
-        }
-      }
-    }
-  };
+  globalThis.ResizeObserver = sizeObserver((watch) => {
+    observed.push(watch);
+  });
 });
 
 afterEach(() => {
@@ -159,14 +149,14 @@ afterEach(() => {
   root = null;
   host = null;
   observed.length = 0;
-  globalThis.ResizeObserver = savedObserver!;
+  globalThis.ResizeObserver = must(savedObserver);
   Object.defineProperty(window, "innerWidth", {
     value: savedInnerWidth,
     configurable: true,
     writable: true,
   });
   resetStorageBackend();
-  delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+  Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
   if (clientWidthOf) {
     Object.defineProperty(Element.prototype, "clientWidth", clientWidthOf);
   }
@@ -178,7 +168,7 @@ const render = (narrow: boolean): HTMLElement => {
   document.body.append(host);
   root = createRoot(host);
   const draw = () => {
-    root!.render(
+    must(root).render(
       <SidebarProvider>
         <main className="ib-main">
           <InboxList
@@ -205,7 +195,7 @@ const separator = (el: HTMLElement): HTMLElement => {
     '[role="separator"][aria-label="List width"]'
   );
   expect(sep).not.toBeNull();
-  return sep!;
+  return must(sep);
 };
 
 const press = (sep: HTMLElement, key: string) => {
@@ -216,9 +206,8 @@ const press = (sep: HTMLElement, key: string) => {
   });
 };
 
-const column = (el: HTMLElement) =>
-  el.querySelector<HTMLElement>(".ib-listcol")!;
-const max = () => ROOM - READING_PANE_MIN;
+const column = (el: HTMLElement) => find(el, ".ib-listcol");
+const max = () => ROOM - must(listColumnEdgeModule).READING_PANE_MIN;
 
 describe.if(hasDom)("the list column beside an open thread", () => {
   test("announces its range: today’s width is the floor, the thread pane keeps its minimum", () => {
@@ -226,10 +215,16 @@ describe.if(hasDom)("the list column beside an open thread", () => {
     const sep = separator(el);
     expect(sep.getAttribute("aria-orientation")).toBe("vertical");
     expect(sep.getAttribute("tabindex")).toBe("0");
-    expect(sep.getAttribute("aria-valuemin")).toBe(String(LIST_COLUMN_MIN));
+    expect(sep.getAttribute("aria-valuemin")).toBe(
+      String(must(listColumnEdgeModule).LIST_COLUMN_MIN)
+    );
     expect(sep.getAttribute("aria-valuemax")).toBe(String(max()));
-    expect(sep.getAttribute("aria-valuenow")).toBe(String(LIST_COLUMN_MIN));
-    expect(column(el).style.width).toBe(`${LIST_COLUMN_MIN}px`);
+    expect(sep.getAttribute("aria-valuenow")).toBe(
+      String(must(listColumnEdgeModule).LIST_COLUMN_MIN)
+    );
+    expect(column(el).style.width).toBe(
+      `${must(listColumnEdgeModule).LIST_COLUMN_MIN}px`
+    );
     // It names the column it resizes.
     expect(column(el).id).not.toBe("");
     expect(sep.getAttribute("aria-controls")).toBe(column(el).id);
@@ -237,13 +232,17 @@ describe.if(hasDom)("the list column beside an open thread", () => {
 
   test("the range is measured from the column’s room on mount, with no resize event", () => {
     // The window is narrower than the room here, so a window-based max would differ.
-    expect(window.innerWidth - READING_PANE_MIN).not.toBe(max());
+    expect(
+      window.innerWidth - must(listColumnEdgeModule).READING_PANE_MIN
+    ).not.toBe(max());
     const el = render(true);
     expect(separator(el).getAttribute("aria-valuemax")).toBe(String(max()));
   });
 
   test("no separator when the window leaves no room to widen into", () => {
-    room = LIST_COLUMN_MIN + READING_PANE_MIN;
+    room =
+      must(listColumnEdgeModule).LIST_COLUMN_MIN +
+      must(listColumnEdgeModule).READING_PANE_MIN;
     const el = render(true);
     expect(el.querySelector('[role="separator"]')).toBeNull();
     expect(column(el).classList.contains("ib-resizable")).toBe(true);
@@ -254,15 +253,18 @@ describe.if(hasDom)("the list column beside an open thread", () => {
     const sep = separator(el);
     for (
       let i = 0;
-      LIST_COLUMN_MIN + 10 * i < WIDE_ROWS_MIN_LIST_WIDTH;
+      must(listColumnEdgeModule).LIST_COLUMN_MIN + 10 * i <
+      must(inboxListModule).WIDE_ROWS_MIN_LIST_WIDTH;
       i += 1
     ) {
       press(sep, "ArrowRight");
     }
-    expect(column(el).style.width).toBe(`${WIDE_ROWS_MIN_LIST_WIDTH}px`);
+    expect(column(el).style.width).toBe(
+      `${must(inboxListModule).WIDE_ROWS_MIN_LIST_WIDTH}px`
+    );
     act(reportListWidth);
-    expect(el.querySelectorAll(".ib-nrow").length).toBe(0);
-    expect(el.querySelectorAll(".ib-row").length).toBe(2);
+    expect(el.querySelectorAll<HTMLElement>(".ib-nrow").length).toBe(0);
+    expect(el.querySelectorAll<HTMLElement>(".ib-row").length).toBe(2);
   });
 
   test("arrow keys resize in 10px steps, Home and End go to the ends, both clamped; the width persists", () => {
@@ -278,14 +280,20 @@ describe.if(hasDom)("the list column beside an open thread", () => {
     press(sep, "ArrowLeft");
     expect(sep.getAttribute("aria-valuenow")).toBe(String(max() - 10));
     press(sep, "Home");
-    expect(sep.getAttribute("aria-valuenow")).toBe(String(LIST_COLUMN_MIN));
+    expect(sep.getAttribute("aria-valuenow")).toBe(
+      String(must(listColumnEdgeModule).LIST_COLUMN_MIN)
+    );
     press(sep, "ArrowLeft");
-    expect(sep.getAttribute("aria-valuenow")).toBe(String(LIST_COLUMN_MIN));
+    expect(sep.getAttribute("aria-valuenow")).toBe(
+      String(must(listColumnEdgeModule).LIST_COLUMN_MIN)
+    );
     // Nothing to collapse: Enter leaves the width alone.
     press(sep, "ArrowRight");
     press(sep, "Enter");
     expect(sep.getAttribute("aria-valuenow")).toBe("390");
-    expect(stored.get(LIST_COLUMN_WIDTH_KEY)).toBe("390");
+    expect(stored.get(must(listColumnEdgeModule).LIST_COLUMN_WIDTH_KEY)).toBe(
+      "390"
+    );
 
     // A reload restores it.
     act(() => root?.unmount());
@@ -296,7 +304,7 @@ describe.if(hasDom)("the list column beside an open thread", () => {
   });
 
   test("a stored width beyond the room is drawn and announced clamped", () => {
-    stored.set(LIST_COLUMN_WIDTH_KEY, "5000");
+    stored.set(must(listColumnEdgeModule).LIST_COLUMN_WIDTH_KEY, "5000");
     const el = render(true);
     expect(separator(el).getAttribute("aria-valuenow")).toBe(String(max()));
   });
@@ -305,29 +313,28 @@ describe.if(hasDom)("the list column beside an open thread", () => {
     const el = render(true);
     const sep = separator(el);
     act(reportListWidth);
-    expect(el.querySelectorAll(".ib-nrow").length).toBe(2);
-    expect(el.querySelectorAll(".ib-row").length).toBe(0);
+    expect(el.querySelectorAll<HTMLElement>(".ib-nrow").length).toBe(2);
+    expect(el.querySelectorAll<HTMLElement>(".ib-row").length).toBe(0);
     // Just under the boundary: still two-line, and the same row elements.
     const before = el.querySelector('.ib-nrow[data-thread-id="msg_a"]');
     for (
       let i = 0;
-      LIST_COLUMN_MIN + 10 * i < WIDE_ROWS_MIN_LIST_WIDTH - 10;
+      must(listColumnEdgeModule).LIST_COLUMN_MIN + 10 * i <
+      must(inboxListModule).WIDE_ROWS_MIN_LIST_WIDTH - 10;
       i += 1
     ) {
       press(sep, "ArrowRight");
     }
     act(reportListWidth);
     expect(Number(sep.getAttribute("aria-valuenow"))).toBe(
-      WIDE_ROWS_MIN_LIST_WIDTH - 10
+      must(inboxListModule).WIDE_ROWS_MIN_LIST_WIDTH - 10
     );
     expect(el.querySelector('.ib-nrow[data-thread-id="msg_a"]')).toBe(before);
     // Across it: wide rows, the open thread still marked.
     press(sep, "ArrowRight");
     act(reportListWidth);
-    expect(el.querySelectorAll(".ib-nrow").length).toBe(0);
-    const wide = el.querySelector<HTMLElement>(
-      '.ib-row[data-thread-id="msg_a"]'
-    )!;
+    expect(el.querySelectorAll<HTMLElement>(".ib-nrow").length).toBe(0);
+    const wide = find(el, '.ib-row[data-thread-id="msg_a"]');
     expect(wide.classList.contains("ib-sel")).toBe(true);
     expect(wide.getAttribute("aria-current")).toBe("true");
     press(sep, "ArrowRight");
@@ -336,7 +343,7 @@ describe.if(hasDom)("the list column beside an open thread", () => {
     // And back.
     press(sep, "Home");
     act(reportListWidth);
-    expect(el.querySelectorAll(".ib-nrow").length).toBe(2);
+    expect(el.querySelectorAll<HTMLElement>(".ib-nrow").length).toBe(2);
   });
 
   test("no edge on the full list, and none on a phone", () => {
@@ -352,16 +359,7 @@ describe.if(hasDom)("the list column beside an open thread", () => {
     });
     // A phone is a media query (phone.ts); happy-dom does not evaluate it against innerWidth, so it answers here.
     const savedMatchMedia = window.matchMedia;
-    window.matchMedia = (query: string) => ({
-      matches: query === PHONE_QUERY,
-      media: query,
-      onchange: null,
-      addEventListener() {},
-      removeEventListener() {},
-      addListener() {},
-      removeListener() {},
-      dispatchEvent: () => false,
-    });
+    window.matchMedia = mediaAnswers((query) => query === PHONE_QUERY);
     try {
       const phone = render(true);
       expect(phone.querySelector('[role="separator"]')).toBeNull();

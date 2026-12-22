@@ -20,145 +20,88 @@ import {
   expect,
   test,
 } from "bun:test";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { request } from "node:http";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 
 import type { InboxQuestion } from "@plannotator/core/inbox-types";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { InboxApp } = (
-  hasDom ? await import("./app") : {}
-) as typeof import("./app");
+import { eachInTurn, pause, until } from "./testing/act";
+import { readThread } from "./testing/answers";
+import {
+  NoDom,
+  SilentEventSource,
+  find,
+  findAs,
+  hasDom,
+  isText,
+  must,
+  mustHtml,
+  parseObject,
+  readGlobal,
+  setGlobal,
+  shapeOf,
+} from "./testing/helpers";
+import { askInbox, bootInbox, fetchFrom } from "./testing/inbox-process";
+import type { InboxProcess } from "./testing/inbox-process";
 
-const SERVER_SCRIPT = resolve(
-  import.meta.dir,
-  "../../tests/helpers/inbox-dom-server.ts"
-);
+const appModule = hasDom ? await import("./app") : null;
+const InboxApp = appModule?.InboxApp ?? NoDom;
 
 interface World {
   project: string;
   stopped: string;
   waiting: string;
 }
-let child: ReturnType<typeof Bun.spawn> | null = null;
-let port = 0;
+
+const isWorld = shapeOf<World>({
+  project: isText,
+  stopped: isText,
+  waiting: isText,
+});
+let inbox: InboxProcess<World> | null = null;
 let worlds: World[] = [];
-let dir: string | null = null;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 let savedEventSource: unknown;
 
-const loopback = (
-  path: string,
-  method = "GET",
-  body?: string
-): Promise<{ status: number; text: string }> =>
-  new Promise((done, fail) => {
-    const req = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path,
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          Host: `127.0.0.1:${port}`,
-        },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          done({
-            status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf-8"),
-          });
-        });
-      }
-    );
-    req.on("error", fail);
-    if (body) {
-      req.write(body);
-    }
-    req.end();
-  });
+const loopback = async (path: string, method = "GET", body?: string) =>
+  await askInbox(must(inbox).port, path, method, body);
 
 const post = async (path: string, body: Record<string, unknown>) => {
   const answer = await loopback(path, "POST", JSON.stringify(body));
   if (answer.status !== 200) {
     throw new Error(`${path}: ${answer.status} ${answer.text}`);
   }
-  return JSON.parse(answer.text);
+  return parseObject(answer.text);
 };
 
 const questions = async (messageId: string): Promise<InboxQuestion[]> => {
-  const model = JSON.parse(
-    (await loopback(`/api/inbox/threads/${messageId}`)).text
-  ) as { thread: { messages: { id: string; questions?: InboxQuestion[] }[] } };
-  return model.thread.messages.find((m) => m.id === messageId)?.questions ?? [];
+  const { messages } = await readThread(must(inbox).port, messageId);
+  return messages.find((m) => m.id === messageId)?.questions ?? [];
 };
 
 beforeAll(async () => {
   if (!hasDom) {
     return;
   }
-  dir = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-inbox-decisions-picker-dom-"))
-  );
-  // Never the real tailscale, never the real data dir.
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "tailscale"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(dir, "bin", "tailscale"), 0o755);
-  child = Bun.spawn(
-    ["bun", SERVER_SCRIPT, join(dir, "data"), join(dir, "projects"), "3"],
-    {
-      env: {
-        ...process.env,
-        DOM_TESTS: "0",
-        PLANNOTATOR_DATA_DIR: join(dir, "data"),
-        HOME: dir,
-        PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-      },
-      stdout: "pipe",
-      stderr: "inherit",
-    }
-  );
-  const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
-  let line = "";
-  while (!line.includes("\n")) {
-    const { value, done } = await reader.read();
-    if (done) {
-      throw new Error("the Inbox did not start");
-    }
-    line += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  const started = JSON.parse(line.trim()) as { port: number; worlds: World[] };
-  port = started.port;
-  worlds = started.worlds;
+  inbox = await bootInbox({
+    name: "decisions-picker",
+    tests: 3,
+    world: isWorld,
+  });
+  ({ worlds } = inbox);
   const w0 = worldAt(0);
   const w2 = worldAt(2);
 
   // billing-0: both stopped questions record a decision (2 waiting); the waiting question is answered and sent with its switch on (1 settled).
-  for (const q of await questions(w0.stopped)) {
+  await eachInTurn(await questions(w0.stopped), async (q) => {
     await post(`/api/inbox/messages/${w0.stopped}/decision`, {
       key: q.key,
       recording: true,
     });
-  }
+  });
   const [ask] = await questions(w0.waiting);
   if (!ask) {
     throw new Error("Expected waiting question in billing-0");
@@ -197,25 +140,20 @@ beforeAll(async () => {
   });
 });
 
-function worldAt(index: number): World {
+const worldAt = (index: number): World => {
   const world = worlds[index];
   if (!world) {
     throw new Error(`Expected world at index ${index}`);
   }
   return world;
-}
+};
 
 afterAll(async () => {
   if (!hasDom) {
     return;
   }
-  child?.kill();
-  await child?.exited;
-  child = null;
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  dir = null;
+  await inbox?.stop();
+  inbox = null;
 });
 
 beforeEach(() => {
@@ -223,22 +161,9 @@ beforeEach(() => {
     return;
   }
   savedFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const answer = await loopback(
-      String(input),
-      init?.method ?? "GET",
-      init?.body ? String(init.body) : undefined
-    );
-    return new Response(answer.text, {
-      status: answer.status,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
-  savedEventSource = (globalThis as Record<string, unknown>).EventSource;
-  (globalThis as Record<string, unknown>).EventSource = class {
-    addEventListener() {}
-    close() {}
-  };
+  globalThis.fetch = fetchFrom(() => must(inbox).port);
+  savedEventSource = readGlobal("EventSource");
+  setGlobal("EventSource", SilentEventSource);
   window.location.hash = "";
 });
 
@@ -251,29 +176,15 @@ afterEach(() => {
   root = null;
   host = null;
   globalThis.fetch = savedFetch;
-  (globalThis as Record<string, unknown>).EventSource = savedEventSource;
+  setGlobal("EventSource", savedEventSource);
 });
-
-const until = async (check: () => boolean, what: string) => {
-  for (let i = 0; i < 100; i += 1) {
-    if (check()) {
-      return;
-    }
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 50);
-      });
-    });
-  }
-  throw new Error(`timed out waiting for ${what}`);
-};
 
 const renderDecisions = async (projectId: string) => {
   window.location.hash = `#decisions=${projectId}`;
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(<InboxApp />);
   });
   const el = host;
@@ -290,11 +201,11 @@ const renderDecisions = async (projectId: string) => {
 };
 
 const trigger = (el: HTMLElement) =>
-  el.querySelector("[data-project-picker-trigger]") as HTMLButtonElement;
+  findAs(el, "[data-project-picker-trigger]", HTMLButtonElement);
 const list = (el: HTMLElement) =>
-  el.querySelector('[role="listbox"]') as HTMLElement | null;
+  el.querySelector<HTMLElement>('[role="listbox"]');
 const option = (el: HTMLElement, projectId: string) =>
-  el.querySelector(`[data-project-option="${projectId}"]`) as HTMLElement;
+  find(el, `[data-project-option="${projectId}"]`);
 /** A primary pointer press as a browser makes it: pointerdown, pointerup, then the click (detail 1), in one task. */
 const primaryPress = (target: HTMLElement) => {
   target.dispatchEvent(
@@ -330,13 +241,13 @@ test.skipIf(!hasDom)(
     // The Waiting and Settled groups agree with the switch's counts.
     await until(
       () =>
-        el.querySelectorAll(
+        el.querySelectorAll<HTMLElement>(
           '[data-decision-group="settled"] [data-decision-id]'
         ).length === 1,
       "the settled decision"
     );
     expect(
-      el.querySelectorAll(
+      el.querySelectorAll<HTMLElement>(
         '[data-decision-group="waiting"] [data-waiting-question]'
       )
     ).toHaveLength(2);
@@ -345,10 +256,12 @@ test.skipIf(!hasDom)(
       trigger(el).click();
     });
     expect(trigger(el).getAttribute("aria-expanded")).toBe("true");
-    expect(trigger(el).getAttribute("aria-controls")).toBe(list(el)!.id);
-    const options = [...list(el)!.querySelectorAll('[role="option"]')];
+    expect(trigger(el).getAttribute("aria-controls")).toBe(must(list(el)).id);
+    const options = [
+      ...must(list(el)).querySelectorAll<HTMLElement>('[role="option"]'),
+    ];
     // The sidebar's order (the store's), every project.
-    expect(options.map((o) => o.getAttribute("data-project-option"))).toEqual(
+    expect(options.map((o) => o.dataset.projectOption)).toEqual(
       worlds.map((w) => w.project)
     );
     expect(option(el, w0.project).getAttribute("aria-label")).toBe(
@@ -396,21 +309,21 @@ test.skipIf(!hasDom)(
     press(trigger(el), "ArrowDown");
     expect(list(el)).not.toBeNull();
     expect(document.activeElement).toBe(option(el, w0.project));
-    press(document.activeElement as HTMLElement, "ArrowDown");
+    press(mustHtml(document.activeElement), "ArrowDown");
     expect(document.activeElement).toBe(option(el, w1.project));
-    press(document.activeElement as HTMLElement, "End");
+    press(mustHtml(document.activeElement), "End");
     expect(document.activeElement).toBe(option(el, w2.project));
-    press(document.activeElement as HTMLElement, "ArrowDown");
+    press(mustHtml(document.activeElement), "ArrowDown");
     expect(document.activeElement).toBe(option(el, w2.project));
-    press(document.activeElement as HTMLElement, "Home");
+    press(mustHtml(document.activeElement), "Home");
     expect(document.activeElement).toBe(option(el, w0.project));
     // Type-ahead: "billing-1" typed quickly lands on billing-1.
     for (const key of "billing-1") {
-      press(document.activeElement as HTMLElement, key);
+      press(mustHtml(document.activeElement), key);
     }
     expect(document.activeElement).toBe(option(el, w1.project));
-    press(document.activeElement as HTMLElement, "ArrowDown");
-    press(document.activeElement as HTMLElement, "Enter");
+    press(mustHtml(document.activeElement), "ArrowDown");
+    press(mustHtml(document.activeElement), "Enter");
     expect(list(el)).toBeNull();
     expect(window.location.hash).toBe(`#decisions=${w2.project}`);
     expect(document.activeElement).toBe(trigger(el));
@@ -437,9 +350,9 @@ test.skipIf(!hasDom)(
     act(() => {
       trigger(el).click();
     });
-    press(document.activeElement as HTMLElement, "ArrowDown");
+    press(mustHtml(document.activeElement), "ArrowDown");
     expect(document.activeElement).toBe(option(el, w2.project));
-    press(document.activeElement as HTMLElement, "Escape");
+    press(mustHtml(document.activeElement), "Escape");
     expect(list(el)).toBeNull();
     expect(document.activeElement).toBe(trigger(el));
     expect(trigger(el).getAttribute("aria-expanded")).toBe("false");
@@ -450,7 +363,7 @@ test.skipIf(!hasDom)(
     });
     expect(list(el)).not.toBeNull();
     act(() => {
-      el.querySelector(".ib-dsub")!.dispatchEvent(
+      find(el, ".ib-dsub").dispatchEvent(
         new PointerEvent("pointerdown", { bubbles: true })
       );
     });
@@ -487,9 +400,11 @@ test.skipIf(!hasDom)(
       "the settled decision"
     );
     const row = () =>
-      el.querySelector(
-        '[data-decision-group="settled"] [data-decision-id]'
-      ) as HTMLButtonElement;
+      findAs(
+        el,
+        '[data-decision-group="settled"] [data-decision-id]',
+        HTMLButtonElement
+      );
     act(() => {
       trigger(el).click();
     });
@@ -522,10 +437,12 @@ test.skipIf(!hasDom)(
       "the waiting rows"
     );
     const openButton = () =>
-      el.querySelector(
-        '[data-decision-group="waiting"] [data-waiting-question] button'
-      ) as HTMLButtonElement;
-    const sub = () => el.querySelector(".ib-dsub") as HTMLElement;
+      findAs(
+        el,
+        '[data-decision-group="waiting"] [data-waiting-question] button',
+        HTMLButtonElement
+      );
+    const sub = () => find(el, ".ib-dsub");
 
     // A right click outside: pointerdown with the secondary button, then contextmenu, no click.
     act(() => {
@@ -582,11 +499,7 @@ test.skipIf(!hasDom)(
       sub().dispatchEvent(new PointerEvent("pointercancel", { bubbles: true }));
     });
     expect(list(el)).toBeNull();
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 10);
-      });
-    });
+    await pause(10);
     // Even a pointer's click after that is not swallowed.
     act(() => {
       openButton().dispatchEvent(
@@ -643,24 +556,20 @@ test.skipIf(!hasDom)(
       trigger(el).click();
     });
     expect(document.activeElement).toBe(option(el, w0.project));
-    press(document.activeElement as HTMLElement, "b");
+    press(mustHtml(document.activeElement), "b");
     expect(document.activeElement).toBe(option(el, w1.project));
-    press(document.activeElement as HTMLElement, "b");
+    press(mustHtml(document.activeElement), "b");
     expect(document.activeElement).toBe(option(el, w2.project));
-    press(document.activeElement as HTMLElement, "b");
+    press(mustHtml(document.activeElement), "b");
     expect(document.activeElement).toBe(option(el, w0.project));
     // "b", then a space inside the window: part of a name being typed, not a pick.
-    press(document.activeElement as HTMLElement, " ");
+    press(mustHtml(document.activeElement), " ");
     expect(list(el)).not.toBeNull();
     expect(window.location.hash).toBe(`#decisions=${w0.project}`);
     // Once the typing has lapsed, Space picks again.
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 700);
-      });
-    });
-    press(document.activeElement as HTMLElement, "ArrowDown");
-    press(document.activeElement as HTMLElement, " ");
+    await pause(700);
+    press(mustHtml(document.activeElement), "ArrowDown");
+    press(mustHtml(document.activeElement), " ");
     expect(list(el)).toBeNull();
     expect(window.location.hash).toBe(`#decisions=${w1.project}`);
   }
@@ -704,7 +613,7 @@ test.skipIf(!hasDom)(
         throw new Error(`Expected project at index ${current}`);
       }
       act(() => {
-        root ??= createRoot(host!);
+        root ??= createRoot(must(host));
         root.render(
           <DecisionsProjectPicker
             projects={projects}
@@ -712,7 +621,9 @@ test.skipIf(!hasDom)(
             counts={counts}
             home="/home/me"
             phone
-            onPick={(id) => picks.push(id)}
+            onPick={(id) => {
+              picks.push(id);
+            }}
           />
         );
       });
@@ -730,21 +641,23 @@ test.skipIf(!hasDom)(
     act(() => {
       trigger(el).click();
     });
-    const sheet = el.querySelector("[data-project-sheet]") as HTMLElement;
+    const sheet = find(el, "[data-project-sheet]");
     expect(sheet).not.toBeNull();
     // The Close sits in the sheet's head, outside the listbox (a listbox holds options only).
-    const closeButton = sheet.querySelector(
-      "[data-project-sheet-close]"
-    ) as HTMLButtonElement;
+    const closeButton = findAs(
+      sheet,
+      "[data-project-sheet-close]",
+      HTMLButtonElement
+    );
     expect(closeButton.getAttribute("aria-label")).toBe(
       "Close the project list"
     );
-    expect(list(el)!.contains(closeButton)).toBe(false);
-    expect(list(el)!.querySelectorAll('[role="option"]')).toHaveLength(2);
+    expect(must(list(el)).contains(closeButton)).toBe(false);
+    expect(
+      must(list(el)).querySelectorAll<HTMLElement>('[role="option"]')
+    ).toHaveLength(2);
     // Tab moves between the list and Close, inside the sheet (Shift+Tab back); the sheet stays open.
-    const selected = list(el)!.querySelector(
-      '[aria-selected="true"]'
-    ) as HTMLElement;
+    const selected = find(must(list(el)), '[aria-selected="true"]');
     expect(document.activeElement).toBe(selected);
     press(selected, "Tab");
     expect(document.activeElement).toBe(closeButton);

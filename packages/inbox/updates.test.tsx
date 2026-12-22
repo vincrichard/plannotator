@@ -12,12 +12,13 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { UpdateDetails } from "./api";
+import { NoDom, findAs, hasDom, must } from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
 // updates.tsx draws What's new with ui's Viewer, which reads `window` at module-eval time.
-const { FailedDialog, UpdateButton, UpdateDialog } = (
-  hasDom ? await import("./components/updates") : {}
-) as typeof import("./components/updates");
+const updatesModule = hasDom ? await import("./components/updates") : null;
+const FailedDialog = updatesModule?.FailedDialog ?? NoDom;
+const UpdateButton = updatesModule?.UpdateButton ?? NoDom;
+const UpdateDialog = updatesModule?.UpdateDialog ?? NoDom;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
@@ -28,15 +29,15 @@ afterEach(() => {
   host = null;
 });
 
-function render(node: React.ReactNode) {
+const render = (node: React.ReactNode) => {
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(node);
   });
   return host;
-}
+};
 
 const update = (
   state: InboxUpdate["state"],
@@ -100,7 +101,7 @@ test.skipIf(!hasDom)(
     );
     expect(el.querySelector("button")).toBeNull();
     act(() => {
-      root!.render(
+      must(root).render(
         <UpdateButton
           update={null}
           restarting={false}
@@ -125,11 +126,13 @@ test.skipIf(!hasDom)(
         update={update("available")}
         restarting={false}
         updated={null}
-        onPress={() => pressed++}
+        onPress={() => {
+          pressed += 1;
+        }}
         onWhatsNew={() => {}}
       />
     );
-    const button = el.querySelector(".ib-upd-btn") as HTMLButtonElement;
+    const button = findAs(el, ".ib-upd-btn", HTMLButtonElement);
     expect(button.getAttribute("aria-label")).toBe(
       "Update to Plannotator 0.28.12"
     );
@@ -158,11 +161,11 @@ test.skipIf(!hasDom)(
         onWhatsNew={() => {}}
       />
     );
-    const button = () => el.querySelector(".ib-upd-btn") as HTMLButtonElement;
+    const button = () => findAs(el, ".ib-upd-btn", HTMLButtonElement);
     expect(button().disabled).toBe(true);
     expect(button().textContent).toBe("Updating…");
     act(() => {
-      root!.render(
+      must(root).render(
         <UpdateButton
           update={update("ready")}
           restarting
@@ -175,7 +178,7 @@ test.skipIf(!hasDom)(
     expect(button().textContent).toBe("Restarting…");
     expect(button().disabled).toBe(true);
     act(() => {
-      root!.render(
+      must(root).render(
         <UpdateButton
           update={update("failed")}
           restarting={false}
@@ -200,7 +203,9 @@ test.skipIf(!hasDom)(
         update={update("available")}
         error={null}
         busy={false}
-        onUpdateNow={() => now++}
+        onUpdateNow={() => {
+          now += 1;
+        }}
         onRemindTomorrow={() => {}}
         onCancel={() => {}}
         onWhatsNew={() => {}}
@@ -211,7 +216,7 @@ test.skipIf(!hasDom)(
     expect(el.textContent).toContain("--skip-gemini");
     expect(el.textContent).toContain("billing-svc · code review");
     act(() => {
-      (el.querySelector("[data-update-now]") as HTMLButtonElement).click();
+      findAs(el, "[data-update-now]", HTMLButtonElement).click();
     });
     expect(now).toBe(1);
   }
@@ -231,19 +236,19 @@ test.skipIf(!hasDom)(
         onRemindTomorrow={() => {}}
         onCancel={() => {}}
         onWhatsNew={() => {}}
-        onAutoUpdate={(next) => changes.push(next)}
+        onAutoUpdate={(next) => {
+          changes.push(next);
+        }}
       />
     );
-    const box = el.querySelector(
-      "[data-auto-update-checkbox]"
-    ) as HTMLInputElement;
+    const box = findAs(el, "[data-auto-update-checkbox]", HTMLInputElement);
     expect(box.checked).toBe(false);
     act(() => {
       box.click();
     });
     expect(changes).toEqual([true]);
     act(() => {
-      root!.render(
+      must(root).render(
         <UpdateDialog
           details={details({
             auto_update: { on: true, env: true, supported: true },
@@ -255,13 +260,14 @@ test.skipIf(!hasDom)(
           onRemindTomorrow={() => {}}
           onCancel={() => {}}
           onWhatsNew={() => {}}
-          onAutoUpdate={(next) => changes.push(next)}
+          onAutoUpdate={(next) => {
+            changes.push(next);
+          }}
         />
       );
     });
     expect(
-      (el.querySelector("[data-auto-update-checkbox]") as HTMLInputElement)
-        .disabled
+      findAs(el, "[data-auto-update-checkbox]", HTMLInputElement).disabled
     ).toBe(true);
   }
 );
@@ -301,15 +307,19 @@ test.skipIf(!hasDom)(
           failure: { exit_code: 1, log: "/home/u/.plannotator/update.log" },
         })}
         home="/home/u"
-        onRetry={() => retried++}
+        onRetry={() => {
+          retried += 1;
+        }}
         onClose={() => {}}
       />
     );
     expect(el.textContent).toContain("exited with code 1");
     expect(el.textContent).toContain("~/.plannotator/update.log");
-    const retry = [...el.querySelectorAll("button")].find(
-      (b) => b.textContent === "Try Again"
-    ) as HTMLButtonElement;
+    const retry = must(
+      [...el.querySelectorAll("button")].find(
+        (b) => b.textContent === "Try Again"
+      )
+    );
     act(() => {
       retry.click();
     });

@@ -23,7 +23,7 @@ const rings = (times: number[], start: RingGate = QUIET_GATE): boolean[] => {
   let gate = start;
   return times.map((now) => {
     const decided = decideRing(gate, { ...away, now });
-    gate = decided.gate;
+    ({ gate } = decided);
     return decided.ring;
   });
 };
@@ -60,7 +60,7 @@ describe("decideRing", () => {
       decideRing(gate, { ...away, now: 1000, otherTabInFront: true })
     ).toEqual({ ring: false, gate: QUIET_GATE });
     // Away again a moment later: the next question starts a new burst and rings.
-    gate = front.gate;
+    ({ gate } = front);
     expect(decideRing(gate, { ...away, now: 2000 }).ring).toBe(true);
   });
 

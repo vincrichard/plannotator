@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 
-import fc from "fast-check";
+import { assert, property, string } from "fast-check";
 
 import {
   cursorInstallLink,
@@ -19,6 +19,7 @@ import {
   vscodeInstallLink,
 } from "./harnesses";
 import type { ConnectContext } from "./harnesses";
+import { must } from "./testing/helpers";
 
 const ctx = (binary: string): ConnectContext => ({
   command: [binary, "inbox", "mcp"],
@@ -30,11 +31,11 @@ describe("connect snippets", () => {
   test.skipIf(process.platform === "win32")(
     "a quoted word reads back as the same word in a POSIX shell, for any text",
     () => {
-      fc.assert(
-        fc.property(
-          fc
-            .string({ minLength: 1, maxLength: 40, unit: "grapheme" })
-            .filter((s) => !s.includes("\0")),
+      assert(
+        property(
+          string({ minLength: 1, maxLength: 40, unit: "grapheme" }).filter(
+            (s) => !s.includes("\0")
+          ),
           (word) => {
             const out = spawnSync(
               "/bin/sh",
@@ -61,7 +62,7 @@ describe("connect snippets", () => {
     expect(cursor.searchParams.get("name")).toBe("plannotator-inbox");
     expect(
       JSON.parse(
-        Buffer.from(cursor.searchParams.get("config")!, "base64").toString(
+        Buffer.from(must(cursor.searchParams.get("config")), "base64").toString(
           "utf-8"
         )
       )
@@ -92,7 +93,9 @@ describe("connect snippets", () => {
           artefact.kind === "code" &&
           artefact.text.trimStart().startsWith("{")
         ) {
-          expect(() => JSON.parse(artefact.text)).not.toThrow();
+          expect(() => {
+            JSON.parse(artefact.text);
+          }).not.toThrow();
         }
       }
     }

@@ -73,8 +73,9 @@ describe("planSettle", () => {
   });
 });
 
+const present = (ids: string[]) => (id: string) => ids.includes(id);
+
 describe("rowInSlot", () => {
-  const present = (ids: string[]) => (id: string) => ids.includes(id);
   test("the row that now sits where the gone one was: the next on screen, else the one before, else none", () => {
     expect(rowInSlot(["a", "b", "c", "d"], "b", present(["a", "d"]))).toBe("d");
     expect(rowInSlot(["a", "b"], "b", present(["a"]))).toBe("a");

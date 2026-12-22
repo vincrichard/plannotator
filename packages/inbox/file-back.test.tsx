@@ -21,35 +21,34 @@ import {
   expect,
   test,
 } from "bun:test";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { request } from "node:http";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { InboxApp } = (
-  hasDom ? await import("./app") : {}
-) as typeof import("./app");
+import { actAsync, settle, until } from "./testing/act";
+import {
+  NoDom,
+  SilentEventSource,
+  bodyText,
+  find,
+  findAs,
+  hasDom,
+  isText,
+  must,
+  readGlobal,
+  setGlobal,
+  shapeOf,
+  stubFetch,
+  urlOf,
+} from "./testing/helpers";
+import { askInbox, bootInbox } from "./testing/inbox-process";
+import type { InboxProcess } from "./testing/inbox-process";
 
-/** The real Inbox, in its own process: happy-dom's Response cannot be served from this one. */
-const SERVER_SCRIPT = resolve(
-  import.meta.dir,
-  "../../tests/helpers/inbox-dom-server.ts"
-);
+const appModule = hasDom ? await import("./app") : null;
+const InboxApp = appModule?.InboxApp ?? NoDom;
 
-let child: ReturnType<typeof Bun.spawn> | null = null;
-let port = 0;
+let inbox: InboxProcess<World> | null = null;
 /** One seeded project per test: the window keeps the first server session it saw, so every test shares one server. */
 interface World {
   project: string;
@@ -64,6 +63,20 @@ interface World {
   filed: string;
   attachment: string;
 }
+
+const isWorld = shapeOf<World>({
+  project: isText,
+  stopped: isText,
+  waiting: isText,
+  mixed: isText,
+  update: isText,
+  same: isText,
+  sameUpdate: isText,
+  picked: isText,
+  pickedUpdate: isText,
+  filed: isText,
+  attachment: isText,
+});
 let worlds: World[] = [];
 let ids: World = {
   project: "",
@@ -78,47 +91,13 @@ let ids: World = {
   filed: "",
   attachment: "",
 };
-let dir: string | null = null;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 let savedEventSource: unknown;
 
-/** One request to the real Inbox over loopback (happy-dom's own fetch would resolve against its page). */
-const loopback = (
-  path: string,
-  method = "GET",
-  body?: string
-): Promise<{ status: number; text: string }> =>
-  new Promise((done, fail) => {
-    const req = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path,
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          Host: `127.0.0.1:${port}`,
-        },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          done({
-            status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf-8"),
-          });
-        });
-      }
-    );
-    req.on("error", fail);
-    if (body) {
-      req.write(body);
-    }
-    req.end();
-  });
+const loopback = async (path: string, method = "GET", body?: string) =>
+  await askInbox(must(inbox).port, path, method, body);
 
 const TESTS = 4;
 
@@ -126,86 +105,39 @@ beforeAll(async () => {
   if (!hasDom) {
     return;
   }
-  dir = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-inbox-fileback-dom-"))
-  );
-  // Never the real tailscale, never the real data dir.
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "tailscale"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(dir, "bin", "tailscale"), 0o755);
-  child = Bun.spawn(
-    [
-      "bun",
-      SERVER_SCRIPT,
-      join(dir, "data"),
-      join(dir, "projects"),
-      String(TESTS),
-    ],
-    {
-      env: {
-        ...process.env,
-        DOM_TESTS: "0",
-        PLANNOTATOR_DATA_DIR: join(dir, "data"),
-        HOME: dir,
-        PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-      },
-      stdout: "pipe",
-      stderr: "inherit",
-    }
-  );
-  const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
-  let line = "";
-  while (!line.includes("\n")) {
-    const { value, done } = await reader.read();
-    if (done) {
-      throw new Error("the Inbox did not start");
-    }
-    line += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  const started = JSON.parse(line.trim()) as {
-    port: number;
-    worlds: typeof worlds;
-  };
-  port = started.port;
-  worlds = started.worlds;
+  inbox = await bootInbox({ name: "fileback", tests: TESTS, world: isWorld });
+  ({ worlds } = inbox);
 });
 
 afterAll(async () => {
   if (!hasDom) {
     return;
   }
-  child?.kill();
-  await child?.exited;
-  child = null;
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  dir = null;
+  await inbox?.stop();
+  inbox = null;
 });
 
 beforeEach(() => {
   if (!hasDom) {
     return;
   }
-  ids = worlds.shift()!;
+  ids = must(worlds.shift());
   savedFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input);
-    const method = init?.method ?? "GET";
-    const body = init?.body ? String(init.body) : undefined;
-    const answer = await loopback(path, method, body);
-    return new Response(answer.text, {
-      status: answer.status,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
-  savedEventSource = (globalThis as Record<string, unknown>).EventSource;
+  globalThis.fetch = stubFetch(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = urlOf(input);
+      const method = init?.method ?? "GET";
+      const body = bodyText(init);
+      const answer = await loopback(path, method, body);
+      return new Response(answer.text, {
+        status: answer.status,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+  );
+  savedEventSource = readGlobal("EventSource");
   // The event stream is not needed: every action reads the list again itself.
-  (globalThis as Record<string, unknown>).EventSource = class {
-    addEventListener() {}
-    close() {}
-  };
+  setGlobal("EventSource", SilentEventSource);
   window.location.hash = "";
 });
 
@@ -218,40 +150,15 @@ afterEach(() => {
   root = null;
   host = null;
   globalThis.fetch = savedFetch;
-  (globalThis as Record<string, unknown>).EventSource = savedEventSource;
+  setGlobal("EventSource", savedEventSource);
 });
-
-const settle = async (ms = 40) => {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, ms);
-      });
-    });
-  }
-};
-
-/** Act until `check` holds (the window's reads go to another process), or fail after 5 s. */
-const until = async (check: () => boolean | Promise<boolean>, what: string) => {
-  for (let i = 0; i < 100; i += 1) {
-    if (await check()) {
-      return;
-    }
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 50);
-      });
-    });
-  }
-  throw new Error(`timed out waiting for ${what}`);
-};
 
 const renderApp = async (hash = "") => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(<InboxApp />);
   });
   await settle();
@@ -267,7 +174,7 @@ const closeThread = (el: ParentNode) =>
     'section.ib-pane .ib-phead button[aria-label="Close the thread"]'
   );
 const sidebarState = (el: ParentNode) =>
-  el.querySelector(".ib-sb")?.getAttribute("data-state") ?? null;
+  el.querySelector<HTMLElement>(".ib-sb")?.dataset.state ?? null;
 const listRow = (el: ParentNode, threadId: string) =>
   el.querySelector<HTMLElement>(
     `.ib-listcol .ib-lbody [data-thread-id="${threadId}"]`
@@ -284,16 +191,16 @@ test.skipIf(!hasDom)(
     // The list and the sidebar are hidden by the file; the way back leads, ahead of Archive, and the thread's × is gone.
     expect(el.querySelector(".ib-listcol")).toBeNull();
     expect(sidebarState(el)).toBe("collapsed");
-    const head = el.querySelector("section.ib-pane .ib-phead")!;
+    const head = find(el, "section.ib-pane .ib-phead");
     expect(head.firstElementChild).toBe(back(el));
-    expect(back(el)!.getAttribute("aria-label")).toBe("Back to Inbox");
-    expect(back(el)!.textContent?.trim()).toBe("Inbox");
-    expect(back(el)!.title).toBe("Close notes.md and show the list");
+    expect(must(back(el)).getAttribute("aria-label")).toBe("Back to Inbox");
+    expect(must(back(el)).textContent?.trim()).toBe("Inbox");
+    expect(must(back(el)).title).toBe("Close notes.md and show the list");
     expect(closeThread(el)).toBeNull();
     expect(el.querySelector("[data-stack-back]")).toBeNull();
 
-    await act(async () => {
-      back(el)!.click();
+    await actAsync(() => {
+      must(back(el)).click();
     });
     await until(
       () =>
@@ -332,11 +239,11 @@ test.skipIf(!hasDom)(
       `#project=${ids.project}&thread=${ids.filed}&file=${ids.attachment}`
     );
     await until(() => back(el) !== null, "the way back");
-    const name = back(el)!.textContent?.trim() ?? "";
+    const name = must(back(el)).textContent?.trim() ?? "";
     expect(name).toMatch(/^billing-\d+$/u);
-    expect(back(el)!.getAttribute("aria-label")).toBe(`Back to ${name}`);
-    await act(async () => {
-      back(el)!.click();
+    expect(must(back(el)).getAttribute("aria-label")).toBe(`Back to ${name}`);
+    await actAsync(() => {
+      must(back(el)).click();
     });
     await until(() => listRow(el, ids.filed) !== null, "the project list back");
     expect(window.location.hash).toContain(`project=${ids.project}`);
@@ -357,35 +264,35 @@ test.skipIf(!hasDom)(
     );
     // A comment composer with words in it (Plannotator's popover draws in a portal on the page).
     const popover = document.createElement("div");
-    popover.setAttribute("data-comment-popover", "");
+    popover.dataset.commentPopover = "";
     const area = document.createElement("textarea");
     area.value = "Not saved yet";
     popover.append(area);
     document.body.append(popover);
     try {
-      await act(async () => {
-        back(el)!.click();
+      await actAsync(() => {
+        must(back(el)).click();
       });
       await until(
         () => el.querySelector("[data-step-guard]") !== null,
         "the question row"
       );
-      await act(async () => {
-        el.querySelector<HTMLButtonElement>("[data-guard-keep]")!.click();
+      await actAsync(() => {
+        findAs(el, "[data-guard-keep]", HTMLButtonElement).click();
       });
       await settle();
       expect(el.querySelector(".ib-view")).not.toBeNull();
       expect(window.location.hash).toContain("file=");
       // Discard goes on: the file closes and the list comes back.
-      await act(async () => {
-        back(el)!.click();
+      await actAsync(() => {
+        must(back(el)).click();
       });
       await until(
         () => el.querySelector("[data-step-guard]") !== null,
         "the question row again"
       );
-      await act(async () => {
-        el.querySelector<HTMLButtonElement>("[data-guard-discard]")!.click();
+      await actAsync(() => {
+        findAs(el, "[data-guard-discard]", HTMLButtonElement).click();
       });
       await until(
         () =>

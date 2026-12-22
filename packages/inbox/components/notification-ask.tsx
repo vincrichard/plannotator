@@ -18,9 +18,8 @@ export const NotificationAsk = ({
   /** The question sound is on (sound.ts): a fresh install learns it here, not from a dialog. */
   soundOn?: boolean;
 }) => (
-  <div
+  <section
     className="ib-askline"
-    role="region"
     aria-label="Desktop notifications"
     data-notification-ask={kind}
   >
@@ -47,5 +46,5 @@ export const NotificationAsk = ({
     <button type="button" className="ib-btn ib-ghost ib-sm" onClick={onNotNow}>
       Not now
     </button>
-  </div>
+  </section>
 );

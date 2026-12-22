@@ -26,42 +26,44 @@ import {
   expect,
   test,
 } from "bun:test";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { request } from "node:http";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { InboxApp } = (
-  hasDom ? await import("./app") : {}
-) as typeof import("./app");
-const { resetInboxThemeForTests } = (
-  hasDom ? await import("./theme") : {}
-) as typeof import("./theme");
-const { readThemePairCookies } = (
-  hasDom ? await import("@plannotator/ui/config/settings") : {}
-) as typeof import("@plannotator/ui/config/settings");
-const { configStore } = (
-  hasDom ? await import("@plannotator/ui/config") : {}
-) as typeof import("@plannotator/ui/config");
+import { settle, until } from "./testing/act";
+import {
+  NoDom,
+  SilentEventSource,
+  bodyText,
+  findAs,
+  hasDom,
+  isObject,
+  isUnknown,
+  mediaAnswers,
+  must,
+  optional,
+  parseJson,
+  parseObject,
+  readGlobal,
+  setGlobal,
+  setPageUrl,
+  shapeOf,
+  stubFetch,
+  urlOf,
+} from "./testing/helpers";
+import { askInbox, bootInbox } from "./testing/inbox-process";
+import type { InboxProcess } from "./testing/inbox-process";
 
-const SERVER_SCRIPT = resolve(
-  import.meta.dir,
-  "../../tests/helpers/inbox-dom-server.ts"
-);
+const appModule = hasDom ? await import("./app") : null;
+const InboxApp = appModule?.InboxApp ?? NoDom;
+const themeModule = hasDom ? await import("./theme") : null;
+const settingsModule = hasDom
+  ? await import("@plannotator/ui/config/settings")
+  : null;
+const configModule = hasDom ? await import("@plannotator/ui/config") : null;
 
 interface Theme {
   mode?: "light" | "dark" | "system";
@@ -69,9 +71,7 @@ interface Theme {
   dark?: string;
 }
 
-let child: ReturnType<typeof Bun.spawn> | null = null;
-let port = 0;
-let dir: string | null = null;
+let inbox: InboxProcess<unknown> | null = null;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
@@ -81,61 +81,29 @@ let savedMatchMedia: typeof window.matchMedia;
 let osLight = false;
 let reducedMotion = false;
 /** While set, the window's settings read waits for it (a page whose first read has not answered yet). */
-let settingsGate: Promise<void> | null = null;
+let settingsGate: Promise<undefined> | null = null;
 
-const loopback = (
-  path: string,
-  method = "GET",
-  body?: string
-): Promise<{ status: number; text: string }> =>
-  new Promise((done, fail) => {
-    const req = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path,
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          Host: `127.0.0.1:${port}`,
-        },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          done({
-            status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf-8"),
-          });
-        });
-      }
-    );
-    req.on("error", fail);
-    if (body) {
-      req.write(body);
-    }
-    req.end();
-  });
+const loopback = async (target: string, method = "GET", body?: string) =>
+  await askInbox(must(inbox).port, target, method, body);
 
-const configPath = () => join(dir!, "data", "config.json");
+const configPath = () => path.join(must(inbox).dataDir, "config.json");
 
 /** config.json `theme` on disk, the value plan review reads. */
 const themeOnDisk = (): Theme | undefined => {
   if (!existsSync(configPath())) {
     return undefined;
   }
-  return (JSON.parse(readFileSync(configPath(), "utf-8")) as { theme?: Theme })
-    .theme;
+  const { theme } = parseJson(
+    readFileSync(configPath(), "utf-8"),
+    shapeOf<{ theme: Theme | undefined }>({ theme: optional(isObject) })
+  );
+  return theme;
 };
 
 /** Put config.json `theme` on disk as another Plannotator window would, keeping the file's other keys. */
 const writeThemeOnDisk = (theme: Theme | undefined) => {
   const current = existsSync(configPath())
-    ? (JSON.parse(readFileSync(configPath(), "utf-8")) as Record<
-        string,
-        unknown
-      >)
+    ? parseObject(readFileSync(configPath(), "utf-8"))
     : {};
   if (theme) {
     current.theme = theme;
@@ -151,8 +119,8 @@ const writeThemeOnDisk = (theme: Theme | undefined) => {
  * Inbox has not read its settings yet.
  */
 const startPage = (mode: "light" | "dark" | "system") => {
-  resetInboxThemeForTests();
-  configStore.init({
+  must(themeModule).resetInboxThemeForTests();
+  must(configModule).configStore.init({
     theme: { mode, light: "plannotator", dark: "plannotator" },
   });
 };
@@ -162,53 +130,16 @@ beforeAll(async () => {
     return;
   }
   // A page on localhost, as the Inbox is served: about:blank keeps no readable cookies.
-  (
-    window as unknown as { happyDOM: { setURL: (url: string) => void } }
-  ).happyDOM.setURL("http://localhost:4000/");
-  dir = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-inbox-theme-dom-"))
-  );
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "tailscale"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(dir, "bin", "tailscale"), 0o755);
-  child = Bun.spawn(
-    ["bun", SERVER_SCRIPT, join(dir, "data"), join(dir, "projects"), "1"],
-    {
-      env: {
-        ...process.env,
-        DOM_TESTS: "0",
-        PLANNOTATOR_DATA_DIR: join(dir, "data"),
-        HOME: dir,
-        PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-      },
-      stdout: "pipe",
-      stderr: "inherit",
-    }
-  );
-  const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
-  let line = "";
-  while (!line.includes("\n")) {
-    const { value, done } = await reader.read();
-    if (done) {
-      throw new Error("the Inbox did not start");
-    }
-    line += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  port = (JSON.parse(line.trim()) as { port: number }).port;
+  setPageUrl("http://localhost:4000/");
+  inbox = await bootInbox({ name: "theme", world: isUnknown });
 });
 
 afterAll(async () => {
   if (!hasDom) {
     return;
   }
-  child?.kill();
-  await child?.exited;
-  child = null;
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  dir = null;
+  await inbox?.stop();
+  inbox = null;
 });
 
 beforeEach(() => {
@@ -219,41 +150,32 @@ beforeEach(() => {
   reducedMotion = false;
   settingsGate = null;
   savedFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input);
-    const method = init?.method ?? "GET";
-    if (path === "/api/inbox/settings" && method === "GET" && settingsGate) {
-      await settingsGate;
+  globalThis.fetch = stubFetch(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const target = urlOf(input);
+      const method = init?.method ?? "GET";
+      if (
+        target === "/api/inbox/settings" &&
+        method === "GET" &&
+        settingsGate
+      ) {
+        await settingsGate;
+      }
+      const answer = await loopback(target, method, bodyText(init));
+      return new Response(answer.text, {
+        status: answer.status,
+        headers: { "Content-Type": "application/json" },
+      });
     }
-    const answer = await loopback(
-      path,
-      method,
-      init?.body ? String(init.body) : undefined
-    );
-    return new Response(answer.text, {
-      status: answer.status,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
-  savedEventSource = (globalThis as Record<string, unknown>).EventSource;
-  (globalThis as Record<string, unknown>).EventSource = class {
-    addEventListener() {}
-    close() {}
-  };
+  );
+  savedEventSource = readGlobal("EventSource");
+  setGlobal("EventSource", SilentEventSource);
   savedMatchMedia = window.matchMedia;
-  window.matchMedia = (query: string) => ({
-    media: query,
-    matches: query.includes("prefers-color-scheme: light")
-      ? osLight
-      : query.includes("prefers-reduced-motion: reduce")
-        ? reducedMotion
-        : false,
-    onchange: null,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-    dispatchEvent: () => false,
+  window.matchMedia = mediaAnswers((query) => {
+    if (query.includes("prefers-color-scheme: light")) {
+      return osLight;
+    }
+    return query.includes("prefers-reduced-motion: reduce") && reducedMotion;
   });
   window.location.hash = "";
 });
@@ -267,40 +189,16 @@ afterEach(() => {
   root = null;
   host = null;
   globalThis.fetch = savedFetch;
-  (globalThis as Record<string, unknown>).EventSource = savedEventSource;
+  setGlobal("EventSource", savedEventSource);
   window.matchMedia = savedMatchMedia;
 });
-
-const settle = async (ms = 40) => {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, ms);
-      });
-    });
-  }
-};
-
-const until = async (check: () => boolean | Promise<boolean>, what: string) => {
-  for (let i = 0; i < 100; i += 1) {
-    if (await check()) {
-      return;
-    }
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 50);
-      });
-    });
-  }
-  throw new Error(`timed out waiting for ${what}`);
-};
 
 const renderApp = async (hash = "") => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(<InboxApp />);
   });
   await settle();
@@ -316,9 +214,9 @@ const reload = async (hash = "") => {
 
 const shownLight = () => document.documentElement.classList.contains("light");
 const toggle = (el: ParentNode) =>
-  el.querySelector(".ib-setrow .ib-theme-tg") as HTMLButtonElement;
+  findAs(el, ".ib-setrow .ib-theme-tg", HTMLButtonElement);
 const settingsRow = (el: ParentNode) =>
-  el.querySelector(".ib-setrow .ib-nav") as HTMLButtonElement;
+  findAs(el, ".ib-setrow .ib-nav", HTMLButtonElement);
 
 test.skipIf(!hasDom)(
   "a theme chosen in plan review (config.json) is the one the Inbox opens on",
@@ -353,7 +251,7 @@ test.skipIf(!hasDom)(
     expect(window.location.hash).toBe("");
     expect(el.querySelector('[aria-label="Settings"]')).toBeNull();
     // Kept where plan review reads it: the cookie at once, config.json after the store's write-back.
-    expect(readThemePairCookies()?.mode).toBe("light");
+    expect(must(settingsModule).readThemePairCookies()?.mode).toBe("light");
     await until(
       () => themeOnDisk()?.mode === "light",
       "config.json to say light"
@@ -395,22 +293,23 @@ test.skipIf(!hasDom)(
     );
     expect(shownLight()).toBe(false);
 
-    const system = [
-      ...el.querySelectorAll<HTMLInputElement>(
-        '[data-settings-theme] input[type="radio"]'
-      ),
-    ].find((r) => r.value === "system")!;
+    const system = must(
+      [
+        ...el.querySelectorAll<HTMLInputElement>(
+          '[data-settings-theme] input[type="radio"]'
+        ),
+      ].find((r) => r.value === "system")
+    );
     act(() => {
       system.click();
     });
     // This computer prefers light, so light it is, and the choice is "system", not light.
     expect(shownLight()).toBe(true);
     expect(
-      el
-        .querySelector("[data-settings-theme]")
-        ?.getAttribute("data-settings-theme")
+      el.querySelector<HTMLElement>("[data-settings-theme]")?.dataset
+        .settingsTheme
     ).toBe("system");
-    expect(readThemePairCookies()?.mode).toBe("system");
+    expect(must(settingsModule).readThemePairCookies()?.mode).toBe("system");
     await until(
       () => themeOnDisk()?.mode === "system",
       "config.json to say system"
@@ -454,8 +353,8 @@ test.skipIf(!hasDom)(
   async () => {
     startPage("light");
     writeThemeOnDisk({ mode: "light", light: "adwaita", dark: "tokyo-night" });
-    let release = () => {};
-    settingsGate = new Promise<void>((done) => (release = done));
+    const { promise, resolve: release } = Promise.withResolvers<undefined>();
+    settingsGate = promise;
     const el = await renderApp();
     expect(shownLight()).toBe(true);
 

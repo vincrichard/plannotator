@@ -35,13 +35,25 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { default: SearchPalette } = (
-  hasDom ? await import("./search/search-palette") : {}
-) as typeof import("./search/search-palette");
-const { searchHitRanges } = (
-  hasDom ? await import("./search/highlight") : {}
-) as typeof import("./search/highlight");
+import { actAsync, eachInTurn, repeat, until } from "./testing/act";
+import {
+  NoDom,
+  bodyJson,
+  bodyText,
+  find,
+  findAs,
+  hasDom,
+  must,
+  stubFetch,
+  typeInto,
+  urlOf,
+} from "./testing/helpers";
+
+const searchPaletteModule = hasDom
+  ? await import("./search/search-palette")
+  : null;
+const SearchPalette = searchPaletteModule?.default ?? NoDom;
+const highlightModule = hasDom ? await import("./search/highlight") : null;
 
 type Answer = InboxSearchAnswer & {
   serverSession: string;
@@ -57,10 +69,8 @@ let root: Root | null = null;
 let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 let calls: Call[] = [];
-let respond: (
-  call: Call
-) => Promise<Answer | Record<string, unknown> | Response> = async () =>
-  answer({});
+type Reply = Answer | Record<string, unknown> | Response;
+let respond: (call: Call) => Reply | Promise<Reply> = () => answer({});
 let opened: { hash: string; land: unknown }[] = [];
 let closed: string[] = [];
 
@@ -107,21 +117,19 @@ const messageRow = (
   question,
 });
 
-function answer(input: Partial<Answer>): Answer {
-  return {
-    serverSession: "s",
-    q: "",
-    terms: [],
-    took_ms: 1,
-    indexing: false,
-    threads: 12,
-    totals: null,
-    groups: null,
-    recent: [],
-    recent_searches: [],
-    ...input,
-  };
-}
+const answer = (input: Partial<Answer>): Answer => ({
+  serverSession: "s",
+  q: "",
+  terms: [],
+  took_ms: 1,
+  indexing: false,
+  threads: 12,
+  totals: null,
+  groups: null,
+  recent: [],
+  recent_searches: [],
+  ...input,
+});
 
 const results = (q: string): Answer =>
   answer({
@@ -144,19 +152,17 @@ const results = (q: string): Answer =>
     recent: null,
   });
 
-const waitFor = async (check: () => boolean, ms = 2000): Promise<void> => {
-  const until = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > until) {
-      throw new Error("waitFor timed out");
-    }
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 10);
-      });
-    });
-  }
+const queryOf = (call: Call): string => call.url.searchParams.get("q") ?? "";
+/** The seeded results for a query, nothing for an empty one. */
+const matching = (call: Call): Answer =>
+  queryOf(call) === "" ? answer({}) : results(queryOf(call));
+
+const waitFor = async (check: () => boolean): Promise<void> => {
+  await until(check, "the palette");
 };
+
+const isAborted = (init: RequestInit | undefined): boolean =>
+  init?.signal?.aborted ?? false;
 
 beforeEach(() => {
   if (!hasDom) {
@@ -165,31 +171,30 @@ beforeEach(() => {
   calls = [];
   opened = [];
   closed = [];
-  respond = async () => answer({});
+  respond = () => answer({});
   savedFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input), "http://127.0.0.1:1");
-    const call = {
-      url,
-      method: init?.method ?? "GET",
-      body: init?.body ? JSON.parse(String(init.body)) : null,
-    };
-    calls.push(call);
-    if (init?.signal?.aborted) {
-      throw new DOMException("aborted", "AbortError");
+  globalThis.fetch = stubFetch(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(urlOf(input), "http://127.0.0.1:1");
+      const call = {
+        url,
+        method: init?.method ?? "GET",
+        body: bodyText(init) === undefined ? null : bodyJson(init),
+      };
+      calls.push(call);
+      if (isAborted(init)) {
+        throw new DOMException("aborted", "AbortError");
+      }
+      const value = await respond(call);
+      if (isAborted(init)) {
+        throw new DOMException("aborted", "AbortError");
+      }
+      if (value instanceof Response) {
+        return value;
+      }
+      return Response.json(value);
     }
-    const value = await respond(call);
-    if (init?.signal?.aborted) {
-      throw new DOMException("aborted", "AbortError");
-    }
-    if (value instanceof Response) {
-      return value;
-    }
-    return new Response(JSON.stringify(value), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
+  );
   host = document.createElement("div");
   host.className = "pn-inbox";
   document.body.append(host);
@@ -208,8 +213,8 @@ afterEach(() => {
 const render = async (
   props: { currentProject?: string | null } = {}
 ): Promise<void> => {
-  await act(async () => {
-    root!.render(
+  await actAsync(() => {
+    must(root).render(
       <SearchPalette
         open
         phone={false}
@@ -218,62 +223,55 @@ const render = async (
           { ...project, root: "/src/plannotator" },
           { id: "prj_01M4V7JERHR0Y3XQERK1MR604B", name: "api", root: "/w/api" },
         ]}
-        onClose={(reason) => closed.push(reason)}
-        onOpenResult={(hash, land) => opened.push({ hash, land })}
+        onClose={(reason) => {
+          closed.push(reason);
+        }}
+        onOpenResult={(hash, land) => {
+          opened.push({ hash, land });
+        }}
       />
     );
   });
 };
 
-const input = () => host!.querySelector<HTMLInputElement>('[role="combobox"]')!;
+const input = () => findAs(must(host), '[role="combobox"]', HTMLInputElement);
 const options = () => [
-  ...host!.querySelectorAll<HTMLElement>('[role="option"]'),
+  ...must(host).querySelectorAll<HTMLElement>('[role="option"]'),
 ];
 const key = async (target: Element, init: KeyboardEventInit) => {
-  await act(async () => {
+  await actAsync(() => {
     target.dispatchEvent(
       new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })
     );
   });
 };
-async function type(value: string): Promise<void> {
-  await act(async () => {
+const type = async (value: string): Promise<void> => {
+  await actAsync(() => {
     const el = input();
-    const setter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )!.set!;
-    setter.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
+    typeInto(el, value);
   });
-}
+};
 const searches = () =>
   calls.filter((c) => c.url.pathname === "/api/inbox/search");
 
 test.skipIf(!hasDom)(
   "combobox over a listbox; the first row highlighted; arrows wrap; pointermove moves the highlight",
   async () => {
-    respond = async (call) =>
-      call.url.searchParams.get("q")
-        ? results(call.url.searchParams.get("q")!)
-        : answer({});
+    respond = (call) => matching(call);
     await render();
     expect(input().getAttribute("aria-expanded")).toBe("true");
     expect(input().getAttribute("aria-autocomplete")).toBe("list");
-    const list = host!.querySelector(
-      `#${input().getAttribute("aria-controls")}`
-    )!;
+    const list = find(must(host), `#${input().getAttribute("aria-controls")}`);
     expect(list.getAttribute("role")).toBe("listbox");
     expect(list.getAttribute("aria-label")).toBe("Search results");
     await type("rate lim");
     await waitFor(() => options().length === 10);
     // Groups labelled by their headings, in order; "Show all 12 messages" ends Messages.
-    const groups = [...host!.querySelectorAll('[role="group"]')];
+    const groups = [...must(host).querySelectorAll<HTMLElement>("fieldset")];
     expect(
       groups.map(
         (g) =>
-          host!.querySelector(`#${g.getAttribute("aria-labelledby")}`)!
-            .textContent
+          find(must(host), `#${g.getAttribute("aria-labelledby")}`).textContent
       )
     ).toEqual(["Threads", "Messages12"]);
     expect(options().at(-1)?.textContent).toBe("Show all 12 messages");
@@ -283,7 +281,7 @@ test.skipIf(!hasDom)(
     expect(options()[0]?.getAttribute("aria-selected")).toBe("true");
     // Matched words in semibold, only where they matched.
     expect(
-      [...(options()[0]?.querySelectorAll(".ib-sp-m") ?? [])].map(
+      [...(options()[0]?.querySelectorAll<HTMLElement>(".ib-sp-m") ?? [])].map(
         (m) => m.textContent
       )
     ).toEqual(["rate"]);
@@ -299,14 +297,14 @@ test.skipIf(!hasDom)(
     expect(input().getAttribute("aria-activedescendant")).toBe(
       options()[1]?.id ?? null
     );
-    await act(async () => {
+    await actAsync(() => {
       options()[3]?.dispatchEvent(
         new PointerEvent("pointermove", { bubbles: true })
       );
     });
     expect(options()[3]?.getAttribute("aria-selected")).toBe("true");
     // The live region spoke once for the settled answer.
-    expect(host!.querySelector("[data-search-live]")!.textContent).toBe(
+    expect(find(must(host), "[data-search-live]").textContent).toBe(
       "13 results in 2 groups"
     );
   }
@@ -315,10 +313,7 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "Enter opens: the hash and a message landing with its terms and question key; IME Enter does nothing",
   async () => {
-    respond = async (call) =>
-      call.url.searchParams.get("q")
-        ? results(call.url.searchParams.get("q")!)
-        : answer({});
+    respond = (call) => matching(call);
     await render();
     await type("rate lim");
     await waitFor(() => options().length === 10);
@@ -343,7 +338,8 @@ test.skipIf(!hasDom)(
       calls.some((c) => c.url.pathname === "/api/inbox/search/recent")
     );
     expect(
-      calls.find((c) => c.url.pathname === "/api/inbox/search/recent")!.body
+      must(calls.find((c) => c.url.pathname === "/api/inbox/search/recent"))
+        .body
     ).toMatchObject({ q: "rate lim" });
   }
 );
@@ -353,19 +349,19 @@ test.skipIf(!hasDom)(
   async () => {
     const gates = new Map<string, () => void>();
     respond = async (call) => {
-      const q = call.url.searchParams.get("q")!;
+      const q = must(call.url.searchParams.get("q"));
       if (q === "slow") {
-        await new Promise<void>((resolve) => {
-          gates.set(q, resolve);
+        const { promise, resolve } = Promise.withResolvers<undefined>();
+        gates.set(q, () => {
+          resolve(undefined);
         });
+        await promise;
       }
       return q ? results(q) : answer({});
     };
     await render();
     await waitFor(() => searches().length === 1);
-    for (const value of ["r", "ra", "rat", "rate"]) {
-      await type(value);
-    }
+    await eachInTurn(["r", "ra", "rat", "rate"], type);
     await waitFor(() => searches().length === 2);
     expect(searches()[1]?.url.searchParams.get("q")).toBe("rate");
     await waitFor(() => options().length > 0);
@@ -374,7 +370,7 @@ test.skipIf(!hasDom)(
     await waitFor(() =>
       searches().some((c) => c.url.searchParams.get("q") === "slow")
     );
-    expect(host!.querySelector(".ib-sp-list")!.hasAttribute("data-dim")).toBe(
+    expect(find(must(host), ".ib-sp-list").dataset.dim !== undefined).toBe(
       true
     );
     await type("quick");
@@ -388,8 +384,8 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "Show all asks for the group and expands it in place",
   async () => {
-    respond = async (call) => {
-      const q = call.url.searchParams.get("q")!;
+    respond = (call) => {
+      const q = must(call.url.searchParams.get("q"));
       if (call.url.searchParams.get("group") === "messages") {
         return answer({
           q,
@@ -408,25 +404,25 @@ test.skipIf(!hasDom)(
     await render();
     await type("rate");
     await waitFor(() => options().length === 10);
-    const more = options().at(-1)!;
-    await act(async () => {
+    const more = must(options().at(-1));
+    await actAsync(() => {
       more.click();
     });
     await waitFor(() => options().length === 13);
-    const request = calls.find(
-      (c) => c.url.searchParams.get("group") === "messages"
-    )!;
+    const request = must(
+      calls.find((c) => c.url.searchParams.get("group") === "messages")
+    );
     expect(request.url.searchParams.get("offset")).toBeNull();
     expect(request.url.searchParams.get("limit")).toBe("50");
-    expect(host!.querySelector("[data-show-more]")).toBeNull();
+    expect(must(host).querySelector("[data-show-more]")).toBeNull();
   }
 );
 
 test.skipIf(!hasDom)(
   "focus stays in the input: a mouse press in the list takes no focus, and after Show all the arrows go on; no option repeats its text as a title",
   async () => {
-    respond = async (call) => {
-      const q = call.url.searchParams.get("q")!;
+    respond = (call) => {
+      const q = must(call.url.searchParams.get("q"));
       if (call.url.searchParams.get("group") === "messages") {
         return answer({
           q,
@@ -464,8 +460,8 @@ test.skipIf(!hasDom)(
     expect(options().every((o) => !o.hasAttribute("title"))).toBe(true);
     // Show all: focus back in the input (even from elsewhere), and the arrows move on from the expanded group.
     input().blur();
-    await act(async () => {
-      options().at(-1)!.click();
+    await actAsync(() => {
+      must(options().at(-1)).click();
     });
     await waitFor(() => options().length === 13);
     expect(document.activeElement).toBe(input());
@@ -478,8 +474,8 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "while an IME composes, the arrows and Escape are its own; No matches is announced once, by the live region",
   async () => {
-    respond = async (call) => {
-      const q = call.url.searchParams.get("q")!;
+    respond = (call) => {
+      const q = must(call.url.searchParams.get("q"));
       if (q === "jitter") {
         return answer({
           q,
@@ -499,31 +495,31 @@ test.skipIf(!hasDom)(
     expect(input().getAttribute("aria-activedescendant")).toBe(at);
     await key(input(), { key: "Escape", isComposing: true });
     // The dialog's cancel while a composition is under way closes nothing either.
-    await act(async () => {
+    await actAsync(() => {
       input().dispatchEvent(
         new CompositionEvent("compositionstart", { bubbles: true })
       );
-      host!
-        .querySelector("dialog")!
-        .dispatchEvent(new Event("cancel", { cancelable: true }));
+      find(must(host), "dialog").dispatchEvent(
+        new Event("cancel", { cancelable: true })
+      );
     });
     expect(closed).toEqual([]);
     await act(async () => {
       input().dispatchEvent(
         new CompositionEvent("compositionend", { bubbles: true })
       );
-      await new Promise((r) => {
-        setTimeout(r, 5);
-      });
+      await Bun.sleep(5);
     });
     await key(input(), { key: "ArrowDown" });
     expect(input().getAttribute("aria-activedescendant")).not.toBe(at);
     // No matches: shown in the list, spoken by the one live region.
     await type("jitter");
-    await waitFor(() => host!.querySelector("[data-search-none]") !== null);
-    expect(host!.querySelector('[role="listbox"] [role="status"]')).toBeNull();
-    expect(host!.querySelectorAll('[role="status"]')).toHaveLength(1);
-    expect(host!.querySelector("[data-search-live]")!.textContent).toContain(
+    await waitFor(
+      () => must(host).querySelector("[data-search-none]") !== null
+    );
+    expect(must(host).querySelector('[role="listbox"] output')).toBeNull();
+    expect(must(host).querySelectorAll<HTMLElement>("output")).toHaveLength(1);
+    expect(find(must(host), "[data-search-live]").textContent).toContain(
       "No matches"
     );
     await key(input(), { key: "Escape" });
@@ -534,7 +530,7 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "chips: the Project chip starts on the current project; a menu by keys; Escape closes the menu before the palette; No matches names the scope",
   async () => {
-    respond = async (call) => {
+    respond = (call) => {
       if (call.url.searchParams.get("status") === "archived") {
         return answer({
           q: "jitter",
@@ -544,45 +540,47 @@ test.skipIf(!hasDom)(
           recent: null,
         });
       }
-      return call.url.searchParams.get("q")
-        ? results(call.url.searchParams.get("q")!)
-        : answer({});
+      return matching(call);
     };
     await render({ currentProject: project.id });
     await waitFor(() => searches().length === 1);
     expect(searches()[0]?.url.searchParams.get("project")).toBe(project.id);
     expect(searches()[0]?.url.searchParams.get("current")).toBe(project.id);
-    expect(host!.querySelector('[data-chip="project"]')!.textContent).toBe(
+    expect(find(must(host), '[data-chip="project"]').textContent).toBe(
       "in plannotator"
     );
-    expect(host!.querySelector('[data-unset="project"]')).not.toBeNull();
+    expect(must(host).querySelector('[data-unset="project"]')).not.toBeNull();
     // Clear the project, then pick Status → Archived by keys.
-    await act(async () => {
-      host!.querySelector<HTMLElement>('[data-unset="project"]')!.click();
+    await actAsync(() => {
+      find(must(host), '[data-unset="project"]').click();
     });
     await type("jitter");
-    const status = host!.querySelector<HTMLElement>('[data-chip="status"]')!;
-    await act(async () => {
+    const status = find(must(host), '[data-chip="status"]');
+    await actAsync(() => {
       status.click();
     });
-    const menu = host!.querySelector('[role="menu"]')!;
-    expect(menu.querySelectorAll('[role="menuitemradio"]')).toHaveLength(6);
-    for (let i = 0; i < 5; i += 1) {
+    const menu = find(must(host), '[role="menu"]');
+    expect(
+      menu.querySelectorAll<HTMLElement>('[role="menuitemradio"]')
+    ).toHaveLength(6);
+    await repeat(5, async () => {
       await key(menu, { key: "ArrowDown" });
-    }
+    });
     await key(menu, { key: "Enter" });
-    expect(host!.querySelector('[role="menu"]')).toBeNull();
-    await waitFor(() => host!.querySelector("[data-search-none]") !== null);
-    expect(host!.querySelector("[data-search-none]")!.textContent).toBe(
+    expect(must(host).querySelector('[role="menu"]')).toBeNull();
+    await waitFor(
+      () => must(host).querySelector("[data-search-none]") !== null
+    );
+    expect(find(must(host), "[data-search-none]").textContent).toBe(
       "No matches for “jitter”Searched only Archived. Search everywhere"
     );
     // Escape with a menu open closes the menu, not the palette.
-    await act(async () => {
-      host!.querySelector<HTMLElement>('[data-chip="from"]')!.click();
+    await actAsync(() => {
+      find(must(host), '[data-chip="from"]').click();
     });
-    expect(host!.querySelector('[role="menu"]')).not.toBeNull();
-    await key(host!.querySelector('[role="menu"]')!, { key: "Escape" });
-    expect(host!.querySelector('[role="menu"]')).toBeNull();
+    expect(must(host).querySelector('[role="menu"]')).not.toBeNull();
+    await key(find(must(host), '[role="menu"]'), { key: "Escape" });
+    expect(must(host).querySelector('[role="menu"]')).toBeNull();
     expect(closed).toEqual([]);
     await key(input(), { key: "Escape" });
     expect(closed).toEqual(["dismissed"]);
@@ -593,8 +591,8 @@ test.skipIf(!hasDom)(
   "the index still building: skeletons and the indexing line, then asked again",
   async () => {
     let asked = 0;
-    respond = async (call) => {
-      if (!call.url.searchParams.get("q")) {
+    respond = (call) => {
+      if (queryOf(call) === "") {
         return answer({});
       }
       asked += 1;
@@ -611,13 +609,17 @@ test.skipIf(!hasDom)(
     };
     await render();
     await type("relay");
-    await waitFor(() => host!.querySelector("[data-search-indexing]") !== null);
-    expect(host!.querySelector("[data-search-indexing]")!.textContent).toBe(
+    await waitFor(
+      () => must(host).querySelector("[data-search-indexing]") !== null
+    );
+    expect(find(must(host), "[data-search-indexing]").textContent).toBe(
       "Indexing 4,212 threads…"
     );
-    expect(host!.querySelectorAll(".ib-sp-skel").length).toBeGreaterThan(0);
+    expect(
+      must(host).querySelectorAll<HTMLElement>(".ib-sp-skel").length
+    ).toBeGreaterThan(0);
     await waitFor(() => options().length === 10);
-    expect(host!.querySelector("[data-search-indexing]")).toBeNull();
+    expect(must(host).querySelector("[data-search-indexing]")).toBeNull();
   }
 );
 
@@ -625,8 +627,8 @@ test.skipIf(!hasDom)(
   "the route failing: Search isn’t answering, Try again, the text kept",
   async () => {
     let fail = true;
-    respond = async (call) => {
-      if (!call.url.searchParams.get("q")) {
+    respond = (call) => {
+      if (queryOf(call) === "") {
         return answer({});
       }
       if (fail) {
@@ -636,14 +638,16 @@ test.skipIf(!hasDom)(
     };
     await render();
     await type("relay");
-    await waitFor(() => host!.querySelector("[data-search-retry]") !== null);
-    expect(host!.querySelector(".ib-sp-empty")!.textContent).toContain(
+    await waitFor(
+      () => must(host).querySelector("[data-search-retry]") !== null
+    );
+    expect(find(must(host), ".ib-sp-empty").textContent).toContain(
       "Search isn’t answering."
     );
     expect(input().value).toBe("relay");
     fail = false;
-    await act(async () => {
-      host!.querySelector<HTMLElement>("[data-search-retry]")!.click();
+    await actAsync(() => {
+      find(must(host), "[data-search-retry]").click();
     });
     await waitFor(() => options().length === 10);
   }
@@ -652,42 +656,49 @@ test.skipIf(!hasDom)(
 test.skipIf(!hasDom)(
   "recent searches: a click runs one, Clear forgets them",
   async () => {
-    respond = async (call) => {
+    respond = (call) => {
       if (call.url.pathname === "/api/inbox/search/recent") {
         return { recent_searches: [] };
       }
-      const q = call.url.searchParams.get("q");
-      return q
-        ? results(q)
-        : answer({
+      const q = queryOf(call);
+      return q === ""
+        ? answer({
             recent_searches: ["rate limit", "pagination"],
             recent: [threadRow("msg_t1", "Relay: rate limit")],
-          });
+          })
+        : results(q);
     };
     await render();
     await waitFor(
-      () => host!.querySelectorAll("[data-recent-search]").length === 2
+      () =>
+        must(host).querySelectorAll<HTMLElement>("[data-recent-search]")
+          .length === 2
     );
     expect(
-      [...host!.querySelectorAll('[role="group"]')].map((g) =>
-        g.getAttribute("data-search-group")
+      [...must(host).querySelectorAll<HTMLElement>("fieldset")].map(
+        (g) => g.dataset.searchGroup
       )
     ).toEqual(["recent-searches", "recent"]);
-    await act(async () => {
-      host!.querySelector<HTMLElement>("[data-recent-search]")!.click();
+    await actAsync(() => {
+      find(must(host), "[data-recent-search]").click();
     });
     expect(input().value).toBe("rate limit");
     await waitFor(() => options().length === 10);
     await type("");
-    await waitFor(() => host!.querySelector("[data-clear-recent]") !== null);
-    await act(async () => {
-      host!.querySelector<HTMLElement>("[data-clear-recent]")!.click();
+    await waitFor(
+      () => must(host).querySelector("[data-clear-recent]") !== null
+    );
+    await actAsync(() => {
+      find(must(host), "[data-clear-recent]").click();
     });
     await waitFor(
-      () => host!.querySelectorAll("[data-recent-search]").length === 0
+      () =>
+        must(host).querySelectorAll<HTMLElement>("[data-recent-search]")
+          .length === 0
     );
     expect(
-      calls.find((c) => c.url.pathname === "/api/inbox/search/recent")!.body
+      must(calls.find((c) => c.url.pathname === "/api/inbox/search/recent"))
+        .body
     ).toMatchObject({ clear: true });
   }
 );
@@ -698,7 +709,11 @@ test.skipIf(!hasDom)(
     const article = document.createElement("article");
     article.innerHTML =
       "<div data-fold-head>Claude Code retry</div><p>The first <b>retry</b> waits; a retry budget holds. Résumé.</p>";
-    const ranges = searchHitRanges(article, ["retry", "budget", "resume"]);
+    const ranges = must(highlightModule).searchHitRanges(article, [
+      "retry",
+      "budget",
+      "resume",
+    ]);
     expect(ranges.map((r) => r.toString())).toEqual([
       "retry",
       "retry",

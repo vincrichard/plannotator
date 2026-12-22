@@ -1,8 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import type { DecisionProjectCounts, ProjectFolder } from "../api";
+import { listOption, listbox } from "../aria";
 import { tildePath } from "../format";
 import { Icon } from "../icons";
+import { noCleanup, useOnChange } from "../lifecycle";
+import { hasText } from "../values";
 
 /**
  * The Decisions page's project switch (it replaced a native <select>, which
@@ -100,7 +103,76 @@ const CountChips = ({
   );
 };
 
+const ProjectOption = ({
+  id,
+  project,
+  path,
+  counts,
+  selected,
+  onPick,
+}: {
+  id: string;
+  project: ProjectFolder;
+  path: string;
+  counts: DecisionProjectCounts | undefined;
+  selected: boolean;
+  onPick: (projectId: string) => void;
+}) => {
+  const words = decisionCountWords(counts);
+  return (
+    <div
+      id={id}
+      {...listOption(selected, () => {
+        onPick(project.id);
+      })}
+      aria-label={`${project.name}, ${path}${hasText(words) ? `, ${words}` : ""}`}
+      tabIndex={-1}
+      className="ib-ppick-o"
+      title={`${project.name}\n${path}`}
+      data-project-option={project.id}
+      data-project-name={project.name}
+    >
+      <span className="ib-ppick-ck" aria-hidden="true">
+        {selected && <Icon name="check" size={15} />}
+      </span>
+      <span className="ib-ppick-ot">
+        <b dir="auto">{project.name}</b>
+        <span className="ib-ppick-p">{path}</span>
+      </span>
+      <span className="ib-ppick-oc" aria-hidden="true">
+        <CountChips counts={counts} />
+      </span>
+    </div>
+  );
+};
+
 const TYPEAHEAD_MS = 600;
+
+const selectedOf = (items: HTMLElement[]): HTMLElement | undefined =>
+  items.find((o) => o.getAttribute("aria-selected") === "true") ?? items[0];
+
+const focusOption = (option: HTMLElement | undefined): void => {
+  option?.focus();
+  option?.scrollIntoView?.({ block: "nearest" });
+};
+
+/** The keys that move through the list. */
+const STEPS = new Map<
+  string,
+  (items: HTMLElement[], at: number) => HTMLElement | undefined
+>([
+  ["ArrowDown", (items, at) => items[Math.min(at + 1, items.length - 1)]],
+  ["ArrowUp", (items, at) => items[Math.max(at - 1, 0)]],
+  ["Home", (items) => items[0]],
+  ["End", (items) => items.at(-1)],
+]);
+
+const isTypedLetter = (event: React.KeyboardEvent): boolean =>
+  event.key.length === 1 &&
+  event.key !== " " &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.altKey;
 
 export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
   const { projects, current, counts, home, phone } = props;
@@ -119,39 +191,38 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
     ...(listRef.current?.querySelectorAll<HTMLElement>('[role="option"]') ??
       []),
   ];
-  const close = (giveFocusBack: boolean) => {
+  const close = useCallback((giveFocusBack: boolean) => {
     refocus.current = giveFocusBack;
     setOpen(false);
-  };
+  }, []);
 
-  useEffect(() => {
-    if (open) {
+  useOnChange(open, (now) => {
+    if (now) {
       typed.current = { text: "", at: 0 };
-      const items = options();
-      const target =
-        items.find((o) => o.getAttribute("aria-selected") === "true") ??
-        items[0];
-      target?.focus();
-      target?.scrollIntoView?.({ block: "nearest" });
+      focusOption(selectedOf(options()));
       refocus.current = true;
     } else if (refocus.current) {
       refocus.current = false;
       triggerRef.current?.focus();
     }
-  }, [open]);
+  });
 
   /** Disarms the click swallower an outside press armed (see below), if it is still armed. */
   const disarm = useRef<(() => void) | null>(null);
   useEffect(() => () => disarm.current?.(), []);
 
   // The route moved under the list (a pick, or the browser's Back on a phone): the list closes.
-  useEffect(() => {
+  const [shownProject, setShownProject] = useState(current.id);
+  if (shownProject !== current.id) {
+    setShownProject(current.id);
     setOpen(false);
+  }
+  useOnChange(current.id, () => {
     disarm.current?.();
-  }, [current.id]);
+  });
   useEffect(() => {
     if (!open) {
-      return;
+      return noCleanup;
     }
     const onPop = () => {
       close(false);
@@ -160,7 +231,7 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
     return () => {
       window.removeEventListener("popstate", onPop);
     };
-  }, [open]);
+  }, [open, close]);
 
   // A press outside the list or its button closes it, focus left where the press put it, and
   // the click that press makes is swallowed, so it does not also open what lay under the list.
@@ -169,7 +240,7 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
   // click, a touch that turned into a scroll) never eats a later keyboard click.
   useEffect(() => {
     if (!open) {
-      return;
+      return noCleanup;
     }
     const inside = (target: EventTarget | null) =>
       target instanceof Node &&
@@ -198,9 +269,7 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
       };
       // The click, when there is one, comes in the same task as pointerup: disarm on the next tick.
       const ended = () => {
-        if (timer === null) {
-          timer = setTimeout(off, 0);
-        }
+        timer ??= setTimeout(off, 0);
       };
       const off = () => {
         if (timer !== null) {
@@ -222,7 +291,7 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
     };
-  }, [open]);
+  }, [open, close]);
 
   const pick = (projectId: string) => {
     close(true);
@@ -249,89 +318,92 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
       (now - typed.current.at < TYPEAHEAD_MS ? typed.current.text : "") +
       key.toLowerCase();
     typed.current = { text, at: now };
-    const repeated = [...text].every((c) => c === text[0]);
-    const prefix = repeated ? (text[0] ?? "") : text;
+    const repeated = text === text.charAt(0).repeat(text.length);
+    const prefix = repeated ? text.charAt(0) : text;
     const start = repeated ? at + 1 : Math.max(at, 0);
-    const names = items.map((o) =>
-      (o.getAttribute("data-project-name") ?? "").toLowerCase()
-    );
+    const names = items.map((o) => (o.dataset.projectName ?? "").toLowerCase());
     for (let i = 0; i < items.length; i += 1) {
       const j = (start + i) % items.length;
-      if (names[j]?.startsWith(prefix)) {
+      if (names[j]?.startsWith(prefix) === true) {
         return items[j];
       }
     }
     return undefined;
   };
 
-  const onPopKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const items = options();
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const typing =
-      typed.current.text !== "" && Date.now() - typed.current.at < TYPEAHEAD_MS;
-    let target: HTMLElement | undefined;
-    if (event.key === "ArrowDown") {
-      target = items[Math.min(at + 1, items.length - 1)];
-    } else if (event.key === "ArrowUp") {
-      target = items[Math.max(at - 1, 0)];
-    } else if (event.key === "Home") {
-      target = items[0];
-    } else if (event.key === "End") {
-      target = items[items.length - 1];
-    } else if (event.key === " " && typing) {
-      // A space inside a name being typed is part of the name, not a pick.
-      target = typeAhead(" ", items, at);
-      event.preventDefault();
-      event.stopPropagation();
-      if (!target) {
-        return;
-      }
-    } else if ((event.key === "Enter" || event.key === " ") && at !== -1) {
-      event.preventDefault();
-      event.stopPropagation();
-      const id = items[at]?.getAttribute("data-project-option");
-      if (id) {
-        pick(id);
-      }
-      return;
-    } else if (event.key === "Tab" && phone) {
-      // The sheet holds two stops, the list and its Close: Tab and Shift+Tab move between them.
-      event.preventDefault();
-      event.stopPropagation();
-      const closeButton = closeRef.current;
-      if (document.activeElement === closeButton) {
-        const back =
-          items.find((o) => o.getAttribute("aria-selected") === "true") ??
-          items[0];
-        back?.focus();
-        back?.scrollIntoView?.({ block: "nearest" });
-      } else {
-        closeButton?.focus();
-      }
-      return;
-    } else if (event.key === "Escape" || event.key === "Tab") {
-      event.preventDefault();
-      event.stopPropagation();
-      close(true);
-      return;
-    } else if (
-      event.key.length === 1 &&
-      event.key !== " " &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey
-    ) {
-      target = typeAhead(event.key, items, at);
-      if (!target) {
-        return;
-      }
+  /** The sheet holds two stops, the list and its Close: Tab and Shift+Tab move between them. */
+  const switchStop = (items: HTMLElement[]) => {
+    if (document.activeElement === closeRef.current) {
+      focusOption(selectedOf(items));
     } else {
-      return;
+      closeRef.current?.focus();
     }
-    event.preventDefault();
-    event.stopPropagation();
-    target?.focus();
-    target?.scrollIntoView?.({ block: "nearest" });
+  };
+
+  /** What a key does besides moving through the list; null leaves it to the browser. */
+  const actionOf = (
+    key: string,
+    items: HTMLElement[],
+    at: number
+  ): (() => void) | null => {
+    if ((key === "Enter" || key === " ") && at !== -1) {
+      return () => {
+        const id = items[at]?.dataset.projectOption;
+        if (hasText(id)) {
+          pick(id);
+        }
+      };
+    }
+    if (key === "Tab" && phone) {
+      return () => {
+        switchStop(items);
+      };
+    }
+    if (key === "Escape" || key === "Tab") {
+      return () => {
+        close(true);
+      };
+    }
+    return null;
+  };
+
+  const popKeys: React.HTMLAttributes<HTMLDivElement> = {
+    onKeyDown: (event) => {
+      const { key } = event;
+      const items = options();
+      const { activeElement } = document;
+      const at =
+        activeElement instanceof HTMLElement
+          ? items.indexOf(activeElement)
+          : -1;
+      const consume = () => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      const step = STEPS.get(key);
+      if (step) {
+        consume();
+        focusOption(step(items, at));
+        return;
+      }
+      // A space inside a name being typed is part of the name, not a pick.
+      const typing =
+        typed.current.text !== "" &&
+        Date.now() - typed.current.at < TYPEAHEAD_MS;
+      if ((key === " " && typing) || isTypedLetter(event)) {
+        const target = typeAhead(key, items, at);
+        if (target || key === " ") {
+          consume();
+        }
+        focusOption(target);
+        return;
+      }
+      const act = actionOf(key, items, at);
+      if (act) {
+        consume();
+        act();
+      }
+    },
   };
 
   const currentCounts = counts?.get(current.id);
@@ -339,55 +411,31 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
   const buttonWords = phone ? decisionCountShort(currentCounts) : currentWords;
   const listId = `${base}-list`;
 
-  const listbox = (
+  const list = (
     <div
       className={phone ? "ib-ppick-opts" : "ib-ppick-list"}
       id={listId}
-      role="listbox"
-      aria-label="Projects"
+      {...listbox("Projects")}
       ref={(el) => {
         listRef.current = el;
         if (!phone) {
           popRef.current = el;
         }
       }}
-      onKeyDown={phone ? undefined : onPopKey}
+      {...(phone ? {} : popKeys)}
       data-project-list=""
     >
-      {projects.map((project) => {
-        const selected = project.id === current.id;
-        const projectCounts = counts?.get(project.id);
-        const words = decisionCountWords(projectCounts);
-        const path = tildePath(project.root, home);
-        return (
-          <div
-            key={project.id}
-            id={`${base}-${project.id}`}
-            role="option"
-            aria-selected={selected}
-            aria-label={`${project.name}, ${path}${words ? `, ${words}` : ""}`}
-            tabIndex={-1}
-            className="ib-ppick-o"
-            title={`${project.name}\n${path}`}
-            onClick={() => {
-              pick(project.id);
-            }}
-            data-project-option={project.id}
-            data-project-name={project.name}
-          >
-            <span className="ib-ppick-ck" aria-hidden="true">
-              {selected && <Icon name="check" size={15} />}
-            </span>
-            <span className="ib-ppick-ot">
-              <b dir="auto">{project.name}</b>
-              <span className="ib-ppick-p">{path}</span>
-            </span>
-            <span className="ib-ppick-oc" aria-hidden="true">
-              <CountChips counts={projectCounts} />
-            </span>
-          </div>
-        );
-      })}
+      {projects.map((project) => (
+        <ProjectOption
+          key={project.id}
+          id={`${base}-${project.id}`}
+          project={project}
+          path={tildePath(project.root, home)}
+          counts={counts?.get(project.id)}
+          selected={project.id === current.id}
+          onPick={pick}
+        />
+      ))}
     </div>
   );
 
@@ -400,16 +448,20 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-label={`Project: ${current.name}${currentWords ? `, ${currentWords}` : ""}`}
+        aria-label={`Project: ${current.name}${hasText(currentWords) ? `, ${currentWords}` : ""}`}
         title={current.name}
         onClick={() => {
-          open ? close(true) : setOpen(true);
+          if (open) {
+            close(true);
+          } else {
+            setOpen(true);
+          }
         }}
         onKeyDown={onTriggerKey}
         data-project-picker-trigger=""
       >
         <span className="ib-ppick-tn">{current.name}</span>
-        {buttonWords && (
+        {hasText(buttonWords) && (
           <span className="ib-ppick-tc" aria-hidden="true">
             {buttonWords}
           </span>
@@ -422,7 +474,7 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
           <div
             className="ib-ppick-list ib-ppick-sheet"
             ref={popRef}
-            onKeyDown={onPopKey}
+            {...popKeys}
             data-project-sheet=""
           >
             <div className="ib-ppick-h">
@@ -440,11 +492,11 @@ export const DecisionsProjectPicker = (props: DecisionsProjectPickerProps) => {
                 <Icon name="x" size={18} />
               </button>
             </div>
-            {listbox}
+            {list}
           </div>
         </>
       )}
-      {open && !phone && listbox}
+      {open && !phone && list}
     </div>
   );
 };

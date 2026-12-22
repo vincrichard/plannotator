@@ -32,6 +32,8 @@ import type {
 } from "@plannotator/core/inbox-types";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 
+import { hasText, isRecord } from "./values";
+
 export type AgentToolHost = "claude-code" | "pi" | "opencode";
 
 /** The browser notifications as the Inbox keeps them (config.json, so they survive a port change). */
@@ -339,21 +341,41 @@ export interface LanState {
 }
 
 export class InboxApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string
-  ) {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
     super(message);
     this.name = "InboxApiError";
+    this.status = status;
+    this.code = code;
   }
 }
 
-const readJson = async <T>(response: Response): Promise<T> => {
-  const body = (await response.json().catch(() => ({}))) as Record<
-    string,
-    unknown
-  >;
+/** Tells one of the server's answers from anything else. */
+type Reads<T> = (
+  body: Record<string, unknown>
+) => body is T & Record<string, unknown>;
+
+/** An answer that carries these fields, named by what the window reads from it. */
+const carries =
+  <T extends object>(...fields: (keyof T & string)[]): Reads<T> =>
+  (body): body is T & Record<string, unknown> =>
+    fields.every((field) => field in body);
+
+const readBody = async (
+  response: Response
+): Promise<Record<string, unknown>> => {
+  try {
+    const body: unknown = await response.json();
+    return isRecord(body) ? body : {};
+  } catch {
+    return {};
+  }
+};
+
+const readJson = async <T>(response: Response, reads: Reads<T>): Promise<T> => {
+  const body = await readBody(response);
   if (!response.ok) {
     throw new InboxApiError(
       response.status,
@@ -363,31 +385,38 @@ const readJson = async <T>(response: Response): Promise<T> => {
         : `The Inbox answered ${response.status}.`
     );
   }
-  return body as T;
+  if (!reads(body)) {
+    throw new InboxApiError(
+      response.status,
+      "unexpected_answer",
+      "The Inbox answered something this window cannot read."
+    );
+  }
+  return body;
 };
 
-const get = async <T>(path: string): Promise<T> =>
-  await readJson<T>(
+const get = async <T>(path: string, reads: Reads<T>): Promise<T> =>
+  await readJson(
     await fetch(path, {
       headers: { Accept: "application/json" },
       cache: "no-store",
-    })
+    }),
+    reads
   );
 
 /** The serverSession every POST carries; set from the first list read. */
 let pageSession: string | null = null;
 
 export const setPageSession = (value: string): void => {
-  if (pageSession === null) {
-    pageSession = value;
-  }
+  pageSession ??= value;
 };
 
 const post = async <T>(
   path: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  reads: Reads<T>
 ): Promise<T> =>
-  await readJson<T>(
+  await readJson(
     await fetch(path, {
       method: "POST",
       headers: {
@@ -395,9 +424,10 @@ const post = async <T>(
         Accept: "application/json",
       },
       body: JSON.stringify(
-        pageSession ? { ...body, serverSession: pageSession } : body
+        hasText(pageSession) ? { ...body, serverSession: pageSession } : body
       ),
-    })
+    }),
+    reads
   );
 
 /** config.json `theme`: the mode and the palette for each half (ThemeConfig in @plannotator/core/config-types). */
@@ -431,7 +461,7 @@ export const searchInbox = async (
   signal?: AbortSignal
 ): Promise<SearchModel> => {
   const query = new URLSearchParams({ q: request.q });
-  if (request.project) {
+  if (hasText(request.project)) {
     query.set("project", request.project);
   }
   if (request.status) {
@@ -443,84 +473,101 @@ export const searchInbox = async (
   if (request.group) {
     query.set("group", request.group);
   }
-  if (request.offset) {
+  if ((request.offset ?? 0) !== 0) {
     query.set("offset", String(request.offset));
   }
-  if (request.limit) {
+  if ((request.limit ?? 0) !== 0) {
     query.set("limit", String(request.limit));
   }
-  if (request.current) {
+  if (hasText(request.current)) {
     query.set("current", request.current);
   }
-  return await readJson<SearchModel>(
+  return await readJson(
     await fetch(`/api/inbox/search?${query}`, {
       headers: { Accept: "application/json" },
       cache: "no-store",
       ...(signal === undefined ? {} : { signal }),
-    })
+    }),
+    carries<SearchModel>()
   );
 };
 
 /** Remember a search the person opened a result from (the last 6), or forget them all. */
-export const saveRecentSearch = (
+export const saveRecentSearch = async (
   input: { q: string } | { clear: true }
 ): Promise<{ recent_searches: string[] }> =>
-  post<{ recent_searches: string[] }>("/api/inbox/search/recent", input);
+  await post(
+    "/api/inbox/search/recent",
+    input,
+    carries<{ recent_searches: string[] }>("recent_searches")
+  );
 
 export const inboxApi = {
   // Archived threads leave the window's list (Settings lists them): an older
   // window and the phone, which ask without this, still get them in Quiet.
-  list: () => get<ListModel>("/api/inbox/threads?archived=exclude"),
-  archived: (
+  list: async () =>
+    await get(
+      "/api/inbox/threads?archived=exclude",
+      carries<ListModel>("sections")
+    ),
+  archived: async (
     input: { project?: string | null; offset?: number; limit?: number } = {}
   ) => {
     const query = new URLSearchParams();
-    if (input.project) {
+    if (hasText(input.project)) {
       query.set("project", input.project);
     }
-    if (input.offset) {
+    if ((input.offset ?? 0) !== 0) {
       query.set("offset", String(input.offset));
     }
-    if (input.limit) {
+    if ((input.limit ?? 0) !== 0) {
       query.set("limit", String(input.limit));
     }
     const qs = query.toString();
-    return get<ArchivedModel>(
-      `/api/inbox/threads/archived${qs ? `?${qs}` : ""}`
+    return await get(
+      `/api/inbox/threads/archived${qs ? `?${qs}` : ""}`,
+      carries<ArchivedModel>("threads")
     );
   },
-  thread: (threadId: string) =>
-    get<ThreadModel>(`/api/inbox/threads/${encodeURIComponent(threadId)}`),
-  settings: () => get<SettingsModel>("/api/inbox/settings"),
+  thread: async (threadId: string) =>
+    await get(
+      `/api/inbox/threads/${encodeURIComponent(threadId)}`,
+      carries<ThreadModel>("thread")
+    ),
+  settings: async () =>
+    await get("/api/inbox/settings", carries<SettingsModel>("store")),
   /**
    * The person looked at the thread. `throughSeq`: the seq of the newest
    * message the window showed; the look stops there, so a message that landed
    * after the window read the thread stays new (an older Inbox ignores it).
    */
-  seen: (threadId: string, throughSeq?: number | null) =>
-    post<{ thread: InboxListRow }>(
+  seen: async (threadId: string, throughSeq?: number | null) =>
+    await post(
       `/api/inbox/threads/${encodeURIComponent(threadId)}/seen`,
-      typeof throughSeq === "number" ? { through_seq: throughSeq } : {}
+      typeof throughSeq === "number" ? { through_seq: throughSeq } : {},
+      carries<{ thread: InboxListRow }>("thread")
     ),
   /** Mark read (the thread leaves the top for Quiet, its waiting questions closed) or its Undo. */
-  markRead: (threadId: string, read: boolean) =>
-    post<{ thread: InboxListRow }>(
+  markRead: async (threadId: string, read: boolean) =>
+    await post(
       `/api/inbox/threads/${encodeURIComponent(threadId)}/${read ? "read" : "unread"}`,
-      {}
+      {},
+      carries<{ thread: InboxListRow }>("thread")
     ),
-  pick: (
+  pick: async (
     messageId: string,
     key: string,
     revision: number,
     answer: QuestionAnswer | null
   ) =>
-    post<{ questions: InboxQuestion[] }>(
+    await post(
       `/api/inbox/messages/${encodeURIComponent(messageId)}/picks`,
       {
         questions: [{ key, revision, answer }],
-      }
+      },
+      carries<{ questions: InboxQuestion[] }>("questions")
     ),
-  reply: (
+  reply: async (
     messageId: string,
     input: {
       idempotency_key: string;
@@ -534,136 +581,198 @@ export const inboxApi = {
       skip_unanswered?: boolean;
     }
   ) =>
-    post<ReplyResult>(
+    await post(
       `/api/inbox/messages/${encodeURIComponent(messageId)}/reply`,
-      input
+      input,
+      carries<ReplyResult>()
     ),
   /** The card's switch and its words on one question: `recording`, and `draft` on Done. */
-  setDecision: (
+  setDecision: async (
     messageId: string,
     key: string,
     input: { recording?: boolean; draft?: InboxDecisionDraft | null }
   ) =>
-    post<{ question: InboxQuestion }>(
+    await post(
       `/api/inbox/messages/${encodeURIComponent(messageId)}/decision`,
-      { key, ...input }
+      { key, ...input },
+      carries<{ question: InboxQuestion }>("question")
     ),
-  decisions: (projectId: string) =>
-    get<DecisionsModel>(
-      `/api/inbox/decisions?project=${encodeURIComponent(projectId)}`
+  decisions: async (projectId: string) =>
+    await get(
+      `/api/inbox/decisions?project=${encodeURIComponent(projectId)}`,
+      carries<DecisionsModel>("decisions")
     ),
-  retireDecision: (id: string, version: number) =>
-    post<{ decision: InboxDecision }>(
+  retireDecision: async (id: string, version: number) =>
+    await post(
       `/api/inbox/decisions/${encodeURIComponent(id)}/retire`,
-      { version }
+      { version },
+      carries<{ decision: InboxDecision }>("decision")
     ),
-  replaceDecision: (
+  replaceDecision: async (
     id: string,
     input: { version: number; text: string; reason: string }
   ) =>
-    post<{ decision: InboxDecision; replaced: InboxDecision }>(
+    await post(
       `/api/inbox/decisions/${encodeURIComponent(id)}/replace`,
-      input
+      input,
+      carries<{ decision: InboxDecision; replaced: InboxDecision }>("decision")
     ),
-  resolve: (messageId: string, resolved: boolean) =>
-    post<unknown>(
+  resolve: async (messageId: string, resolved: boolean) =>
+    await post(
       `/api/inbox/messages/${encodeURIComponent(messageId)}/resolve`,
-      { resolved }
+      { resolved },
+      carries<object>()
     ),
-  health: () => get<InboxHealth>("/api/inbox/health"),
+  health: async () =>
+    await get("/api/inbox/health", carries<InboxHealth>("version")),
   /** The guided review a message carries: its record and the snapshot (validated by the server, parsed again here). */
-  guide: (messageId: string) =>
-    get<{ message_id: string; guide: InboxGuideRef; snapshot: unknown }>(
-      `/api/inbox/messages/${encodeURIComponent(messageId)}/guide`
+  guide: async (messageId: string) =>
+    await get(
+      `/api/inbox/messages/${encodeURIComponent(messageId)}/guide`,
+      carries<{ message_id: string; guide: InboxGuideRef; snapshot: unknown }>(
+        "message_id"
+      )
     ),
   /** The person's reviewed ticks on that guide, kept on the message. */
-  saveGuideReviewed: (messageId: string, reviewed: boolean[]) =>
-    post<{ message_id: string; reviewed: boolean[] }>(
+  saveGuideReviewed: async (messageId: string, reviewed: boolean[]) =>
+    await post(
       `/api/inbox/messages/${encodeURIComponent(messageId)}/guide/reviewed`,
-      { reviewed }
+      { reviewed },
+      carries<{ message_id: string; reviewed: boolean[] }>("message_id")
     ),
   /** A comment on that guide's diff (the review app's line comment), new or edited; removed through `removeAnnotation`. */
-  saveGuideAnnotation: (messageId: string, annotation: object) =>
-    post<{ annotation: InboxAnnotationRecord }>(
+  saveGuideAnnotation: async (messageId: string, annotation: object) =>
+    await post(
       `/api/inbox/messages/${encodeURIComponent(messageId)}/guide/annotations`,
-      { annotation }
+      { annotation },
+      carries<{ annotation: InboxAnnotationRecord }>("annotation")
     ),
-  restart: () => post<{ ok: true }>("/api/inbox/restart", {}),
+  restart: async () =>
+    await post("/api/inbox/restart", {}, carries<{ ok: true }>("ok")),
   // The update control: the dialogs' facts, Update now, Remind me tomorrow, Check now, What's new.
-  updateDetails: () => get<UpdateDetails>("/api/inbox/update"),
-  updateNow: () =>
-    post<{ ok: true; version: string; update: InboxHealth["update"] }>(
+  updateDetails: async () =>
+    await get("/api/inbox/update", carries<UpdateDetails>("current")),
+  updateNow: async () =>
+    await post(
       "/api/inbox/update",
-      {}
+      {},
+      carries<{ ok: true; version: string; update: InboxHealth["update"] }>(
+        "ok"
+      )
     ),
-  snoozeUpdate: () =>
-    post<{ ok: true; update: InboxHealth["update"] }>(
+  snoozeUpdate: async () =>
+    await post(
       "/api/inbox/update/snooze",
-      {}
+      {},
+      carries<{ ok: true; update: InboxHealth["update"] }>("ok")
     ),
-  checkForUpdate: () =>
-    post<UpdateDetails & { checked: { ok: boolean; error?: string } }>(
+  checkForUpdate: async () =>
+    await post(
       "/api/inbox/update/check",
-      {}
+      {},
+      carries<UpdateDetails & { checked: { ok: boolean; error?: string } }>(
+        "current",
+        "checked"
+      )
     ),
-  whatsNew: (version: string) =>
-    get<WhatsNewModel>(
-      `/api/inbox/whats-new?version=${encodeURIComponent(version)}`
+  whatsNew: async (version: string) =>
+    await get(
+      `/api/inbox/whats-new?version=${encodeURIComponent(version)}`,
+      carries<WhatsNewModel>("notes")
     ),
-  saveUpdateSwitches: (change: {
+  saveUpdateSwitches: async (change: {
     update_check?: boolean;
     auto_update?: boolean;
-  }) => post<{ updates: UpdateSwitches }>("/api/inbox/settings", change),
-  saveInboxTool: (hosts: Partial<Record<AgentToolHost, boolean>>) =>
-    post<{ inbox_tool: SettingsModel["inbox_tool"] }>("/api/inbox/settings", {
-      inbox_tool: hosts,
-    }),
-  saveNotifications: (change: Partial<NotificationSettings>) =>
-    post<{ notifications: NotificationSettings }>("/api/inbox/settings", {
-      notifications: change,
-    }),
-  saveSound: (change: { enabled?: boolean; volume?: number }) =>
-    post<{ sound: InboxSoundSettings }>("/api/inbox/settings", {
-      sound: change,
-    }),
+  }) =>
+    await post(
+      "/api/inbox/settings",
+      change,
+      carries<{ updates: UpdateSwitches }>("updates")
+    ),
+  saveInboxTool: async (hosts: Partial<Record<AgentToolHost, boolean>>) =>
+    await post(
+      "/api/inbox/settings",
+      {
+        inbox_tool: hosts,
+      },
+      carries<{ inbox_tool: SettingsModel["inbox_tool"] }>("inbox_tool")
+    ),
+  saveNotifications: async (change: Partial<NotificationSettings>) =>
+    await post(
+      "/api/inbox/settings",
+      {
+        notifications: change,
+      },
+      carries<{ notifications: NotificationSettings }>("notifications")
+    ),
+  saveSound: async (change: { enabled?: boolean; volume?: number }) =>
+    await post(
+      "/api/inbox/settings",
+      {
+        sound: change,
+      },
+      carries<{ sound: InboxSoundSettings }>("sound")
+    ),
   /** Ask to show the one-time sound dialog: `show` is true for the first page that ever asks after an update, and only that one. */
-  claimSoundDialog: () =>
-    post<{ show: boolean; sound: InboxSoundSettings }>(
+  claimSoundDialog: async () =>
+    await post(
       "/api/inbox/sound/dialog",
-      {}
+      {},
+      carries<{ show: boolean; sound: InboxSoundSettings }>("show")
     ),
   /** Plannotator's appearance, written to config.json `theme` (shared with plan review). */
-  saveTheme: (theme: InboxThemeConfig) =>
-    post<{ theme: InboxThemeConfig | null }>("/api/inbox/settings", { theme }),
-  saveTailscale: (on: boolean, replaceExposed = false) =>
-    post<{ tailscale: TailscaleSettings }>("/api/inbox/settings", {
-      tailscale: replaceExposed ? { on, replace_exposed: true } : { on },
-    }),
+  saveTheme: async (theme: InboxThemeConfig) =>
+    await post(
+      "/api/inbox/settings",
+      {
+        theme,
+      },
+      carries<{ theme: InboxThemeConfig | null }>("theme")
+    ),
+  saveTailscale: async (on: boolean, replaceExposed = false) =>
+    await post(
+      "/api/inbox/settings",
+      {
+        tailscale: replaceExposed ? { on, replace_exposed: true } : { on },
+      },
+      carries<{ tailscale: TailscaleSettings }>("tailscale")
+    ),
   // Step 2: attachments (by id only), annotations, deleting.
-  attachments: (threadId: string) =>
-    get<AttachmentsModel>(
-      `/api/inbox/threads/${encodeURIComponent(threadId)}/attachments`
+  attachments: async (threadId: string) =>
+    await get(
+      `/api/inbox/threads/${encodeURIComponent(threadId)}/attachments`,
+      carries<AttachmentsModel>("attachments")
     ),
-  view: (attachmentId: string, version: "current" | "sent") =>
-    get<AttachmentView>(
-      `/api/inbox/attachments/${encodeURIComponent(attachmentId)}/view${version === "sent" ? "?version=sent" : ""}`
+  view: async (attachmentId: string, version: "current" | "sent") =>
+    await get(
+      `/api/inbox/attachments/${encodeURIComponent(attachmentId)}/view${version === "sent" ? "?version=sent" : ""}`,
+      carries<AttachmentView>("attachment")
     ),
-  saveAnnotation: (attachmentId: string, version: string, annotation: object) =>
-    post<{ annotation: InboxAnnotationRecord }>("/api/inbox/annotations", {
-      attachment_id: attachmentId,
-      version,
-      annotation,
-    }),
-  removeAnnotation: (id: string) =>
-    post<{ annotation: InboxAnnotationRecord }>(
+  saveAnnotation: async (
+    attachmentId: string,
+    version: string,
+    annotation: object
+  ) =>
+    await post(
+      "/api/inbox/annotations",
+      {
+        attachment_id: attachmentId,
+        version,
+        annotation,
+      },
+      carries<{ annotation: InboxAnnotationRecord }>("annotation")
+    ),
+  removeAnnotation: async (id: string) =>
+    await post(
       `/api/inbox/annotations/${encodeURIComponent(id)}/remove`,
-      {}
+      {},
+      carries<{ annotation: InboxAnnotationRecord }>("annotation")
     ),
   /** Keep a marked-up image (a comment drawn on an image attachment): its path rides the comment's `images`. */
   uploadMarkup: async (image: Blob) =>
-    await readJson<{ path: string; name: string; url: string }>(
+    await readJson(
       await fetch(
-        `/api/inbox/markups${pageSession ? `?serverSession=${encodeURIComponent(pageSession)}` : ""}`,
+        `/api/inbox/markups${hasText(pageSession) ? `?serverSession=${encodeURIComponent(pageSession)}` : ""}`,
         {
           method: "POST",
           headers: {
@@ -672,67 +781,116 @@ export const inboxApi = {
           },
           body: image,
         }
-      )
+      ),
+      carries<{ path: string; name: string; url: string }>("path")
     ),
-  deleteThread: (threadId: string) =>
-    post<{ store: SettingsModel["store"] }>(
+  deleteThread: async (threadId: string) =>
+    await post(
       `/api/inbox/threads/${encodeURIComponent(threadId)}/delete`,
-      {}
+      {},
+      carries<{ store: SettingsModel["store"] }>("store")
     ),
   // Step 8: New message to a live session of the thread's project.
-  sessions: (threadId: string, asker?: string | null) =>
-    get<LiveSessionsModel>(
-      `/api/inbox/threads/${encodeURIComponent(threadId)}/sessions${asker ? `?asker=${encodeURIComponent(asker)}` : ""}`
+  sessions: async (threadId: string, asker?: string | null) =>
+    await get(
+      `/api/inbox/threads/${encodeURIComponent(threadId)}/sessions${hasText(asker) ? `?asker=${encodeURIComponent(asker)}` : ""}`,
+      carries<LiveSessionsModel>("sessions")
     ),
-  newMessage: (
+  newMessage: async (
     threadId: string,
     input: { session: string; body: string; idempotency_key: string }
   ) =>
-    post<{ message: InboxMessage; replayed: boolean }>(
+    await post(
       `/api/inbox/threads/${encodeURIComponent(threadId)}/message`,
-      input
+      input,
+      carries<{ message: InboxMessage; replayed: boolean }>("message")
     ),
   // Phones: pairing, the paired devices, the tailnet and Wi-Fi switches (packages/server/inbox-devices.ts).
-  pairPhone: () => post<PairingOffer>("/api/inbox/pairing", {}),
-  pairingOffer: () =>
-    get<{ offer: PairingOfferView | null }>("/api/inbox/pairing"),
+  pairPhone: async () =>
+    await post("/api/inbox/pairing", {}, carries<PairingOffer>("offer")),
+  pairingOffer: async () =>
+    await get(
+      "/api/inbox/pairing",
+      carries<{ offer: PairingOfferView | null }>("offer")
+    ),
   /** `fresh`: skip the answer the Inbox keeps a few seconds (Check again, after a switch). */
-  pairingChecks: (fresh = false) =>
-    get<{ checks: PairingChecks; lan: LanState; tailnet: TailnetState }>(
-      `/api/inbox/pairing/checks${fresh ? "?fresh=1" : ""}`
+  pairingChecks: async (fresh = false) =>
+    await get(
+      `/api/inbox/pairing/checks${fresh ? "?fresh=1" : ""}`,
+      carries<{ checks: PairingChecks; lan: LanState; tailnet: TailnetState }>(
+        "checks"
+      )
     ),
-  devices: () => get<{ devices: PairedDevice[] }>("/api/inbox/devices"),
-  removeDevice: (id: string) =>
-    post<{ device: PairedDevice }>(
+  devices: async () =>
+    await get(
+      "/api/inbox/devices",
+      carries<{ devices: PairedDevice[] }>("devices")
+    ),
+  removeDevice: async (id: string) =>
+    await post(
       `/api/inbox/devices/${encodeURIComponent(id)}/revoke`,
-      {}
+      {},
+      carries<{ device: PairedDevice }>("device")
     ),
-  tailnet: () => get<{ tailnet: TailnetState }>("/api/inbox/tailnet"),
-  setTailnet: (on: boolean) =>
-    post<{ tailnet: TailnetState }>("/api/inbox/tailnet", { on }),
-  lan: () => get<{ lan: LanState }>("/api/inbox/lan"),
-  setLan: (on: boolean) => post<{ lan: LanState }>("/api/inbox/lan", { on }),
+  tailnet: async () =>
+    await get(
+      "/api/inbox/tailnet",
+      carries<{ tailnet: TailnetState }>("tailnet")
+    ),
+  setTailnet: async (on: boolean) =>
+    await post(
+      "/api/inbox/tailnet",
+      { on },
+      carries<{ tailnet: TailnetState }>("tailnet")
+    ),
+  lan: async () =>
+    await get("/api/inbox/lan", carries<{ lan: LanState }>("lan")),
+  setLan: async (on: boolean) =>
+    await post("/api/inbox/lan", { on }, carries<{ lan: LanState }>("lan")),
   /** Settings → Agents and the agent-note dialog (packages/server/inbox-agents.ts, inbox-agent-notes.ts). */
-  agents: () => get<InboxAgentsModel>("/api/inbox/agents"),
-  saveAgent: (
+  agents: async () =>
+    await get("/api/inbox/agents", carries<InboxAgentsModel>("agents")),
+  saveAgent: async (
     agent: InboxAgentId,
     change: { reach?: boolean; reminder?: boolean; note?: boolean }
-  ) => post<InboxAgentsModel>("/api/inbox/agents", { agent, ...change }),
+  ) =>
+    await post(
+      "/api/inbox/agents",
+      { agent, ...change },
+      carries<InboxAgentsModel>("agents")
+    ),
   /** The note dialog's answer: `add` the ticked agents; `asked` the agents it showed (each asked once); `seen` its band showed the last run's news. */
-  answerNotes: (
+  answerNotes: async (
     add: InboxNoteAgentId[],
     asked: InboxNoteAgentId[],
     seen: boolean
   ) =>
-    post<InboxAgentsModel & { results: InboxNoteResult[] }>(
+    await post(
       "/api/inbox/agents/notes",
-      { add, asked, seen }
+      { add, asked, seen },
+      carries<InboxAgentsModel & { results: InboxNoteResult[] }>(
+        "agents",
+        "results"
+      )
     ),
-  agentsSeen: () => post<InboxAgentsModel>("/api/inbox/agents/seen", {}),
-  deleteProject: (projectId: string) =>
-    post<{ store: SettingsModel["store"] }>(
+  /** The note dialog's Not now: nothing is written, and the agents it showed are not asked again. */
+  declineNotes: async (asked: InboxNoteAgentId[], seen: boolean) =>
+    await post(
+      "/api/inbox/agents/notes",
+      { add: [], asked, seen },
+      carries<InboxAgentsModel>("agents")
+    ),
+  agentsSeen: async () =>
+    await post(
+      "/api/inbox/agents/seen",
+      {},
+      carries<InboxAgentsModel>("agents")
+    ),
+  deleteProject: async (projectId: string) =>
+    await post(
       `/api/inbox/projects/${encodeURIComponent(projectId)}/delete`,
-      {}
+      {},
+      carries<{ store: SettingsModel["store"] }>("store")
     ),
 };
 
@@ -770,6 +928,30 @@ export interface AttachmentView {
   html: string | null;
 }
 
+/** One frame of the event stream, or null when it cannot be read. */
+const readFrame = (data: unknown): unknown => {
+  if (typeof data !== "string") {
+    return null;
+  }
+  try {
+    const frame: unknown = JSON.parse(data);
+    return frame;
+  } catch {
+    return null;
+  }
+};
+
+const isInboxEvent = (frame: unknown): frame is InboxEvent =>
+  isRecord(frame) &&
+  typeof frame.kind === "string" &&
+  // The line's own record, under its kind; a kind this window does not know still counts as a line.
+  (frame[frame.kind] === undefined || isRecord(frame[frame.kind]));
+
+const isStatus = (
+  frame: unknown
+): frame is { update: InboxHealth["update"]; updated?: string | null } =>
+  isRecord(frame);
+
 /**
  * The server's event stream: `onRecord` for every store line after the
  * cursor (the line, for the notifications), `onStatus` for restart-to-update. EventSource reconnects on its
@@ -784,27 +966,19 @@ export const subscribeInboxEvents = (
   }
 ): (() => void) => {
   const source = new EventSource(`/api/inbox/events?cursor=${cursor}`);
-  source.addEventListener("record", (event) => {
-    let parsed: InboxEvent | null = null;
-    try {
-      parsed = JSON.parse((event as MessageEvent<string>).data) as InboxEvent;
-    } catch {
-      // A malformed frame still refreshes the list.
-    }
-    handlers.onRecord(parsed);
+  source.addEventListener("record", (event: MessageEvent<unknown>) => {
+    // A malformed frame still refreshes the list.
+    const frame = readFrame(event.data);
+    handlers.onRecord(isInboxEvent(frame) ? frame : null);
   });
-  source.addEventListener("status", (event) => {
-    try {
-      const data = JSON.parse((event as MessageEvent<string>).data) as {
-        update: InboxHealth["update"];
-        updated?: string | null;
-      };
+  source.addEventListener("status", (event: MessageEvent<unknown>) => {
+    const frame = readFrame(event.data);
+    // A malformed frame changes nothing.
+    if (isStatus(frame)) {
       handlers.onStatus(
-        data.update,
-        "updated" in data ? (data.updated ?? null) : undefined
+        frame.update,
+        "updated" in frame ? (frame.updated ?? null) : undefined
       );
-    } catch {
-      // A malformed frame changes nothing.
     }
   });
   return () => {

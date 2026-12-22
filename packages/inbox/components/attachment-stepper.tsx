@@ -12,7 +12,9 @@ import {
 } from "../attachments";
 import { plural } from "../format";
 import { Icon } from "../icons";
+import { noCleanup } from "../lifecycle";
 import type { AttachmentStep } from "../stepping";
+import { hasText } from "../values";
 import { changedLine, iconOf } from "./attachment-tiles";
 import { FileName } from "./file-name";
 
@@ -81,7 +83,7 @@ const StepTip = ({
  * follow the annotate bundle switcher ("2 of 3 · mock.html").
  */
 export const AttachmentStepper = (props: AttachmentStepperProps) => {
-  const { steps, index, phone, menuOpen } = props;
+  const { steps, index, phone, menuOpen, onMenuOpenChange } = props;
   const total = steps.length;
   const current = steps[index];
   const prev = index > 0 ? steps[index - 1] : null;
@@ -110,25 +112,25 @@ export const AttachmentStepper = (props: AttachmentStepperProps) => {
   // A click outside the list or its label closes it.
   useEffect(() => {
     if (!menuOpen) {
-      return;
+      return noCleanup;
     }
     const onDown = (event: PointerEvent) => {
       const target = event.target instanceof Node ? event.target : null;
       if (
         target &&
-        (menuRef.current?.contains(target) ||
-          labelRef.current?.contains(target))
+        (menuRef.current?.contains(target) === true ||
+          labelRef.current?.contains(target) === true)
       ) {
         return;
       }
       refocus.current = false;
-      props.onMenuOpenChange(false);
+      onMenuOpenChange(false);
     };
     document.addEventListener("pointerdown", onDown, true);
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
     };
-  }, [menuOpen, props.onMenuOpenChange]);
+  }, [menuOpen, onMenuOpenChange]);
 
   const onMenuKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const items = [
@@ -136,16 +138,17 @@ export const AttachmentStepper = (props: AttachmentStepperProps) => {
         '[role="menuitemradio"]'
       ) ?? []),
     ];
-    const at = items.indexOf(document.activeElement as HTMLElement);
+    const focused = document.activeElement;
+    const at = focused instanceof HTMLElement ? items.indexOf(focused) : -1;
     let target: HTMLElement | undefined;
     if (event.key === "ArrowDown") {
       target = items[(at + 1) % items.length];
     } else if (event.key === "ArrowUp") {
       target = items[(at - 1 + items.length) % items.length];
     } else if (event.key === "Home") {
-      target = items[0];
+      [target] = items;
     } else if (event.key === "End") {
-      target = items[items.length - 1];
+      target = items.at(-1);
     } else if (event.key === "Escape" || event.key === "Tab") {
       event.preventDefault();
       event.stopPropagation();
@@ -173,13 +176,14 @@ export const AttachmentStepper = (props: AttachmentStepperProps) => {
       className="ib-steplist"
       id={menuId}
       role="menu"
+      tabIndex={-1}
       aria-label="Attachments in this thread"
       ref={menuRef}
       onKeyDown={onMenuKey}
       data-step-list=""
     >
       {steps.map((step, i) => {
-        const prevStep = i > 0 ? steps[i - 1] : undefined;
+        const prevStep = steps[i - 1];
         const group = !prevStep || prevStep.messageId !== step.messageId;
         const { attachment } = step;
         const count = props.annotationCounts.get(attachment.path) ?? 0;
@@ -230,7 +234,7 @@ export const AttachmentStepper = (props: AttachmentStepperProps) => {
                 <b>
                   <FileName name={attachment.name} />
                 </b>
-                {changed ? (
+                {hasText(changed) ? (
                   <span className="ib-ch">{changed}</span>
                 ) : (
                   <span>
@@ -255,7 +259,7 @@ export const AttachmentStepper = (props: AttachmentStepperProps) => {
 
   const endNote = (
     <span
-      className={`ib-endnote${props.endNote ? " ib-on" : ""}`}
+      className={`ib-endnote${hasText(props.endNote) ? " ib-on" : ""}`}
       aria-hidden="true"
       data-step-end-note=""
     >
@@ -297,7 +301,7 @@ export const AttachmentStepper = (props: AttachmentStepperProps) => {
           data-step-label=""
         >
           {/* The end note takes the count's place for a moment: in the bar, never over the file. */}
-          {props.endNote ? (
+          {hasText(props.endNote) ? (
             <span
               className="ib-stepn ib-stepnote"
               aria-hidden="true"

@@ -5,7 +5,7 @@
 // side is kept.
 
 import { Tooltip } from "@base-ui/react/tooltip";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { HTMLAttributes, KeyboardEvent, ReactNode } from "react";
 
 import type { ResizeHandleProps } from "./use-resizable-panel";
 
@@ -21,6 +21,16 @@ export interface EdgeKeyboardResize {
 }
 
 const KEYBOARD_STEP = 10;
+
+/** An adjustable splitter: focusable, with a range and children, which `<hr>` cannot carry. */
+const splitterProps = (
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+): HTMLAttributes<HTMLDivElement> => ({
+  role: "separator",
+  tabIndex: 0,
+  "aria-orientation": "vertical",
+  onKeyDown,
+});
 
 /**
  * The edge's interaction chrome: hovering never pops the track in; a quiet
@@ -82,15 +92,12 @@ export const CollapsibleEdge = ({
         <Tooltip.Trigger
           render={
             <div
-              role="separator"
-              aria-orientation="vertical"
+              {...splitterProps(onKeyDown)}
               aria-valuenow={Math.round(resize.value)}
               aria-valuemin={resize.min}
               aria-valuemax={resize.max}
-              tabIndex={0}
               aria-label={label}
               aria-controls={controls}
-              onKeyDown={onKeyDown}
               className="ib-edge"
             />
           }

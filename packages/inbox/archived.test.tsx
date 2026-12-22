@@ -25,34 +25,41 @@ import {
   setDefaultTimeout,
   test,
 } from "bun:test";
-
-// Each test waits on another process's answers several times over.
-setDefaultTimeout(20_000);
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { request } from "node:http";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import path from "node:path";
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { InboxApp } = (
-  hasDom ? await import("./app") : {}
-) as typeof import("./app");
+import { settle, until } from "./testing/act";
+import { readThread } from "./testing/answers";
+import {
+  NoDom,
+  SilentEventSource,
+  find,
+  findAs,
+  hasDom,
+  isNumber,
+  isText,
+  must,
+  readGlobal,
+  setGlobal,
+  shapeOf,
+  typeInto,
+} from "./testing/helpers";
+import {
+  askInbox,
+  askJson,
+  bootInbox,
+  fetchFrom,
+} from "./testing/inbox-process";
+import type { InboxProcess } from "./testing/inbox-process";
 
-const SERVER_SCRIPT = resolve(
-  import.meta.dir,
-  "../../tests/helpers/inbox-dom-server.ts"
-);
+// Each test waits on another process's answers several times over.
+setDefaultTimeout(20_000);
+
+const appModule = hasDom ? await import("./app") : null;
+const InboxApp = appModule?.InboxApp ?? NoDom;
 
 interface World {
   project: string;
@@ -61,49 +68,23 @@ interface World {
   mixed: string;
   filed: string;
 }
-let child: ReturnType<typeof Bun.spawn> | null = null;
-let port = 0;
+
+const isWorld = shapeOf<World>({
+  project: isText,
+  stopped: isText,
+  waiting: isText,
+  mixed: isText,
+  filed: isText,
+});
+let inbox: InboxProcess<World> | null = null;
 let worlds: World[] = [];
-let dir: string | null = null;
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let savedFetch: typeof fetch;
 let savedEventSource: unknown;
 
-const loopback = (
-  path: string,
-  method = "GET",
-  body?: string
-): Promise<{ status: number; text: string }> =>
-  new Promise((done, fail) => {
-    const req = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path,
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          Host: `127.0.0.1:${port}`,
-        },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          done({
-            status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf-8"),
-          });
-        });
-      }
-    );
-    req.on("error", fail);
-    if (body) {
-      req.write(body);
-    }
-    req.end();
-  });
+const loopback = async (target: string, method = "GET", body?: string) =>
+  await askInbox(must(inbox).port, target, method, body);
 
 /** Archive or unarchive a thread straight on the server (the thread id is its first message's). */
 const setArchived = async (threadId: string, resolved: boolean) => {
@@ -113,62 +94,23 @@ const setArchived = async (threadId: string, resolved: boolean) => {
     JSON.stringify({ resolved })
   );
   expect(answer.status).toBe(200);
-  await new Promise((r) => {
-    setTimeout(r, 5);
-  });
+  await Bun.sleep(5);
 };
 
 beforeAll(async () => {
   if (!hasDom) {
     return;
   }
-  dir = realpathSync(
-    mkdtempSync(join(tmpdir(), "plannotator-inbox-archived-dom-"))
-  );
-  // Never the real tailscale, never the real data dir.
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "tailscale"), "#!/bin/sh\nexit 1\n");
-  chmodSync(join(dir, "bin", "tailscale"), 0o755);
-  child = Bun.spawn(
-    ["bun", SERVER_SCRIPT, join(dir, "data"), join(dir, "projects"), "2"],
-    {
-      env: {
-        ...process.env,
-        DOM_TESTS: "0",
-        PLANNOTATOR_DATA_DIR: join(dir, "data"),
-        HOME: dir,
-        PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-      },
-      stdout: "pipe",
-      stderr: "inherit",
-    }
-  );
-  const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
-  let line = "";
-  while (!line.includes("\n")) {
-    const { value, done } = await reader.read();
-    if (done) {
-      throw new Error("the Inbox did not start");
-    }
-    line += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  const started = JSON.parse(line.trim()) as { port: number; worlds: World[] };
-  port = started.port;
-  worlds = started.worlds;
+  inbox = await bootInbox({ name: "archived", tests: 2, world: isWorld });
+  ({ worlds } = inbox);
 });
 
 afterAll(async () => {
   if (!hasDom) {
     return;
   }
-  child?.kill();
-  await child?.exited;
-  child = null;
-  if (dir) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  dir = null;
+  await inbox?.stop();
+  inbox = null;
 });
 
 beforeEach(() => {
@@ -176,23 +118,10 @@ beforeEach(() => {
     return;
   }
   savedFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const answer = await loopback(
-      String(input),
-      init?.method ?? "GET",
-      init?.body ? String(init.body) : undefined
-    );
-    return new Response(answer.text, {
-      status: answer.status,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
-  savedEventSource = (globalThis as Record<string, unknown>).EventSource;
+  globalThis.fetch = fetchFrom(() => must(inbox).port);
+  savedEventSource = readGlobal("EventSource");
   // The event stream is not needed: every action reads the list again itself.
-  (globalThis as Record<string, unknown>).EventSource = class {
-    addEventListener() {}
-    close() {}
-  };
+  setGlobal("EventSource", SilentEventSource);
   window.location.hash = "";
 });
 
@@ -205,39 +134,15 @@ afterEach(() => {
   root = null;
   host = null;
   globalThis.fetch = savedFetch;
-  (globalThis as Record<string, unknown>).EventSource = savedEventSource;
+  setGlobal("EventSource", savedEventSource);
 });
-
-const settle = async (ms = 40) => {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, ms);
-      });
-    });
-  }
-};
-
-const until = async (check: () => boolean | Promise<boolean>, what: string) => {
-  for (let i = 0; i < 100; i += 1) {
-    if (await check()) {
-      return;
-    }
-    await act(async () => {
-      await new Promise((r) => {
-        setTimeout(r, 50);
-      });
-    });
-  }
-  throw new Error(`timed out waiting for ${what}`);
-};
 
 const renderApp = async (hash = "") => {
   window.location.hash = hash;
   host = document.createElement("div");
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(<InboxApp />);
   });
   await settle();
@@ -304,10 +209,10 @@ test.skipIf(!hasDom)(
     );
 
     act(() => {
-      (
-        el.querySelector(
-          '[aria-label="Archive the thread"]'
-        ) as HTMLButtonElement
+      findAs(
+        el,
+        '[aria-label="Archive the thread"]',
+        HTMLButtonElement
       ).click();
     });
     await until(
@@ -316,15 +221,15 @@ test.skipIf(!hasDom)(
       "the archived foot"
     );
     // The person's own write never reorders the list while the thread is open: the row stays, shown archived.
-    const held = listRow(el, world.waiting)!;
+    const held = must(listRow(el, world.waiting));
     expect(held).not.toBeNull();
     expect(held.textContent).toContain("Archived");
 
     act(() => {
-      (
-        el.querySelector(
-          '.ib-phead [aria-label="Close the thread"]'
-        ) as HTMLButtonElement
+      findAs(
+        el,
+        '.ib-phead [aria-label="Close the thread"]',
+        HTMLButtonElement
       ).click();
     });
     await until(
@@ -339,7 +244,7 @@ test.skipIf(!hasDom)(
       () => archivedRow(el, world.waiting) !== null,
       "the row in Settings"
     );
-    const row = archivedRow(el, world.waiting)!;
+    const row = must(archivedRow(el, world.waiting));
     expect(row.textContent).toContain(
       "Which search index should the docs use?"
     );
@@ -367,9 +272,11 @@ test.skipIf(!hasDom)(
     expect(el.querySelector("[data-inbox-toast]")?.textContent).toContain(
       "Moved back to your Inbox"
     );
-    const archived = JSON.parse(
-      (await loopback("/api/inbox/threads/archived")).text
-    ) as { total: number };
+    const archived = await askJson(
+      must(inbox).port,
+      "/api/inbox/threads/archived",
+      shapeOf<{ total: number }>({ total: isNumber })
+    );
     expect(archived.total).toBe(0);
   }
 );
@@ -388,17 +295,17 @@ test.skipIf(!hasDom)(
       );
       expect(listRow(el, world.mixed)).toBeNull();
       act(() => {
-        button(el.querySelector(".ib-acts")!, "Unarchive").click();
+        button(find(el, ".ib-acts"), "Unarchive").click();
       });
       await until(
         () => el.querySelector('[aria-label="Archive the thread"]') !== null,
         "the thread unarchived"
       );
       act(() => {
-        (
-          el.querySelector(
-            '.ib-phead [aria-label="Close the thread"]'
-          ) as HTMLButtonElement
+        findAs(
+          el,
+          '.ib-phead [aria-label="Close the thread"]',
+          HTMLButtonElement
         ).click();
       });
       await until(
@@ -422,37 +329,46 @@ test.skipIf(!hasDom)(
     try {
       const el = await renderApp("#settings/archived");
       await until(
-        () => el.querySelectorAll("[data-archived-thread]").length === 3,
+        () =>
+          el.querySelectorAll<HTMLElement>("[data-archived-thread]").length ===
+          3,
         "three archived rows"
       );
-      const block = el.querySelector("[data-settings-archived]")!;
+      const block = find(el, "[data-settings-archived]");
       expect(block.querySelector("select")).toBeNull();
       expect(el.querySelector("[data-archived-count]")?.textContent).toBe(
         "3 archived threads"
       );
-      const groups = [...block.querySelectorAll("[data-archived-group]")];
+      const groups = [
+        ...block.querySelectorAll<HTMLElement>("[data-archived-group]"),
+      ];
       // The project archived most recently first, each with its own rows in order.
-      expect(groups.map((g) => g.getAttribute("data-archived-group"))).toEqual([
+      expect(groups.map((g) => g.dataset.archivedGroup)).toEqual([
         a.project,
         b.project,
       ]);
       expect(
         groups.map((g) =>
-          g.querySelector("h3")?.textContent?.replaceAll(/\s+/gu, " ").trim()
+          g
+            .querySelector("h3")
+            ?.textContent?.replaceAll(/\s+/gu, " ")
+            .trim()
+            .slice(-4)
         )
-      ).toEqual([
-        expect.stringMatching(/ · 2$/u),
-        expect.stringMatching(/ · 1$/u),
-      ]);
+      ).toEqual([" · 2", " · 1"]);
       expect(
-        [...(groups[0]?.querySelectorAll("[data-archived-thread]") ?? [])].map(
-          (r) => r.getAttribute("data-archived-thread")
-        )
+        [
+          ...(groups[0]?.querySelectorAll<HTMLElement>(
+            "[data-archived-thread]"
+          ) ?? []),
+        ].map((r) => r.dataset.archivedThread)
       ).toEqual([a.filed, a.stopped]);
       expect(
-        [...(groups[1]?.querySelectorAll("[data-archived-thread]") ?? [])].map(
-          (r) => r.getAttribute("data-archived-thread")
-        )
+        [
+          ...(groups[1]?.querySelectorAll<HTMLElement>(
+            "[data-archived-thread]"
+          ) ?? []),
+        ].map((r) => r.dataset.archivedThread)
       ).toEqual([b.waiting]);
     } finally {
       await setArchived(a.stopped, false);
@@ -463,55 +379,32 @@ test.skipIf(!hasDom)(
 );
 
 /** An agent's reply_to reply, over the Inbox's own MCP (stateless: one tools/call). */
-function agentReply(
+const agentReply = async (
   replyTo: string,
   body: string,
   project = "billing-1"
-): Promise<{ status: number; text: string }> {
-  const payload = JSON.stringify({
-    jsonrpc: "2.0",
-    id: 1,
-    method: "tools/call",
-    params: {
-      name: "send_message",
-      arguments: {
-        project_path: join(dir!, "projects", project),
-        agent_session: "ses_reply",
-        agent_name: "Claude Code",
-        reply_to: replyTo,
-        body,
-      },
-    },
-  });
-  return new Promise((done, fail) => {
-    const req = request(
-      {
-        host: "127.0.0.1",
-        port,
-        path: "/mcp",
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream",
-          Host: `127.0.0.1:${port}`,
+) =>
+  await askInbox(
+    must(inbox).port,
+    "/mcp",
+    "POST",
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "send_message",
+        arguments: {
+          project_path: path.join(must(inbox).projectsDir, project),
+          agent_session: "ses_reply",
+          agent_name: "Claude Code",
+          reply_to: replyTo,
+          body,
         },
       },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () => {
-          done({
-            status: res.statusCode ?? 0,
-            text: Buffer.concat(chunks).toString("utf-8"),
-          });
-        });
-      }
-    );
-    req.on("error", fail);
-    req.write(payload);
-    req.end();
-  });
-}
+    }),
+    { Accept: "application/json, text/event-stream" }
+  );
 
 test.skipIf(!hasDom)(
   "an agent's reply into an archived thread brings it back to the list and out of the Archived block",
@@ -539,16 +432,15 @@ test.skipIf(!hasDom)(
         "the row back in the list"
       );
       expect(
-        listRow(list, world.filed)!
-          .closest("[data-section-id]")
-          ?.getAttribute("data-section-id")
+        must(listRow(list, world.filed)).closest<HTMLElement>(
+          "[data-section-id]"
+        )?.dataset.sectionId
       ).toBe("waiting");
       await go("#settings/archived");
       await until(
         () =>
-          list
-            .querySelector("[data-settings-archived]")
-            ?.getAttribute("data-settings-archived") === "0",
+          list.querySelector<HTMLElement>("[data-settings-archived]")?.dataset
+            .settingsArchived === "0",
         "the Archived block without it"
       );
       expect(archivedRow(list, world.filed)).toBeNull();
@@ -568,14 +460,9 @@ test.skipIf(!hasDom)(
 );
 
 const type = (el: HTMLElement, words: string) => {
-  const text = el.querySelector("textarea") as HTMLTextAreaElement;
-  const setter = Object.getOwnPropertyDescriptor(
-    HTMLTextAreaElement.prototype,
-    "value"
-  )!.set!;
+  const text = findAs(el, "textarea", HTMLTextAreaElement);
   act(() => {
-    setter.call(text, words);
-    text.dispatchEvent(new Event("input", { bubbles: true }));
+    typeInto(text, words);
   });
 };
 
@@ -596,43 +483,32 @@ test.skipIf(!hasDom)(
         () => el.querySelector("[data-came-back]") !== null,
         "the came-back note"
       );
-      expect(el.querySelector("[data-came-back]")!.textContent).toContain(
+      expect(find(el, "[data-came-back]").textContent).toContain(
         "wrote after you archived it. Your reply goes to it; the thread stays archived."
       );
       // Not the read-only archived foot: the reply box is offered.
       expect(el.textContent).not.toContain("starts a new thread");
       act(() => {
-        button(el.querySelector(".ib-pfoot")!, "Reply").click();
+        button(find(el, ".ib-pfoot"), "Reply").click();
       });
       await settle();
       type(el, "Keep it for a week.");
       act(() => {
-        button(el.querySelector(".ib-pfoot")!, "Send").click();
+        button(find(el, ".ib-pfoot"), "Send").click();
       });
       await until(() => el.querySelector("textarea") === null, "the Send");
-      const model = JSON.parse(
-        (await loopback(`/api/inbox/threads/${world.waiting}`)).text
-      ) as {
-        thread: {
-          resolved_at: string | null;
-          messages: {
-            id: string;
-            author: { kind: string };
-            reply_to: string | null;
-            body: string;
-          }[];
-        };
-      };
-      const later = model.thread.messages
-        .filter((m) => m.author.kind === "agent")
-        .at(-1)!;
-      const sent = model.thread.messages.at(-1)!;
+      const thread = await readThread(must(inbox).port, world.waiting);
+      const agentMessages = thread.messages.filter(
+        (m) => m.author.kind === "agent"
+      );
+      const later = must(agentMessages.at(-1));
+      const sent = must(thread.messages.at(-1));
       expect(sent).toMatchObject({
         author: { kind: "person" },
         reply_to: later.id,
       });
       expect(sent.body).toContain("Keep it for a week.");
-      expect(model.thread.resolved_at).not.toBeNull();
+      expect(thread.resolved_at).not.toBeNull();
     } finally {
       await setArchived(world.waiting, false);
     }

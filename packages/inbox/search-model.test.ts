@@ -95,7 +95,7 @@ test('groups in the fixed order, empty ones left out, "Show all" while a group h
     recent: null,
   });
   expect(groups.map((g) => g.id)).toEqual(["threads", "messages", "decisions"]);
-  const messagesGroup = groups[1];
+  const [, messagesGroup] = groups;
   const more = messagesGroup?.options.at(-1);
   expect(more).toEqual({
     kind: "more",
@@ -103,7 +103,10 @@ test('groups in the fixed order, empty ones left out, "Show all" while a group h
     total: 23,
     shown: 1,
   });
-  expect(moreLabel(more as never)).toBe("Show all 23 messages");
+  if (more?.kind !== "more") {
+    throw new Error("Expected the Show all row");
+  }
+  expect(moreLabel(more)).toBe("Show all 23 messages");
   expect(
     moreLabel({ kind: "more", group: "messages", total: 1284, shown: 50 })
   ).toBe("Show 50 more");

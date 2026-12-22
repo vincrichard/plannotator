@@ -10,29 +10,37 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { act } from "react";
+import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
 import type { SettingsModel } from "./api";
+import { useInboxSound } from "./sound";
 import type { InboxSound } from "./sound";
+import {
+  NoDom,
+  elementNamed,
+  find,
+  findAs,
+  hasDom,
+  must,
+  noop,
+  readGlobal,
+  setGlobal,
+  stubProperty,
+  typeInto,
+} from "./testing/helpers";
 
-const hasDom = typeof document !== "undefined";
-const { SettingsPage } = (
-  hasDom ? await import("./components/settings") : {}
-) as typeof import("./components/settings");
-const { NotificationAsk } = (
-  hasDom ? await import("./components/notification-ask") : {}
-) as typeof import("./components/notification-ask");
-const { Sidebar } = (
-  hasDom ? await import("./components/sidebar") : {}
-) as typeof import("./components/sidebar");
-const { SidebarProvider } = (
-  hasDom ? await import("./shell/sidebar") : {}
-) as typeof import("./shell/sidebar");
-const { useInboxSound } = (
-  hasDom ? await import("./sound") : {}
-) as typeof import("./sound");
+const settingsModule = hasDom ? await import("./components/settings") : null;
+const SettingsPage = settingsModule?.SettingsPage ?? NoDom;
+const notificationAskModule = hasDom
+  ? await import("./components/notification-ask")
+  : null;
+const NotificationAsk = notificationAskModule?.NotificationAsk ?? NoDom;
+const sidebarModule = hasDom ? await import("./components/sidebar") : null;
+const Sidebar = sidebarModule?.Sidebar ?? NoDom;
+const shellModule = hasDom ? await import("./shell/sidebar") : null;
+const SidebarProvider = shellModule?.SidebarProvider ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -50,13 +58,13 @@ const mount = (node: React.ReactNode): HTMLElement => {
   host.className = "pn-inbox";
   document.body.append(host);
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(node);
   });
   return host;
 };
 
-const settingsModel = {
+const settingsModel: SettingsModel = {
   serverSession: "s",
   version: "0.29.0",
   port: 1,
@@ -73,7 +81,7 @@ const settingsModel = {
   sound: { enabled: true, volume: 60, dialog_shown_for: null },
   phones: false,
   store: { dir: "/home/u/.plannotator/inbox", bytes: 0, projects: [] },
-} as unknown as SettingsModel;
+};
 
 const fakeSound = (over: Partial<InboxSound> = {}) => {
   const seen: string[] = [];
@@ -81,17 +89,24 @@ const fakeSound = (over: Partial<InboxSound> = {}) => {
     settings: { enabled: true, volume: 60, dialog_shown_for: null },
     armed: true,
     playing: false,
-    preview: (volume) => void seen.push(`preview:${volume ?? "saved"}`),
+    preview: (volume) => {
+      seen.push(`preview:${volume ?? "saved"}`);
+    },
     questionsArrived: () => {},
-    setEnabled: async (next) => (seen.push(`enabled:${next}`), true),
-    setVolume: async (next) => (seen.push(`volume:${next}`), true),
+    setEnabled: async (next) => {
+      seen.push(`enabled:${next}`);
+      return await Promise.resolve(true);
+    },
+    setVolume: async (next) => {
+      seen.push(`volume:${next}`);
+      return await Promise.resolve(true);
+    },
     ...over,
   };
   return { sound, seen };
 };
 
 const renderSettings = (sound: InboxSound) => {
-  const noop = () => {};
   const el = mount(
     <SidebarProvider>
       <SettingsPage
@@ -109,36 +124,39 @@ const renderSettings = (sound: InboxSound) => {
       />
     </SidebarProvider>
   );
-  return el.querySelector("[data-settings-notifications]") as HTMLElement;
+  return find(el, "[data-settings-notifications]");
 };
 
 /** Set a range input's value the way a drag does: input events while moving, change on release. */
 const drag = (slider: HTMLInputElement, value: number) => {
-  const setter = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value"
-  )!.set!;
   act(() => {
-    setter.call(slider, String(value));
-    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    typeInto(slider, String(value));
   });
   act(() => {
     slider.dispatchEvent(new Event("change", { bubbles: true }));
   });
 };
 
+const hint = (over: Partial<InboxSound>) => {
+  const block = renderSettings(fakeSound(over).sound);
+  const text =
+    block.querySelector("[data-sound-click-hint]")?.textContent ?? null;
+  act(() => root?.unmount());
+  return text;
+};
+
 describe.if(hasDom)("Settings: the sound row", () => {
   test("one row under the notifications switch: label, when, volume, Play, switch", () => {
     const { sound } = fakeSound();
     const block = renderSettings(sound);
-    const row = block.querySelector("[data-settings-sound]") as HTMLElement;
-    expect(row.getAttribute("data-settings-sound")).toBe("on");
+    const row = find(block, "[data-settings-sound]");
+    expect(row.dataset.settingsSound).toBe("on");
     // The label, then when it rings (Settings in sections: the row's description, .product/approved/inbox-settings-tabs/).
     expect(row.querySelector("#ib-sound-label")?.textContent).toBe(
       "Play a sound"
     );
     expect(row.textContent).toContain("When an agent asks you");
-    const slider = row.querySelector('input[type="range"]') as HTMLInputElement;
+    const slider = findAs(row, 'input[type="range"]', HTMLInputElement);
     expect([slider.min, slider.max, slider.step, slider.value]).toEqual([
       "10",
       "100",
@@ -150,21 +168,21 @@ describe.if(hasDom)("Settings: the sound row", () => {
     expect(
       row.querySelector("[data-sound-play]")?.getAttribute("aria-label")
     ).toBe("Play the sound");
-    const sw = row.querySelector('[role="switch"]') as HTMLButtonElement;
+    const sw = findAs(row, '[role="switch"]', HTMLButtonElement);
     expect(sw.getAttribute("aria-checked")).toBe("true");
-    expect(
-      document.getElementById(sw.getAttribute("aria-labelledby")!)?.textContent
-    ).toBe("Play a sound");
+    expect(elementNamed(sw.getAttribute("aria-labelledby"))?.textContent).toBe(
+      "Play a sound"
+    );
   });
 
   test("the switch saves; off, the slider is disabled and Play still plays", () => {
     const on = fakeSound();
     let block = renderSettings(on.sound);
     act(() => {
-      (
-        block.querySelector(
-          '[data-settings-sound] [role="switch"]'
-        ) as HTMLButtonElement
+      findAs(
+        block,
+        '[data-settings-sound] [role="switch"]',
+        HTMLButtonElement
       ).click();
     });
     expect(on.seen).toEqual(["enabled:false"]);
@@ -174,10 +192,10 @@ describe.if(hasDom)("Settings: the sound row", () => {
     });
     block = renderSettings(off.sound);
     expect(
-      (block.querySelector('input[type="range"]') as HTMLInputElement).disabled
+      findAs(block, 'input[type="range"]', HTMLInputElement).disabled
     ).toBe(true);
     act(() => {
-      (block.querySelector("[data-sound-play]") as HTMLButtonElement).click();
+      findAs(block, "[data-sound-play]", HTMLButtonElement).click();
     });
     expect(off.seen).toEqual(["preview:40"]);
   });
@@ -185,16 +203,9 @@ describe.if(hasDom)("Settings: the sound row", () => {
   test("letting go of the slider saves the volume and plays it once at the new level; moving it does neither", () => {
     const { sound, seen } = fakeSound();
     const block = renderSettings(sound);
-    const slider = block.querySelector(
-      'input[type="range"]'
-    ) as HTMLInputElement;
-    const setter = Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )!.set!;
+    const slider = findAs(block, 'input[type="range"]', HTMLInputElement);
     act(() => {
-      setter.call(slider, "80");
-      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      typeInto(slider, "80");
     });
     expect(seen).toEqual([]);
     expect(slider.getAttribute("aria-valuetext")).toBe("80 percent");
@@ -203,13 +214,6 @@ describe.if(hasDom)("Settings: the sound row", () => {
   });
 
   test('"Click once in this tab to allow sound." only while the sound is on and the tab has had no click', () => {
-    const hint = (over: Partial<InboxSound>) => {
-      const block = renderSettings(fakeSound(over).sound);
-      const text =
-        block.querySelector("[data-sound-click-hint]")?.textContent ?? null;
-      act(() => root?.unmount());
-      return text;
-    };
     expect(hint({ armed: false })).toBe(
       "Click once in this tab to allow sound."
     );
@@ -223,15 +227,37 @@ describe.if(hasDom)("Settings: the sound row", () => {
   });
 });
 
+const sidebar = (soundNeedsClick: boolean) => (
+  <SidebarProvider>
+    <Sidebar
+      page="inbox"
+      projectId={null}
+      inboxCount={0}
+      decisionsCount={0}
+      projects={[]}
+      projectCounts={new Map()}
+      update={null}
+      restarting={false}
+      updated={null}
+      onInbox={noop}
+      onProject={noop}
+      onSettings={noop}
+      onDecisions={noop}
+      onUpdate={noop}
+      onWhatsNew={noop}
+      soundNeedsClick={soundNeedsClick}
+    />
+  </SidebarProvider>
+);
+
 describe.if(hasDom)("around the page", () => {
   test('the notification ask says "Sound is on." while it is', () => {
-    const noop = () => {};
     const el = mount(
       <NotificationAsk kind="ask" soundOn onTurnOn={noop} onNotNow={noop} />
     );
     expect(el.textContent).toContain("Your browser asks once. Sound is on.");
     act(() => {
-      root!.render(
+      must(root).render(
         <NotificationAsk
           kind="ask"
           soundOn={false}
@@ -244,35 +270,12 @@ describe.if(hasDom)("around the page", () => {
   });
 
   test('the sidebar shows "Click to turn on sound" only when asked to', () => {
-    const noop = () => {};
-    const sidebar = (soundNeedsClick: boolean) => (
-      <SidebarProvider>
-        <Sidebar
-          page="inbox"
-          projectId={null}
-          inboxCount={0}
-          decisionsCount={0}
-          projects={[]}
-          projectCounts={new Map()}
-          update={null}
-          restarting={false}
-          updated={null}
-          onInbox={noop}
-          onProject={noop}
-          onSettings={noop}
-          onDecisions={noop}
-          onUpdate={noop}
-          onWhatsNew={noop}
-          soundNeedsClick={soundNeedsClick}
-        />
-      </SidebarProvider>
-    );
     const el = mount(sidebar(true));
     expect(el.querySelector("[data-sound-hint]")?.textContent).toBe(
       "Click to turn on sound"
     );
     act(() => {
-      root!.render(sidebar(false));
+      must(root).render(sidebar(false));
     });
     expect(el.querySelector("[data-sound-hint]")).toBeNull();
   });
@@ -290,46 +293,52 @@ let recorder: Recorder;
 let front = { visible: true, focused: true };
 const saved: {
   ctx?: unknown;
-  hasFocus?: () => boolean;
+  hasFocus?: () => void;
   visibility?: PropertyDescriptor | undefined;
 } = {};
 
+const audioParam = () => ({
+  value: 1,
+  setValueAtTime: noop,
+  exponentialRampToValueAtTime: noop,
+});
+const connect = (to: unknown) => to;
+const resumed = async () => {
+  await Promise.resolve();
+};
+const recordedGain = () => ({ gain: audioParam(), connect });
+const recordedOscillator = () => {
+  recorder.oscillators += 1;
+  return {
+    type: "sine",
+    frequency: audioParam(),
+    connect,
+    start: noop,
+    stop: noop,
+  };
+};
+
 const installStubs = () => {
   recorder = { contexts: 0, oscillators: 0, gains: [] };
-  const rec = recorder;
-  const param = () => ({
-    value: 1,
-    setValueAtTime() {},
-    exponentialRampToValueAtTime() {},
+  saved.ctx = readGlobal("AudioContext");
+  setGlobal(
+    "AudioContext",
+    class StubContext {
+      state = "running";
+      currentTime = 0;
+      destination = {};
+      resume = resumed;
+      createGain = recordedGain;
+      createOscillator = recordedOscillator;
+      constructor() {
+        recorder.contexts += 1;
+      }
+    }
+  );
+  saved.hasFocus = stubProperty(document, "hasFocus", {
+    writable: true,
+    value: () => front.focused,
   });
-  class StubContext {
-    state = "running";
-    currentTime = 0;
-    destination = {};
-    constructor() {
-      rec.contexts += 1;
-    }
-    resume() {
-      return Promise.resolve();
-    }
-    createGain() {
-      const gain = { gain: param(), connect: (to: unknown) => to };
-      return gain;
-    }
-    createOscillator() {
-      rec.oscillators += 1;
-      return {
-        type: "sine",
-        frequency: param(),
-        connect: (to: unknown) => to,
-        start() {},
-        stop() {},
-      };
-    }
-  }
-  saved.ctx = (window as unknown as { AudioContext?: unknown }).AudioContext;
-  (window as unknown as { AudioContext: unknown }).AudioContext = StubContext;
-  saved.hasFocus = document.hasFocus;
   saved.visibility = Object.getOwnPropertyDescriptor(
     document,
     "visibilityState"
@@ -338,32 +347,40 @@ const installStubs = () => {
     configurable: true,
     get: () => (front.visible ? "visible" : "hidden"),
   });
-  document.hasFocus = () => front.focused;
 };
 
 const restoreStubs = () => {
-  (window as unknown as { AudioContext: unknown }).AudioContext = saved.ctx;
-  document.hasFocus = saved.hasFocus!;
+  setGlobal("AudioContext", saved.ctx);
+  saved.hasFocus?.();
   if (saved.visibility) {
     Object.defineProperty(document, "visibilityState", saved.visibility);
   } else {
-    delete (document as unknown as Record<string, unknown>).visibilityState;
+    Reflect.deleteProperty(document, "visibilityState");
   }
   try {
     window.localStorage.clear();
-  } catch {}
+  } catch {
+    // No storage in this page: nothing to forget.
+  }
 };
 
 /** Rings so far: the sound is four oscillators. */
 const rings = () => recorder.oscillators / 4;
 
+const SOUND_ON = { enabled: true, volume: 60, dialog_shown_for: null };
 let api: InboxSound;
+const keepSound = (sound: InboxSound) => {
+  api = sound;
+};
 const Probe = () => {
-  api = useInboxSound({
-    settings: { enabled: true, volume: 60, dialog_shown_for: null },
-    onSettings: () => {},
+  const sound = useInboxSound({
+    settings: SOUND_ON,
+    onSettings: noop,
   });
-  return <span data-armed={api.armed ? "yes" : "no"} />;
+  useLayoutEffect(() => {
+    keepSound(sound);
+  });
+  return <span data-armed={sound.armed ? "yes" : "no"} />;
 };
 
 describe.if(hasDom)("useInboxSound", () => {
@@ -382,13 +399,13 @@ describe.if(hasDom)("useInboxSound", () => {
       api.questionsArrived();
     });
     expect(rings()).toBe(0);
-    expect(el.querySelector("[data-armed]")?.getAttribute("data-armed")).toBe(
+    expect(el.querySelector<HTMLElement>("[data-armed]")?.dataset.armed).toBe(
       "no"
     );
     act(() => {
       window.dispatchEvent(new Event("pointerdown"));
     });
-    expect(el.querySelector("[data-armed]")?.getAttribute("data-armed")).toBe(
+    expect(el.querySelector<HTMLElement>("[data-armed]")?.dataset.armed).toBe(
       "yes"
     );
     // That question was this burst's first: a burst of three more rings nothing until 30 s pass.
@@ -422,7 +439,7 @@ describe.if(hasDom)("useInboxSound", () => {
       act(() => {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       });
-      expect(el.querySelector("[data-armed]")?.getAttribute("data-armed")).toBe(
+      expect(el.querySelector<HTMLElement>("[data-armed]")?.dataset.armed).toBe(
         "no"
       );
       activation.isActive = true;
@@ -430,14 +447,14 @@ describe.if(hasDom)("useInboxSound", () => {
       act(() => {
         window.dispatchEvent(new Event("click"));
       });
-      expect(el.querySelector("[data-armed]")?.getAttribute("data-armed")).toBe(
+      expect(el.querySelector<HTMLElement>("[data-armed]")?.dataset.armed).toBe(
         "yes"
       );
     } finally {
       if (before) {
         Object.defineProperty(navigator, "userActivation", before);
       } else {
-        delete (navigator as unknown as Record<string, unknown>).userActivation;
+        Reflect.deleteProperty(navigator, "userActivation");
       }
     }
   });

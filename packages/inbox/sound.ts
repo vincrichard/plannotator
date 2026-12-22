@@ -23,6 +23,8 @@ import type { InboxSoundSettings } from "@plannotator/core/inbox-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { inboxApi } from "./api";
+import { noCleanup, useLatest } from "./lifecycle";
+import { isRecord, noop } from "./values";
 
 // ───────────────────────────── The sound ─────────────────────────────
 
@@ -75,10 +77,11 @@ const audioContextCtor = (): AudioContextCtor | null => {
   if (typeof window === "undefined") {
     return null;
   }
-  const w = window as unknown as {
+  // Safari's older name for it.
+  const w: Window & {
     AudioContext?: AudioContextCtor;
     webkitAudioContext?: AudioContextCtor;
-  };
+  } = window;
   return w.AudioContext ?? w.webkitAudioContext ?? null;
 };
 
@@ -91,7 +94,7 @@ class InboxAudio {
   arm(): void {
     const ctx = this.ensure();
     if (ctx && ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().catch(noop);
     }
   }
 
@@ -102,7 +105,7 @@ class InboxAudio {
       return false;
     }
     if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+      void ctx.resume().catch(noop);
     }
     this.master.gain.value = Math.max(0, Math.min(1, volume / 100));
     for (const note of DING_DONG) {
@@ -234,13 +237,18 @@ const withRingLock = async (ring: () => void): Promise<boolean> => {
             return false;
           }
           ring();
-          await new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, RING_LOCK_MS);
-            releaseHold = () => {
-              clearTimeout(timer);
-              resolve();
-            };
-          });
+          // The lock lasts until the timer or endRingHold closes this signal.
+          // A reader exposes both cancel() and a closed promise on ES2022.
+          const hold = new ReadableStream<never>().getReader();
+          const release = () => {
+            void hold.cancel();
+          };
+          const timer = setTimeout(release, RING_LOCK_MS);
+          releaseHold = () => {
+            clearTimeout(timer);
+            release();
+          };
+          await hold.closed;
           releaseHold = null;
           return true;
         }
@@ -262,6 +270,9 @@ const withRingLock = async (ring: () => void): Promise<boolean> => {
   ring();
   return true;
 };
+
+const isChannelMessage = (value: unknown): value is ChannelMessage =>
+  isRecord(value) && typeof value.type === "string";
 
 // ───────────────────────────── The hook ─────────────────────────────
 
@@ -324,21 +335,16 @@ export const useInboxSound = (options: {
   onSettings: (next: InboxSoundSettings) => void;
 }): InboxSound => {
   const settings = options.settings ?? DEFAULT_SETTINGS;
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
-  const onSettingsRef = useRef(options.onSettings);
-  onSettingsRef.current = options.onSettings;
+  const settingsRef = useLatest(settings);
+  const onSettingsRef = useLatest(options.onSettings);
   const audio = useRef<InboxAudio | null>(null);
-  if (audio.current === null) {
-    audio.current = new InboxAudio();
-  }
+  audio.current ??= new InboxAudio();
   const [armed, setArmed] = useState(
     () =>
       typeof navigator !== "undefined" &&
-      navigator.userActivation?.hasBeenActive === true
+      navigator.userActivation?.hasBeenActive
   );
-  const armedRef = useRef(armed);
-  armedRef.current = armed;
+  const armedRef = useLatest(armed);
   const [playing, setPlaying] = useState(false);
   const playingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gate = useRef<RingGate>(QUIET_GATE);
@@ -352,7 +358,7 @@ export const useInboxSound = (options: {
   useEffect(() => {
     if (armed) {
       audio.current?.arm();
-      return;
+      return noCleanup;
     }
     const arm = () => {
       if (!userActivated()) {
@@ -374,21 +380,22 @@ export const useInboxSound = (options: {
   // The tabs tell each other who is in front and who rang.
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") {
-      return;
+      return noCleanup;
     }
     const ch = new BroadcastChannel(SOUND_CHANNEL);
     channel.current = ch;
     const me = id.current;
+    const post = ch.postMessage.bind(ch);
     const say = (message: ChannelMessage) => {
       try {
-        ch.postMessage(message);
+        post(message);
       } catch {
         // Closed: nothing to tell.
       }
     };
-    ch.onmessage = (event: MessageEvent<ChannelMessage>) => {
+    const hear = (event: MessageEvent<unknown>) => {
       const message = event.data;
-      if (!message || typeof message !== "object" || message.id === me) {
+      if (!isChannelMessage(message) || message.id === me) {
         return;
       }
       if (message.type === "hello") {
@@ -409,6 +416,7 @@ export const useInboxSound = (options: {
         gate.current = heardRing(gate.current, message.at);
       }
     };
+    ch.addEventListener("message", hear);
     const report = () => {
       const front = pageInFront();
       // In front: the burst ends here, and the other tabs hear it.
@@ -498,43 +506,49 @@ export const useInboxSound = (options: {
         // Closed.
       }
     });
-  }, []);
+  }, [settingsRef, armedRef]);
 
-  const preview = useCallback((volume?: number) => {
-    // Play is a click: it arms the sound too.
-    audio.current?.arm();
-    setArmed(true);
-    audio.current?.play(volume ?? settingsRef.current.volume, { create: true });
-    setPlaying(true);
-    if (playingTimer.current) {
-      clearTimeout(playingTimer.current);
-    }
-    playingTimer.current = setTimeout(() => {
-      setPlaying(false);
-    }, DING_DONG_MS);
-  }, []);
+  const preview = useCallback(
+    (volume?: number) => {
+      // Play is a click: it arms the sound too.
+      audio.current?.arm();
+      setArmed(true);
+      audio.current?.play(volume ?? settingsRef.current.volume, {
+        create: true,
+      });
+      setPlaying(true);
+      if (playingTimer.current) {
+        clearTimeout(playingTimer.current);
+      }
+      playingTimer.current = setTimeout(() => {
+        setPlaying(false);
+      }, DING_DONG_MS);
+    },
+    [settingsRef]
+  );
 
   const save = useCallback(
     async (change: { enabled?: boolean; volume?: number }) => {
       const before = settingsRef.current;
       onSettingsRef.current({ ...before, ...change });
       try {
-        onSettingsRef.current((await inboxApi.saveSound(change)).sound);
+        const saved = await inboxApi.saveSound(change);
+        onSettingsRef.current(saved.sound);
         return true;
       } catch {
         onSettingsRef.current(before);
         return false;
       }
     },
-    []
+    [settingsRef, onSettingsRef]
   );
 
   const setEnabled = useCallback(
-    (next: boolean) => save({ enabled: next }),
+    async (next: boolean) => await save({ enabled: next }),
     [save]
   );
   const setVolume = useCallback(
-    (next: number) => save({ volume: next }),
+    async (next: number) => await save({ volume: next }),
     [save]
   );
 

@@ -24,6 +24,8 @@ import type { MotionValue } from "motion/react";
 import * as React from "react";
 
 import { usePhone } from "../phone";
+import type { StyleWithVariables } from "../values";
+import { hasText } from "../values";
 import { MotionStyleDiv } from "./motion-style-div";
 import type { MotionStyleValues } from "./motion-style-div";
 import {
@@ -38,13 +40,19 @@ const SIDEBAR_WIDTH = "232px";
 const SIDEBAR_WIDTH_PX = 232;
 const SIDEBAR_WIDTH_MOBILE = "260px";
 const SIDEBAR_KEYBOARD_SHORTCUT = "b";
+const DEFAULT_WIDTH_STYLE: StyleWithVariables = {
+  "--sidebar-width": SIDEBAR_WIDTH,
+};
+const MOBILE_WIDTH_STYLE: StyleWithVariables = {
+  "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+};
 
 // The navigation becomes an off-canvas sheet only on a phone (packages/inbox/phone.ts:
 // under 768 px wide, or a short touch screen, a phone in landscape). Read
 // synchronously, so a phone never paints the docked sidebar first.
 const useIsMobile = usePhone;
 
-interface SidebarContext {
+interface SidebarState {
   state: "expanded" | "collapsed";
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -60,7 +68,7 @@ interface SidebarContext {
   container: HTMLDivElement | null;
 }
 
-const SidebarContext = React.createContext<SidebarContext | null>(null);
+const SidebarContext = React.createContext<SidebarState | null>(null);
 
 /** Base UI render-prop adapter for MotionStyleDiv: the MotionValue styles
  * merge over Base UI's own style, as they did on `m.div`. */
@@ -128,15 +136,15 @@ const SidebarProvider = ({
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
-  const [_open, _setOpen] = React.useState(defaultOpen);
-  const open = openProp ?? _open;
+  const [ownOpen, setOwnOpen] = React.useState(defaultOpen);
+  const open = openProp ?? ownOpen;
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
       const openState = typeof value === "function" ? value(open) : value;
       if (setOpenProp) {
         setOpenProp(openState);
       } else {
-        _setOpen(openState);
+        setOwnOpen(openState);
       }
     },
     [setOpenProp, open]
@@ -144,7 +152,11 @@ const SidebarProvider = ({
 
   // Helper to toggle the sidebar.
   const toggleSidebar = React.useCallback(() => {
-    isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open);
+    if (isMobile) {
+      setOpenMobile((shown) => !shown);
+    } else {
+      setOpen((shown) => !shown);
+    }
   }, [isMobile, setOpen]);
 
   // Adds a keyboard shortcut to toggle the sidebar.
@@ -173,7 +185,7 @@ const SidebarProvider = ({
   // We add a state so that we can do data-state="expanded" or "collapsed".
   const state = open ? "expanded" : "collapsed";
 
-  const contextValue = React.useMemo<SidebarContext>(
+  const contextValue = React.useMemo<SidebarState>(
     () => ({
       state,
       open,
@@ -202,13 +214,10 @@ const SidebarProvider = ({
       <div
         ref={setContainer}
         data-slot="sidebar-wrapper"
-        style={
-          {
-            "--sidebar-width": SIDEBAR_WIDTH,
-            ...style,
-          } as React.CSSProperties
+        style={{ ...DEFAULT_WIDTH_STYLE, ...style }}
+        className={
+          hasText(className) ? `ib-sb-wrapper ${className}` : "ib-sb-wrapper"
         }
-        className={className ? `ib-sb-wrapper ${className}` : "ib-sb-wrapper"}
         {...props}
       >
         {children}
@@ -244,10 +253,7 @@ const Sidebar = ({
   );
   const allocation = useCombinedMotionValue(
     [widthValue, desktopClamped],
-    (latest) => {
-      const [acceptedWidth, openProgress] = latest as [number, number];
-      return acceptedWidth * openProgress;
-    }
+    ([acceptedWidth = 0, openProgress = 0]) => acceptedWidth * openProgress
   );
 
   // Mobile offcanvas: presence-style, opacity 0↔1 with x -8↔0 on the same
@@ -293,9 +299,10 @@ const Sidebar = ({
             data-sidebar="sidebar"
             data-slot="sidebar"
             data-mobile="true"
-            render={renderMotionDiv({ opacity: mobileClamped, x: mobileX }, {
-              "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
-            } as React.CSSProperties)}
+            render={renderMotionDiv(
+              { opacity: mobileClamped, x: mobileX },
+              MOBILE_WIDTH_STYLE
+            )}
             className="ib-sb-sheet"
           >
             <SheetPrimitive.Title className="ib-sr">
@@ -327,7 +334,9 @@ const Sidebar = ({
       <MotionStyleDiv
         inert={settledHidden}
         data-hidden={settledHidden ? "" : undefined}
-        className={className ? `ib-sb-panel ${className}` : "ib-sb-panel"}
+        className={
+          hasText(className) ? `ib-sb-panel ${className}` : "ib-sb-panel"
+        }
         motionStyle={{ width: allocation }}
         {...props}
       >
@@ -355,7 +364,9 @@ const SidebarTrigger = ({
       type="button"
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
-      className={className ? `ib-sb-trigger ${className}` : "ib-sb-trigger"}
+      className={
+        hasText(className) ? `ib-sb-trigger ${className}` : "ib-sb-trigger"
+      }
       aria-label="Toggle Sidebar"
       onClick={(event) => {
         onClick?.(event);
@@ -372,37 +383,35 @@ const SidebarTrigger = ({
  * The sidebar-toggle glyph, from the Workspaces app's PanelLeftIcon, which
  * copied it from the Plannotator app sidebar reference.
  */
-function PanelLeftIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      {...props}
-    >
-      <path
-        d="M2 12C2 8.31087 2 6.4663 2.81382 5.15877C3.1149 4.67502 3.48891 4.25427 3.91891 3.91554C5.08116 3 6.72077 3 10 3H14C17.2792 3 18.9188 3 20.0811 3.91554C20.5111 4.25427 20.8851 4.67502 21.1862 5.15877C22 6.4663 22 8.31087 22 12C22 15.6891 22 17.5337 21.1862 18.8412C20.8851 19.325 20.5111 19.7457 20.0811 20.0845C18.9188 21 17.2792 21 14 21H10C6.72077 21 5.08116 21 3.91891 20.0845C3.48891 19.7457 3.1149 19.325 2.81382 18.8412C2 17.5337 2 15.6891 2 12Z"
-        stroke="currentColor"
-        strokeWidth="2"
-      />
-      <path
-        d="M9.5 3L9.5 21"
-        stroke="currentColor"
-        strokeLinejoin="round"
-        strokeWidth="2"
-      />
-      <path
-        d="M5 7H6M5 10H6"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="2"
-      />
-    </svg>
-  );
-}
+const PanelLeftIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="24"
+    height="24"
+    viewBox="0 0 24 24"
+    fill="none"
+    aria-hidden="true"
+    {...props}
+  >
+    <path
+      d="M2 12C2 8.31087 2 6.4663 2.81382 5.15877C3.1149 4.67502 3.48891 4.25427 3.91891 3.91554C5.08116 3 6.72077 3 10 3H14C17.2792 3 18.9188 3 20.0811 3.91554C20.5111 4.25427 20.8851 4.67502 21.1862 5.15877C22 6.4663 22 8.31087 22 12C22 15.6891 22 17.5337 21.1862 18.8412C20.8851 19.325 20.5111 19.7457 20.0811 20.0845C18.9188 21 17.2792 21 14 21H10C6.72077 21 5.08116 21 3.91891 20.0845C3.48891 19.7457 3.1149 19.325 2.81382 18.8412C2 17.5337 2 15.6891 2 12Z"
+      stroke="currentColor"
+      strokeWidth="2"
+    />
+    <path
+      d="M9.5 3L9.5 21"
+      stroke="currentColor"
+      strokeLinejoin="round"
+      strokeWidth="2"
+    />
+    <path
+      d="M5 7H6M5 10H6"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2"
+    />
+  </svg>
+);
 
 export { Sidebar, SidebarProvider, SidebarTrigger, useSidebar };

@@ -23,6 +23,7 @@ import {
   planFolds,
   replyWords,
 } from "./folding";
+import { questionWith } from "./testing/fixtures";
 
 const AGENT: InboxAuthor = {
   kind: "agent",
@@ -212,7 +213,7 @@ test("a long prompt is cut at a word near 40 characters, so the answer after it 
   const message = msg("m1", AGENT, 2, {
     body: `:::question\n${prompt}\n\n- [ ] Pagefind\n:::`,
     questions: [
-      {
+      questionWith({
         key: "q-1",
         prompt,
         state: "sent",
@@ -224,7 +225,7 @@ test("a long prompt is cut at a word near 40 characters, so the answer after it 
           prompt,
           selected: ["Pagefind"],
         },
-      } as never,
+      }),
     ],
   });
   const snippet = foldSnippet(message);
@@ -232,7 +233,7 @@ test("a long prompt is cut at a word near 40 characters, so the answer after it 
   if (snippet.kind !== "answers") {
     return;
   }
-  const part = snippet.parts[0];
+  const [part] = snippet.parts;
   expect(part?.prompt).toBe("Which of the three options in the search…");
   expect(part?.prompt.length).toBeLessThanOrEqual(SNIPPET_PROMPT_MAX + 1);
   expect(part?.full).toBe(

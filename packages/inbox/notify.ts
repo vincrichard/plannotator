@@ -19,13 +19,16 @@
 import type {
   InboxAuthor,
   InboxSectionId,
+  InboxListRow,
 } from "@plannotator/core/inbox-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { inboxApi } from "./api";
 import type { InboxEvent, ListModel, NotificationSettings } from "./api";
 import { agentName, plural } from "./format";
+import { noCleanup, useLatest } from "./lifecycle";
 import { pageInFront } from "./sound";
+import { hasText } from "./values";
 
 /** The one tag every Inbox notification carries: a new one replaces the last. */
 export const NOTIFICATION_TAG = "plannotator-inbox";
@@ -55,7 +58,7 @@ export const inboxNotificationOptions = (
     renotify: true,
   };
   // The Inbox's own sound is on (sound.ts): the system's chime (Windows, Linux) would make it two.
-  return options.silent ? { ...base, silent: true } : base;
+  return options.silent === true ? { ...base, silent: true } : base;
 };
 
 /** One thread's banner (record 6.2): "billing-svc: Claude Code stopped on you", then the subject. */
@@ -108,21 +111,22 @@ export const askKind = (
   if (permission !== "default" || !settings.enabled || settings.dismissed) {
     return null;
   }
-  return settings.allowed_origin &&
+  return hasText(settings.allowed_origin) &&
     settings.allowed_origin !== origin &&
     sameHost(settings.allowed_origin, origin)
     ? "moved"
     : "ask";
 };
 
+const loopback = (host: string): boolean =>
+  host === "localhost" || host === "[::1]" || host.startsWith("127.");
+
 /**
  * "Moved" is the Inbox's port changing under the same name. Another name
  * (the tailnet address on another device, or localhost after the tailnet)
  * is another place the Inbox is open, with its own permission: the plain ask.
  */
-function sameHost(a: string, b: string): boolean {
-  const loopback = (host: string) =>
-    host === "localhost" || host === "[::1]" || host.startsWith("127.");
+const sameHost = (a: string, b: string): boolean => {
   try {
     const left = new URL(a).hostname;
     const right = new URL(b).hostname;
@@ -130,13 +134,66 @@ function sameHost(a: string, b: string): boolean {
   } catch {
     return false;
   }
-}
+};
 
 const supported = (): boolean =>
   typeof window !== "undefined" && "Notification" in window;
 
 const currentPermission = (): NotificationPermission | "unsupported" =>
   supported() ? Notification.permission : "unsupported";
+
+const projectNameOf = (row: InboxListRow | undefined): string =>
+  row?.project.name ?? "Plannotator Inbox";
+
+const threadText = (author: InboxAuthor, row: InboxListRow | undefined) =>
+  threadNotificationText({
+    project: projectNameOf(row),
+    agent: agentName(author),
+    subject: row?.subject ?? "(no subject)",
+    section: row?.section ?? null,
+  });
+
+const rowsById = (list: ListModel): Map<string, InboxListRow> =>
+  new Map(
+    list.sections
+      .flatMap((section) => section.threads)
+      .map((row) => [row.thread_id, row])
+  );
+
+/** The threads these messages landed in, newest last, with the agent that wrote. */
+const threadsOf = (
+  messageIds: readonly string[],
+  messages: ReadonlyMap<string, { threadId: string; author: InboxAuthor }>
+): Map<string, InboxAuthor> => {
+  const threads = new Map<string, InboxAuthor>();
+  for (const messageId of messageIds) {
+    const message = messages.get(messageId);
+    if (message) {
+      threads.set(message.threadId, message.author);
+    }
+  }
+  return threads;
+};
+
+const raiseNotification = (
+  text: { title: string; body: string },
+  silent: boolean,
+  onClick: () => void
+): void => {
+  try {
+    const notification = new Notification(
+      text.title,
+      inboxNotificationOptions(text, { silent })
+    );
+    notification.addEventListener("click", () => {
+      window.focus();
+      notification.close();
+      onClick();
+    });
+  } catch {
+    // A browser that only notifies through a service worker: nothing to show.
+  }
+};
 
 export interface InboxNotifications {
   /** The browser's answer for this origin. */
@@ -164,20 +221,16 @@ export const useInboxNotifications = (options: {
 }): InboxNotifications => {
   const [permission, setPermission] = useState(currentPermission);
   const [askRaised, setAskRaised] = useState(false);
-  const settingsRef = useRef(options.settings);
-  settingsRef.current = options.settings;
-  const openRef = useRef({
+  const settingsRef = useLatest(options.settings);
+  const openRef = useLatest({
     thread: options.openThread,
     list: options.openList,
   });
-  openRef.current = { thread: options.openThread, list: options.openList };
-  const onSettingsRef = useRef(options.onSettings);
-  onSettingsRef.current = options.onSettings;
-  const soundRef = useRef({
+  const onSettingsRef = useLatest(options.onSettings);
+  const soundRef = useLatest({
     questions: options.onQuestions,
     silent: options.silent,
   });
-  soundRef.current = { questions: options.onQuestions, silent: options.silent };
   const messages = useRef(
     new Map<string, { threadId: string; author: InboxAuthor }>()
   );
@@ -189,21 +242,25 @@ export const useInboxNotifications = (options: {
 
   // A grant or block made in the browser's site settings shows without a reload.
   useEffect(() => {
-    if (!supported() || !navigator.permissions?.query) {
-      return;
+    if (!supported() || !("permissions" in navigator)) {
+      return noCleanup;
     }
     let status: PermissionStatus | null = null;
     const sync = () => {
       setPermission(currentPermission());
     };
-    navigator.permissions
-      .query({ name: "notifications" })
-      .then((s) => {
-        status = s;
-        s.addEventListener("change", sync);
-      })
-      .catch(() => {});
-    return () => status?.removeEventListener("change", sync);
+    const watch = async () => {
+      try {
+        status = await navigator.permissions.query({ name: "notifications" });
+        status.addEventListener("change", sync);
+      } catch {
+        // A browser that does not say: the permission is read again on use.
+      }
+    };
+    void watch();
+    return () => {
+      status?.removeEventListener("change", sync);
+    };
   }, []);
 
   // Back in front: the person sees the list, so the next notice starts a new burst.
@@ -221,21 +278,23 @@ export const useInboxNotifications = (options: {
     };
   }, []);
 
-  const save = useCallback(async (change: Partial<NotificationSettings>) => {
-    const { current } = settingsRef;
-    if (current) {
-      onSettingsRef.current({ ...current, ...change });
-    }
-    try {
-      onSettingsRef.current(
-        (await inboxApi.saveNotifications(change)).notifications
-      );
-    } catch {
+  const save = useCallback(
+    async (change: Partial<NotificationSettings>) => {
+      const { current } = settingsRef;
       if (current) {
-        onSettingsRef.current(current);
+        onSettingsRef.current({ ...current, ...change });
       }
-    }
-  }, []);
+      try {
+        const { notifications } = await inboxApi.saveNotifications(change);
+        onSettingsRef.current(notifications);
+      } catch {
+        if (current) {
+          onSettingsRef.current(current);
+        }
+      }
+    },
+    [settingsRef, onSettingsRef]
+  );
 
   const observe = useCallback((event: InboxEvent | null) => {
     if (!event) {
@@ -258,87 +317,62 @@ export const useInboxNotifications = (options: {
     }
   }, []);
 
-  const flush = useCallback((list: ListModel) => {
-    const items = pending.current;
-    pending.current = [];
-    if (items.length === 0) {
-      return;
-    }
-    // The threads these items landed in, newest last, with the agent that wrote.
-    const threads = new Map<string, InboxAuthor>();
-    for (const messageId of items) {
-      const message = messages.current.get(messageId);
-      if (message) {
-        threads.set(message.threadId, message.author);
+  const flush = useCallback(
+    (list: ListModel) => {
+      const items = pending.current;
+      pending.current = [];
+      if (items.length === 0) {
+        return;
       }
-    }
-    if (threads.size === 0) {
-      return;
-    }
-    // The sound does not depend on notifications: off, not allowed or blocked, it still rings.
-    soundRef.current.questions?.();
-    const settings = settingsRef.current;
-    if (!settings || !settings.enabled || !supported()) {
-      return;
-    }
-    const now = Notification.permission;
-    setPermission(now);
-    if (now === "default") {
-      setAskRaised(true);
-      return;
-    }
-    if (now !== "granted" || pageInFront()) {
-      return;
-    }
-    const rows = new Map(
-      list.sections
-        .flatMap((section) => section.threads)
-        .map((row) => [row.thread_id, row])
-    );
-    for (const threadId of threads.keys()) {
-      away.current.set(
-        threadId,
-        rows.get(threadId)?.project.name ?? "Plannotator Inbox"
+      const threads = threadsOf(items, messages.current);
+      if (threads.size === 0) {
+        return;
+      }
+      // The sound does not depend on notifications: off, not allowed or blocked, it still rings.
+      soundRef.current.questions?.();
+      const settings = settingsRef.current;
+      if (!settings || !settings.enabled || !supported()) {
+        return;
+      }
+      const now = Notification.permission;
+      setPermission(now);
+      if (now === "default") {
+        setAskRaised(true);
+        return;
+      }
+      if (now !== "granted" || pageInFront()) {
+        return;
+      }
+      const rows = rowsById(list);
+      for (const threadId of threads.keys()) {
+        away.current.set(threadId, projectNameOf(rows.get(threadId)));
+      }
+      const [only, ...others] = away.current.size === 1 ? threads : [];
+      const notice =
+        only && others.length === 0
+          ? {
+              text: threadText(only[1], rows.get(only[0])),
+              open: () => {
+                openRef.current.thread(only[0]);
+              },
+            }
+          : {
+              text: burstNotificationText([...away.current.values()]),
+              open: () => {
+                openRef.current.list();
+              },
+            };
+      raiseNotification(
+        notice.text,
+        soundRef.current.silent?.() === true,
+        () => {
+          away.current.clear();
+          notice.open();
+        }
       );
-    }
-    let text: { title: string; body: string };
-    let open: () => void;
-    const singleEntry = away.current.size === 1 ? [...threads][0] : undefined;
-    if (singleEntry) {
-      const [threadId, author] = singleEntry;
-      const row = rows.get(threadId);
-      text = threadNotificationText({
-        project: row?.project.name ?? "Plannotator Inbox",
-        agent: agentName(author),
-        subject: row?.subject ?? "(no subject)",
-        section: row?.section ?? null,
-      });
-      open = () => {
-        openRef.current.thread(threadId);
-      };
-    } else {
-      text = burstNotificationText([...away.current.values()]);
-      open = () => {
-        openRef.current.list();
-      };
-    }
-    try {
-      const notification = new Notification(
-        text.title,
-        inboxNotificationOptions(text, {
-          silent: soundRef.current.silent?.() === true,
-        })
-      );
-      notification.onclick = () => {
-        window.focus();
-        notification.close();
-        away.current.clear();
-        open();
-      };
-    } catch {
-      // A browser that only notifies through a service worker: nothing to show.
-    }
-  }, []);
+    },
+    [soundRef, settingsRef, openRef]
+  );
 
   const turnOn = useCallback(async () => {
     if (!supported()) {

@@ -33,7 +33,7 @@ export interface SettingsAddress {
 }
 
 const isSection = (value: string | undefined): value is SettingsSection =>
-  (SETTINGS_SECTIONS as readonly string[]).includes(value ?? "");
+  SETTINGS_SECTIONS.some((section) => section === value);
 
 /** Read a hash (without its `#`) as a Settings address, or null when it is not one. */
 export const parseSettingsHash = (hash: string): SettingsAddress | null => {
@@ -50,7 +50,7 @@ export const settingsHash = (address: Partial<SettingsAddress>): string => {
   if (!address.section) {
     return "settings";
   }
-  return address.section === "devices" && address.pair
+  return address.section === "devices" && address.pair === true
     ? "settings/devices/pair"
     : `settings/${address.section}`;
 };

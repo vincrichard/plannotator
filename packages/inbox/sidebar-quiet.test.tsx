@@ -13,13 +13,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { Sidebar } = (
-  hasDom ? await import("./components/sidebar") : {}
-) as typeof import("./components/sidebar");
-const { SidebarProvider } = (
-  hasDom ? await import("./shell/sidebar") : {}
-) as typeof import("./shell/sidebar");
+import { NoDom, hasDom, must, noop } from "./testing/helpers";
+
+const sidebarModule = hasDom ? await import("./components/sidebar") : null;
+const Sidebar = sidebarModule?.Sidebar ?? NoDom;
+const shellModule = hasDom ? await import("./shell/sidebar") : null;
+const SidebarProvider = shellModule?.SidebarProvider ?? NoDom;
 
 let root: Root | null = null;
 afterEach(() => {
@@ -51,16 +50,15 @@ test.skipIf(!hasDom)(
       root: "/tmp/busy",
     };
     root = createRoot(host);
-    const noop = () => {};
     act(() => {
-      root!.render(
+      must(root).render(
         <SidebarProvider>
           <Sidebar
             page="inbox"
             projectId={null}
             inboxCount={1}
             decisionsCount={0}
-            projects={[project, busy] as never}
+            projects={[project, busy]}
             projectCounts={new Map([["prj_b", 1]])}
             update={null}
             restarting={false}
@@ -76,8 +74,10 @@ test.skipIf(!hasDom)(
       );
     });
     const folders = [...host.querySelectorAll<HTMLButtonElement>(".ib-proj")];
-    const quiet = folders.find((b) => b.textContent?.includes("quiet"))!;
-    const busyFolder = folders.find((b) => b.textContent?.includes("busy"))!;
+    const quiet = must(folders.find((b) => b.textContent?.includes("quiet")));
+    const busyFolder = must(
+      folders.find((b) => b.textContent?.includes("busy"))
+    );
     expect(quiet.matches(".pn-inbox .ib-q")).toBe(false);
     expect(quiet.classList.contains("ib-proj-quiet")).toBe(true);
     expect(busyFolder.classList.contains("ib-proj-quiet")).toBe(false);

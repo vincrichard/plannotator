@@ -3,11 +3,14 @@ import type {
   InboxAttachmentState,
 } from "@plannotator/core/inbox-types";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 
+import { popoverDialog } from "../aria";
 import { annotationOf, recordQuote, recordTag } from "../attachments";
 import { plural } from "../format";
 import { Icon } from "../icons";
+import { noCleanup, withCleanup } from "../lifecycle";
+import type { StyleWithVariables } from "../values";
+import { hasText } from "../values";
 
 export interface AnnotationsChipProps {
   records: readonly InboxAnnotationRecord[];
@@ -17,6 +20,14 @@ export interface AnnotationsChipProps {
   /** The file name: open the file at that annotation. */
   onOpen: (record: InboxAnnotationRecord) => void;
 }
+
+/** What the file's name does not say: a guide's comment, or one on the version that was sent. */
+const versionNote = (record: InboxAnnotationRecord): string => {
+  if (record.guide) {
+    return " (guided review)";
+  }
+  return record.version === "current" ? "" : " (sent)";
+};
 
 /**
  * "N annotations" inside the reply box (record 2.6 to 2.8): a click opens the
@@ -41,10 +52,15 @@ export const AnnotationsChip = ({
 
   useEffect(() => {
     if (!open) {
-      return;
+      return noCleanup;
     }
     const onDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+      if (
+        rootRef.current &&
+        !(
+          event.target instanceof Node && rootRef.current.contains(event.target)
+        )
+      ) {
         setOpen(false);
       }
     };
@@ -67,11 +83,9 @@ export const AnnotationsChip = ({
     };
   }, [open, editing]);
 
-  useEffect(() => {
-    if (records.length === 0) {
-      setOpen(false);
-    }
-  }, [records.length]);
+  if (open && records.length === 0) {
+    setOpen(false);
+  }
 
   // The list opens from the chip; where that would run past the window's right edge it lines up with the
   // reply box's right edge instead (and never past the window's left edge). A phone draws it as a sheet.
@@ -79,8 +93,7 @@ export const AnnotationsChip = ({
   const [shift, setShift] = useState(0);
   useLayoutEffect(() => {
     if (!open) {
-      setShift(0);
-      return;
+      return noCleanup;
     }
     const place = () => {
       const pop = popRef.current;
@@ -108,24 +121,27 @@ export const AnnotationsChip = ({
     };
   }, [open]);
 
-  const name = (record: InboxAnnotationRecord) =>
-    record.guide
-      ? record.path
-      : ((
-          attachments.find((a) => a.id === record.attachment_id) ??
-          attachments.find((a) => a.path === record.path)
-        )?.name ?? record.path);
+  const name = (record: InboxAnnotationRecord) => {
+    if (record.guide) {
+      return record.path;
+    }
+    const attachment =
+      attachments.find((a) => a.id === record.attachment_id) ??
+      attachments.find((a) => a.path === record.path);
+    return attachment?.name ?? record.path;
+  };
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
-    try {
-      await work();
-    } finally {
+    await withCleanup(work, () => {
       setBusy(false);
-    }
+    });
   };
 
   const count = records.length;
+  const shiftStyle: StyleWithVariables | undefined = shift
+    ? { "--ib-annpop-shift": `${shift}px` }
+    : undefined;
   return (
     <div className="ib-annchip" ref={rootRef}>
       <button
@@ -145,13 +161,9 @@ export const AnnotationsChip = ({
         <div
           ref={popRef}
           className="ib-annpop"
-          role="dialog"
+          {...popoverDialog}
           aria-label={`${plural(count, "annotation")} ride this reply`}
-          style={
-            shift
-              ? ({ "--ib-annpop-shift": `${shift}px` } as CSSProperties)
-              : undefined
-          }
+          style={shiftStyle}
         >
           <div className="ib-aph">
             <b>{plural(count, "annotation")}</b>
@@ -189,13 +201,9 @@ export const AnnotationsChip = ({
                     }}
                   >
                     {name(record)}
-                    {record.guide
-                      ? " (guided review)"
-                      : record.version === "current"
-                        ? ""
-                        : " (sent)"}
+                    {versionNote(record)}
                   </button>
-                  {tag && <span className="ib-mini">{tag}</span>}
+                  {hasText(tag) && <span className="ib-mini">{tag}</span>}
                   {!isEditing && (
                     <>
                       <span className="ib-sp" />
@@ -215,14 +223,18 @@ export const AnnotationsChip = ({
                         type="button"
                         className="ib-aa"
                         disabled={busy}
-                        onClick={() => void run(() => onRemove(record))}
+                        onClick={() => {
+                          void run(async () => {
+                            await onRemove(record);
+                          });
+                        }}
                       >
                         Remove
                       </button>
                     </>
                   )}
                 </div>
-                {quote && <p className="ib-aq">"{quote}"</p>}
+                {quote && <p className="ib-aq">{`"${quote}"`}</p>}
                 {isEditing ? (
                   <>
                     <textarea
@@ -252,7 +264,11 @@ export const AnnotationsChip = ({
                         type="button"
                         className="ib-del-l"
                         disabled={busy}
-                        onClick={() => void run(() => onRemove(record))}
+                        onClick={() => {
+                          void run(async () => {
+                            await onRemove(record);
+                          });
+                        }}
                       >
                         Remove
                       </button>
@@ -270,19 +286,21 @@ export const AnnotationsChip = ({
                         type="button"
                         className="ib-btn ib-sm ib-pri"
                         disabled={busy}
-                        onClick={() =>
+                        onClick={() => {
                           void run(async () => {
                             await onEdit(record, editing.text);
                             setEditing(null);
-                          })
-                        }
+                          });
+                        }}
                       >
                         Save
                       </button>
                     </div>
                   </>
                 ) : (
-                  annotation.text && <p className="ib-ac">{annotation.text}</p>
+                  hasText(annotation.text) && (
+                    <p className="ib-ac">{annotation.text}</p>
+                  )
                 )}
               </div>
             );

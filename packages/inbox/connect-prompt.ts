@@ -14,6 +14,7 @@
  */
 
 import { shellLine } from "./harnesses";
+import { hasText } from "./values";
 
 /** The idempotency key prefix the first message uses; the agent appends its host. */
 export const CONNECT_IDEMPOTENCY_PREFIX = "plannotator-inbox-connect-v1-";
@@ -29,10 +30,7 @@ export const connectCommand = (
   if (!Array.isArray(mcpCommand) || mcpCommand.length < 3) {
     return null;
   }
-  if (
-    mcpCommand[mcpCommand.length - 2] !== "inbox" ||
-    mcpCommand[mcpCommand.length - 1] !== "mcp"
-  ) {
+  if (mcpCommand.at(-2) !== "inbox" || mcpCommand.at(-1) !== "mcp") {
     return null;
   }
   const self = mcpCommand.slice(0, -2);
@@ -48,7 +46,7 @@ export const connectPrompt = (
 ): string => {
   const known = connectCommand(mcpCommand);
   const p = known ?? "plannotator";
-  const where = known
+  const where = hasText(known)
     ? `The Inbox runs on this computer. Run Plannotator as: ${p}`
     : "The Inbox runs on this computer. Run Plannotator as `plannotator`; if that is not found, use ~/.local/bin/plannotator (Windows: %LOCALAPPDATA%\\plannotator\\plannotator.exe).";
   return `Connect yourself to my Plannotator Inbox, then send me a first message there.

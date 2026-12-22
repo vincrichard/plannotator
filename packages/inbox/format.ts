@@ -1,9 +1,8 @@
 /** Small display helpers for the Inbox window. Pure. */
 
-import { inboxAgentName } from "@plannotator/core/inbox-types";
+import { hasText } from "./values";
 
-/** How the person sees an agent: the name it gave, else its host's name, else "An agent" (core's rule, shared with the server's drafts). */
-export const agentName = inboxAgentName;
+export { inboxAgentName as agentName } from "@plannotator/core/inbox-types";
 
 const TIME = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
@@ -72,15 +71,17 @@ export const fullTime = (iso: string): string => {
 /** "1,284": a count with its thousands separated. */
 export const formatCount = (n: number): string => COUNT.format(n);
 
+/** Midnight of a date, in this computer's time. */
+const dayStart = (d: Date) =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
 /** "today", "yesterday", else "Oct 3": a day in a sentence ("Asked by Claude Code, today"). */
 export const dayWords = (iso: string, now: Date = new Date()): string => {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  const start = (d: Date) =>
-    new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((start(now) - start(date)) / 86_400_000);
+  const days = Math.round((dayStart(now) - dayStart(date)) / 86_400_000);
   if (days === 0) {
     return "today";
   }
@@ -132,7 +133,7 @@ export const tildePath = (
   path: string,
   home: string | null | undefined
 ): string => {
-  if (!home) {
+  if (!hasText(home)) {
     return path;
   }
   const trimmed = home.replace(/[\\/]+$/u, "");

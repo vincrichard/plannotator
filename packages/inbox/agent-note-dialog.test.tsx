@@ -15,15 +15,28 @@ import type {
   InboxAgentRow,
   InboxAgentsModel,
   InboxConnectReport,
+  InboxNoteAgentId,
 } from "@plannotator/core/inbox-types";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 
-const hasDom = typeof document !== "undefined";
-const { AgentNoteDialog } = (
-  hasDom ? await import("./components/agent-note-dialog") : {}
-) as typeof import("./components/agent-note-dialog");
+import { pause } from "./testing/act";
+import {
+  NoDom,
+  bodyJson,
+  find,
+  findAs,
+  hasDom,
+  must,
+  stubFetch,
+  urlOf,
+} from "./testing/helpers";
+
+const agentNoteDialogModule = hasDom
+  ? await import("./components/agent-note-dialog")
+  : null;
+const AgentNoteDialog = agentNoteDialogModule?.AgentNoteDialog ?? NoDom;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -42,7 +55,7 @@ const NOTE =
   "<!-- plannotator-inbox:start v1 · added by Plannotator. -->\n## Plannotator Inbox\n<!-- plannotator-inbox:end -->";
 
 const row = (
-  id: InboxAgentRow["id"],
+  id: InboxNoteAgentId,
   label: string,
   note: Partial<NonNullable<InboxAgentRow["note"]>>,
   kind: "mcp" | "tool" = "mcp"
@@ -60,7 +73,7 @@ const row = (
   },
   reminder: null,
   note: {
-    agent: id as never,
+    agent: id,
     path: null,
     target: null,
     state: "absent",
@@ -120,17 +133,14 @@ const recordFetch = (
   answer: (path: string, body: Record<string, unknown>) => unknown
 ): void => {
   calls.length = 0;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(input);
-    const body = init?.body
-      ? (JSON.parse(String(init.body)) as Record<string, unknown>)
-      : {};
-    calls.push({ path, body });
-    return new Response(JSON.stringify(answer(path, body)), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  }) as typeof fetch;
+  globalThis.fetch = stubFetch(
+    (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = urlOf(input);
+      const body = bodyJson(init);
+      calls.push({ path, body });
+      return Response.json(answer(path, body));
+    }
+  );
 };
 
 const mount = (
@@ -142,45 +152,45 @@ const mount = (
   document.body.append(host);
   const seen = { closed: 0, settings: 0, models: [] as InboxAgentsModel[] };
   act(() => {
-    root = createRoot(host!);
+    root = createRoot(must(host));
     root.render(
       <AgentNoteDialog
         rows={rows}
         report={report}
         noteText={NOTE}
-        onModel={(next) => seen.models.push(next)}
-        onSettings={() => seen.settings++}
-        onClosed={() => seen.closed++}
+        onModel={(next) => {
+          seen.models.push(next);
+        }}
+        onSettings={() => {
+          seen.settings += 1;
+        }}
+        onClosed={() => {
+          seen.closed += 1;
+        }}
       />
     );
   });
   const dialog = () =>
-    host!.querySelector(
-      'dialog[data-dialog="agent-note"]'
-    ) as HTMLDialogElement;
+    findAs(must(host), 'dialog[data-dialog="agent-note"]', HTMLDialogElement);
   return { el: host, dialog, seen };
 };
 
-const flush = () =>
-  act(
-    async () =>
-      void (await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      }))
-  );
+const flush = async () => {
+  await pause();
+};
 const buttons = (el: Element) => [...el.querySelectorAll("button")];
 const button = (el: Element, name: string) =>
-  buttons(el).find((b) => b.textContent?.trim() === name)!;
+  must(buttons(el).find((b) => b.textContent?.trim() === name));
 const primary = (el: Element) =>
-  el.querySelector("[data-anote-primary]") as HTMLButtonElement;
+  findAs(el, "[data-anote-primary]", HTMLButtonElement);
 const rowsOf = (el: Element) =>
-  [...el.querySelectorAll(".ib-anote-table > li")].map((li) => ({
+  [...el.querySelectorAll<HTMLElement>(".ib-anote-table > li")].map((li) => ({
     name: li.querySelector(".ib-anote-name")?.textContent,
     path: li.querySelector(".ib-anote-path")?.textContent,
     state: li.querySelector(".ib-anote-st")?.textContent,
     ticked:
-      (li.querySelector('input[type="checkbox"]') as HTMLInputElement | null)
-        ?.checked ?? null,
+      li.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked ??
+      null,
   }));
 const title = (el: Element) =>
   el.querySelector(".ib-anote-head h2")?.textContent;
@@ -190,10 +200,12 @@ test.skipIf(!hasDom)(
   () => {
     const { el, dialog } = mount([CODEX, GEMINI, CLAUDE], REPORT);
     expect(dialog().getAttribute("aria-labelledby")).toBe(
-      el.querySelector(".ib-anote-head h2")!.id
+      find(el, ".ib-anote-head h2").id
     );
     expect(
-      [...el.querySelectorAll(".ib-anote-band p")].map((p) => p.textContent)
+      [...el.querySelectorAll<HTMLElement>(".ib-anote-band p")].map(
+        (p) => p.textContent
+      )
     ).toEqual([
       "Connected Codex and Gemini CLI to the Inbox.",
       "Pi needs connecting by hand: Settings → Agents",
@@ -224,7 +236,7 @@ test.skipIf(!hasDom)(
     );
     expect(document.activeElement).toBe(primary(el));
     // Each checkbox is named by its whole row (name, path, pill), so the path is read once: no second description.
-    const box = el.querySelector(".ib-anote-table input") as HTMLInputElement;
+    const box = findAs(el, ".ib-anote-table input", HTMLInputElement);
     expect(box.hasAttribute("aria-describedby")).toBe(false);
     expect(
       box.closest("label")?.textContent?.split("~/.codex/AGENTS.md")
@@ -241,12 +253,14 @@ test.skipIf(!hasDom)(
   async () => {
     const { el, seen } = mount([CODEX, GEMINI, CLAUDE], REPORT);
     const boxes = () =>
-      [...el.querySelectorAll(".ib-anote-table input")] as HTMLInputElement[];
+      el.querySelectorAll<HTMLInputElement>(".ib-anote-table input");
     act(() => {
       boxes()[2]?.click();
     });
     expect(primary(el).textContent).toBe("Add to Codex and Gemini CLI");
-    expect(el.querySelectorAll(".ib-anote-unpicked")).toHaveLength(1);
+    expect(el.querySelectorAll<HTMLElement>(".ib-anote-unpicked")).toHaveLength(
+      1
+    );
     act(() => {
       boxes()[0]?.click();
     });
@@ -308,12 +322,12 @@ test.skipIf(!hasDom)(
   async () => {
     const { el, seen } = mount([CODEX, GEMINI, CLAUDE], REPORT);
     act(() => {
-      (
-        [...el.querySelectorAll(".ib-anote-table input")][2] as HTMLInputElement
+      must(
+        el.querySelectorAll<HTMLElement>(".ib-anote-table input")[2]
       ).click();
     });
     recordFetch((_path, body) =>
-      (body.add as string[]).length === 2
+      Array.isArray(body.add) && body.add.length === 2
         ? {
             ...model(),
             results: [
@@ -410,11 +424,9 @@ test.skipIf(!hasDom)(
   "Add that cannot reach the Inbox shows each row as not added, with the reason, never a dead end",
   async () => {
     const { el } = mount([CODEX]);
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ error: "The Inbox stopped" }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      })) as unknown as typeof fetch;
+    globalThis.fetch = stubFetch(() =>
+      Response.json({ error: "The Inbox stopped" }, { status: 500 })
+    );
     act(() => {
       primary(el).click();
     });
@@ -493,7 +505,7 @@ test.skipIf(!hasDom)(
         path: "/Users/ジョン・スミス/.config/مشاريع/AGENTS.md",
       }),
     ]);
-    const path = el.querySelector(".ib-anote-path")!;
+    const path = find(el, ".ib-anote-path");
     expect(path.textContent).toBe(long);
     expect(path.getAttribute("title")).toBe(long);
     expect(path.getAttribute("dir")).toBe("ltr");
@@ -502,8 +514,9 @@ test.skipIf(!hasDom)(
     );
     expect(
       [
-        ...(el.querySelectorAll(".ib-anote-path")[1]?.querySelectorAll("bdi") ??
-          []),
+        ...(el
+          .querySelectorAll<HTMLElement>(".ib-anote-path")[1]
+          ?.querySelectorAll("bdi") ?? []),
       ].map((b) => b.textContent)
     ).toEqual(["Users", "ジョン・スミス", ".config", "مشاريع", "AGENTS.md"]);
     expect(el.querySelector(".ib-anote-name")?.getAttribute("dir")).toBe(
@@ -535,7 +548,9 @@ test.skipIf(!hasDom)(
       foreign: [{ agent: "cursor", path: "~/.cursor/mcp.json" }],
     });
     expect(
-      [...el.querySelectorAll(".ib-anote-band p")].map((p) => p.textContent)
+      [...el.querySelectorAll<HTMLElement>(".ib-anote-band p")].map(
+        (p) => p.textContent
+      )
     ).toEqual([
       "Connected Codex to the Inbox (new on this computer).",
       "Couldn't connect Amp: amp mcp add exited with code 3. Settings → Agents",

@@ -8,12 +8,12 @@ import { encode } from "uqr";
 export const qrModules = (text: string): { d: string; size: number } => {
   const { data } = encode(text, { ecc: "M", border: 0 });
   let d = "";
-  data.forEach((row, y) => {
-    row.forEach((dark, x) => {
+  for (const [y, row] of data.entries()) {
+    for (const [x, dark] of row.entries()) {
       if (dark) {
         d += `M${x} ${y}h1v1h-1z`;
       }
-    });
-  });
+    }
+  }
   return { d, size: data.length };
 };

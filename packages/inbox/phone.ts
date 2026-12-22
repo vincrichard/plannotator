@@ -12,6 +12,8 @@
 
 import { useSyncExternalStore } from "react";
 
+import { noop } from "./values";
+
 export const PHONE_QUERY =
   "(max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse)";
 
@@ -20,7 +22,7 @@ const subscribe = (onChange: () => void): (() => void) => {
     typeof window === "undefined" ||
     typeof window.matchMedia !== "function"
   ) {
-    return () => {};
+    return noop;
   }
   const mql = window.matchMedia(PHONE_QUERY);
   mql.addEventListener("change", onChange);
@@ -74,7 +76,7 @@ export const keyboardLayout = (
 export const trackKeyboard = (): (() => void) => {
   const vv = typeof window === "undefined" ? null : window.visualViewport;
   if (!vv) {
-    return () => {};
+    return noop;
   }
   const root = document.documentElement;
   let frame = 0;

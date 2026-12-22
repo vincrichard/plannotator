@@ -20,6 +20,7 @@
  */
 
 import { shellSpring } from "./shell/shell-motion";
+import { hasText, reversed } from "./values";
 
 /**
  * Where the thread covers the list (a phone, a stacked window): when does the
@@ -149,11 +150,11 @@ const MOVERS =
   ":scope > .ib-group > .ib-rw[data-row], :scope > .ib-group > .ib-mrow[data-thread-id], :scope > .ib-group > .ib-band";
 
 const keyOf = (el: HTMLElement): string => {
-  const row = el.getAttribute("data-row") ?? el.getAttribute("data-thread-id");
-  if (row) {
+  const row = el.dataset.row ?? el.dataset.threadId;
+  if (hasText(row)) {
     return `row:${row}`;
   }
-  return `band:${el.closest("[data-section-id]")?.getAttribute("data-section-id") ?? ""}`;
+  return `band:${el.closest<HTMLElement>("[data-section-id]")?.dataset.sectionId ?? ""}`;
 };
 
 const movers = (body: HTMLElement): Map<string, HTMLElement> => {
@@ -244,7 +245,7 @@ export const playSettle = (
   }
   for (const { key, dx, dy } of plan.moves) {
     // Above what is fading in or out on its way (a row is positioned; z-index holds only while it moves).
-    now.get(key)!.animate(
+    now.get(key)?.animate(
       [
         { transform: `translate(${dx}px, ${dy}px)`, zIndex: 1 },
         { transform: "none", zIndex: 1 },
@@ -257,7 +258,7 @@ export const playSettle = (
     );
   }
   for (const key of plan.enters) {
-    now.get(key)!.animate([{ opacity: 0 }, { opacity: 1 }], {
+    now.get(key)?.animate([{ opacity: 0 }, { opacity: 1 }], {
       id: SETTLE_ANIMATION_ID,
       duration: SETTLE_ENTER_MS,
       delay: SETTLE_ENTER_DELAY_MS,
@@ -267,16 +268,16 @@ export const playSettle = (
   }
   for (const key of plan.leaves) {
     const source = before.elements.get(key);
-    const was = before.boxes.get(key)!;
-    if (!source) {
+    const was = before.boxes.get(key);
+    if (!source || !was) {
       continue;
     }
     // A copy of the row that left, drawn where it was and faded out: the slide
     // shows where the rows went, the fade shows that this one left.
-    const ghost = source.cloneNode(true) as HTMLElement;
+    const ghost = document.importNode(source, true);
     for (const el of [ghost, ...ghost.querySelectorAll<HTMLElement>("*")]) {
-      el.removeAttribute("data-row");
-      el.removeAttribute("data-thread-id");
+      delete el.dataset.row;
+      delete el.dataset.threadId;
       el.removeAttribute("id");
       el.removeAttribute("aria-current");
     }
@@ -299,7 +300,7 @@ export const playSettle = (
       ghost.remove();
     };
     fade.onfinish = drop;
-    fade.oncancel = drop;
+    fade.addEventListener("cancel", drop);
   }
   return plan;
 };
@@ -323,7 +324,7 @@ export const rowInSlot = (
       return id;
     }
   }
-  for (const id of order.slice(0, at).reverse()) {
+  for (const id of reversed(order.slice(0, at))) {
     if (present(id)) {
       return id;
     }
