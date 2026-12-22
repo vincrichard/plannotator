@@ -6,13 +6,17 @@
 import type { IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 
+import { fromCallback } from "../generated/ai/types.ts";
 import { prepareAppHtml } from "../generated/app-html.ts";
+import { asRecord, isRecord } from "../values.ts";
 
 /** The raw request body as text (for endpoints where an empty body is meaningful, e.g. all-optional JSON). */
-export const readBody = (req: IncomingMessage): Promise<string> =>
-  new Promise((resolve, reject) => {
+export const readBody = async (req: IncomingMessage): Promise<string> =>
+  await fromCallback((resolve, reject) => {
     let data = "";
-    req.on("data", (chunk: string) => (data += chunk));
+    req.on("data", (chunk: string) => {
+      data += chunk;
+    });
     req.on("end", () => {
       resolve(data);
     });
@@ -23,7 +27,7 @@ export const parseBody = async (
   req: IncomingMessage
 ): Promise<Record<string, unknown>> => {
   try {
-    return JSON.parse(await readBody(req));
+    return asRecord(JSON.parse(await readBody(req))) ?? {};
   } catch {
     return {};
   }
@@ -89,6 +93,10 @@ export const send = (
 export const requestUrl = (req: IncomingMessage): URL =>
   new URL(req.url ?? "/", "http://localhost");
 
+/** Node types the one web stream class twice (`node:stream/web` and global); fetch wants the global one. */
+const isFetchStream = (value: unknown): value is ReadableStream =>
+  isRecord(value) && typeof value.getReader === "function";
+
 export const toWebRequest = (req: IncomingMessage): Request => {
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
@@ -110,8 +118,11 @@ export const toWebRequest = (req: IncomingMessage): Request => {
   };
 
   if (req.method !== "GET" && req.method !== "HEAD") {
-    init.body = Readable.toWeb(req) as unknown as BodyInit;
-    init.duplex = "half";
+    const body: unknown = Readable.toWeb(req);
+    if (isFetchStream(body)) {
+      init.body = body;
+      init.duplex = "half";
+    }
   }
 
   return new Request(`http://localhost${req.url ?? "/"}`, init);

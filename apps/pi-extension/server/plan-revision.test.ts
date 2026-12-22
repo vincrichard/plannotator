@@ -16,9 +16,11 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import { generateSlug, getPlanVersionPath } from "../generated/storage.ts";
+import { jsonRecord, at, requireText } from "../test-support.ts";
+import { required } from "../values.ts";
 import { detectProjectName } from "./project.ts";
 import { startPlanReviewServer } from "./server-plan.ts";
 
@@ -43,7 +45,9 @@ const sandboxed = async (
   for (const key of ENV_KEYS) {
     saved[key] = process.env[key];
   }
-  const dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-plan-revision-"));
+  const dataDir = mkdtempSync(
+    path.join(tmpdir(), "plannotator-pi-plan-revision-")
+  );
   try {
     process.env.PLANNOTATOR_DATA_DIR = dataDir;
     process.env.PLANNOTATOR_AI = "disabled";
@@ -54,9 +58,9 @@ const sandboxed = async (
   } finally {
     for (const key of ENV_KEYS) {
       if (saved[key] === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
-        process.env[key] = saved[key]!;
+        process.env[key] = required(saved[key]);
       }
     }
     rmSync(dataDir, { recursive: true, force: true });
@@ -72,7 +76,7 @@ const planPair = () => {
 
 const getJson = async (url: string) => {
   const response = await fetch(url);
-  return (await response.json()) as Record<string, any>;
+  return await jsonRecord(response);
 };
 
 const post = async (url: string, body: Record<string, unknown>) =>
@@ -108,7 +112,7 @@ describe("pi plan server revisions", () => {
         expect(after.plan).toBe(v2);
         expect(after.planRevision).toBe(1);
         expect(after.previousPlan).toBe(v1);
-        expect(after.versionInfo.version).toBe(2);
+        expect(at(after, "versionInfo", "version")).toBe(2);
         // History went to the sandbox, never the real data dir.
         expect(
           getPlanVersionPath(
@@ -124,7 +128,7 @@ describe("pi plan server revisions", () => {
   });
 
   test("an identical push changes nothing", async () => {
-    await sandboxed(async (dataDir) => {
+    await sandboxed(async () => {
       const { v1 } = planPair();
       const server = await startPlanReviewServer({
         plan: v1,
@@ -137,7 +141,8 @@ describe("pi plan server revisions", () => {
           revision: 0,
           unchanged: true,
         });
-        expect((await getJson(`${server.url}/api/plan`)).planRevision).toBe(0);
+        const response = await getJson(`${server.url}/api/plan`);
+        expect(response.planRevision).toBe(0);
       } finally {
         server.stop();
       }
@@ -147,7 +152,7 @@ describe("pi plan server revisions", () => {
   test("a decision on an older revision is refused; one on the current revision settles with the current plan", async () => {
     await sandboxed(async (dataDir) => {
       const { v1, v2 } = planPair();
-      const dir = join(dataDir, "custom-plans");
+      const dir = path.join(dataDir, "custom-plans");
       const server = await startPlanReviewServer({
         plan: v1,
         htmlContent: MINIMAL_HTML,
@@ -162,7 +167,7 @@ describe("pi plan server revisions", () => {
           planSave: { enabled: false },
         });
         expect(stale.status).toBe(409);
-        expect(await stale.json()).toMatchObject({
+        expect(await jsonRecord(stale)).toMatchObject({
           code: "plan_revised",
           planRevision: 1,
         });
@@ -172,18 +177,19 @@ describe("pi plan server revisions", () => {
           planSave: { enabled: false },
         });
         expect(staleDeny.status).toBe(409);
-        expect((await getJson(`${server.url}/api/plan/revision`)).decided).toBe(
-          false
-        );
+        const response = await getJson(`${server.url}/api/plan/revision`);
+        expect(response.decided).toBe(false);
 
         const ok = await post(`${server.url}/api/approve`, {
           planRevision: 1,
           planSave: { enabled: true, customPath: dir },
         });
         expect(ok.status).toBe(200);
-        const { savedPath } = (await ok.json()) as { savedPath?: string };
+        const { savedPath } = await jsonRecord(ok);
         expect(savedPath).toBeTruthy();
-        expect(readFileSync(savedPath!, "utf-8")).toContain("Second step.");
+        expect(readFileSync(requireText(savedPath), "utf-8")).toContain(
+          "Second step."
+        );
         // The decision names the text approved: the revision on screen.
         expect(await server.waitForDecision()).toMatchObject({
           approved: true,
@@ -199,7 +205,7 @@ describe("pi plan server revisions", () => {
   });
 
   test("a decision body without planRevision (older client) is accepted", async () => {
-    await sandboxed(async (dataDir) => {
+    await sandboxed(async () => {
       const { v1, v2 } = planPair();
       const server = await startPlanReviewServer({
         plan: v1,

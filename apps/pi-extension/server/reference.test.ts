@@ -18,10 +18,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import type { Server } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import path from "node:path";
 
+import { fromCallback } from "../generated/ai/types.ts";
+import { jsonRecord, at } from "../test-support.ts";
+import { hasText } from "../values.ts";
 import { requestUrl } from "./helpers.ts";
 import { handleDocExistsRequest, handleDocRequest } from "./reference.ts";
 
@@ -29,7 +32,7 @@ const tempDirs: string[] = [];
 let currentRoots: string[] = [];
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -39,8 +42,8 @@ const writeTempFile = (
   relativePath: string,
   content: string
 ): string => {
-  const full = join(root, relativePath);
-  mkdirSync(dirname(full), { recursive: true });
+  const full = path.join(root, relativePath);
+  mkdirSync(path.dirname(full), { recursive: true });
   writeFileSync(full, content);
   return full;
 };
@@ -53,12 +56,29 @@ const makeEscapeFixture = (): { root: string; outside: string } => {
   writeTempFile(outside, "secret.ts", "// SECRET-TS\n");
   writeTempFile(outside, "deep.md", "SECRET-DEEP\n");
   writeTempFile(root, "sibling.md", "sibling\n");
-  symlinkSync(join(outside, "secret.md"), join(root, "link.md"));
-  symlinkSync(join(outside, "secret.html"), join(root, "link.html"));
-  symlinkSync(join(outside, "secret.ts"), join(root, "link.ts"));
-  symlinkSync(outside, join(root, "linkdir"));
+  symlinkSync(path.join(outside, "secret.md"), path.join(root, "link.md"));
+  symlinkSync(path.join(outside, "secret.html"), path.join(root, "link.html"));
+  symlinkSync(path.join(outside, "secret.ts"), path.join(root, "link.ts"));
+  symlinkSync(outside, path.join(root, "linkdir"));
   currentRoots = [root];
   return { root, outside };
+};
+
+const answer = async (
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<void> => {
+  const url = requestUrl(req);
+  if (url.pathname === "/api/doc") {
+    await handleDocRequest(res, url, { rootPaths: currentRoots });
+    return;
+  }
+  if (url.pathname === "/api/doc/exists") {
+    await handleDocExistsRequest(res, req, { rootPaths: currentRoots });
+    return;
+  }
+  res.writeHead(404);
+  res.end();
 };
 
 describe("pi /api/doc containment", () => {
@@ -66,24 +86,14 @@ describe("pi /api/doc containment", () => {
   let base = "";
 
   beforeAll(async () => {
-    server = createServer(async (req, res) => {
-      const url = requestUrl(req);
-      if (url.pathname === "/api/doc") {
-        await handleDocRequest(res, url, { rootPaths: currentRoots });
-        return;
-      }
-      if (url.pathname === "/api/doc/exists") {
-        await handleDocExistsRequest(res, req, { rootPaths: currentRoots });
-        return;
-      }
-      res.writeHead(404);
-      res.end();
+    server = createServer((req, res) => {
+      void answer(req, res);
     });
-    await new Promise<void>((resolve) => {
+    await fromCallback((resolve) => {
       server.listen(0, "127.0.0.1", resolve);
     });
     const address = server.address();
-    if (!address || typeof address === "string") {
+    if (address === null || typeof address === "string") {
       throw new Error("no port");
     }
     base = `http://127.0.0.1:${address.port}`;
@@ -99,13 +109,13 @@ describe("pi /api/doc containment", () => {
     }
   });
 
-  const getDoc = (path: string, baseDir?: string) => {
+  const getDoc = async (docPath: string, baseDir?: string) => {
     const url = new URL(`${base}/api/doc`);
-    url.searchParams.set("path", path);
-    if (baseDir) {
+    url.searchParams.set("path", docPath);
+    if (hasText(baseDir)) {
       url.searchParams.set("base", baseDir);
     }
-    return fetch(url);
+    return await fetch(url);
   };
 
   const escapeVectors: {
@@ -117,7 +127,7 @@ describe("pi /api/doc containment", () => {
     { branch: "markdown resolver, bare name", path: () => "link.md" },
     {
       branch: "markdown resolver, absolute path",
-      path: (root) => join(root, "link.md"),
+      path: (root) => path.join(root, "link.md"),
     },
     { branch: "raw HTML", path: () => "link.html" },
     { branch: "code file", path: () => "link.ts" },
@@ -130,7 +140,7 @@ describe("pi /api/doc containment", () => {
 
       const res = await getDoc(
         vector.path(root),
-        vector.withBase ? root : undefined
+        vector.withBase === true ? root : undefined
       );
 
       expect(res.status).toBe(403);
@@ -142,7 +152,7 @@ describe("pi /api/doc containment", () => {
     makeEscapeFixture();
 
     const res = await getDoc("sibling.md");
-    const data = (await res.json()) as { markdown?: string };
+    const data = await jsonRecord(res);
 
     expect(res.status).toBe(200);
     expect(data.markdown).toBe("sibling\n");
@@ -156,17 +166,15 @@ describe("pi /api/doc containment", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ paths: ["link.ts"] }),
     });
-    const data = (await res.json()) as {
-      results: Record<string, { status: string }>;
-    };
+    const data = await jsonRecord(res);
 
-    expect(data.results["link.ts"]).toEqual({ status: "missing" });
+    expect(at(data, "results", "link.ts")).toEqual({ status: "missing" });
   });
 
   test("refuses a base directory that reaches outside the root through a symlink", async () => {
     const { root } = makeEscapeFixture();
 
-    const res = await getDoc("deep.md", join(root, "linkdir"));
+    const res = await getDoc("deep.md", path.join(root, "linkdir"));
 
     expect(res.status).toBe(404);
     expect(await res.text()).not.toContain("SECRET");
@@ -175,8 +183,8 @@ describe("pi /api/doc containment", () => {
   test("answers 403 for an escaping absolute path whether or not it exists", async () => {
     const { outside } = makeEscapeFixture();
 
-    const existing = await getDoc(join(outside, "secret.md"));
-    const absent = await getDoc(join(outside, "absent.md"));
+    const existing = await getDoc(path.join(outside, "secret.md"));
+    const absent = await getDoc(path.join(outside, "absent.md"));
 
     expect(existing.status).toBe(403);
     expect(absent.status).toBe(403);
@@ -185,13 +193,13 @@ describe("pi /api/doc containment", () => {
   test("serves a bare filename from a root given as a symlink", async () => {
     const real = makeTempDir("pi-symroot-real-");
     const parent = makeTempDir("pi-symroot-parent-");
-    const link = join(parent, "docs");
+    const link = path.join(parent, "docs");
     writeTempFile(real, "note.md", "note\n");
     symlinkSync(real, link);
     currentRoots = [link];
 
     const res = await getDoc("note.md");
-    const data = (await res.json()) as { markdown?: string };
+    const data = await jsonRecord(res);
 
     expect(res.status).toBe(200);
     expect(data.markdown).toBe("note\n");
@@ -201,7 +209,7 @@ describe("pi /api/doc containment", () => {
     const root = makeTempDir("pi-html-cap-");
     currentRoots = [root];
     writeFileSync(
-      join(root, "huge.html"),
+      path.join(root, "huge.html"),
       `<p>${"x".repeat(2 * 1024 * 1024 + 1)}</p>`
     );
 
@@ -210,8 +218,7 @@ describe("pi /api/doc containment", () => {
 
     expect(withoutBase.status).toBe(413);
     expect(withBase.status).toBe(413);
-    expect(((await withBase.json()) as { error?: string }).error).toBe(
-      "File too large (max 2MB)"
-    );
+    const refusal = await jsonRecord(withBase);
+    expect(refusal.error).toBe("File too large (max 2MB)");
   });
 });

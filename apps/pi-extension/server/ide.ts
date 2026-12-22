@@ -5,12 +5,14 @@
 
 import { spawn } from "node:child_process";
 
+import { fromCallback } from "../generated/ai/types.ts";
+
 /** Open two files in VS Code's diff viewer. Node.js equivalent of packages/server/ide.ts */
-export const openEditorDiff = (
+export const openEditorDiff = async (
   oldPath: string,
   newPath: string
 ): Promise<{ ok: true } | { error: string }> =>
-  new Promise((resolve) => {
+  await fromCallback((resolve) => {
     const proc = spawn("code", ["--diff", oldPath, newPath], {
       stdio: ["ignore", "ignore", "pipe"],
     });
@@ -31,15 +33,13 @@ export const openEditorDiff = (
     proc.on("close", (code) => {
       if (code === 0) {
         resolve({ ok: true });
+      } else if (stderr.includes("not found") || stderr.includes("ENOENT")) {
+        resolve({
+          error:
+            "VS Code CLI not found. Run 'Shell Command: Install code command in PATH' from the VS Code command palette.",
+        });
       } else {
-        if (stderr.includes("not found") || stderr.includes("ENOENT")) {
-          resolve({
-            error:
-              "VS Code CLI not found. Run 'Shell Command: Install code command in PATH' from the VS Code command palette.",
-          });
-        } else {
-          resolve({ error: `code --diff exited with ${code}: ${stderr}` });
-        }
+        resolve({ error: `code --diff exited with ${code}: ${stderr}` });
       }
     });
   });

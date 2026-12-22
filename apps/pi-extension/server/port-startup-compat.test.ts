@@ -5,6 +5,7 @@ import {
   closeServer,
   occupyConsecutivePorts,
 } from "../../../tests/helpers/ports.ts";
+import { required } from "../values.ts";
 import { openBrowser } from "./network.ts";
 import { startPlanReviewServer } from "./server-plan.ts";
 
@@ -56,7 +57,7 @@ describe("Pi startup port compatibility", () => {
   test("a fixed numeric port keeps the same server URL", async () => {
     environment.reset();
     const { start, servers } = await occupyConsecutivePorts(1);
-    await closeServer(servers[0]);
+    await closeServer(required(servers[0]));
     process.env.PLANNOTATOR_REMOTE = "0";
     process.env.PLANNOTATOR_PORT = String(start);
     process.env.PLANNOTATOR_DATA_DIR = environment.makeTempDir();

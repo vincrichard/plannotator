@@ -27,6 +27,7 @@ import {
   isAutoUrlHost,
   resolveAutoHostCached,
 } from "../generated/tailscale.ts";
+import { hasText, isRecord } from "../values.ts";
 import { isRemoteSession } from "./network.ts";
 
 const remoteExtraHosts = (): string[] => {
@@ -34,8 +35,10 @@ const remoteExtraHosts = (): string[] => {
   try {
     const urlHost = resolveUrlHost(loadConfig());
     const resolved =
-      urlHost && isAutoUrlHost(urlHost) ? resolveAutoHostCached() : urlHost;
-    if (resolved) {
+      hasText(urlHost) && isAutoUrlHost(urlHost)
+        ? resolveAutoHostCached()
+        : urlHost;
+    if (hasText(resolved)) {
       hosts.push(resolved);
     }
   } catch {
@@ -51,12 +54,19 @@ const hostHeader = (req: IncomingMessage): string | undefined => {
 
 export interface PiRequestHostGuard {
   /** Answers 403 and returns true when the request's Host is not allowed. */
-  refuse(req: IncomingMessage, res: ServerResponse): boolean;
+  refuse: (req: IncomingMessage, res: ServerResponse) => boolean;
   /** Refuse disallowed WebSocket upgrades on `server` (call before it listens). */
-  attach(server: Server): void;
+  attach: (server: Server) => void;
 }
 
 /** Build the guard for one server. Env and config are read once, here. */
+/** The arguments node:http emits `upgrade` with: the request and the raw socket. */
+const isUpgradeRequest = (value: unknown): value is IncomingMessage =>
+  isRecord(value) && isRecord(value.headers);
+
+const isUpgradeSocket = (value: unknown): value is Duplex =>
+  isRecord(value) && typeof value.end === "function";
+
 export const createRequestHostGuard = (): PiRequestHostGuard => {
   const remote = isRemoteSession();
   const allowed = parseAllowedHosts(process.env[ALLOWED_HOSTS_ENV]);
@@ -84,15 +94,16 @@ export const createRequestHostGuard = (): PiRequestHostGuard => {
     attach(server) {
       // node:http hands an upgrade to EVERY `upgrade` listener, so a
       // prepended listener cannot stop the others. Intercept the event.
-      const emit = server.emit.bind(server) as (
-        event: string | symbol,
-        ...args: unknown[]
-      ) => boolean;
-      server.emit = ((event: string | symbol, ...args: unknown[]) => {
+      const emit: (event: string | symbol, ...args: unknown[]) => boolean =
+        server.emit.bind(server);
+      server.emit = (event: string | symbol, ...args: unknown[]) => {
         if (event === "upgrade") {
-          const req = args[0] as IncomingMessage;
-          const socket = args[1] as Duplex;
-          if (!allows(req)) {
+          const [req, socket] = args;
+          if (
+            isUpgradeRequest(req) &&
+            isUpgradeSocket(socket) &&
+            !allows(req)
+          ) {
             const body = hostNotAllowedMessage(hostHeader(req));
             socket.end(
               `HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`
@@ -101,7 +112,7 @@ export const createRequestHostGuard = (): PiRequestHostGuard => {
           }
         }
         return emit(event, ...args);
-      }) as typeof server.emit;
+      };
     },
     refuse(req, res) {
       if (allows(req)) {

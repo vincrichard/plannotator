@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import {
   buildPromptVariables,
@@ -17,7 +17,7 @@ const tempDirs: string[] = [];
 const originalHome = process.env.HOME;
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -63,17 +63,17 @@ describe("plannotator config", () => {
     const cwdDir = makeTempDir("plannotator-config-cwd-execution-");
     process.env.HOME = homeDir;
 
-    const globalConfigDir = join(homeDir, ".pi", "agent");
-    const projectConfigDir = join(cwdDir, ".pi");
+    const globalConfigDir = path.join(homeDir, ".pi", "agent");
+    const projectConfigDir = path.join(cwdDir, ".pi");
     mkdirSync(globalConfigDir, { recursive: true });
     mkdirSync(projectConfigDir, { recursive: true });
     writeFileSync(
-      join(globalConfigDir, "plannotator.json"),
+      path.join(globalConfigDir, "plannotator.json"),
       JSON.stringify({ executionMode: "external" }),
       "utf-8"
     );
     writeFileSync(
-      join(projectConfigDir, "plannotator.json"),
+      path.join(projectConfigDir, "plannotator.json"),
       JSON.stringify({ executionMode: "automatic" }),
       "utf-8"
     );
@@ -89,17 +89,17 @@ describe("plannotator config", () => {
     const cwdDir = makeTempDir("plannotator-config-cwd-untrusted-");
     process.env.HOME = homeDir;
 
-    const globalConfigDir = join(homeDir, ".pi", "agent");
-    const projectConfigDir = join(cwdDir, ".pi");
+    const globalConfigDir = path.join(homeDir, ".pi", "agent");
+    const projectConfigDir = path.join(cwdDir, ".pi");
     mkdirSync(globalConfigDir, { recursive: true });
     mkdirSync(projectConfigDir, { recursive: true });
     writeFileSync(
-      join(globalConfigDir, "plannotator.json"),
+      path.join(globalConfigDir, "plannotator.json"),
       JSON.stringify({ executionMode: "external" }),
       "utf-8"
     );
     writeFileSync(
-      join(projectConfigDir, "plannotator.json"),
+      path.join(projectConfigDir, "plannotator.json"),
       JSON.stringify({ executionMode: "automatic" }),
       "utf-8"
     );
@@ -115,17 +115,17 @@ describe("plannotator config", () => {
     const cwdDir = makeTempDir("plannotator-config-cwd-execution-null-");
     process.env.HOME = homeDir;
 
-    const globalConfigDir = join(homeDir, ".pi", "agent");
-    const projectConfigDir = join(cwdDir, ".pi");
+    const globalConfigDir = path.join(homeDir, ".pi", "agent");
+    const projectConfigDir = path.join(cwdDir, ".pi");
     mkdirSync(globalConfigDir, { recursive: true });
     mkdirSync(projectConfigDir, { recursive: true });
     writeFileSync(
-      join(globalConfigDir, "plannotator.json"),
+      path.join(globalConfigDir, "plannotator.json"),
       JSON.stringify({ executionMode: "external" }),
       "utf-8"
     );
     writeFileSync(
-      join(projectConfigDir, "plannotator.json"),
+      path.join(projectConfigDir, "plannotator.json"),
       JSON.stringify({ executionMode: null }),
       "utf-8"
     );
@@ -141,10 +141,10 @@ describe("plannotator config", () => {
     const cwdDir = makeTempDir("plannotator-config-cwd-execution-bad-");
     process.env.HOME = homeDir;
 
-    const projectConfigDir = join(cwdDir, ".pi");
+    const projectConfigDir = path.join(cwdDir, ".pi");
     mkdirSync(projectConfigDir, { recursive: true });
     writeFileSync(
-      join(projectConfigDir, "plannotator.json"),
+      path.join(projectConfigDir, "plannotator.json"),
       JSON.stringify({ executionMode: "handoff" }),
       "utf-8"
     );
@@ -169,10 +169,10 @@ describe("plannotator config", () => {
       const cwdDir = makeTempDir("plannotator-config-cwd-thinking-");
       process.env.HOME = homeDir;
 
-      const projectConfigDir = join(cwdDir, ".pi");
+      const projectConfigDir = path.join(cwdDir, ".pi");
       mkdirSync(projectConfigDir, { recursive: true });
       writeFileSync(
-        join(projectConfigDir, "plannotator.json"),
+        path.join(projectConfigDir, "plannotator.json"),
         JSON.stringify({ phases: { planning: { thinking: level } } }),
         "utf-8"
       );
@@ -191,17 +191,17 @@ describe("plannotator config", () => {
     const cwdDir = makeTempDir("plannotator-config-cwd-thinking-bad-");
     process.env.HOME = homeDir;
 
-    const globalConfigDir = join(homeDir, ".pi", "agent");
-    const projectConfigDir = join(cwdDir, ".pi");
+    const globalConfigDir = path.join(homeDir, ".pi", "agent");
+    const projectConfigDir = path.join(cwdDir, ".pi");
     mkdirSync(globalConfigDir, { recursive: true });
     mkdirSync(projectConfigDir, { recursive: true });
     writeFileSync(
-      join(globalConfigDir, "plannotator.json"),
+      path.join(globalConfigDir, "plannotator.json"),
       JSON.stringify({ defaults: { thinking: "low" } }),
       "utf-8"
     );
     writeFileSync(
-      join(projectConfigDir, "plannotator.json"),
+      path.join(projectConfigDir, "plannotator.json"),
       JSON.stringify({ phases: { planning: { thinking: "maximum" } } }),
       "utf-8"
     );
@@ -213,7 +213,7 @@ describe("plannotator config", () => {
     expect(loaded.warnings[0]).toContain('"maximum"');
     expect(loaded.warnings[0]).toContain("phases.planning");
     expect(loaded.warnings[0]).toContain(
-      join(projectConfigDir, "plannotator.json")
+      path.join(projectConfigDir, "plannotator.json")
     );
     expect(loaded.warnings[0]).toContain('"max"');
     // Rejected value keeps the inherited level rather than clearing it.
@@ -225,10 +225,10 @@ describe("plannotator config", () => {
     const cwdDir = makeTempDir("plannotator-config-cwd-thinking-type-");
     process.env.HOME = homeDir;
 
-    const projectConfigDir = join(cwdDir, ".pi");
+    const projectConfigDir = path.join(cwdDir, ".pi");
     mkdirSync(projectConfigDir, { recursive: true });
     writeFileSync(
-      join(projectConfigDir, "plannotator.json"),
+      path.join(projectConfigDir, "plannotator.json"),
       JSON.stringify({ defaults: { thinking: 3 } }),
       "utf-8"
     );
@@ -248,19 +248,19 @@ describe("plannotator config", () => {
     const cwdDir = makeTempDir("plannotator-config-cwd-null-");
     process.env.HOME = homeDir;
 
-    const globalConfigDir = join(homeDir, ".pi", "agent");
-    const projectConfigDir = join(cwdDir, ".pi");
+    const globalConfigDir = path.join(homeDir, ".pi", "agent");
+    const projectConfigDir = path.join(cwdDir, ".pi");
     mkdirSync(globalConfigDir, { recursive: true });
     mkdirSync(projectConfigDir, { recursive: true });
     writeFileSync(
-      join(globalConfigDir, "plannotator.json"),
+      path.join(globalConfigDir, "plannotator.json"),
       JSON.stringify({
         phases: { planning: { statusLabel: "global", activeTools: ["bash"] } },
       }),
       "utf-8"
     );
     writeFileSync(
-      join(projectConfigDir, "plannotator.json"),
+      path.join(projectConfigDir, "plannotator.json"),
       JSON.stringify({
         phases: { planning: null },
       }),
@@ -280,12 +280,12 @@ describe("plannotator config", () => {
     const cwdDir = makeTempDir("plannotator-config-cwd-");
     process.env.HOME = homeDir;
 
-    const globalConfigDir = join(homeDir, ".pi", "agent");
-    const projectConfigDir = join(cwdDir, ".pi");
+    const globalConfigDir = path.join(homeDir, ".pi", "agent");
+    const projectConfigDir = path.join(cwdDir, ".pi");
     mkdirSync(globalConfigDir, { recursive: true });
     mkdirSync(projectConfigDir, { recursive: true });
     writeFileSync(
-      join(globalConfigDir, "plannotator.json"),
+      path.join(globalConfigDir, "plannotator.json"),
       JSON.stringify({
         defaults: {
           thinking: "low",
@@ -296,7 +296,7 @@ describe("plannotator config", () => {
       "utf-8"
     );
     writeFileSync(
-      join(projectConfigDir, "plannotator.json"),
+      path.join(projectConfigDir, "plannotator.json"),
       JSON.stringify({
         defaults: { thinking: null, model: null },
         phases: { planning: { statusLabel: "project", activeTools: [] } },
@@ -353,7 +353,7 @@ describe("plannotator config", () => {
   });
 
   test("renders prompt templates and reports unknown variables", () => {
-    const rendered = renderTemplate("Hello ${name} ${missing}", {
+    const rendered = renderTemplate(`Hello \${name} \${missing}`, {
       planFilePath: "PLAN.md",
       todoList: "- [ ] A",
       completedCount: 1,
@@ -376,7 +376,7 @@ describe("plannotator config", () => {
     });
 
     const rendered = renderTemplate(
-      "Plan ${planFilePath}: ${completedCount}/${totalCount}\n${todoList}",
+      `Plan \${planFilePath}: \${completedCount}/\${totalCount}\n\${todoList}`,
       vars
     );
 
@@ -398,13 +398,13 @@ describe("plannotator config", () => {
     expect(planning.instructions).toContain("[PLANNOTATOR - PLANNING PHASE]");
     // The framing is a conversation message, never a system prompt, so the
     // retired composition variable must not appear anywhere.
-    expect(planning.instructions).not.toContain("${baseSystemPrompt}");
-    expect(executing.instructions).not.toContain("${baseSystemPrompt}");
+    expect(planning.instructions).not.toContain(`\${baseSystemPrompt}`);
+    expect(executing.instructions).not.toContain(`\${baseSystemPrompt}`);
     // Executing framing supersedes the stale planning rules in history and
     // carries an entry-time todo snapshot.
     expect(executing.instructions).toContain("planning phase is over");
-    expect(executing.instructions).toContain("${planFilePath}");
-    expect(executing.instructions).toContain("${todoList}");
+    expect(executing.instructions).toContain(`\${planFilePath}`);
+    expect(executing.instructions).toContain(`\${todoList}`);
   });
 
   test("warns about and ignores the obsolete systemPrompt config key", () => {
@@ -412,10 +412,10 @@ describe("plannotator config", () => {
     const cwdDir = makeTempDir("plannotator-config-cwd-obsolete-");
     process.env.HOME = homeDir;
 
-    const projectConfigDir = join(cwdDir, ".pi");
+    const projectConfigDir = path.join(cwdDir, ".pi");
     mkdirSync(projectConfigDir, { recursive: true });
     writeFileSync(
-      join(projectConfigDir, "plannotator.json"),
+      path.join(projectConfigDir, "plannotator.json"),
       JSON.stringify({
         defaults: { systemPrompt: "OLD DEFAULT" },
         phases: { executing: { systemPrompt: "OLD EXECUTING" } },

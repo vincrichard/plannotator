@@ -1,8 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { open, realpath } from "node:fs/promises";
-import { resolve as resolvePath } from "node:path";
+import path from "node:path";
 
+import { attempts, fromCallback } from "../generated/ai/types.ts";
 import type { ReviewGitButlerRuntime } from "../generated/gitbutler-core.ts";
 import { JJ_COLOR_FREE_ARGS } from "../generated/jj-core.ts";
 import type { ReviewJjRuntime } from "../generated/jj-core.ts";
@@ -27,10 +28,14 @@ import {
   createGitProvider,
   createJjProvider,
   createVcsApi,
+} from "../generated/vcs-core.ts";
+import { isExecutableMode, required } from "../values.ts";
+
+export {
   resolveAvailableDiffType,
   resolveInitialDiffType,
 } from "../generated/vcs-core.ts";
-import type { VcsSelection } from "../generated/vcs-core.ts";
+export type { VcsSelection } from "../generated/vcs-core.ts";
 
 /**
  * Process-group leaders of commands started with `interaction: "forbid"`
@@ -58,7 +63,9 @@ const reapIsolatedProcessGroups = (): void => {
 
 const trackIsolatedProcessGroup = (pid: number): (() => void) => {
   if (process.platform === "win32") {
-    return () => {};
+    return () => {
+      // Intentionally empty.
+    };
   }
   if (!isolatedExitHookInstalled) {
     isolatedExitHookInstalled = true;
@@ -67,7 +74,9 @@ const trackIsolatedProcessGroup = (pid: number): (() => void) => {
     process.on("exit", reapIsolatedProcessGroups);
   }
   isolatedProcessGroups.add(pid);
-  return () => isolatedProcessGroups.delete(pid);
+  return () => {
+    isolatedProcessGroups.delete(pid);
+  };
 };
 
 const runCommand = async (
@@ -102,7 +111,7 @@ const runCommand = async (
  * The shared spawn: stdout comes back undecoded, so binary blobs (image
  * previews) survive intact; `runCommand` decodes it for every text caller.
  */
-function runCommandBytes(
+const runCommandBytes = async (
   command: string,
   args: string[],
   notFoundMessage: string,
@@ -110,8 +119,8 @@ function runCommandBytes(
   preparedGitCommand?: PreparedGitCommand,
   commandEnvironment?: NodeJS.ProcessEnv,
   isolateProcessGroup = preparedGitCommand?.isolateProcessGroup ?? false
-): Promise<GitBytesCommandResult> {
-  return new Promise((resolve) => {
+): Promise<GitBytesCommandResult> =>
+  await fromCallback((resolve) => {
     const proc = spawn(command, args, {
       cwd: options?.cwd,
       detached: isolateProcessGroup,
@@ -120,26 +129,27 @@ function runCommandBytes(
       windowsHide: true,
     });
 
+    const isolatedPid = isolateProcessGroup ? proc.pid : undefined;
     const untrack =
-      isolateProcessGroup && proc.pid
-        ? trackIsolatedProcessGroup(proc.pid)
-        : undefined;
+      isolatedPid === undefined
+        ? undefined
+        : trackIsolatedProcessGroup(isolatedPid);
 
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (options?.timeoutMs) {
+    if (options?.timeoutMs !== undefined && options.timeoutMs > 0) {
       timer = setTimeout(() => {
-        if (isolateProcessGroup && proc.pid && process.platform !== "win32") {
+        if (isolatedPid !== undefined && process.platform !== "win32") {
           try {
-            process.kill(-proc.pid, "SIGKILL");
+            process.kill(-isolatedPid, "SIGKILL");
             return;
           } catch {
             // Fall through when the process exited between the timer and signal.
           }
         }
-        if (isolateProcessGroup && proc.pid && process.platform === "win32") {
+        if (isolatedPid !== undefined && process.platform === "win32") {
           const killed = spawnSync(
             "taskkill.exe",
-            ["/pid", String(proc.pid), "/t", "/f"],
+            ["/pid", String(isolatedPid), "/t", "/f"],
             { stdio: "ignore", windowsHide: true }
           );
           if (killed.status === 0) {
@@ -157,7 +167,7 @@ function runCommandBytes(
     // measured and rejected after it is already held in full.
     let stdoutBytes = 0;
     let truncated = false;
-    proc.stdout!.on("data", (chunk: Buffer) => {
+    required(proc.stdout).on("data", (chunk: Buffer) => {
       if (truncated) {
         return;
       }
@@ -172,12 +182,16 @@ function runCommandBytes(
       }
       stdoutChunks.push(chunk);
     });
-    proc.stderr!.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+    required(proc.stderr).on("data", (chunk: Buffer) => {
+      stderrChunks.push(chunk);
+    });
     if (options?.stdin !== undefined) {
       // A timeout-killed process can reject the stdin write while close is
       // already being handled. Do not let that secondary EPIPE escape.
-      proc.stdin!.on("error", () => {});
-      proc.stdin!.end(options.stdin);
+      required(proc.stdin).on("error", () => {
+        // Intentionally empty.
+      });
+      required(proc.stdin).end(options.stdin);
     }
 
     proc.on("close", (code) => {
@@ -205,23 +219,14 @@ function runCommandBytes(
       });
     });
   });
-}
 
 export const reviewRuntime: ReviewGitRuntime = {
-  runGit(
+  async runGit(
     args: string[],
     options?: GitCommandOptions
   ): Promise<GitCommandResult> {
     const command = prepareGitCommand(args, options, process.env);
-    return runCommand("git", command.args, "git not found", options, command);
-  },
-
-  runGitBytes(
-    args: string[],
-    options?: GitCommandOptions
-  ): Promise<GitBytesCommandResult> {
-    const command = prepareGitCommand(args, options, process.env);
-    return runCommandBytes(
+    return await runCommand(
       "git",
       command.args,
       "git not found",
@@ -230,25 +235,39 @@ export const reviewRuntime: ReviewGitRuntime = {
     );
   },
 
-  async readTextFile(path: string): Promise<string | null> {
+  async runGitBytes(
+    args: string[],
+    options?: GitCommandOptions
+  ): Promise<GitBytesCommandResult> {
+    const command = prepareGitCommand(args, options, process.env);
+    return await runCommandBytes(
+      "git",
+      command.args,
+      "git not found",
+      options,
+      command
+    );
+  },
+
+  async readTextFile(filePath: string): Promise<string | null> {
     try {
-      return readFileSync(path, "utf-8");
+      return await Promise.resolve(readFileSync(filePath, "utf-8"));
     } catch {
       return null;
     }
   },
 
   async readFileBytes(
-    path: string,
+    filePath: string,
     maxBytes: number
   ): Promise<Uint8Array | null> {
     let handle: Awaited<ReturnType<typeof open>> | undefined;
     try {
-      handle = await open(path, "r");
+      handle = await open(filePath, "r");
       const { size } = await handle.stat();
       const buffer = new Uint8Array(Math.min(size, maxBytes) + 1);
       let offset = 0;
-      while (offset < buffer.byteLength) {
+      for await (const _attempt of attempts(() => offset < buffer.byteLength)) {
         const { bytesRead } = await handle.read(
           buffer,
           offset,
@@ -264,38 +283,40 @@ export const reviewRuntime: ReviewGitRuntime = {
     } catch {
       return null;
     } finally {
-      await handle?.close().catch(() => {});
+      await handle?.close().catch(() => {
+        // Intentionally empty.
+      });
     }
   },
 
-  async realPath(path: string): Promise<string | null> {
+  async realPath(filePath: string): Promise<string | null> {
     try {
-      return await realpath(path);
+      return await realpath(filePath);
     } catch {
       return null;
     }
   },
 
-  async getFileInfo(basePath, path) {
-    const fullPath = resolvePath(basePath ?? "", path);
+  async getFileInfo(basePath, filePath) {
+    const fullPath = path.resolve(basePath ?? "", filePath);
     try {
       const fileStat = lstatSync(fullPath);
-      return {
+      return await Promise.resolve({
         path: fullPath,
         size: fileStat.size,
         mtimeMs: fileStat.mtimeMs,
         isFile: fileStat.isFile(),
         isSymbolicLink: fileStat.isSymbolicLink(),
-        isExecutable: (fileStat.mode & 0o111) !== 0,
-      };
+        isExecutable: isExecutableMode(fileStat.mode),
+      });
     } catch {
       return null;
     }
   },
 
-  async readLink(path: string): Promise<string | null> {
+  async readLink(filePath: string): Promise<string | null> {
     try {
-      return readlinkSync(path);
+      return await Promise.resolve(readlinkSync(filePath));
     } catch {
       return null;
     }
@@ -303,18 +324,18 @@ export const reviewRuntime: ReviewGitRuntime = {
 };
 
 export const jjRuntime: ReviewJjRuntime = {
-  runJj(
+  async runJj(
     args: string[],
     options?: { cwd?: string | undefined; timeoutMs?: number | undefined }
   ): Promise<GitCommandResult> {
-    return runCommand(
+    return await runCommand(
       "jj",
       [...JJ_COLOR_FREE_ARGS, ...args],
       "jj not found",
       options
     );
   },
-  runJjBytes(
+  async runJjBytes(
     args: string[],
     options?: {
       cwd?: string | undefined;
@@ -322,7 +343,7 @@ export const jjRuntime: ReviewJjRuntime = {
       maxOutputBytes?: number | undefined;
     }
   ): Promise<GitBytesCommandResult> {
-    return runCommandBytes(
+    return await runCommandBytes(
       "jj",
       [...JJ_COLOR_FREE_ARGS, ...args],
       "jj not found",
@@ -334,11 +355,11 @@ export const jjRuntime: ReviewJjRuntime = {
 /** Node Git + GitButler runtime used by the Pi review server. */
 export const gitButlerRuntime: ReviewGitButlerRuntime = {
   ...reviewRuntime,
-  runBut(
+  async runBut(
     args: string[],
     options?: GitCommandOptions
   ): Promise<GitCommandResult> {
-    return runCommand(
+    return await runCommand(
       "but",
       args,
       "but not found",
@@ -356,37 +377,32 @@ const api = createVcsApi([
   createGitProvider(reviewRuntime),
 ]);
 
-export const {
-  detectVcs,
-  detectManagedVcs,
-  vcsOwnsDiffType,
-  getVcsContext,
-  detectRemoteDefaultCompareTarget,
-  prepareLocalReviewDiff,
-  runVcsDiff,
-  getVcsFileContentsForDiff,
-  getVcsFileBytesForDiff,
-  getVcsDiffFingerprint,
-  canStageFiles,
-  stageFile,
-  unstageFile,
-  resolveVcsCwd,
-  vcsSupportsSnapshot,
-  materializeVcsSnapshot,
-} = api;
+export const detectVcs = api.detectVcs.bind(api);
+export const detectManagedVcs = api.detectManagedVcs.bind(api);
+export const vcsOwnsDiffType = api.vcsOwnsDiffType.bind(api);
+export const getVcsContext = api.getVcsContext.bind(api);
+export const detectRemoteDefaultCompareTarget =
+  api.detectRemoteDefaultCompareTarget.bind(api);
+export const prepareLocalReviewDiff = api.prepareLocalReviewDiff.bind(api);
+export const runVcsDiff = api.runVcsDiff.bind(api);
+export const getVcsFileContentsForDiff =
+  api.getVcsFileContentsForDiff.bind(api);
+export const getVcsFileBytesForDiff = api.getVcsFileBytesForDiff.bind(api);
+export const getVcsDiffFingerprint = api.getVcsDiffFingerprint.bind(api);
+export const canStageFiles = api.canStageFiles.bind(api);
+export const stageFile = api.stageFile.bind(api);
+export const unstageFile = api.unstageFile.bind(api);
+export const resolveVcsCwd = api.resolveVcsCwd.bind(api);
+export const vcsSupportsSnapshot = api.vcsSupportsSnapshot.bind(api);
+export const materializeVcsSnapshot = api.materializeVcsSnapshot.bind(api);
 
-export { resolveAvailableDiffType, resolveInitialDiffType };
-export type { VcsSelection };
+export const getGitContext = async (cwd?: string): Promise<GitContext> =>
+  await getGitContextCore(reviewRuntime, cwd);
 
-export function getGitContext(cwd?: string): Promise<GitContext> {
-  return getGitContextCore(reviewRuntime, cwd);
-}
-
-export function runGitDiff(
+export const runGitDiff = async (
   diffType: DiffType,
   defaultBranch = "main",
   cwd?: string,
   options?: GitDiffOptions
-): Promise<DiffResult> {
-  return runGitDiffCore(reviewRuntime, diffType, defaultBranch, cwd, options);
-}
+): Promise<DiffResult> =>
+  await runGitDiffCore(reviewRuntime, diffType, defaultBranch, cwd, options);

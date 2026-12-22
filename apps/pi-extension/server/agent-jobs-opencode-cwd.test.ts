@@ -17,9 +17,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { fromCallback } from "../generated/ai/types.ts";
 import {
   buildMarkerCommand,
   MARKER_ENGINES,
@@ -34,14 +36,16 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
       // the fake binary relies on a shebang
     }
 
-    const root = mkdtempSync(join(tmpdir(), "plannotator-pi-opencode-cwd-"));
-    const binDir = join(root, "bin");
-    const reviewCwd = join(root, "review-checkout");
-    const serverCwd = join(root, "server-cwd");
+    const root = mkdtempSync(
+      path.join(tmpdir(), "plannotator-pi-opencode-cwd-")
+    );
+    const binDir = path.join(root, "bin");
+    const reviewCwd = path.join(root, "review-checkout");
+    const serverCwd = path.join(root, "server-cwd");
     for (const dir of [binDir, reviewCwd, serverCwd]) {
       mkdirSync(dir);
     }
-    const fake = join(binDir, "opencode");
+    const fake = path.join(binDir, "opencode");
     // A bun script, not /bin/sh: a POSIX shell rewrites an inherited PWD that does
     // not name its real directory, which would hide exactly the leak this guards.
     writeFileSync(
@@ -68,7 +72,7 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
     try {
       let stdout: string | undefined;
       let done: (() => void) | undefined;
-      const completed = new Promise<void>((resolve) => {
+      const completed = fromCallback((resolve) => {
         done = resolve;
       });
       const handler = createAgentJobHandler({
@@ -83,29 +87,36 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
             undefined,
             reviewCwd
           );
-          return {
+          return await Promise.resolve({
             command,
             prompt: "review this",
             cwd: reviewCwd,
             captureStdout: true,
-          };
+          });
         },
         async onJobComplete(_job, meta) {
-          stdout = meta.stdout;
+          ({ stdout } = meta);
           done?.();
+          await Promise.resolve();
         },
       });
-      server.on("request", async (req, res) => {
+      const answer = async (
+        req: IncomingMessage,
+        res: ServerResponse
+      ): Promise<void> => {
         if (!(await handler.handle(req, res, requestUrl(req)))) {
           res.writeHead(404);
           res.end();
         }
+      };
+      server.on("request", (req, res) => {
+        void answer(req, res);
       });
-      await new Promise<void>((resolve) => {
+      await fromCallback((resolve) => {
         server.listen(0, "127.0.0.1", resolve);
       });
       const address = server.address();
-      if (!address || typeof address === "string") {
+      if (address === null || typeof address === "string") {
         throw new Error("no port");
       }
 
@@ -125,7 +136,7 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
       const args = lines.slice(2).map((line) => line.replace(/^ARG:/u, ""));
       expect(args[0]).toBe("run");
       expect(args).not.toContain("--dir");
-      expect(args[args.length - 1]).toBe("review this");
+      expect(args.at(-1)).toBe("review this");
       handler.killAll();
     } finally {
       process.env.PATH = realPath;
@@ -134,7 +145,7 @@ describe("pi agent jobs: OpenCode runs in the review's cwd (#1609)", () => {
       } else {
         process.env.PWD = realPwd;
       }
-      await new Promise<void>((resolve) => {
+      await fromCallback((resolve) => {
         server.close(() => {
           resolve();
         });

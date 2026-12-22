@@ -16,7 +16,7 @@ import {
 } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import {
   buildPlanFileRule,
@@ -25,6 +25,7 @@ import {
   getPlanToolName,
 } from "../generated/prompts.ts";
 import { generateSlug, getPlanVersionPath } from "../generated/storage.ts";
+import { hasText, required } from "../values.ts";
 import { detectProjectName } from "./project.ts";
 import { startPlanReviewServer } from "./server-plan.ts";
 
@@ -44,7 +45,7 @@ beforeEach(() => {
   for (const key of ENV_KEYS) {
     saved[key] = process.env[key];
   }
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-plan-answered-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-plan-answered-"));
   tempDirs.push(dir);
   process.env.PLANNOTATOR_DATA_DIR = dir;
   process.env.PLANNOTATOR_AI = "disabled";
@@ -56,9 +57,9 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = saved[key]!;
+      process.env[key] = required(saved[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -72,8 +73,8 @@ afterAll(() => {
   const project = detectProjectName();
   for (const plan of createdPlans) {
     const versionPath = getPlanVersionPath(project, generateSlug(plan), 1);
-    if (versionPath) {
-      rmSync(join(versionPath, ".."), { recursive: true, force: true });
+    if (hasText(versionPath)) {
+      rmSync(path.join(versionPath, ".."), { recursive: true, force: true });
     }
   }
 });
@@ -107,9 +108,11 @@ const piMessage = (decision: { feedback?: string; answersOnly?: boolean }) =>
     {
       toolName: getPlanToolName("pi"),
       planFileRule: buildPlanFileRule(getPlanToolName("pi"), "PLAN.md"),
-      feedback: decision.feedback || "Plan rejected. Please revise.",
+      feedback: hasText(decision.feedback)
+        ? decision.feedback
+        : "Plan rejected. Please revise.",
     },
-    { answersOnly: decision.answersOnly }
+    { answersOnly: decision.answersOnly ?? false }
   );
 
 describe("pi plan /api/deny answersOnly", () => {

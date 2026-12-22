@@ -8,8 +8,16 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createServer } from "node:http";
-import type { Server } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
+import {
+  requireRecord,
+  inOrder,
+  fromCallback,
+  records,
+} from "../generated/ai/types.ts";
+import { requireText, jsonRecord, at } from "../test-support.ts";
+import { required } from "../values.ts";
 import { createExternalAnnotationHandler } from "./external-annotations.ts";
 import { requestUrl } from "./helpers.ts";
 
@@ -18,19 +26,26 @@ describe("pi external annotations: PATCH inReplyTo", () => {
   let server: Server;
   let base = "";
 
+  const answer = async (
+    req: IncomingMessage,
+    res: ServerResponse
+  ): Promise<void> => {
+    const handled = await handler.handle(req, res, requestUrl(req));
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  };
+
   beforeAll(async () => {
-    server = createServer(async (req, res) => {
-      const handled = await handler.handle(req, res, requestUrl(req));
-      if (!handled) {
-        res.writeHead(404);
-        res.end();
-      }
+    server = createServer((req, res) => {
+      void answer(req, res);
     });
-    await new Promise<void>((resolve) => {
+    await fromCallback((resolve) => {
       server.listen(0, "127.0.0.1", resolve);
     });
     const address = server.address();
-    if (!address || typeof address === "string") {
+    if (address === null || typeof address === "string") {
       throw new Error("no port");
     }
     base = `http://127.0.0.1:${address.port}`;
@@ -51,10 +66,7 @@ describe("pi external annotations: PATCH inReplyTo", () => {
     );
     return {
       status: res.status,
-      body: (await res.json()) as {
-        error?: string;
-        annotation?: { inReplyTo?: string };
-      },
+      body: await jsonRecord(res),
     };
   };
 
@@ -67,7 +79,7 @@ describe("pi external annotations: PATCH inReplyTo", () => {
       });
       return {
         status: res.status,
-        body: (await res.json()) as { ids?: string[]; error?: string },
+        body: await jsonRecord(res),
       };
     };
     const anchor = {
@@ -86,13 +98,12 @@ describe("pi external annotations: PATCH inReplyTo", () => {
       diagramAnchor: anchor,
     });
     expect(ok.status).toBe(201);
-    const snapshot = (await (
-      await fetch(`${base}/api/external-annotations`)
-    ).json()) as {
-      annotations: { id: string; diagramAnchor?: unknown }[];
-    };
+    const response = await fetch(`${base}/api/external-annotations`);
+    const snapshot = await jsonRecord(response);
     expect(
-      snapshot.annotations.find((a) => a.id === ok.body.ids?.[0])?.diagramAnchor
+      records(snapshot.annotations).find(
+        (a) => a.id === at(ok, "body", "ids", 0)
+      )?.diagramAnchor
     ).toEqual(anchor);
 
     const bad = await post({
@@ -118,20 +129,25 @@ describe("pi external annotations: PATCH inReplyTo", () => {
     }
     const [first, second] = added.ids;
 
-    expect((await patch(first, { inReplyTo: first })).status).toBe(400);
-    expect((await patch(first, { inReplyTo: "nope" })).status).toBe(400);
-    expect((await patch(first, { inReplyTo: 7 })).status).toBe(400);
+    const response = await patch(required(first), { inReplyTo: first });
+    expect(response.status).toBe(400);
+    const nextResponse = await patch(required(first), { inReplyTo: "nope" });
+    expect(nextResponse.status).toBe(400);
+    const thirdResponse = await patch(required(first), { inReplyTo: 7 });
+    expect(thirdResponse.status).toBe(400);
 
-    const ok = await patch(second, { inReplyTo: first });
+    const ok = await patch(required(second), { inReplyTo: first });
     expect(ok.status).toBe(200);
-    expect(ok.body.annotation?.inReplyTo).toBe(first);
+    expect(at(ok, "body", "annotation", "inReplyTo")).toBe(first);
 
-    const cycle = await patch(first, { inReplyTo: second });
+    const cycle = await patch(required(first), { inReplyTo: second });
     expect(cycle.status).toBe(400);
     expect(cycle.body.error).toContain("cycle");
 
-    expect((await patch(second, { inReplyTo: null })).status).toBe(200);
-    expect((await patch(second, { text: "still fine" })).status).toBe(200);
+    const fourthResponse = await patch(required(second), { inReplyTo: null });
+    expect(fourthResponse.status).toBe(200);
+    const fifthResponse = await patch(required(second), { text: "still fine" });
+    expect(fifthResponse.status).toBe(200);
   });
 });
 
@@ -147,22 +163,29 @@ describe("pi external annotations: PATCH body validation", () => {
   let server: Server;
   let base = "";
 
+  const answer = async (
+    req: IncomingMessage,
+    res: ServerResponse
+  ): Promise<void> => {
+    const url = requestUrl(req);
+    const forReview = url.searchParams.get("mode") === "review";
+    const target = forReview ? reviewHandler : handler;
+    const handled = await target.handle(req, res, url);
+    if (!handled) {
+      res.writeHead(404);
+      res.end();
+    }
+  };
+
   beforeAll(async () => {
-    server = createServer(async (req, res) => {
-      const url = requestUrl(req);
-      const forReview = url.searchParams.get("mode") === "review";
-      const target = forReview ? reviewHandler : handler;
-      const handled = await target.handle(req, res, url);
-      if (!handled) {
-        res.writeHead(404);
-        res.end();
-      }
+    server = createServer((req, res) => {
+      void answer(req, res);
     });
-    await new Promise<void>((resolve) => {
+    await fromCallback((resolve) => {
       server.listen(0, "127.0.0.1", resolve);
     });
     const address = server.address();
-    if (!address || typeof address === "string") {
+    if (address === null || typeof address === "string") {
       throw new Error("no port");
     }
     base = `http://127.0.0.1:${address.port}`;
@@ -192,10 +215,7 @@ describe("pi external annotations: PATCH body validation", () => {
     );
     return {
       status: res.status,
-      body: (await res.json()) as {
-        error?: string;
-        annotation?: Record<string, unknown>;
-      },
+      body: await jsonRecord(res),
     };
   };
 
@@ -209,41 +229,41 @@ describe("pi external annotations: PATCH body validation", () => {
   };
 
   test("refuses every malformed diagramAnchor and leaves the stored one intact", async () => {
-    const id = seed(handler, {
-      source: "linter",
-      type: "COMMENT",
-      text: "external finding",
-      originalText: "Approve?",
-      diagramAnchor: VALID_ANCHOR,
-    });
+    const id = required(
+      seed(handler, {
+        source: "linter",
+        type: "COMMENT",
+        text: "external finding",
+        originalText: "Approve?",
+        diagramAnchor: VALID_ANCHOR,
+      })
+    );
 
     const nulled = await patch(id, { diagramAnchor: null });
     expect(nulled.status).toBe(400);
     expect(nulled.body.error).toContain("diagramAnchor");
 
-    for (const bad of [
+    for await (const bad of inOrder([
       "nope",
       7,
       {},
       [],
       { ...VALID_ANCHOR, v: 2 },
       { ...VALID_ANCHOR, family: "not-a-family" },
-    ]) {
-      expect((await patch(id, { diagramAnchor: bad })).status).toBe(400);
+    ])) {
+      const response = await patch(id, { diagramAnchor: bad });
+      expect(response.status).toBe(400);
     }
 
-    const snapshot = (await (
-      await fetch(`${base}/api/external-annotations`)
-    ).json()) as {
-      annotations: { id: string; diagramAnchor?: unknown }[];
-    };
+    const nextResponse = await fetch(`${base}/api/external-annotations`);
+    const snapshot = await jsonRecord(nextResponse);
     expect(
-      snapshot.annotations.find((a) => a.id === id)?.diagramAnchor
+      records(snapshot.annotations).find((a) => a.id === id)?.diagramAnchor
     ).toEqual(VALID_ANCHOR);
   });
 
   test("normalizes an accepted anchor and validates the other fields", async () => {
-    const id = seed(handler, { source: "linter", text: "note" });
+    const id = required(seed(handler, { source: "linter", text: "note" }));
 
     const ok = await patch(id, {
       diagramAnchor: {
@@ -253,56 +273,63 @@ describe("pi external annotations: PATCH body validation", () => {
       },
     });
     expect(ok.status).toBe(200);
-    const stored = ok.body.annotation?.diagramAnchor as Record<string, unknown>;
-    expect((stored.label as string).length).toBe(400);
+    const stored = requireRecord(at(ok, "body", "annotation", "diagramAnchor"));
+    expect(requireText(stored.label).length).toBe(400);
     expect(stored).not.toHaveProperty("stowaway");
 
-    expect(
-      (
-        await patch(id, {
-          diagramAnchor: { ...VALID_ANCHOR, sourceLine: [-3, -3] },
-        })
-      ).status
-    ).toBe(200);
-    expect((await patch(id, { htmlAnchor: { tagName: "div" } })).status).toBe(
-      400
-    );
-    expect(
-      (await patch(id, { htmlAnchor: { selector: "#a", tagName: "div" } }))
-        .status
-    ).toBe(200);
-    expect((await patch(id, { elementContext: { id: "no-tag" } })).status).toBe(
-      400
-    );
-    expect((await patch(id, { images: [{ name: "a" }] })).status).toBe(400);
-    expect((await patch(id, { type: "NOT_A_TYPE" })).status).toBe(400);
-    expect((await patch(id, { text: 7 })).status).toBe(400);
-    expect((await patch(id, [{ text: "x" }])).status).toBe(400);
+    const response = await patch(id, {
+      diagramAnchor: { ...VALID_ANCHOR, sourceLine: [-3, -3] },
+    });
+    expect(response.status).toBe(200);
+    const nextResponse = await patch(id, { htmlAnchor: { tagName: "div" } });
+    expect(nextResponse.status).toBe(400);
+    const thirdResponse = await patch(id, {
+      htmlAnchor: { selector: "#a", tagName: "div" },
+    });
+    expect(thirdResponse.status).toBe(200);
+    const fourthResponse = await patch(id, {
+      elementContext: { id: "no-tag" },
+    });
+    expect(fourthResponse.status).toBe(400);
+    const fifthResponse = await patch(id, { images: [{ name: "a" }] });
+    expect(fifthResponse.status).toBe(400);
+    const sixthResponse = await patch(id, { type: "NOT_A_TYPE" });
+    expect(sixthResponse.status).toBe(400);
+    const seventhResponse = await patch(id, { text: 7 });
+    expect(seventhResponse.status).toBe(400);
+    const eighthResponse = await patch(id, [{ text: "x" }]);
+    expect(eighthResponse.status).toBe(400);
 
     const dropped = await patch(id, {
       text: "edited",
       notAField: { deep: true },
     });
     expect(dropped.status).toBe(200);
-    expect(dropped.body.annotation?.text).toBe("edited");
+    expect(at(dropped, "body", "annotation", "text")).toBe("edited");
     expect(dropped.body.annotation).not.toHaveProperty("notAField");
   });
 
   test("review mode keeps its own field set", async () => {
-    const id = seed(reviewHandler, {
-      source: "linter",
-      filePath: "a.ts",
-      lineStart: 1,
-      lineEnd: 1,
-      text: "note",
-    });
-    expect(
-      (await patch(id, { severity: "catastrophic" }, "review")).status
-    ).toBe(400);
-    expect((await patch(id, { severity: "nit" }, "review")).status).toBe(200);
-    expect(
-      (await patch(id, { decorations: ["explode"] }, "review")).status
-    ).toBe(400);
-    expect((await patch(id, { lineStart: "3" }, "review")).status).toBe(400);
+    const id = required(
+      seed(reviewHandler, {
+        source: "linter",
+        filePath: "a.ts",
+        lineStart: 1,
+        lineEnd: 1,
+        text: "note",
+      })
+    );
+    const response = await patch(id, { severity: "catastrophic" }, "review");
+    expect(response.status).toBe(400);
+    const nextResponse = await patch(id, { severity: "nit" }, "review");
+    expect(nextResponse.status).toBe(200);
+    const thirdResponse = await patch(
+      id,
+      { decorations: ["explode"] },
+      "review"
+    );
+    expect(thirdResponse.status).toBe(400);
+    const fourthResponse = await patch(id, { lineStart: "3" }, "review");
+    expect(fourthResponse.status).toBe(400);
   });
 });

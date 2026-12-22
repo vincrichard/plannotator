@@ -2,8 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "types": ["bun-types", "node"]
   },
-  "include": ["*.ts", "server/**/*.ts", "todo-providers/**/*.ts"],
-  "exclude": ["**/*.test.ts"]
+  "include": ["*.ts", "server/**/*.ts", "todo-providers/**/*.ts"]
 }

@@ -21,7 +21,7 @@ export interface TodoProvider {
    * `items` is not a no-op: it still reconciles against `planId`'s previously
    * synced state, closing any todos this call no longer lists.
    */
-  sync(items: ChecklistItem[], planId: string): Promise<void>;
+  sync: (items: ChecklistItem[], planId: string) => Promise<void>;
 }
 
 /** Host facts a provider needs. Kept narrow so providers stay testable. */

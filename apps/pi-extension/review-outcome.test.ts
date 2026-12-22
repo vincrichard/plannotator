@@ -15,10 +15,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import { classifyReviewOutcome } from "./review-outcome.ts";
 import { startReviewServer } from "./server/server-review.ts";
+import { required } from "./values.ts";
 
 const ENV_KEYS = [
   "PLANNOTATOR_AI",
@@ -42,7 +43,9 @@ const sandbox = (): void => {
   process.env.PLANNOTATOR_REMOTE = "0";
   process.env.PLANNOTATOR_BROWSER = "/usr/bin/true";
   delete process.env.PLANNOTATOR_PORT;
-  const dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-review-outcome-"));
+  const dataDir = mkdtempSync(
+    path.join(tmpdir(), "plannotator-pi-review-outcome-")
+  );
   tempDirs.push(dataDir);
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
 };
@@ -50,9 +53,9 @@ const sandbox = (): void => {
 afterEach(() => {
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = saved[key]!;
+      process.env[key] = required(saved[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {

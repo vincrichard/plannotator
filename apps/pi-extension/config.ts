@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+
+import { hasText, isJsonObject } from "./values.ts";
 
 export type PhaseName = "planning" | "executing" | "reviewing";
 export type RuntimePhase = PhaseName | "idle";
@@ -72,10 +73,7 @@ export interface PromptRenderResult {
   unknownVariables: string[];
 }
 
-const INTERNAL_CONFIG_PATH = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "plannotator.json"
-);
+const INTERNAL_CONFIG_PATH = path.join(import.meta.dirname, "plannotator.json");
 const PHASES: PhaseName[] = ["planning", "executing", "reviewing"];
 /**
  * Thinking levels accepted in plannotator.json, in Pi's own order.
@@ -101,37 +99,32 @@ export const THINKING_LEVELS = [
 
 export type ConfiguredThinkingLevel = (typeof THINKING_LEVELS)[number];
 
-const THINKING_LEVEL_SET = new Set<string>(THINKING_LEVELS);
-
 type AcceptedThinkingLevel<T extends ConfiguredThinkingLevel> = T;
 /** Compile-time assertion: adding a level to Pi's `ThinkingLevel` fails here until it is listed above. */
 export type AllPiThinkingLevelsAccepted = AcceptedThinkingLevel<ThinkingLevel>;
 
 const getAgentConfigDir = (): string => {
   const envDir = process.env.PI_CODING_AGENT_DIR;
-  if (envDir) {
+  if (hasText(envDir)) {
     return envDir;
   }
-  return join(
-    process.env.HOME || process.env.USERPROFILE || homedir(),
+  return path.join(
+    (process.env.HOME ?? "") || (process.env.USERPROFILE ?? "") || homedir(),
     ".pi",
     "agent"
   );
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const readJsonFile = (path: string): { data?: unknown; error?: string } => {
-  if (!existsSync(path)) {
+const readJsonFile = (file: string): { data?: unknown; error?: string } => {
+  if (!existsSync(file)) {
     return {};
   }
 
   try {
-    return { data: JSON.parse(readFileSync(path, "utf-8")) };
+    return { data: JSON.parse(readFileSync(file, "utf-8")) };
   } catch (error) {
     return {
-      error: `Failed to parse ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      error: `Failed to parse ${file}: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
 };
@@ -140,7 +133,7 @@ const normalizeModel = (value: unknown): PhaseModelRef | null | undefined => {
   if (value === null) {
     return null;
   }
-  if (!isRecord(value)) {
+  if (!isJsonObject(value)) {
     return undefined;
   }
 
@@ -177,8 +170,9 @@ const normalizeThinking = (
     if (!trimmed) {
       return null;
     }
-    if (THINKING_LEVEL_SET.has(trimmed)) {
-      return trimmed as ConfiguredThinkingLevel;
+    const level = THINKING_LEVELS.find((known) => known === trimmed);
+    if (level !== undefined) {
+      return level;
     }
   }
 
@@ -235,7 +229,7 @@ const normalizeProfile = (
   if (raw === null) {
     return null;
   }
-  if (!isRecord(raw)) {
+  if (!isJsonObject(raw)) {
     return undefined;
   }
 
@@ -363,19 +357,36 @@ const mergeConfig = (
   };
 };
 
+/** Where a config file still uses the obsolete `systemPrompt` key. */
+const scopesWithSystemPrompt = (raw: Record<string, unknown>): string[] => {
+  const scopes: string[] = [];
+  if (isJsonObject(raw.defaults) && "systemPrompt" in raw.defaults) {
+    scopes.push("defaults");
+  }
+  if (isJsonObject(raw.phases)) {
+    for (const phase of PHASES) {
+      const phaseRaw = raw.phases[phase];
+      if (isJsonObject(phaseRaw) && "systemPrompt" in phaseRaw) {
+        scopes.push(`phases.${phase}`);
+      }
+    }
+  }
+  return scopes;
+};
+
 const loadConfigSource = (
-  path: string
+  file: string
 ): {
   config: PlannotatorConfig;
   warnings: string[];
 } => {
-  const parsed = readJsonFile(path);
-  if (parsed.error) {
+  const parsed = readJsonFile(file);
+  if (hasText(parsed.error)) {
     return { config: {}, warnings: [parsed.error] };
   }
 
   const raw = parsed.data;
-  if (!isRecord(raw)) {
+  if (!isJsonObject(raw)) {
     return { config: {}, warnings: [] };
   }
 
@@ -391,12 +402,12 @@ const loadConfigSource = (
     // Unrecognized values fall through to the inherited value (ultimately
     // "automatic"), so say so instead of silently ignoring the key.
     warnings.push(
-      `Ignoring unknown executionMode ${JSON.stringify(raw.executionMode)} in ${path}: expected "automatic" or "external". Falling back to automatic.`
+      `Ignoring unknown executionMode ${JSON.stringify(raw.executionMode)} in ${file}: expected "automatic" or "external". Falling back to automatic.`
     );
   }
   if ("defaults" in raw) {
     const defaults = normalizeProfile(raw.defaults, {
-      path,
+      path: file,
       scope: "defaults",
       warnings,
     });
@@ -405,11 +416,11 @@ const loadConfigSource = (
     }
   }
 
-  if ("phases" in raw && isRecord(raw.phases)) {
+  if ("phases" in raw && isJsonObject(raw.phases)) {
     const phases: Partial<Record<PhaseName, PhaseProfile | null>> = {};
     for (const phase of PHASES) {
       const normalized = normalizeProfile(raw.phases[phase], {
-        path,
+        path: file,
         scope: `phases.${phase}`,
         warnings,
       });
@@ -424,21 +435,10 @@ const loadConfigSource = (
 
   // Plannotator no longer modifies Pi's system prompt (#922). The old
   // systemPrompt key is ignored; say so once instead of silently dropping it.
-  const obsoleteScopes: string[] = [];
-  if (isRecord(raw.defaults) && "systemPrompt" in raw.defaults) {
-    obsoleteScopes.push("defaults");
-  }
-  if (isRecord(raw.phases)) {
-    for (const phase of PHASES) {
-      const phaseRaw = raw.phases[phase];
-      if (isRecord(phaseRaw) && "systemPrompt" in phaseRaw) {
-        obsoleteScopes.push(`phases.${phase}`);
-      }
-    }
-  }
+  const obsoleteScopes = scopesWithSystemPrompt(raw);
   if (obsoleteScopes.length > 0) {
     warnings.push(
-      `Ignoring obsolete "systemPrompt" under ${obsoleteScopes.join(", ")} in ${path}: Plannotator no longer modifies the system prompt. Rename the key to "instructions" to deliver the text as a phase-entry message instead.`
+      `Ignoring obsolete "systemPrompt" under ${obsoleteScopes.join(", ")} in ${file}: Plannotator no longer modifies the system prompt. Rename the key to "instructions" to deliver the text as a phase-entry message instead.`
     );
   }
 
@@ -464,11 +464,11 @@ export const loadPlannotatorConfig = (
   const internal = loadConfigSource(INTERNAL_CONFIG_PATH);
   warnings.push(...internal.warnings);
 
-  const globalPath = join(getAgentConfigDir(), "plannotator.json");
+  const globalPath = path.join(getAgentConfigDir(), "plannotator.json");
   const globalConfig = loadConfigSource(globalPath);
   warnings.push(...globalConfig.warnings);
 
-  const projectPath = join(cwd, ".pi", "plannotator.json");
+  const projectPath = path.join(cwd, ".pi", "plannotator.json");
   const projectConfig = options.projectTrusted
     ? loadConfigSource(projectPath)
     : { config: {}, warnings: [] };
@@ -516,30 +516,30 @@ export const resolvePhaseProfile = (
   };
 };
 
-function resolveModel(
+const resolveModel = (
   base: PhaseModelRef | null | undefined,
   override: PhaseModelRef | null | undefined
-): PhaseModelRef | undefined {
+): PhaseModelRef | undefined => {
   if (override !== undefined) {
     return override ?? undefined;
   }
   return base ?? undefined;
-}
+};
 
-function resolveThinking(
+const resolveThinking = (
   base: ConfiguredThinkingLevel | null | undefined,
   override: ConfiguredThinkingLevel | null | undefined
-): ConfiguredThinkingLevel | undefined {
+): ConfiguredThinkingLevel | undefined => {
   if (override !== undefined) {
     return override ?? undefined;
   }
   return base ?? undefined;
-}
+};
 
-function resolveTools(
+const resolveTools = (
   base: string[] | null | undefined,
   override: string[] | null | undefined
-): string[] | undefined {
+): string[] | undefined => {
   if (override !== undefined) {
     if (override === null) {
       return [];
@@ -550,12 +550,12 @@ function resolveTools(
     return [];
   }
   return base ? [...base] : undefined;
-}
+};
 
-function resolveString(
+const resolveString = (
   base: string | null | undefined,
   override: string | null | undefined
-): string | undefined {
+): string | undefined => {
   if (override !== undefined) {
     if (override === null || override === "") {
       return undefined;
@@ -563,7 +563,7 @@ function resolveString(
     return override;
   }
   return base ?? undefined;
-}
+};
 
 export const buildPromptVariables = (options: {
   planFilePath: string;
@@ -593,12 +593,13 @@ export const renderTemplate = (
   vars: PromptVariables
 ): PromptRenderResult => {
   const unknownVariables = new Set<string>();
+  const values: Record<string, string | number> = { ...vars };
   const text = template.replaceAll(
-    /\$\{([a-zA-Z0-9_]+)\}/gu,
+    /\$\{(?<name>[a-zA-Z0-9_]+)\}/gu,
     (_match, key: string) => {
-      if (key in vars) {
-        const value = vars[key as keyof PromptVariables];
-        return value === undefined || value === null ? "" : String(value);
+      if (key in values) {
+        const value = values[key];
+        return value === undefined ? "" : String(value);
       }
       unknownVariables.add(key);
       return "";

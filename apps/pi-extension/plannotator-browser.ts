@@ -7,12 +7,13 @@ import {
   statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import path from "node:path";
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import { BROWSER_SESSION_STOPPED } from "./browser-session-error.ts";
 import type { SessionBridge } from "./generated/ai/session-bridge.ts";
+import { fromCallback } from "./generated/ai/types.ts";
 import type { AnnotateBundleFile } from "./generated/annotate-bundle.ts";
 import {
   loadConfig,
@@ -21,7 +22,6 @@ import {
 } from "./generated/config.ts";
 import type { HostControl } from "./generated/host-control.ts";
 import { resolvePatchBacking } from "./generated/patch-backing.ts";
-import type { PatchBacking } from "./generated/patch-backing.ts";
 import {
   getMRLabel,
   getMRNumberLabel,
@@ -41,15 +41,11 @@ import type { WorktreePool } from "./generated/worktree-pool.ts";
 import {
   fetchRef,
   createWorktree,
-  removeWorktree,
   ensureObjectAvailable,
 } from "./generated/worktree.ts";
 import {
   getPlanBrowserHtml,
   getReviewBrowserHtml,
-  getStartupErrorMessage,
-  hasPlanBrowserHtml,
-  hasReviewBrowserHtml,
 } from "./plannotator-browser-runtime.ts";
 import {
   prepareLocalReviewDiff,
@@ -71,6 +67,7 @@ import type { DiffType, PlanServerResult, VcsSelection } from "./server.ts";
 import { openBrowser, isRemoteSession } from "./server/network.ts";
 import { parsePRUrl, checkPRAuth, fetchPR } from "./server/pr.ts";
 import { detectProjectName } from "./server/project.ts";
+import { hasText, nonEmpty } from "./values.ts";
 
 export { getLastAssistantMessageText } from "./assistant-message.ts";
 export {
@@ -180,12 +177,16 @@ const activeBrowserSessionStops = new Map<() => void, number>();
 
 const registerSessionStop = (stop: () => void): (() => void) => {
   activeBrowserSessionStops.set(stop, Date.now());
-  return () => activeBrowserSessionStops.delete(stop);
+  return () => {
+    activeBrowserSessionStops.delete(stop);
+  };
 };
 
 // Exception-safe: one broken stop must not shield the remaining sessions.
 const runSessionStops = (stops: Iterable<() => void>): void => {
-  for (const stop of [...stops]) {
+  // A stop unregisters itself, so walk a copy.
+  const copy = [...stops];
+  for (const stop of copy) {
     try {
       stop();
     } catch (error) {
@@ -216,7 +217,7 @@ const setCodeReviewProgress = (
 ): void => {
   ctx.ui.setStatus(
     CODE_REVIEW_PROGRESS_STATUS,
-    message ? ctx.ui.theme.fg("accent", message) : undefined
+    hasText(message) ? ctx.ui.theme.fg("accent", message) : undefined
   );
 };
 
@@ -235,10 +236,11 @@ export interface PlanReviewBrowserSession extends BrowserDecisionSession<PlanRev
   closeKeepingDraft?: PlanServerResult["closeKeepingDraft"];
 }
 
-const delay = (ms: number): Promise<void> =>
-  new Promise((resolvePromise) => {
+const delay = async (ms: number): Promise<void> => {
+  await fromCallback((resolvePromise) => {
     setTimeout(resolvePromise, ms);
   });
+};
 
 // Both fixed-port bind failures from listenOnPort: a single busy port and an
 // exhausted explicit range.
@@ -297,6 +299,35 @@ const openBrowserForServer = async (
   }
 };
 
+/** Open the browser for a session nobody awaits: a failure is logged, never thrown. */
+const announceServer = async (
+  serverUrl: string,
+  ctx: ExtensionContext
+): Promise<void> => {
+  try {
+    await openBrowserForServer(serverUrl, ctx);
+  } catch (error) {
+    console.error(
+      `Plannotator: could not announce the browser URL ${serverUrl}: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
+
+/** The sharing options every server takes, read from the config and the environment. */
+const sharingOptions = (): {
+  sharingEnabled: boolean;
+  shareBaseUrl?: string;
+  pasteApiUrl?: string;
+} => {
+  const shareBaseUrl = nonEmpty(process.env.PLANNOTATOR_SHARE_URL);
+  const pasteApiUrl = nonEmpty(process.env.PLANNOTATOR_PASTE_URL);
+  return {
+    sharingEnabled: resolveSharingEnabled(loadConfig()),
+    ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
+    ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
+  };
+};
+
 const buildLocalWorkspaceReview = async (
   root: string,
   options: {
@@ -308,7 +339,8 @@ const buildLocalWorkspaceReview = async (
   await WorkspaceReviewSession.create(
     {
       async detectVcsType(cwd?: string) {
-        return (await detectManagedVcs(cwd))?.id;
+        const result = await detectManagedVcs(cwd);
+        return result?.id;
       },
       getVcsContext,
       runVcsDiff,
@@ -340,10 +372,10 @@ const openBrowserAndWait = async <T>(
   }
 };
 
-async function waitForDecisionWithCleanup<T>(
+const waitForDecisionWithCleanup = async <T>(
   server: { url: string; stop: () => void },
   waitForResult: () => Promise<T>
-): Promise<T> {
+): Promise<T> => {
   try {
     const result = await waitForResult();
     await delay(1500);
@@ -351,7 +383,7 @@ async function waitForDecisionWithCleanup<T>(
   } finally {
     server.stop();
   }
-}
+};
 
 export const startBrowserDecisionSession = <T>(
   server: { url: string; stop: () => void; hostControl?: HostControl },
@@ -374,7 +406,7 @@ export const startBrowserDecisionSession = <T>(
     stopReject = undefined;
   };
   const unregister = registerSessionStop(stop);
-  if (signal?.aborted) {
+  if (signal?.aborted === true) {
     // An already-cancelled tool must never open a tab: stop before launch.
     stop();
   } else {
@@ -383,24 +415,20 @@ export const startBrowserDecisionSession = <T>(
     // Nothing may escape: an unhandled rejection here (a launcher that failed,
     // or a `ctx` invalidated by a session replacement while the browser was
     // opening) is an uncaught error that kills the whole pi process.
-    void openBrowserForServer(server.url, ctx).catch((error: unknown) => {
-      console.error(
-        `Plannotator: could not announce the browser URL ${server.url}: ${error instanceof Error ? error.message : String(error)}`
-      );
-    });
+    void announceServer(server.url, ctx);
   }
 
   return {
     url: server.url,
-    waitForDecision: () => {
+    waitForDecision: async () => {
       if (decisionPromise) {
-        return decisionPromise;
+        return await decisionPromise;
       }
       if (stopped) {
-        return Promise.reject(createStoppedError());
+        return await Promise.reject(createStoppedError());
       }
       decisionPromise = (async () => {
-        const stoppedPromise = new Promise<never>((_, reject) => {
+        const stoppedPromise = fromCallback<never>((_, reject) => {
           stopReject = reject;
         });
         try {
@@ -412,7 +440,7 @@ export const startBrowserDecisionSession = <T>(
           stop();
         }
       })();
-      return decisionPromise;
+      return await decisionPromise;
     },
     stop,
     ...(server.hostControl ? { hostControl: server.hostControl } : {}),
@@ -437,23 +465,20 @@ export const startPlanReviewBrowserSession = async (
     );
   }
 
-  const shareBaseUrl = process.env.PLANNOTATOR_SHARE_URL || undefined;
-  const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
-  const server = await startServerWithSelfPreemption(() =>
-    startPlanReviewServer({
-      plan: planContent,
-      htmlContent: planHtmlContent,
-      origin: "pi",
-      sharingEnabled: resolveSharingEnabled(loadConfig()),
-      ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
-      ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
-      ...(options.sessionBridge === undefined
-        ? {}
-        : { sessionBridge: options.sessionBridge }),
-      ...(options.planRevisions === undefined
-        ? {}
-        : { planRevisions: options.planRevisions }),
-    })
+  const server = await startServerWithSelfPreemption(
+    async () =>
+      await startPlanReviewServer({
+        plan: planContent,
+        htmlContent: planHtmlContent,
+        origin: "pi",
+        ...sharingOptions(),
+        ...(options.sessionBridge === undefined
+          ? {}
+          : { sessionBridge: options.sessionBridge }),
+        ...(options.planRevisions === undefined
+          ? {}
+          : { planRevisions: options.planRevisions }),
+      })
   );
 
   const session = startBrowserDecisionSession(
@@ -498,21 +523,622 @@ export const openCodeReview = async (
   return await session.waitForDecision();
 };
 
-export async function startCodeReviewBrowserSession(
+export const startCodeReviewBrowserSession = async (
   ctx: ExtensionContext,
   options: CodeReviewOptions = {}
-): Promise<BrowserDecisionSession<CodeReviewDecision>> {
+): Promise<BrowserDecisionSession<CodeReviewDecision>> => {
   try {
     return await createCodeReviewBrowserSession(ctx, options);
   } finally {
     setCodeReviewProgress(ctx);
   }
+};
+
+type ReviewServerOptions = Parameters<typeof startReviewServer>[0];
+
+/** What a code review shows, however it was obtained: the review server's own options. */
+type ReviewSource = Pick<
+  ReviewServerOptions,
+  | "rawPatch"
+  | "gitRef"
+  | "error"
+  | "diffType"
+  | "gitContext"
+  | "initialBase"
+  | "initialBaseExplicit"
+  | "initialFingerprint"
+  | "initialFileIdentities"
+  | "prMetadata"
+  | "prPatchIncomplete"
+  | "workspace"
+  | "agentCwd"
+  | "patchBacking"
+  | "worktreePool"
+  | "onCleanup"
+>;
+
+type PlatformPR = Awaited<ReturnType<typeof fetchPR>>;
+type PRRef = Parameters<typeof fetchPR>[0];
+
+const hasOpenStateFlags = (options: CodeReviewOptions): boolean =>
+  options.openStateFromFlags === true &&
+  (options.defaultBranch !== undefined || options.diffType !== undefined);
+
+/** Validate `--base` / `--diff-type`; an invalid combination throws its message. */
+const resolveOpenState = async (
+  options: CodeReviewOptions,
+  session: {
+    isPRMode: boolean;
+    isWorkspace: boolean;
+    providerId?: Exclude<VcsSelection, "auto">;
+    baseResolves?: boolean;
+  }
+) => {
+  const { resolveReviewOpenState } =
+    await import("./generated/review-open-state.ts");
+  const openState = resolveReviewOpenState({
+    parsed: {
+      ...(options.defaultBranch === undefined
+        ? {}
+        : { base: options.defaultBranch }),
+      ...(options.diffType === undefined ? {} : { diffType: options.diffType }),
+    },
+    ...session,
+    resolvedDefaultDiffType: resolveDefaultDiffType(loadConfig()),
+  });
+  if (hasText(openState.error)) {
+    throw new Error(openState.error);
+  }
+  return openState;
+};
+
+const requirePlatformAuth = async (prRef: PRRef): Promise<void> => {
+  const cliName = getCliName(prRef);
+  const cliUrl = getCliInstallUrl(prRef);
+  try {
+    await checkPRAuth(prRef);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    // REST-only platforms (Bitbucket) have no CLI to be missing; their auth
+    // error already names the env vars and token scopes to set.
+    if (cliName && (msg.includes("not found") || msg.includes("ENOENT"))) {
+      throw new Error(
+        `${getPlatformLabel(prRef)} CLI (${cliName}) is not installed. Install it from ${cliUrl}`,
+        { cause: error }
+      );
+    }
+    throw error;
+  }
+};
+
+const removeFolder = (folder: string): void => {
+  try {
+    rmSync(folder, { recursive: true, force: true });
+  } catch {
+    // Best effort: the folder is a temporary checkout.
+  }
+};
+
+const hostOfRemote = (remoteUrl: string): string => {
+  const sshHost = /^[^@]+@(?<host>[^:]+):/u.exec(remoteUrl)?.groups?.host;
+  if (hasText(sshHost)) {
+    return sshHost.toLowerCase();
+  }
+  try {
+    return new URL(remoteUrl).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+};
+
+/** Same repository or not: `origin` must match both the PR's owner/repo AND its host. */
+const isCheckoutOfPR = async (
+  repoDir: string,
+  prMetadata: PlatformPR["metadata"]
+): Promise<boolean> => {
+  try {
+    const remoteResult = await reviewRuntime.runGit(
+      ["remote", "get-url", "origin"],
+      { cwd: repoDir }
+    );
+    if (remoteResult.exitCode !== 0) {
+      return false;
+    }
+    const remoteUrl = remoteResult.stdout.trim();
+    const currentRepo = parseRemoteUrl(remoteUrl);
+    const prRepo = getDisplayRepo(prMetadata);
+    return (
+      hasText(currentRepo) &&
+      currentRepo.toLowerCase() === prRepo.toLowerCase() &&
+      hostOfRemote(remoteUrl) === prMetadata.host.toLowerCase()
+    );
+  } catch {
+    // Not in a git repo: the cross-repo path.
+    return false;
+  }
+};
+
+/** Everything the two checkout strategies share about one pull request. */
+interface PRCheckout {
+  ctx: ExtensionContext;
+  prRef: PRRef;
+  prMetadata: PlatformPR["metadata"];
+  repoDir: string;
+  localPath: string;
+  headFetch: ReturnType<typeof getPRHeadFetchSpec>;
 }
 
-async function createCodeReviewBrowserSession(
+// GitHub/GitLab: the PR head ref on origin. Bitbucket: the source branch, from
+// the fork's URL when the PR comes from one. A fork URL fetch must never stop
+// to prompt for credentials.
+const fetchPRHead = async (
+  { headFetch }: PRCheckout,
+  args: string[],
+  cwd: string
+): Promise<{ stdout: string; stderr: string; exitCode: number }> => {
+  if (!hasText(headFetch.remote)) {
+    return await reviewRuntime.runGit(args, { cwd });
+  }
+  const r = spawnSync("git", args, {
+    cwd,
+    encoding: "utf-8",
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  });
+  return {
+    stdout: r.stdout ?? "",
+    stderr: r.stderr ?? "",
+    exitCode: r.status ?? 1,
+  };
+};
+
+/** Same repository: a fast worktree of the caller's own checkout. */
+const checkOutWorktree = async (checkout: PRCheckout): Promise<void> => {
+  const { ctx, prRef, prMetadata, repoDir, localPath, headFetch } = checkout;
+  setCodeReviewProgress(
+    ctx,
+    `Preparing local ${getMRLabel(prRef)} checkout...`
+  );
+  await fetchRef(reviewRuntime, prMetadata.baseBranch, { cwd: repoDir });
+  await ensureObjectAvailable(reviewRuntime, prMetadata.baseSha, {
+    cwd: repoDir,
+  });
+  if (hasText(headFetch.remote)) {
+    const res = await fetchPRHead(
+      checkout,
+      ["fetch", headFetch.remote, "--", headFetch.ref],
+      repoDir
+    );
+    if (res.exitCode !== 0) {
+      throw new Error(
+        `git fetch ${headFetch.remote} ${headFetch.ref} failed: ${res.stderr.trim()}`
+      );
+    }
+  } else {
+    await fetchRef(reviewRuntime, headFetch.ref, { cwd: repoDir });
+  }
+
+  await createWorktree(reviewRuntime, {
+    ref: "FETCH_HEAD",
+    path: localPath,
+    detach: true,
+    cwd: repoDir,
+  });
+};
+
+/** Another repository: a shallow clone, then the PR head. */
+const checkOutClone = async (checkout: PRCheckout): Promise<void> => {
+  const { ctx, prRef, prMetadata, localPath, headFetch } = checkout;
+  const prRepo = getDisplayRepo(prMetadata);
+  if (prRepo.startsWith("-")) {
+    throw new Error(`Invalid repository identifier: ${prRepo}`);
+  }
+  // gh/glab repo clone doesn't accept --hostname, so the clone
+  // command carries GH_HOST/GITLAB_HOST env overrides instead.
+  const cloneCommand = getPRCloneCommand(prMetadata, localPath);
+  const [cloneCmd, ...cloneArgs] = cloneCommand.argv;
+  if (!hasText(cloneCmd)) {
+    throw new Error("Empty PR clone command");
+  }
+
+  setCodeReviewProgress(ctx, `Cloning ${prRepo}...`);
+  const cloneResult = spawnSync(cloneCmd, cloneArgs, {
+    encoding: "utf-8",
+    ...(cloneCommand.env
+      ? { env: { ...process.env, ...cloneCommand.env } }
+      : {}),
+  });
+  if ((cloneResult.status ?? 1) !== 0) {
+    throw new Error(
+      `${cloneCmd === "git" ? "git clone" : `${cloneCmd} repo clone`} failed: ${(cloneResult.stderr ?? "").trim()}`
+    );
+  }
+
+  setCodeReviewProgress(ctx, `Fetching ${getMRLabel(prRef)} branch...`);
+  const fetchResult = await fetchPRHead(
+    checkout,
+    ["fetch", "--depth=200", headFetch.remote ?? "origin", headFetch.ref],
+    localPath
+  );
+  if (fetchResult.exitCode !== 0) {
+    throw new Error(
+      `Failed to fetch PR head ref: ${fetchResult.stderr.trim()}`
+    );
+  }
+
+  const checkoutResult = await reviewRuntime.runGit(
+    ["checkout", "FETCH_HEAD"],
+    { cwd: localPath }
+  );
+  if (checkoutResult.exitCode !== 0) {
+    throw new Error(
+      `git checkout FETCH_HEAD failed: ${checkoutResult.stderr.trim()}`
+    );
+  }
+
+  // Best-effort: create base refs so agent diffs work
+  const baseFetch = await reviewRuntime.runGit(
+    ["fetch", "--depth=200", "origin", prMetadata.baseSha],
+    { cwd: localPath }
+  );
+  if (baseFetch.exitCode !== 0) {
+    ctx.ui.notify(
+      "Failed to fetch the PR base commit; agent diffs may be inaccurate.",
+      "warning"
+    );
+  }
+  await reviewRuntime.runGit(
+    ["branch", "--", prMetadata.baseBranch, prMetadata.baseSha],
+    { cwd: localPath }
+  );
+  await reviewRuntime.runGit(
+    [
+      "update-ref",
+      `refs/remotes/origin/${prMetadata.baseBranch}`,
+      prMetadata.baseSha,
+    ],
+    { cwd: localPath }
+  );
+};
+
+/** Validate inputs from the platform API to prevent git flag/path injection. */
+const requireSafeBase = (prMetadata: PlatformPR["metadata"]): void => {
+  if (
+    prMetadata.baseBranch.includes("..") ||
+    prMetadata.baseBranch.startsWith("-")
+  ) {
+    throw new Error(`Invalid base branch: ${prMetadata.baseBranch}`);
+  }
+  if (!/^[0-9a-f]{40,64}$/iu.test(prMetadata.baseSha)) {
+    throw new Error(`Invalid base SHA: ${prMetadata.baseSha}`);
+  }
+};
+
+const removePoolWorktrees = (pool: WorktreePool, repoDir: string): void => {
+  try {
+    for (const entry of pool.entries()) {
+      spawnSync("git", ["worktree", "remove", "--force", entry.path], {
+        cwd: repoDir,
+      });
+    }
+  } catch {
+    // Best effort: the process is exiting.
+  }
+};
+
+/** The PR's code on disk, removed again when the review ends or the process exits. */
+const createPRCheckout = async (
+  checkout: PRCheckout,
+  sessionDir: string
+): Promise<Pick<ReviewSource, "agentCwd" | "worktreePool" | "onCleanup">> => {
+  const { prMetadata, repoDir, localPath } = checkout;
+  requireSafeBase(prMetadata);
+  const isSameRepo = await isCheckoutOfPR(repoDir, prMetadata);
+  await (isSameRepo ? checkOutWorktree(checkout) : checkOutClone(checkout));
+
+  const worktreePool = createWorktreePool(
+    { sessionDir, repoDir, isSameRepo },
+    {
+      path: localPath,
+      prUrl: prMetadata.url,
+      number: getPRNumber(prMetadata),
+      ready: true,
+    }
+  );
+  const removeAtExit = (): void => {
+    if (isSameRepo) {
+      removePoolWorktrees(worktreePool, repoDir);
+    }
+    removeFolder(sessionDir);
+  };
+  process.once("exit", removeAtExit);
+  return {
+    agentCwd: localPath,
+    worktreePool,
+    onCleanup: async () => {
+      process.removeListener("exit", removeAtExit);
+      if (isSameRepo) {
+        await worktreePool.cleanup(reviewRuntime);
+      }
+      removeFolder(sessionDir);
+    },
+  };
+};
+
+/**
+ * A local checkout for agent file access (--local is the default for PR
+ * reviews). A failure falls back to the remote diff with a warning.
+ */
+const tryPRCheckout = async (
+  ctx: ExtensionContext,
+  options: CodeReviewOptions,
+  prRef: PRRef,
+  prMetadata: PlatformPR["metadata"]
+): Promise<Pick<ReviewSource, "agentCwd" | "worktreePool" | "onCleanup">> => {
+  let sessionDir: string | undefined;
+  try {
+    const identifier = `${getDisplayRepo(prMetadata).replaceAll("/", "-")}-${getPRNumber(prMetadata)}`;
+    const suffix = Math.random().toString(36).slice(2, 8);
+    sessionDir = path.join(
+      realpathSync(tmpdir()),
+      `plannotator-pr-${identifier}-${suffix}`
+    );
+    const local = await createPRCheckout(
+      {
+        ctx,
+        prRef,
+        prMetadata,
+        repoDir: options.cwd ?? ctx.cwd,
+        localPath: path.join(
+          sessionDir,
+          "pool",
+          `pr-${getPRNumber(prMetadata)}`
+        ),
+        headFetch: getPRHeadFetchSpec(prMetadata),
+      },
+      sessionDir
+    );
+    setCodeReviewProgress(ctx, "Starting code review...");
+    return local;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    ctx.ui.notify(
+      `Local checkout failed; using the remote diff instead: ${detail}`,
+      "warning"
+    );
+    setCodeReviewProgress(ctx, "Starting code review from remote diff...");
+    if (hasText(sessionDir)) {
+      removeFolder(sessionDir);
+    }
+    return {};
+  }
+};
+
+const loadPRSource = async (
+  ctx: ExtensionContext,
+  options: CodeReviewOptions,
+  prUrl: string
+): Promise<ReviewSource> => {
+  // The base comes from the pull request — the open-state flags always
+  // error here, before any auth check or platform fetch.
+  if (hasOpenStateFlags(options)) {
+    await resolveOpenState(options, { isPRMode: true, isWorkspace: false });
+  }
+  const prRef = parsePRUrl(prUrl);
+  if (!prRef) {
+    throw new Error(
+      `Invalid PR/MR URL: ${prUrl}\n` +
+        "Supported formats:\n" +
+        "  GitHub: https://github.com/owner/repo/pull/123\n" +
+        "  GitLab: https://gitlab.com/group/project/-/merge_requests/42\n" +
+        "  Bitbucket Cloud: https://bitbucket.org/workspace/repo/pull-requests/7"
+    );
+  }
+  await requirePlatformAuth(prRef);
+
+  setCodeReviewProgress(
+    ctx,
+    `Fetching ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)} from ${getDisplayRepo(prRef)}...`
+  );
+  const pr = await fetchPR(prRef);
+  return {
+    rawPatch: pr.rawPatch,
+    gitRef: `${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`,
+    prMetadata: pr.metadata,
+    prPatchIncomplete: pr.patchIncomplete ?? false,
+    ...(shouldUseLocalPrCheckout(options)
+      ? await tryPRCheckout(ctx, options, prRef, pr.metadata)
+      : {}),
+  };
+};
+
+/** Whether a user-typed `--base` names a commit in this Git repository. */
+const baseNamesCommit = async (base: string, cwd: string): Promise<boolean> => {
+  // --end-of-options blocks flag injection through hostile refs;
+  // the probe is what keeps a typo'd base from producing a
+  // confidently-mislabelled merge-base→HEAD diff.
+  const probe = await reviewRuntime.runGit(
+    [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "--end-of-options",
+      `${base}^{commit}`,
+    ],
+    { cwd }
+  );
+  return probe.exitCode === 0;
+};
+
+/**
+ * The base and diff type to open on. Flag-sourced ones are validated strictly
+ * before any diff work (promotion included); programmatic callers keep the
+ * verbatim pass-through.
+ */
+const requestedOpenState = async (
+  ctx: ExtensionContext,
+  options: CodeReviewOptions,
+  cwd: string,
+  providerId: Exclude<VcsSelection, "auto"> | undefined
+): Promise<{
+  requestedBase?: string | undefined;
+  requestedDiffType?: DiffType | undefined;
+}> => {
+  if (!hasOpenStateFlags(options)) {
+    return {
+      requestedBase: options.defaultBranch,
+      requestedDiffType: options.diffType,
+    };
+  }
+  const openState = await resolveOpenState(options, {
+    isPRMode: false,
+    isWorkspace: false,
+    ...(providerId === undefined ? {} : { providerId }),
+    ...(options.defaultBranch !== undefined && providerId === "git"
+      ? { baseResolves: await baseNamesCommit(options.defaultBranch, cwd) }
+      : {}),
+  });
+  for (const notice of openState.notices) {
+    ctx.ui.notify(notice, "info");
+  }
+  return openState;
+};
+
+const loadWorkspaceSource = async (
+  options: CodeReviewOptions,
+  cwd: string
+): Promise<ReviewSource> => {
+  if (hasOpenStateFlags(options)) {
+    await resolveOpenState(options, { isPRMode: false, isWorkspace: true });
+  }
+  const config = loadConfig();
+  const workspace = await buildLocalWorkspaceReview(cwd, {
+    ...(options.diffType === undefined
+      ? {}
+      : { requestedDiffType: options.diffType }),
+    configuredDiffType: resolveDefaultDiffType(config),
+    hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
+  });
+  if (workspace.repos.length === 0) {
+    throw new Error(
+      "Not in a VCS repo and no nested Git/JJ/GitButler repositories were found."
+    );
+  }
+  return {
+    rawPatch: workspace.rawPatch,
+    gitRef: workspace.gitRef,
+    ...(workspace.error === undefined ? {} : { error: workspace.error }),
+    diffType: workspace.diffType,
+    workspace,
+    agentCwd: workspace.root,
+  };
+};
+
+const PROVIDER_IDS = ["git", "gitbutler", "jj", "p4"] as const;
+
+const loadLocalChanges = async (
   ctx: ExtensionContext,
   options: CodeReviewOptions
-): Promise<BrowserDecisionSession<CodeReviewDecision>> {
+): Promise<ReviewSource> => {
+  let cwd = options.cwd ?? ctx.cwd;
+  const config = loadConfig();
+  const managedVcs = await detectManagedVcs(cwd, options.vcsType);
+  if (options.includeReviewDirectory === true) {
+    cwd = (await managedVcs?.getRoot?.(cwd)) ?? cwd;
+  }
+  const forcedVcs = options.vcsType !== undefined && options.vcsType !== "auto";
+  if (!managedVcs && !forcedVcs) {
+    return await loadWorkspaceSource(options, cwd);
+  }
+
+  const selected = managedVcs?.id ?? options.vcsType;
+  const { requestedBase, requestedDiffType } = await requestedOpenState(
+    ctx,
+    options,
+    cwd,
+    PROVIDER_IDS.find((id) => id === selected)
+  );
+  const result = await prepareLocalReviewDiff({
+    cwd,
+    vcsType: options.vcsType,
+    requestedDiffType,
+    requestedBase,
+    configuredDiffType: resolveDefaultDiffType(config),
+    hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
+  });
+  return {
+    rawPatch: result.rawPatch,
+    gitRef: result.gitRef,
+    diffType: result.diffType,
+    gitContext: result.gitContext,
+    ...(result.error === undefined ? {} : { error: result.error }),
+    ...(result.fingerprint === undefined
+      ? {}
+      : { initialFingerprint: result.fingerprint }),
+    ...(result.fileIdentities === undefined
+      ? {}
+      : { initialFileIdentities: result.fileIdentities }),
+    // Remember which base the initial diff was computed against so the server
+    // shows it. Only matters when the caller overrode the detected default;
+    // otherwise it matches the context already.
+    initialBase: result.base,
+    // A flag-sourced base is a user-picked base: canonicalization off,
+    // startup upgrade suppressed (server-side explicit bit).
+    initialBaseExplicit:
+      hasOpenStateFlags(options) && requestedBase !== undefined,
+  };
+};
+
+/**
+ * Caller-supplied unified diff, reviewed without any repository: the
+ * server serves rawPatch as-is, workspace undefined, gitContext undefined,
+ * diffType "static-patch" — identical to the direct CLI's --patch-file
+ * path. No refresh: there is no live tree to recompute against; the
+ * initial patch is the session's whole content.
+ */
+const loadPatchFile = async (
+  patchFile: string,
+  cwd: string
+): Promise<ReviewSource> => {
+  // `-` means stdin, which only the direct CLI has: this host reaches the
+  // review through an extension event with no stdin of its own, so refuse
+  // rather than reading a file literally named "-".
+  if (patchFile === "-") {
+    throw new Error(
+      "--patch-file - (stdin) is not available here; pass a file path instead"
+    );
+  }
+  const rawPatch = readFileSync(path.resolve(cwd, patchFile), "utf-8");
+  if (!rawPatch.trim()) {
+    throw new Error(
+      "Static patch review requires non-empty unified-diff content."
+    );
+  }
+  const patchBacking = await resolvePatchBacking(reviewRuntime, rawPatch, cwd);
+  return {
+    rawPatch,
+    gitRef: patchFile,
+    diffType: "static-patch",
+    ...(patchBacking === undefined ? {} : { patchBacking }),
+  };
+};
+
+const loadReviewSource = async (
+  ctx: ExtensionContext,
+  options: CodeReviewOptions
+): Promise<ReviewSource> => {
+  if (hasText(options.prUrl) && /^https?:\/\//u.test(options.prUrl)) {
+    return await loadPRSource(ctx, options, options.prUrl);
+  }
+  if (options.patchFile === undefined) {
+    return await loadLocalChanges(ctx, options);
+  }
+  return await loadPatchFile(options.patchFile, options.cwd ?? ctx.cwd);
+};
+
+const createCodeReviewBrowserSession = async (
+  ctx: ExtensionContext,
+  options: CodeReviewOptions
+): Promise<BrowserDecisionSession<CodeReviewDecision>> => {
   if (!ctx.hasUI) {
     throw new Error(
       "Plannotator code review browser is unavailable in this session."
@@ -525,567 +1151,40 @@ async function createCodeReviewBrowserSession(
     );
   }
 
-  const urlArg = options.prUrl;
-  const isPRMode =
-    urlArg?.startsWith("http://") || urlArg?.startsWith("https://");
-  const openStateFromFlags =
-    options.openStateFromFlags === true &&
-    (options.defaultBranch !== undefined || options.diffType !== undefined);
-
-  let rawPatch: string;
-  let gitRef: string;
-  let diffError: string | undefined;
-  let gitCtx:
-    | Awaited<ReturnType<typeof prepareLocalReviewDiff>>["gitContext"]
-    | undefined;
-  let prMetadata: Awaited<ReturnType<typeof fetchPR>>["metadata"] | undefined;
-  let prPatchIncomplete = false;
-  let diffType: DiffType | WorkspaceDiffType | undefined;
-  let agentCwd: string | undefined;
-  let patchBacking: PatchBacking | undefined;
-  let initialBase: string | undefined;
-  let initialBaseExplicit = false;
-  let initialFingerprint: string | undefined;
-  let initialFileIdentities: Record<string, string> | undefined;
-  let worktreeCleanup: (() => void | Promise<void>) | undefined;
-  let worktreePool: WorktreePool | undefined;
-  let exitHandler: (() => void) | undefined;
-  let workspace: WorkspaceReviewSession | undefined;
-
-  if (isPRMode && urlArg) {
-    // --- PR Review Mode ---
-    // The base comes from the pull request — the open-state flags always
-    // error here, before any auth check or platform fetch.
-    if (openStateFromFlags) {
-      const { resolveReviewOpenState } =
-        await import("./generated/review-open-state.ts");
-      const openState = resolveReviewOpenState({
-        parsed: {
-          ...(options.defaultBranch === undefined
-            ? {}
-            : { base: options.defaultBranch }),
-          ...(options.diffType === undefined
-            ? {}
-            : { diffType: options.diffType }),
-        },
-        isPRMode: true,
-        isWorkspace: false,
-        resolvedDefaultDiffType: resolveDefaultDiffType(loadConfig()),
-      });
-      if (openState.error) {
-        throw new Error(openState.error);
-      }
-    }
-    const prRef = parsePRUrl(urlArg);
-    if (!prRef) {
-      throw new Error(
-        `Invalid PR/MR URL: ${urlArg}\n` +
-          "Supported formats:\n" +
-          "  GitHub: https://github.com/owner/repo/pull/123\n" +
-          "  GitLab: https://gitlab.com/group/project/-/merge_requests/42\n" +
-          "  Bitbucket Cloud: https://bitbucket.org/workspace/repo/pull-requests/7"
-      );
-    }
-
-    const cliName = getCliName(prRef);
-    const cliUrl = getCliInstallUrl(prRef);
-
-    try {
-      await checkPRAuth(prRef);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      // REST-only platforms (Bitbucket) have no CLI to be missing; their auth
-      // error already names the env vars and token scopes to set.
-      if (cliName && (msg.includes("not found") || msg.includes("ENOENT"))) {
-        throw new Error(
-          `${getPlatformLabel(prRef)} CLI (${cliName}) is not installed. Install it from ${cliUrl}`,
-          { cause: error }
-        );
-      }
-      throw error;
-    }
-
-    setCodeReviewProgress(
-      ctx,
-      `Fetching ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)} from ${getDisplayRepo(prRef)}...`
-    );
-    const pr = await fetchPR(prRef);
-    rawPatch = pr.rawPatch;
-    gitRef = `${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`;
-    prMetadata = pr.metadata;
-    prPatchIncomplete = pr.patchIncomplete ?? false;
-
-    if (shouldUseLocalPrCheckout(options)) {
-      // Create local worktree for agent file access (--local is the default for PR reviews)
-      let localPath: string | undefined;
-      let sessionDir: string | undefined;
-      try {
-        const repoDir = options.cwd ?? ctx.cwd;
-        const identifier = `${getDisplayRepo(prMetadata).replaceAll("/", "-")}-${getPRNumber(prMetadata)}`;
-        const suffix = Math.random().toString(36).slice(2, 8);
-        const prNumber = getPRNumber(prMetadata);
-        sessionDir = join(
-          realpathSync(tmpdir()),
-          `plannotator-pr-${identifier}-${suffix}`
-        );
-        localPath = join(sessionDir, "pool", `pr-${prNumber}`);
-        // GitHub/GitLab: the PR head ref on origin. Bitbucket: the source
-        // branch, from the fork's URL when the PR comes from one.
-        const headFetch = getPRHeadFetchSpec(prMetadata);
-        const fetchRefStr = headFetch.ref;
-        const headRemote = headFetch.remote ?? "origin";
-        // A fork URL fetch must never stop to prompt for credentials.
-        const fetchHead = async (args: string[], cwd: string) => {
-          if (!headFetch.remote) {
-            return await reviewRuntime.runGit(args, { cwd });
-          }
-          const r = spawnSync("git", args, {
-            cwd,
-            encoding: "utf-8",
-            env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-          });
-          return {
-            stdout: r.stdout ?? "",
-            stderr: r.stderr ?? "",
-            exitCode: r.status ?? 1,
-          };
-        };
-
-        // Validate inputs from platform API to prevent git flag/path injection
-        if (
-          prMetadata.baseBranch.includes("..") ||
-          prMetadata.baseBranch.startsWith("-")
-        ) {
-          throw new Error(`Invalid base branch: ${prMetadata.baseBranch}`);
-        }
-        if (!/^[0-9a-f]{40,64}$/iu.test(prMetadata.baseSha)) {
-          throw new Error(`Invalid base SHA: ${prMetadata.baseSha}`);
-        }
-
-        // Detect same-repo vs cross-repo (must match both owner/repo AND host)
-        let isSameRepo = false;
-        try {
-          const remoteResult = await reviewRuntime.runGit(
-            ["remote", "get-url", "origin"],
-            { cwd: repoDir }
-          );
-          if (remoteResult.exitCode === 0) {
-            const remoteUrl = remoteResult.stdout.trim();
-            const currentRepo = parseRemoteUrl(remoteUrl);
-            const prRepo = getDisplayRepo(prMetadata);
-            const repoMatches =
-              !!currentRepo &&
-              currentRepo.toLowerCase() === prRepo.toLowerCase();
-            const sshHost = /^[^@]+@([^:]+):/u.exec(remoteUrl)?.[1];
-            const httpsHost = (() => {
-              try {
-                return new URL(remoteUrl).hostname;
-              } catch {
-                return null;
-              }
-            })();
-            const remoteHost = (sshHost || httpsHost || "").toLowerCase();
-            const prHost = prMetadata.host.toLowerCase();
-            isSameRepo = repoMatches && remoteHost === prHost;
-          }
-        } catch {
-          /* not in a git repo — cross-repo path */
-        }
-
-        if (isSameRepo) {
-          // ── Same-repo: fast worktree path ──
-          setCodeReviewProgress(
-            ctx,
-            `Preparing local ${getMRLabel(prRef)} checkout...`
-          );
-          await fetchRef(reviewRuntime, prMetadata.baseBranch, {
-            cwd: repoDir,
-          });
-          await ensureObjectAvailable(reviewRuntime, prMetadata.baseSha, {
-            cwd: repoDir,
-          });
-          if (headFetch.remote) {
-            const res = await fetchHead(
-              ["fetch", headRemote, "--", fetchRefStr],
-              repoDir
-            );
-            if (res.exitCode !== 0) {
-              throw new Error(
-                `git fetch ${headRemote} ${fetchRefStr} failed: ${res.stderr.trim()}`
-              );
-            }
-          } else {
-            await fetchRef(reviewRuntime, fetchRefStr, { cwd: repoDir });
-          }
-
-          await createWorktree(reviewRuntime, {
-            ref: "FETCH_HEAD",
-            path: localPath,
-            detach: true,
-            cwd: repoDir,
-          });
-
-          const wtRepoDir = repoDir;
-          exitHandler = () => {
-            try {
-              for (const entry of worktreePool?.entries() ?? []) {
-                spawnSync(
-                  "git",
-                  ["worktree", "remove", "--force", entry.path],
-                  { cwd: wtRepoDir }
-                );
-              }
-            } catch {}
-            if (sessionDir) {
-              try {
-                rmSync(sessionDir, { recursive: true, force: true });
-              } catch {}
-            }
-          };
-          worktreeCleanup = async () => {
-            if (exitHandler) {
-              process.removeListener("exit", exitHandler);
-              exitHandler = undefined;
-            }
-            if (worktreePool) {
-              await worktreePool.cleanup(reviewRuntime);
-            }
-            if (sessionDir) {
-              try {
-                rmSync(sessionDir, { recursive: true, force: true });
-              } catch {}
-            }
-          };
-          process.once("exit", exitHandler);
-        } else {
-          // ── Cross-repo: shallow clone + fetch PR head ──
-          const prRepo = getDisplayRepo(prMetadata);
-          if (prRepo.startsWith("-")) {
-            throw new Error(`Invalid repository identifier: ${prRepo}`);
-          }
-          // gh/glab repo clone doesn't accept --hostname, so the clone
-          // command carries GH_HOST/GITLAB_HOST env overrides instead.
-          const cloneCommand = getPRCloneCommand(prMetadata, localPath);
-          const cloneEnv = cloneCommand.env
-            ? { ...process.env, ...cloneCommand.env }
-            : undefined;
-          const [cloneCmd, ...cloneArgs] = cloneCommand.argv;
-          if (!cloneCmd) {
-            throw new Error("Empty PR clone command");
-          }
-
-          setCodeReviewProgress(ctx, `Cloning ${prRepo}...`);
-          const cloneResult = spawnSync(cloneCmd, cloneArgs, {
-            encoding: "utf-8",
-            ...(cloneEnv === undefined ? {} : { env: cloneEnv }),
-          });
-          if ((cloneResult.status ?? 1) !== 0) {
-            throw new Error(
-              `${cloneCmd === "git" ? "git clone" : `${cloneCmd} repo clone`} failed: ${(cloneResult.stderr ?? "").trim()}`
-            );
-          }
-
-          setCodeReviewProgress(ctx, `Fetching ${getMRLabel(prRef)} branch...`);
-          const fetchResult = await fetchHead(
-            ["fetch", "--depth=200", headRemote, fetchRefStr],
-            localPath
-          );
-          if (fetchResult.exitCode !== 0) {
-            throw new Error(
-              `Failed to fetch PR head ref: ${fetchResult.stderr.trim()}`
-            );
-          }
-
-          const checkoutResult = await reviewRuntime.runGit(
-            ["checkout", "FETCH_HEAD"],
-            { cwd: localPath }
-          );
-          if (checkoutResult.exitCode !== 0) {
-            throw new Error(
-              `git checkout FETCH_HEAD failed: ${checkoutResult.stderr.trim()}`
-            );
-          }
-
-          // Best-effort: create base refs so agent diffs work
-          const baseFetch = await reviewRuntime.runGit(
-            ["fetch", "--depth=200", "origin", prMetadata.baseSha],
-            { cwd: localPath }
-          );
-          if (baseFetch.exitCode !== 0) {
-            ctx.ui.notify(
-              "Failed to fetch the PR base commit; agent diffs may be inaccurate.",
-              "warning"
-            );
-          }
-          await reviewRuntime.runGit(
-            ["branch", "--", prMetadata.baseBranch, prMetadata.baseSha],
-            { cwd: localPath }
-          );
-          await reviewRuntime.runGit(
-            [
-              "update-ref",
-              `refs/remotes/origin/${prMetadata.baseBranch}`,
-              prMetadata.baseSha,
-            ],
-            { cwd: localPath }
-          );
-
-          exitHandler = () => {
-            if (sessionDir) {
-              try {
-                rmSync(sessionDir, { recursive: true, force: true });
-              } catch {}
-            }
-          };
-          worktreeCleanup = () => {
-            if (exitHandler) {
-              process.removeListener("exit", exitHandler);
-              exitHandler = undefined;
-            }
-            if (sessionDir) {
-              try {
-                rmSync(sessionDir, { recursive: true, force: true });
-              } catch {}
-            }
-          };
-          process.once("exit", exitHandler);
-        }
-
-        agentCwd = localPath;
-        worktreePool = createWorktreePool(
-          { sessionDir, repoDir, isSameRepo },
-          {
-            path: localPath,
-            prUrl: prMetadata.url,
-            number: prNumber,
-            ready: true,
-          }
-        );
-        setCodeReviewProgress(ctx, "Starting code review...");
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        ctx.ui.notify(
-          `Local checkout failed; using the remote diff instead: ${detail}`,
-          "warning"
-        );
-        setCodeReviewProgress(ctx, "Starting code review from remote diff...");
-        if (exitHandler) {
-          process.removeListener("exit", exitHandler);
-          exitHandler = undefined;
-        }
-        if (sessionDir) {
-          try {
-            rmSync(sessionDir, { recursive: true, force: true });
-          } catch {}
-        }
-        agentCwd = undefined;
-        worktreePool = undefined;
-        worktreeCleanup = undefined;
-      }
-    }
-  } else if (options.patchFile === undefined) {
-    // --- Local Review Mode ---
-    let cwd = options.cwd ?? ctx.cwd;
-    const config = loadConfig();
-    const managedVcs = await detectManagedVcs(cwd, options.vcsType);
-    if (options.includeReviewDirectory) {
-      cwd = (await managedVcs?.getRoot?.(cwd)) ?? cwd;
-    }
-    const forcedVcs = !!options.vcsType && options.vcsType !== "auto";
-    // Flag-sourced open state: validate strictly before any diff work, and
-    // resolve the effective requested base/diff type (promotion included).
-    // Programmatic callers keep the verbatim pass-through below.
-    let requestedBase = options.defaultBranch;
-    let requestedDiffType = options.diffType;
-    if (openStateFromFlags) {
-      const { resolveReviewOpenState } =
-        await import("./generated/review-open-state.ts");
-      if (managedVcs || forcedVcs) {
-        const providerId = (managedVcs?.id ?? options.vcsType) as
-          | "git"
-          | "gitbutler"
-          | "jj"
-          | "p4"
-          | undefined;
-        let baseResolves: boolean | undefined;
-        if (requestedBase !== undefined && providerId === "git") {
-          // --end-of-options blocks flag injection through hostile refs;
-          // the probe is what keeps a typo'd base from producing a
-          // confidently-mislabelled merge-base→HEAD diff.
-          const probe = await reviewRuntime.runGit(
-            [
-              "rev-parse",
-              "--verify",
-              "--quiet",
-              "--end-of-options",
-              `${requestedBase}^{commit}`,
-            ],
-            { cwd }
-          );
-          baseResolves = probe.exitCode === 0;
-        }
-        const openState = resolveReviewOpenState({
-          parsed: {
-            ...(requestedBase === undefined ? {} : { base: requestedBase }),
-            ...(requestedDiffType === undefined
-              ? {}
-              : { diffType: requestedDiffType }),
-          },
-          isPRMode: false,
-          isWorkspace: false,
-          ...(providerId === undefined ? {} : { providerId }),
-          resolvedDefaultDiffType: resolveDefaultDiffType(config),
-          ...(baseResolves === undefined ? {} : { baseResolves }),
-        });
-        if (openState.error) {
-          throw new Error(openState.error);
-        }
-        for (const notice of openState.notices) {
-          ctx.ui.notify(notice, "info");
-        }
-        requestedBase = openState.requestedBase;
-        requestedDiffType = openState.requestedDiffType;
-      } else {
-        const openState = resolveReviewOpenState({
-          parsed: {
-            ...(requestedBase === undefined ? {} : { base: requestedBase }),
-            ...(requestedDiffType === undefined
-              ? {}
-              : { diffType: requestedDiffType }),
-          },
-          isPRMode: false,
-          isWorkspace: true,
-          resolvedDefaultDiffType: resolveDefaultDiffType(config),
-        });
-        if (openState.error) {
-          throw new Error(openState.error);
-        }
-      }
-    }
-    if (managedVcs || forcedVcs) {
-      const result = await prepareLocalReviewDiff({
-        cwd,
-        vcsType: options.vcsType,
-        requestedDiffType,
-        requestedBase,
-        configuredDiffType: resolveDefaultDiffType(config),
-        hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
-      });
-      gitCtx = result.gitContext;
-      diffType = result.diffType;
-      rawPatch = result.rawPatch;
-      gitRef = result.gitRef;
-      diffError = result.error;
-      initialFingerprint = result.fingerprint;
-      initialFileIdentities = result.fileIdentities;
-      // Remember which base the initial diff was computed against so it can
-      // be forwarded to the server below. Only matters when the caller
-      // overrode the detected default; otherwise it matches gitCtx already.
-      initialBase = result.base;
-      // A flag-sourced base is a user-picked base: canonicalization off,
-      // startup upgrade suppressed (server-side explicit bit).
-      initialBaseExplicit = openStateFromFlags && requestedBase !== undefined;
-    } else {
-      workspace = await buildLocalWorkspaceReview(cwd, {
-        ...(options.diffType === undefined
+  const source = await loadReviewSource(ctx, options);
+  const server = await startServerWithSelfPreemption(
+    async () =>
+      await startReviewServer({
+        initialBaseExplicit: false,
+        prPatchIncomplete: false,
+        ...source,
+        ...(options.sessionBridge === undefined
           ? {}
-          : { requestedDiffType: options.diffType }),
-        configuredDiffType: resolveDefaultDiffType(config),
-        hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
-      });
-      if (workspace.repos.length === 0) {
-        throw new Error(
-          "Not in a VCS repo and no nested Git/JJ/GitButler repositories were found."
-        );
-      }
-      rawPatch = workspace.rawPatch;
-      gitRef = workspace.gitRef;
-      diffError = workspace.error;
-      diffType = workspace.diffType;
-      agentCwd = workspace.root;
-    }
-  } else {
-    // --- Static Patch Mode ---
-    // Caller-supplied unified diff, reviewed without any repository: the
-    // server serves rawPatch as-is, workspace undefined, gitContext undefined,
-    // diffType "static-patch" — identical to the direct CLI's --patch-file
-    // path. No refresh: there is no live tree to recompute against; the
-    // initial patch is the session's whole content.
-    // `-` means stdin, which only the direct CLI has: this host reaches the
-    // review through an extension event with no stdin of its own, so refuse
-    // rather than reading a file literally named "-".
-    if (options.patchFile === "-") {
-      throw new Error(
-        "--patch-file - (stdin) is not available here; pass a file path instead"
-      );
-    }
-    rawPatch = readFileSync(
-      resolve(options.cwd ?? ctx.cwd, options.patchFile),
-      "utf-8"
-    );
-    if (!rawPatch.trim()) {
-      throw new Error(
-        "Static patch review requires non-empty unified-diff content."
-      );
-    }
-    gitRef = options.patchFile;
-    diffType = "static-patch";
-    patchBacking = await resolvePatchBacking(
-      reviewRuntime,
-      rawPatch,
-      options.cwd ?? ctx.cwd
-    );
-  }
-
-  const shareBaseUrl = process.env.PLANNOTATOR_SHARE_URL || undefined;
-  const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
-  const server = await startServerWithSelfPreemption(() =>
-    startReviewServer({
-      ...(options.sessionBridge === undefined
-        ? {}
-        : { sessionBridge: options.sessionBridge }),
-      rawPatch,
-      gitRef,
-      ...(diffError === undefined ? {} : { error: diffError }),
-      origin: "pi",
-      project: detectProjectName(
-        options.includeReviewDirectory
-          ? (gitCtx?.cwd ?? workspace?.root ?? options.cwd)
-          : options.cwd
-      ),
-      ...(options.includeReviewDirectory === undefined
-        ? {}
-        : { includeReviewDirectory: options.includeReviewDirectory }),
-      ...(diffType === undefined ? {} : { diffType }),
-      ...(gitCtx === undefined ? {} : { gitContext: gitCtx }),
-      ...(initialBase === undefined ? {} : { initialBase }),
-      initialBaseExplicit,
-      openStatePinned: openStateFromFlags,
-      ...(options.gitRemoteCheck === undefined
-        ? {}
-        : { gitRemoteCheck: options.gitRemoteCheck }),
-      ...(initialFingerprint === undefined ? {} : { initialFingerprint }),
-      ...(initialFileIdentities === undefined ? {} : { initialFileIdentities }),
-      ...(prMetadata === undefined ? {} : { prMetadata }),
-      prPatchIncomplete,
-      ...(workspace === undefined ? {} : { workspace }),
-      ...(agentCwd === undefined ? {} : { agentCwd }),
-      ...(patchBacking === undefined ? {} : { patchBacking }),
-      ...(worktreePool === undefined ? {} : { worktreePool }),
-      htmlContent: reviewHtmlContent,
-      sharingEnabled: resolveSharingEnabled(loadConfig()),
-      // Pi's review consumer (index.ts) sends approve-time feedback after the
-      // approved prompt, so the advert is unconditional — same shape as the
-      // annotate session's advert below (spec §6.4).
-      approvalNotesSupported: true,
-      ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
-      ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
-      ...(worktreeCleanup === undefined ? {} : { onCleanup: worktreeCleanup }),
-    })
+          : { sessionBridge: options.sessionBridge }),
+        origin: "pi",
+        project: detectProjectName(
+          options.includeReviewDirectory === true
+            ? (source.gitContext?.cwd ?? source.workspace?.root ?? options.cwd)
+            : options.cwd
+        ),
+        ...(options.includeReviewDirectory === undefined
+          ? {}
+          : { includeReviewDirectory: options.includeReviewDirectory }),
+        openStatePinned: hasOpenStateFlags(options),
+        ...(options.gitRemoteCheck === undefined
+          ? {}
+          : { gitRemoteCheck: options.gitRemoteCheck }),
+        htmlContent: reviewHtmlContent,
+        ...sharingOptions(),
+        // Pi's review consumer (index.ts) sends approve-time feedback after the
+        // approved prompt, so the advert is unconditional — same shape as the
+        // annotate session's advert below (spec §6.4).
+        approvalNotesSupported: true,
+      })
   );
 
   return startBrowserDecisionSession(server, ctx, server.waitForDecision);
-}
+};
 
 export const openMarkdownAnnotation = async (
   ctx: ExtensionContext,
@@ -1110,7 +1209,7 @@ export const openMarkdownAnnotation = async (
   return await session.waitForDecision();
 };
 
-export async function startMarkdownAnnotationSession(
+export const startMarkdownAnnotationSession = async (
   ctx: ExtensionContext,
   filePath: string,
   markdown: string,
@@ -1131,7 +1230,7 @@ export async function startMarkdownAnnotationSession(
   sessionBridge?: SessionBridge,
   /** Several files reviewed as one (mode "annotate-bundle"), in review order. */
   bundleFiles?: AnnotateBundleFile[]
-): Promise<BrowserDecisionSession<AnnotateDecision>> {
+): Promise<BrowserDecisionSession<AnnotateDecision>> => {
   if (!ctx.hasUI) {
     throw new Error(
       "Plannotator annotation browser is unavailable in this session."
@@ -1155,7 +1254,7 @@ export async function startMarkdownAnnotationSession(
         annotationCss: string;
       }
     | undefined;
-  if (mode === "annotate-app" && liveTargetUrl) {
+  if (mode === "annotate-app" && hasText(liveTargetUrl)) {
     const bridge = await import("./generated/bridge-script.ts");
     liveApp = {
       targetUrl: liveTargetUrl,
@@ -1166,7 +1265,7 @@ export async function startMarkdownAnnotationSession(
   }
 
   let resolvedMarkdown = markdown;
-  if (!renderHtml && !resolvedMarkdown.trim() && existsSync(filePath)) {
+  if (renderHtml !== true && !resolvedMarkdown.trim() && existsSync(filePath)) {
     try {
       const fileStat = statSync(filePath);
       if (!fileStat.isDirectory()) {
@@ -1177,38 +1276,35 @@ export async function startMarkdownAnnotationSession(
     }
   }
 
-  const shareBaseUrl = process.env.PLANNOTATOR_SHARE_URL || undefined;
-  const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
-  const server = await startServerWithSelfPreemption(() =>
-    startAnnotateServer({
-      ...(sessionBridge === undefined ? {} : { sessionBridge }),
-      markdown: resolvedMarkdown,
-      filePath,
-      origin: "pi",
-      mode,
-      ...(liveApp === undefined ? {} : { liveApp }),
-      ...(folderPath === undefined ? {} : { folderPath }),
-      ...(bundleFiles === undefined ? {} : { bundleFiles }),
-      ...(recentMessages === undefined ? {} : { recentMessages }),
-      ...(sourceInfo === undefined ? {} : { sourceInfo }),
-      ...(sourceConverted === undefined ? {} : { sourceConverted }),
-      ...(gate === undefined ? {} : { gate }),
-      approvalNotesSupported: true,
-      clientLeaseSupported: gate === true && !isRemoteSession(),
-      ...(rawHtml === undefined ? {} : { rawHtml }),
-      ...(renderHtml === undefined ? {} : { renderHtml }),
-      ...(convertHtml === undefined ? {} : { convertHtml }),
-      htmlContent: planHtmlContent,
-      sharingEnabled: resolveSharingEnabled(loadConfig()),
-      ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
-      ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
-      agentCwd: ctx.cwd,
-      project: detectProjectName(),
-    })
+  const server = await startServerWithSelfPreemption(
+    async () =>
+      await startAnnotateServer({
+        ...(sessionBridge === undefined ? {} : { sessionBridge }),
+        markdown: resolvedMarkdown,
+        filePath,
+        origin: "pi",
+        mode,
+        ...(liveApp === undefined ? {} : { liveApp }),
+        ...(folderPath === undefined ? {} : { folderPath }),
+        ...(bundleFiles === undefined ? {} : { bundleFiles }),
+        ...(recentMessages === undefined ? {} : { recentMessages }),
+        ...(sourceInfo === undefined ? {} : { sourceInfo }),
+        ...(sourceConverted === undefined ? {} : { sourceConverted }),
+        ...(gate === undefined ? {} : { gate }),
+        approvalNotesSupported: true,
+        clientLeaseSupported: gate === true && !isRemoteSession(),
+        ...(rawHtml === undefined ? {} : { rawHtml }),
+        ...(renderHtml === undefined ? {} : { renderHtml }),
+        ...(convertHtml === undefined ? {} : { convertHtml }),
+        htmlContent: planHtmlContent,
+        ...sharingOptions(),
+        agentCwd: ctx.cwd,
+        project: detectProjectName(),
+      })
   );
 
   return startBrowserDecisionSession(server, ctx, server.waitForDecision);
-}
+};
 
 export const openLastMessageAnnotation = async (
   ctx: ExtensionContext,
@@ -1225,14 +1321,14 @@ export const openLastMessageAnnotation = async (
   return await session.waitForDecision();
 };
 
-export async function startLastMessageAnnotationSession(
+export const startLastMessageAnnotationSession = async (
   ctx: ExtensionContext,
   lastText: string,
   gate?: boolean,
   recentMessages?: { messageId: string; text: string; timestamp?: string }[],
   sessionBridge?: SessionBridge
-): Promise<BrowserDecisionSession<AnnotateDecision>> {
-  return await startMarkdownAnnotationSession(
+): Promise<BrowserDecisionSession<AnnotateDecision>> =>
+  await startMarkdownAnnotationSession(
     ctx,
     "last-message",
     lastText,
@@ -1248,7 +1344,6 @@ export async function startLastMessageAnnotationSession(
     undefined,
     sessionBridge
   );
-}
 
 export const openArchiveBrowserAction = async (
   ctx: ExtensionContext,
@@ -1266,19 +1361,16 @@ export const openArchiveBrowserAction = async (
     );
   }
 
-  const shareBaseUrl = process.env.PLANNOTATOR_SHARE_URL || undefined;
-  const pasteApiUrl = process.env.PLANNOTATOR_PASTE_URL || undefined;
-  const server = await startServerWithSelfPreemption(() =>
-    startPlanReviewServer({
-      plan: "",
-      htmlContent: planHtmlContent,
-      origin: "pi",
-      mode: "archive",
-      ...(customPlanPath === undefined ? {} : { customPlanPath }),
-      sharingEnabled: resolveSharingEnabled(loadConfig()),
-      ...(shareBaseUrl === undefined ? {} : { shareBaseUrl }),
-      ...(pasteApiUrl === undefined ? {} : { pasteApiUrl }),
-    })
+  const server = await startServerWithSelfPreemption(
+    async () =>
+      await startPlanReviewServer({
+        plan: "",
+        htmlContent: planHtmlContent,
+        origin: "pi",
+        mode: "archive",
+        ...(customPlanPath === undefined ? {} : { customPlanPath }),
+        ...sharingOptions(),
+      })
   );
 
   return await openBrowserAndWait(server, ctx, async () => {

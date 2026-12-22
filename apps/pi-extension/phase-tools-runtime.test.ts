@@ -1,14 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { inOrder } from "./generated/ai/types.ts";
 import plannotator from "./index.ts";
+import { asExtensionApi } from "./test-support.ts";
+import { hasText } from "./values.ts";
 
-type Handler = (
-  event: unknown,
-  context: ReturnType<typeof createContext>
-) => unknown;
+type Handler = (event: unknown, context: FakeContext) => unknown;
+
+type FakeContext = Omit<
+  ReturnType<typeof createContext>,
+  "model" | "modelRegistry"
+> & { model: unknown; modelRegistry: { find: unknown } };
 
 interface SessionEntry {
   type: string;
@@ -22,7 +27,7 @@ const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 
 const restoreEnv = (name: string, value: string | undefined): void => {
   if (value === undefined) {
-    delete process.env[name];
+    Reflect.deleteProperty(process.env, name);
   } else {
     process.env[name] = value;
   }
@@ -38,7 +43,7 @@ afterEach(() => {
 });
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -51,12 +56,12 @@ const makeWorkspace = (projectConfig?: unknown): string => {
   const home = makeTempDir("plannotator-phase-home-");
   const cwd = makeTempDir("plannotator-phase-cwd-");
   process.env.HOME = home;
-  process.env.PI_CODING_AGENT_DIR = join(home, ".pi", "agent");
+  process.env.PI_CODING_AGENT_DIR = path.join(home, ".pi", "agent");
 
   if (projectConfig !== undefined) {
-    mkdirSync(join(cwd, ".pi"), { recursive: true });
+    mkdirSync(path.join(cwd, ".pi"), { recursive: true });
     writeFileSync(
-      join(cwd, ".pi", "plannotator.json"),
+      path.join(cwd, ".pi", "plannotator.json"),
       JSON.stringify(projectConfig),
       "utf-8"
     );
@@ -65,9 +70,9 @@ const makeWorkspace = (projectConfig?: unknown): string => {
   return cwd;
 };
 
-function createContext(
+const createContext = (
   options: { cwd?: string; entries?: SessionEntry[] } = {}
-) {
+) => {
   const entries = options.entries ?? [];
   return {
     cwd: options.cwd ?? process.cwd(),
@@ -94,7 +99,7 @@ function createContext(
       },
     },
   };
-}
+};
 
 const createRuntime = (initialTools: string[]) => {
   const commands = new Map<
@@ -108,7 +113,7 @@ const createRuntime = (initialTools: string[]) => {
   >();
   const handlers = new Map<string, Handler[]>();
   const persisted: Record<string, unknown>[] = [];
-  const tools = new Map<string, Record<string, unknown>>();
+  const tools = new Map<string, { name: string } & Record<string, unknown>>();
   let activeTools = [...initialTools];
 
   const pi = {
@@ -135,31 +140,31 @@ const createRuntime = (initialTools: string[]) => {
     },
     registerFlag: () => {},
     registerShortcut: () => {},
-    registerTool: (tool: Record<string, unknown>) => {
-      tools.set(tool.name as string, tool);
+    registerTool: (tool: { name: string } & Record<string, unknown>) => {
+      tools.set(tool.name, tool);
     },
     sendMessage: () => {},
     sendUserMessage: () => {},
-    setActiveTools: (tools: string[]) => {
-      activeTools = [...tools];
+    setActiveTools: (next: string[]) => {
+      activeTools = [...next];
     },
-    setModel: async () => true,
+    setModel: async () => await Promise.resolve(true),
     setThinkingLevel: () => {},
   };
 
-  plannotator(pi as never);
+  void plannotator(asExtensionApi(pi));
 
   return {
     commands,
     getActiveTools: () => activeTools,
     lastPersistedState: () => persisted.at(-1),
     run: async (event: string, context: ReturnType<typeof createContext>) => {
-      for (const handler of handlers.get(event) ?? []) {
+      for await (const handler of inOrder(handlers.get(event) ?? [])) {
         await handler({}, context);
       }
     },
-    setActiveTools: (tools: string[]) => {
-      activeTools = [...tools];
+    setActiveTools: (next: string[]) => {
+      activeTools = [...next];
     },
     tools,
   };
@@ -322,7 +327,7 @@ describe("Plannotator phase tool ownership", () => {
       phases: { executing: { activeTools: ["my_tool"] } },
     });
     writeFileSync(
-      join(cwd, "PLAN.md"),
+      path.join(cwd, "PLAN.md"),
       "- [x] Step one\n- [x] Step two\n",
       "utf-8"
     );
@@ -416,14 +421,14 @@ const createModelHost = (options: {
     setModel: async (model: ModelRef) => {
       host.modelCalls.push({ provider: model.provider, id: model.id });
       host.model = model;
-      return true;
+      return await Promise.resolve(true);
     },
     setThinkingLevel: (level: string) => {
       host.thinkingCalls.push(level);
       host.thinking = level;
     },
   };
-  plannotator(pi as never);
+  void plannotator(asExtensionApi(pi));
 
   const base = createContext({ cwd: options.cwd, entries: host.entries });
   const context = {
@@ -442,15 +447,15 @@ const createModelHost = (options: {
     /** The user picks a model in the host's own UI, not through Plannotator. */
     userPicks: (model: ModelRef, thinking?: string) => {
       host.model = model;
-      if (thinking) {
+      if (hasText(thinking)) {
         host.thinking = thinking;
       }
       host.modelCalls.length = 0;
       host.thinkingCalls.length = 0;
     },
     run: async (event: string) => {
-      for (const handler of handlers.get(event) ?? []) {
-        await handler({}, context as never);
+      for await (const handler of inOrder(handlers.get(event) ?? [])) {
+        await handler({}, context);
       }
     },
   };
@@ -482,7 +487,7 @@ const executingEntries = (): SessionEntry[] => [
 describe("Plannotator keeps the user's model across /tree (#1722)", () => {
   test("a /tree navigation that stays executing keeps a model picked during execution", async () => {
     const cwd = makeWorkspace();
-    writeFileSync(join(cwd, "PLAN.md"), PLAN, "utf-8");
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN, "utf-8");
     const runtime = createModelHost({
       cwd,
       initialModel: SOL,
@@ -507,7 +512,7 @@ describe("Plannotator keeps the user's model across /tree (#1722)", () => {
     const cwd = makeWorkspace({
       phases: { executing: { model: SOL, thinking: "low" } },
     });
-    writeFileSync(join(cwd, "PLAN.md"), PLAN, "utf-8");
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN, "utf-8");
     const runtime = createModelHost({
       cwd,
       initialModel: SOL,
@@ -525,7 +530,7 @@ describe("Plannotator keeps the user's model across /tree (#1722)", () => {
 
   test("a /tree navigation into planning still applies the planning model", async () => {
     const cwd = makeWorkspace({ phases: { planning: { model: SOL } } });
-    writeFileSync(join(cwd, "PLAN.md"), PLAN, "utf-8");
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN, "utf-8");
     const runtime = createModelHost({
       cwd,
       initialModel: SOL,
@@ -551,7 +556,7 @@ describe("Plannotator keeps the user's model across /tree (#1722)", () => {
 
   test("a /tree navigation out of plan mode still restores the pre-plan model", async () => {
     const cwd = makeWorkspace();
-    writeFileSync(join(cwd, "PLAN.md"), PLAN, "utf-8");
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN, "utf-8");
     const runtime = createModelHost({
       cwd,
       initialModel: SOL,

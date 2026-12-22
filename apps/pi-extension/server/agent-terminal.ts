@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import type { Server as HttpServer } from "node:http";
-import { delimiter, join } from "node:path";
+import path from "node:path";
 
 import type {
   PtyBackend,
@@ -16,6 +16,7 @@ import type {
   AgentTerminalAgent,
   AgentTerminalCapability,
 } from "../generated/agent-terminal.ts";
+import { hasText } from "../values.ts";
 import { isRemoteSession } from "./network.ts";
 
 type WebTuiCore = typeof import("@plannotator/webtui/core");
@@ -24,7 +25,7 @@ type BuildAgentLaunchPlan = WebTuiCore["buildAgentLaunchPlan"];
 
 export interface NodeAgentTerminalBridge {
   capability: AgentTerminalCapability;
-  dispose(): void;
+  dispose: () => void;
 }
 
 export const createNodeAgentTerminalBridge = async (args: {
@@ -98,7 +99,9 @@ export const createNodeAgentTerminalBridge = async (args: {
           await baseBackend.spawn(normalized.value)
         );
         sessions.add(session);
-        session.onExit(() => sessions.delete(session));
+        session.onExit(() => {
+          sessions.delete(session);
+        });
         return session;
       } finally {
         spawnInFlight = false;
@@ -123,21 +126,23 @@ export const createNodeAgentTerminalBridge = async (args: {
         session.kill();
       }
       sessions.clear();
-      void ptyServer.close().catch(() => {});
+      void ptyServer.close().catch(() => {
+        // Intentionally empty.
+      });
     },
   };
 };
 
-function createDisabledBridge(
+const createDisabledBridge = (
   capability: AgentTerminalCapability
-): NodeAgentTerminalBridge {
-  return {
-    capability,
-    dispose() {},
-  };
-}
+): NodeAgentTerminalBridge => ({
+  capability,
+  dispose() {
+    // Intentionally empty.
+  },
+});
 
-function wrapPtySession(session: PtySession): PtySession {
+const wrapPtySession = (session: PtySession): PtySession => {
   let exited = false;
   const exitListeners = new Set<(event: PtyExit) => void>();
   let underlyingExitUnsubscribe: Unsubscribe | null = null;
@@ -194,15 +199,15 @@ function wrapPtySession(session: PtySession): PtySession {
         markClosed();
       }
     },
-    onData(callback) {
-      return session.onData(callback);
+    onData(listener) {
+      return session.onData(listener);
     },
-    onExit(callback) {
-      exitListeners.add(callback);
-      if (!underlyingExitUnsubscribe) {
-        underlyingExitUnsubscribe = session.onExit(markExited);
-      }
-      return () => exitListeners.delete(callback);
+    onExit(listener) {
+      exitListeners.add(listener);
+      underlyingExitUnsubscribe ??= session.onExit(markExited);
+      return () => {
+        exitListeners.delete(listener);
+      };
     },
     ...(session.getForegroundProcess
       ? {
@@ -233,15 +238,15 @@ function wrapPtySession(session: PtySession): PtySession {
         }
       : {}),
   };
-}
+};
 
-export function normalizeSpawnOptions(
+export const normalizeSpawnOptions = (
   options: PtySpawnOptions,
   cwd: string,
   allowedAgents: Set<string>,
   buildAgentLaunchPlan: BuildAgentLaunchPlan
-): { ok: true; value: PtySpawnOptions } | { ok: false; message: string } {
-  if (!options.agent) {
+): { ok: true; value: PtySpawnOptions } | { ok: false; message: string } => {
+  if (!hasText(options.agent)) {
     return {
       ok: false,
       message: "Agent terminal requires a built-in WebTUI agent.",
@@ -278,23 +283,22 @@ export function normalizeSpawnOptions(
     ok: true,
     value,
   };
-}
+};
 
-function normalizeTerminalDimension(value: unknown): number | undefined {
-  if (!Number.isInteger(value) || (value as number) <= 0) {
+const normalizeTerminalDimension = (value: unknown): number | undefined => {
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
     return undefined;
   }
-  return Math.min(value as number, 1000);
-}
+  return Math.min(value, 1000);
+};
 
-function isAgentTerminalRemoteEnabled(
+const isAgentTerminalRemoteEnabled = (
   env: NodeJS.ProcessEnv = process.env
-): boolean {
-  return /^(1|true|yes)$/iu.test(env.PLANNOTATOR_AGENT_TERMINAL_REMOTE ?? "");
-}
+): boolean =>
+  /^(?:1|true|yes)$/iu.test(env.PLANNOTATOR_AGENT_TERMINAL_REMOTE ?? "");
 
-function listAgents(core: WebTuiCore): AgentTerminalAgent[] {
-  return core.listBuiltInAgents().map((id) => {
+const listAgents = (core: WebTuiCore): AgentTerminalAgent[] =>
+  core.listBuiltInAgents().map((id) => {
     const config = core.BUILT_IN_AGENTS[id];
     return {
       id,
@@ -302,21 +306,23 @@ function listAgents(core: WebTuiCore): AgentTerminalAgent[] {
       available: commandExists(config.detectCommand),
     };
   });
-}
 
-function commandExists(command: string): boolean {
+const commandExists = (command: string): boolean => {
   const pathValue = process.env.PATH;
-  if (!pathValue) {
+  if (!hasText(pathValue)) {
     return false;
   }
   const extensions =
     process.platform === "win32"
-      ? (process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM").split(";")
+      ? (hasText(process.env.PATHEXT)
+          ? process.env.PATHEXT
+          : ".EXE;.CMD;.BAT;.COM"
+        ).split(";")
       : [""];
 
-  for (const dir of pathValue.split(delimiter)) {
+  for (const dir of pathValue.split(path.delimiter)) {
     for (const ext of extensions) {
-      const candidate = join(
+      const candidate = path.join(
         dir,
         process.platform === "win32" ? command + ext : command
       );
@@ -330,9 +336,9 @@ function commandExists(command: string): boolean {
     }
   }
   return false;
-}
+};
 
-function formatAgentName(id: string): string {
+const formatAgentName = (id: string): string => {
   const overrides: Record<string, string> = {
     amp: "Amp",
     claude: "Claude",
@@ -342,11 +348,11 @@ function formatAgentName(id: string): string {
     opencode: "OpenCode",
     pi: "Pi",
   };
-  if (overrides[id]) {
+  if (hasText(overrides[id])) {
     return overrides[id];
   }
   return id
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
-}
+};

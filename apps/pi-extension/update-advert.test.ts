@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import { saveConfig } from "./generated/config.ts";
 import { writeUpdateState } from "./generated/update-check.ts";
@@ -17,6 +17,7 @@ import {
   startReviewServer,
 } from "./server.ts";
 import { piExtensionVersion } from "./server/update-advert.ts";
+import { fetchRecord } from "./test-support.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH =
@@ -34,7 +35,7 @@ beforeEach(() => {
   for (const key of KEYS) {
     saved[key] = process.env[key];
   }
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-update-advert-"));
+  dataDir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-update-advert-"));
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   process.env.PLANNOTATOR_REMOTE = "0";
   delete process.env.PLANNOTATOR_PORT;
@@ -49,7 +50,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
@@ -57,8 +58,8 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-const payload = async (url: string, path = "/api/plan") =>
-  (await (await fetch(`${url}${path}`)).json()) as Record<string, unknown>;
+const payload = async (url: string, route = "/api/plan") =>
+  await fetchRecord(`${url}${route}`);
 
 describe("updateAvailable on the Pi servers", () => {
   test("plan, annotate and review: the Pi command, this package's version", async () => {
@@ -69,7 +70,7 @@ describe("updateAvailable on the Pi servers", () => {
     });
     const annotate = await startAnnotateServer({
       markdown: "# T",
-      filePath: join(dataDir, "t.md"),
+      filePath: path.join(dataDir, "t.md"),
       htmlContent: MINIMAL_HTML,
     });
     const review = await startReviewServer({
@@ -84,13 +85,12 @@ describe("updateAvailable on the Pi servers", () => {
         action: "pi",
         command: "pi update --extensions",
       };
-      expect((await payload(plan.url)).updateAvailable).toMatchObject(expected);
-      expect((await payload(annotate.url)).updateAvailable).toMatchObject(
-        expected
-      );
-      expect(
-        (await payload(review.url, "/api/diff")).updateAvailable
-      ).toMatchObject(expected);
+      const result = await payload(plan.url);
+      expect(result.updateAvailable).toMatchObject(expected);
+      const nextResult = await payload(annotate.url);
+      expect(nextResult.updateAvailable).toMatchObject(expected);
+      const thirdResult = await payload(review.url, "/api/diff");
+      expect(thirdResult.updateAvailable).toMatchObject(expected);
     } finally {
       plan.stop();
       annotate.stop();
@@ -110,12 +110,15 @@ describe("updateAvailable on the Pi servers", () => {
       htmlContent: MINIMAL_HTML,
     });
     try {
-      expect((await payload(omp.url)).updateAvailable).toBeUndefined();
+      const result = await payload(omp.url);
+      expect(result.updateAvailable).toBeUndefined();
       saveConfig({ updateCheck: false });
-      expect((await payload(plan.url)).updateAvailable).toBeUndefined();
+      const nextResult = await payload(plan.url);
+      expect(nextResult.updateAvailable).toBeUndefined();
       saveConfig({ updateCheck: true });
       process.env.PLANNOTATOR_UPDATE_CHECK = "off";
-      expect((await payload(plan.url)).updateAvailable).toBeUndefined();
+      const thirdResult = await payload(plan.url);
+      expect(thirdResult.updateAvailable).toBeUndefined();
     } finally {
       omp.stop();
       plan.stop();

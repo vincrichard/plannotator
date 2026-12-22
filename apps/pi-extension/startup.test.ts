@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 
+import { requireRecord } from "./generated/ai/types.ts";
 import { loadPlannotatorBrowser } from "./plannotator-browser-runtime.ts";
+import { at } from "./test-support.ts";
 
-const extensionDirectory = dirname(fileURLToPath(import.meta.url));
+const extensionDirectory = import.meta.dirname;
 
 const scanImports = (
   filename: string
@@ -13,7 +14,7 @@ const scanImports = (
   eager: Set<string>;
   dynamic: Set<string>;
 } => {
-  const source = readFileSync(join(extensionDirectory, filename), "utf-8");
+  const source = readFileSync(path.join(extensionDirectory, filename), "utf-8");
   const { imports } = new Bun.Transpiler({ loader: "ts" }).scan(source);
   return {
     eager: new Set(
@@ -71,9 +72,11 @@ describe("Pi extension startup boundary", () => {
   });
 
   test("ships the lazy runtime and todo providers in the npm package", () => {
-    const manifest = JSON.parse(
-      readFileSync(join(extensionDirectory, "package.json"), "utf-8")
-    ) as { files?: unknown };
+    const manifest = requireRecord(
+      JSON.parse(
+        readFileSync(path.join(extensionDirectory, "package.json"), "utf-8")
+      )
+    );
 
     expect(Array.isArray(manifest.files)).toBe(true);
     expect(manifest.files).toContain("plannotator-browser-runtime.ts");
@@ -87,18 +90,20 @@ describe("Pi extension startup boundary", () => {
     // #1642: it must NOT be declared in `pi.skills` — a static entry always
     // loads, so it collides with the CLI installer's ~/.agents/skills copy.
     // bundled-skill.ts offers it from resources_discover instead.
-    const manifest = JSON.parse(
-      readFileSync(join(extensionDirectory, "package.json"), "utf-8")
-    ) as { files?: unknown; pi?: { skills?: unknown } };
+    const manifest = requireRecord(
+      JSON.parse(
+        readFileSync(path.join(extensionDirectory, "package.json"), "utf-8")
+      )
+    );
 
     expect(manifest.files).toContain("skills/");
     expect(manifest.files).toContain("bundled-skill.ts");
-    expect(manifest.pi?.skills).toBeUndefined();
+    expect(at(manifest, "pi", "skills")).toBeUndefined();
 
     // Assert the vendor step rather than the vendored file: a fresh checkout
     // has not run vendor.sh yet, and this must not depend on build order.
     const vendorScript = readFileSync(
-      join(extensionDirectory, "vendor.sh"),
+      path.join(extensionDirectory, "vendor.sh"),
       "utf-8"
     );
     expect(vendorScript).toContain(
@@ -107,25 +112,24 @@ describe("Pi extension startup boundary", () => {
   });
 
   test("requires a Pi host that exposes the resolved project-trust decision", () => {
-    const manifest = JSON.parse(
-      readFileSync(join(extensionDirectory, "package.json"), "utf-8")
-    ) as {
-      peerDependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
+    const manifest = requireRecord(
+      JSON.parse(
+        readFileSync(path.join(extensionDirectory, "package.json"), "utf-8")
+      )
+    );
 
     // Deliberate security/API floor: lowering it re-admits the four Pi
     // advisories and removes the project-trust context API this extension uses.
-    expect(manifest.peerDependencies?.["@earendil-works/pi-coding-agent"]).toBe(
-      ">=0.79.1"
-    );
+    expect(
+      at(manifest, "peerDependencies", "@earendil-works/pi-coding-agent")
+    ).toBe(">=0.79.1");
     for (const packageName of [
       "@earendil-works/pi-coding-agent",
       "@earendil-works/pi-agent-core",
       "@earendil-works/pi-ai",
       "@earendil-works/pi-tui",
     ]) {
-      expect(manifest.devDependencies?.[packageName]).toBe(">=0.79.1");
+      expect(at(manifest, "devDependencies", packageName)).toBe(">=0.79.1");
     }
   });
 });

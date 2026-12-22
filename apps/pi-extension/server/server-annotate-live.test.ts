@@ -12,12 +12,65 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import { liveAppDraftIdentity } from "../generated/live-proxy-core.ts";
+import { at, jsonRecord, settled, requireText } from "../test-support.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
 
 const MINIMAL_HTML = "<html><body>editor</body></html>";
+
+const startFakeApp = () =>
+  Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () =>
+      new Response(
+        "<html><head><title>app</title></head><body>app</body></html>",
+        {
+          headers: { "Content-Type": "text/html" },
+        }
+      ),
+  });
+
+const startLiveServer = async (targetUrl: string) =>
+  await startAnnotateServer({
+    markdown: "",
+    filePath: targetUrl,
+    htmlContent: MINIMAL_HTML,
+    mode: "annotate-app",
+    sourceInfo: targetUrl,
+    sharingEnabled: false,
+    liveApp: {
+      targetUrl,
+      bridgeScript: "/* bridge body */",
+      bridgeBootstrap: "/* bootstrap body */",
+      annotationCss: ".pn-live {}",
+    },
+  });
+
+const saveDraft = async (
+  server: { url: string },
+  feedback: string
+): Promise<void> => {
+  const res = await fetch(`${server.url}/api/draft`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ feedback, annotations: [] }),
+  });
+  expect(res.status).toBe(200);
+};
+
+const loadDraft = async (server: {
+  url: string;
+}): Promise<{ feedback?: string } | null> => {
+  const res = await fetch(`${server.url}/api/draft`);
+  if (res.status === 404) {
+    return null;
+  }
+  expect(res.status).toBe(200);
+  return await jsonRecord(res);
+};
 
 describe("pi annotate server: live app mode (annotate-app)", () => {
   let savedPort: string | undefined;
@@ -43,44 +96,14 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
     }
   });
 
-  const startFakeApp = () =>
-    Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: () =>
-        new Response(
-          "<html><head><title>app</title></head><body>app</body></html>",
-          {
-            headers: { "Content-Type": "text/html" },
-          }
-        ),
-    });
-
-  const startLiveServer = async (targetUrl: string) =>
-    await startAnnotateServer({
-      markdown: "",
-      filePath: targetUrl,
-      htmlContent: MINIMAL_HTML,
-      mode: "annotate-app",
-      sourceInfo: targetUrl,
-      sharingEnabled: false,
-      liveApp: {
-        targetUrl,
-        bridgeScript: "/* bridge body */",
-        bridgeBootstrap: "/* bootstrap body */",
-        annotationCss: ".pn-live {}",
-      },
-    });
-
   test("/api/plan returns the live payload and the proxy serves the composed bridge", async () => {
     const app = startFakeApp();
     const targetUrl = `http://127.0.0.1:${app.port}`;
     const server = await startLiveServer(targetUrl);
 
     try {
-      const plan = (await (
-        await fetch(`${server.url}/api/plan`)
-      ).json()) as Record<string, unknown>;
+      const response = await fetch(`${server.url}/api/plan`);
+      const plan = await jsonRecord(response);
       expect(plan.mode).toBe("annotate-app");
       expect(plan.origin).toBe("pi");
       expect(plan.filePath).toBe(targetUrl);
@@ -99,15 +122,14 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
       expect(plan.versionInfo).toBeUndefined();
       expect(plan.diffCurrent).toBeUndefined();
       // Agent terminal stays unavailable for live sessions.
-      expect((plan.agentTerminal as { enabled: boolean }).enabled).toBe(false);
+      expect(at(plan, "agentTerminal", "enabled")).toBe(false);
 
       // The proxy serves the composed bridge body: config prelude with the
       // session token and both editor origin forms (localhost first), then
       // bootstrap, then bridge.
-      const appUrl = plan.appUrl as string;
-      const bridge = await (
-        await fetch(`${appUrl}__plannotator__/bridge.js`)
-      ).text();
+      const appUrl = requireText(plan.appUrl);
+      const nextResponse = await fetch(`${appUrl}__plannotator__/bridge.js`);
+      const bridge = await nextResponse.text();
       expect(bridge).toContain(String(plan.liveToken));
       const localhostAt = bridge.indexOf(`http://localhost:${server.port}`);
       const loopbackAt = bridge.indexOf(`http://127.0.0.1:${server.port}`);
@@ -119,13 +141,14 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
       );
 
       // The proxied page carries the injected bridge script tag.
-      const page = await (await fetch(appUrl)).text();
+      const thirdResponse = await fetch(appUrl);
+      const page = await thirdResponse.text();
       expect(page).toContain(
         '<script src="/__plannotator__/bridge.js"></script>'
       );
     } finally {
       server.stop();
-      app.stop(true);
+      await app.stop(true);
     }
   });
 
@@ -136,19 +159,18 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
     const targetUrl = `http://127.0.0.1:${app.port}/admin/settings?tab=2`;
     const server = await startLiveServer(targetUrl);
     try {
-      const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as {
-        appUrl: string;
-      };
+      const response = await fetch(`${server.url}/api/plan`);
+      const plan = await jsonRecord(response);
       expect(plan.appUrl).toMatch(
         /^http:\/\/localhost:\d+\/admin\/settings\?tab=2$/u
       );
       // The advertised page is reachable through the proxy under the
       // localhost Host spelling.
-      const res = await fetch(plan.appUrl);
+      const res = await fetch(requireText(plan.appUrl));
       expect(res.status).toBe(200);
     } finally {
       server.stop();
-      app.stop(true);
+      await app.stop(true);
     }
   });
 
@@ -156,40 +178,38 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
     const app = startFakeApp();
     const server = await startLiveServer(`http://127.0.0.1:${app.port}`);
     try {
-      const versions = (await (
-        await fetch(`${server.url}/api/plan/versions`)
-      ).json()) as {
-        slug: string | null;
-        versions: unknown[];
-      };
+      const response = await fetch(`${server.url}/api/plan/versions`);
+      const versions = await jsonRecord(response);
       expect(versions.slug).toBeNull();
       expect(versions.versions).toEqual([]);
       const version = await fetch(`${server.url}/api/plan/version?v=1`);
       expect(version.status).toBe(404);
     } finally {
       server.stop();
-      app.stop(true);
+      await app.stop(true);
     }
   });
 
   test("stop() closes the proxy port with the server", async () => {
     const app = startFakeApp();
     const server = await startLiveServer(`http://127.0.0.1:${app.port}`);
-    const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as {
-      appUrl: string;
-    };
+    const response = await fetch(`${server.url}/api/plan`);
+    const plan = await jsonRecord(response);
     // Reachable while running.
-    expect((await fetch(plan.appUrl)).status).toBe(200);
+    const nextResponse = await fetch(requireText(plan.appUrl));
+    expect(nextResponse.status).toBe(200);
     server.stop();
     await Bun.sleep(50);
     let closed = false;
     try {
-      await fetch(plan.appUrl, { signal: AbortSignal.timeout(1000) });
+      await fetch(requireText(plan.appUrl), {
+        signal: AbortSignal.timeout(1000),
+      });
     } catch {
       closed = true;
     }
     expect(closed).toBe(true);
-    app.stop(true);
+    await app.stop(true);
   });
 
   test("remote sessions refuse live app mode outright", async () => {
@@ -199,12 +219,12 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
     const app = startFakeApp();
     process.env.PLANNOTATOR_REMOTE = "1";
     try {
-      await expect(
-        startLiveServer(`http://127.0.0.1:${app.port}`)
-      ).rejects.toThrow("Live app annotation is unavailable in remote mode");
+      expect(
+        await settled(startLiveServer(`http://127.0.0.1:${app.port}`))
+      ).toThrow("Live app annotation is unavailable in remote mode");
     } finally {
       process.env.PLANNOTATOR_REMOTE = "0";
-      app.stop(true);
+      await app.stop(true);
     }
   });
 
@@ -217,7 +237,9 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
     let draftDataDir: string;
 
     beforeEach(() => {
-      draftDataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-live-draft-"));
+      draftDataDir = mkdtempSync(
+        path.join(tmpdir(), "plannotator-pi-live-draft-")
+      );
       process.env.PLANNOTATOR_DATA_DIR = draftDataDir;
     });
 
@@ -230,29 +252,6 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
       rmSync(draftDataDir, { recursive: true, force: true });
     });
 
-    const saveDraft = async (
-      server: { url: string },
-      feedback: string
-    ): Promise<void> => {
-      const res = await fetch(`${server.url}/api/draft`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ feedback, annotations: [] }),
-      });
-      expect(res.status).toBe(200);
-    };
-
-    const loadDraft = async (server: {
-      url: string;
-    }): Promise<{ feedback?: string } | null> => {
-      const res = await fetch(`${server.url}/api/draft`);
-      if (res.status === 404) {
-        return null;
-      }
-      expect(res.status).toBe(200);
-      return (await res.json()) as { feedback?: string };
-    };
-
     test("two live sessions on different targets keep independent drafts", async () => {
       const appX = startFakeApp();
       const appY = startFakeApp();
@@ -263,14 +262,16 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
         await saveDraft(serverY, "notes for Y");
 
         // Neither session sees the other's text, in either direction.
-        expect((await loadDraft(serverX))?.feedback).toBe("notes for X");
-        expect((await loadDraft(serverY))?.feedback).toBe("notes for Y");
-        expect(readdirSync(join(draftDataDir, "drafts")).length).toBe(2);
+        const result = await loadDraft(serverX);
+        expect(result?.feedback).toBe("notes for X");
+        const nextResult = await loadDraft(serverY);
+        expect(nextResult?.feedback).toBe("notes for Y");
+        expect(readdirSync(path.join(draftDataDir, "drafts")).length).toBe(2);
       } finally {
         serverX.stop();
         serverY.stop();
-        appX.stop(true);
-        appY.stop(true);
+        await appX.stop(true);
+        await appY.stop(true);
       }
     });
 
@@ -287,10 +288,11 @@ describe("pi annotate server: live app mode (annotate-app)", () => {
       // hand it back: the draft is the point of the key, so it must survive.
       const second = await startLiveServer(`${targetUrl}/`);
       try {
-        expect((await loadDraft(second))?.feedback).toBe("survives the crash");
+        const result = await loadDraft(second);
+        expect(result?.feedback).toBe("survives the crash");
       } finally {
         second.stop();
-        app.stop(true);
+        await app.stop(true);
       }
     });
 

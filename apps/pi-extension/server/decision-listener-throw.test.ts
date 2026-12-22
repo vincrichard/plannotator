@@ -1,3 +1,7 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 /**
  * #1864: a decision reaches code another extension instance owns (the
  * event API's review-result emit). After /reload or a session switch that
@@ -11,11 +15,11 @@
  *    offering a decision nobody can receive (no `session-closed` event, or a
  *    late decision accepted).
  */
-import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { attempts, requireRecord } from "../generated/ai/types.ts";
+import { settled, jsonRecord } from "../test-support.ts";
+import { required } from "../values.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
 import { startPlanReviewServer } from "./server-plan.ts";
 import { startReviewServer } from "./server-review.ts";
@@ -38,7 +42,7 @@ const sandboxed = async (run: () => Promise<void>): Promise<void> => {
     saved[key] = process.env[key];
   }
   const dataDir = mkdtempSync(
-    join(tmpdir(), "plannotator-pi-decision-listener-")
+    path.join(tmpdir(), "plannotator-pi-decision-listener-")
   );
   try {
     process.env.PLANNOTATOR_DATA_DIR = dataDir;
@@ -51,9 +55,9 @@ const sandboxed = async (run: () => Promise<void>): Promise<void> => {
   } finally {
     for (const key of ENV_KEYS) {
       if (saved[key] === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
-        process.env[key] = saved[key]!;
+        process.env[key] = required(saved[key]);
       }
     }
     rmSync(dataDir, { recursive: true, force: true });
@@ -63,15 +67,15 @@ const sandboxed = async (run: () => Promise<void>): Promise<void> => {
 /** Collect anything the host would see as a fatal process error while `run` executes. */
 const trapFatal = async (run: () => Promise<void>): Promise<unknown[]> => {
   const fatal: unknown[] = [];
-  const onFatal = (err: unknown) => fatal.push(err);
+  const onFatal = (err: unknown) => {
+    fatal.push(err);
+  };
   process.on("uncaughtException", onFatal);
   process.on("unhandledRejection", onFatal);
   try {
     await run();
     // Let any escaped microtask or timer surface before the hooks come off.
-    await new Promise((resolve) => {
-      setTimeout(resolve, 50);
-    });
+    await delay(50);
   } finally {
     process.off("uncaughtException", onFatal);
     process.off("unhandledRejection", onFatal);
@@ -79,8 +83,8 @@ const trapFatal = async (run: () => Promise<void>): Promise<unknown[]> => {
   return fatal;
 };
 
-const postJson = (url: string, body: unknown) =>
-  fetch(url, {
+const postJson = async (url: string, body: unknown) =>
+  await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -92,13 +96,13 @@ const readEvent = async (
   act: () => void | Promise<void>
 ) => {
   const response = await fetch(`${url}/api/external-annotations/stream`);
-  const reader = response.body!.getReader();
+  const reader = required(response.body).getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let acted = false;
   const deadline = Date.now() + 3000;
   try {
-    while (Date.now() < deadline) {
+    for await (const _attempt of attempts(() => Date.now() < deadline)) {
       const { value, done } = await reader.read();
       if (done) {
         break;
@@ -111,7 +115,7 @@ const readEvent = async (
         if (!chunk.startsWith("data: ")) {
           continue;
         }
-        const event = JSON.parse(chunk.slice(6)) as Record<string, unknown>;
+        const event = requireRecord(JSON.parse(chunk.slice(6)));
         if (want(event)) {
           return event;
         }
@@ -129,8 +133,8 @@ const readEvent = async (
 };
 
 describe("a decision consumer that throws synchronously never escapes the HTTP handler", () => {
-  test("plan: POST /api/approve answers normally and every other listener still runs", () =>
-    sandboxed(async () => {
+  test("plan: POST /api/approve answers normally and every other listener still runs", async () => {
+    await sandboxed(async () => {
       const server = await startPlanReviewServer({
         plan: `# Throwing listener ${Math.random()}\n`,
         htmlContent: MINIMAL_HTML,
@@ -147,20 +151,21 @@ describe("a decision consumer that throws synchronously never escapes the HTTP h
           });
           const res = await postJson(`${server.url}/api/approve`, {});
           expect(res.status).toBe(200);
-          expect(await res.json()).toMatchObject({ ok: true });
+          expect(await jsonRecord(res)).toMatchObject({ ok: true });
           expect(await server.waitForDecision()).toMatchObject({
             approved: true,
           });
         });
         expect(fatal).toEqual([]);
-        expect(seen.sort()).toEqual(["approved", "stale"]);
+        expect(seen.toSorted()).toEqual(["approved", "stale"]);
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 
-  test("plan: a throwing listener on deny is just as harmless", () =>
-    sandboxed(async () => {
+  test("plan: a throwing listener on deny is just as harmless", async () => {
+    await sandboxed(async () => {
       const server = await startPlanReviewServer({
         plan: `# Throwing listener deny ${Math.random()}\n`,
         htmlContent: MINIMAL_HTML,
@@ -179,13 +184,14 @@ describe("a decision consumer that throws synchronously never escapes the HTTP h
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 
   // Review and annotate settle a promise instead of calling listeners, so a
   // consumer's synchronous throw lands in the consumer's own chain. Pinned so
   // a synchronous fan-out added to either server cannot reintroduce #1864.
-  test("review: POST /api/feedback answers normally when the decision's consumer throws", () =>
-    sandboxed(async () => {
+  test("review: POST /api/feedback answers normally when the decision's consumer throws", async () => {
+    await sandboxed(async () => {
       const server = await startReviewServer({
         rawPatch: "diff --git a/a b/a\n@@ -1 +1 @@\n-a\n+b\n",
         gitRef: "HEAD",
@@ -194,69 +200,63 @@ describe("a decision consumer that throws synchronously never escapes the HTTP h
       try {
         let consumerRan = false;
         const fatal = await trapFatal(async () => {
-          const consumed = server
-            .waitForDecision()
-            .then(() => {
-              consumerRan = true;
-              throw new Error(STALE_MESSAGE);
-            })
-            .then(
-              () => null,
-              (error: unknown) => error
-            );
+          const consume = async (): Promise<never> => {
+            await server.waitForDecision();
+            consumerRan = true;
+            throw new Error(STALE_MESSAGE);
+          };
+          const consumed = settled(consume());
           const res = await postJson(`${server.url}/api/feedback`, {
             approved: false,
             feedback: "fix it",
             annotations: [],
           });
           expect(res.status).toBe(200);
-          expect(((await consumed) as Error).message).toBe(STALE_MESSAGE);
+          expect(await consumed).toThrow(new Error(STALE_MESSAGE));
         });
         expect(fatal).toEqual([]);
         expect(consumerRan).toBe(true);
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 
-  test("annotate: POST /api/feedback answers normally when the decision's consumer throws", () =>
-    sandboxed(async () => {
+  test("annotate: POST /api/feedback answers normally when the decision's consumer throws", async () => {
+    await sandboxed(async () => {
       const server = await startAnnotateServer({
         markdown: `# Throwing consumer ${Math.random()}`,
-        filePath: join(tmpdir(), "notes.md"),
+        filePath: path.join(tmpdir(), "notes.md"),
         htmlContent: MINIMAL_HTML,
       });
       try {
         let consumerRan = false;
         const fatal = await trapFatal(async () => {
-          const consumed = server
-            .waitForDecision()
-            .then(() => {
-              consumerRan = true;
-              throw new Error(STALE_MESSAGE);
-            })
-            .then(
-              () => null,
-              (error: unknown) => error
-            );
+          const consume = async (): Promise<never> => {
+            await server.waitForDecision();
+            consumerRan = true;
+            throw new Error(STALE_MESSAGE);
+          };
+          const consumed = settled(consume());
           const res = await postJson(`${server.url}/api/feedback`, {
             feedback: "note",
             annotations: [],
           });
           expect(res.status).toBe(200);
-          expect(((await consumed) as Error).message).toBe(STALE_MESSAGE);
+          expect(await consumed).toThrow(new Error(STALE_MESSAGE));
         });
         expect(fatal).toEqual([]);
         expect(consumerRan).toBe(true);
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 });
 
 describe("plan: closeKeepingDraft (the session that opened the review ended)", () => {
-  test("tells the open tab, keeps the draft, and refuses a late decision", () =>
-    sandboxed(async () => {
+  test("tells the open tab, keeps the draft, and refuses a late decision", async () => {
+    await sandboxed(async () => {
       const server = await startPlanReviewServer({
         plan: `# Closed plan ${Math.random()}\n`,
         htmlContent: MINIMAL_HTML,
@@ -289,15 +289,15 @@ describe("plan: closeKeepingDraft (the session that opened the review ended)", (
 
         const late = await postJson(`${server.url}/api/approve`, {});
         expect(late.status).toBe(409);
-        expect(
-          (await postJson(`${server.url}/api/deny`, { feedback: "late" }))
-            .status
-        ).toBe(409);
+        const response = await postJson(`${server.url}/api/deny`, {
+          feedback: "late",
+        });
+        expect(response.status).toBe(409);
         expect(server.updatePlan("# Revised\n")).toBeNull();
         expect(decided).toEqual([]);
-        expect(
-          (await (await fetch(`${server.url}/api/draft`)).json()).annotations
-        ).toHaveLength(2);
+        const nextResponse = await fetch(`${server.url}/api/draft`);
+        const body = await jsonRecord(nextResponse);
+        expect(body.annotations).toHaveLength(2);
         expect(server.closeKeepingDraft()).toEqual({
           closed: false,
           reason: "decided",
@@ -305,10 +305,11 @@ describe("plan: closeKeepingDraft (the session that opened the review ended)", (
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 
-  test("the tab still gets the event when the server stops right after", () =>
-    sandboxed(async () => {
+  test("the tab still gets the event when the server stops right after", async () => {
+    await sandboxed(async () => {
       const server = await startPlanReviewServer({
         plan: `# Closed then stopped ${Math.random()}\n`,
         htmlContent: MINIMAL_HTML,
@@ -330,18 +331,18 @@ describe("plan: closeKeepingDraft (the session that opened the review ended)", (
           server.stop();
         }
       }
-    }));
+    });
+  });
 
-  test("a decided review is not closed", () =>
-    sandboxed(async () => {
+  test("a decided review is not closed", async () => {
+    await sandboxed(async () => {
       const server = await startPlanReviewServer({
         plan: `# Decided ${Math.random()}\n`,
         htmlContent: MINIMAL_HTML,
       });
       try {
-        expect((await postJson(`${server.url}/api/approve`, {})).status).toBe(
-          200
-        );
+        const response = await postJson(`${server.url}/api/approve`, {});
+        expect(response.status).toBe(200);
         expect(server.closeKeepingDraft()).toEqual({
           closed: false,
           reason: "decided",
@@ -349,5 +350,6 @@ describe("plan: closeKeepingDraft (the session that opened the review ended)", (
       } finally {
         server.stop();
       }
-    }));
+    });
+  });
 });

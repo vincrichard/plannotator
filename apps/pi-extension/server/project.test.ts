@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import { getRepoInfo } from "./project.ts";
 
@@ -18,7 +18,9 @@ afterEach(() => {
 
 describe("getRepoInfo", () => {
   test("reports the origin host so refs link to the right forge (#1596)", () => {
-    const repoDir = mkdtempSync(join(tmpdir(), "plannotator-pi-repoinfo-"));
+    const repoDir = mkdtempSync(
+      path.join(tmpdir(), "plannotator-pi-repoinfo-")
+    );
     tempDirs.push(repoDir);
     execFileSync("git", ["init", "-q"], { cwd: repoDir });
     execFileSync(

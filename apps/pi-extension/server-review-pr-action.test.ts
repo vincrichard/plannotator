@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { inOrder } from "./generated/ai/types.ts";
 import type {
   PRMetadata,
   PRReviewFileComment,
   PRReviewSubmissionResult,
 } from "./generated/pr-types.ts";
 import { startReviewServer } from "./server/server-review.ts";
+import { jsonRecord } from "./test-support.ts";
 
 const originalAI = process.env.PLANNOTATOR_AI;
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
@@ -38,7 +40,7 @@ const fileComment: PRReviewFileComment = {
 };
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -107,11 +109,11 @@ const postReview = async (url: string): Promise<Response> =>
 describe("Pi /api/pr-action submission contract", () => {
   test("returns complete success", async () => {
     await withReviewServer(
-      async () => ({ status: "complete" }),
+      async () => await Promise.resolve({ status: "complete" }),
       async (url) => {
         const response = await postReview(url);
         expect(response.status).toBe(200);
-        expect(await response.json()).toMatchObject({
+        expect(await jsonRecord(response)).toMatchObject({
           ok: true,
           submission: { status: "complete" },
         });
@@ -121,13 +123,12 @@ describe("Pi /api/pr-action submission contract", () => {
 
   test("returns an all-failure as an error", async () => {
     await withReviewServer(
-      async () => {
-        throw new Error("Failed to post inline comments");
-      },
+      async () =>
+        await Promise.reject(new Error("Failed to post inline comments")),
       async (url) => {
         const response = await postReview(url);
         expect(response.status).toBe(500);
-        expect(await response.json()).toEqual({
+        expect(await jsonRecord(response)).toEqual({
           error: "Failed to post inline comments",
         });
       }
@@ -153,11 +154,11 @@ describe("Pi /api/pr-action submission contract", () => {
       },
     };
     await withReviewServer(
-      async () => partial,
+      async () => await Promise.resolve(partial),
       async (url) => {
         const response = await postReview(url);
         expect(response.status).toBe(200);
-        expect(await response.json()).toMatchObject({
+        expect(await jsonRecord(response)).toMatchObject({
           ok: true,
           prUrl: prMetadata.url,
           submission: partial,
@@ -170,8 +171,8 @@ describe("Pi /api/pr-action submission contract", () => {
     let received: unknown;
     await withReviewServer(
       async (...args) => {
-        received = args[5];
-        return { status: "complete" };
+        received = args.at(5);
+        return await Promise.resolve({ status: "complete" });
       },
       async (url) => {
         const response = await fetch(`${url}/api/pr-action`, {
@@ -203,8 +204,8 @@ describe("Pi /api/pr-action submission contract", () => {
     let received: unknown;
     await withReviewServer(
       async (...args) => {
-        received = args[2];
-        return { status: "complete" };
+        received = args.at(2);
+        return await Promise.resolve({ status: "complete" });
       },
       async (url) => {
         const response = await fetch(`${url}/api/pr-action`, {
@@ -227,10 +228,14 @@ describe("Pi /api/pr-action submission contract", () => {
     await withReviewServer(
       async () => {
         calls += 1;
-        return { status: "complete" };
+        return await Promise.resolve({ status: "complete" });
       },
       async (url) => {
-        for (const action of ["REQUEST_CHANGES", "reject", undefined]) {
+        for await (const action of inOrder([
+          "REQUEST_CHANGES",
+          "reject",
+          undefined,
+        ])) {
           const response = await fetch(`${url}/api/pr-action`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

@@ -1,5 +1,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
+import { hasText } from "./values.ts";
+
 interface AssistantTextBlock {
   type?: string;
   text?: string;
@@ -117,12 +119,12 @@ export const getLastAssistantMessageSnapshot = (
   const branch = getCurrentBranch(ctx);
   for (let i = branch.length - 1; i >= 0; i -= 1) {
     const entry = branch[i];
-    if (!entry || skip?.(entry)) {
+    if (!entry || skip?.(entry) === true) {
       continue;
     }
     if (entry.type === "message" && entry.message) {
       const text = getAssistantMessageText(entry.message);
-      if (text) {
+      if (hasText(text)) {
         return { entryId: entry.id, text };
       }
     }
@@ -144,7 +146,7 @@ export const findAssistantMessageByEntryId = (
       continue;
     }
     const text = getAssistantMessageText(entry.message);
-    if (text) {
+    if (hasText(text)) {
       return { entryId: entry.id, text };
     }
   }
@@ -163,11 +165,11 @@ export const getRecentAssistantMessages = (
     if (!entry || entry.type !== "message" || !entry.message) {
       continue;
     }
-    if (skip?.(entry)) {
+    if (skip?.(entry) === true) {
       continue;
     }
     const text = getAssistantMessageText(entry.message);
-    if (!text) {
+    if (!hasText(text)) {
       continue;
     }
     const timestamp = normalizeTimestamp(entry.timestamp);

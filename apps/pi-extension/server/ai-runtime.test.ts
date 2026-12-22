@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
   FAKE_CODEX_MODEL,
   fakeAgentClis,
 } from "../../../tests/test-fixtures/fake-agent-clis.ts";
+import { required } from "../values.ts";
 
 const tempDirs: string[] = [];
 
@@ -23,16 +24,16 @@ describe("createPiAIRuntime Codex discovery", () => {
       return;
     }
 
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-lazy-codex-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-lazy-codex-"));
     tempDirs.push(dir);
-    const marker = join(dir, "codex-ran");
-    const codex = join(dir, "codex");
+    const marker = path.join(dir, "codex-ran");
+    const codex = path.join(dir, "codex");
     writeFileSync(codex, `#!/bin/sh\necho ran > '${marker}'\nexit 1\n`);
     chmodSync(codex, 0o755);
 
-    const runner = join(dir, "runner.ts");
+    const runner = path.join(dir, "runner.ts");
     const runtimeUrl = pathToFileURL(
-      join(import.meta.dir, "ai-runtime.ts")
+      path.join(import.meta.dir, "ai-runtime.ts")
     ).href;
     writeFileSync(
       runner,
@@ -67,7 +68,7 @@ describe("createPiAIRuntime Codex discovery", () => {
     );
 
     const proc = Bun.spawn([process.execPath, runner], {
-      cwd: join(import.meta.dir, ".."),
+      cwd: path.join(import.meta.dir, ".."),
       env: { ...process.env, PATH: `${dir}:/usr/bin:/bin` },
       stdout: "pipe",
       stderr: "pipe",
@@ -91,16 +92,18 @@ describe("createPiAIRuntime Codex discovery", () => {
       return;
     }
 
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-activate-codex-"));
+    const dir = mkdtempSync(
+      path.join(tmpdir(), "plannotator-pi-activate-codex-")
+    );
     tempDirs.push(dir);
-    const marker = join(dir, "codex-ran");
-    const codex = join(dir, "codex");
+    const marker = path.join(dir, "codex-ran");
+    const codex = path.join(dir, "codex");
     writeFileSync(codex, `#!/bin/sh\necho ran >> '${marker}'\nexit 1\n`);
     chmodSync(codex, 0o755);
 
-    const runner = join(dir, "runner.ts");
+    const runner = path.join(dir, "runner.ts");
     const runtimeUrl = pathToFileURL(
-      join(import.meta.dir, "ai-runtime.ts")
+      path.join(import.meta.dir, "ai-runtime.ts")
     ).href;
     writeFileSync(
       runner,
@@ -143,7 +146,7 @@ describe("createPiAIRuntime Codex discovery", () => {
     );
 
     const proc = Bun.spawn([process.execPath, runner], {
-      cwd: join(import.meta.dir, ".."),
+      cwd: path.join(import.meta.dir, ".."),
       env: { ...process.env, PATH: `${dir}:/usr/bin:/bin` },
       stdout: "pipe",
       stderr: "pipe",
@@ -173,16 +176,16 @@ describe("createPiAIRuntime Pi discovery", () => {
       return;
     }
 
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-lazy-pi-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-lazy-pi-"));
     tempDirs.push(dir);
-    const marker = join(dir, "pi-ran");
-    const pi = join(dir, "pi");
+    const marker = path.join(dir, "pi-ran");
+    const pi = path.join(dir, "pi");
     writeFileSync(pi, `#!/bin/sh\necho ran >> '${marker}'\nsleep 5\n`);
     chmodSync(pi, 0o755);
 
-    const runner = join(dir, "runner.ts");
+    const runner = path.join(dir, "runner.ts");
     const runtimeUrl = pathToFileURL(
-      join(import.meta.dir, "ai-runtime.ts")
+      path.join(import.meta.dir, "ai-runtime.ts")
     ).href;
     writeFileSync(
       runner,
@@ -248,13 +251,13 @@ describe("createPiAIRuntime with a session bridge", () => {
       return;
     }
 
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-bridge-only-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-bridge-only-"));
     tempDirs.push(dir);
     fakeAgentClis(dir);
 
-    const runner = join(dir, "runner.ts");
+    const runner = path.join(dir, "runner.ts");
     const runtimeUrl = pathToFileURL(
-      join(import.meta.dir, "ai-runtime.ts")
+      path.join(import.meta.dir, "ai-runtime.ts")
     ).href;
     writeFileSync(
       runner,
@@ -311,7 +314,7 @@ describe("createPiAIRuntime with a session bridge", () => {
     );
 
     const proc = Bun.spawn([process.execPath, runner], {
-      cwd: join(import.meta.dir, ".."),
+      cwd: path.join(import.meta.dir, ".."),
       env: { ...process.env, PATH: `${dir}:/usr/bin:/bin` },
       stdout: "pipe",
       stderr: "pipe",
@@ -322,7 +325,7 @@ describe("createPiAIRuntime with a session bridge", () => {
       proc.exited,
     ]);
     expect(exitCode, stderr).toBe(0);
-    expect(JSON.parse(stdout.trim().split("\n").at(-1)!)).toEqual({
+    expect(JSON.parse(required(stdout.trim().split("\n").at(-1)))).toEqual({
       bridged: {
         providerIds: ["session-bridge"],
         defaultProvider: "session-bridge",

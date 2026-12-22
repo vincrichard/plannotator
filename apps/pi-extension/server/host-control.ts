@@ -35,11 +35,7 @@ export const handleHostControl = (
 ): boolean => {
   const header = (name: string): string | null => {
     const value = req.headers[name];
-    return typeof value === "string"
-      ? value
-      : Array.isArray(value)
-        ? (value[0] ?? null)
-        : null;
+    return (Array.isArray(value) ? value[0] : value) ?? null;
   };
   const answer = handleHostControlRequest(
     {

@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import {
   expectAppHtmlNegotiation,
@@ -19,6 +19,8 @@ import {
   closeServer,
   occupyConsecutivePorts,
 } from "../../../tests/helpers/ports.ts";
+import { at } from "../test-support.ts";
+import { required } from "../values.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
 import { startPlanReviewServer } from "./server-plan.ts";
 import { startReviewServer } from "./server-review.ts";
@@ -40,7 +42,7 @@ const isolate = async (remote: boolean): Promise<void> => {
   process.env.PLANNOTATOR_REMOTE = remote ? "1" : "0";
   if (remote) {
     const { start, servers } = await occupyConsecutivePorts(1);
-    await closeServer(servers[0]);
+    await closeServer(required(servers[0]));
     process.env.PLANNOTATOR_PORT = String(start);
   }
 };
@@ -72,7 +74,7 @@ describe("Pi app HTML: remote sessions negotiate compression", () => {
         headers: { "accept-encoding": "br, gzip" },
       });
       expect(api.headers["content-encoding"]).toBeUndefined();
-      expect(JSON.parse(api.body.toString("utf-8")).plan).toBe("# Plan");
+      expect(at(JSON.parse(api.body.toString("utf-8")), "plan")).toBe("# Plan");
     } finally {
       server.stop();
     }
@@ -83,7 +85,7 @@ describe("Pi app HTML: remote sessions negotiate compression", () => {
     const html = makeAppHtml("pi-annotate");
     const server = await startAnnotateServer({
       markdown: "# Doc",
-      filePath: join(tmpdir(), "pi-app-html-doc.md"),
+      filePath: path.join(tmpdir(), "pi-app-html-doc.md"),
       htmlContent: html,
       mode: "annotate",
     });
@@ -126,7 +128,7 @@ describe("Pi app HTML: local sessions are unchanged", () => {
     });
     const annotate = await startAnnotateServer({
       markdown: "# Doc",
-      filePath: join(tmpdir(), "pi-app-html-local.md"),
+      filePath: path.join(tmpdir(), "pi-app-html-local.md"),
       htmlContent: makeAppHtml("pl-annotate"),
       mode: "annotate",
     });

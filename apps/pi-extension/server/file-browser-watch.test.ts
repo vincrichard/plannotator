@@ -13,8 +13,15 @@ import {
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import path from "node:path";
 
+import {
+  inOrder,
+  attempts,
+  fromCallback,
+  requireRecord,
+} from "../generated/ai/types.ts";
+import { hasText } from "../values.ts";
 import {
   createExactFileWatchListener,
   handleFileBrowserStreamRequest,
@@ -26,7 +33,7 @@ const servers: Server[] = [];
 const WATCH_READY_MS = 250;
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -39,12 +46,12 @@ const startWatchServer = async (): Promise<string> => {
     }
   });
   servers.push(server);
-  await new Promise<void>((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
   const address = server.address();
-  if (!address || typeof address === "string") {
+  if (address === null || typeof address === "string") {
     throw new Error("Missing test server address");
   }
   return `http://127.0.0.1:${address.port}`;
@@ -57,8 +64,8 @@ interface SSEEvent {
 }
 
 interface SSECollector {
-  next(timeoutMs?: number): Promise<SSEEvent>;
-  close(): Promise<void>;
+  next: (timeoutMs?: number) => Promise<SSEEvent>;
+  close: () => Promise<void>;
 }
 
 const collectSSE = (response: Response): SSECollector => {
@@ -73,7 +80,7 @@ const collectSSE = (response: Response): SSECollector => {
 
   const pump = async () => {
     try {
-      while (true) {
+      for await (const _attempt of attempts(() => true)) {
         const result = await reader.read();
         if (result.done) {
           break;
@@ -85,10 +92,10 @@ const collectSSE = (response: Response): SSECollector => {
           const line = block
             .split("\n")
             .find((item) => item.startsWith("data: "));
-          if (!line) {
+          if (!hasText(line)) {
             continue;
           }
-          const event = JSON.parse(line.slice("data: ".length)) as SSEEvent;
+          const event = requireRecord(JSON.parse(line.slice("data: ".length)));
           const waiter = waiters.shift();
           if (waiter) {
             waiter(event);
@@ -104,19 +111,19 @@ const collectSSE = (response: Response): SSECollector => {
   void pump();
 
   return {
-    next(timeoutMs = 2000) {
+    async next(timeoutMs = 2000) {
       const event = events.shift();
       if (event) {
-        return Promise.resolve(event);
+        return await Promise.resolve(event);
       }
-      return new Promise<SSEEvent>((resolve, reject) => {
-        let timeout: ReturnType<typeof setTimeout>;
+      return await fromCallback<SSEEvent>((resolve, reject) => {
+        const wait: { timeout?: ReturnType<typeof setTimeout> } = {};
         const waiter = (nextEvent: SSEEvent) => {
-          clearTimeout(timeout);
+          clearTimeout(wait.timeout);
           resolve(nextEvent);
         };
         waiters.push(waiter);
-        timeout = setTimeout(() => {
+        wait.timeout = setTimeout(() => {
           const index = waiters.indexOf(waiter);
           if (index !== -1) {
             waiters.splice(index, 1);
@@ -125,8 +132,8 @@ const collectSSE = (response: Response): SSECollector => {
         }, timeoutMs);
       });
     },
-    close() {
-      return reader.cancel();
+    async close() {
+      await reader.cancel();
     },
   };
 };
@@ -149,12 +156,14 @@ const expectNoEvent = async (
   }
 };
 
-const waitForWatcher = (): Promise<void> => Bun.sleep(WATCH_READY_MS);
+const waitForWatcher = async (): Promise<void> => {
+  await Bun.sleep(WATCH_READY_MS);
+};
 
 afterEach(async () => {
-  for (const server of servers.splice(0)) {
+  for await (const server of inOrder(servers.splice(0))) {
     server.closeAllConnections();
-    await new Promise<void>((resolve) => {
+    await fromCallback((resolve) => {
       server.close(() => {
         resolve();
       });
@@ -167,33 +176,33 @@ afterEach(async () => {
 
 describe("Pi file browser watcher", () => {
   test("ignores nested excluded folders for watcher paths", () => {
-    const root = join(tmpdir(), "plannotator-pi-watch-root");
+    const root = path.join(tmpdir(), "plannotator-pi-watch-root");
 
     expect(
       isFileBrowserWatchIgnoredPath(
-        join(root, "packages", "app", "node_modules"),
+        path.join(root, "packages", "app", "node_modules"),
         root
       )
     ).toBe(true);
     expect(
       isFileBrowserWatchIgnoredPath(
-        join(root, "packages", "app", "node_modules", "pkg", "readme.md"),
+        path.join(root, "packages", "app", "node_modules", "pkg", "readme.md"),
         root
       )
     ).toBe(true);
     expect(
       isFileBrowserWatchIgnoredPath(
-        join(root, "docs", "dist", "generated.md"),
+        path.join(root, "docs", "dist", "generated.md"),
         root
       )
     ).toBe(true);
     expect(
-      isFileBrowserWatchIgnoredPath(join(root, "docs", "plan.md"), root)
+      isFileBrowserWatchIgnoredPath(path.join(root, "docs", "plan.md"), root)
     ).toBe(false);
     expect(isFileBrowserWatchIgnoredPath(root, root)).toBe(false);
     expect(
       isFileBrowserWatchIgnoredPath(
-        join(dirname(root), "outside", "node_modules"),
+        path.join(path.dirname(root), "outside", "node_modules"),
         root
       )
     ).toBe(false);
@@ -201,7 +210,7 @@ describe("Pi file browser watcher", () => {
 
   test("requires exactly one valid watch parameter mode", async () => {
     const root = makeTempDir("plannotator-pi-watch-mode-");
-    const target = join(root, "plan.md");
+    const target = path.join(root, "plan.md");
     writeFileSync(target, "initial");
     const origin = await startWatchServer();
     const missing = await fetch(`${origin}/api/reference/files/stream`);
@@ -213,22 +222,26 @@ describe("Pi file browser watcher", () => {
     const invalidParentUrl = new URL(`${origin}/api/reference/files/stream`);
     invalidParentUrl.searchParams.append(
       "filePath",
-      join(root, "missing", "plan.md")
+      path.join(root, "missing", "plan.md")
     );
     const directoryUrl = new URL(`${origin}/api/reference/files/stream`);
     directoryUrl.searchParams.append("filePath", root);
 
     expect(missing.status).toBe(400);
-    expect((await fetch(mixedUrl)).status).toBe(400);
-    expect((await fetch(emptyUrl)).status).toBe(400);
-    expect((await fetch(invalidParentUrl)).status).toBe(400);
-    expect((await fetch(directoryUrl)).status).toBe(400);
+    const response = await fetch(mixedUrl);
+    expect(response.status).toBe(400);
+    const nextResponse = await fetch(emptyUrl);
+    expect(nextResponse.status).toBe(400);
+    const thirdResponse = await fetch(invalidParentUrl);
+    expect(thirdResponse.status).toBe(400);
+    const fourthResponse = await fetch(directoryUrl);
+    expect(fourthResponse.status).toBe(400);
   });
 
   test("watches an exact file through writes, deletion, recreation, and rename-away", async () => {
     const root = makeTempDir("plannotator-pi-watch-file-");
-    const target = join(root, "plan.md");
-    const nested = join(root, "nested");
+    const target = path.join(root, "plan.md");
+    const nested = path.join(root, "nested");
     writeFileSync(target, "initial");
     mkdirSync(nested);
     await waitForWatcher();
@@ -254,8 +267,8 @@ describe("Pi file browser watcher", () => {
         reason: "files",
       });
 
-      writeFileSync(join(root, "sibling.md"), "sibling");
-      writeFileSync(join(nested, "nested.md"), "nested");
+      writeFileSync(path.join(root, "sibling.md"), "sibling");
+      writeFileSync(path.join(nested, "nested.md"), "nested");
       await expectNoEvent(collector);
 
       unlinkSync(target);
@@ -272,7 +285,7 @@ describe("Pi file browser watcher", () => {
         reason: "files",
       });
 
-      renameSync(target, join(root, "renamed.md"));
+      renameSync(target, path.join(root, "renamed.md"));
       expect(await collector.next()).toMatchObject({
         type: "changed",
         dirPath: root,
@@ -285,7 +298,7 @@ describe("Pi file browser watcher", () => {
 
   test("keeps watching after atomic rename-over saves", async () => {
     const root = makeTempDir("plannotator-pi-watch-atomic-");
-    const target = join(root, "plan.md");
+    const target = path.join(root, "plan.md");
     writeFileSync(target, "initial");
     await waitForWatcher();
     const origin = await startWatchServer();
@@ -296,8 +309,8 @@ describe("Pi file browser watcher", () => {
     try {
       await collector.next();
       await waitForWatcher();
-      for (const content of ["first", "second"]) {
-        const replacement = join(root, `plan-${content}.tmp`);
+      for await (const content of inOrder(["first", "second"])) {
+        const replacement = path.join(root, `plan-${content}.tmp`);
         writeFileSync(replacement, content);
         renameSync(replacement, target);
         expect(await collector.next()).toMatchObject({
@@ -313,7 +326,7 @@ describe("Pi file browser watcher", () => {
 
   test("allows a missing leaf when its parent exists", async () => {
     const root = makeTempDir("plannotator-pi-watch-missing-");
-    const target = join(root, "future.md");
+    const target = path.join(root, "future.md");
     const origin = await startWatchServer();
     const url = new URL(`${origin}/api/reference/files/stream`);
     url.searchParams.append("filePath", target);
@@ -338,13 +351,13 @@ describe("Pi file browser watcher", () => {
 
   test("deduplicates equivalent exact-file targets", async () => {
     const root = makeTempDir("plannotator-pi-watch-dedupe-");
-    const target = join(root, "plan.md");
+    const target = path.join(root, "plan.md");
     writeFileSync(target, "initial");
     await waitForWatcher();
     const origin = await startWatchServer();
     const url = new URL(`${origin}/api/reference/files/stream`);
     url.searchParams.append("filePath", target);
-    url.searchParams.append("filePath", join(root, ".", "plan.md"));
+    url.searchParams.append("filePath", path.join(root, ".", "plan.md"));
     const collector = collectSSE(await fetch(url));
 
     try {
@@ -360,8 +373,8 @@ describe("Pi file browser watcher", () => {
 
   test("keeps directory and file caches separate while preserving recursive directory watching", async () => {
     const root = makeTempDir("plannotator-pi-watch-cache-");
-    const target = join(root, "plan.md");
-    const nested = join(root, "nested");
+    const target = path.join(root, "plan.md");
+    const nested = path.join(root, "nested");
     writeFileSync(target, "initial");
     mkdirSync(nested);
     await waitForWatcher();
@@ -377,7 +390,7 @@ describe("Pi file browser watcher", () => {
       await dirCollector.next();
       await fileCollector.next();
       await waitForWatcher();
-      writeFileSync(join(nested, "sibling.md"), "nested");
+      writeFileSync(path.join(nested, "sibling.md"), "nested");
       expect(await dirCollector.next()).toMatchObject({
         type: "changed",
         dirPath: root,
@@ -392,7 +405,7 @@ describe("Pi file browser watcher", () => {
 
   test("tolerates watcher events delivered without a filename", () => {
     const root = makeTempDir("plannotator-pi-watch-nameless-");
-    const target = join(root, "plan.md");
+    const target = path.join(root, "plan.md");
     writeFileSync(target, "initial");
     let changes = 0;
     const listener = createExactFileWatchListener(root, target, () => {
@@ -402,7 +415,7 @@ describe("Pi file browser watcher", () => {
       toString: () => {
         throw new Error("unreadable filename");
       },
-    } as unknown as string;
+    };
 
     // Bun on Linux reports undefined (not null) for events on the watched directory.
     expect(() => {
@@ -412,7 +425,7 @@ describe("Pi file browser watcher", () => {
       listener("change", null);
     }).not.toThrow();
     expect(() => {
-      listener("rename", hostileName);
+      Reflect.apply(listener, undefined, ["rename", hostileName]);
     }).not.toThrow();
     expect(changes).toBe(2);
 
@@ -423,7 +436,7 @@ describe("Pi file browser watcher", () => {
 
   test("keeps streaming when the watched parent directory itself changes", async () => {
     const root = makeTempDir("plannotator-pi-watch-parent-");
-    const target = join(root, "plan.md");
+    const target = path.join(root, "plan.md");
     writeFileSync(target, "initial");
     await waitForWatcher();
     const origin = await startWatchServer();
@@ -456,10 +469,10 @@ describe("Pi file browser watcher", () => {
 
   test("does not report adjacent Git metadata for an exact file", async () => {
     const root = makeTempDir("plannotator-pi-watch-git-");
-    const target = join(root, "plan.md");
-    const gitDir = join(root, ".git");
+    const target = path.join(root, "plan.md");
+    const gitDir = path.join(root, ".git");
     mkdirSync(gitDir);
-    writeFileSync(join(gitDir, "HEAD"), "ref: refs/heads/main\n");
+    writeFileSync(path.join(gitDir, "HEAD"), "ref: refs/heads/main\n");
     writeFileSync(target, "initial");
     await waitForWatcher();
     const origin = await startWatchServer();
@@ -470,7 +483,7 @@ describe("Pi file browser watcher", () => {
     try {
       await collector.next();
       await waitForWatcher();
-      writeFileSync(join(gitDir, "HEAD"), "ref: refs/heads/other\n");
+      writeFileSync(path.join(gitDir, "HEAD"), "ref: refs/heads/other\n");
       await expectNoEvent(collector);
     } finally {
       await collector.close();

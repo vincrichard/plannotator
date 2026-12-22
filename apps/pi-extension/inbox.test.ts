@@ -22,7 +22,7 @@ import {
   test,
 } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -52,6 +52,7 @@ import type {
   ScriptedRequest,
   ScriptedTurn,
 } from "../../tests/helpers/scripted-model.ts";
+import { inOrder, requireRecord } from "./generated/ai/types.ts";
 import { INBOX_INSTALL_TEXT } from "./generated/inbox/agent-link.ts";
 import {
   INBOX_REMINDER_TEXT,
@@ -62,6 +63,8 @@ import {
   entriesCarryReminder,
   PI_INBOX_REMINDER_CUSTOM_TYPE,
 } from "./inbox.ts";
+import { requireList, pluck, at, requireText } from "./test-support.ts";
+import { isRecord, hasText, required } from "./values.ts";
 
 /**
  * The last message of a request that is not the Inbox reminder: Pi appends the
@@ -71,7 +74,7 @@ const lastMessage = (
   request: ScriptedRequest
 ): { role: string; text: string } => {
   for (let i = request.messages.length - 1; i >= 0; i -= 1) {
-    const message = request.messages[i];
+    const message = required(request.messages[i]);
     const text = messageText(message.content);
     if (text.includes(INBOX_REMINDER_TEXT)) {
       continue;
@@ -81,25 +84,25 @@ const lastMessage = (
   return { role: "", text: "" };
 };
 
-const piPackage = join(
+const piPackage = path.join(
   import.meta.dir,
   "node_modules",
   "@earendil-works",
   "pi-coding-agent"
 );
 /** Pi runs on Node 22.19+ (its engines field); where no such node is on PATH there is no Pi to prove against. The world's `plannotator` wrapper is a /bin/sh script. */
-const nodeVersion = /^v(\d+)\.(\d+)/u.exec(
-  Bun.which("node")
+const nodeVersion = /^v(?<major>\d+)\.(?<minor>\d+)/u.exec(
+  hasText(Bun.which("node"))
     ? Bun.spawnSync(["node", "--version"]).stdout.toString()
     : ""
 );
+const nodeMajor = Number(nodeVersion?.groups?.major);
+const nodeMinor = Number(nodeVersion?.groups?.minor);
 const piRuns =
   process.platform !== "win32" &&
-  !!nodeVersion &&
-  (Number(nodeVersion[1]) > 22 ||
-    (Number(nodeVersion[1]) === 22 && Number(nodeVersion[2]) >= 19));
-const piCli = join(piPackage, "dist", "cli.js");
-const extension = join(import.meta.dir, "index.ts");
+  (nodeMajor > 22 || (nodeMajor === 22 && nodeMinor >= 19));
+const piCli = path.join(piPackage, "dist", "cli.js");
+const extension = path.join(import.meta.dir, "index.ts");
 
 interface RpcEvent {
   type: string;
@@ -107,20 +110,26 @@ interface RpcEvent {
   [key: string]: unknown;
 }
 interface RpcClientLike {
-  start(): Promise<void>;
-  stop(): Promise<void>;
-  onEvent(listener: (event: RpcEvent) => void): () => void;
-  prompt(message: string): Promise<void>;
-  steer(message: string): Promise<void>;
-  getState(): Promise<{
+  start: () => Promise<void>;
+  stop: () => Promise<void>;
+  onEvent: (listener: (event: RpcEvent) => void) => () => void;
+  prompt: (message: string) => Promise<void>;
+  steer: (message: string) => Promise<void>;
+  getState: () => Promise<{
     sessionId: string;
-    sessionFile?: string;
+    sessionFile: string | undefined;
     isStreaming: boolean;
     pendingMessageCount: number;
   }>;
 }
 
-let RpcClient: new (options: Record<string, unknown>) => RpcClientLike;
+interface RpcModule {
+  RpcClient: new (options: Record<string, unknown>) => RpcClientLike;
+}
+const isRpcModule = (value: unknown): value is RpcModule =>
+  isRecord(value) && typeof value.RpcClient === "function";
+
+let RpcClient: RpcModule["RpcClient"];
 let stubs: string[] = [];
 const worlds: InboxWorld[] = [];
 const models: ScriptedModel[] = [];
@@ -128,21 +137,23 @@ const pis: RpcClientLike[] = [];
 
 beforeAll(async () => {
   stubs = stubBuiltHtml();
-  ({ RpcClient } = (await import(
-    pathToFileURL(join(piPackage, "dist", "modes", "rpc", "rpc-client.js")).href
-  )) as never);
+  const loaded: unknown = await import(
+    pathToFileURL(path.join(piPackage, "dist", "modes", "rpc", "rpc-client.js"))
+      .href
+  );
+  ({ RpcClient } = required(isRpcModule(loaded) ? loaded : undefined));
 });
 afterAll(() => {
   removeStubbedHtml(stubs);
 });
 afterEach(async () => {
-  for (const pi of pis.splice(0)) {
+  for await (const pi of inOrder(pis.splice(0))) {
     await pi.stop().catch(() => {});
   }
   for (const model of models.splice(0)) {
     model.stop();
   }
-  for (const w of worlds.splice(0)) {
+  for await (const w of inOrder(worlds.splice(0))) {
     await destroyInboxWorld(w);
   }
 });
@@ -157,35 +168,39 @@ const world = (name: string): InboxWorld => {
 const knob = (w: InboxWorld, on: boolean): void => {
   mkdirSync(w.dataDir, { recursive: true });
   writeFileSync(
-    join(w.dataDir, "config.json"),
+    path.join(w.dataDir, "config.json"),
     JSON.stringify({ inboxTool: { pi: on } })
   );
 };
 
-function model(
+const model = (
   script: (request: ScriptedRequest) => ScriptedTurn
-): ScriptedModel {
+): ScriptedModel => {
   const m = startScriptedModel(script);
   models.push(m);
   return m;
-}
+};
 
 interface PiSession {
   client: RpcClientLike;
   events: RpcEvent[];
   sessionId: string;
-  sessionFile?: string;
+  sessionFile: string | undefined;
 }
 
 const openPi = async (
   w: InboxWorld,
   m: ScriptedModel,
-  options: { cli?: string; session?: string; env?: Record<string, string> } = {}
+  options: {
+    cli?: string | undefined;
+    session?: string | undefined;
+    env?: Record<string, string>;
+  } = {}
 ): Promise<PiSession> => {
-  const agentDir = join(w.root, "pi-agent");
+  const agentDir = path.join(w.root, "pi-agent");
   mkdirSync(agentDir, { recursive: true });
   writeFileSync(
-    join(agentDir, "models.json"),
+    path.join(agentDir, "models.json"),
     JSON.stringify({
       providers: {
         scripted: {
@@ -229,12 +244,14 @@ const openPi = async (
       "--no-themes",
       "--no-context-files",
       "--session-dir",
-      join(w.root, "pi-sessions"),
-      ...(options.session ? ["--session", options.session] : []),
+      path.join(w.root, "pi-sessions"),
+      ...(hasText(options.session) ? ["--session", options.session] : []),
     ],
   });
   const events: RpcEvent[] = [];
-  client.onEvent((event) => events.push(event));
+  client.onEvent((event) => {
+    events.push(event);
+  });
   await client.start();
   pis.push(client);
   const state = await client.getState();
@@ -281,10 +298,9 @@ const wakes = (pi: PiSession): string[] =>
     .filter((text) => text.startsWith("Plannotator Inbox: "));
 
 /** The script every proof shares: a prompt that says "ask" sends the question; a wake is answered in its thread. */
-function askingScript(
-  extra: (request: ScriptedRequest) => ScriptedTurn | null = () => null
-) {
-  return (request: ScriptedRequest): ScriptedTurn => {
+const askingScript =
+  (extra: (request: ScriptedRequest) => ScriptedTurn | null = () => null) =>
+  (request: ScriptedRequest): ScriptedTurn => {
     const own = extra(request);
     if (own) {
       return own;
@@ -301,7 +317,7 @@ function askingScript(
         },
       };
     }
-    const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/mu.exec(
+    const wake = /^Plannotator Inbox: .* \((?<id>msg_[^)]+)\)$/mu.exec(
       last.text.split("\n", 1)[0] ?? ""
     );
     if (wake) {
@@ -311,14 +327,13 @@ function askingScript(
           arguments: {
             action: "send_message",
             body: "Done: retries reuse the key.",
-            reply_to: wake[1],
+            reply_to: wake.groups?.id,
           },
         },
       };
     }
     return { text: "OK." };
   };
-}
 
 /** The structured answer of the tool's send_message, as the model got it back. */
 const sentFrom = (
@@ -330,8 +345,19 @@ const sentFrom = (
   if (!result) {
     throw new Error("no send_message result reached the model");
   }
-  return JSON.parse(result.text.slice(result.text.indexOf("{")));
+  const sent = requireRecord(
+    JSON.parse(result.text.slice(result.text.indexOf("{")))
+  );
+  return {
+    message_id: requireText(sent.message_id),
+    thread_id: requireText(sent.thread_id),
+  };
 };
+
+const carrying = (request: ScriptedRequest) =>
+  request.messages.filter((message) =>
+    messageText(message.content).includes(INBOX_REMINDER_TEXT)
+  );
 
 describe.skipIf(!piRuns)(
   "Pi ↔ Plannotator Inbox (the real Pi in RPC mode, a real Inbox)",
@@ -344,7 +370,7 @@ describe.skipIf(!piRuns)(
       const silent = await openPi(w, m);
       await ask(silent, "hello");
       expect(m.requests.at(-1)?.tools).not.toContain("plannotator_inbox");
-      expect(existsSync(join(w.dataDir, "inbox"))).toBe(false);
+      expect(existsSync(path.join(w.dataDir, "inbox"))).toBe(false);
       expect(
         silent.events.filter(
           (event) =>
@@ -369,11 +395,13 @@ describe.skipIf(!piRuns)(
       knob(w, true);
       const on = await openPi(w, m);
       await ask(on, "hello");
-      const sent = m.requests.at(-1)!;
+      const sent = required(m.requests.at(-1));
       expect(sent.tools).toContain("plannotator_inbox");
-      const tool = sent.toolDefinitions.find(
-        (definition) => definition.name === "plannotator_inbox"
-      )!;
+      const tool = required(
+        sent.toolDefinitions.find(
+          (definition) => definition.name === "plannotator_inbox"
+        )
+      );
       const listed = await fetch(`http://127.0.0.1:${registry(w).port}/mcp`, {
         method: "POST",
         headers: {
@@ -388,29 +416,38 @@ describe.skipIf(!piRuns)(
         }),
       });
       const text = await listed.text();
-      const offered = (
-        JSON.parse(
-          text.includes("data:") ? text.split("data:")[1].split("\n")[0] : text
-        ) as { result: { tools: { name: string }[] } }
-      ).result.tools.map((t) => t.name);
-      const actions = (
-        tool.parameters as { properties: { action: { enum: string[] } } }
-      ).properties.action.enum;
+      const offered = pluck(
+        at(
+          requireRecord(
+            JSON.parse(
+              required(
+                text.includes("data:")
+                  ? required(text.split("data:")[1]).split("\n")[0]
+                  : text
+              )
+            )
+          ),
+          "result",
+          "tools"
+        ),
+        "name"
+      );
+      const actions = requireList(
+        at(tool.parameters, "properties", "action", "enum")
+      );
       expect(actions.length).toBeGreaterThan(0);
       for (const action of actions) {
         expect(offered).toContain(action);
       }
       const properties = Object.keys(
-        (tool.parameters as { properties: object }).properties
+        requireRecord(at(tool.parameters, "properties"))
       );
       for (const filled of ["agent_session", "agent_host", "agent_name"]) {
         expect(properties).not.toContain(filled);
       }
       // The one filled argument the agent may set, optionally.
       expect(properties).toContain("project_path");
-      expect((tool.parameters as { required?: string[] }).required).toEqual([
-        "action",
-      ]);
+      expect(at(tool.parameters, "required")).toEqual(["action"]);
       w.proof(
         `Inbox running, switch on for pi: plannotator_inbox sent to the model with actions ${JSON.stringify(actions)}\n\n${tool.description}`
       );
@@ -420,15 +457,11 @@ describe.skipIf(!piRuns)(
       const w = world("01b-reminder");
       const m = model(askingScript());
       startInbox(w);
-      const carrying = (request: ScriptedRequest) =>
-        request.messages.filter((message) =>
-          messageText(message.content).includes(INBOX_REMINDER_TEXT)
-        );
 
       knob(w, false);
       const off = await openPi(w, m);
       await ask(off, "hello");
-      expect(carrying(m.requests.at(-1)!)).toEqual([]);
+      expect(carrying(required(m.requests.at(-1)))).toEqual([]);
       await off.client.stop();
 
       knob(w, true);
@@ -436,7 +469,8 @@ describe.skipIf(!piRuns)(
       const from = m.requests.length;
       await ask(on, "first");
       await ask(on, "second");
-      const [first, second] = [m.requests[from], m.requests.at(-1)!];
+      const first = required(m.requests[from]);
+      const second = required(m.requests.at(-1));
       expect(first.tools).toContain("plannotator_inbox");
       expect(carrying(first)).toHaveLength(1);
       expect(carrying(second)).toHaveLength(1);
@@ -447,7 +481,8 @@ describe.skipIf(!piRuns)(
       // A conversation message, never the system prompt.
       expect(
         messageText(
-          first.messages.find((message) => message.role === "system")?.content
+          required(first.messages.find((message) => message.role === "system"))
+            .content
         )
       ).not.toContain(INBOX_REMINDER_TEXT);
       w.proof(
@@ -457,14 +492,14 @@ describe.skipIf(!piRuns)(
 
       const reopened = await openPi(w, m, { session: on.sessionFile });
       await ask(reopened, "third");
-      expect(carrying(m.requests.at(-1)!)).toHaveLength(1);
+      expect(carrying(required(m.requests.at(-1)))).toHaveLength(1);
       w.proof(
         "the same session reopened (--session): still exactly one reminder"
       );
       await reopened.client.stop();
 
       writeFileSync(
-        join(w.dataDir, "config.json"),
+        path.join(w.dataDir, "config.json"),
         JSON.stringify({
           inboxTool: { pi: true },
           inboxReminder: { pi: false },
@@ -473,7 +508,7 @@ describe.skipIf(!piRuns)(
       const quiet = await openPi(w, m);
       await ask(quiet, "hello");
       expect(m.requests.at(-1)?.tools).toContain("plannotator_inbox");
-      expect(carrying(m.requests.at(-1)!)).toEqual([]);
+      expect(carrying(required(m.requests.at(-1)))).toEqual([]);
       w.proof("inboxReminder.pi false: the tool, no reminder");
     }, 180_000);
 
@@ -486,7 +521,7 @@ describe.skipIf(!piRuns)(
       const m = model(
         askingScript((request) => {
           const last = lastMessage(request);
-          const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/u.exec(
+          const wake = /^Plannotator Inbox: .* \((?<id>msg_[^)]+)\)$/u.exec(
             last.text.split("\n", 1)[0] ?? ""
           );
           if (last.role !== "user" || !wake) {
@@ -498,7 +533,7 @@ describe.skipIf(!piRuns)(
               arguments: {
                 action: "send_message",
                 body: "Done: retries reuse the key.",
-                reply_to: wake[1],
+                reply_to: wake.groups?.id,
               },
             },
             hold: wakeTurn.promise,
@@ -527,9 +562,10 @@ describe.skipIf(!piRuns)(
       const lines = wake.split("\n");
       expect(lines[0]).toBe(`Plannotator Inbox: ${SUBJECT} (${replyId})`);
       expect(lines[1]).toBe(INBOX_WAKE_INSTRUCTION);
-      const reply = (await thread(w, asked.thread_id)).messages.find(
-        (message) => message.id === replyId
-      )!;
+      const nextResult = await thread(w, asked.thread_id);
+      const reply = required(
+        nextResult.messages.find((message) => message.id === replyId)
+      );
       expect(wake).toBe(
         inboxWakeText({ id: replyId, subject: SUBJECT, body: reply.body })
       );
@@ -542,21 +578,18 @@ describe.skipIf(!piRuns)(
         `Pi started the user message (followUp), and the model received it as the last user message:\n${wake}\n`
       );
 
-      const delivered = await waitFor(
-        "the delivery record",
-        async () =>
-          (await thread(w, asked.thread_id)).messages.find(
-            (message) => message.id === replyId
-          )?.delivery
-      );
+      const delivered = await waitFor("the delivery record", async () => {
+        const read = await thread(w, asked.thread_id);
+        return read.messages.find((message) => message.id === replyId)
+          ?.delivery;
+      });
       expect(delivered).toMatchObject({
         state: "delivered",
         host: "pi",
         session: pi.sessionId,
       });
-      const row = (await listedThreads(w)).find(
-        (r) => r.thread_id === asked.thread_id
-      );
+      const result = await listedThreads(w);
+      const row = result.find((r) => r.thread_id === asked.thread_id);
       expect(row?.sent?.checked_at).toBe(delivered.at);
       w.proof(
         `thread shows: Delivered to Pi, ${delivered.at} (reply.delivery ${JSON.stringify(delivered)})`
@@ -646,7 +679,8 @@ describe.skipIf(!piRuns)(
         )
       );
       expect(steered).toBe(true);
-      const delivered = (await thread(w, asked.thread_id)).messages.find(
+      const result = await thread(w, asked.thread_id);
+      const delivered = result.messages.find(
         (message) => message.id === replyId
       )?.delivery;
       expect(delivered?.state).toBe("delivered");
@@ -677,10 +711,11 @@ describe.skipIf(!piRuns)(
       );
       await Bun.sleep(5000);
       expect(wakes(first).length + wakes(second).length).toBe(1);
-      expect(readdirSync(join(w.dataDir, "inbox", "claims"))).toEqual([
+      expect(readdirSync(path.join(w.dataDir, "inbox", "claims"))).toEqual([
         replyId,
       ]);
-      const delivered = (await thread(w, asked.thread_id)).messages.find(
+      const result = await thread(w, asked.thread_id);
+      const delivered = result.messages.find(
         (message) => message.id === replyId
       )?.delivery;
       expect(delivered?.session).toBe(first.sessionId);
@@ -738,10 +773,11 @@ describe.skipIf(!piRuns)(
       await Bun.sleep(5000);
       expect(wakes(a)).toEqual([]);
       expect(wakes(b)).toHaveLength(1);
-      expect(readdirSync(join(w.dataDir, "inbox", "claims"))).toEqual([
+      expect(readdirSync(path.join(w.dataDir, "inbox", "claims"))).toEqual([
         replyId,
       ]);
-      const delivered = (await thread(w, asked.thread_id)).messages.find(
+      const result = await thread(w, asked.thread_id);
+      const delivered = result.messages.find(
         (message) => message.id === replyId
       )?.delivery;
       expect(delivered).toMatchObject({
@@ -755,27 +791,28 @@ describe.skipIf(!piRuns)(
 
       // The person goes back to A and asks there: the next reply lands in A.
       await ask(a, "Ask the person what to do on a 409.");
-      const again = m.requests
-        .map((request) => lastMessage(request))
-        .filter(
-          (last) => last.role === "tool" && last.text.includes('"message_id"')
-        )
-        .map(
-          (last) =>
-            JSON.parse(last.text.slice(last.text.indexOf("{"))) as {
-              message_id: string;
-            }
-        )
-        .at(-1)!;
+      const again = required(
+        m.requests
+          .map((request) => lastMessage(request))
+          .filter(
+            (last) => last.role === "tool" && last.text.includes('"message_id"')
+          )
+          .map((last) =>
+            requireRecord(JSON.parse(last.text.slice(last.text.indexOf("{"))))
+          )
+          .at(-1)
+      );
       const secondReply = await personSends(
         w,
-        again.message_id,
+        requireText(again.message_id),
         "Fail the job and alert."
       );
       await waitFor("the second wake in A", () => wakes(a)[0]);
       await Bun.sleep(5000);
       expect(wakes(a)).toHaveLength(1);
-      expect(wakes(a)[0].split("\n", 1)[0]).toEndWith(`(${secondReply})`);
+      expect(required(wakes(a)[0]).split("\n", 1)[0]).toEndWith(
+        `(${secondReply})`
+      );
       expect(wakes(b)).toHaveLength(1);
       w.proof(
         `the person asked again in A: the second reply (${secondReply}) was delivered in A, once (wakes A 1, B still 1)`
@@ -793,14 +830,15 @@ describe.skipIf(!piRuns)(
       await ask(pi, "Ask the person what to do on a 409.");
       const asked = sentFrom(m);
       expect(registry(w).pid).not.toBe(before);
-      expect((await thread(w, asked.thread_id)).messages).toHaveLength(1);
+      const result = await thread(w, asked.thread_id);
+      expect(result.messages).toHaveLength(1);
       w.proof(
         `the Inbox was stopped (pid ${before}); the tool call started it with plannotator inbox --background (pid ${registry(w).pid}) and the message landed`
       );
       await pi.client.stop();
       await stopInbox(w);
 
-      const nodeDir = dirname(Bun.which("node")!);
+      const nodeDir = path.dirname(required(Bun.which("node")));
       const bare = await openPi(w, m, {
         env: { PATH: `${nodeDir}:/usr/bin:/bin` },
       });
@@ -820,7 +858,7 @@ describe.skipIf(!piRuns)(
       );
     }, 150_000);
 
-    test.skipIf(!process.env.PI_TEST_OLD_CLI)(
+    test.skipIf(!hasText(process.env.PI_TEST_OLD_CLI))(
       "Pi at the floor (no agent_settled) settles on idle and delivers once",
       async () => {
         const w = world("06-pi-floor-no-agent-settled");
@@ -844,7 +882,8 @@ describe.skipIf(!piRuns)(
         expect(pi.events.some((event) => event.type === "agent_settled")).toBe(
           false
         );
-        const delivered = (await thread(w, asked.thread_id)).messages.find(
+        const result = await thread(w, asked.thread_id);
+        const delivered = result.messages.find(
           (message) => message.id === replyId
         )?.delivery;
         expect(delivered?.host).toBe("pi");
@@ -857,15 +896,16 @@ describe.skipIf(!piRuns)(
   }
 );
 
+const reminder = (id: string) => ({
+  id,
+  type: "custom_message",
+  customType: PI_INBOX_REMINDER_CUSTOM_TYPE,
+});
+
 // The reminder's latch reads the session path: the failure is a resumed
 // session repeating it, or a compaction that summarized it away leaving the
 // session without it.
 describe("the reminder's latch", () => {
-  const reminder = (id: string) => ({
-    id,
-    type: "custom_message",
-    customType: PI_INBOX_REMINDER_CUSTOM_TYPE,
-  });
   test("a path that holds it carries it; a compaction that kept it still does; one that summarized it away does not", () => {
     expect(entriesCarryReminder([])).toBe(false);
     expect(

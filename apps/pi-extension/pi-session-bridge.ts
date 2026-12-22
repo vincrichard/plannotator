@@ -56,6 +56,7 @@ import type {
   SessionBridgeSink,
   SessionBridgeStatus,
 } from "./generated/ai/session-bridge.ts";
+import { asRecord, isList, isRecord } from "./values.ts";
 
 export const PLANNOTATOR_ASK_CUSTOM_TYPE = "plannotator-ask";
 
@@ -75,10 +76,7 @@ type BridgeCtx = Pick<
   "mode" | "isIdle" | "hasPendingMessages" | "abort"
 >;
 
-interface HubPi {
-  on(event: string, handler: (event: any, ctx?: unknown) => unknown): unknown;
-  sendMessage: ExtensionAPI["sendMessage"];
-}
+type HubPi = Pick<ExtensionAPI, "on" | "sendMessage">;
 
 interface ActiveAsk {
   askId: string;
@@ -100,8 +98,8 @@ interface ActiveAsk {
 
 export interface PiSessionBridgeHub {
   /** Build a bridge bound to the session that ran a command. */
-  createBridge(ctx: BridgeCtx, origin: PiSessionIdentity): SessionBridge;
-  /** @internal test hook */
+  createBridge: (ctx: BridgeCtx, origin: PiSessionIdentity) => SessionBridge;
+  /** Test hook. */
   readonly hasActiveAsk: boolean;
 }
 
@@ -124,17 +122,34 @@ const SETTLE_POLL_MS = 250;
 
 const lastAssistant = (
   messages: unknown
-): { stopReason?: string; errorMessage?: string } | undefined => {
-  if (!Array.isArray(messages)) {
-    return undefined;
+): Record<string, unknown> | undefined =>
+  isList(messages)
+    ? messages.filter(isRecord).findLast(({ role }) => role === "assistant")
+    : undefined;
+
+/** What a message entering the session is, as far as our question goes. */
+const classifyMessage = (
+  message: Record<string, unknown>,
+  askId: string
+): "ours" | "ignored" | "prompt" | "custom" | "assistant" | "other" => {
+  if (message.role === "user") {
+    return "prompt";
   }
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const message = messages[i] as { role?: string } | null;
-    if (message?.role === "assistant") {
-      return message as { stopReason?: string; errorMessage?: string };
-    }
+  if (message.role === "assistant") {
+    return "assistant";
   }
-  return undefined;
+  if (message.role !== "custom") {
+    return "other";
+  }
+  if (
+    message.customType === PLANNOTATOR_ASK_CUSTOM_TYPE &&
+    asRecord(message.details)?.askId === askId
+  ) {
+    return "ours";
+  }
+  return message.customType === PI_INBOX_REMINDER_CUSTOM_TYPE
+    ? "ignored"
+    : "custom";
 };
 
 export const createPiSessionBridgeHub = (
@@ -185,22 +200,33 @@ export const createPiSessionBridgeHub = (
 
   pi.on("turn_end", (event) => {
     turnPrelude = false;
-    const message = event?.message as
-      | { stopReason?: string; content?: unknown }
-      | undefined;
+    const message = asRecord(event?.message);
+    const content = message?.content;
     const calledTools =
-      (Array.isArray(event?.toolResults) && event.toolResults.length > 0) ||
-      (Array.isArray(message?.content) &&
-        message.content.some(
-          (part: { type?: string } | null) => part?.type === "toolCall"
-        ));
+      (isList(event?.toolResults) && event.toolResults.length > 0) ||
+      (isList(content) &&
+        content.some((part) => asRecord(part)?.type === "toolCall"));
     lastTurnFinal = message?.stopReason === "stop" && !calledTools;
   });
 
+  /**
+   * Someone else's prompt entered the run answering our question: the
+   * rest of it answers them. Settle now and leave the run alone.
+   */
+  const settleTakenOver = (ask: ActiveAsk, answerFinished: boolean) => {
+    clearTakenOver();
+    takenOverRun = true;
+    takenOverIsIdle = ask.isIdle;
+    finish(ask);
+    if (answerFinished && ask.answer) {
+      ask.sink.done(ask.answer);
+    } else {
+      ask.sink.error("taken_over");
+    }
+  };
+
   pi.on("message_start", (event) => {
-    const message = event?.message as
-      | { role?: string; customType?: string; details?: { askId?: unknown } }
-      | undefined;
+    const message = asRecord(event?.message);
     const inPrelude = turnPrelude;
     const answerFinished = lastTurnFinal;
     if (message?.role === "assistant") {
@@ -211,45 +237,20 @@ export const createPiSessionBridgeHub = (
     if (!ask || !message) {
       return;
     }
-    const ours =
-      message.role === "custom" &&
-      message.customType === PLANNOTATOR_ASK_CUSTOM_TYPE &&
-      message.details?.askId === ask.askId;
-    if (ours) {
+    const kind = classifyMessage(message, ask.askId);
+    if (kind === "ours") {
       ask.started = true;
       clearWatchdog(ask);
       return;
     }
-    if (
-      message.role === "custom" &&
-      message.customType === PI_INBOX_REMINDER_CUSTOM_TYPE
-    ) {
+    if (kind === "ignored" || !ask.started) {
       return;
     }
-    if (
-      ask.started &&
-      (message.role === "user" || (message.role === "custom" && inPrelude))
-    ) {
-      // Someone else's prompt entered the run answering our question: the
-      // rest of it answers them. Settle now and leave the run alone.
-      clearTakenOver();
-      takenOverRun = true;
-      takenOverIsIdle = ask.isIdle;
-      finish(ask);
-      if (answerFinished && ask.answer) {
-        ask.sink.done(ask.answer);
-      } else {
-        ask.sink.error("taken_over");
-      }
+    if (kind === "prompt" || (kind === "custom" && inPrelude)) {
+      settleTakenOver(ask, answerFinished);
       return;
     }
-    if (
-      message.role === "custom" &&
-      message.customType === PLANNOTATOR_ASK_CUSTOM_TYPE
-    ) {
-      return;
-    }
-    if (ask.started && message.role === "assistant") {
+    if (kind === "assistant") {
       // Pi retried (or continued after compaction): the run is still answering.
       ask.pendingError = null;
       clearSettlePoll(ask);
@@ -261,12 +262,10 @@ export const createPiSessionBridgeHub = (
 
   pi.on("message_update", (event) => {
     const ask = active;
-    if (!ask?.started || ask.cancelled) {
+    if (ask?.started !== true || ask.cancelled) {
       return;
     }
-    const update = event?.assistantMessageEvent as
-      | { type?: string; delta?: unknown }
-      | undefined;
+    const update = asRecord(event?.assistantMessageEvent);
     if (
       update?.type !== "text_delta" ||
       typeof update.delta !== "string" ||
@@ -285,7 +284,7 @@ export const createPiSessionBridgeHub = (
 
   pi.on("tool_execution_start", (event) => {
     const ask = active;
-    if (!ask?.started || ask.cancelled) {
+    if (ask?.started !== true || ask.cancelled) {
       return;
     }
     if (typeof event?.toolName === "string") {
@@ -311,10 +310,10 @@ export const createPiSessionBridgeHub = (
           clearTakenOver();
         }
       }, SETTLE_POLL_MS);
-      (takenOverPoll as { unref?: () => void }).unref?.();
+      takenOverPoll.unref();
     }
     const ask = active;
-    if (!ask?.started) {
+    if (ask?.started !== true) {
       return;
     }
     if (ask.cancelled) {
@@ -326,7 +325,9 @@ export const createPiSessionBridgeHub = (
     if (last?.stopReason === "error") {
       // Pi may retry this run: report the error only once the session settles.
       ask.pendingError =
-        last.errorMessage || "The session hit an error while answering.";
+        typeof last.errorMessage === "string" && last.errorMessage !== ""
+          ? last.errorMessage
+          : "The session hit an error while answering.";
       clearSettlePoll(ask);
       ask.settlePoll = setInterval(() => {
         let idle = true;

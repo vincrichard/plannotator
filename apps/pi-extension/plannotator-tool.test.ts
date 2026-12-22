@@ -1,3 +1,7 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 /**
  * The `plannotator` agent tool on Pi (contract: packages/shared/plannotator-tool.ts),
  * and the decision delivery it shares with the /plannotator-* commands.
@@ -21,13 +25,11 @@
  *  - on one fixed port a second open silently stops the open review;
  *  - a list of files, `reply`, or a session without UI opens anything.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { validateToolArguments } from "@earendil-works/pi-ai";
 
+import { attempts, inOrder, fromCallback } from "./generated/ai/types.ts";
 import {
   PLANNOTATOR_OUTCOME_REVIEW_POSTED,
   PLANNOTATOR_TOOL_DESCRIPTION,
@@ -40,6 +42,8 @@ import type { PlanReviewDecision } from "./plannotator-browser.ts";
 import { getProcessPiReviewRegistry } from "./plannotator-tool-host.ts";
 import { startAnnotateServer } from "./server/server-annotate.ts";
 import { startReviewServer } from "./server/server-review.ts";
+import { settled, jsonRecord, pluck, asExtensionApi } from "./test-support.ts";
+import { isRecord, required } from "./values.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH =
@@ -62,7 +66,7 @@ beforeEach(() => {
   for (const key of ENV_KEYS) {
     savedEnv[key] = process.env[key];
   }
-  const dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-tool-data-"));
+  const dataDir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-tool-data-"));
   tempDirs.push(dataDir);
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   process.env.PLANNOTATOR_AI = "disabled";
@@ -80,9 +84,9 @@ afterEach(() => {
   }
   for (const key of ENV_KEYS) {
     if (savedEnv[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = savedEnv[key]!;
+      process.env[key] = required(savedEnv[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -112,8 +116,8 @@ interface Launch {
   kind: "annotate" | "last" | "review";
   text?: string;
   mode?: string;
-  bundle?: string[];
-  recent?: { messageId: string; text: string }[];
+  bundle?: string[] | undefined;
+  recent?: { messageId: string; text: string }[] | undefined;
   gate: boolean | undefined;
   sessionBridge: unknown;
   url: string;
@@ -132,7 +136,7 @@ const createHarness = (
     deps?: PlannotatorExtensionDeps;
   } = {}
 ) => {
-  const cwd = mkdtempSync(join(tmpdir(), "plannotator-pi-tool-"));
+  const cwd = mkdtempSync(path.join(tmpdir(), "plannotator-pi-tool-"));
   tempDirs.push(cwd);
   const sessionId = options.sessionId ?? freshSessionId();
   const tools = new Map<string, Tool>();
@@ -166,7 +170,7 @@ const createHarness = (
     setActiveTools: () => {},
     getThinkingLevel: () => "medium",
     setThinkingLevel: () => {},
-    setModel: async () => true,
+    setModel: async () => await Promise.resolve(true),
     getCommands: () => [],
     appendEntry: () => {},
     sendMessage: () => {},
@@ -304,14 +308,14 @@ const createHarness = (
     PlannotatorExtensionDeps["startPlanReview"]
   > = async (_ctx, planContent) => {
     let resolve!: (result: PlanReviewDecision) => void;
-    const decision = new Promise<PlanReviewDecision>((res) => {
+    const decision = fromCallback<PlanReviewDecision>((res) => {
       resolve = res;
     });
     planReviews.push({ decide: resolve });
-    return {
+    return await Promise.resolve({
       url: `http://localhost:${5000 + planReviews.length}`,
       reviewId: `plan-${planReviews.length}`,
-      waitForDecision: () => decision,
+      waitForDecision: async () => await decision,
       onDecision: () => () => {},
       stop: () => {},
       updatePlan: (plan: string) =>
@@ -326,10 +330,10 @@ const createHarness = (
           decided: false,
         }),
       },
-    } as never;
+    });
   };
 
-  plannotator(pi as never, {
+  void plannotator(asExtensionApi(pi), {
     hasPlanBrowserHtml: () => true,
     hasReviewBrowserHtml: () => true,
     startAnnotation,
@@ -339,7 +343,7 @@ const createHarness = (
     ...options.deps,
   });
 
-  const tool = () => tools.get(PLANNOTATOR_TOOL_NAME)!;
+  const tool = () => required(tools.get(PLANNOTATOR_TOOL_NAME));
   return {
     cwd,
     ctx,
@@ -350,42 +354,48 @@ const createHarness = (
     notices,
     launches,
     tool,
-    call(params: unknown, callCtx: unknown = ctx, toolCallId = "call-1") {
-      return tool().execute(toolCallId, params, undefined, undefined, callCtx);
+    async call(params: unknown, callCtx: unknown = ctx, toolCallId = "call-1") {
+      return await tool().execute(
+        toolCallId,
+        params,
+        undefined,
+        undefined,
+        callCtx
+      );
     },
     async command(name: string, args: string) {
-      await commands.get(name)!.handler(args, ctx);
+      await required(commands.get(name)).handler(args, ctx);
     },
     async startSession() {
-      for (const handler of handlers.get("session_start") ?? []) {
+      for await (const handler of inOrder(
+        handlers.get("session_start") ?? []
+      )) {
         await handler({ reason: "startup" }, ctx);
       }
     },
     writeFile(name: string, content: string) {
-      const path = join(cwd, name);
-      writeFileSync(path, content);
-      return path;
+      const file = path.join(cwd, name);
+      writeFileSync(file, content);
+      return file;
     },
   };
 };
 
 const until = async (check: () => boolean): Promise<void> => {
-  for (let i = 0; i < 200 && !check(); i += 1) {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
+  for await (const _attempt of attempts((index) => index < 200 && !check())) {
+    await delay(10);
   }
 };
 
-const postJson = (url: string, body: unknown) =>
-  fetch(url, {
+const postJson = async (url: string, body: unknown) =>
+  await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
 const sessionIdIn = (text: string) =>
-  /^Session: (pn-[0-9a-f]{6})$/mu.exec(text)?.[1];
+  /^Session: (?<id>pn-[0-9a-f]{6})$/mu.exec(text)?.groups?.id;
 const firstLine = (text: string) => text.split("\n")[0];
 
 const assistant = (id: string, content: unknown[]): BranchEntry => ({
@@ -399,6 +409,12 @@ const user = (id: string, text: string): BranchEntry => ({
   message: { role: "user", content: [{ type: "text", text }] },
 });
 
+/** A tool Pi's own validator takes: one whose parameters are a schema. */
+const isValidatable = (
+  tool: object
+): tool is Parameters<typeof validateToolArguments>[0] =>
+  "parameters" in tool && isRecord(tool.parameters);
+
 describe("plannotator tool on Pi", () => {
   test("registers the shared contract, and the installed Pi validates calls against its schema", () => {
     const harness = createHarness();
@@ -408,11 +424,18 @@ describe("plannotator tool on Pi", () => {
     expect(tool.parameters).toEqual(PLANNOTATOR_TOOL_INPUT_SCHEMA);
     expect(tool.executionMode).toBe("sequential");
 
-    const validate = (args: unknown) =>
-      validateToolArguments(
-        tool as never,
-        { type: "toolCall", id: "t", name: tool.name, arguments: args } as never
-      );
+    const validate = (args: Record<string, unknown>): unknown => {
+      if (!isValidatable(tool)) {
+        throw new TypeError("The tool has no parameter schema");
+      }
+      const validated: unknown = validateToolArguments(tool, {
+        type: "toolCall",
+        id: "t",
+        name: tool.name,
+        arguments: args,
+      });
+      return validated;
+    };
     expect(
       validate({ action: "annotate", target: "notes.md", gate: true })
     ).toEqual({ action: "annotate", target: "notes.md", gate: true });
@@ -439,10 +462,10 @@ describe("plannotator tool on Pi", () => {
     });
 
     expect(result.terminate).toBe(true);
-    const { text } = result.content[0];
+    const { text } = required(result.content[0]);
     const id = sessionIdIn(text);
     expect(id).toBeDefined();
-    const launch = harness.launches[0];
+    const launch = required(harness.launches[0]);
     expect(launch.text).toBe(file);
     expect(launch.sessionBridge).toBeDefined();
     expect(text).toContain(launch.url);
@@ -456,12 +479,15 @@ describe("plannotator tool on Pi", () => {
     await until(() => harness.sent.length > 0);
 
     expect(harness.sent).toHaveLength(1);
-    expect(harness.sent[0].options).toEqual({ deliverAs: "followUp" });
-    expect(firstLine(harness.sent[0].text)).toBe(
+    expect(required(harness.sent[0]).options).toEqual({
+      deliverAs: "followUp",
+    });
+    expect(firstLine(required(harness.sent[0]).text)).toBe(
       `Plannotator: notes.md (${id}) — Feedback · 1 comment.`
     );
-    expect(harness.sent[0].text).toContain("Tighten the intro.");
-    expect((await harness.call({ action: "list" })).content[0].text).toContain(
+    expect(required(harness.sent[0]).text).toContain("Tighten the intro.");
+    const nextResult = await harness.call({ action: "list" });
+    expect(required(nextResult.content[0]).text).toContain(
       "No open Plannotator reviews"
     );
   });
@@ -476,19 +502,18 @@ describe("plannotator tool on Pi", () => {
     });
 
     expect(result.terminate).toBe(true);
-    const { text } = result.content[0];
-    const id = sessionIdIn(text)!;
+    const { text } = required(result.content[0]);
+    const id = required(sessionIdIn(text));
     expect(text).toContain("Opened 2 files: spec.md, notes.md in Plannotator");
-    const launch = harness.launches[0];
+    const launch = required(harness.launches[0]);
     expect(launch.mode).toBe("annotate-bundle");
     expect(launch.bundle).toEqual([spec, notes]);
     expect(launch.sessionBridge).toBeDefined();
-    const plan = await (await fetch(`${launch.url}/api/plan`)).json();
-    expect(plan.bundle.map((file: { path: string }) => file.path)).toEqual([
-      spec,
-      notes,
-    ]);
-    expect((await harness.call({ action: "list" })).content[0].text).toContain(
+    const response = await fetch(`${launch.url}/api/plan`);
+    const plan = await jsonRecord(response);
+    expect(pluck(plan.bundle, "path")).toEqual([spec, notes]);
+    const nextResult = await harness.call({ action: "list" });
+    expect(required(nextResult.content[0]).text).toContain(
       `${id} · annotate · 2 files: spec.md, notes.md`
     );
 
@@ -497,34 +522,41 @@ describe("plannotator tool on Pi", () => {
       annotations: [{ id: "b1" }],
     });
     await until(() => harness.sent.length > 0);
-    expect(firstLine(harness.sent[0].text)).toBe(
+    expect(firstLine(required(harness.sent[0]).text)).toBe(
       `Plannotator: 2 files: spec.md, notes.md (${id}) — Feedback · 1 comment.`
     );
-    expect(harness.sent[0].text).toContain("Merge the two intros.");
-    expect(harness.sent[0].text).toContain(spec);
-    expect(harness.sent[0].text).toContain(notes);
+    expect(required(harness.sent[0]).text).toContain("Merge the two intros.");
+    expect(required(harness.sent[0]).text).toContain(spec);
+    expect(required(harness.sent[0]).text).toContain(notes);
 
     // Closing a bundle the agent opened works like any other review.
     const again = await harness.call({
       action: "annotate",
       target: ["spec.md", "notes.md"],
     });
-    const againId = sessionIdIn(again.content[0].text)!;
-    expect(
-      (await harness.call({ action: "close", session: againId })).content[0]
-        .text
-    ).toContain(`Closed 2 files: spec.md, notes.md (${againId})`);
+    const againId = required(sessionIdIn(required(again.content[0]).text));
+    const thirdResult = await harness.call({
+      action: "close",
+      session: againId,
+    });
+    expect(required(thirdResult.content[0]).text).toContain(
+      `Closed 2 files: spec.md, notes.md (${againId})`
+    );
   });
 
   test("a list target never opens fewer files than named", async () => {
     const harness = createHarness();
     harness.writeFile("notes.md", "# Notes\n");
-    await expect(
-      harness.call({ action: "annotate", target: ["notes.md", "missing.md"] })
-    ).rejects.toThrow("missing.md");
-    await expect(
-      harness.call({ action: "annotate", target: ["notes.md", "."] })
-    ).rejects.toThrow("every entry must be an existing file");
+    expect(
+      await settled(
+        harness.call({ action: "annotate", target: ["notes.md", "missing.md"] })
+      )
+    ).toThrow("missing.md");
+    expect(
+      await settled(
+        harness.call({ action: "annotate", target: ["notes.md", "."] })
+      )
+    ).toThrow("every entry must be an existing file");
     expect(harness.launches).toHaveLength(0);
   });
 
@@ -536,13 +568,14 @@ describe("plannotator tool on Pi", () => {
       target: "spec.md",
       gate: true,
     });
-    const id = sessionIdIn(result.content[0].text);
-    const launch = harness.launches[0];
+    const id = sessionIdIn(required(result.content[0]).text);
+    const launch = required(harness.launches[0]);
     expect(launch.gate).toBe(true);
 
-    expect((await postJson(`${launch.url}/api/approve`, {})).status).toBe(200);
+    const response = await postJson(`${launch.url}/api/approve`, {});
+    expect(response.status).toBe(200);
     await until(() => harness.sent.length > 0);
-    expect(firstLine(harness.sent[0].text)).toBe(
+    expect(firstLine(required(harness.sent[0]).text)).toBe(
       `Plannotator: spec.md (${id}) — Approved.`
     );
   });
@@ -552,8 +585,8 @@ describe("plannotator tool on Pi", () => {
   test("two same-named files: subjects are told apart and each decision names its own full path", async () => {
     const harness = createHarness();
     const { mkdirSync } = await import("node:fs");
-    mkdirSync(join(harness.cwd, "releases-2026-09-20"));
-    mkdirSync(join(harness.cwd, "releases-2026-10-04"));
+    mkdirSync(path.join(harness.cwd, "releases-2026-09-20"));
+    mkdirSync(path.join(harness.cwd, "releases-2026-10-04"));
     const oldFile = harness.writeFile(
       "releases-2026-09-20/QUESTIONS.md",
       "# Q\n"
@@ -562,35 +595,35 @@ describe("plannotator tool on Pi", () => {
       "releases-2026-10-04/QUESTIONS.md",
       "# Q\n"
     );
-    const first = (
-      await harness.call({
-        action: "annotate",
-        target: "releases-2026-09-20/QUESTIONS.md",
-        gate: true,
-      })
-    ).content[0].text;
-    const second = (
-      await harness.call({
-        action: "annotate",
-        target: "releases-2026-10-04/QUESTIONS.md",
-        gate: true,
-      })
-    ).content[0].text;
+    const result = await harness.call({
+      action: "annotate",
+      target: "releases-2026-09-20/QUESTIONS.md",
+      gate: true,
+    });
+    const first = required(result.content[0]).text;
+    const nextResult = await harness.call({
+      action: "annotate",
+      target: "releases-2026-10-04/QUESTIONS.md",
+      gate: true,
+    });
+    const second = required(nextResult.content[0]).text;
     expect(first).toContain(`Target: ${oldFile}`);
     expect(second).toContain(`Target: ${newFile}`);
     expect(second).toContain(
       "Opened releases-2026-10-04/QUESTIONS.md in Plannotator"
     );
 
-    expect(
-      (await postJson(`${harness.launches[1].url}/api/approve`, {})).status
-    ).toBe(200);
+    const response = await postJson(
+      `${required(harness.launches[1]).url}/api/approve`,
+      {}
+    );
+    expect(response.status).toBe(200);
     await until(() => harness.sent.length > 0);
-    expect(harness.sent[0].text.split("\n").slice(0, 2)).toEqual([
+    expect(required(harness.sent[0]).text.split("\n").slice(0, 2)).toEqual([
       `Plannotator: releases-2026-10-04/QUESTIONS.md (${sessionIdIn(second)}) — Approved.`,
       `Target: ${newFile}`,
     ]);
-    expect(harness.sent[0].text).not.toContain(oldFile);
+    expect(required(harness.sent[0]).text).not.toContain(oldFile);
   });
 
   test("list and close cover this Pi session's reviews only; close keeps the draft and sends nothing", async () => {
@@ -600,35 +633,40 @@ describe("plannotator tool on Pi", () => {
       action: "annotate",
       target: "notes.md",
     });
-    const id = sessionIdIn(opened.content[0].text)!;
-    const launch = harness.launches[0];
+    const id = required(sessionIdIn(required(opened.content[0]).text));
+    const launch = required(harness.launches[0]);
     await postJson(`${launch.url}/api/draft`, {
       annotations: [{ id: "a1" }, { id: "a2" }],
       codeAnnotations: [],
       globalAttachments: [],
     });
 
-    const listed = (await harness.call({ action: "list" })).content[0].text;
+    const result = await harness.call({ action: "list" });
+    const listed = required(result.content[0]).text;
     expect(listed).toContain(`${id} · annotate · notes.md · ${launch.url}`);
     expect(listed).toContain("unsent: 2");
 
     // Another Pi session in this process sees none of it and cannot close it.
     const other = harness.makeCtx(freshSessionId());
+    const nextResult = await harness.call({ action: "list" }, other);
+    expect(required(nextResult.content[0]).text).toContain(
+      "No open Plannotator reviews"
+    );
     expect(
-      (await harness.call({ action: "list" }, other)).content[0].text
-    ).toContain("No open Plannotator reviews");
-    await expect(
-      harness.call({ action: "close", session: id }, other)
-    ).rejects.toThrow(`No open Plannotator review ${id}`);
+      await settled(harness.call({ action: "close", session: id }, other))
+    ).toThrow(`No open Plannotator review ${id}`);
 
-    const closed = (
-      await harness.call({ action: "close", session: id.toUpperCase() })
-    ).content[0].text;
+    const thirdResult = await harness.call({
+      action: "close",
+      session: id.toUpperCase(),
+    });
+    const closed = required(thirdResult.content[0]).text;
     expect(closed).toContain(
       `Closed notes.md (${id}): 2 unsent comments saved as a draft.`
     );
     // The draft is still on the server, and nothing reaches the agent.
-    const draft = await (await fetch(`${launch.url}/api/draft`)).json();
+    const response = await fetch(`${launch.url}/api/draft`);
+    const draft = await jsonRecord(response);
     expect(draft.annotations).toHaveLength(2);
     await until(() =>
       harness.notices.some((notice) =>
@@ -643,7 +681,8 @@ describe("plannotator tool on Pi", () => {
       )
     ).toBe(true);
     expect(harness.sent).toHaveLength(0);
-    expect((await harness.call({ action: "list" })).content[0].text).toContain(
+    const fourthResult = await harness.call({ action: "list" });
+    expect(required(fourthResult.content[0]).text).toContain(
       "No open Plannotator reviews"
     );
   });
@@ -651,39 +690,42 @@ describe("plannotator tool on Pi", () => {
   test("a replacement extension instance for the same Pi session (reload, resume) still lists and closes its reviews", async () => {
     const first = createHarness();
     first.writeFile("notes.md", "# Notes\n");
-    const id = sessionIdIn(
-      (await first.call({ action: "annotate", target: "notes.md" })).content[0]
-        .text
-    )!;
+    const fourthResult = await first.call({
+      action: "annotate",
+      target: "notes.md",
+    });
+    const id = required(sessionIdIn(required(fourthResult.content[0]).text));
 
     const reloaded = createHarness({ sessionId: first.sessionId });
-    expect((await reloaded.call({ action: "list" })).content[0].text).toContain(
+    const result = await reloaded.call({ action: "list" });
+    expect(required(result.content[0]).text).toContain(
       `${id} · annotate · notes.md`
     );
     const elsewhere = createHarness();
+    const nextResult = await elsewhere.call({ action: "list" });
+    expect(required(nextResult.content[0]).text).toContain(
+      "No open Plannotator reviews"
+    );
     expect(
-      (await elsewhere.call({ action: "list" })).content[0].text
-    ).toContain("No open Plannotator reviews");
-    await expect(
-      elsewhere.call({ action: "close", session: id })
-    ).rejects.toThrow(`No open Plannotator review ${id}`);
+      await settled(elsewhere.call({ action: "close", session: id }))
+    ).toThrow(`No open Plannotator review ${id}`);
 
-    expect(
-      (await reloaded.call({ action: "close", session: id })).content[0].text
-    ).toContain(`Closed notes.md (${id})`);
+    const thirdResult = await reloaded.call({ action: "close", session: id });
+    expect(required(thirdResult.content[0]).text).toContain(
+      `Closed notes.md (${id})`
+    );
   });
 
   test("a process registry left by another Plannotator version under the key is replaced, not used", () => {
-    const store = globalThis as unknown as Record<string, unknown>;
     const key = "__plannotatorPiReviewRegistry_v1";
-    const saved = store[key];
+    const saved: unknown = Reflect.get(globalThis, key);
     try {
-      store[key] = { add: () => {} };
+      Reflect.set(globalThis, key, { add: () => {} });
       const registry = getProcessPiReviewRegistry();
       expect(typeof registry.openAll).toBe("function");
       expect(getProcessPiReviewRegistry()).toBe(registry);
     } finally {
-      store[key] = saved;
+      Reflect.set(globalThis, key, saved);
     }
   });
 
@@ -693,22 +735,27 @@ describe("plannotator tool on Pi", () => {
     harness.writeFile("notes.md", "# Notes\n");
     await harness.startSession();
     await harness.command("plannotator-plan-mode", "");
-    await harness.tools
-      .get("plannotator_submit_plan")!
-      .execute("p", { filePath: "PLAN.md" }, undefined, undefined, harness.ctx);
+    await required(harness.tools.get("plannotator_submit_plan")).execute(
+      "p",
+      { filePath: "PLAN.md" },
+      undefined,
+      undefined,
+      harness.ctx
+    );
     await harness.command("plannotator-annotate", "notes.md");
 
-    const listed = (await harness.call({ action: "list" })).content[0].text;
+    const result = await harness.call({ action: "list" });
+    const listed = required(result.content[0]).text;
     expect(listed).toContain("2 open Plannotator reviews");
     expect(listed).toContain("· plan · Plan v1 ·");
     expect(listed).toContain("· annotate · notes.md ·");
-    const planId = /(pn-[0-9a-f]{6}) · plan/u.exec(listed)![1];
+    const planId = /(?<id>pn-[0-9a-f]{6}) · plan/u.exec(listed)?.groups?.id;
 
-    await expect(
-      harness.call({ action: "close", session: planId })
-    ).rejects.toThrow("is a plan review");
-    const closedAll = (await harness.call({ action: "close", session: "all" }))
-      .content[0].text;
+    expect(
+      await settled(harness.call({ action: "close", session: planId }))
+    ).toThrow("is a plan review");
+    const nextResult = await harness.call({ action: "close", session: "all" });
+    const closedAll = required(nextResult.content[0]).text;
     expect(closedAll).toContain("Not closed: Plan v1");
     expect(closedAll).toMatch(
       /Closed notes\.md \(pn-[0-9a-f]{6}\): no unsent comments\./u
@@ -718,11 +765,13 @@ describe("plannotator tool on Pi", () => {
   test("/plannotator-review delivers the reviewer's feedback with the decision heading", async () => {
     const harness = createHarness();
     await harness.command("plannotator-review", "");
-    const launch = harness.launches[0];
+    const launch = required(harness.launches[0]);
     expect(launch.kind).toBe("review");
     expect(launch.sessionBridge).toBeDefined();
-    const listed = (await harness.call({ action: "list" })).content[0].text;
-    const id = /(pn-[0-9a-f]{6}) · review · local changes/u.exec(listed)?.[1];
+    const result = await harness.call({ action: "list" });
+    const listed = required(result.content[0]).text;
+    const id = /(?<id>pn-[0-9a-f]{6}) · review · local changes/u.exec(listed)
+      ?.groups?.id;
     expect(id).toBeDefined();
 
     await postJson(`${launch.url}/api/feedback`, {
@@ -731,26 +780,27 @@ describe("plannotator tool on Pi", () => {
       annotations: [{ id: "c1" }],
     });
     await until(() => harness.sent.length > 0);
-    expect(firstLine(harness.sent[0].text)).toBe(
+    expect(firstLine(required(harness.sent[0]).text)).toBe(
       `Plannotator: local changes (${id}) — Changes requested · 1 comment.`
     );
-    expect(harness.sent[0].text).toContain("Rename b.");
-    expect(harness.sent[0].options).toEqual({ deliverAs: "followUp" });
+    expect(required(harness.sent[0]).text).toContain("Rename b.");
+    expect(required(harness.sent[0]).options).toEqual({
+      deliverAs: "followUp",
+    });
   });
 
   test("review feedback carried only in the text (PR description or editor notes, no annotations) reaches the agent through the tool path", async () => {
     const harness = createHarness();
-    const id = sessionIdIn(
-      (await harness.call({ action: "review" })).content[0].text
-    )!;
-    const launch = harness.launches[0];
+    const result = await harness.call({ action: "review" });
+    const id = required(sessionIdIn(required(result.content[0]).text));
+    const launch = required(harness.launches[0]);
     await postJson(`${launch.url}/api/feedback`, {
       approved: false,
       feedback: "## PR description\n\nSay why, not what.",
       annotations: [],
     });
     await until(() => harness.sent.length > 0);
-    const message = harness.sent[0].text;
+    const message = required(harness.sent[0]).text;
     expect(firstLine(message)).toBe(
       `Plannotator: local changes (${id}) — Changes requested.`
     );
@@ -764,7 +814,7 @@ describe("plannotator tool on Pi", () => {
   test("the PR-platform status post (platform: true) is delivered verbatim, labeled as posted", async () => {
     const harness = createHarness();
     await harness.command("plannotator-review", "");
-    const launch = harness.launches[0];
+    const launch = required(harness.launches[0]);
     await postJson(`${launch.url}/api/feedback`, {
       approved: false,
       feedback:
@@ -775,11 +825,11 @@ describe("plannotator tool on Pi", () => {
     await until(() => harness.sent.length > 0);
     // The shared outcome, so every host names the platform post the same way.
     expect(
-      firstLine(harness.sent[0].text).endsWith(
+      required(firstLine(required(harness.sent[0]).text)).endsWith(
         `— ${PLANNOTATOR_OUTCOME_REVIEW_POSTED}.`
       )
     ).toBe(true);
-    expect(harness.sent[0].text).not.toContain(
+    expect(required(harness.sent[0]).text).not.toContain(
       "Treat the findings above as unverified review input."
     );
   });
@@ -787,22 +837,22 @@ describe("plannotator tool on Pi", () => {
   test("the agent closes a code review: the draft is kept and nothing is delivered", async () => {
     const harness = createHarness();
     const opened = await harness.call({ action: "review" });
-    const id = sessionIdIn(opened.content[0].text)!;
-    const launch = harness.launches[0];
+    const id = required(sessionIdIn(required(opened.content[0]).text));
+    const launch = required(harness.launches[0]);
     await postJson(`${launch.url}/api/draft`, {
       annotations: [],
       codeAnnotations: [{ id: "c1" }],
       globalAttachments: [],
     });
 
-    const closed = (await harness.call({ action: "close", session: id }))
-      .content[0].text;
+    const result = await harness.call({ action: "close", session: id });
+    const closed = required(result.content[0]).text;
     expect(closed).toContain(
       `Closed local changes (${id}): 1 unsent comment saved as a draft.`
     );
-    expect(
-      (await (await fetch(`${launch.url}/api/draft`)).json()).codeAnnotations
-    ).toHaveLength(1);
+    const response = await fetch(`${launch.url}/api/draft`);
+    const body = await jsonRecord(response);
+    expect(body.codeAnnotations).toHaveLength(1);
     await until(() =>
       harness.notices.some((notice) =>
         notice.message.includes("the agent closed")
@@ -818,21 +868,22 @@ describe("plannotator tool on Pi", () => {
     ];
     const delivering = createHarness({ branch });
     await delivering.command("plannotator-last", "");
-    const launch = delivering.launches[0];
+    const launch = required(delivering.launches[0]);
     expect(launch.text).toBe("Here is the answer.");
-    const id = /(pn-[0-9a-f]{6}) · last · your last message/u.exec(
-      (await delivering.call({ action: "list" })).content[0].text
-    )?.[1];
+    const result = await delivering.call({ action: "list" });
+    const id = /(?<id>pn-[0-9a-f]{6}) · last · your last message/u.exec(
+      required(result.content[0]).text
+    )?.groups?.id;
     expect(id).toBeDefined();
     await postJson(`${launch.url}/api/feedback`, {
       feedback: "Shorter please.",
       annotations: [{ id: "m1" }],
     });
     await until(() => delivering.sent.length > 0);
-    expect(firstLine(delivering.sent[0].text)).toBe(
+    expect(firstLine(required(delivering.sent[0]).text)).toBe(
       `Plannotator: your last message (${id}) — Feedback · 1 comment.`
     );
-    expect(delivering.sent[0].text).toContain("Shorter please.");
+    expect(required(delivering.sent[0]).text).toContain("Shorter please.");
 
     const closing = createHarness({ branch });
     await closing.command("plannotator-last", "");
@@ -842,9 +893,11 @@ describe("plannotator tool on Pi", () => {
         notice.message.includes("the agent closed")
       )
     );
-    const notice = closing.notices.find((entry) =>
-      entry.message.includes("the agent closed")
-    )!.message;
+    const notice = required(
+      closing.notices.find((entry) =>
+        entry.message.includes("the agent closed")
+      )
+    ).message;
     expect(notice).toContain("the agent closed the agent's last message (pn-");
     expect(closing.sent).toHaveLength(0);
   });
@@ -873,13 +926,12 @@ describe("plannotator tool on Pi", () => {
       "call-last"
     );
     expect(result.terminate).toBe(true);
-    const launch = harness.launches[0];
+    const launch = required(harness.launches[0]);
     expect(launch.text).toBe("Real answer to annotate.");
-    expect(launch.recent?.map((message) => message.messageId)).toEqual([
-      "a2",
-      "a1",
-    ]);
-    expect(result.content[0].text).toContain(
+    expect(required(launch.recent).map((message) => message.messageId)).toEqual(
+      ["a2", "a1"]
+    );
+    expect(required(result.content[0]).text).toContain(
       "Opened your recent messages in Plannotator"
     );
   });
@@ -888,27 +940,30 @@ describe("plannotator tool on Pi", () => {
     const harness = createHarness();
     harness.writeFile("notes.md", "# Notes\n");
     harness.writeFile("spec.md", "# Spec\n");
-    const id = sessionIdIn(
-      (await harness.call({ action: "annotate", target: "notes.md" }))
-        .content[0].text
-    )!;
+    const nextResult = await harness.call({
+      action: "annotate",
+      target: "notes.md",
+    });
+    const id = required(sessionIdIn(required(nextResult.content[0]).text));
     // Set after the first server bound a random port: no fixed-port bind happens here.
     process.env.PLANNOTATOR_PORT = "19999";
-    await expect(
-      harness.call({ action: "annotate", target: "spec.md" })
-    ).rejects.toThrow(`notes.md (${id}) is open`);
+    expect(
+      await settled(harness.call({ action: "annotate", target: "spec.md" }))
+    ).toThrow(`notes.md (${id}) is open`);
     // Another Pi session cannot close it, so it is told to ask the user.
     const other = harness.makeCtx(freshSessionId());
-    await expect(
-      harness.call({ action: "annotate", target: "spec.md" }, other)
-    ).rejects.toThrow(
-      "ask the user to finish or close that review in its browser tab"
-    );
+    expect(
+      await settled(
+        harness.call({ action: "annotate", target: "spec.md" }, other)
+      )
+    ).toThrow("ask the user to finish or close that review in its browser tab");
     expect(harness.launches).toHaveLength(1);
     delete process.env.PLANNOTATOR_PORT;
-    expect(
-      (await harness.call({ action: "annotate", target: "spec.md" })).terminate
-    ).toBe(true);
+    const result = await harness.call({
+      action: "annotate",
+      target: "spec.md",
+    });
+    expect(result.terminate).toBe(true);
   });
 
   test("review maps the call to the slash command's arguments", async () => {
@@ -916,12 +971,12 @@ describe("plannotator tool on Pi", () => {
     const harness = createHarness({
       deps: {
         startCodeReview: async (_ctx, reviewOptions) => {
-          received = reviewOptions as Record<string, unknown>;
-          return {
+          received = { ...reviewOptions };
+          return await Promise.resolve({
             url: "http://localhost:6001",
-            waitForDecision: () => new Promise(() => {}),
+            waitForDecision: async () => await fromCallback(() => {}),
             stop: () => {},
-          };
+          });
         },
       },
     });
@@ -933,40 +988,44 @@ describe("plannotator tool on Pi", () => {
       defaultBranch: "main",
       openStateFromFlags: true,
     });
-    expect(received!.sessionBridge).toBeDefined();
+    expect(required(received).sessionBridge).toBeDefined();
     expect(result.terminate).toBe(true);
-    expect(result.content[0].text).toContain(
+    expect(required(result.content[0]).text).toContain(
       "Opened local changes in Plannotator: http://localhost:6001"
     );
   });
 
   test("refuses what it cannot open: bad calls, reply, no UI, a missing file", async () => {
     const harness = createHarness();
-    await expect(
-      harness.call({ action: "list", target: "x.md" })
-    ).rejects.toThrow('action "list" takes no target');
-    await expect(
-      harness.call({
-        action: "reply",
-        session: "pn-abcdef",
-        comment: "c1",
-        text: "done",
-      })
-    ).rejects.toThrow("Invalid plannotator call");
-    await expect(
-      harness.call({ action: "annotate", target: "missing.md" })
-    ).rejects.toThrow("Plannotator did not open: File not found");
+    expect(
+      await settled(harness.call({ action: "list", target: "x.md" }))
+    ).toThrow('action "list" takes no target');
+    expect(
+      await settled(
+        harness.call({
+          action: "reply",
+          session: "pn-abcdef",
+          comment: "c1",
+          text: "done",
+        })
+      )
+    ).toThrow("Invalid plannotator call");
+    expect(
+      await settled(harness.call({ action: "annotate", target: "missing.md" }))
+    ).toThrow("Plannotator did not open: File not found");
     // One target is one argument: words are never split into a tolerant search.
     harness.writeFile("notes.md", "# Notes\n");
-    await expect(
-      harness.call({ action: "annotate", target: "look at notes.md" })
-    ).rejects.toThrow("File not found");
+    expect(
+      await settled(
+        harness.call({ action: "annotate", target: "look at notes.md" })
+      )
+    ).toThrow("File not found");
 
     const headless = createHarness({ hasUI: false });
     headless.writeFile("notes.md", "# Notes\n");
-    await expect(
-      headless.call({ action: "annotate", target: "notes.md" })
-    ).rejects.toThrow("no interactive UI");
+    expect(
+      await settled(headless.call({ action: "annotate", target: "notes.md" }))
+    ).toThrow("no interactive UI");
     expect(harness.launches).toHaveLength(0);
     expect(headless.launches).toHaveLength(0);
   });

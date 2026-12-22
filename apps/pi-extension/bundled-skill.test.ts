@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import {
   BUNDLED_SKILL_NAME,
@@ -26,7 +26,7 @@ let agentsCopy: string;
 
 const writeSkill = (dir: string): string => {
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, "SKILL.md");
+  const file = path.join(dir, "SKILL.md");
   writeFileSync(
     file,
     `---\nname: ${BUNDLED_SKILL_NAME}\ndescription: test\n---\n`
@@ -34,17 +34,17 @@ const writeSkill = (dir: string): string => {
   return file;
 };
 
-const skillCommand = (path: string) => ({
+const skillCommand = (skillPath: string) => ({
   name: `skill:${BUNDLED_SKILL_NAME}`,
   source: "skill",
-  sourceInfo: { path },
+  sourceInfo: { path: skillPath },
 });
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "plannotator-bundled-skill-"));
-  bundled = writeSkill(join(root, "pkg", "skills", BUNDLED_SKILL_NAME));
+  root = mkdtempSync(path.join(tmpdir(), "plannotator-bundled-skill-"));
+  bundled = writeSkill(path.join(root, "pkg", "skills", BUNDLED_SKILL_NAME));
   agentsCopy = writeSkill(
-    join(root, "home", ".agents", "skills", BUNDLED_SKILL_NAME)
+    path.join(root, "home", ".agents", "skills", BUNDLED_SKILL_NAME)
   );
 });
 
@@ -66,7 +66,7 @@ describe("bundledSkillPaths", () => {
       bundled,
     ]);
     // Pi dedupes by realpath, so a symlinked path to the same file is ours too.
-    const link = join(root, "link.md");
+    const link = path.join(root, "link.md");
     symlinkSync(bundled, link);
     expect(bundledSkillPaths([skillCommand(link)], bundled)).toEqual([bundled]);
   });
@@ -93,19 +93,28 @@ describe("bundledSkillPaths", () => {
   });
 
   test("offers nothing when the vendored copy is missing", () => {
-    expect(bundledSkillPaths([], join(root, "missing", "SKILL.md"))).toEqual(
-      []
-    );
+    expect(
+      bundledSkillPaths([], path.join(root, "missing", "SKILL.md"))
+    ).toEqual([]);
   });
 
   test("the name it yields on is the single-sourced skill's frontmatter name", () => {
     // If the core skill is ever renamed, the extension would stop recognizing
     // the installer's copy and the collision would come back.
     const source = readFileSync(
-      join(import.meta.dir, "..", "skills", "core", "plannotator", "SKILL.md"),
+      path.join(
+        import.meta.dir,
+        "..",
+        "skills",
+        "core",
+        "plannotator",
+        "SKILL.md"
+      ),
       "utf-8"
     );
-    expect(source).toMatch(new RegExp(`^---\\nname: ${BUNDLED_SKILL_NAME}\\n`));
+    expect(source).toMatch(
+      new RegExp(`^---\\nname: ${BUNDLED_SKILL_NAME}\\n`, "u")
+    );
   });
 
   // #842: an npm-only Pi install must not put a Plannotator skill in Pi's
@@ -115,7 +124,14 @@ describe("bundledSkillPaths", () => {
   // Like every import from ./generated, this reads what vendor.sh produced.
   test("the vendored copy is user-invoked only and otherwise the source, byte for byte", () => {
     const source = readFileSync(
-      join(import.meta.dir, "..", "skills", "core", "plannotator", "SKILL.md"),
+      path.join(
+        import.meta.dir,
+        "..",
+        "skills",
+        "core",
+        "plannotator",
+        "SKILL.md"
+      ),
       "utf-8"
     );
     const vendored = readFileSync(BUNDLED_SKILL_PATH, "utf-8");

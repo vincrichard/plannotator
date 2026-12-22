@@ -10,8 +10,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { jsonRecord } from "../test-support.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
 
 const MINIMAL_HTML = "<html><body>editor</body></html>";
@@ -25,7 +26,7 @@ describe("pi annotate server: diagram sources", () => {
   let savedHistory: string | undefined;
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "pn-pi-diagram-"));
+    dir = mkdtempSync(path.join(tmpdir(), "pn-pi-diagram-"));
     savedPort = process.env.PLANNOTATOR_PORT;
     savedRemote = process.env.PLANNOTATOR_REMOTE;
     savedHistory = process.env.PLANNOTATOR_ANNOTATE_HISTORY;
@@ -54,7 +55,7 @@ describe("pi annotate server: diagram sources", () => {
   });
 
   test("/api/plan names the engine and keeps the raw text", async () => {
-    const file = join(dir, "flow.mmd");
+    const file = path.join(dir, "flow.mmd");
     writeFileSync(file, MERMAID, "utf-8");
     const server = await startAnnotateServer({
       markdown: MERMAID,
@@ -62,11 +63,8 @@ describe("pi annotate server: diagram sources", () => {
       htmlContent: MINIMAL_HTML,
     });
     try {
-      const json = (await (await fetch(`${server.url}/api/plan`)).json()) as {
-        plan: string;
-        renderAs?: string;
-        rawHtml?: string;
-      };
+      const response = await fetch(`${server.url}/api/plan`);
+      const json = await jsonRecord(response);
       expect(json.renderAs).toBe("mermaid");
       expect(json.plan).toBe(MERMAID);
       expect(json.rawHtml).toBeUndefined();
@@ -76,7 +74,7 @@ describe("pi annotate server: diagram sources", () => {
   });
 
   test("/api/plan maps .dot onto graphviz and leaves markdown alone", async () => {
-    const dotFile = join(dir, "graph.dot");
+    const dotFile = path.join(dir, "graph.dot");
     writeFileSync(dotFile, DOT, "utf-8");
     const dotServer = await startAnnotateServer({
       markdown: DOT,
@@ -84,15 +82,14 @@ describe("pi annotate server: diagram sources", () => {
       htmlContent: MINIMAL_HTML,
     });
     try {
-      const json = (await (
-        await fetch(`${dotServer.url}/api/plan`)
-      ).json()) as { renderAs?: string };
+      const response = await fetch(`${dotServer.url}/api/plan`);
+      const json = await jsonRecord(response);
       expect(json.renderAs).toBe("graphviz");
     } finally {
       dotServer.stop();
     }
 
-    const mdFile = join(dir, "notes.md");
+    const mdFile = path.join(dir, "notes.md");
     writeFileSync(mdFile, "# Notes", "utf-8");
     const mdServer = await startAnnotateServer({
       markdown: "# Notes",
@@ -100,9 +97,8 @@ describe("pi annotate server: diagram sources", () => {
       htmlContent: MINIMAL_HTML,
     });
     try {
-      const json = (await (await fetch(`${mdServer.url}/api/plan`)).json()) as {
-        renderAs?: string;
-      };
+      const nextResponse = await fetch(`${mdServer.url}/api/plan`);
+      const json = await jsonRecord(nextResponse);
       expect(json.renderAs).toBe("markdown");
     } finally {
       mdServer.stop();
@@ -110,8 +106,8 @@ describe("pi annotate server: diagram sources", () => {
   });
 
   test("/api/doc serves a diagram sibling with its engine and raw text", async () => {
-    writeFileSync(join(dir, "index.md"), "# Index\n", "utf-8");
-    const file = join(dir, "flow.mmd");
+    writeFileSync(path.join(dir, "index.md"), "# Index\n", "utf-8");
+    const file = path.join(dir, "flow.mmd");
     writeFileSync(file, MERMAID, "utf-8");
     const server = await startAnnotateServer({
       markdown: "",
@@ -124,10 +120,7 @@ describe("pi annotate server: diagram sources", () => {
       const res = await fetch(
         `${server.url}/api/doc?path=${encodeURIComponent(file)}`
       );
-      const json = (await res.json()) as {
-        renderAs?: string;
-        markdown?: string;
-      };
+      const json = await jsonRecord(res);
       expect(res.status).toBe(200);
       expect(json.renderAs).toBe("mermaid");
       expect(json.markdown).toBe(MERMAID);

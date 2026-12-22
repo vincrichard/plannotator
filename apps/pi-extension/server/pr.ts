@@ -5,6 +5,7 @@
 
 import { spawn } from "node:child_process";
 
+import { fromCallback } from "../generated/ai/types.ts";
 import {
   checkAuth as checkAuthCore,
   fetchPRContext as fetchPRContextCore,
@@ -18,11 +19,6 @@ import {
   markPRFilesViewed as markPRFilesViewedCore,
   submitPRReview as submitPRReviewCore,
 } from "../generated/pr-provider.ts";
-import {
-  parsePRUrl as parsePRUrlCore,
-  parseFileLevelComments as parseFileLevelCommentsCore,
-  parsePRReviewAction as parsePRReviewActionCore,
-} from "../generated/pr-types.ts";
 import type {
   PRMetadata,
   PRRef,
@@ -35,9 +31,15 @@ import type {
   PRListItem,
 } from "../generated/pr-types.ts";
 
+export {
+  parsePRUrl,
+  parseFileLevelComments,
+  parsePRReviewAction,
+} from "../generated/pr-types.ts";
+
 const prRuntime: PRRuntime = {
   async runCommand(cmd, args) {
-    return await new Promise((resolve, reject) => {
+    return await fromCallback((resolve, reject) => {
       const proc = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";
@@ -54,7 +56,7 @@ const prRuntime: PRRuntime = {
     });
   },
   async runCommandWithInput(cmd, args, input) {
-    return await new Promise((resolve, reject) => {
+    return await fromCallback((resolve, reject) => {
       const proc = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
       let stdout = "";
       let stderr = "";
@@ -77,38 +79,35 @@ const prRuntime: PRRuntime = {
 /** The Node command runner, exported for non-PR CLI consumers (commit avatars). */
 export const prCommandRuntime: PRRuntime = prRuntime;
 
-export const parsePRUrl = parsePRUrlCore;
-export const parseFileLevelComments = parseFileLevelCommentsCore;
-export const parsePRReviewAction = parsePRReviewActionCore;
-export const checkPRAuth = (ref: PRRef) => checkAuthCore(prRuntime, ref);
-export const getPRUser = (ref: PRRef) => getUserCore(prRuntime, ref);
-export function fetchPR(ref: PRRef) {
-  return fetchPRCore(prRuntime, ref);
-}
-export function fetchPRContext(ref: PRRef) {
-  return fetchPRContextCore(prRuntime, ref);
-}
-export function fetchPRFileContent(ref: PRRef, sha: string, filePath: string) {
-  return fetchPRFileContentCore(prRuntime, ref, sha, filePath);
-}
-export function fetchPRFileBytes(
+export const checkPRAuth = async (ref: PRRef) => {
+  await checkAuthCore(prRuntime, ref);
+};
+export const getPRUser = async (ref: PRRef) =>
+  await getUserCore(prRuntime, ref);
+export const fetchPR = async (ref: PRRef) => await fetchPRCore(prRuntime, ref);
+export const fetchPRContext = async (ref: PRRef) =>
+  await fetchPRContextCore(prRuntime, ref);
+export const fetchPRFileContent = async (
+  ref: PRRef,
+  sha: string,
+  filePath: string
+) => await fetchPRFileContentCore(prRuntime, ref, sha, filePath);
+export const fetchPRFileBytes = async (
   ref: PRRef,
   sha: string,
   filePath: string,
   maxBytes: number
-) {
-  return fetchPRFileBytesCore(prRuntime, ref, sha, filePath, maxBytes);
-}
+) => await fetchPRFileBytesCore(prRuntime, ref, sha, filePath, maxBytes);
 /** Submit a review through the Pi Node.js command runtime. */
-export function submitPRReview(
+export const submitPRReview = async (
   ref: PRRef,
   headSha: string,
   action: PRReviewAction,
   body: string,
   fileComments: PRReviewFileComment[],
   fileLevelComments: PRReviewFileLevelComment[] = []
-): Promise<PRReviewSubmissionResult> {
-  return submitPRReviewCore(
+): Promise<PRReviewSubmissionResult> =>
+  await submitPRReviewCore(
     prRuntime,
     ref,
     headSha,
@@ -117,30 +116,26 @@ export function submitPRReview(
     fileComments,
     fileLevelComments
   );
-}
 
-export function fetchPRViewedFiles(
+export const fetchPRViewedFiles = async (
   ref: PRRef
-): Promise<Record<string, boolean>> {
-  return fetchPRViewedFilesCore(prRuntime, ref);
-}
+): Promise<Record<string, boolean>> =>
+  await fetchPRViewedFilesCore(prRuntime, ref);
 
-export function markPRFilesViewed(
+export const markPRFilesViewed = async (
   ref: PRRef,
   prNodeId: string,
   filePaths: string[],
   viewed: boolean
-): Promise<void> {
-  return markPRFilesViewedCore(prRuntime, ref, prNodeId, filePaths, viewed);
-}
+): Promise<void> => {
+  await markPRFilesViewedCore(prRuntime, ref, prNodeId, filePaths, viewed);
+};
 
-export function fetchPRStack(
+export const fetchPRStack = async (
   ref: PRRef,
   metadata: PRMetadata
-): Promise<PRStackTree | null> {
-  return fetchPRStackCore(prRuntime, ref, metadata);
-}
+): Promise<PRStackTree | null> =>
+  await fetchPRStackCore(prRuntime, ref, metadata);
 
-export function fetchPRList(ref: PRRef): Promise<PRListItem[]> {
-  return fetchPRListCore(prRuntime, ref);
-}
+export const fetchPRList = async (ref: PRRef): Promise<PRListItem[]> =>
+  await fetchPRListCore(prRuntime, ref);

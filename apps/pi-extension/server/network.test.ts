@@ -9,12 +9,16 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import os, { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import {
   closeServer,
   occupyConsecutivePorts,
 } from "../../../tests/helpers/ports.ts";
+import { inOrder, attempts } from "../generated/ai/types.ts";
+import { settled } from "../test-support.ts";
+import { required } from "../values.ts";
 import {
   buildAdvertisedUrl,
   getServerHostname,
@@ -41,14 +45,14 @@ const envKeys = [
 const clearEnv = () => {
   for (const key of envKeys) {
     savedEnv[key] = process.env[key];
-    delete process.env[key];
+    Reflect.deleteProperty(process.env, key);
   }
 };
 
 afterEach(() => {
   for (const key of envKeys) {
     if (savedEnv[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = savedEnv[key];
     }
@@ -173,7 +177,7 @@ describe("pi port selection", () => {
   test("binds the next port when the range start is occupied", async () => {
     clearEnv();
     const { start, servers } = await occupyConsecutivePorts(2);
-    await closeServer(servers[1]);
+    await closeServer(required(servers[1]));
     process.env.PLANNOTATOR_PORT = `${start}-${start + 1}`;
     const server = createServer();
     try {
@@ -185,7 +189,7 @@ describe("pi port selection", () => {
       expect(server.listenerCount("listening")).toBe(0);
     } finally {
       await closeServer(server);
-      await closeServer(servers[0]);
+      await closeServer(required(servers[0]));
     }
   });
 
@@ -196,8 +200,8 @@ describe("pi port selection", () => {
     const server = createServer();
 
     try {
-      await expect(listenOnPort(server)).rejects.toThrow(
-        new RegExp(`^Port selection ${start}-${start + 1} exhausted$`)
+      expect(await settled(listenOnPort(server))).toThrow(
+        new RegExp(`^Port selection ${start}-${start + 1} exhausted$`, "u")
       );
     } finally {
       await Promise.all(servers.map(closeServer));
@@ -211,11 +215,11 @@ describe("pi port selection", () => {
     const server = createServer();
 
     try {
-      await expect(listenOnPort(server)).rejects.toThrow(
-        new RegExp(`^Port selection ${start}-${start} exhausted$`)
+      expect(await settled(listenOnPort(server))).toThrow(
+        new RegExp(`^Port selection ${start}-${start} exhausted$`, "u")
       );
     } finally {
-      await closeServer(servers[0]);
+      await closeServer(required(servers[0]));
     }
   });
 
@@ -226,7 +230,7 @@ describe("pi port selection", () => {
     const server = createServer();
 
     try {
-      await expect(listenOnPort(server)).rejects.toThrow("exhausted");
+      expect(await settled(listenOnPort(server))).toThrow("exhausted");
       expect(server.listenerCount("error")).toBe(0);
       expect(server.listenerCount("listening")).toBe(0);
     } finally {
@@ -243,13 +247,13 @@ describe("pi non-range port compatibility", () => {
     const server = createServer();
 
     try {
-      await expect(listenOnPort(server)).rejects.toThrow(
-        new RegExp(`^Port ${start} in use after 5 retries$`)
+      expect(await settled(listenOnPort(server))).toThrow(
+        new RegExp(`^Port ${start} in use after 5 retries$`, "u")
       );
       expect(server.listenerCount("error")).toBe(0);
       expect(server.listenerCount("listening")).toBe(0);
     } finally {
-      await closeServer(servers[0]);
+      await closeServer(required(servers[0]));
     }
   });
 });
@@ -310,21 +314,13 @@ describe("pi PLANNOTATOR_BROWSER script path", () => {
     "executes a script path directly with the URL as argument",
     async () => {
       clearEnv();
-      const { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } =
-        await import("node:fs");
-      const { join } = await import("node:path");
-      const { tmpdir } = await import("node:os");
-      const dir = mkdtempSync(join(tmpdir(), "pn-browser-"));
+      const dir = mkdtempSync(path.join(tmpdir(), "pn-browser-"));
       try {
-        const marker = join(dir, "opened.txt");
-        const script = join(dir, "handler.sh");
-        writeFileSync(
-          script,
-          `#!/bin/sh\nprintf '%s' \"$1\" > \"${marker}\"\n`,
-          {
-            mode: 0o755,
-          }
-        );
+        const marker = path.join(dir, "opened.txt");
+        const script = path.join(dir, "handler.sh");
+        writeFileSync(script, `#!/bin/sh\nprintf '%s' "$1" > "${marker}"\n`, {
+          mode: 0o755,
+        });
         process.env.PLANNOTATOR_BROWSER = script;
 
         const result = await openBrowser("http://127.0.0.1:19432");
@@ -332,10 +328,10 @@ describe("pi PLANNOTATOR_BROWSER script path", () => {
 
         // spawn is detached; poll briefly for the marker
         const deadline = Date.now() + 2000;
-        while (!existsSync(marker) && Date.now() < deadline) {
-          await new Promise((r) => {
-            setTimeout(r, 25);
-          });
+        for await (const _attempt of attempts(
+          () => !existsSync(marker) && Date.now() < deadline
+        )) {
+          await delay(25);
         }
         expect(readFileSync(marker, "utf-8")).toBe("http://127.0.0.1:19432");
       } finally {
@@ -416,7 +412,7 @@ const restoreHostPlatform = () => {
 };
 
 const writeExecutable = (dir: string, name: string, body: string): string => {
-  const file = join(dir, name);
+  const file = path.join(dir, name);
   writeFileSync(file, `#!/bin/sh\n${body}\n`);
   chmodSync(file, 0o755);
   return file;
@@ -424,13 +420,11 @@ const writeExecutable = (dir: string, name: string, body: string): string => {
 
 const waitForFile = async (file: string, timeoutMs = 2000): Promise<void> => {
   const deadline = Date.now() + timeoutMs;
-  while (!existsSync(file)) {
+  for await (const _attempt of attempts(() => !existsSync(file))) {
     if (Date.now() > deadline) {
       throw new Error(`timed out waiting for ${file}`);
     }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
+    await delay(10);
   }
 };
 
@@ -442,8 +436,8 @@ describe("pi WSL configured browser launch", () => {
   });
 
   test("a POSIX path is spawned directly with the URL", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-browser-"));
-    const log = join(dir, "args.txt");
+    const dir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-browser-"));
+    const log = path.join(dir, "args.txt");
     const script = writeExecutable(
       dir,
       "fake-browser",
@@ -463,14 +457,14 @@ describe("pi WSL configured browser launch", () => {
   });
 
   test("a Windows .exe target still routes through cmd.exe", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-browser-"));
-    const cmdLog = join(dir, "cmd.txt");
-    const directLog = join(dir, "direct.txt");
+    const dir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-browser-"));
+    const cmdLog = path.join(dir, "cmd.txt");
+    const directLog = path.join(dir, "direct.txt");
     writeExecutable(dir, "cmd.exe", `printf '%s' "$*" > '${cmdLog}'`);
     writeExecutable(dir, "chrome.exe", `printf '%s' "$1" > '${directLog}'`);
     const originalPath = process.env.PATH;
     try {
-      process.env.PATH = `${dir}${delimiter}${originalPath ?? ""}`;
+      process.env.PATH = `${dir}${path.delimiter}${originalPath ?? ""}`;
       clearEnv();
       mockWsl();
       process.env.PLANNOTATOR_BROWSER = "chrome.exe";
@@ -490,11 +484,11 @@ describe("pi WSL configured browser launch", () => {
   });
 
   test("a missing configured browser warns and reports opened: false", async () => {
-    const missing = join(tmpdir(), "plannotator-missing-1472", "browser");
-    const originalWrite = process.stderr.write;
+    const missing = path.join(tmpdir(), "plannotator-missing-1472", "browser");
+    const originalWrite = process.stderr.write.bind(process.stderr);
     const chunks: string[] = [];
     (process.stderr as { write: unknown }).write = (chunk: string) => {
-      chunks.push(String(chunk));
+      chunks.push(chunk);
       return true;
     };
     try {
@@ -538,8 +532,8 @@ describe("pi darwin configured browser launch", () => {
   // The platform is faked so this also runs on Linux CI; the unfaked test
   // above only reaches the darwin branch on a real Mac.
   test("a script path is spawned directly with the URL", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-darwin-"));
-    const log = join(dir, "direct.txt");
+    const dir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-darwin-"));
+    const log = path.join(dir, "direct.txt");
     const script = writeExecutable(
       dir,
       "handler.sh",
@@ -561,13 +555,16 @@ describe("pi darwin configured browser launch", () => {
   // The other half of the decision table: widening the script branch must not
   // swallow app names or .app bundles, which only `open -a` can launch.
   test("an app name or .app bundle still launches through open -a", async () => {
-    for (const value of ["Google Chrome", "/Applications/Firefox.app"]) {
-      const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-darwin-"));
-      const log = join(dir, "open.txt");
+    for await (const value of inOrder([
+      "Google Chrome",
+      "/Applications/Firefox.app",
+    ])) {
+      const dir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-darwin-"));
+      const log = path.join(dir, "open.txt");
       writeExecutable(dir, "open", `printf '%s' "$*" > '${log}'`);
       const originalPath = process.env.PATH;
       try {
-        process.env.PATH = `${dir}${delimiter}${originalPath ?? ""}`;
+        process.env.PATH = `${dir}${path.delimiter}${originalPath ?? ""}`;
         clearEnv();
         mockDarwin();
         process.env.PLANNOTATOR_BROWSER = value;

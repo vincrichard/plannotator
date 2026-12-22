@@ -9,8 +9,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { inOrder } from "./generated/ai/types.ts";
 import { loadConfig } from "./generated/config.ts";
 import { setPiHost } from "./pi-host.ts";
 import {
@@ -18,6 +19,8 @@ import {
   startPlanReviewServer,
   startReviewServer,
 } from "./server.ts";
+import { fetchRecord } from "./test-support.ts";
+import { required } from "./values.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const PATCH =
@@ -35,7 +38,9 @@ beforeEach(() => {
   for (const key of KEYS) {
     saved[key] = process.env[key];
   }
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-agent-tool-config-"));
+  dataDir = mkdtempSync(
+    path.join(tmpdir(), "plannotator-pi-agent-tool-config-")
+  );
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   process.env.PLANNOTATOR_REMOTE = "0";
   delete process.env.PLANNOTATOR_PORT;
@@ -46,7 +51,7 @@ afterEach(() => {
   setPiHost("pi");
   for (const key of KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
@@ -54,41 +59,39 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-const post = (
+const post = async (
   url: string,
   body: unknown,
   headers: Record<string, string> = {}
 ) =>
-  fetch(`${url}/api/config`, {
+  await fetch(`${url}/api/config`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
-const serverConfig = async (url: string) =>
-  (
-    (await (await fetch(`${url}/api/plan`)).json()) as {
-      serverConfig: Record<string, unknown>;
-    }
-  ).serverConfig;
+const serverConfig = async (url: string, route = "/api/plan") => {
+  const payload = await fetchRecord(`${url}${route}`);
+  return payload.serverConfig;
+};
 
 describe("POST /api/config on the Pi servers", () => {
   const servers = {
-    plan: () =>
-      startPlanReviewServer({
+    plan: async () =>
+      await startPlanReviewServer({
         plan: "# Plan",
         origin: "pi",
         htmlContent: MINIMAL_HTML,
       }),
-    review: () =>
-      startReviewServer({
+    review: async () =>
+      await startReviewServer({
         rawPatch: PATCH,
         gitRef: "HEAD",
         htmlContent: MINIMAL_HTML,
       }),
-    annotate: () =>
-      startAnnotateServer({
+    annotate: async () =>
+      await startAnnotateServer({
         markdown: "# Test",
-        filePath: join(dataDir, "t.md"),
+        filePath: path.join(dataDir, "t.md"),
         htmlContent: MINIMAL_HTML,
       }),
   };
@@ -107,21 +110,18 @@ describe("POST /api/config on the Pi servers", () => {
         expect(forged.status).toBe(403);
         expect(loadConfig()).toEqual({});
 
-        expect(
-          (
-            await post(
-              server.url,
-              { agentTool: true },
-              { Origin: new URL(server.url).origin }
-            )
-          ).status
-        ).toBe(200);
-        expect(loadConfig().agentTool).toBe(true);
-        expect((await post(server.url, { agentTool: false })).status).toBe(200);
-        expect(loadConfig().agentTool).toBe(false);
-        expect((await post(server.url, { agentTool: "true" })).status).toBe(
-          200
+        const response = await post(
+          server.url,
+          { agentTool: true },
+          { Origin: new URL(server.url).origin }
         );
+        expect(response.status).toBe(200);
+        expect(loadConfig().agentTool).toBe(true);
+        const nextResponse = await post(server.url, { agentTool: false });
+        expect(nextResponse.status).toBe(200);
+        expect(loadConfig().agentTool).toBe(false);
+        const thirdResponse = await post(server.url, { agentTool: "true" });
+        expect(thirdResponse.status).toBe(200);
         expect(loadConfig().agentTool).toBe(false);
       } finally {
         server.stop();
@@ -134,7 +134,7 @@ describe("the agent tool advert on the Pi servers", () => {
   test("the Pi view: off by default, a saved choice, an env override", async () => {
     const server = await startAnnotateServer({
       markdown: "# Test",
-      filePath: join(dataDir, "t.md"),
+      filePath: path.join(dataDir, "t.md"),
       htmlContent: MINIMAL_HTML,
     });
     try {
@@ -178,19 +178,15 @@ describe("the agent tool advert on the Pi servers", () => {
       }),
       await startAnnotateServer({
         markdown: "# Test",
-        filePath: join(dataDir, "t.md"),
+        filePath: path.join(dataDir, "t.md"),
         htmlContent: MINIMAL_HTML,
       }),
     ];
     try {
-      for (const server of servers) {
+      for await (const server of inOrder(servers)) {
         const config =
           server === servers[1]
-            ? (
-                (await (await fetch(`${server.url}/api/diff`)).json()) as {
-                  serverConfig: Record<string, unknown>;
-                }
-              ).serverConfig
+            ? await serverConfig(server.url, "/api/diff")
             : await serverConfig(server.url);
         expect(config).toMatchObject({
           agentTool: true,
@@ -199,15 +195,15 @@ describe("the agent tool advert on the Pi servers", () => {
           agentToolEnabled: true,
         });
       }
-      const annotate = servers[2];
-      await post(annotate.url, { agentTool: false });
-      expect(await serverConfig(annotate.url)).toMatchObject({
+      const annotate = servers.at(2);
+      await post(required(annotate).url, { agentTool: false });
+      expect(await serverConfig(required(annotate).url)).toMatchObject({
         agentTool: false,
         agentToolConfigured: true,
         agentToolEnabled: false,
       });
       process.env.PLANNOTATOR_AGENT_TOOL = "1";
-      expect(await serverConfig(annotate.url)).toMatchObject({
+      expect(await serverConfig(required(annotate).url)).toMatchObject({
         agentToolEnv: true,
         agentToolEnabled: true,
       });

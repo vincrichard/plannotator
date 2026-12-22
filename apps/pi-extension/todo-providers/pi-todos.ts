@@ -26,11 +26,13 @@ import fs from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
 
+import { inOrder } from "../generated/ai/types.ts";
 import type { ChecklistItem } from "../generated/checklist.ts";
 // Containment is single-sourced from the shared helper every other sink uses
 // (see its docstring: duplicating it is how #927/#929 escaped one runtime).
 // It is already vendored into generated/, so reusing it adds no new vendoring.
 import { isWithinDirectory } from "../generated/html-assets-node.ts";
+import { asRecord, errorCode, hasText, isList, nonEmpty } from "../values.ts";
 import type { TodoProvider, TodoProviderEnv } from "./types.ts";
 
 const TODO_DIR_NAME = path.join(".pi", "todos");
@@ -38,7 +40,7 @@ const TODO_PATH_ENV = "PI_TODO_PATH";
 
 /** Tag marking every todo this provider owns. */
 const OWNER_TAG = "plannotator";
-const STEP_TAG_PATTERN = /^plannotator:step:(\d+)$/u;
+const STEP_TAG_PATTERN = /^plannotator:step:(?<step>\d+)$/u;
 
 interface PiTodoFrontMatter {
   id: string;
@@ -65,7 +67,7 @@ interface OwnedTodo {
  */
 export const resolveTodoDir = (cwd: string): string => {
   const fromEnv = process.env[TODO_PATH_ENV]?.trim();
-  if (fromEnv) {
+  if (hasText(fromEnv)) {
     return path.resolve(cwd, fromEnv);
   }
   return path.join(cwd, TODO_DIR_NAME);
@@ -130,7 +132,7 @@ const resolveThroughExistingAncestor = (target: string): string => {
  */
 export const resolveContainedTodoDir = (cwd: string): string | null => {
   const todosDir = resolveTodoDir(cwd);
-  if (process.env[TODO_PATH_ENV]?.trim()) {
+  if (hasText(process.env[TODO_PATH_ENV]?.trim())) {
     return todosDir;
   }
   return isWithinDirectory(resolveThroughExistingAncestor(todosDir), cwd)
@@ -173,7 +175,7 @@ const serialize = (frontMatter: PiTodoFrontMatter, body: string): string => {
       created_at: frontMatter.created_at,
       assigned_to_session: closed
         ? undefined
-        : frontMatter.assigned_to_session || undefined,
+        : nonEmpty(frontMatter.assigned_to_session),
     },
     null,
     2
@@ -231,12 +233,15 @@ const parseFrontMatter = (
     return null;
   }
   try {
-    const parsed = JSON.parse(json) as Partial<PiTodoFrontMatter>;
+    const parsed = asRecord(JSON.parse(json));
+    if (!parsed) {
+      return null;
+    }
     return {
       id,
       title: typeof parsed.title === "string" ? parsed.title : "",
-      tags: Array.isArray(parsed.tags)
-        ? parsed.tags.filter((tag) => typeof tag === "string")
+      tags: isList(parsed.tags)
+        ? parsed.tags.filter((tag): tag is string => typeof tag === "string")
         : [],
       status:
         typeof parsed.status === "string" && parsed.status
@@ -270,7 +275,7 @@ const withLock = async <T>(
   try {
     handle = await fs.open(lockPath, "wx");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "EEXIST") {
+    if (errorCode(error) === "EEXIST") {
       return null;
     }
     throw error;
@@ -294,11 +299,15 @@ const withLock = async <T>(
       // Always release the fd, even when the write above threw, so a
       // write failure can never leak a lock-file handle. Swallow the
       // close error itself so it can never mask the original failure.
-      await handle.close().catch(() => {});
+      await handle.close().catch(() => {
+        // Intentionally empty.
+      });
     }
     return await fn();
   } finally {
-    await fs.unlink(lockPath).catch(() => {});
+    await fs.unlink(lockPath).catch(() => {
+      // Intentionally empty.
+    });
   }
 };
 
@@ -310,7 +319,7 @@ const readOwnedTodos = async (
   const owned = new Map<number, OwnedTodo>();
   const entries = await fs.readdir(todosDir).catch(() => [] as string[]);
   const wantPlan = `${OWNER_TAG}:plan:${planId}`;
-  for (const entry of entries) {
+  for await (const entry of inOrder(entries)) {
     if (!entry.endsWith(".md")) {
       continue;
     }
@@ -371,7 +380,7 @@ export const createPiTodosProvider = (env: TodoProviderEnv): TodoProvider => {
     // Stamping base+index keeps todo order equal to plan order.
     const base = Date.now();
 
-    for (const [index, item] of items.entries()) {
+    for await (const [index, item] of inOrder(items.entries())) {
       const title = `${item.step}. ${item.text}`;
       const status = item.completed ? "done" : "open";
       const existing = owned.get(item.step);
@@ -383,16 +392,16 @@ export const createPiTodosProvider = (env: TodoProviderEnv): TodoProvider => {
         ) {
           continue;
         }
-        await withLock(todosDir, existing.id, () =>
-          fs.writeFile(
+        await withLock(todosDir, existing.id, async () => {
+          await fs.writeFile(
             path.join(todosDir, `${existing.id}.md`),
             serialize(
               { ...existing.frontMatter, title, status },
               existing.body
             ),
             "utf-8"
-          )
-        );
+          );
+        });
         continue;
       }
 
@@ -404,8 +413,8 @@ export const createPiTodosProvider = (env: TodoProviderEnv): TodoProvider => {
       ) {
         id = crypto.randomBytes(4).toString("hex");
       }
-      await withLock(todosDir, id, () =>
-        fs.writeFile(
+      await withLock(todosDir, id, async () => {
+        await fs.writeFile(
           path.join(todosDir, `${id}.md`),
           serialize(
             {
@@ -425,8 +434,8 @@ export const createPiTodosProvider = (env: TodoProviderEnv): TodoProvider => {
             `Plan step ${item.step} from \`${planId}\`.`
           ),
           "utf-8"
-        )
-      );
+        );
+      });
     }
 
     // Steps that vanished from the plan (edited and re-approved,
@@ -437,36 +446,39 @@ export const createPiTodosProvider = (env: TodoProviderEnv): TodoProvider => {
     // still open, so reconciling against nothing left to do still
     // clears out what this planId used to own.
     const liveSteps = new Set(items.map((item) => item.step));
-    for (const [step, stale] of owned) {
+    for await (const [step, stale] of inOrder(owned)) {
       if (liveSteps.has(step)) {
         continue;
       }
       if (["closed", "done"].includes(stale.frontMatter.status.toLowerCase())) {
         continue;
       }
-      await withLock(todosDir, stale.id, () =>
-        fs.writeFile(
+      await withLock(todosDir, stale.id, async () => {
+        await fs.writeFile(
           path.join(todosDir, `${stale.id}.md`),
           serialize({ ...stale.frontMatter, status: "closed" }, stale.body),
           "utf-8"
-        )
-      );
+        );
+      });
     }
   };
 
   return {
     name: "pi-todos",
 
-    sync(items: ChecklistItem[], planId: string): Promise<void> {
-      const run = queue.then(() => runSync(items, planId));
-      // Recover the queue after a rejection so the next call still
-      // runs; `run` itself still rejects, so the caller (index.ts)
-      // sees the error and handles/notifies it.
-      queue = run.then(
-        () => {},
-        () => {}
-      );
-      return run;
+    async sync(items: ChecklistItem[], planId: string): Promise<void> {
+      // Each call waits for the one before it, whether that one worked or not;
+      // a failure still rejects here, so the caller (index.ts) sees the error
+      // and handles/notifies it.
+      const previous = queue;
+      const turn = Promise.withResolvers<undefined>();
+      queue = turn.promise;
+      await previous;
+      try {
+        await runSync(items, planId);
+      } finally {
+        turn.resolve(undefined);
+      }
     },
   };
 };

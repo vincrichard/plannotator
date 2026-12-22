@@ -1,4 +1,4 @@
-import { extname, isAbsolute, relative, resolve } from "node:path";
+import path from "node:path";
 
 export type Phase = "idle" | "planning" | "executing";
 
@@ -52,11 +52,11 @@ export const isPlanWritePathAllowed = (
   if (!inputPath) {
     return false;
   }
-  const targetAbs = resolve(cwd, inputPath);
-  const rel = relative(resolve(cwd), targetAbs);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
+  const targetAbs = path.resolve(cwd, inputPath);
+  const rel = path.relative(path.resolve(cwd), targetAbs);
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
     return false;
   }
-  const ext = extname(targetAbs).toLowerCase();
+  const ext = path.extname(targetAbs).toLowerCase();
   return ALLOWED_PLAN_EXTENSIONS.has(ext);
 };

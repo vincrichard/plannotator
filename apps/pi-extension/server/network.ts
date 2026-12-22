@@ -7,8 +7,9 @@ import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import type { Server } from "node:http";
 import os from "node:os";
-import { delimiter, join } from "node:path";
+import path from "node:path";
 
+import { fromCallback, inOrder } from "../generated/ai/types.ts";
 import {
   loadConfig,
   resolveUrlHost,
@@ -19,6 +20,7 @@ import {
   isAutoUrlHost,
   resolveAutoHostCached,
 } from "../generated/tailscale.ts";
+import { hasText, isExecutableMode, required } from "../values.ts";
 
 const DEFAULT_REMOTE_PORT = 19_432;
 const LOOPBACK_HOST = "127.0.0.1";
@@ -30,7 +32,7 @@ const isAddressInUseError = (err: unknown): boolean =>
     err.message.includes("EADDRINUSE"));
 
 export const isNoOpBrowserSentinel = (value: string | undefined): boolean => {
-  if (!value) {
+  if (!hasText(value)) {
     return false;
   }
   return NOOP_BROWSER_VALUES.has(value.trim().toLowerCase());
@@ -62,13 +64,13 @@ export const isPosixBrowserTarget = (value: string): boolean => {
   ) {
     return true;
   }
-  for (const entry of (process.env.PATH ?? "").split(delimiter)) {
+  for (const entry of (process.env.PATH ?? "").split(path.delimiter)) {
     if (!entry) {
       continue;
     }
     try {
-      const stat = statSync(join(entry, value));
-      if (stat.isFile() && (stat.mode & 0o111) !== 0) {
+      const stat = statSync(path.join(entry, value));
+      if (stat.isFile() && isExecutableMode(stat.mode)) {
         return true;
       }
     } catch {
@@ -105,7 +107,7 @@ export const isRemoteSession = (): boolean => {
     return remoteOverride;
   }
   // Legacy SSH detection
-  if (process.env.SSH_TTY || process.env.SSH_CONNECTION) {
+  if (hasText(process.env.SSH_TTY) || hasText(process.env.SSH_CONNECTION)) {
     return true;
   }
   return false;
@@ -128,13 +130,13 @@ export const getServerPorts = (): {
   };
 };
 
-function getServerPortConfiguration(): {
+const getServerPortConfiguration = (): {
   ports: number[];
   portSource: "env" | "remote-default" | "random";
   isRange: boolean;
-} {
+} => {
   const envPort = process.env.PLANNOTATOR_PORT;
-  if (envPort) {
+  if (hasText(envPort)) {
     const parsed = parsePortSelection(envPort);
     if (parsed) {
       return {
@@ -153,7 +155,7 @@ function getServerPortConfiguration(): {
     };
   }
   return { ports: [0], portSource: "random", isRange: false };
-}
+};
 
 export const getServerPort = (): {
   port: number;
@@ -223,11 +225,13 @@ export const listenOnPort = async (
   portSource: "env" | "remote-default" | "random";
 }> => {
   const { ports, portSource, isRange } = getServerPortConfiguration();
-  const portsToTry = isRange ? ports : Array(MAX_RETRIES).fill(ports[0]);
+  const portsToTry = isRange
+    ? ports
+    : Array.from({ length: MAX_RETRIES }, () => required(ports[0]));
 
-  for (const [index, port] of portsToTry.entries()) {
+  for await (const [index, port] of inOrder(portsToTry.entries())) {
     try {
-      await new Promise<void>((resolve, reject) => {
+      await fromCallback((resolve, reject) => {
         const onError = (error: Error) => {
           cleanup();
           reject(error);
@@ -250,13 +254,16 @@ export const listenOnPort = async (
           reject(error);
         }
       });
-      const addr = server.address() as { port: number };
-      return { port: addr.port, portSource };
+      const address = server.address();
+      if (address === null || typeof address === "string") {
+        throw new TypeError("The server is not listening on a TCP port");
+      }
+      return { port: address.port, portSource };
     } catch (error: unknown) {
       const isAddressInUse = isAddressInUseError(error);
       if (isAddressInUse && index < portsToTry.length - 1) {
         if (!isRange) {
-          await new Promise((r) => {
+          await fromCallback((r) => {
             setTimeout(r, RETRY_DELAY_MS);
           });
         }
@@ -297,12 +304,14 @@ export const listenOnPort = async (
 const findCommandOnPath = (command: string): string | null => {
   const extensions =
     process.platform === "win32" ? [".cmd", ".exe", ".bat", ""] : [""];
-  for (const dir of (process.env.PATH || "").split(delimiter)) {
+  for (const dir of (hasText(process.env.PATH) ? process.env.PATH : "").split(
+    path.delimiter
+  )) {
     if (!dir) {
       continue;
     }
     for (const ext of extensions) {
-      const candidate = join(dir, `${command}${ext}`);
+      const candidate = path.join(dir, `${command}${ext}`);
       if (existsSync(candidate)) {
         return candidate;
       }
@@ -333,32 +342,41 @@ const buildGlimpseHtml = (url: string): string => {
 
 const openGlimpse = async (url: string): Promise<boolean> => {
   const glimpseCli = findCommandOnPath("glimpseui");
-  if (!glimpseCli) {
+  if (!hasText(glimpseCli)) {
     return false;
   }
 
   const args = [
     "--width",
-    String(Number(process.env.PLANNOTATOR_GLIMPSE_WIDTH || 1280)),
+    String(
+      Number(
+        hasText(process.env.PLANNOTATOR_GLIMPSE_WIDTH)
+          ? process.env.PLANNOTATOR_GLIMPSE_WIDTH
+          : 1280
+      )
+    ),
     "--height",
-    String(Number(process.env.PLANNOTATOR_GLIMPSE_HEIGHT || 900)),
+    String(
+      Number(
+        hasText(process.env.PLANNOTATOR_GLIMPSE_HEIGHT)
+          ? process.env.PLANNOTATOR_GLIMPSE_HEIGHT
+          : 900
+      )
+    ),
     "--title",
     "Plannotator",
     "--open-links",
   ];
   const html = buildGlimpseHtml(url);
 
-  return await new Promise<boolean>((resolve) => {
+  return await fromCallback<boolean>((resolve) => {
     let settled = false;
-    let successTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = (opened: boolean) => {
       if (settled) {
         return;
       }
       settled = true;
-      if (successTimer) {
-        clearTimeout(successTimer);
-      }
+      clearTimeout(successTimer);
       resolve(opened);
     };
 
@@ -366,7 +384,7 @@ const openGlimpse = async (url: string): Promise<boolean> => {
       detached: true,
       stdio: ["pipe", "ignore", "ignore"],
     });
-    successTimer = setTimeout(() => {
+    const successTimer = setTimeout(() => {
       child.unref();
       finish(true);
     }, 750);
@@ -384,6 +402,48 @@ const openGlimpse = async (url: string): Promise<boolean> => {
   });
 };
 
+const configuredBrowser = (raw: string | undefined): string | undefined =>
+  isNoOpBrowserSentinel(raw) ? undefined : raw;
+
+/** The command that opens `url`: in the configured browser, else in the system's default one. */
+const browserLaunch = (
+  url: string,
+  browser: string | undefined,
+  plannotatorBrowser: string | undefined
+): { cmd: string; args: string[] } => {
+  const { platform } = process;
+  const wsl =
+    platform === "linux" && os.release().toLowerCase().includes("microsoft");
+  const onWindows = platform === "win32" || wsl;
+
+  if (!hasText(browser)) {
+    if (onWindows) {
+      return { cmd: "cmd.exe", args: ["/c", "start", "", url] };
+    }
+    return { cmd: platform === "darwin" ? "open" : "xdg-open", args: [url] };
+  }
+  if (!hasText(plannotatorBrowser)) {
+    return { cmd: browser, args: [url] };
+  }
+  if (platform === "darwin") {
+    // Script/executable path — run directly (open -a fails with -10811)
+    const isExecutable =
+      plannotatorBrowser.includes("/") && !plannotatorBrowser.endsWith(".app");
+    return isExecutable
+      ? { cmd: plannotatorBrowser, args: [url] }
+      : { cmd: "open", args: ["-a", plannotatorBrowser, url] };
+  }
+  // Under WSL a Linux executable must run directly; cmd.exe only wins for
+  // Windows targets (a .exe, a C:\ path, a /mnt/<drive> path).
+  if (onWindows && !(wsl && isPosixBrowserTarget(plannotatorBrowser))) {
+    return {
+      cmd: "cmd.exe",
+      args: ["/c", "start", "", plannotatorBrowser, url],
+    };
+  }
+  return { cmd: browser, args: [url] };
+};
+
 export const openBrowser = async (
   url: string
 ): Promise<{
@@ -391,18 +451,14 @@ export const openBrowser = async (
   isRemote?: boolean;
   url?: string;
 }> => {
-  const rawPlannotatorBrowser = process.env.PLANNOTATOR_BROWSER;
-  const rawBrowser = process.env.BROWSER;
-  const plannotatorBrowser = isNoOpBrowserSentinel(rawPlannotatorBrowser)
-    ? undefined
-    : rawPlannotatorBrowser;
-  const envBrowser = isNoOpBrowserSentinel(rawBrowser) ? undefined : rawBrowser;
-  const browser = plannotatorBrowser || envBrowser;
-  if (isRemoteSession() && !browser) {
+  const plannotatorBrowser = configuredBrowser(process.env.PLANNOTATOR_BROWSER);
+  const envBrowser = configuredBrowser(process.env.BROWSER);
+  const browser = hasText(plannotatorBrowser) ? plannotatorBrowser : envBrowser;
+  if (isRemoteSession() && !hasText(browser)) {
     return { opened: false, isRemote: true, url };
   }
 
-  if (!browser && resolveUseGlimpse(loadConfig())) {
+  if (!hasText(browser) && resolveUseGlimpse(loadConfig())) {
     const openedViaGlimpse = await openGlimpse(url);
     if (openedViaGlimpse) {
       return { opened: true };
@@ -410,54 +466,11 @@ export const openBrowser = async (
   }
 
   try {
-    const { platform } = process;
-    const wsl =
-      platform === "linux" && os.release().toLowerCase().includes("microsoft");
-    // Under WSL a Linux executable must run directly; cmd.exe only wins for
-    // Windows targets (a .exe, a C:\ path, a /mnt/<drive> path).
-    const viaCmdExe =
-      (platform === "win32" || wsl) &&
-      !!plannotatorBrowser &&
-      !(wsl && isPosixBrowserTarget(plannotatorBrowser));
-
-    let cmd: string;
-    let args: string[];
-
-    if (browser) {
-      if (plannotatorBrowser && platform === "darwin") {
-        if (
-          plannotatorBrowser.includes("/") &&
-          !plannotatorBrowser.endsWith(".app")
-        ) {
-          // Script/executable path — run directly (open -a fails with -10811)
-          cmd = plannotatorBrowser;
-          args = [url];
-        } else {
-          cmd = "open";
-          args = ["-a", plannotatorBrowser, url];
-        }
-      } else if (viaCmdExe) {
-        cmd = "cmd.exe";
-        args = ["/c", "start", "", plannotatorBrowser, url];
-      } else {
-        cmd = browser;
-        args = [url];
-      }
-    } else if (platform === "win32" || wsl) {
-      cmd = "cmd.exe";
-      args = ["/c", "start", "", url];
-    } else if (platform === "darwin") {
-      cmd = "open";
-      args = [url];
-    } else {
-      cmd = "xdg-open";
-      args = [url];
-    }
-
+    const { cmd, args } = browserLaunch(url, browser, plannotatorBrowser);
     const child = spawn(cmd, args, { detached: true, stdio: "ignore" });
     // A failed launch exists only as an async "error" event; reporting
     // opened: true unconditionally hides it (#1472).
-    const spawnError = await new Promise<Error | undefined>((resolve) => {
+    const spawnError = await fromCallback<Error | undefined>((resolve) => {
       child.once("spawn", () => {
         resolve(undefined);
       });
@@ -466,7 +479,7 @@ export const openBrowser = async (
       });
     });
     if (spawnError) {
-      if (plannotatorBrowser) {
+      if (hasText(plannotatorBrowser)) {
         process.stderr.write(
           `Plannotator: could not launch PLANNOTATOR_BROWSER="${plannotatorBrowser}": ${spawnError.message}\n`
         );

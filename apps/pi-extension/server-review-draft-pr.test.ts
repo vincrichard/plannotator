@@ -7,10 +7,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { inOrder } from "./generated/ai/types.ts";
 import type { PRMetadata } from "./generated/pr-types.ts";
 import { startReviewServer } from "./server/server-review.ts";
+import type { ReviewServerOptions } from "./server/server-review.ts";
+import { jsonRecord, at } from "./test-support.ts";
+import { required } from "./values.ts";
 
 const ENV_KEYS = [
   "PLANNOTATOR_AI",
@@ -45,7 +49,7 @@ const PATCH_AFTER_PUSH =
   "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+c\n";
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -67,9 +71,9 @@ const sandbox = (): string => {
 afterEach(() => {
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = saved[key]!;
+      process.env[key] = required(saved[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -126,25 +130,26 @@ const saveDraft = async (url: string, generation: number): Promise<void> => {
 describe("PR review drafts across a push", () => {
   test("reopening the PR after new commits restores the unsent comments, flagged as a changed patch", async () => {
     sandbox();
-    await withSession(PATCH_BEFORE_PUSH, prMetadata, (url) =>
-      saveDraft(url, 3)
-    );
+    await withSession(PATCH_BEFORE_PUSH, prMetadata, async (url) => {
+      await saveDraft(url, 3);
+    });
     await withSession(PATCH_AFTER_PUSH, prMetadata, async (url) => {
       const res = await fetch(`${url}/api/draft`);
       expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.codeAnnotations[0].text).toBe("unsent");
+      const body = await jsonRecord(res);
+      expect(at(body, "codeAnnotations", 0, "text")).toBe("unsent");
       expect(body.patchChanged).toBe(true);
     });
   });
 
   test("reopening on the unchanged patch restores exactly as before (no patchChanged)", async () => {
     sandbox();
-    await withSession(PATCH_BEFORE_PUSH, prMetadata, (url) =>
-      saveDraft(url, 3)
-    );
     await withSession(PATCH_BEFORE_PUSH, prMetadata, async (url) => {
-      const body = await (await fetch(`${url}/api/draft`)).json();
+      await saveDraft(url, 3);
+    });
+    await withSession(PATCH_BEFORE_PUSH, prMetadata, async (url) => {
+      const response = await fetch(`${url}/api/draft`);
+      const body = await jsonRecord(response);
       expect(body).toEqual(draftBody(3));
       expect(body.patchChanged).toBeUndefined();
     });
@@ -153,9 +158,9 @@ describe("PR review drafts across a push", () => {
   for (const decision of ["feedback", "exit"] as const) {
     test(`${decision} after a push clears the draft under both keys, so no later session sees it`, async () => {
       sandbox();
-      await withSession(PATCH_BEFORE_PUSH, prMetadata, (url) =>
-        saveDraft(url, 3)
-      );
+      await withSession(PATCH_BEFORE_PUSH, prMetadata, async (url) => {
+        await saveDraft(url, 3);
+      });
       await withSession(PATCH_AFTER_PUSH, prMetadata, async (url) => {
         const res =
           decision === "feedback"
@@ -173,9 +178,13 @@ describe("PR review drafts across a push", () => {
               });
         expect(res.status).toBe(200);
       });
-      for (const patch of [PATCH_BEFORE_PUSH, PATCH_AFTER_PUSH]) {
+      for await (const patch of inOrder([
+        PATCH_BEFORE_PUSH,
+        PATCH_AFTER_PUSH,
+      ])) {
         await withSession(patch, prMetadata, async (url) => {
-          expect((await fetch(`${url}/api/draft`)).status).toBe(404);
+          const response = await fetch(`${url}/api/draft`);
+          expect(response.status).toBe(404);
         });
       }
     });
@@ -196,12 +205,14 @@ describe("PR review drafts across a push", () => {
         body: JSON.stringify(draftBody(4)),
       });
       expect(late.status).toBe(409);
-      expect((await fetch(`${staleTab}/api/draft`)).status).toBe(404);
+      const response = await fetch(`${staleTab}/api/draft`);
+      expect(response.status).toBe(404);
     });
     await withSession(PATCH_AFTER_PUSH, prMetadata, async (url) => {
       const res = await fetch(`${url}/api/draft`);
       expect(res.status).toBe(404);
-      expect((await res.json()).draftGeneration).toBe(4);
+      const body = await jsonRecord(res);
+      expect(body.draftGeneration).toBe(4);
     });
   });
 });
@@ -209,12 +220,15 @@ describe("PR review drafts across a push", () => {
 describe("local reviews are unchanged", () => {
   test("a changed local diff still misses the draft, and only the content-hash file is written", async () => {
     const dataDir = sandbox();
-    await withSession(PATCH_BEFORE_PUSH, undefined, (url) => saveDraft(url, 3));
-    const files = readdirSync(join(dataDir, "drafts"));
+    await withSession(PATCH_BEFORE_PUSH, undefined, async (url) => {
+      await saveDraft(url, 3);
+    });
+    const files = readdirSync(path.join(dataDir, "drafts"));
     expect(files).toHaveLength(1);
     expect(files[0]).toMatch(/^[0-9a-f]{16}\.json$/u);
     await withSession(PATCH_AFTER_PUSH, undefined, async (url) => {
-      expect((await fetch(`${url}/api/draft`)).status).toBe(404);
+      const response = await fetch(`${url}/api/draft`);
+      expect(response.status).toBe(404);
     });
   });
 });
@@ -232,11 +246,13 @@ const pr43: PRMetadata = {
   number: 43,
   url: "https://github.invalid/acme/widgets/pull/43",
 };
-const fakeFetcher = async (ref: { number?: number }) => {
-  if (ref.number !== 43) {
+const fakeFetcher: NonNullable<ReviewServerOptions["prFetcher"]> = async (
+  ref
+) => {
+  if (!("number" in ref) || ref.number !== 43) {
     throw new Error("unexpected PR");
   }
-  return { metadata: pr43, rawPatch: PATCH_PR_43 };
+  return await Promise.resolve({ metadata: pr43, rawPatch: PATCH_PR_43 });
 };
 
 const withSwitchableSession = async (
@@ -249,7 +265,7 @@ const withSwitchableSession = async (
     gitRef: "PR",
     htmlContent: "<!doctype html><html><body>review</body></html>",
     prMetadata: pr,
-    prFetcher: fakeFetcher as never,
+    prFetcher: fakeFetcher,
   });
   try {
     await run(server.url);
@@ -271,7 +287,7 @@ const switchTo43 = async (
   if (res.status !== 200) {
     throw new Error(`pr-switch ${res.status}: ${await res.text()}`);
   }
-  return await res.json();
+  return await jsonRecord(res);
 };
 
 describe("in-place PR switches", () => {
@@ -296,10 +312,12 @@ describe("in-place PR switches", () => {
     });
     // A teammate pushes to #42; reopening it must not offer the submitted comments.
     await withSession(PATCH_AFTER_PUSH, prMetadata, async (url) => {
-      expect((await fetch(`${url}/api/draft`)).status).toBe(404);
+      const response = await fetch(`${url}/api/draft`);
+      expect(response.status).toBe(404);
     });
     await withSession(PATCH_PR_43, pr43, async (url) => {
-      expect((await fetch(`${url}/api/draft`)).status).toBe(404);
+      const response = await fetch(`${url}/api/draft`);
+      expect(response.status).toBe(404);
     });
   });
 
@@ -322,7 +340,8 @@ describe("in-place PR switches", () => {
         body: JSON.stringify(draftBody(5)),
       });
       expect(stale.status).toBe(409);
-      expect((await stale.json()).ok).toBe(false);
+      const nextBody = await jsonRecord(stale);
+      expect(nextBody.ok).toBe(false);
       // A client that adopted the floor saves normally.
       await saveDraft(url, 41);
     });
@@ -330,12 +349,15 @@ describe("in-place PR switches", () => {
 
   test("switching onto a PR with an unsent draft reports it, so the client can offer it instead of overwriting it", async () => {
     sandbox();
-    await withSession(PATCH_PR_43, pr43, (url) => saveDraft(url, 12));
+    await withSession(PATCH_PR_43, pr43, async (url) => {
+      await saveDraft(url, 12);
+    });
     await withSwitchableSession(PATCH_BEFORE_PUSH, prMetadata, async (url) => {
       const switched = await switchTo43(url);
       expect(switched.draftState).toEqual({ found: true, draftGeneration: 12 });
-      const body = await (await fetch(`${url}/api/draft`)).json();
-      expect(body.codeAnnotations[0].text).toBe("unsent");
+      const response = await fetch(`${url}/api/draft`);
+      const body = await jsonRecord(response);
+      expect(at(body, "codeAnnotations", 0, "text")).toBe("unsent");
     });
   });
 });
@@ -351,7 +373,7 @@ describe("decision target after an in-place PR switch", () => {
       gitRef: "PR",
       htmlContent: "<!doctype html><html><body>review</body></html>",
       prMetadata,
-      prFetcher: fakeFetcher as never,
+      prFetcher: fakeFetcher,
     });
     try {
       await switchTo43(server.url);
@@ -361,7 +383,8 @@ describe("decision target after an in-place PR switch", () => {
         body: JSON.stringify({ feedback: "Fix b.ts", annotations: [] }),
       });
       expect(res.status).toBe(200);
-      expect((await server.waitForDecision()).target).toBe(pr43.url);
+      const result = await server.waitForDecision();
+      expect(result.target).toBe(pr43.url);
     } finally {
       server.stop();
     }
@@ -377,7 +400,8 @@ describe("decision target after an in-place PR switch", () => {
     });
     try {
       await fetch(`${server.url}/api/exit`, { method: "POST" });
-      expect((await server.waitForDecision()).target).toBe(prMetadata.url);
+      const result = await server.waitForDecision();
+      expect(result.target).toBe(prMetadata.url);
     } finally {
       server.stop();
     }

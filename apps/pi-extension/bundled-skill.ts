@@ -20,15 +20,14 @@
  * `plannotator` tool's own description.
  */
 import { existsSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 /** Frontmatter `name` of apps/skills/core/plannotator/SKILL.md. */
 export const BUNDLED_SKILL_NAME = "plannotator";
 
 /** Where vendor.sh puts the skill inside the published package. */
-export const BUNDLED_SKILL_PATH = join(
-  dirname(fileURLToPath(import.meta.url)),
+export const BUNDLED_SKILL_PATH = path.join(
+  import.meta.dirname,
   "skills",
   BUNDLED_SKILL_NAME,
   "SKILL.md"
@@ -41,11 +40,11 @@ export interface LoadedCommand {
   sourceInfo?: { path?: string };
 }
 
-const canonical = (path: string): string => {
+const canonical = (file: string): string => {
   try {
-    return realpathSync(path);
+    return realpathSync(file);
   } catch {
-    return path;
+    return file;
   }
 };
 

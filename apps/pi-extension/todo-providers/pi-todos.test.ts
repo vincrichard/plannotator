@@ -4,7 +4,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { inOrder, requireRecord } from "../generated/ai/types.ts";
 import type { ChecklistItem } from "../generated/checklist.ts";
+import { hasText, required } from "../values.ts";
 import { resolveTodoProvider } from "./index.ts";
 import {
   createPiTodosProvider,
@@ -47,7 +49,7 @@ interface OracleFrontMatter {
 /** Take the leading JSON object as the first `}`-terminated prefix that parses. */
 const oracleSplit = (
   content: string
-): { frontMatter: unknown; body: string } => {
+): { frontMatter: Record<string, unknown> | null; body: string } => {
   if (!content.startsWith("{")) {
     return { frontMatter: null, body: content };
   }
@@ -58,7 +60,7 @@ const oracleSplit = (
   ) {
     try {
       return {
-        frontMatter: JSON.parse(content.slice(0, i + 1)) as unknown,
+        frontMatter: requireRecord(JSON.parse(content.slice(0, i + 1))),
         body: content.slice(i + 1).replace(/^\r?\n+/u, ""),
       };
     } catch {
@@ -74,20 +76,20 @@ const oracleParse = (
   idFallback: string
 ): OracleFrontMatter => {
   const { frontMatter } = oracleSplit(content);
-  const raw = (frontMatter ?? {}) as Partial<OracleFrontMatter>;
+  const raw: Record<string, unknown> = frontMatter ?? {};
   return {
-    id: typeof raw.id === "string" && raw.id ? raw.id : idFallback,
+    id: typeof raw.id === "string" && raw.id !== "" ? raw.id : idFallback,
     title: typeof raw.title === "string" ? raw.title : "",
     tags: Array.isArray(raw.tags)
       ? raw.tags.filter((tag): tag is string => typeof tag === "string")
       : [],
-    status: typeof raw.status === "string" && raw.status ? raw.status : "open",
+    status:
+      typeof raw.status === "string" && raw.status !== "" ? raw.status : "open",
     created_at: typeof raw.created_at === "string" ? raw.created_at : "",
-    assigned_to_session:
-      typeof raw.assigned_to_session === "string" &&
-      raw.assigned_to_session.trim()
-        ? raw.assigned_to_session
-        : undefined,
+    ...(typeof raw.assigned_to_session === "string" &&
+    raw.assigned_to_session.trim() !== ""
+      ? { assigned_to_session: raw.assigned_to_session }
+      : {}),
   };
 };
 
@@ -99,9 +101,9 @@ const oracleSortTodos = (todos: OracleFrontMatter[]): OracleFrontMatter[] => {
     if (oracleIsTodoClosed(todo.status)) {
       return 2;
     }
-    return todo.assigned_to_session ? 0 : 1;
+    return hasText(todo.assigned_to_session) ? 0 : 1;
   };
-  return [...todos].sort(
+  return todos.toSorted(
     (a, b) =>
       rank(a) - rank(b) ||
       (a.created_at || "").localeCompare(b.created_at || "")
@@ -114,7 +116,7 @@ const readViaOracle = async (
 ): Promise<OracleFrontMatter[]> => {
   const entries = await fs.readdir(todosDir);
   const todos: OracleFrontMatter[] = [];
-  for (const entry of entries) {
+  for await (const entry of inOrder(entries)) {
     if (!entry.endsWith(".md")) {
       continue;
     }
@@ -146,7 +148,7 @@ let originalTodoProviderEnv: string | undefined;
 /** Restore an env var to its pre-test value instead of deleting ambient state. */
 const restoreEnv = (name: string, value: string | undefined): void => {
   if (value === undefined) {
-    delete process.env[name];
+    Reflect.deleteProperty(process.env, name);
   } else {
     process.env[name] = value;
   }
@@ -183,9 +185,8 @@ describe("pi-todos provider", () => {
     // on-disk names directly instead of routing through the oracle's id
     // fallback, which would accept a mismatched filename as long as the
     // JSON carried a matching "id".
-    const filenames = (await fs.readdir(todosDir)).filter((entry) =>
-      entry.endsWith(".md")
-    );
+    const result = await fs.readdir(todosDir);
+    const filenames = result.filter((entry) => entry.endsWith(".md"));
     expect(filenames).toHaveLength(3);
     for (const filename of filenames) {
       expect(filename).toMatch(/^[a-f0-9]{8}\.md$/u);
@@ -226,8 +227,8 @@ describe("pi-todos provider", () => {
     const third = await readViaOracle(todosDir);
 
     expect(third).toHaveLength(3);
-    expect(third.map((todo) => todo.id).sort()).toEqual(
-      first.map((todo) => todo.id).sort()
+    expect(third.map((todo) => todo.id).toSorted()).toEqual(
+      first.map((todo) => todo.id).toSorted()
     );
   });
 
@@ -236,7 +237,7 @@ describe("pi-todos provider", () => {
     // Neither call is awaited before the other starts. Without per-instance
     // serialization both would read the same empty `readOwnedTodos()`
     // snapshot and each mint a fresh random id per step, duplicating every
-    // todo. Asserting on the converged final state (not which call "wins")
+    // entry. Asserting on the converged final state (not which call "wins")
     // keeps this deterministic instead of racy: it only holds if the
     // second call is queued fully behind the first.
     const first = provider.sync(checklist(), PLAN_ID);
@@ -255,26 +256,27 @@ describe("pi-todos provider", () => {
     await provider.sync(checklist(), PLAN_ID);
     await provider.sync(checklist(1, 2), PLAN_ID);
 
-    const byTitle = new Map(
-      (await readViaOracle(todosDir)).map((todo) => [todo.title, todo])
-    );
+    const result = await readViaOracle(todosDir);
+    const byTitle = new Map(result.map((todo) => [todo.title, todo]));
     expect(
-      oracleIsTodoClosed(byTitle.get("1. Add the provider interface")!.status)
+      oracleIsTodoClosed(
+        required(byTitle.get("1. Add the provider interface")).status
+      )
     ).toBe(true);
     expect(
-      oracleIsTodoClosed(byTitle.get("2. Implement pi-todos")!.status)
+      oracleIsTodoClosed(required(byTitle.get("2. Implement pi-todos")).status)
     ).toBe(true);
     expect(
-      oracleIsTodoClosed(byTitle.get("3. Wire the extension")!.status)
+      oracleIsTodoClosed(required(byTitle.get("3. Wire the extension")).status)
     ).toBe(false);
     // Closed todos drop their assignment, matching upstream, so they sort
     // below live work instead of above it.
     expect(
-      byTitle.get("1. Add the provider interface")!.assigned_to_session
+      required(byTitle.get("1. Add the provider interface")).assigned_to_session
     ).toBeUndefined();
-    expect(byTitle.get("3. Wire the extension")!.assigned_to_session).toBe(
-      "session-1"
-    );
+    expect(
+      required(byTitle.get("3. Wire the extension")).assigned_to_session
+    ).toBe("session-1");
   });
 
   test("sorts completed steps below open ones", async () => {
@@ -294,17 +296,18 @@ describe("pi-todos provider", () => {
       PLAN_ID
     );
 
-    const byTitle = new Map(
-      (await readViaOracle(todosDir)).map((todo) => [todo.title, todo])
-    );
+    const result = await readViaOracle(todosDir);
+    const byTitle = new Map(result.map((todo) => [todo.title, todo]));
     expect(
-      oracleIsTodoClosed(byTitle.get("1. Add the provider interface")!.status)
+      oracleIsTodoClosed(
+        required(byTitle.get("1. Add the provider interface")).status
+      )
     ).toBe(false);
     expect(
-      oracleIsTodoClosed(byTitle.get("2. Implement pi-todos")!.status)
+      oracleIsTodoClosed(required(byTitle.get("2. Implement pi-todos")).status)
     ).toBe(true);
     expect(
-      oracleIsTodoClosed(byTitle.get("3. Wire the extension")!.status)
+      oracleIsTodoClosed(required(byTitle.get("3. Wire the extension")).status)
     ).toBe(true);
   });
 
@@ -329,9 +332,10 @@ describe("pi-todos provider", () => {
     const provider = createPiTodosProvider({ cwd });
     await provider.sync(checklist(), PLAN_ID);
 
-    const target = (await readViaOracle(todosDir)).find(
-      (todo) => todo.title === "2. Implement pi-todos"
-    )!;
+    const result = await readViaOracle(todosDir);
+    const target = required(
+      result.find((todo) => todo.title === "2. Implement pi-todos")
+    );
     const lockPath = path.join(todosDir, `${target.id}.lock`);
     await fs.writeFile(
       lockPath,
@@ -341,9 +345,8 @@ describe("pi-todos provider", () => {
 
     await provider.sync(checklist(2), PLAN_ID);
 
-    const after = (await readViaOracle(todosDir)).find(
-      (todo) => todo.id === target.id
-    )!;
+    const nextResult = await readViaOracle(todosDir);
+    const after = required(nextResult.find((todo) => todo.id === target.id));
     // Locked, so the DONE reflection is deferred rather than applied.
     expect(oracleIsTodoClosed(after.status)).toBe(false);
     // The foreign lock survives untouched.
@@ -352,9 +355,8 @@ describe("pi-todos provider", () => {
 
   test("releases its own locks", async () => {
     await createPiTodosProvider({ cwd }).sync(checklist(), PLAN_ID);
-    const leftover = (await fs.readdir(todosDir)).filter((entry) =>
-      entry.endsWith(".lock")
-    );
+    const result = await fs.readdir(todosDir);
+    const leftover = result.filter((entry) => entry.endsWith(".lock"));
     expect(leftover).toEqual([]);
   });
 
@@ -403,9 +405,8 @@ describe("pi-todos detection", () => {
       expect(detectPiTodos(bare)).toBe(true);
 
       await createPiTodosProvider({ cwd: bare }).sync(checklist(), PLAN_ID);
-      expect(
-        (await fs.readdir(custom)).filter((entry) => entry.endsWith(".md"))
-      ).toHaveLength(3);
+      const result = await fs.readdir(custom);
+      expect(result.filter((entry) => entry.endsWith(".md"))).toHaveLength(3);
     } finally {
       await fs.rm(custom, { recursive: true, force: true });
       await fs.rm(bare, { recursive: true, force: true });
@@ -445,9 +446,9 @@ describe("pi-todos containment", () => {
 
   afterEach(async () => {
     await Promise.all(
-      scratch
-        .splice(0)
-        .map((dir) => fs.rm(dir, { recursive: true, force: true }))
+      scratch.splice(0).map(async (dir) => {
+        await fs.rm(dir, { recursive: true, force: true });
+      })
     );
   });
 
@@ -497,9 +498,8 @@ describe("pi-todos containment", () => {
       checklist(),
       PLAN_ID
     );
-    expect(
-      (await fs.readdir(inside)).filter((entry) => entry.endsWith(".md"))
-    ).toHaveLength(3);
+    const result = await fs.readdir(inside);
+    expect(result.filter((entry) => entry.endsWith(".md"))).toHaveLength(3);
   });
 
   test("does not false-negative when the project root is reached through a symlink", async () => {
@@ -534,9 +534,8 @@ describe("pi-todos containment", () => {
       checklist(),
       PLAN_ID
     );
-    expect(
-      (await fs.readdir(outside)).filter((entry) => entry.endsWith(".md"))
-    ).toHaveLength(3);
+    const result = await fs.readdir(outside);
+    expect(result.filter((entry) => entry.endsWith(".md"))).toHaveLength(3);
   });
 
   test("resolves a relative PI_TODO_PATH against cwd and still trusts an escape", async () => {
@@ -549,9 +548,8 @@ describe("pi-todos containment", () => {
       checklist(),
       PLAN_ID
     );
-    expect(
-      (await fs.readdir(outside)).filter((entry) => entry.endsWith(".md"))
-    ).toHaveLength(3);
+    const result = await fs.readdir(outside);
+    expect(result.filter((entry) => entry.endsWith(".md"))).toHaveLength(3);
   });
 
   test("does not throw when the path does not exist", async () => {

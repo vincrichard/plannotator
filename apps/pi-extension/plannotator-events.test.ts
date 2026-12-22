@@ -1,3 +1,14 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 /**
  * The shared `plannotator:request` event API across a session replacement
  * (#1864). A `plan-review` opened through it used to keep its server after
@@ -15,27 +26,19 @@
  *    `review-status` (the README's recovery promise), or its decision is
  *    emitted onto the replaced runtime's dead bus.
  */
-import { afterEach, describe, expect, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { requireRecord, inOrder, fromCallback } from "./generated/ai/types.ts";
 import {
   PLANNOTATOR_REQUEST_CHANNEL,
   PLANNOTATOR_REVIEW_RESULT_CHANNEL,
   registerPlannotatorEventListeners,
   writeReviewStatusesAtomically,
 } from "./plannotator-events.ts";
-import type { PlannotatorReviewStatusResult } from "./plannotator-events.ts";
 import { startPlanReviewServer } from "./server/server-plan.ts";
 import type { PlanServerResult } from "./server/server-plan.ts";
+import { requireText, at, asExtensionApi } from "./test-support.ts";
+import { required } from "./values.ts";
 
 const MINIMAL_HTML = "<html><body>Plannotator</body></html>";
 const STALE_MESSAGE =
@@ -56,9 +59,9 @@ const sandbox = (): string => {
   for (const key of ENV_KEYS) {
     savedEnv[key] = process.env[key];
   }
-  const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-events-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-events-"));
   tempDirs.push(dir);
-  process.env.PLANNOTATOR_DATA_DIR = join(dir, "data");
+  process.env.PLANNOTATOR_DATA_DIR = path.join(dir, "data");
   process.env.PLANNOTATOR_AI = "disabled";
   process.env.PLANNOTATOR_REMOTE = "0";
   process.env.PLANNOTATOR_FEEDBACK_HISTORY = "0";
@@ -72,9 +75,9 @@ afterEach(() => {
   }
   for (const key of ENV_KEYS) {
     if (savedEnv[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = savedEnv[key]!;
+      process.env[key] = required(savedEnv[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -115,8 +118,8 @@ const createHarness = (dir: string) => {
       },
     },
   };
-  registerPlannotatorEventListeners(pi as never, {
-    reviewStatusPath: join(dir, "review-status.json"),
+  registerPlannotatorEventListeners(asExtensionApi(pi), {
+    reviewStatusPath: path.join(dir, "review-status.json"),
     startPlanReviewSession: async (_ctx, planContent) => {
       const server = await startPlanReviewServer({
         plan: planContent,
@@ -137,8 +140,8 @@ const createHarness = (dir: string) => {
   });
 
   /** Send a request straight to the listener (the bus may be stale) and wait for its answer. */
-  const request = (action: string, payload: unknown) =>
-    new Promise<any>((resolve) => {
+  const request = async (action: string, payload: unknown) =>
+    await fromCallback<unknown>((resolve) => {
       for (const handler of busHandlers.get(PLANNOTATOR_REQUEST_CHANNEL) ??
         []) {
         void handler({
@@ -154,12 +157,16 @@ const createHarness = (dir: string) => {
     results,
     request,
     async startSession() {
-      for (const handler of sessionHandlers.get("session_start") ?? []) {
+      for await (const handler of inOrder(
+        sessionHandlers.get("session_start") ?? []
+      )) {
         await handler({ reason: "startup" }, { hasUI: true, cwd: dir });
       }
     },
     async shutdown() {
-      for (const handler of sessionHandlers.get("session_shutdown") ?? []) {
+      for await (const handler of inOrder(
+        sessionHandlers.get("session_shutdown") ?? []
+      )) {
         await handler({ type: "session_shutdown", reason: "reload" });
       }
       stale = true;
@@ -168,11 +175,9 @@ const createHarness = (dir: string) => {
     goStale() {
       stale = true;
     },
-    async reviewStatus(
-      reviewId: string
-    ): Promise<PlannotatorReviewStatusResult> {
+    async reviewStatus(reviewId: string): Promise<unknown> {
       const response = await request("review-status", { reviewId });
-      return response.result;
+      return at(response, "result");
     },
   };
 };
@@ -188,21 +193,21 @@ const openPlanReview = async (
     status: "handled",
     result: { status: "pending" },
   });
-  const reviewId: string = response.result.reviewId;
-  const server = servers.find((s) => s.reviewId === reviewId)!;
+  const reviewId = requireText(at(response, "result", "reviewId"));
+  const server = required(servers.find((s) => s.reviewId === reviewId));
   return { reviewId, url: server.url };
 };
 
 const trapFatal = async (run: () => Promise<void>): Promise<unknown[]> => {
   const fatal: unknown[] = [];
-  const onFatal = (err: unknown) => fatal.push(err);
+  const onFatal = (err: unknown) => {
+    fatal.push(err);
+  };
   process.on("uncaughtException", onFatal);
   process.on("unhandledRejection", onFatal);
   try {
     await run();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 50);
-    });
+    await delay(50);
   } finally {
     process.off("uncaughtException", onFatal);
     process.off("unhandledRejection", onFatal);
@@ -225,8 +230,8 @@ const captureErrors = async <T>(
   }
 };
 
-const postJson = (url: string, body: unknown) =>
-  fetch(url, {
+const postJson = async (url: string, body: unknown) =>
+  await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -269,12 +274,9 @@ describe("plannotator:request plan-review across a session replacement", () => {
     const harness = createHarness(dir);
     await harness.startSession();
     const { reviewId, url } = await openPlanReview(harness, "Live emit");
-    expect(
-      (await postJson(`${url}/api/deny`, { feedback: "rework" })).status
-    ).toBe(200);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    const response = await postJson(`${url}/api/deny`, { feedback: "rework" });
+    expect(response.status).toBe(200);
+    await delay(20);
     expect(harness.results).toEqual([
       expect.objectContaining({
         reviewId,
@@ -293,10 +295,9 @@ describe("plannotator:request plan-review across a session replacement", () => {
     await harness.startSession();
     const decided = await openPlanReview(harness, "Decided before");
     const open = await openPlanReview(harness, "Still open");
-    expect((await postJson(`${decided.url}/api/approve`, {})).status).toBe(200);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    const response = await postJson(`${decided.url}/api/approve`, {});
+    expect(response.status).toBe(200);
+    await delay(20);
     expect(harness.results).toHaveLength(1);
 
     // /reload: shutdown, then the runtime goes stale
@@ -335,15 +336,14 @@ describe("review-status file", () => {
     const harness = createHarness(dir);
     await harness.startSession();
     const { reviewId, url } = await openPlanReview(harness, "Atomic write");
-    expect((await postJson(`${url}/api/approve`, {})).status).toBe(200);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    const response = await postJson(`${url}/api/approve`, {});
+    expect(response.status).toBe(200);
+    await delay(20);
     expect(
       readdirSync(dir).filter((name) => name.startsWith("review-status"))
     ).toEqual(["review-status.json"]);
-    const stored = JSON.parse(
-      readFileSync(join(dir, "review-status.json"), "utf-8")
+    const stored = requireRecord(
+      JSON.parse(readFileSync(path.join(dir, "review-status.json"), "utf-8"))
     );
     expect(stored[reviewId]).toMatchObject({
       status: "completed",
@@ -354,9 +354,9 @@ describe("review-status file", () => {
   test("a failed write removes its temp file and leaves the old file", () => {
     const dir = sandbox();
     // A non-empty directory where the file should be: the rename fails.
-    const target = join(dir, "status.json");
+    const target = path.join(dir, "status.json");
     mkdirSync(target);
-    writeFileSync(join(target, "keep"), "x");
+    writeFileSync(path.join(target, "keep"), "x");
     expect(() => {
       writeReviewStatusesAtomically(target, { r: { status: "pending" } });
     }).toThrow();
@@ -366,7 +366,7 @@ describe("review-status file", () => {
 
   test("a file that cannot be parsed is kept as it is, never replaced with only the new review", async () => {
     const dir = sandbox();
-    const statusPath = join(dir, "review-status.json");
+    const statusPath = path.join(dir, "review-status.json");
     const torn =
       '{"older-review":{"status":"completed","reviewId":"older-review","approved":tr';
     writeFileSync(statusPath, torn);
@@ -374,12 +374,11 @@ describe("review-status file", () => {
     await harness.startSession();
     const { logged, value: reviewId } = await captureErrors(async () => {
       const opened = await openPlanReview(harness, "Torn file");
-      expect(
-        (await postJson(`${opened.url}/api/deny`, { feedback: "no" })).status
-      ).toBe(200);
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
+      const response = await postJson(`${opened.url}/api/deny`, {
+        feedback: "no",
       });
+      expect(response.status).toBe(200);
+      await delay(20);
       return opened.reviewId;
     });
     expect(readFileSync(statusPath, "utf-8")).toBe(torn);

@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 
+import { hasText } from "../values.ts";
 import { json, parseBody } from "./helpers.ts";
 
 interface EditorAnnotation {
@@ -17,6 +18,12 @@ interface EditorAnnotation {
   comment?: string;
   createdAt: number;
 }
+
+/** A text field of the posted annotation; a number is taken as its digits. */
+const scalarText = (value: unknown): string | undefined =>
+  typeof value === "string" || typeof value === "number"
+    ? String(value)
+    : undefined;
 
 export const createEditorAnnotationHandler = () => {
   const annotations: EditorAnnotation[] = [];
@@ -35,11 +42,15 @@ export const createEditorAnnotationHandler = () => {
       if (url.pathname === "/api/editor-annotation" && req.method === "POST") {
         try {
           const body = await parseBody(req);
+          const filePath = scalarText(body.filePath);
+          const selectedText = scalarText(body.selectedText);
+          const lineStart = Number(body.lineStart ?? 0);
+          const lineEnd = Number(body.lineEnd ?? 0);
           if (
-            !body.filePath ||
-            !body.selectedText ||
-            !body.lineStart ||
-            !body.lineEnd
+            !hasText(filePath) ||
+            !hasText(selectedText) ||
+            lineStart === 0 ||
+            lineEnd === 0
           ) {
             json(res, { error: "Missing required fields" }, 400);
             return true;
@@ -47,10 +58,10 @@ export const createEditorAnnotationHandler = () => {
 
           const annotation: EditorAnnotation = {
             id: randomUUID(),
-            filePath: String(body.filePath),
-            selectedText: String(body.selectedText),
-            lineStart: Number(body.lineStart),
-            lineEnd: Number(body.lineEnd),
+            filePath,
+            selectedText,
+            lineStart,
+            lineEnd,
             ...(typeof body.comment === "string"
               ? { comment: body.comment }
               : {}),
@@ -70,7 +81,7 @@ export const createEditorAnnotationHandler = () => {
         req.method === "DELETE"
       ) {
         const id = url.searchParams.get("id");
-        if (!id) {
+        if (!hasText(id)) {
           json(res, { error: "Missing id parameter" }, 400);
           return true;
         }

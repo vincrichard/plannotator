@@ -35,6 +35,7 @@ import type {
   PlannotatorSessionSummary,
   PlannotatorTarget,
 } from "./generated/plannotator-tool.ts";
+import { hasText, isRecord } from "./values.ts";
 
 export type PiReviewKind = PlannotatorSessionSummary["kind"];
 
@@ -67,7 +68,7 @@ export interface PiOpenReview {
 
 export interface PiReviewRegistry {
   /** Record a review that just opened and give it a session id. */
-  add(
+  add: (
     entry: Pick<
       PiOpenReview,
       | "kind"
@@ -78,20 +79,20 @@ export interface PiReviewRegistry {
       | "hostControl"
       | "target"
     >
-  ): PiOpenReview;
+  ) => PiOpenReview;
   /** Forget a review once its decision settled or its server stopped. */
-  remove(review: PiOpenReview): void;
+  remove: (review: PiOpenReview) => void;
   /** The open reviews `owner` opened (not closed by the agent), oldest first. */
-  openFor(owner: string | undefined): PiOpenReview[];
+  openFor: (owner: string | undefined) => PiOpenReview[];
   /** Every open review in this process, whichever session opened it, oldest first. */
-  openAll(): PiOpenReview[];
+  openAll: () => PiOpenReview[];
   /** The tool's `list` result for `owner`. */
-  listText(owner: string | undefined): string;
+  listText: (owner: string | undefined) => string;
   /** The tool's `close` for `owner`: one session id or "all". `ok: false` is an error result. */
-  close(
+  close: (
     owner: string | undefined,
     session: string
-  ): { ok: boolean; text: string };
+  ) => { ok: boolean; text: string };
 }
 
 export const createPiReviewRegistry = (
@@ -184,9 +185,9 @@ export const createPiReviewRegistry = (
           ...(item.target === undefined ? {} : { target: item.target }),
         }))
       );
-      open.forEach((item, index) => {
+      for (const [index, item] of open.entries()) {
         item.subject = subjects[index] ?? item.subject;
-      });
+      }
       return review;
     },
     remove(review) {
@@ -207,7 +208,7 @@ export const createPiReviewRegistry = (
             subject: review.subject,
             url: review.url,
             ageMs: at - review.startedAt,
-            state: status?.decided ? "decided" : "open",
+            state: status?.decided === true ? "decided" : "open",
             unsent: status ? status.unsentAnnotations : null,
           };
         }
@@ -249,11 +250,8 @@ const REGISTRY_METHODS = [
 ] as const;
 
 const isPiReviewRegistry = (value: unknown): value is PiReviewRegistry =>
-  typeof value === "object" &&
-  value !== null &&
-  REGISTRY_METHODS.every(
-    (method) => typeof (value as Record<string, unknown>)[method] === "function"
-  );
+  isRecord(value) &&
+  REGISTRY_METHODS.every((method) => typeof value[method] === "function");
 
 /** The registry every extension instance in this process shares (see the file comment). */
 export const getProcessPiReviewRegistry = (): PiReviewRegistry => {
@@ -294,7 +292,7 @@ const baseName = (path: string): string => {
 };
 
 const PR_URL =
-  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(\d+)\b/iu;
+  /^https?:\/\/[^\s/]+\/.+\/(?:pull|pull-requests|merge_requests)\/(?<number>\d+)\b/iu;
 
 /** How a review names an annotate target: a URL by its host, a file or folder by its last segment. */
 export const annotateSubject = (target: string): string => {
@@ -313,21 +311,21 @@ export const reviewSubject = (
   prUrl: string | undefined,
   directory: string | undefined
 ): string => {
-  if (prUrl) {
-    const match = PR_URL.exec(prUrl);
-    if (match) {
-      return /merge_requests/iu.test(prUrl)
-        ? `MR !${match[1]}`
-        : `PR #${match[1]}`;
+  if (hasText(prUrl)) {
+    const number = PR_URL.exec(prUrl)?.groups?.number;
+    if (number !== undefined) {
+      return /merge_requests/iu.test(prUrl) ? `MR !${number}` : `PR #${number}`;
     }
     return prUrl;
   }
-  return directory ? `changes in ${baseName(directory)}` : "local changes";
+  return hasText(directory)
+    ? `changes in ${baseName(directory)}`
+    : "local changes";
 };
 
 /** How a plan review is named, as the Claude Code mod names it: `Plan v3` once the version is known. */
 export const planSubject = (version: number | undefined): string =>
-  version && version > 0 ? `Plan v${version}` : "Plan";
+  version !== undefined && version > 0 ? `Plan v${version}` : "Plan";
 
 /** How agent-facing texts name the last-message surface (several messages when the picker is offered). */
 export const lastMessageSubject = (messageCount: number): string =>

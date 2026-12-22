@@ -14,7 +14,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import { jjRuntime } from "./vcs.ts";
 
@@ -35,7 +35,7 @@ describe("pi jj runtime output ceiling", () => {
   testIfJj(
     "stops reading and flags truncation once maxOutputBytes is passed",
     async () => {
-      workspace = mkdtempSync(join(tmpdir(), "plannotator-pi-jj-cap-"));
+      workspace = mkdtempSync(path.join(tmpdir(), "plannotator-pi-jj-cap-"));
       const jj = (args: string[]) => {
         const result = spawnSync("jj", args, {
           cwd: workspace,
@@ -49,7 +49,7 @@ describe("pi jj runtime output ceiling", () => {
       jj(["config", "set", "--repo", "user.name", "Cap Test"]);
       jj(["config", "set", "--repo", "user.email", "cap-test@example.invalid"]);
       writeFileSync(
-        join(workspace, "big.ts"),
+        path.join(workspace, "big.ts"),
         "export const line = 1;\n".repeat(4000)
       );
       jj(["commit", "-m", "big"]);

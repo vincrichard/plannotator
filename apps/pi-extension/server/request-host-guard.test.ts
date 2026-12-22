@@ -6,8 +6,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { createServer, request } from "node:http";
 import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
 
+import { fromCallback } from "../generated/ai/types.ts";
+import { required } from "../values.ts";
 import { createRequestHostGuard } from "./request-host-guard.ts";
 
 const saved = {
@@ -27,13 +28,15 @@ afterEach(async () => {
   } else {
     process.env.PLANNOTATOR_ALLOWED_HOSTS = saved.allowed;
   }
-  await new Promise<void>((resolve) =>
-    server
-      ? server.close(() => {
-          resolve();
-        })
-      : resolve()
-  );
+  await fromCallback((resolve) => {
+    if (server === undefined) {
+      resolve();
+      return;
+    }
+    server.close(() => {
+      resolve();
+    });
+  });
   server = undefined;
 });
 
@@ -41,11 +44,11 @@ afterEach(async () => {
 // the allowed one; Bun's node:http emulation (which runs this suite) does not
 // relay raw bytes written to an upgrade socket, so both read as a closed
 // socket there. What must hold in both is who reached the listener.
-const upgrade = (
+const upgrade = async (
   port: number,
   host: string
 ): Promise<number | "upgraded" | "closed"> =>
-  new Promise((resolve) => {
+  await fromCallback((resolve) => {
     const req = request({
       host: "127.0.0.1",
       port,
@@ -84,17 +87,21 @@ test("a refused Host never reaches an upgrade listener; an allowed one does", as
       "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"
     );
   });
-  await new Promise<void>((resolve) => {
-    server!.listen(0, "127.0.0.1", resolve);
+  await fromCallback((resolve) => {
+    required(server).listen(0, "127.0.0.1", resolve);
   });
-  const { port } = server.address() as AddressInfo;
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("no port");
+  }
+  const { port } = address;
 
-  expect([403, "closed"]).toContain(
-    await upgrade(port, `evil.example:${port}`)
+  expect(["403", "closed"]).toContain(
+    String(await upgrade(port, `evil.example:${port}`))
   );
   expect(reached).toEqual([]);
   expect(["upgraded", "closed"]).toContain(
-    await upgrade(port, `localhost:${port}`)
+    String(await upgrade(port, `localhost:${port}`))
   );
   expect(reached).toEqual([`localhost:${port}`]);
 });

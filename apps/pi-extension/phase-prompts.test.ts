@@ -7,14 +7,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { inOrder } from "./generated/ai/types.ts";
 import plannotator, { PROJECT_TRUST_CAPABILITY_WARNING } from "./index.ts";
+import { settled, asExtensionApi } from "./test-support.ts";
+import { required } from "./values.ts";
 
 type Handler = (
   event: unknown,
   context: ReturnType<typeof createContext>
-) => unknown;
+) => Promise<PromptResult>;
 
 interface SessionEntry {
   type: string;
@@ -32,6 +35,7 @@ type PromptResult =
         display: boolean;
         details?: { phase?: string };
       };
+      messages?: ContextMessage[];
     }
   | undefined;
 
@@ -48,7 +52,7 @@ const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 
 const restoreEnv = (name: string, value: string | undefined): void => {
   if (value === undefined) {
-    delete process.env[name];
+    Reflect.deleteProperty(process.env, name);
   } else {
     process.env[name] = value;
   }
@@ -64,7 +68,7 @@ afterEach(() => {
 });
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -77,12 +81,12 @@ const makeWorkspace = (projectConfig?: unknown): string => {
   const home = makeTempDir("plannotator-prompt-home-");
   const cwd = makeTempDir("plannotator-prompt-cwd-");
   process.env.HOME = home;
-  process.env.PI_CODING_AGENT_DIR = join(home, ".pi", "agent");
+  process.env.PI_CODING_AGENT_DIR = path.join(home, ".pi", "agent");
 
   if (projectConfig !== undefined) {
-    mkdirSync(join(cwd, ".pi"), { recursive: true });
+    mkdirSync(path.join(cwd, ".pi"), { recursive: true });
     writeFileSync(
-      join(cwd, ".pi", "plannotator.json"),
+      path.join(cwd, ".pi", "plannotator.json"),
       JSON.stringify(projectConfig),
       "utf-8"
     );
@@ -91,13 +95,13 @@ const makeWorkspace = (projectConfig?: unknown): string => {
   return cwd;
 };
 
-function createContext(
+const createContext = (
   options: {
     cwd?: string;
     entries?: SessionEntry[];
     projectTrusted?: boolean;
   } = {}
-) {
+) => {
   const entries = options.entries ?? [];
   const notifications: { message: string; level: string | undefined }[] = [];
   return {
@@ -128,7 +132,7 @@ function createContext(
       },
     },
   };
-}
+};
 
 const createRuntime = (
   initialTools: string[] = ["read", "bash", "edit", "write"]
@@ -177,11 +181,11 @@ const createRuntime = (
     setActiveTools: (tools: string[]) => {
       activeTools = [...tools];
     },
-    setModel: async () => true,
+    setModel: async () => await Promise.resolve(true),
     setThinkingLevel: () => {},
   };
 
-  plannotator(pi as never);
+  void plannotator(asExtensionApi(pi));
 
   return {
     commands,
@@ -191,8 +195,8 @@ const createRuntime = (
       context: ReturnType<typeof createContext>,
       payload: unknown = {}
     ) => {
-      const results: unknown[] = [];
-      for (const handler of handlers.get(event) ?? []) {
+      const results: PromptResult[] = [];
+      for await (const handler of inOrder(handlers.get(event) ?? [])) {
         results.push(await handler(payload, context));
       }
       return results;
@@ -205,7 +209,7 @@ const startAgent = async (
   context: ReturnType<typeof createContext>
 ): Promise<PromptResult> => {
   const results = await runtime.run("before_agent_start", context, {});
-  return results[0] as PromptResult;
+  return results[0];
 };
 
 const executingContext = (
@@ -242,7 +246,7 @@ describe("Plannotator phase framing messages", () => {
   test("before_agent_start never returns a systemPrompt in any phase", async () => {
     const cwd = makeWorkspace();
     writeFileSync(
-      join(cwd, "PLAN.md"),
+      path.join(cwd, "PLAN.md"),
       "# Plan\n\n- [ ] Step one\n- [ ] Step two\n",
       "utf-8"
     );
@@ -250,24 +254,27 @@ describe("Plannotator phase framing messages", () => {
     const context = createContext({ cwd });
     await runtime.run("session_start", context);
 
-    const results: PromptResult[] = [];
-    // idle
-    results.push(await startAgent(runtime, context));
+    const results: PromptResult[] = [
+      // idle
+      await startAgent(runtime, context),
+    ];
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
-    // planning entry
-    results.push(await startAgent(runtime, context));
-    // mid-planning
-    results.push(await startAgent(runtime, context));
+    // planning entry, then mid-planning
+    results.push(
+      await startAgent(runtime, context),
+      await startAgent(runtime, context)
+    );
     // back to idle
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
 
     const executing = executingContext(cwd);
     const executingRuntime = createRuntime();
     await executingRuntime.run("session_start", executing);
-    // executing entry
-    results.push(await startAgent(executingRuntime, executing));
-    // mid-executing
-    results.push(await startAgent(executingRuntime, executing));
+    // executing entry, then mid-executing
+    results.push(
+      await startAgent(executingRuntime, executing),
+      await startAgent(executingRuntime, executing)
+    );
 
     for (const result of results) {
       expect(result === undefined || !("systemPrompt" in result)).toBe(true);
@@ -311,14 +318,14 @@ describe("Plannotator phase framing messages", () => {
     await runtime.run("session_start", context);
 
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
-    expect((await startAgent(runtime, context))?.message?.customType).toBe(
-      "plannotator-framing"
-    );
+    const result = await startAgent(runtime, context);
+    expect(result?.message?.customType).toBe("plannotator-framing");
     // exit to idle
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
     // The first idle prompt after a toggle-off carries the one-shot
     // plan-mode-off countermand (#1320); idle injects nothing after that.
-    expect((await startAgent(runtime, context))?.message?.details).toEqual({
+    const nextResult = await startAgent(runtime, context);
+    expect(nextResult?.message?.details).toEqual({
       phase: "idle",
     });
     expect(await startAgent(runtime, context)).toBeUndefined();
@@ -335,7 +342,7 @@ describe("Plannotator phase framing messages", () => {
   test("executing delivers framing with an entry todo snapshot, then per-turn todo status", async () => {
     const cwd = makeWorkspace();
     writeFileSync(
-      join(cwd, "PLAN.md"),
+      path.join(cwd, "PLAN.md"),
       "# Plan\n\n- [ ] Step one\n- [ ] Step two\n",
       "utf-8"
     );
@@ -343,39 +350,39 @@ describe("Plannotator phase framing messages", () => {
     const context = executingContext(cwd);
     await runtime.run("session_start", context);
 
-    const first = await startAgent(runtime, context);
-    expect(first?.message?.customType).toBe("plannotator-framing");
-    expect(first?.message?.details).toEqual({ phase: "executing" });
-    expect(first?.message?.content).toContain("planning phase is over");
-    expect(first?.message?.content).toContain("PLAN.md");
+    const first = required(await startAgent(runtime, context)).message;
+    expect(first?.customType).toBe("plannotator-framing");
+    expect(first?.details).toEqual({ phase: "executing" });
+    expect(first?.content).toContain("planning phase is over");
+    expect(first?.content).toContain("PLAN.md");
     // Entry snapshot via ${todoList} in the shipped instructions.
-    expect(first?.message?.content).toContain("- [ ] 1. Step one");
+    expect(first?.content).toContain("- [ ] 1. Step one");
 
-    const second = await startAgent(runtime, context);
-    expect(second?.message?.customType).toBe("plannotator-context");
-    expect(second?.message?.content).toContain("0/2 steps complete");
-    expect(second?.message?.content).toContain("- [ ] 1. Step one");
+    const second = required(await startAgent(runtime, context)).message;
+    expect(second?.customType).toBe("plannotator-context");
+    expect(second?.content).toContain("0/2 steps complete");
+    expect(second?.content).toContain("- [ ] 1. Step one");
     // The completion-marker convention rides every todo message so the
     // protocol survives between a compaction and the framing re-delivery.
-    expect(second?.message?.content).toContain("[DONE:n]");
-    expect(second?.message?.content).not.toContain("planning phase is over");
+    expect(second?.content).toContain("[DONE:n]");
+    expect(second?.content).not.toContain("planning phase is over");
 
     writeFileSync(
-      join(cwd, "PLAN.md"),
+      path.join(cwd, "PLAN.md"),
       "# Plan\n\n- [x] Step one\n- [ ] Step two\n",
       "utf-8"
     );
-    const third = await startAgent(runtime, context);
-    expect(third?.message?.customType).toBe("plannotator-context");
-    expect(third?.message?.content).toContain("1/2 steps complete");
-    expect(third?.message?.content).not.toContain("Step one");
-    expect(third?.message?.content).toContain("- [ ] 2. Step two");
-    expect(third?.message?.content).not.toBe(second?.message?.content);
+    const third = required(await startAgent(runtime, context)).message;
+    expect(third?.customType).toBe("plannotator-context");
+    expect(third?.content).toContain("1/2 steps complete");
+    expect(third?.content).not.toContain("Step one");
+    expect(third?.content).toContain("- [ ] 2. Step two");
+    expect(third?.content).not.toBe(second?.content);
   });
 
   test("resync persists completion markers that predate checklist persistence", async () => {
     const cwd = makeWorkspace();
-    const planPath = join(cwd, "PLAN.md");
+    const planPath = path.join(cwd, "PLAN.md");
     writeFileSync(
       planPath,
       "# Plan\n\n- [ ] Step one\n- [ ] Step two\n",
@@ -414,7 +421,11 @@ describe("Plannotator phase framing messages", () => {
 
   test("a resumed session with delivered framing does not re-deliver it", async () => {
     const cwd = makeWorkspace();
-    writeFileSync(join(cwd, "PLAN.md"), "# Plan\n\n- [ ] Step one\n", "utf-8");
+    writeFileSync(
+      path.join(cwd, "PLAN.md"),
+      "# Plan\n\n- [ ] Step one\n",
+      "utf-8"
+    );
     const runtime = createRuntime();
     const context = executingContext(cwd, { framingDelivered: true });
     await runtime.run("session_start", context);
@@ -424,13 +435,17 @@ describe("Plannotator phase framing messages", () => {
     expect(first?.message?.content).toContain("0/1 steps complete");
   });
 
-  test("custom instructions without ${todoList} get the todo snapshot appended once", async () => {
+  test(`custom instructions without \${todoList} get the todo snapshot appended once`, async () => {
     const cwd = makeWorkspace({
       phases: {
-        executing: { instructions: "CUSTOM EXECUTION for ${planFilePath}" },
+        executing: { instructions: `CUSTOM EXECUTION for \${planFilePath}` },
       },
     });
-    writeFileSync(join(cwd, "PLAN.md"), "# Plan\n\n- [ ] Step one\n", "utf-8");
+    writeFileSync(
+      path.join(cwd, "PLAN.md"),
+      "# Plan\n\n- [ ] Step one\n",
+      "utf-8"
+    );
     const runtime = createRuntime();
     const context = executingContext(cwd);
     await runtime.run("session_start", context);
@@ -452,7 +467,11 @@ describe("Plannotator phase framing messages", () => {
     const cwd = makeWorkspace({
       phases: { executing: { instructions: null } },
     });
-    writeFileSync(join(cwd, "PLAN.md"), "# Plan\n\n- [ ] Step one\n", "utf-8");
+    writeFileSync(
+      path.join(cwd, "PLAN.md"),
+      "# Plan\n\n- [ ] Step one\n",
+      "utf-8"
+    );
     const runtime = createRuntime();
     const context = executingContext(cwd);
     await runtime.run("session_start", context);
@@ -466,7 +485,7 @@ describe("Plannotator phase framing messages", () => {
   test("unknown template variables warn while known ones render", async () => {
     const cwd = makeWorkspace({
       phases: {
-        planning: { instructions: "Plan at ${planFilePath} ${bogus}" },
+        planning: { instructions: `Plan at \${planFilePath} \${bogus}` },
       },
     });
     const runtime = createRuntime();
@@ -529,10 +548,10 @@ describe("Plannotator phase framing messages", () => {
     const cwd = makeWorkspace({
       phases: { planning: { instructions: "untrusted-project-instructions" } },
     });
-    const globalConfigDir = process.env.PI_CODING_AGENT_DIR!;
+    const globalConfigDir = required(process.env.PI_CODING_AGENT_DIR);
     mkdirSync(globalConfigDir, { recursive: true });
     writeFileSync(
-      join(globalConfigDir, "plannotator.json"),
+      path.join(globalConfigDir, "plannotator.json"),
       JSON.stringify({
         phases: { planning: { instructions: "trusted-global-instructions" } },
       }),
@@ -577,7 +596,7 @@ describe("Plannotator phase framing messages", () => {
       throw new Error("stale context");
     };
 
-    await expect(runtime.run("session_start", context)).rejects.toThrow(
+    expect(await settled(runtime.run("session_start", context))).toThrow(
       "stale context"
     );
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
@@ -617,9 +636,8 @@ describe("Plannotator phase framing messages", () => {
     await runtime.run("session_start", context);
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
 
-    expect((await startAgent(runtime, context))?.message?.customType).toBe(
-      "plannotator-framing"
-    );
+    const result = await startAgent(runtime, context);
+    expect(result?.message?.customType).toBe("plannotator-framing");
     expect(await startAgent(runtime, context)).toBeUndefined();
 
     // Compaction can summarize away the framing message from history.
@@ -662,9 +680,8 @@ describe("Plannotator phase framing messages", () => {
     const context = createContext({ cwd });
     await runtime.run("session_start", context);
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
-    expect((await startAgent(runtime, context))?.message?.customType).toBe(
-      "plannotator-framing"
-    );
+    const result = await startAgent(runtime, context);
+    expect(result?.message?.customType).toBe("plannotator-framing");
 
     // Branch to a point recorded before plannotator was ever active: the
     // new active path has no plannotator entries.
@@ -683,7 +700,11 @@ describe("Plannotator phase framing messages", () => {
 
   test("a tree switch resyncs phase and latch from the new active path", async () => {
     const cwd = makeWorkspace();
-    writeFileSync(join(cwd, "PLAN.md"), "# Plan\n\n- [ ] Step one\n", "utf-8");
+    writeFileSync(
+      path.join(cwd, "PLAN.md"),
+      "# Plan\n\n- [ ] Step one\n",
+      "utf-8"
+    );
     const runtime = createRuntime();
     const context = createContext({ cwd });
     await runtime.run("session_start", context);
@@ -743,9 +764,8 @@ describe("Plannotator plan-mode-off countermand (#1320)", () => {
     await runtime.run("session_start", context);
 
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
-    expect((await startAgent(runtime, context))?.message?.customType).toBe(
-      "plannotator-framing"
-    );
+    const result = await startAgent(runtime, context);
+    expect(result?.message?.customType).toBe("plannotator-framing");
 
     // toggle off
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
@@ -777,7 +797,7 @@ describe("Plannotator plan-mode-off countermand (#1320)", () => {
   test("plan completion (executing → idle) also delivers the notice", async () => {
     const cwd = makeWorkspace();
     writeFileSync(
-      join(cwd, "PLAN.md"),
+      path.join(cwd, "PLAN.md"),
       "# Plan\n\n- [x] Step one\n- [x] Step two\n",
       "utf-8"
     );
@@ -924,9 +944,8 @@ describe("Plannotator plan-mode-off countermand (#1320)", () => {
     await runtime.run("session_start", context);
 
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
-    expect((await startAgent(runtime, context))?.message?.customType).toBe(
-      "plannotator-framing"
-    );
+    const result = await startAgent(runtime, context);
+    expect(result?.message?.customType).toBe("plannotator-framing");
     // off: notice pending
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
     // on again, no turn between
@@ -952,48 +971,50 @@ describe("Plannotator plan-mode-off countermand (#1320)", () => {
 
     // The next toggle-off re-arms and delivers normally.
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
-    expect((await startAgent(runtime, context))?.message?.content).toContain(
+    const nextResult = await startAgent(runtime, context);
+    expect(nextResult?.message?.content).toContain(
       "[PLANNOTATOR - PLAN MODE OFF]"
     );
   });
 });
 
+// Pi applies "context" handler results only to the outgoing LLM request,
+// but the provider prompt cache keys on the exact request prefix, so a
+// handler that changes its verdict on an already-sent message re-bills the
+// whole tail as uncached input. requestView models Pi's transformContext:
+// handlers shape the request when present, otherwise it IS the history.
+const requestView = async (
+  runtime: ReturnType<typeof createRuntime>,
+  context: ReturnType<typeof createContext>,
+  history: ContextMessage[]
+): Promise<ContextMessage[]> => {
+  const results = await runtime.run("context", context, {
+    messages: history,
+  });
+  for (const result of results) {
+    const shaped = result?.messages;
+    if (shaped) {
+      return shaped;
+    }
+  }
+  return history;
+};
+
+const toInjected = (result: PromptResult): ContextMessage => {
+  if (!result?.message) {
+    throw new Error("expected an injected message");
+  }
+  return {
+    role: "custom",
+    customType: result.message.customType,
+    content: result.message.content,
+    ...(result.message.details === undefined
+      ? {}
+      : { details: result.message.details }),
+  };
+};
+
 describe("Plannotator append-only conversation (#1380)", () => {
-  // Pi applies "context" handler results only to the outgoing LLM request,
-  // but the provider prompt cache keys on the exact request prefix, so a
-  // handler that changes its verdict on an already-sent message re-bills the
-  // whole tail as uncached input. requestView models Pi's transformContext:
-  // handlers shape the request when present, otherwise it IS the history.
-  const requestView = async (
-    runtime: ReturnType<typeof createRuntime>,
-    context: ReturnType<typeof createContext>,
-    history: ContextMessage[]
-  ): Promise<ContextMessage[]> => {
-    const results = await runtime.run("context", context, {
-      messages: history,
-    });
-    for (const result of results) {
-      const shaped = (result as { messages?: ContextMessage[] } | undefined)
-        ?.messages;
-      if (shaped) {
-        return shaped;
-      }
-    }
-    return history;
-  };
-
-  const toInjected = (result: PromptResult): ContextMessage => {
-    if (!result?.message) {
-      throw new Error("expected an injected message");
-    }
-    return {
-      role: "custom",
-      customType: result.message.customType,
-      content: result.message.content,
-      details: result.message.details,
-    };
-  };
-
   test("the outgoing request stays prefix-stable across planning, executing, and back to idle", async () => {
     // The #1380 regression: the old context filter stripped delivered
     // framing from mid-history at phase transitions, shifting every later
@@ -1002,7 +1023,11 @@ describe("Plannotator append-only conversation (#1380)", () => {
     // handler that reshapes already-sent history fails the prefix
     // comparisons below.
     const cwd = makeWorkspace();
-    writeFileSync(join(cwd, "PLAN.md"), "# Plan\n\n- [ ] Step one\n", "utf-8");
+    writeFileSync(
+      path.join(cwd, "PLAN.md"),
+      "# Plan\n\n- [ ] Step one\n",
+      "utf-8"
+    );
     const runtime = createRuntime();
     const context = createContext({ cwd });
     await runtime.run("session_start", context);
@@ -1020,9 +1045,11 @@ describe("Plannotator append-only conversation (#1380)", () => {
 
     // Planning turn: framing is delivered and appended like the host would.
     await runtime.commands.get("plannotator-plan-mode")?.handler("", context);
-    history.push({ role: "user", content: "plan this" });
-    history.push(toInjected(await startAgent(runtime, context)));
-    history.push({ role: "assistant", content: "drafted the plan" });
+    history.push(
+      { role: "user", content: "plan this" },
+      toInjected(await startAgent(runtime, context)),
+      { role: "assistant", content: "drafted the plan" }
+    );
     const planningRequest = await requestView(runtime, context, history);
     assertExtends(planningRequest, []);
 
@@ -1033,9 +1060,11 @@ describe("Plannotator append-only conversation (#1380)", () => {
       newLeafId: "n1",
       oldLeafId: null,
     });
-    history.push({ role: "user", content: "approved, go" });
-    history.push(toInjected(await startAgent(runtime, executingPath)));
-    history.push({ role: "assistant", content: "working [DONE:1]" });
+    history.push(
+      { role: "user", content: "approved, go" },
+      toInjected(await startAgent(runtime, executingPath)),
+      { role: "assistant", content: "working [DONE:1]" }
+    );
     const executingRequest = await requestView(runtime, executingPath, history);
     assertExtends(executingRequest, planningRequest);
 
@@ -1049,7 +1078,7 @@ describe("Plannotator append-only conversation (#1380)", () => {
     history.push(toInjected(notice));
     const idleRequest = await requestView(runtime, executingPath, history);
     assertExtends(idleRequest, executingRequest);
-    expect(idleRequest[idleRequest.length - 1]?.content).toContain(
+    expect(idleRequest.at(-1)?.content).toContain(
       "[PLANNOTATOR - PLAN MODE OFF]"
     );
   });
@@ -1060,7 +1089,11 @@ describe("Plannotator append-only conversation (#1380)", () => {
     // trimming these sentences silently reopens the stale-steering hole the
     // removed filter used to cover, so they must not drift.
     const cwd = makeWorkspace();
-    writeFileSync(join(cwd, "PLAN.md"), "# Plan\n\n- [ ] Step one\n", "utf-8");
+    writeFileSync(
+      path.join(cwd, "PLAN.md"),
+      "# Plan\n\n- [ ] Step one\n",
+      "utf-8"
+    );
 
     const planningRuntime = createRuntime();
     const planningCtx = createContext({ cwd });

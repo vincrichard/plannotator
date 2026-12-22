@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve as resolvePath } from "node:path";
+import path from "node:path";
 
 import { getServerConfig } from "../generated/config.ts";
 import {
@@ -28,14 +28,9 @@ import {
   listReferenceSkills,
   readReferenceSkillContent,
 } from "../generated/review-skill-loader.ts";
+import { asRecord, hasText } from "../values.ts";
 import { json, parseBody, send, toWebRequest } from "./helpers.ts";
-import { saveToBear, saveToObsidian, saveToOctarine } from "./integrations.ts";
-import type {
-  BearConfig,
-  IntegrationResult,
-  ObsidianConfig,
-  OctarineConfig,
-} from "./integrations.ts";
+import { saveToNoteApps } from "./integrations.ts";
 
 type Res = import("node:http").ServerResponse;
 
@@ -67,7 +62,7 @@ const IMAGE_CONTENT_TYPES: Record<string, string> = {
   avif: "image/avif",
 };
 
-const UPLOAD_DIR = join(tmpdir(), "plannotator");
+const UPLOAD_DIR = path.join(tmpdir(), "plannotator");
 
 const getExtension = (filePath: string): string => {
   const lastDot = filePath.lastIndexOf(".");
@@ -84,7 +79,7 @@ const validateImagePath = (
   resolved: string;
   error?: string;
 } => {
-  const resolved = resolvePath(rawPath);
+  const resolved = path.resolve(rawPath);
   const ext = getExtension(resolved);
 
   if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
@@ -118,11 +113,12 @@ const validateUploadExtension = (
 };
 
 const getImageContentType = (filePath: string): string =>
-  IMAGE_CONTENT_TYPES[getExtension(filePath)] || "application/octet-stream";
+  (IMAGE_CONTENT_TYPES[getExtension(filePath)] ?? "") ||
+  "application/octet-stream";
 
 export const handleImageRequest = (res: Res, url: URL): void => {
   const imagePath = url.searchParams.get("path");
-  if (!imagePath) {
+  if (!hasText(imagePath)) {
     send(res, "Missing path parameter", 400, { "Content-Type": "text/plain" });
     return;
   }
@@ -152,18 +148,23 @@ export const handleImageRequest = (res: Res, url: URL): void => {
 
   const base = url.searchParams.get("base");
   if (
-    base &&
+    hasText(base) &&
     !imagePath.startsWith("/") &&
-    tryServePath(resolvePath(base, imagePath))
+    tryServePath(path.resolve(base, imagePath))
   ) {
     return;
   }
 
   const validation = validateImagePath(imagePath);
   if (!validation.valid) {
-    send(res, validation.error || "Invalid image path", 403, {
-      "Content-Type": "text/plain",
-    });
+    send(
+      res,
+      hasText(validation.error) ? validation.error : "Invalid image path",
+      403,
+      {
+        "Content-Type": "text/plain",
+      }
+    );
     return;
   }
 
@@ -178,70 +179,68 @@ export const handleUploadRequest = async (
     const request = toWebRequest(req);
     const formData = await request.formData();
     const file = formData.get("file");
-    if (
-      !file ||
-      typeof file !== "object" ||
-      !("arrayBuffer" in file) ||
-      !("name" in file)
-    ) {
+    if (file === null || typeof file === "string") {
       json(res, { error: "No file provided" }, 400);
       return;
     }
 
-    const upload = file;
-    const extResult = validateUploadExtension(upload.name);
+    const extResult = validateUploadExtension(file.name);
     if (!extResult.valid) {
       json(res, { error: extResult.error }, 400);
       return;
     }
 
     mkdirSync(UPLOAD_DIR, { recursive: true });
-    const tempPath = join(UPLOAD_DIR, `${randomUUID()}.${extResult.ext}`);
-    const bytes = Buffer.from(await upload.arrayBuffer());
+    const tempPath = path.join(UPLOAD_DIR, `${randomUUID()}.${extResult.ext}`);
+    const bytes = Buffer.from(await file.arrayBuffer());
     writeFileSync(tempPath, bytes);
-    json(res, { path: tempPath, originalName: upload.name });
+    json(res, { path: tempPath, originalName: file.name });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Upload failed";
     json(res, { error: message }, 500);
   }
 };
 
-export const handleDraftRequest = (
+const sendDraftSaveError = (res: Res, error: unknown): void => {
+  const message =
+    error instanceof Error ? error.message : "Failed to save draft";
+  console.error(`[draft] save failed: ${message}`);
+  json(res, { error: message }, 500);
+};
+
+export const handleDraftRequest = async (
   req: IncomingMessage,
   res: Res,
   draftKey: string
-): Promise<void> | void => {
+): Promise<void> => {
   if (req.method === "POST") {
-    return parseBody(req)
-      .then((body) => {
-        saveDraft(draftKey, body);
-        json(res, { ok: true });
-      })
-      .catch((error: unknown) => {
-        const message =
-          error instanceof Error ? error.message : "Failed to save draft";
-        console.error(`[draft] save failed: ${message}`);
-        json(res, { error: message }, 500);
-      });
-  } else if (req.method === "DELETE") {
+    try {
+      saveDraft(draftKey, await parseBody(req));
+      json(res, { ok: true });
+    } catch (error) {
+      sendDraftSaveError(res, error);
+    }
+    return;
+  }
+  if (req.method === "DELETE") {
     deleteDraft(draftKey, readDraftGenerationFromUrl(req));
     json(res, { ok: true });
-  } else {
-    const draft = loadDraft(draftKey);
-    if (!draft) {
-      const draftGeneration = getDraftGeneration(draftKey);
-      json(
-        res,
-        {
-          found: false,
-          ...(draftGeneration === null ? {} : { draftGeneration }),
-        },
-        404
-      );
-      return;
-    }
-    json(res, draft);
+    return;
   }
+  const draft = loadDraft(draftKey);
+  if (draft) {
+    json(res, draft);
+    return;
+  }
+  const draftGeneration = getDraftGeneration(draftKey);
+  json(
+    res,
+    {
+      found: false,
+      ...(draftGeneration === null ? {} : { draftGeneration }),
+    },
+    404
+  );
 };
 
 /**
@@ -249,61 +248,60 @@ export const handleDraftRequest = (
  * mode the keys carry only the patch hash and every call degrades to the
  * plain draft functions, byte-identical to handleDraftRequest.
  */
-export const handleReviewDraftRequest = (
+export const handleReviewDraftRequest = async (
   req: IncomingMessage,
   res: Res,
   keys: ReviewDraftKeys,
   drafts: ReturnType<typeof createReviewDraftSession>
-): Promise<void> | void => {
+): Promise<void> => {
   if (req.method === "POST") {
-    return parseBody(req)
-      .then((body) => {
-        const saved = drafts.save(keys, body);
-        // PR mode reports a rejected (stale-generation) save; local
-        // reviews keep the historical always-ok response.
-        if (!saved && keys.targetKey) {
-          json(
-            res,
-            {
-              ok: false,
-              error: "stale draft generation",
-              ...drafts.state(keys),
-            },
-            409
-          );
-          return;
-        }
-        json(res, { ok: true });
-      })
-      .catch((error: unknown) => {
-        const message =
-          error instanceof Error ? error.message : "Failed to save draft";
-        console.error(`[draft] save failed: ${message}`);
-        json(res, { error: message }, 500);
-      });
-  } else if (req.method === "DELETE") {
+    try {
+      const saved = drafts.save(keys, await parseBody(req));
+      // PR mode reports a rejected (stale-generation) save; local
+      // reviews keep the historical always-ok response.
+      if (!saved && hasText(keys.targetKey)) {
+        json(
+          res,
+          {
+            ok: false,
+            error: "stale draft generation",
+            ...drafts.state(keys),
+          },
+          409
+        );
+        return;
+      }
+      json(res, { ok: true });
+    } catch (error) {
+      sendDraftSaveError(res, error);
+    }
+    return;
+  }
+  if (req.method === "DELETE") {
     drafts.remove(keys, readDraftGenerationFromUrl(req));
     json(res, { ok: true });
-  } else {
-    const loaded = drafts.load(keys);
-    if (loaded.found) {
-      json(res, loaded.draft);
-      return;
-    }
-    json(
-      res,
-      {
-        found: false,
-        ...(loaded.draftGeneration === null
-          ? {}
-          : { draftGeneration: loaded.draftGeneration }),
-      },
-      404
-    );
+    return;
   }
+  const loaded = drafts.load(keys);
+  if (loaded.found) {
+    json(res, loaded.draft);
+    return;
+  }
+  json(
+    res,
+    {
+      found: false,
+      ...(loaded.draftGeneration === null
+        ? {}
+        : { draftGeneration: loaded.draftGeneration }),
+    },
+    404
+  );
 };
 
-function readDraftGenerationFromUrl(req: IncomingMessage): number | undefined {
+export const readDraftGenerationFromUrl = (
+  req: IncomingMessage
+): number | undefined => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const raw =
     url.searchParams.get("generation") ??
@@ -313,21 +311,16 @@ function readDraftGenerationFromUrl(req: IncomingMessage): number | undefined {
   }
   const value = Number(raw);
   return Number.isInteger(value) && value >= 0 ? value : undefined;
-}
+};
 
 export const readDraftGenerationFromBody = (
   body: unknown
 ): number | undefined => {
-  if (!body || typeof body !== "object") {
-    return undefined;
-  }
-  const value = (body as { draftGeneration?: unknown }).draftGeneration;
+  const value = asRecord(body)?.draftGeneration;
   return typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
     : undefined;
 };
-
-export { readDraftGenerationFromUrl };
 
 /**
  * Serve the app favicon. Mirrors packages/server/shared-handlers.ts
@@ -396,48 +389,13 @@ export const handleSaveNotesRequest = async (
   req: IncomingMessage,
   res: Res
 ): Promise<void> => {
-  const results: {
-    obsidian?: IntegrationResult;
-    bear?: IntegrationResult;
-    octarine?: IntegrationResult;
-  } = {};
   try {
-    const body = await parseBody(req);
-    const promises: Promise<void>[] = [];
-    const obsConfig = body.obsidian as ObsidianConfig | undefined;
-    const bearConfig = body.bear as BearConfig | undefined;
-    const octConfig = body.octarine as OctarineConfig | undefined;
-    if (obsConfig?.vaultPath && obsConfig?.plan) {
-      promises.push(
-        saveToObsidian(obsConfig).then((r) => {
-          results.obsidian = r;
-        })
-      );
-    }
-    if (bearConfig?.plan) {
-      promises.push(
-        saveToBear(bearConfig).then((r) => {
-          results.bear = r;
-        })
-      );
-    }
-    if (octConfig?.plan && octConfig?.workspace) {
-      promises.push(
-        saveToOctarine(octConfig).then((r) => {
-          results.octarine = r;
-        })
-      );
-    }
-    await Promise.allSettled(promises);
-    for (const [name, result] of Object.entries(results)) {
-      if (!result?.success && result) {
-        console.error(`[${name}] Save failed: ${result.error}`);
-      }
-    }
+    json(res, {
+      ok: true,
+      results: await saveToNoteApps(await parseBody(req)),
+    });
   } catch (error) {
     console.error(`[Save Notes] Error:`, error);
     json(res, { error: "Save failed" }, 500);
-    return;
   }
-  json(res, { ok: true, results });
 };

@@ -1,26 +1,26 @@
 import { readFileSync, statSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+import { hasText } from "./values.ts";
 
 type PlannotatorBrowserModule = typeof import("./plannotator-browser.ts");
 
-const moduleDirectory = dirname(fileURLToPath(import.meta.url));
-const planHtmlPath = resolve(moduleDirectory, "plannotator.html");
-const reviewHtmlPath = resolve(moduleDirectory, "review-editor.html");
+const moduleDirectory = import.meta.dirname;
+const planHtmlPath = path.resolve(moduleDirectory, "plannotator.html");
+const reviewHtmlPath = path.resolve(moduleDirectory, "review-editor.html");
 
-let browserModulePromise: Promise<PlannotatorBrowserModule> | undefined;
 let planHtmlContent: string | undefined;
 let reviewHtmlContent: string | undefined;
 
 const hasReadableAsset = (
-  path: string,
+  file: string,
   cachedContent: string | undefined
 ): boolean => {
-  if (cachedContent) {
+  if (hasText(cachedContent)) {
     return true;
   }
   try {
-    const stats = statSync(path);
+    const stats = statSync(file);
     return stats.isFile() && stats.size > 0;
   } catch {
     return false;
@@ -28,14 +28,14 @@ const hasReadableAsset = (
 };
 
 const readBrowserAsset = (
-  path: string,
+  file: string,
   cachedContent: string | undefined
 ): string => {
   if (cachedContent !== undefined) {
     return cachedContent;
   }
   try {
-    return readFileSync(path, "utf-8");
+    return readFileSync(file, "utf-8");
   } catch {
     return "";
   }
@@ -71,20 +71,37 @@ export const getReviewBrowserHtml = (): string => {
 export const getStartupErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : "Unknown error";
 
+/** Keep what `create` returns, the same value for every caller, until it is cleared. */
+const createSlot = <T>(
+  create: () => T
+): { get: () => T; clear: () => void } => {
+  let slot: { value: T } | undefined;
+  return {
+    get: () => {
+      slot ??= { value: create() };
+      return slot.value;
+    },
+    clear: () => {
+      slot = undefined;
+    },
+  };
+};
+
+const browserModule = createSlot(
+  async (): Promise<PlannotatorBrowserModule> => {
+    try {
+      return await import("./plannotator-browser.ts");
+    } catch (error) {
+      browserModule.clear();
+      throw error;
+    }
+  }
+);
+
 /**
  * Load the browser/server graph on first use.
  *
  * Concurrent callers share one import, while a failed import is cleared so a
  * later invocation can retry instead of retaining a permanently rejected promise.
  */
-export const loadPlannotatorBrowser = (): Promise<PlannotatorBrowserModule> => {
-  if (!browserModulePromise) {
-    browserModulePromise = import("./plannotator-browser.ts").catch(
-      (error: unknown) => {
-        browserModulePromise = undefined;
-        throw error;
-      }
-    );
-  }
-  return browserModulePromise;
-};
+export const loadPlannotatorBrowser = browserModule.get;

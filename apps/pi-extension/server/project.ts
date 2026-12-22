@@ -4,7 +4,7 @@
  */
 
 import { execSync } from "node:child_process";
-import { basename } from "node:path";
+import path from "node:path";
 
 import { sanitizeTag } from "../generated/project.ts";
 import {
@@ -13,6 +13,7 @@ import {
   getDirName,
 } from "../generated/repo.ts";
 import type { RepoInfo } from "../generated/repo.ts";
+import { hasText } from "../values.ts";
 
 /** Run a git command and return stdout (empty string on error). */
 const git = (cmd: string, cwd: string): string => {
@@ -34,13 +35,13 @@ export const detectProjectName = (cwd = process.cwd()): string => {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
     }).trim();
-    const name = basename(toplevel);
+    const name = path.basename(toplevel);
     return sanitizeTag(name) ?? "_unknown";
   } catch {
     // Not a git repo — fall back to cwd
   }
   try {
-    const name = basename(cwd);
+    const name = path.basename(cwd);
     return sanitizeTag(name) ?? "_unknown";
   } catch {
     return "_unknown";
@@ -53,7 +54,7 @@ export const getRepoInfo = (cwd = process.cwd()): RepoInfo | null => {
 
   const originUrl = git("remote get-url origin", cwd);
   const orgRepo = parseRemoteUrl(originUrl);
-  if (orgRepo) {
+  if (hasText(orgRepo)) {
     const host = parseRemoteHost(originUrl) ?? undefined;
     return {
       display: orgRepo,
@@ -64,7 +65,7 @@ export const getRepoInfo = (cwd = process.cwd()): RepoInfo | null => {
 
   const topLevel = git("rev-parse --show-toplevel", cwd);
   const repoName = getDirName(topLevel);
-  if (repoName) {
+  if (hasText(repoName)) {
     return {
       display: repoName,
       ...(safeBranch === undefined ? {} : { branch: safeBranch }),
@@ -72,7 +73,7 @@ export const getRepoInfo = (cwd = process.cwd()): RepoInfo | null => {
   }
 
   const cwdName = getDirName(cwd);
-  if (cwdName) {
+  if (hasText(cwdName)) {
     return { display: cwdName };
   }
 

@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import {
   loadConfig,
@@ -27,7 +27,7 @@ describe("vendored config write path", () => {
   let tempDir: string;
 
   beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), "plannotator-pi-config-"));
+    tempDir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-config-"));
     process.env.PLANNOTATOR_DATA_DIR = tempDir;
   });
 
@@ -44,7 +44,7 @@ describe("vendored config write path", () => {
 
   test("saveConfig holds the same advisory lock across its read-merge-write", () => {
     const lockPath = getConfigLockPath();
-    expect(lockPath).toBe(join(tempDir, "config.json.lock"));
+    expect(lockPath).toBe(path.join(tempDir, "config.json.lock"));
 
     let lockedDuringMerge = false;
     __setConfigSaveMergeWindowHookForTest(() => {

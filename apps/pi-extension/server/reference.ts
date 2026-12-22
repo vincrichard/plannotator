@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import type { ServerResponse, IncomingMessage } from "node:http";
-import { join, resolve as resolvePath } from "node:path";
+import path from "node:path";
 
 import { preloadFile } from "@pierre/diffs/ssr";
 
@@ -26,21 +26,16 @@ import {
   getTrustedBaseDir,
   isPathAllowed,
   relativizeToAllowedRoots,
-  resolveAllowedDocPath,
   resolveCodeFileInRoots,
   resolveDocTarget,
 } from "../generated/doc-resolve.ts";
-import type {
-  DocErrorPayload,
-  ResolveAllowedDocPathResult,
-} from "../generated/doc-resolve.ts";
+import type { DocErrorPayload } from "../generated/doc-resolve.ts";
 import { htmlToMarkdown } from "../generated/html-to-markdown.ts";
 import { detectObsidianVaults } from "../generated/integrations-common.ts";
 import {
   buildFileTree,
   isFileBrowserExcludedPath,
 } from "../generated/reference-common.ts";
-import type { VaultNode } from "../generated/reference-common.ts";
 import {
   resolveUserPath,
   warmFileListCache,
@@ -66,7 +61,12 @@ import {
   getWorkspaceStatusRelativePaths,
 } from "../generated/workspace-status.ts";
 import type { WorkspaceFileChange } from "../generated/workspace-status.ts";
+import { hasText, required } from "../values.ts";
 import { json, parseBody } from "./helpers.ts";
+
+// Re-exported for the annotate version endpoints, which import it from here.
+export { resolveAllowedDocPath } from "../generated/doc-resolve.ts";
+export type { ResolveAllowedDocPathResult } from "../generated/doc-resolve.ts";
 
 /**
  * Subset of AnnotateHistoryResult the folder /api/doc path actually needs.
@@ -135,36 +135,147 @@ interface HandleDocExistsOptions {
   rootPaths?: string[];
 }
 
-// Re-exported for the annotate version endpoints, which import it from here.
-export { resolveAllowedDocPath, type ResolveAllowedDocPathResult };
-
 const sendDocError = (res: Res, payload: DocErrorPayload): void => {
   json(res, payload.body, payload.status);
 };
 
-type DocOptionsResult<T> = T & {
-  sourceSave?: SourceSaveCapability;
-  previousPlan?: string | null;
-  versionInfo?: AnnotateHistoryResult["versionInfo"];
+type DocData = Record<string, unknown>;
+
+/**
+ * Root-document version diff (see HandleDocOptions.rootHtmlVersionDiff):
+ * computed on the raw bytes, before the asset rewrite, because the diff
+ * renderer rewrites its own output the same way.
+ */
+const rootVersionDiff = (data: DocData, options: HandleDocOptions): DocData =>
+  options.rootHtmlVersionDiff &&
+  data.renderAs === "html" &&
+  typeof data.rawHtml === "string" &&
+  data.filepath === options.rootHtmlVersionDiff.path
+    ? options.rootHtmlVersionDiff.compute(data.rawHtml)
+    : {};
+
+/**
+ * Annotate version history (folder mode only — see HandleDocOptions.annotateHistory).
+ * Independent of the source-save decision: only markdown-branch
+ * documents (not HTML, not converted) with an annotatable plain-text
+ * extension are eligible — the same set the single-file pipeline
+ * snapshots. The 2MB annotatable-file size cap is already enforced by the
+ * caller before any of these responses are built, so no separate check is
+ * needed here. Mirrors packages/server/reference-handlers.ts.
+ */
+const versionHistory = (data: DocData, options: HandleDocOptions): DocData => {
+  if (
+    !options.annotateHistory ||
+    typeof data.filepath !== "string" ||
+    typeof data.markdown !== "string" ||
+    data.isConverted === true ||
+    // Diagram sources (.mmd/.dot) take the markdown branch's raw text, so
+    // they keep per-file version history exactly like a .txt.
+    !(data.renderAs === "markdown" || isDiagramRenderKind(data.renderAs)) ||
+    !isAnnotatableTextPath(data.filepath)
+  ) {
+    return {};
+  }
+  const history = options.annotateHistory.compute(data.filepath, data.markdown);
+  return history
+    ? { previousPlan: history.previousPlan, versionInfo: history.versionInfo }
+    : {};
 };
 
-const applyDocOptions = <T extends Record<string, unknown>>(
-  data: T,
+const savesSource = (options: HandleDocOptions): boolean =>
+  hasText(options.sourceSaveFolderPath) ||
+  hasText(options.sourceSaveFilePath) ||
+  options.sourceSaveBundlePaths !== undefined;
+
+/** The reviewed file itself, in a single-file session. */
+const singleFileSourceSave = (
+  filepath: string,
+  options: HandleDocOptions,
+  snapshot: SourceFileSnapshot | undefined
+): SourceSaveCapability | undefined => {
+  if (!hasText(options.sourceSaveFilePath)) {
+    return undefined;
+  }
+  const sourcePath = resolveExistingSourceSaveFile(
+    "single-file",
+    options.sourceSaveFilePath
+  );
+  const doc = snapshot
+    ? createSourceSaveCapabilityFromSnapshot("single-file", filepath, snapshot)
+    : createSourceSaveCapability("single-file", filepath);
+  return hasText(sourcePath) && doc.enabled && sourcePath === doc.path
+    ? doc
+    : undefined;
+};
+
+/** One of the reviewed files, in a review of several. */
+const bundleSourceSave = (
+  filepath: string,
+  options: HandleDocOptions,
+  snapshot: SourceFileSnapshot | undefined
+): SourceSaveCapability | undefined => {
+  const doc = options.sourceSaveBundlePaths
+    ? createBundleSourceSaveCapability(
+        filepath,
+        options.sourceSaveBundlePaths,
+        snapshot
+      )
+    : undefined;
+  return doc?.enabled === true ? doc : undefined;
+};
+
+const folderSourceSave = (
+  filepath: string,
+  options: HandleDocOptions,
+  snapshot: SourceFileSnapshot | undefined
+): SourceSaveCapability | undefined => {
+  if (!hasText(options.sourceSaveFolderPath)) {
+    return undefined;
+  }
+  return snapshot
+    ? createSourceSaveCapabilityFromSnapshot(
+        "folder-file",
+        filepath,
+        snapshot,
+        options.sourceSaveFolderPath
+      )
+    : createSourceSaveCapability(
+        "folder-file",
+        filepath,
+        options.sourceSaveFolderPath
+      );
+};
+
+/** Whether Edit Mode may write this document back, or undefined when the session never says. */
+const sourceSaveOf = (
+  data: DocData,
+  options: HandleDocOptions,
+  snapshot: SourceFileSnapshot | undefined
+): SourceSaveCapability | undefined => {
+  if (typeof data.filepath !== "string") {
+    return savesSource(options)
+      ? disabledSourceSave("not-local-file")
+      : undefined;
+  }
+  if (data.renderAs === "html") {
+    return disabledSourceSave("html-render");
+  }
+  if (data.isConverted === true) {
+    return disabledSourceSave("converted-source");
+  }
+  return (
+    singleFileSourceSave(data.filepath, options, snapshot) ??
+    bundleSourceSave(data.filepath, options, snapshot) ??
+    folderSourceSave(data.filepath, options, snapshot)
+  );
+};
+
+const applyDocOptions = (
+  data: DocData,
   options: HandleDocOptions = {},
   sourceSnapshot?: SourceFileSnapshot
-): DocOptionsResult<T> => {
-  const next: Record<string, unknown> = { ...data };
-  // Root-document version diff (see HandleDocOptions.rootHtmlVersionDiff):
-  // computed on the raw bytes, before the asset rewrite below, because the
-  // diff renderer rewrites its own output the same way.
-  if (
-    options.rootHtmlVersionDiff &&
-    data.renderAs === "html" &&
-    typeof data.rawHtml === "string" &&
-    data.filepath === options.rootHtmlVersionDiff.path
-  ) {
-    Object.assign(next, options.rootHtmlVersionDiff.compute(data.rawHtml));
-  }
+): DocData => {
+  const next: DocData = { ...data, ...rootVersionDiff(data, options) };
   if (
     typeof next.rawHtml === "string" &&
     typeof next.filepath === "string" &&
@@ -172,103 +283,15 @@ const applyDocOptions = <T extends Record<string, unknown>>(
   ) {
     next.rawHtml = options.rewriteHtml(next.rawHtml, next.filepath);
   }
-  // Annotate version history (folder mode only — see HandleDocOptions.annotateHistory).
-  // Independent of the sourceSave branching below: only markdown-branch
-  // documents (not HTML, not converted) with an annotatable plain-text
-  // extension are eligible — the same set the single-file pipeline
-  // snapshots. The 2MB annotatable-file size cap is already enforced by the
-  // caller before any of these responses are built, so no separate check is
-  // needed here. Mirrors packages/server/reference-handlers.ts.
-  if (
-    options.annotateHistory &&
-    typeof data.filepath === "string" &&
-    // Diagram sources (.mmd/.dot) take the markdown branch's raw text, so
-    // they keep per-file version history exactly like a .txt.
-    (data.renderAs === "markdown" || isDiagramRenderKind(data.renderAs)) &&
-    data.isConverted !== true &&
-    typeof data.markdown === "string" &&
-    isAnnotatableTextPath(data.filepath)
-  ) {
-    const history = options.annotateHistory.compute(
-      data.filepath,
-      data.markdown
-    );
-    if (history) {
-      next.previousPlan = history.previousPlan;
-      next.versionInfo = history.versionInfo;
-    }
+  Object.assign(next, versionHistory(data, options));
+  const sourceSave = sourceSaveOf(data, options, sourceSnapshot);
+  if (sourceSave === undefined) {
+    return next;
   }
-  if (typeof data.filepath !== "string") {
-    return (
-      options.sourceSaveFolderPath ||
-      options.sourceSaveFilePath ||
-      options.sourceSaveBundlePaths
-        ? { ...next, sourceSave: disabledSourceSave("not-local-file") }
-        : next
-    ) as DocOptionsResult<T>;
-  }
-  if (data.renderAs === "html") {
-    return {
-      ...next,
-      sourceSave: disabledSourceSave("html-render"),
-    } as DocOptionsResult<T>;
-  }
-  if (data.isConverted === true) {
-    return {
-      ...next,
-      sourceSave: disabledSourceSave("converted-source"),
-    } as DocOptionsResult<T>;
-  }
-  if (options.sourceSaveFilePath) {
-    const sourcePath = resolveExistingSourceSaveFile(
-      "single-file",
-      options.sourceSaveFilePath
-    );
-    const doc = sourceSnapshot
-      ? createSourceSaveCapabilityFromSnapshot(
-          "single-file",
-          data.filepath,
-          sourceSnapshot
-        )
-      : createSourceSaveCapability("single-file", data.filepath);
-    if (sourcePath && doc.enabled && sourcePath === doc.path) {
-      options.onSourceDocumentServed?.(doc.path);
-      return { ...next, sourceSave: doc } as DocOptionsResult<T>;
-    }
-  }
-  if (options.sourceSaveBundlePaths) {
-    const doc = createBundleSourceSaveCapability(
-      data.filepath,
-      options.sourceSaveBundlePaths,
-      sourceSnapshot
-    );
-    if (doc?.enabled) {
-      options.onSourceDocumentServed?.(doc.path);
-      return { ...next, sourceSave: doc } as DocOptionsResult<T>;
-    }
-  }
-  if (!options.sourceSaveFolderPath) {
-    return next as DocOptionsResult<T>;
-  }
-  const sourceSave = sourceSnapshot
-    ? createSourceSaveCapabilityFromSnapshot(
-        "folder-file",
-        data.filepath,
-        sourceSnapshot,
-        options.sourceSaveFolderPath
-      )
-    : createSourceSaveCapability(
-        "folder-file",
-        data.filepath,
-        options.sourceSaveFolderPath
-      );
   if (sourceSave.enabled) {
     options.onSourceDocumentServed?.(sourceSave.path);
   }
-  return {
-    ...next,
-    sourceSave,
-  } as DocOptionsResult<T>;
+  return { ...next, sourceSave };
 };
 
 const jsonDoc = (
@@ -299,14 +322,15 @@ const walkMarkdownFiles = (
     return;
   }
   for (const entry of entries) {
-    const relative = join(dir, entry.name)
+    const relative = path
+      .join(dir, entry.name)
       .slice(root.length + 1)
       .replaceAll("\\", "/");
     if (entry.isDirectory()) {
       if (isFileBrowserExcludedPath(relative)) {
         continue;
       }
-      walkMarkdownFiles(join(dir, entry.name), root, results, extensions);
+      walkMarkdownFiles(path.join(dir, entry.name), root, results, extensions);
     } else if (entry.isFile() && extensions.test(entry.name)) {
       if (isFileBrowserExcludedPath(relative)) {
         continue;
@@ -326,23 +350,23 @@ const includeWorkspaceFile = (
 /** The render decision is a pure function of resolved path plus `?convert=1`. */
 const readDocument = (
   res: Res,
-  path: string,
+  file: string,
   convert: boolean,
   options: HandleDocOptions
 ): void => {
   try {
-    if (statSync(path).size > MAX_ANNOTATABLE_FILE_BYTES) {
+    if (statSync(file).size > MAX_ANNOTATABLE_FILE_BYTES) {
       sendDocError(res, DOC_TOO_LARGE);
       return;
     }
-    const snapshot = readSourceFileSnapshot(path);
-    if (/\.html?$/iu.test(path)) {
+    const snapshot = readSourceFileSnapshot(file);
+    if (/\.html?$/iu.test(file)) {
       if (convert) {
         jsonDoc(
           res,
           {
             markdown: htmlToMarkdown(snapshot.text),
-            filepath: path,
+            filepath: file,
             isConverted: true,
             renderAs: "markdown",
           },
@@ -351,7 +375,7 @@ const readDocument = (
       } else {
         jsonDoc(
           res,
-          { rawHtml: snapshot.text, renderAs: "html", filepath: path },
+          { rawHtml: snapshot.text, renderAs: "html", filepath: file },
           options
         );
       }
@@ -360,12 +384,12 @@ const readDocument = (
     // A diagram source is served as its raw text with the engine named in
     // `renderAs`; the editor renders it through the same DiagramBlock a
     // ```mermaid fence uses instead of the markdown pipeline.
-    const diagramKind = diagramRenderKindForPath(path);
+    const diagramKind = diagramRenderKindForPath(file);
     jsonDoc(
       res,
       {
         markdown: snapshot.text,
-        filepath: path,
+        filepath: file,
         renderAs: diagramKind ?? "markdown",
       },
       options,
@@ -379,31 +403,31 @@ const readDocument = (
 
 const readCodeFile = async (
   res: Res,
-  path: string,
+  file: string,
   input: string,
   parsed: ParsedCodePath
 ): Promise<void> => {
   try {
-    if (statSync(path).size > MAX_ANNOTATABLE_FILE_BYTES) {
+    if (statSync(file).size > MAX_ANNOTATABLE_FILE_BYTES) {
       sendDocError(res, DOC_TOO_LARGE);
       return;
     }
-    const contents = readFileSync(path, "utf-8");
-    const displayName = path.split("/").pop() || path;
+    const contents = readFileSync(file, "utf-8");
+    const displayName = (file.split("/").pop() ?? "") || file;
     let prerenderedHTML: string | undefined;
     try {
       const result = await preloadFile({
         file: { name: displayName, contents },
         options: { disableFileHeader: true },
       });
-      prerenderedHTML = result.prerenderedHTML;
+      ({ prerenderedHTML } = result);
     } catch {
       // Fall back to client-side rendering
     }
     json(res, {
       codeFile: true,
       contents,
-      filepath: path,
+      filepath: file,
       prerenderedHTML,
       line: parsed.line,
       lineEnd: parsed.lineEnd,
@@ -420,7 +444,7 @@ export const handleDocRequest = async (
   options: HandleDocOptions = {}
 ): Promise<void> => {
   const requestedPath = url.searchParams.get("path");
-  if (!requestedPath) {
+  if (!hasText(requestedPath)) {
     json(res, { error: "Missing path parameter" }, 400);
     return;
   }
@@ -479,7 +503,7 @@ export const handleDocExistsRequest = async (
   options?: HandleDocExistsOptions
 ): Promise<void> => {
   const body = await parseBody(req);
-  const { paths } = body as { paths?: unknown };
+  const { paths } = body;
   if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string")) {
     json(res, { error: "Expected { paths: string[] }" }, 400);
     return;
@@ -489,7 +513,7 @@ export const handleDocExistsRequest = async (
     return;
   }
   const allowedRoots = getAllowedRootPaths(options);
-  const baseRaw = (body as { base?: unknown }).base;
+  const baseRaw = body.base;
   const baseDir =
     typeof baseRaw === "string" && baseRaw.length > 0
       ? getTrustedBaseDir(baseRaw, allowedRoots)
@@ -537,7 +561,7 @@ export const handleObsidianVaultsRequest = (res: Res): void => {
 
 export const handleObsidianFilesRequest = (res: Res, url: URL): void => {
   const vaultPath = url.searchParams.get("vaultPath");
-  if (!vaultPath) {
+  if (!hasText(vaultPath)) {
     json(res, { error: "Missing vaultPath parameter" }, 400);
     return;
   }
@@ -559,7 +583,7 @@ export const handleObsidianFilesRequest = (res: Res, url: URL): void => {
 export const handleObsidianDocRequest = (res: Res, url: URL): void => {
   const vaultPath = url.searchParams.get("vaultPath");
   const filePath = url.searchParams.get("path");
-  if (!vaultPath || !filePath) {
+  if (!hasText(vaultPath) || !hasText(filePath)) {
     json(res, { error: "Missing vaultPath or path parameter" }, 400);
     return;
   }
@@ -568,18 +592,19 @@ export const handleObsidianDocRequest = (res: Res, url: URL): void => {
     return;
   }
   const resolvedVault = resolveUserPath(vaultPath);
-  let resolvedFile = resolvePath(resolvedVault, filePath);
+  let resolvedFile = path.resolve(resolvedVault, filePath);
 
   // Bare filename search within vault
   if (!existsSync(resolvedFile) && !filePath.includes("/")) {
     const files: string[] = [];
     walkMarkdownFiles(resolvedVault, resolvedVault, files, /\.mdx?$/iu);
     const matches = files.filter(
-      (f) => f.split("/").pop()!.toLowerCase() === filePath.toLowerCase()
+      (f) =>
+        required(f.split("/").pop()).toLowerCase() === filePath.toLowerCase()
     );
     const singleMatch = matches.length === 1 ? matches[0] : undefined;
     if (singleMatch !== undefined) {
-      resolvedFile = resolvePath(resolvedVault, singleMatch);
+      resolvedFile = path.resolve(resolvedVault, singleMatch);
     } else if (matches.length > 1) {
       json(
         res,
@@ -619,7 +644,7 @@ export const handleFileBrowserRequest = async (
   url: URL
 ): Promise<void> => {
   const dirPath = url.searchParams.get("dirPath");
-  if (!dirPath) {
+  if (!hasText(dirPath)) {
     json(res, { error: "Missing dirPath parameter" }, 400);
     return;
   }
@@ -647,7 +672,7 @@ export const handleFileBrowserRequest = async (
     )) {
       files.add(file);
     }
-    json(res, { tree: buildFileTree([...files].sort()), workspaceStatus });
+    json(res, { tree: buildFileTree([...files].toSorted()), workspaceStatus });
   } catch {
     json(res, { error: "Failed to list directory files" }, 500);
   }

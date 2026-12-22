@@ -11,8 +11,9 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import os from "node:os";
-import { basename, dirname, join } from "node:path";
+import path from "node:path";
 
+import { fromCallback } from "../generated/ai/types.ts";
 import {
   OPEN_IN_APPS,
   getOpenInApp,
@@ -24,19 +25,13 @@ import type {
   OpenInKind,
   OpenInPlatform,
 } from "../generated/open-in-apps.ts";
+import { hasText } from "../values.ts";
 
 const currentPlatform = (): OpenInPlatform => {
-  switch (process.platform) {
-    case "win32": {
-      return "win";
-    }
-    case "darwin": {
-      return "mac";
-    }
-    default: {
-      return "linux";
-    }
+  if (process.platform === "win32") {
+    return "win";
   }
+  return process.platform === "darwin" ? "mac" : "linux";
 };
 
 /** which()-equivalent: returns true if a binary resolves on PATH. */
@@ -57,7 +52,7 @@ const whichBin = (bin: string): boolean => {
 const macAppExists = (appName: string): boolean => {
   const candidates = [
     `/Applications/${appName}.app`,
-    join(os.homedir(), "Applications", `${appName}.app`),
+    path.join(os.homedir(), "Applications", `${appName}.app`),
     `/System/Applications/${appName}.app`,
     // Terminal.app and other built-ins live in the Utilities subfolder.
     `/System/Applications/Utilities/${appName}.app`,
@@ -76,13 +71,13 @@ const isAppAvailable = (app: OpenInApp): boolean => {
   if (platform === "mac") {
     // We launch via `open -a "<appName>"`, so availability must mean the .app
     // bundle exists — matching the Bun runtime.
-    return !!app.mac?.appName && macAppExists(app.mac.appName);
+    return hasText(app.mac?.appName) && macAppExists(app.mac.appName);
   }
   if (platform === "win") {
-    return app.win?.bin ? whichBin(app.win.bin) : false;
+    return hasText(app.win?.bin) ? whichBin(app.win.bin) : false;
   }
   // linux
-  return app.linux?.bin ? whichBin(app.linux.bin) : false;
+  return hasText(app.linux?.bin) ? whichBin(app.linux.bin) : false;
 };
 
 /**
@@ -119,6 +114,13 @@ const LAUNCH_GRACE_MS = 2000;
 /** Cap on captured stderr; the stream keeps draining beyond it. */
 const LAUNCH_STDERR_CAP_BYTES = 8192;
 
+type LaunchOutcome = { ok: true } | { ok: false; error: string };
+
+const failure = (label: string, msg: string): LaunchOutcome =>
+  /ENOENT|not found/iu.test(msg)
+    ? { ok: false, error: `${label} was not found on this system.` }
+    : { ok: false, error: msg };
+
 /**
  * Run an argv launcher and surface ENOENT (app not found) as a friendly error.
  *
@@ -130,27 +132,27 @@ const LAUNCH_STDERR_CAP_BYTES = 8192;
  * so a chatty child can never fill the pipe and deadlock inside the grace
  * window.
  */
-const run = (
+const run = async (
   cmd: string,
   args: string[],
   notFoundLabel: string,
   opts?: { cwd?: string }
-): Promise<{ ok: true } | { ok: false; error: string }> =>
-  new Promise((resolve) => {
-    const failure = (msg: string): { ok: false; error: string } =>
-      /ENOENT|not found/iu.test(msg)
-        ? { ok: false, error: `${notFoundLabel} was not found on this system.` }
-        : { ok: false, error: msg };
-
+): Promise<LaunchOutcome> =>
+  await fromCallback((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
       child = spawn(cmd, args, {
         detached: true,
         stdio: ["ignore", "ignore", "pipe"],
-        ...(opts?.cwd ? { cwd: opts.cwd } : {}),
+        ...(hasText(opts?.cwd) ? { cwd: opts.cwd } : {}),
       });
     } catch (error) {
-      resolve(failure(error instanceof Error ? error.message : String(error)));
+      resolve(
+        failure(
+          notFoundLabel,
+          error instanceof Error ? error.message : String(error)
+        )
+      );
       return;
     }
 
@@ -166,7 +168,7 @@ const run = (
       code: number | null;
       signal: NodeJS.Signals | null;
     } | null = null;
-    const finish = (result: { ok: true } | { ok: false; error: string }) => {
+    const finish = (result: LaunchOutcome) => {
       if (settled) {
         return;
       }
@@ -204,7 +206,9 @@ const run = (
     }, LAUNCH_GRACE_MS);
 
     child.once("error", (err) => {
-      finish(failure(err instanceof Error ? err.message : String(err)));
+      finish(
+        failure(notFoundLabel, err instanceof Error ? err.message : String(err))
+      );
     });
 
     child.once("exit", (code, signal) => {
@@ -238,120 +242,108 @@ const run = (
  * (missing binary) is swallowed so it can't crash the server. Mirrors the Bun
  * runtime's spawnDetached (packages/server/open-in.ts).
  */
-const spawnDetached = (
+const spawnDetached = async (
   cmd: string,
   args: string[]
-): Promise<{ ok: true } | { ok: false; error: string }> => {
+): Promise<LaunchOutcome> => {
   try {
     const child = spawn(cmd, args, { detached: true, stdio: "ignore" });
     // fire-and-forget; ignore async spawn failure
-    child.on("error", () => {});
+    child.on("error", () => {
+      // Intentionally empty.
+    });
     child.unref();
-    return Promise.resolve({ ok: true });
+    return await Promise.resolve({ ok: true });
   } catch (error) {
-    return Promise.resolve({
+    return await Promise.resolve({
       ok: false,
       error: error instanceof Error ? error.message : String(error),
     });
   }
 };
 
+/** No app named (or an unknown one): the OS default handler on the file. */
+const openWithDefault = async (
+  platform: OpenInPlatform,
+  absPath: string
+): Promise<LaunchOutcome> => {
+  if (platform === "mac") {
+    return await run("open", [absPath], "Default app");
+  }
+  if (platform === "win") {
+    return await run(
+      "cmd",
+      ["/c", "start", "", path.basename(absPath)],
+      "Default app",
+      { cwd: path.dirname(absPath) }
+    );
+  }
+  return await run("xdg-open", [absPath], "Default app");
+};
+
+/** Reveal the file in the OS file manager. */
+const reveal = async (
+  platform: OpenInPlatform,
+  absPath: string
+): Promise<LaunchOutcome> => {
+  if (platform === "mac") {
+    return await run("open", ["-R", absPath], "Finder");
+  }
+  // explorer.exe exits non-zero even on success; launch fire-and-forget so
+  // a successful reveal doesn't report failure.
+  if (platform === "win") {
+    return await spawnDetached("explorer", [`/select,${absPath}`]);
+  }
+  return await run("xdg-open", [path.dirname(absPath)], "File manager");
+};
+
+/** What starts this app on the platform: a mac app name or a trusted catalog binary. */
+const launcherOf = (
+  app: OpenInApp,
+  platform: OpenInPlatform
+): string | undefined => {
+  if (platform === "mac") {
+    return app.mac?.appName;
+  }
+  return platform === "win" ? app.win?.bin : app.linux?.bin;
+};
+
 /**
  * Launch `absPath` in the app identified by `appId` (defaults / unknown ->
  * the OS default handler). Mirrors the Bun-side launch semantics exactly.
  */
-export const openFileInApp = (
+export const openFileInApp = async (
   absPath: string,
   appId?: string
-): Promise<{ ok: true } | { ok: false; error: string }> => {
+): Promise<LaunchOutcome> => {
   const platform = currentPlatform();
-  const app = appId ? getOpenInApp(appId) : undefined;
-
-  // Unknown or undefined appId -> OS default handler on the file.
+  const app = hasText(appId) ? getOpenInApp(appId) : undefined;
   if (!app) {
-    if (platform === "mac") {
-      return run("open", [absPath], "Default app");
-    }
-    if (platform === "win") {
-      return run("cmd", ["/c", "start", "", basename(absPath)], "Default app", {
-        cwd: dirname(absPath),
-      });
-    }
-    return run("xdg-open", [absPath], "Default app");
+    return await openWithDefault(platform, absPath);
   }
-
   if (app.kind === "file-manager") {
-    // Reveal the file in the OS file manager.
-    if (platform === "mac") {
-      return run("open", ["-R", absPath], "Finder");
-    }
-    // explorer.exe exits non-zero even on success; launch fire-and-forget so
-    // a successful reveal doesn't report failure.
-    if (platform === "win") {
-      return spawnDetached("explorer", [`/select,${absPath}`]);
-    }
-    return run("xdg-open", [dirname(absPath)], "File manager");
+    return await reveal(platform, absPath);
   }
 
-  if (app.kind === "terminal") {
-    // Terminals open the file's parent directory.
-    const dir = dirname(absPath);
-    if (platform === "mac") {
-      if (!app.mac?.appName) {
-        return Promise.resolve({
-          ok: false,
-          error: `${app.label} is not available on this platform.`,
-        });
-      }
-      return run("open", ["-a", app.mac.appName, dir], app.label);
-    }
-    if (platform === "win") {
-      if (!app.win?.bin) {
-        return Promise.resolve({
-          ok: false,
-          error: `${app.label} is not available on this platform.`,
-        });
-      }
-      // Open a new console window for the terminal. The directory is passed
-      // via cwd (NOT a cmd argument) so a repo-controlled path never reaches
-      // cmd's parser; `start` inherits that cwd. bin is a trusted catalog value.
-      return run("cmd", ["/c", "start", "", app.win.bin], app.label, {
-        cwd: dir,
-      });
-    }
-    if (!app.linux?.bin) {
-      return Promise.resolve({
-        ok: false,
-        error: `${app.label} is not available on this platform.`,
-      });
-    }
-    return run(app.linux.bin, [dir], app.label);
-  }
-
-  // editor -> open the file itself.
-  if (platform === "mac") {
-    if (!app.mac?.appName) {
-      return Promise.resolve({
-        ok: false,
-        error: `${app.label} is not available on this platform.`,
-      });
-    }
-    return run("open", ["-a", app.mac.appName, absPath], app.label);
-  }
-  if (platform === "win") {
-    if (!app.win?.bin) {
-      return Promise.resolve({
-        ok: false,
-        error: `${app.label} is not available on this platform.`,
-      });
-    }
-    return run(app.win.bin, [absPath], app.label);
-  }
-  if (!app.linux?.bin) {
-    return Promise.resolve({
+  const launcher = launcherOf(app, platform);
+  if (!hasText(launcher)) {
+    return {
       ok: false,
       error: `${app.label} is not available on this platform.`,
+    };
+  }
+  // Terminals open the file's parent directory; an editor opens the file itself.
+  const target = app.kind === "terminal" ? path.dirname(absPath) : absPath;
+  if (platform === "mac") {
+    return await run("open", ["-a", launcher, target], app.label);
+  }
+  if (platform === "win" && app.kind === "terminal") {
+    // Open a new console window for the terminal. The directory is passed
+    // via cwd (NOT a cmd argument) so a repo-controlled path never reaches
+    // cmd's parser; `start` inherits that cwd. bin is a trusted catalog value.
+    return await run("cmd", ["/c", "start", "", launcher], app.label, {
+      cwd: target,
     });
   }
-  return run(app.linux.bin, [absPath], app.label);
+  return await run(launcher, [target], app.label);
 };

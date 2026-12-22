@@ -9,8 +9,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 import { loadConfig, resolveUpdateCheck } from "../generated/config.ts";
 import {
@@ -19,6 +18,7 @@ import {
   scheduleReleaseCheck,
 } from "../generated/update-check.ts";
 import type { UpdateAdvert } from "../generated/update-check.ts";
+import { asRecord, hasText } from "../values.ts";
 
 let packageVersion: string | null | undefined;
 
@@ -28,13 +28,15 @@ export const piExtensionVersion = (): string | null => {
     return packageVersion;
   }
   try {
-    const pkg = JSON.parse(
-      readFileSync(
-        join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"),
-        "utf-8"
+    const version = asRecord(
+      JSON.parse(
+        readFileSync(
+          path.join(import.meta.dirname, "..", "package.json"),
+          "utf-8"
+        )
       )
-    ) as { version?: unknown };
-    packageVersion = typeof pkg.version === "string" ? pkg.version : null;
+    )?.version;
+    packageVersion = typeof version === "string" ? version : null;
   } catch {
     packageVersion = null;
   }
@@ -63,7 +65,7 @@ export const piUpdateAdvert = (
       return {};
     }
     const current = piExtensionVersion();
-    if (!current) {
+    if (!hasText(current)) {
       return {};
     }
     if (!scheduled) {

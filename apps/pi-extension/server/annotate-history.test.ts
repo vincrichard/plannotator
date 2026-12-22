@@ -31,10 +31,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import { deriveAnnotateHistorySlug } from "../generated/annotate-history.ts";
 import { getPlannotatorDataDir } from "../generated/data-dir.ts";
+import { jsonRecord } from "../test-support.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
 
 describe("pi annotate server: folder annotate history", () => {
@@ -85,17 +86,17 @@ describe("pi annotate server: folder annotate history", () => {
   };
 
   afterAll(() => {
-    const historyDir = join(getPlannotatorDataDir(), "history");
+    const historyDir = path.join(getPlannotatorDataDir(), "history");
     for (const project of mintedProjects) {
-      rmSync(join(historyDir, project), { recursive: true, force: true });
+      rmSync(path.join(historyDir, project), { recursive: true, force: true });
     }
   });
 
   test("first open mints one version; reopening in the same session is memoized (no re-snapshot even if the file changes on disk)", async () => {
     const folderPath = mkdtempSync(
-      join(tmpdir(), "plannotator-pi-folder-history-first-open-")
+      path.join(tmpdir(), "plannotator-pi-folder-history-first-open-")
     );
-    const docPath = join(folderPath, "note.md");
+    const docPath = path.join(folderPath, "note.md");
     writeFileSync(docPath, "V1\n", "utf-8");
     const project = uniqueProject("first-open");
 
@@ -112,15 +113,7 @@ describe("pi annotate server: folder annotate history", () => {
       const first = await fetch(
         `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
       );
-      const firstJson = (await first.json()) as {
-        markdown?: string;
-        previousPlan?: string | null;
-        versionInfo?: {
-          version: number;
-          totalVersions: number;
-          project: string;
-        };
-      };
+      const firstJson = await jsonRecord(first);
       expect(firstJson.markdown).toBe("V1\n");
       expect(firstJson.previousPlan).toBeNull();
       expect(firstJson.versionInfo).toEqual({
@@ -140,15 +133,7 @@ describe("pi annotate server: folder annotate history", () => {
       const second = await fetch(
         `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
       );
-      const secondJson = (await second.json()) as {
-        markdown?: string;
-        previousPlan?: string | null;
-        versionInfo?: {
-          version: number;
-          totalVersions: number;
-          project: string;
-        };
-      };
+      const secondJson = await jsonRecord(second);
       // The live document content is always read fresh from disk...
       expect(secondJson.markdown).toBe("V2\n");
       // ...but the history snapshot/diff fields stay exactly what first-open computed.
@@ -162,7 +147,7 @@ describe("pi annotate server: folder annotate history", () => {
       const versions = await fetch(
         `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
       );
-      const versionsJson = (await versions.json()) as { versions: unknown[] };
+      const versionsJson = await jsonRecord(versions);
       expect(versionsJson.versions).toHaveLength(1);
     } finally {
       server.stop();
@@ -171,9 +156,9 @@ describe("pi annotate server: folder annotate history", () => {
 
   test("cross-mode slug continuity: a version saved via single-file flow is served as the baseline when a folder session opens the same path", async () => {
     const folderPath = mkdtempSync(
-      join(tmpdir(), "plannotator-pi-folder-history-cross-mode-")
+      path.join(tmpdir(), "plannotator-pi-folder-history-cross-mode-")
     );
-    const docPath = join(folderPath, "note.md");
+    const docPath = path.join(folderPath, "note.md");
     const project = uniqueProject("cross-mode");
 
     // Single-file session saves "V1" as version 1 for this exact resolved path.
@@ -202,14 +187,7 @@ describe("pi annotate server: folder annotate history", () => {
       const response = await fetch(
         `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
       );
-      const json = (await response.json()) as {
-        previousPlan?: string | null;
-        versionInfo?: {
-          version: number;
-          totalVersions: number;
-          project: string;
-        };
-      };
+      const json = await jsonRecord(response);
       expect(json.previousPlan).toBe("V1\n");
       expect(json.versionInfo).toEqual({
         version: 2,
@@ -220,7 +198,7 @@ describe("pi annotate server: folder annotate history", () => {
       const versionOne = await fetch(
         `${server.url}/api/plan/version?path=${encodeURIComponent(docPath)}&v=1`
       );
-      const versionOneJson = (await versionOne.json()) as { plan?: string };
+      const versionOneJson = await jsonRecord(versionOne);
       expect(versionOneJson.plan).toBe("V1\n");
     } finally {
       server.stop();
@@ -230,9 +208,9 @@ describe("pi annotate server: folder annotate history", () => {
   test("config toggle off: no snapshot, no diff fields, doc still serves", async () => {
     process.env.PLANNOTATOR_ANNOTATE_HISTORY = "0";
     const folderPath = mkdtempSync(
-      join(tmpdir(), "plannotator-pi-folder-history-toggle-off-")
+      path.join(tmpdir(), "plannotator-pi-folder-history-toggle-off-")
     );
-    const docPath = join(folderPath, "note.md");
+    const docPath = path.join(folderPath, "note.md");
     writeFileSync(docPath, "Content\n", "utf-8");
     const project = uniqueProject("toggle-off");
 
@@ -250,7 +228,7 @@ describe("pi annotate server: folder annotate history", () => {
         `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
       );
       expect(response.status).toBe(200);
-      const json = (await response.json()) as Record<string, unknown>;
+      const json = await jsonRecord(response);
       expect(json.markdown).toBe("Content\n");
       expect("previousPlan" in json).toBe(false);
       expect("versionInfo" in json).toBe(false);
@@ -259,10 +237,7 @@ describe("pi annotate server: folder annotate history", () => {
       const versions = await fetch(
         `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
       );
-      const versionsJson = (await versions.json()) as {
-        slug: string | null;
-        versions: unknown[];
-      };
+      const versionsJson = await jsonRecord(versions);
       expect(versionsJson).toEqual({ project, slug: null, versions: [] });
     } finally {
       server.stop();
@@ -271,9 +246,9 @@ describe("pi annotate server: folder annotate history", () => {
 
   test("ineligible file type (HTML) serves as today with no snapshot", async () => {
     const folderPath = mkdtempSync(
-      join(tmpdir(), "plannotator-pi-folder-history-html-")
+      path.join(tmpdir(), "plannotator-pi-folder-history-html-")
     );
-    const docPath = join(folderPath, "page.html");
+    const docPath = path.join(folderPath, "page.html");
     writeFileSync(docPath, "<html><body>Hi</body></html>", "utf-8");
     const project = uniqueProject("html");
 
@@ -291,7 +266,7 @@ describe("pi annotate server: folder annotate history", () => {
         `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
       );
       expect(response.status).toBe(200);
-      const json = (await response.json()) as Record<string, unknown>;
+      const json = await jsonRecord(response);
       expect(json.renderAs).toBe("html");
       expect("previousPlan" in json).toBe(false);
       expect("versionInfo" in json).toBe(false);
@@ -300,10 +275,7 @@ describe("pi annotate server: folder annotate history", () => {
       const versions = await fetch(
         `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
       );
-      const versionsJson = (await versions.json()) as {
-        slug: string | null;
-        versions: unknown[];
-      };
+      const versionsJson = await jsonRecord(versions);
       expect(versionsJson).toEqual({ project, slug: null, versions: [] });
     } finally {
       server.stop();
@@ -312,9 +284,9 @@ describe("pi annotate server: folder annotate history", () => {
 
   test("eligibility matches the single-file plain-text set: .mdx mints a snapshot on first open", async () => {
     const folderPath = mkdtempSync(
-      join(tmpdir(), "plannotator-pi-folder-history-mdx-")
+      path.join(tmpdir(), "plannotator-pi-folder-history-mdx-")
     );
-    const docPath = join(folderPath, "note.mdx");
+    const docPath = path.join(folderPath, "note.mdx");
     writeFileSync(docPath, "MDX content\n", "utf-8");
     const project = uniqueProject("mdx");
 
@@ -331,14 +303,7 @@ describe("pi annotate server: folder annotate history", () => {
       const response = await fetch(
         `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
       );
-      const json = (await response.json()) as {
-        previousPlan?: string | null;
-        versionInfo?: {
-          version: number;
-          totalVersions: number;
-          project: string;
-        };
-      };
+      const json = await jsonRecord(response);
       expect(json.previousPlan).toBeNull();
       expect(json.versionInfo).toEqual({
         version: 1,
@@ -352,9 +317,9 @@ describe("pi annotate server: folder annotate history", () => {
 
   test("cross-mode continuity for config formats: a .yaml with single-file history diffs when opened via its folder", async () => {
     const folderPath = mkdtempSync(
-      join(tmpdir(), "plannotator-pi-folder-history-yaml-")
+      path.join(tmpdir(), "plannotator-pi-folder-history-yaml-")
     );
-    const docPath = join(folderPath, "config.yaml");
+    const docPath = path.join(folderPath, "config.yaml");
     const project = uniqueProject("yaml");
 
     // Single-file session saves "a: 1" as version 1 for this exact path.
@@ -385,14 +350,7 @@ describe("pi annotate server: folder annotate history", () => {
       const response = await fetch(
         `${server.url}/api/doc?path=${encodeURIComponent(docPath)}&doc=1`
       );
-      const json = (await response.json()) as {
-        previousPlan?: string | null;
-        versionInfo?: {
-          version: number;
-          totalVersions: number;
-          project: string;
-        };
-      };
+      const json = await jsonRecord(response);
       expect(json.previousPlan).toBe("a: 1\n");
       expect(json.versionInfo).toEqual({
         version: 2,
@@ -406,9 +364,9 @@ describe("pi annotate server: folder annotate history", () => {
 
   test(".env stays ineligible: no snapshot is minted even though .env.example would be", async () => {
     const folderPath = mkdtempSync(
-      join(tmpdir(), "plannotator-pi-folder-history-env-")
+      path.join(tmpdir(), "plannotator-pi-folder-history-env-")
     );
-    const docPath = join(folderPath, ".env");
+    const docPath = path.join(folderPath, ".env");
     writeFileSync(docPath, "SECRET=1\n", "utf-8");
     const project = uniqueProject("env");
 
@@ -425,7 +383,7 @@ describe("pi annotate server: folder annotate history", () => {
       const response = await fetch(
         `${server.url}/api/doc?path=${encodeURIComponent(docPath)}&doc=1`
       );
-      const json = (await response.json()) as Record<string, unknown>;
+      const json = await jsonRecord(response);
       // Whatever shape /api/doc answers with (.env is not annotatable, so it
       // is never served as a document), no history fields may appear and no
       // snapshot may be written.
@@ -435,10 +393,7 @@ describe("pi annotate server: folder annotate history", () => {
       const versions = await fetch(
         `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
       );
-      const versionsJson = (await versions.json()) as {
-        slug: string | null;
-        versions: unknown[];
-      };
+      const versionsJson = await jsonRecord(versions);
       expect(versionsJson).toEqual({ project, slug: null, versions: [] });
     } finally {
       server.stop();
@@ -447,9 +402,9 @@ describe("pi annotate server: folder annotate history", () => {
 
   test("an unwritable history directory degrades to a plain render, no error propagates", async () => {
     const folderPath = mkdtempSync(
-      join(tmpdir(), "plannotator-pi-folder-history-unwritable-")
+      path.join(tmpdir(), "plannotator-pi-folder-history-unwritable-")
     );
-    const docPath = join(folderPath, "note.md");
+    const docPath = path.join(folderPath, "note.md");
     writeFileSync(docPath, "Content\n", "utf-8");
     const project = uniqueProject("unwritable");
 
@@ -457,9 +412,17 @@ describe("pi annotate server: folder annotate history", () => {
     // pre-creating a plain FILE at that path — mkdirSync(recursive) throws
     // when a target segment exists and is not a directory, on every platform.
     const slug = deriveAnnotateHistorySlug(docPath);
-    const historyProjectDir = join(getPlannotatorDataDir(), "history", project);
+    const historyProjectDir = path.join(
+      getPlannotatorDataDir(),
+      "history",
+      project
+    );
     mkdirSync(historyProjectDir, { recursive: true });
-    writeFileSync(join(historyProjectDir, slug), "not a directory", "utf-8");
+    writeFileSync(
+      path.join(historyProjectDir, slug),
+      "not a directory",
+      "utf-8"
+    );
 
     const server = await startAnnotateServer({
       markdown: "",
@@ -475,7 +438,7 @@ describe("pi annotate server: folder annotate history", () => {
         `${server.url}/api/doc?path=${encodeURIComponent(docPath)}`
       );
       expect(response.status).toBe(200);
-      const json = (await response.json()) as Record<string, unknown>;
+      const json = await jsonRecord(response);
       expect(json.markdown).toBe("Content\n");
       expect("previousPlan" in json).toBe(false);
       expect("versionInfo" in json).toBe(false);
@@ -487,9 +450,9 @@ describe("pi annotate server: folder annotate history", () => {
 
   test("version endpoints: path param serves that file's versions; without path, single-session binding is unchanged; out-of-root path is rejected", async () => {
     const folderPath = mkdtempSync(
-      join(tmpdir(), "plannotator-pi-folder-history-endpoints-")
+      path.join(tmpdir(), "plannotator-pi-folder-history-endpoints-")
     );
-    const docPath = join(folderPath, "note.md");
+    const docPath = path.join(folderPath, "note.md");
     writeFileSync(docPath, "V1\n", "utf-8");
     const project = uniqueProject("endpoints");
 
@@ -507,7 +470,7 @@ describe("pi annotate server: folder annotate history", () => {
       const versionsBefore = await fetch(
         `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
       );
-      expect(await versionsBefore.json()).toEqual({
+      expect(await jsonRecord(versionsBefore)).toEqual({
         project,
         slug: null,
         versions: [],
@@ -516,7 +479,7 @@ describe("pi annotate server: folder annotate history", () => {
         `${server.url}/api/plan/version?path=${encodeURIComponent(docPath)}&v=1`
       );
       expect(versionBefore.status).toBe(404);
-      expect(await versionBefore.json()).toEqual({
+      expect(await jsonRecord(versionBefore)).toEqual({
         error: "No version history",
       });
 
@@ -526,10 +489,7 @@ describe("pi annotate server: folder annotate history", () => {
       const versionsAfter = await fetch(
         `${server.url}/api/plan/versions?path=${encodeURIComponent(docPath)}`
       );
-      const versionsAfterJson = (await versionsAfter.json()) as {
-        slug: string | null;
-        versions: { version: number }[];
-      };
+      const versionsAfterJson = await jsonRecord(versionsAfter);
       expect(versionsAfterJson.slug).not.toBeNull();
       expect(versionsAfterJson.versions).toHaveLength(1);
 
@@ -537,10 +497,13 @@ describe("pi annotate server: folder annotate history", () => {
         `${server.url}/api/plan/version?path=${encodeURIComponent(docPath)}&v=1`
       );
       expect(versionAfter.status).toBe(200);
-      expect(await versionAfter.json()).toEqual({ plan: "V1\n", version: 1 });
+      expect(await jsonRecord(versionAfter)).toEqual({
+        plan: "V1\n",
+        version: 1,
+      });
 
       // A path outside the folder root is rejected the same way /api/doc rejects it.
-      const outsidePath = join(realpathSync(tmpdir()), "outside.md");
+      const outsidePath = path.join(realpathSync(tmpdir()), "outside.md");
       const deniedVersions = await fetch(
         `${server.url}/api/plan/versions?path=${encodeURIComponent(outsidePath)}`
       );
@@ -554,7 +517,7 @@ describe("pi annotate server: folder annotate history", () => {
       // session has no single-file annotateHistory binding (it's a folder
       // session), so both endpoints report "no history" as before.
       const noPathVersions = await fetch(`${server.url}/api/plan/versions`);
-      expect(await noPathVersions.json()).toEqual({
+      expect(await jsonRecord(noPathVersions)).toEqual({
         project,
         slug: null,
         versions: [],

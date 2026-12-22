@@ -2,6 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { createServer } from "node:http";
 
 import { AGENT_TERMINAL_WS_BASE_PATH } from "../generated/agent-terminal.ts";
+import { fromCallback } from "../generated/ai/types.ts";
+import {
+  settled,
+  jsonRecord,
+  requireText,
+  at,
+  requireList,
+} from "../test-support.ts";
 import {
   createNodeAgentTerminalBridge,
   normalizeSpawnOptions,
@@ -100,21 +108,28 @@ describe("pi annotate agent terminal capability", () => {
     });
 
     try {
-      const plan = await fetch(`${server.url}/api/plan`).then((res) =>
-        res.json()
+      const plan = await fetch(`${server.url}/api/plan`).then(
+        async (res) => await jsonRecord(res)
       );
       expect(plan.agentTerminal).toMatchObject({
         enabled: true,
         cwd: "/tmp/plannotator-agent-cwd",
       });
       expect(
-        plan.agentTerminal.wsPath.startsWith(`${AGENT_TERMINAL_WS_BASE_PATH}/`)
+        requireText(at(plan, "agentTerminal", "wsPath")).startsWith(
+          `${AGENT_TERMINAL_WS_BASE_PATH}/`
+        )
       ).toBe(true);
-      expect(plan.agentTerminal.wsPath).not.toBe(AGENT_TERMINAL_WS_BASE_PATH);
-      expect(plan.agentTerminal.agents.length).toBeGreaterThan(0);
+      expect(at(plan, "agentTerminal", "wsPath")).not.toBe(
+        AGENT_TERMINAL_WS_BASE_PATH
+      );
+      expect(
+        requireList(at(plan, "agentTerminal", "agents")).length
+      ).toBeGreaterThan(0);
 
       const message = await websocketRoundTrip(
-        server.url.replace(/^http/u, "ws") + plan.agentTerminal.wsPath,
+        server.url.replace(/^http/u, "ws") +
+          requireText(at(plan, "agentTerminal", "wsPath")),
         { type: "spawn", requestId: "missing-agent", options: {} }
       );
       expect(JSON.parse(message)).toEqual({
@@ -123,12 +138,14 @@ describe("pi annotate agent terminal capability", () => {
         message: "Agent terminal requires a built-in WebTUI agent.",
       });
 
-      await expect(
-        websocketRoundTrip(
-          server.url.replace(/^http/u, "ws") + AGENT_TERMINAL_WS_BASE_PATH,
-          { type: "spawn", requestId: "static-path", options: {} }
+      expect(
+        await settled(
+          websocketRoundTrip(
+            server.url.replace(/^http/u, "ws") + AGENT_TERMINAL_WS_BASE_PATH,
+            { type: "spawn", requestId: "static-path", options: {} }
+          )
         )
-      ).rejects.toThrow("WebSocket failed");
+      ).toThrow("WebSocket failed");
     } finally {
       server.stop();
     }
@@ -144,8 +161,8 @@ describe("pi annotate agent terminal capability", () => {
     });
 
     try {
-      const plan = await fetch(`${server.url}/api/plan`).then((res) =>
-        res.json()
+      const plan = await fetch(`${server.url}/api/plan`).then(
+        async (res) => await jsonRecord(res)
       );
       expect(plan.agentTerminal).toEqual({
         enabled: false,
@@ -157,25 +174,27 @@ describe("pi annotate agent terminal capability", () => {
   });
 });
 
-function websocketRoundTrip(url: string, payload: unknown): Promise<string> {
-  return new Promise((resolve, reject) => {
+const websocketRoundTrip = async (
+  url: string,
+  payload: unknown
+): Promise<string> =>
+  await fromCallback((resolve, reject) => {
     const ws = new WebSocket(url);
     const timer = setTimeout(() => {
       ws.close();
       reject(new Error("Timed out waiting for WebSocket response"));
     }, 5000);
 
-    ws.onopen = () => {
+    ws.addEventListener("open", () => {
       ws.send(JSON.stringify(payload));
-    };
-    ws.onmessage = (event) => {
+    });
+    ws.addEventListener("message", (event) => {
       clearTimeout(timer);
       ws.close();
       resolve(String(event.data));
-    };
-    ws.onerror = () => {
+    });
+    ws.addEventListener("error", () => {
       clearTimeout(timer);
       reject(new Error("WebSocket failed"));
-    };
+    });
   });
-}

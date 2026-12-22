@@ -33,12 +33,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import path from "node:path";
 
 import { getPlannotatorDataDir } from "../generated/data-dir.ts";
 import { parseFeedbackIndex } from "../generated/feedback-archive.ts";
 import type { FeedbackRecord } from "../generated/feedback-archive.ts";
 import { getPlanVersionPath } from "../generated/storage.ts";
+import { jsonRecord } from "../test-support.ts";
+import { hasText, required } from "../values.ts";
 import { detectProjectName } from "./project.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
 import { startPlanReviewServer } from "./server-plan.ts";
@@ -66,7 +68,7 @@ const saved: Record<string, string | undefined> = {};
 const tempDirs: string[] = [];
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -77,14 +79,14 @@ const useTempDataDir = (): string => {
   return dir;
 };
 
-const feedbackDir = (dataDir: string): string => join(dataDir, "feedback");
+const feedbackDir = (dataDir: string): string => path.join(dataDir, "feedback");
 
 const readOnlyIndex = (dataDir: string): FeedbackRecord[] => {
   const projects = readdirSync(feedbackDir(dataDir));
   expect(projects.length).toBe(1);
   return parseFeedbackIndex(
     readFileSync(
-      join(feedbackDir(dataDir), projects[0], "index.jsonl"),
+      path.join(feedbackDir(dataDir), required(projects[0]), "index.jsonl"),
       "utf-8"
     )
   );
@@ -93,7 +95,11 @@ const readOnlyIndex = (dataDir: string): FeedbackRecord[] => {
 const sidecarBody = (dataDir: string, record: FeedbackRecord): string => {
   const projects = readdirSync(feedbackDir(dataDir));
   return readFileSync(
-    join(feedbackDir(dataDir), projects[0], record.recordFile!),
+    path.join(
+      feedbackDir(dataDir),
+      required(projects[0]),
+      required(record.recordFile)
+    ),
     "utf-8"
   );
 };
@@ -112,9 +118,9 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of ENV_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
-      process.env[key] = saved[key]!;
+      process.env[key] = required(saved[key]);
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -126,12 +132,12 @@ afterAll(() => {
   // Remove the annotate history these tests deposited in the real data dir.
   // Runs with the env already restored, so this resolves the same directory
   // generated/storage.ts wrote to.
-  const historyDir = join(getPlannotatorDataDir(), "history");
+  const historyDir = path.join(getPlannotatorDataDir(), "history");
   for (const project of [
     PI_FILE_ANNOTATE_PROJECT,
     PI_STATELESS_ANNOTATE_PROJECT,
   ]) {
-    rmSync(join(historyDir, project), { recursive: true, force: true });
+    rmSync(path.join(historyDir, project), { recursive: true, force: true });
   }
 });
 
@@ -173,20 +179,23 @@ describe("pi feedback archive: code review", () => {
 
       const records = readOnlyIndex(dataDir);
       expect(records.length).toBe(1);
-      expect(records[0].v).toBe(1);
-      expect(records[0].client).toBe("plannotator");
-      expect(records[0].surface).toBe("review");
-      expect(records[0].decision).toBe("feedback");
-      expect(records[0].annotations?.[0].file).toBe("src/parse.ts");
-      expect(records[0].target?.review?.gitRef).toBe("HEAD");
-      expect(records[0].target?.review?.changedFiles).toBe(1);
+      expect(required(records[0]).v).toBe(1);
+      expect(required(records[0]).client).toBe("plannotator");
+      expect(required(records[0]).surface).toBe("review");
+      expect(required(records[0]).decision).toBe("feedback");
+      expect(required(required(records[0]).annotations?.[0]).file).toBe(
+        "src/parse.ts"
+      );
+      expect(required(records[0]).target?.review?.gitRef).toBe("HEAD");
+      expect(required(records[0]).target?.review?.changedFiles).toBe(1);
       // Identity only, never the patch bytes.
       expect(JSON.stringify(records[0])).not.toContain("diff --git");
-      expect(sidecarBody(dataDir, records[0])).toContain(
+      expect(sidecarBody(dataDir, required(records[0]))).toContain(
         "parse() still drops the null case."
       );
 
-      expect((await fetch(`${server.url}/api/draft`)).status).toBe(404);
+      const nextResponse = await fetch(`${server.url}/api/draft`);
+      expect(nextResponse.status).toBe(404);
     } finally {
       server.stop();
     }
@@ -200,12 +209,13 @@ describe("pi feedback archive: code review", () => {
       htmlContent: MINIMAL_HTML,
     });
     try {
-      expect(
-        (await fetch(`${server.url}/api/exit`, { method: "POST" })).status
-      ).toBe(200);
+      const response = await fetch(`${server.url}/api/exit`, {
+        method: "POST",
+      });
+      expect(response.status).toBe(200);
       const records = readOnlyIndex(dataDir);
-      expect(records[0].decision).toBe("dismissed");
-      expect(records[0].recordFile).toBeUndefined();
+      expect(required(records[0]).decision).toBe("dismissed");
+      expect(required(records[0]).recordFile).toBeUndefined();
     } finally {
       server.stop();
     }
@@ -218,13 +228,17 @@ describe("pi feedback archive: code review", () => {
     const dataDir = useTempDataDir();
     // The review project is derived from the review cwd; block exactly that
     // archive directory by planting a FILE where the directory must go.
-    const repoDir = join(
+    const repoDir = path.join(
       makeTempDir("plannotator-pi-feedback-repo-"),
       "widgets"
     );
     mkdirSync(repoDir, { recursive: true });
     mkdirSync(feedbackDir(dataDir), { recursive: true });
-    writeFileSync(join(feedbackDir(dataDir), "widgets"), "blocked", "utf-8");
+    writeFileSync(
+      path.join(feedbackDir(dataDir), "widgets"),
+      "blocked",
+      "utf-8"
+    );
 
     const server = await startReviewServer({
       rawPatch: PATCH,
@@ -252,7 +266,7 @@ describe("pi feedback archive: code review", () => {
       // ...and the draft survives as the recovery copy.
       const draft = await fetch(`${server.url}/api/draft`);
       expect(draft.status).toBe(200);
-      expect(JSON.stringify(await draft.json())).toContain("a1");
+      expect(JSON.stringify(await jsonRecord(draft))).toContain("a1");
     } finally {
       server.stop();
     }
@@ -263,7 +277,7 @@ describe("pi feedback archive: code review", () => {
     // <sessionDir>/pool/pr-<n>; the caller's detected project must win, or
     // every PR review files under `pr-123`.
     const dataDir = useTempDataDir();
-    const poolCwd = join(
+    const poolCwd = path.join(
       makeTempDir("plannotator-pi-feedback-pool-"),
       "pool",
       "pr-123"
@@ -317,7 +331,8 @@ describe("pi feedback archive: code review", () => {
       });
       expect(response.status).toBe(200);
       expect(existsSync(feedbackDir(dataDir))).toBe(false);
-      expect((await fetch(`${server.url}/api/draft`)).status).toBe(404);
+      const nextResponse = await fetch(`${server.url}/api/draft`);
+      expect(nextResponse.status).toBe(404);
     } finally {
       server.stop();
     }
@@ -328,7 +343,7 @@ describe("pi feedback archive: annotate", () => {
   test("a single local file submission is recorded with its file path", async () => {
     const dataDir = useTempDataDir();
     const dir = makeTempDir("plannotator-pi-feedback-doc-");
-    const docPath = join(dir, "notes.md");
+    const docPath = path.join(dir, "notes.md");
     writeFileSync(docPath, "# Notes\n\nBody\n", "utf-8");
     const server = await startAnnotateServer({
       markdown: "# Notes\n\nBody\n",
@@ -347,9 +362,9 @@ describe("pi feedback archive: annotate", () => {
       });
       expect(response.status).toBe(200);
       const records = readOnlyIndex(dataDir);
-      expect(records[0].surface).toBe("annotate");
-      expect(records[0].decision).toBe("feedback");
-      expect(records[0].target?.filePath).toBe(resolve(docPath));
+      expect(required(records[0]).surface).toBe("annotate");
+      expect(required(records[0]).decision).toBe("feedback");
+      expect(required(records[0]).target?.filePath).toBe(path.resolve(docPath));
     } finally {
       server.stop();
     }
@@ -359,7 +374,7 @@ describe("pi feedback archive: annotate", () => {
     const dataDir = useTempDataDir();
     process.env.PLANNOTATOR_ANNOTATE_HISTORY = "0";
     const dir = makeTempDir("plannotator-pi-feedback-stateless-");
-    const docPath = join(dir, "doc.md");
+    const docPath = path.join(dir, "doc.md");
     writeFileSync(docPath, "# Doc\n\nBody\n", "utf-8");
     const server = await startAnnotateServer({
       markdown: "# Doc\n\nBody\n",
@@ -390,8 +405,8 @@ describe("pi feedback archive: plan", () => {
   afterAll(() => {
     for (const { project, slug } of createdSlugs) {
       const versionPath = getPlanVersionPath(project, slug, 1);
-      if (versionPath) {
-        rmSync(join(versionPath, ".."), { recursive: true, force: true });
+      if (hasText(versionPath)) {
+        rmSync(path.join(versionPath, ".."), { recursive: true, force: true });
       }
     }
   });
@@ -417,16 +432,18 @@ describe("pi feedback archive: plan", () => {
 
       const records = readOnlyIndex(dataDir);
       expect(records.length).toBe(1);
-      expect(records[0].surface).toBe("plan");
-      expect(records[0].decision).toBe("denied");
-      expect(records[0].origin).toBe("pi");
+      expect(required(records[0]).surface).toBe("plan");
+      expect(required(records[0]).decision).toBe("denied");
+      expect(required(records[0]).origin).toBe("pi");
 
-      const slug = records[0].target!.slug!;
+      const slug = required(required(required(records[0]).target).slug);
       const project = detectProjectName();
       createdSlugs.push({ project, slug });
 
-      const versionFile = records[0].target!.planVersionFile!;
-      expect(versionFile).toBe(getPlanVersionPath(project, slug, 1));
+      const versionFile = required(
+        required(required(records[0]).target).planVersionFile
+      );
+      expect(versionFile).toBe(required(getPlanVersionPath(project, slug, 1)));
       expect(readFileSync(versionFile, "utf-8")).toContain(heading);
     } finally {
       server.stop();

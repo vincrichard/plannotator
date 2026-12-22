@@ -1,13 +1,14 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
 /**
  * "Ask this session" on Pi: the bridge that turns an Ask AI question into a
  * real turn of the Pi session that opened the browser, driven here by a fake
  * Pi host that emits the same extension events a live session does.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { request as httpRequest } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 import {
   SESSION_ASK_HEADER,
@@ -16,14 +17,22 @@ import {
   SessionBridgeProvider,
 } from "./generated/ai/session-bridge.ts";
 import type { AIMessage } from "./generated/ai/types.ts";
+import { fromCallback, attempts, records } from "./generated/ai/types.ts";
 import {
   createPiSessionBridgeHub,
   PI_INBOX_REMINDER_CUSTOM_TYPE,
   PLANNOTATOR_ASK_CUSTOM_TYPE,
 } from "./pi-session-bridge.ts";
 import { startAnnotateServer } from "./server/server-annotate.ts";
+import {
+  requireText,
+  jsonRecord,
+  asExtensionApi,
+  asExtensionContext,
+} from "./test-support.ts";
+import { isRecord, required } from "./values.ts";
 
-type Handler = (event: any, ctx?: unknown) => unknown;
+type Handler = (event: unknown, ctx?: unknown) => unknown;
 
 interface SentMessage {
   message: {
@@ -32,7 +41,7 @@ interface SentMessage {
     display: boolean;
     details?: { askId?: string };
   };
-  options?: { triggerTurn?: boolean; deliverAs?: string };
+  options: { triggerTurn?: boolean; deliverAs?: string } | undefined;
 }
 
 /** A Pi host: one listener table, one session that is idle or streaming. */
@@ -141,7 +150,7 @@ const fakePi = () => {
   };
 };
 
-function sink() {
+const sink = () => {
   const calls: [string, ...unknown[]][] = [];
   return {
     calls,
@@ -153,15 +162,14 @@ function sink() {
         calls.push(["error", code, message]),
     },
   };
-}
+};
 
 describe("Pi session bridge", () => {
   test("status follows the session: ready, busy while streaming or queued, gone once stale", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     expect(bridge.status()).toBe("ready");
     host.setIdle(false);
     expect(bridge.status()).toBe("busy");
@@ -174,10 +182,9 @@ describe("Pi session bridge", () => {
 
   test("a question becomes a labelled custom message that triggers a turn, and the turn's text streams back", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     bridge.ask(
       { askId: "ask-1", text: "Question text", mode: "turn" },
@@ -186,11 +193,13 @@ describe("Pi session bridge", () => {
     );
 
     expect(host.sent).toHaveLength(1);
-    expect(host.sent[0].message.customType).toBe(PLANNOTATOR_ASK_CUSTOM_TYPE);
-    expect(host.sent[0].message.content).toBe("Question text");
-    expect(host.sent[0].message.display).toBe(true);
-    expect(host.sent[0].message.details?.askId).toBe("ask-1");
-    expect(host.sent[0].options).toEqual({ triggerTurn: true });
+    expect(required(host.sent[0]).message.customType).toBe(
+      PLANNOTATOR_ASK_CUSTOM_TYPE
+    );
+    expect(required(host.sent[0]).message.content).toBe("Question text");
+    expect(required(host.sent[0]).message.display).toBe(true);
+    expect(required(host.sent[0]).message.details?.askId).toBe("ask-1");
+    expect(required(host.sent[0]).options).toEqual({ triggerTurn: true });
 
     // Text from another turn before ours started is not ours.
     host.assistantText("unrelated");
@@ -214,10 +223,9 @@ describe("Pi session bridge", () => {
 
   test("stopping our running turn aborts it; stopping before it started does not touch the session", () => {
     const running = fakePi();
-    const bridge = createPiSessionBridgeHub(running.pi).createBridge(
-      running.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(running.pi)
+    ).createBridge(asExtensionContext(running.ctx), {});
     const controller = new AbortController();
     bridge.ask(
       { askId: "a", text: "t", mode: "turn" },
@@ -229,8 +237,8 @@ describe("Pi session bridge", () => {
     expect(running.aborts).toHaveLength(1);
 
     const queued = fakePi();
-    const hub = createPiSessionBridgeHub(queued.pi);
-    const queuedBridge = hub.createBridge(queued.ctx as never, {});
+    const hub = createPiSessionBridgeHub(asExtensionApi(queued.pi));
+    const queuedBridge = hub.createBridge(asExtensionContext(queued.ctx), {});
     const early = new AbortController();
     queuedBridge.ask(
       { askId: "b", text: "t", mode: "turn" },
@@ -244,10 +252,9 @@ describe("Pi session bridge", () => {
 
   test("a turn stopped in Pi itself, or failing, reports an error rather than an answer", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const stopped = sink();
     bridge.ask(
       { askId: "a", text: "t", mode: "turn" },
@@ -271,8 +278,8 @@ describe("Pi session bridge", () => {
 
   test("an error that Pi retries is not reported: the retried answer streams", () => {
     const host = fakePi();
-    const hub = createPiSessionBridgeHub(host.pi);
-    const bridge = hub.createBridge(host.ctx as never, {});
+    const hub = createPiSessionBridgeHub(asExtensionApi(host.pi));
+    const bridge = hub.createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     bridge.ask(
       { askId: "a", text: "t", mode: "turn" },
@@ -295,8 +302,8 @@ describe("Pi session bridge", () => {
 
   test("an error end on a Pi without agent_settled is reported once the session goes idle", async () => {
     const host = fakePi();
-    const hub = createPiSessionBridgeHub(host.pi);
-    const bridge = hub.createBridge(host.ctx as never, {});
+    const hub = createPiSessionBridgeHub(asExtensionApi(host.pi));
+    const bridge = hub.createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     bridge.ask(
       { askId: "a", text: "t", mode: "turn" },
@@ -305,15 +312,13 @@ describe("Pi session bridge", () => {
     );
     host.startTurn("a");
     host.endRun("error", "bad request");
-    await new Promise((resolve) => {
-      setTimeout(resolve, 300);
-    });
+    await delay(300);
     expect(out.calls).toEqual([]);
     host.setIdle(true);
-    for (let i = 0; i < 40 && out.calls.length === 0; i += 1) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
+    for await (const _attempt of attempts(
+      (index) => index < 40 && out.calls.length === 0
+    )) {
+      await delay(25);
     }
     expect(out.calls).toEqual([["error", "failed", "bad request"]]);
     expect(hub.hasActiveAsk).toBe(false);
@@ -321,8 +326,10 @@ describe("Pi session bridge", () => {
 
   test("a question Pi never starts fails once the session is idle, however long it was busy", async () => {
     const host = fakePi();
-    const hub = createPiSessionBridgeHub(host.pi, { startWatchdogMs: 20 });
-    const bridge = hub.createBridge(host.ctx as never, {});
+    const hub = createPiSessionBridgeHub(asExtensionApi(host.pi), {
+      startWatchdogMs: 20,
+    });
+    const bridge = hub.createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     // Pi is busy (the question was steered into a running turn) past the first check.
     host.setIdle(false);
@@ -331,16 +338,14 @@ describe("Pi session bridge", () => {
       out.sink,
       new AbortController().signal
     );
-    await new Promise((resolve) => {
-      setTimeout(resolve, 60);
-    });
+    await delay(60);
     expect(out.calls).toEqual([]);
     // The turn ends without ever reading it (e.g. the user aborted it in Pi).
     host.setIdle(true);
-    for (let i = 0; i < 40 && out.calls.length === 0; i += 1) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-      });
+    for await (const _attempt of attempts(
+      (index) => index < 40 && out.calls.length === 0
+    )) {
+      await delay(10);
     }
     expect(out.calls.map((call) => call.slice(0, 2))).toEqual([
       ["error", "failed"],
@@ -350,10 +355,9 @@ describe("Pi session bridge", () => {
 
   test("session shutdown mid-answer reports gone, and a second question while one runs is refused", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const first = sink();
     bridge.ask(
       { askId: "a", text: "t", mode: "turn" },
@@ -379,10 +383,9 @@ describe("Pi session bridge", () => {
   // Plannotator as the answer, and a Plannotator Stop aborted their work.
   test("a message the person steers into our run takes it over: streaming stops, Stop and interrupt leave the run alone", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     const controller = new AbortController();
     bridge.ask(
@@ -406,7 +409,7 @@ describe("Pi session bridge", () => {
     ]);
     controller.abort();
     expect(host.aborts).toHaveLength(0);
-    expect(() => bridge.interrupt?.()).toThrow(
+    expect(async () => await bridge.interrupt?.()).toThrow(
       SESSION_ASK_TAKEN_OVER_INTERRUPT_TEXT
     );
     expect(host.aborts).toHaveLength(0);
@@ -420,10 +423,9 @@ describe("Pi session bridge", () => {
 
   test("a triggering custom message from another extension, steered into our run, takes it over", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     bridge.ask(
       { askId: "ask-1", text: "Question text", mode: "turn" },
@@ -445,10 +447,9 @@ describe("Pi session bridge", () => {
   // answer into a "taken over" one.
   test("a follow-up arriving after the answer finished settles the answer as done", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     bridge.ask(
       { askId: "ask-1", text: "Question text", mode: "turn" },
@@ -481,10 +482,9 @@ describe("Pi session bridge", () => {
 
   test("a turn that called tools before the steer is not a finished answer", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     bridge.ask(
       { askId: "ask-1", text: "Question text", mode: "turn" },
@@ -512,10 +512,9 @@ describe("Pi session bridge", () => {
 
   test("the taken-over run stays protected across an error retry until it settles", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     bridge.ask(
       { askId: "ask-1", text: "Question text", mode: "turn" },
       sink().sink,
@@ -530,11 +529,11 @@ describe("Pi session bridge", () => {
     });
     // The person's run errors; Pi retries it (agent.continue) before settling.
     host.endRun("error", "overloaded");
-    expect(() => bridge.interrupt?.()).toThrow(
+    expect(async () => await bridge.interrupt?.()).toThrow(
       SESSION_ASK_TAKEN_OVER_INTERRUPT_TEXT
     );
     host.emit("agent_start", { type: "agent_start" });
-    expect(() => bridge.interrupt?.()).toThrow(
+    expect(async () => await bridge.interrupt?.()).toThrow(
       SESSION_ASK_TAKEN_OVER_INTERRUPT_TEXT
     );
     host.endRun();
@@ -546,10 +545,9 @@ describe("Pi session bridge", () => {
 
   test("a display-only custom message appended at turn_end is not a take-over", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     bridge.ask(
       { askId: "ask-1", text: "Question text", mode: "turn" },
@@ -584,10 +582,9 @@ describe("Pi session bridge", () => {
   // as a take-over it would cut the answer off before it started.
   test("the Inbox's session-start reminder in the run answering our question is not a take-over", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const out = sink();
     bridge.ask(
       { askId: "ask-1", text: "Question text", mode: "turn" },
@@ -613,10 +610,9 @@ describe("Pi session bridge", () => {
 
   test("through the provider: a take-over keeps the partial answer and ends with the note", async () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const provider = new SessionBridgeProvider(bridge, { pollIntervalMs: 5 });
     const session = await provider.createSession({
       context: {
@@ -630,12 +626,12 @@ describe("Pi session bridge", () => {
         messages.push(message);
       }
     })();
-    while (host.sent.length === 0) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 2);
-      });
+    for await (const _attempt of attempts(() => host.sent.length === 0)) {
+      await delay(2);
     }
-    host.startTurn(host.sent[0].message.details!.askId!);
+    host.startTurn(
+      required(required(required(host.sent[0]).message.details).askId)
+    );
     host.assistantText("I meant ");
     host.nextTurn();
     host.emit("message_start", {
@@ -655,10 +651,9 @@ describe("Pi session bridge", () => {
 
   test("interrupt stops the session's own turn", () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     host.setIdle(false);
     void bridge.interrupt?.();
     expect(host.aborts).toHaveLength(1);
@@ -666,10 +661,9 @@ describe("Pi session bridge", () => {
 
   test("through the provider: a busy session waits, then the answer streams", async () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
     const provider = new SessionBridgeProvider(bridge, { pollIntervalMs: 5 });
     const session = await provider.createSession({
       context: {
@@ -686,20 +680,18 @@ describe("Pi session bridge", () => {
         messages.push(message);
       }
     })();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    await delay(20);
     expect(host.sent).toHaveLength(0);
     host.setIdle(true);
-    while (host.sent.length === 0) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 2);
-      });
+    for await (const _attempt of attempts(() => host.sent.length === 0)) {
+      await delay(2);
     }
-    const text = host.sent[0].message.content as string;
+    const text = requireText(required(host.sent[0]).message.content);
     expect(text.startsWith(SESSION_ASK_HEADER)).toBe(true);
     expect(text).toContain("your last message");
-    host.startTurn(host.sent[0].message.details!.askId!);
+    host.startTurn(
+      required(required(required(host.sent[0]).message.details).askId)
+    );
     host.assistantText("I meant Y.");
     host.endTurn();
     await done;
@@ -724,7 +716,7 @@ describe("Pi annotate server with Ask this session", () => {
   ];
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "pn-pi-session-ask-"));
+    dir = mkdtempSync(path.join(tmpdir(), "pn-pi-session-ask-"));
     for (const key of keys) {
       saved[key] = process.env[key];
     }
@@ -732,14 +724,14 @@ describe("Pi annotate server with Ask this session", () => {
     delete process.env.PLANNOTATOR_AI;
     process.env.PLANNOTATOR_REMOTE = "0";
     process.env.PLANNOTATOR_ANNOTATE_HISTORY = "0";
-    process.env.PLANNOTATOR_DATA_DIR = join(dir, "data");
+    process.env.PLANNOTATOR_DATA_DIR = path.join(dir, "data");
   });
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
     for (const key of keys) {
       if (saved[key] === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
         process.env[key] = saved[key];
       }
@@ -748,11 +740,10 @@ describe("Pi annotate server with Ask this session", () => {
 
   test("serves the bridge on /api/ai/*, streams a real turn, and leaves the turn alone on shutdown", async () => {
     const host = fakePi();
-    const bridge = createPiSessionBridgeHub(host.pi).createBridge(
-      host.ctx as never,
-      {}
-    );
-    const file = join(dir, "notes.md");
+    const bridge = createPiSessionBridgeHub(
+      asExtensionApi(host.pi)
+    ).createBridge(asExtensionContext(host.ctx), {});
+    const file = path.join(dir, "notes.md");
     writeFileSync(file, "# Notes\n", "utf-8");
     const server = await startAnnotateServer({
       markdown: "# Notes\n",
@@ -761,62 +752,61 @@ describe("Pi annotate server with Ask this session", () => {
       sessionBridge: bridge,
     });
     try {
-      const caps = (await (
-        await fetch(`${server.url}/api/ai/capabilities`)
-      ).json()) as {
-        providers: {
-          id: string;
-          label?: string;
-          sessionBridge?: { host: string; status: string };
-        }[];
-      };
-      const offered = caps.providers.find((p) => p.sessionBridge);
+      const nextResponse = await fetch(`${server.url}/api/ai/capabilities`);
+      const caps = await jsonRecord(nextResponse);
+      const offered = records(caps.providers).find((p) =>
+        isRecord(p.sessionBridge)
+      );
       expect(offered?.label).toBe("Ask this session · Pi");
       expect(offered?.sessionBridge).toEqual(
         expect.objectContaining({ host: "pi", status: "ready" })
       );
 
-      const { sessionId } = (await (
-        await fetch(`${server.url}/api/ai/session`, {
-          method: "POST",
-          body: JSON.stringify({
-            providerId: offered!.id,
-            context: {
-              mode: "annotate",
-              annotate: { content: "# Notes\n", filePath: file },
-            },
-          }),
-        })
-      ).json()) as { sessionId: string };
+      const thirdResponse = await fetch(`${server.url}/api/ai/session`, {
+        method: "POST",
+        body: JSON.stringify({
+          providerId: required(offered).id,
+          context: {
+            mode: "annotate",
+            annotate: { content: "# Notes\n", filePath: file },
+          },
+        }),
+      });
+      const { sessionId } = await jsonRecord(thirdResponse);
 
       // Same socket, foreign Host header. Refused before the question
       // reaches the session: by the server-wide Host allowlist for a
       // foreign name, and by the bridge's own loopback-and-port check for
       // a loopback name carrying another port.
       const port = Number(new URL(server.url).port);
-      const askWithHost = (hostHeader: string) =>
-        new Promise<{ status: number; body: string }>((resolve, reject) => {
-          const req = httpRequest(
-            {
-              host: "127.0.0.1",
-              port,
-              method: "POST",
-              path: "/api/ai/query",
-              headers: { host: hostHeader, "content-type": "application/json" },
-            },
-            (res) => {
-              let body = "";
-              res.on("data", (chunk) => {
-                body += chunk;
-              });
-              res.on("end", () => {
-                resolve({ status: res.statusCode ?? 0, body });
-              });
-            }
-          );
-          req.on("error", reject);
-          req.end(JSON.stringify({ sessionId, prompt: "injected" }));
-        });
+      const askWithHost = async (hostHeader: string) =>
+        await fromCallback<{ status: number; body: string }>(
+          (resolve, reject) => {
+            const req = httpRequest(
+              {
+                host: "127.0.0.1",
+                port,
+                method: "POST",
+                path: "/api/ai/query",
+                headers: {
+                  host: hostHeader,
+                  "content-type": "application/json",
+                },
+              },
+              (res) => {
+                let body = "";
+                res.on("data", (chunk) => {
+                  body += chunk;
+                });
+                res.on("end", () => {
+                  resolve({ status: res.statusCode ?? 0, body });
+                });
+              }
+            );
+            req.on("error", reject);
+            req.end(JSON.stringify({ sessionId, prompt: "injected" }));
+          }
+        );
       const rebound = await askWithHost(`evil.example:${port}`);
       expect(rebound.status).toBe(403);
       expect(rebound.body).toContain("PLANNOTATOR_ALLOWED_HOSTS");
@@ -830,16 +820,17 @@ describe("Pi annotate server with Ask this session", () => {
         method: "POST",
         body: JSON.stringify({ sessionId, prompt: "Is the title right?" }),
       });
-      while (host.sent.length === 0) {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 2);
-        });
+      for await (const _attempt of attempts(() => host.sent.length === 0)) {
+        await delay(2);
       }
-      expect(host.sent[0].message.content).toContain(file);
-      host.startTurn(host.sent[0].message.details!.askId!);
+      expect(required(host.sent[0]).message.content).toContain(file);
+      host.startTurn(
+        required(required(required(host.sent[0]).message.details).askId)
+      );
       host.assistantText("Yes.");
       host.endTurn();
-      const body = await (await response).text();
+      const resolved = await response;
+      const body = await resolved.text();
       expect(body).toContain('"delta":"Yes."');
       expect(body).toContain('"type":"result"');
 
@@ -849,18 +840,16 @@ describe("Pi annotate server with Ask this session", () => {
         method: "POST",
         body: JSON.stringify({ sessionId, prompt: "And the rest?" }),
       })
-        .then((r) => r.text())
+        .then(async (r) => await r.text())
         .catch(() => "");
-      while (host.sent.length === 1) {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 2);
-        });
+      for await (const _attempt of attempts(() => host.sent.length === 1)) {
+        await delay(2);
       }
-      host.startTurn(host.sent[1].message.details!.askId!);
+      host.startTurn(
+        required(required(required(host.sent[1]).message.details).askId)
+      );
       server.stop();
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
-      });
+      await delay(20);
       expect(host.aborts).toHaveLength(0);
       host.endTurn();
       await pending;

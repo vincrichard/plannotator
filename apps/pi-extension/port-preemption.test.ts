@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
 
 import { normalizeSource } from "../../tests/helpers/source-text.ts";
 import { startServerWithSelfPreemption } from "./plannotator-browser.ts";
+import { settled } from "./test-support.ts";
+
+const portInUse = () => new Error("Port 19432 in use after 5 retries");
 
 // #1159: a fixed-port (remote mode) session whose tab was closed without a
 // decision keeps its server listening in this long-lived pi process, so the
@@ -14,12 +17,10 @@ import { startServerWithSelfPreemption } from "./plannotator-browser.ts";
 // so they stay hermetic and ordering-independent from the registry-backed
 // tests in plannotator-browser.test.ts.
 describe("startServerWithSelfPreemption", () => {
-  const portInUse = () => new Error("Port 19432 in use after 5 retries");
-
   test("passes through a successful start without touching tracked sessions", async () => {
     let stops = 0;
     const result = await startServerWithSelfPreemption(
-      async () => "ok",
+      async () => await Promise.resolve("ok"),
       () => {
         stops += 1;
         return true;
@@ -38,7 +39,7 @@ describe("startServerWithSelfPreemption", () => {
         if (attempts === 1) {
           throw portInUse();
         }
-        return "second";
+        return await Promise.resolve("second");
       },
       () => {
         stops += 1;
@@ -52,15 +53,17 @@ describe("startServerWithSelfPreemption", () => {
 
   test("rethrows port-in-use after a single attempt when no session is tracked", async () => {
     let attempts = 0;
-    await expect(
-      startServerWithSelfPreemption(
-        async () => {
-          attempts += 1;
-          throw portInUse();
-        },
-        () => false
+    expect(
+      await settled(
+        startServerWithSelfPreemption(
+          async () => {
+            attempts += 1;
+            return await Promise.reject(portInUse());
+          },
+          () => false
+        )
       )
-    ).rejects.toThrow("Port 19432 in use after 5 retries");
+    ).toThrow("Port 19432 in use after 5 retries");
     expect(attempts).toBe(1);
   });
 
@@ -73,7 +76,7 @@ describe("startServerWithSelfPreemption", () => {
         if (attempts === 1) {
           throw new Error("Port selection 19432-19442 exhausted");
         }
-        return "second";
+        return await Promise.resolve("second");
       },
       () => {
         stops += 1;
@@ -86,31 +89,33 @@ describe("startServerWithSelfPreemption", () => {
 
   test("rethrows non-port errors without stopping tracked sessions", async () => {
     let stops = 0;
-    await expect(
-      startServerWithSelfPreemption(
-        async () => {
-          throw new Error("File not found");
-        },
-        () => {
-          stops += 1;
-          return true;
-        }
+    expect(
+      await settled(
+        startServerWithSelfPreemption(
+          async () => await Promise.reject(new Error("File not found")),
+          () => {
+            stops += 1;
+            return true;
+          }
+        )
       )
-    ).rejects.toThrow("File not found");
+    ).toThrow("File not found");
     expect(stops).toBe(0);
   });
 
   test("rethrows the second failure when the port is held by another process", async () => {
     let attempts = 0;
-    await expect(
-      startServerWithSelfPreemption(
-        async () => {
-          attempts += 1;
-          throw portInUse();
-        },
-        () => true
+    expect(
+      await settled(
+        startServerWithSelfPreemption(
+          async () => {
+            attempts += 1;
+            return await Promise.reject(portInUse());
+          },
+          () => true
+        )
       )
-    ).rejects.toThrow("Port 19432 in use after 5 retries");
+    ).toThrow("Port 19432 in use after 5 retries");
     expect(attempts).toBe(2);
   });
 });
@@ -121,18 +126,27 @@ describe("startServerWithSelfPreemption", () => {
 describe("self-preemption call sites", () => {
   test("all four server starts in plannotator-browser.ts are wrapped", () => {
     const src = normalizeSource(
-      readFileSync(join(import.meta.dir, "plannotator-browser.ts"), "utf-8")
+      readFileSync(
+        path.join(import.meta.dir, "plannotator-browser.ts"),
+        "utf-8"
+      )
     );
     const count = (needle: string) =>
       src.split(normalizeSource(needle)).length - 1;
     expect(
-      count("await startServerWithSelfPreemption(() => startPlanReviewServer(")
+      count(
+        "await startServerWithSelfPreemption(async () => await startPlanReviewServer("
+      )
     ).toBe(2);
     expect(
-      count("await startServerWithSelfPreemption(() => startReviewServer(")
+      count(
+        "await startServerWithSelfPreemption(async () => await startReviewServer("
+      )
     ).toBe(1);
     expect(
-      count("await startServerWithSelfPreemption(() => startAnnotateServer(")
+      count(
+        "await startServerWithSelfPreemption(async () => await startAnnotateServer("
+      )
     ).toBe(1);
   });
 });
@@ -149,7 +163,10 @@ describe("pi server stop() drains connections", () => {
 
   for (const file of serverFiles) {
     test(`${file} calls closeAllConnections after close`, () => {
-      const src = readFileSync(join(import.meta.dir, "server", file), "utf-8");
+      const src = readFileSync(
+        path.join(import.meta.dir, "server", file),
+        "utf-8"
+      );
       const closeIdx = src.indexOf("server.close();");
       const drainIdx = src.indexOf("server.closeAllConnections?.();");
       expect(closeIdx).toBeGreaterThan(-1);

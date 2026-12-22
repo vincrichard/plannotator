@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import type { ReadableStream as NodeWebStream } from "node:stream/web";
 
 import { isAIEndpointPath } from "../generated/ai/endpoints.ts";
 import { resolveCommandFromWhichOutput } from "../generated/ai/providers/command-path.ts";
 import type { PullSessionBridgeConfig } from "../generated/ai/session-bridge-pull.ts";
 import type { SessionBridge } from "../generated/ai/session-bridge.ts";
 import { isLoopbackHostHeader } from "../generated/loopback-host.ts";
+import { hasText, isRecord } from "../values.ts";
 import { handleApiNotFound, json, toWebRequest } from "./helpers.ts";
 
 export interface PiAIRuntime {
@@ -64,10 +66,10 @@ export const createPiAIRuntime = async (
     // activation (?activate= from a model picker) or the first session — never
     // at startup.
     const discovery = ai.createDeferredModelDiscovery();
-    const deferModelDiscovery = discovery.defer;
+    const deferModelDiscovery = discovery.defer.bind(discovery);
 
     const registerSdkProviders = async (
-      registry: InstanceType<typeof ai.ProviderRegistry>
+      target: InstanceType<typeof ai.ProviderRegistry>
     ): Promise<void> => {
       try {
         await import("../generated/ai/providers/claude-agent-sdk.ts");
@@ -75,9 +77,9 @@ export const createPiAIRuntime = async (
         const provider = await ai.createProvider({
           type: "claude-agent-sdk",
           cwd,
-          ...(claudePath && { claudeExecutablePath: claudePath }),
+          ...(hasText(claudePath) && { claudeExecutablePath: claudePath }),
         });
-        const providerId = registry.register(provider);
+        const providerId = target.register(provider);
         // A Claude session spawns its own `claude`, so it never waits on discovery
         // (~2s, up to 10s): the first Ask AI answer starts at once.
         deferModelDiscovery(providerId, provider, { blockSession: false });
@@ -88,13 +90,13 @@ export const createPiAIRuntime = async (
       try {
         await import("../generated/ai/providers/codex-app-server.ts");
         const codexPath = whichCmd("codex");
-        if (codexPath) {
+        if (hasText(codexPath)) {
           const provider = await ai.createProvider({
             type: "codex-sdk",
             cwd,
             ...(codexPath ? { codexExecutablePath: codexPath } : {}),
           });
-          const providerId = registry.register(provider);
+          const providerId = target.register(provider);
           deferModelDiscovery(providerId, provider);
         }
       } catch {
@@ -104,13 +106,14 @@ export const createPiAIRuntime = async (
       try {
         await import("../generated/ai/providers/pi-sdk-node.ts");
         const piPath = whichCmd("pi");
-        if (piPath) {
-          const provider = await ai.createProvider({
+        if (hasText(piPath)) {
+          const piConfig = {
             type: "pi-sdk",
             cwd,
             piExecutablePath: piPath,
-          } as any);
-          const providerId = registry.register(provider);
+          };
+          const provider = await ai.createProvider(piConfig);
+          const providerId = target.register(provider);
           // Deferred like Codex: fetchModels spawns `pi` (up to 10s), and
           // done eagerly it held every plain /api/ai/capabilities answer
           // until it finished. A Pi session spawns its own `pi` and runs on
@@ -124,12 +127,12 @@ export const createPiAIRuntime = async (
       try {
         await import("../generated/ai/providers/opencode-sdk.ts");
         const opencodePath = whichCmd("opencode");
-        if (opencodePath) {
+        if (hasText(opencodePath)) {
           const provider = await ai.createProvider({
             type: "opencode-sdk",
             cwd,
           });
-          const providerId = registry.register(provider);
+          const providerId = target.register(provider);
           // Deferred like Codex: fetchModels spawns `opencode serve`, so it
           // must NOT run eagerly at startup — that spawned a server on every
           // session for every user with opencode installed, and interrupted
@@ -171,7 +174,7 @@ export const createPiAIRuntime = async (
         ...(catalogRegistry ? { catalogRegistry } : {}),
         sessionManager,
         ...(options.getCwd === undefined ? {} : { getCwd: options.getCwd }),
-        beforeProviderSession: discovery.beforeProviderSession,
+        beforeProviderSession: discovery.beforeProviderSession.bind(discovery),
         authorizeSessionBridgeRequest: (req: Request) =>
           isLoopbackHostHeader(
             req.headers.get("host"),
@@ -194,6 +197,10 @@ export const createPiAIRuntime = async (
   }
 };
 
+/** A response's body stream; Node types the one class twice (global and `node:stream/web`). */
+const isWebStream = (value: unknown): value is NodeWebStream =>
+  isRecord(value) && typeof value.getReader === "function";
+
 export const handlePiAIRequest = async (
   req: IncomingMessage,
   res: ServerResponse,
@@ -209,13 +216,12 @@ export const handlePiAIRequest = async (
     try {
       const webReq = toWebRequest(req);
       const webRes = await handler(webReq);
-      const headers: Record<string, string> = {};
-      webRes.headers.forEach((value, key) => {
-        headers[key] = value;
-      });
-      res.writeHead(webRes.status, headers);
-      if (webRes.body) {
-        const body = Readable.fromWeb(webRes.body as any);
+      res.writeHead(
+        webRes.status,
+        Object.fromEntries(webRes.headers.entries())
+      );
+      if (isWebStream(webRes.body)) {
+        const body = Readable.fromWeb(webRes.body);
         // A client that goes away (Stop, a superseding question, tab close)
         // must cancel the web stream so the endpoint's cancel() aborts the
         // in-flight turn, as it does on the Bun server. `pipe` alone only

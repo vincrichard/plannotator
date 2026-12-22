@@ -12,11 +12,57 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { inOrder } from "../generated/ai/types.ts";
+import { jsonRecord, requireText } from "../test-support.ts";
+import { required } from "../values.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
 
 const MINIMAL_HTML = "<html><body>PLANNOTATOR_APP_SHELL</body></html>";
+
+// realpath: containment realpaths the root but keeps a missing target's
+// lexical path, which on macOS's symlinked tmpdir would never match.
+const siteDir = (label: string) =>
+  realpathSync(
+    mkdtempSync(path.join(tmpdir(), `plannotator-pi-embed-${label}-`))
+  );
+
+const withSession = async (
+  label: string,
+  run: (ctx: { url: string; base: string }) => Promise<void>
+): Promise<void> => {
+  const dir = siteDir(label);
+  const pagePath = path.join(dir, "page.html");
+  // The src is assigned by script from data-src, the shape a serve-time
+  // attribute rewrite cannot reach and the <base href> covers.
+  const html =
+    '<!doctype html><html><head></head><body><iframe data-src="embed.html"></iframe></body></html>';
+  writeFileSync(pagePath, html, "utf-8");
+  writeFileSync(
+    path.join(dir, "embed.html"),
+    "<html><body>EMBEDDED_SIBLING</body></html>",
+    "utf-8"
+  );
+
+  const server = await startAnnotateServer({
+    markdown: "",
+    filePath: pagePath,
+    htmlContent: MINIMAL_HTML,
+    rawHtml: html,
+    renderHtml: true,
+  });
+  try {
+    const response = await fetch(`${server.url}/api/plan`);
+    const plan = await jsonRecord(response);
+    const base = /<base href="(?<href>[^"]+)"/u.exec(requireText(plan.rawHtml))
+      ?.groups?.href;
+    expect(base).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/$/u);
+    await run({ url: server.url, base: required(base) });
+  } finally {
+    server.stop();
+  }
+};
 
 describe("pi annotate server: embedded local documents", () => {
   let savedPort: string | undefined;
@@ -49,47 +95,6 @@ describe("pi annotate server: embedded local documents", () => {
       process.env.PLANNOTATOR_ANNOTATE_HISTORY = savedHistoryFlag;
     }
   });
-
-  // realpath: containment realpaths the root but keeps a missing target's
-  // lexical path, which on macOS's symlinked tmpdir would never match.
-  const siteDir = (label: string) =>
-    realpathSync(mkdtempSync(join(tmpdir(), `plannotator-pi-embed-${label}-`)));
-
-  const withSession = async (
-    label: string,
-    run: (ctx: { url: string; base: string }) => Promise<void>
-  ): Promise<void> => {
-    const dir = siteDir(label);
-    const pagePath = join(dir, "page.html");
-    // The src is assigned by script from data-src, the shape a serve-time
-    // attribute rewrite cannot reach and the <base href> covers.
-    const html =
-      '<!doctype html><html><head></head><body><iframe data-src="embed.html"></iframe></body></html>';
-    writeFileSync(pagePath, html, "utf-8");
-    writeFileSync(
-      join(dir, "embed.html"),
-      "<html><body>EMBEDDED_SIBLING</body></html>",
-      "utf-8"
-    );
-
-    const server = await startAnnotateServer({
-      markdown: "",
-      filePath: pagePath,
-      htmlContent: MINIMAL_HTML,
-      rawHtml: html,
-      renderHtml: true,
-    });
-    try {
-      const plan = (await (await fetch(`${server.url}/api/plan`)).json()) as {
-        rawHtml?: string;
-      };
-      const base = plan.rawHtml?.match(/<base href="([^"]+)"/u)?.[1];
-      expect(base).toMatch(/^\/api\/html-assets\/[0-9a-f]{16}\/$/u);
-      await run({ url: server.url, base: base! });
-    } finally {
-      server.stop();
-    }
-  };
 
   test("serves a sibling document with the sandbox CSP and preserves its query string", async () => {
     await withSession("serve", async ({ url, base }) => {
@@ -125,8 +130,8 @@ describe("pi annotate server: embedded local documents", () => {
   // document 404'd too — and the VS Code extension frames the session URL.
   test("a framed request for the app document still gets the app shell", async () => {
     await withSession("framed-root", async ({ url }) => {
-      for (const path of ["/", "/?x=1"]) {
-        const response = await fetch(`${url}${path}`, {
+      for await (const route of inOrder(["/", "/?x=1"])) {
+        const response = await fetch(`${url}${route}`, {
           headers: { "sec-fetch-dest": "iframe" },
         });
         expect(response.status).toBe(200);
@@ -168,7 +173,10 @@ describe("pi annotate server: embedded local documents", () => {
 
   test("refuses an embed that climbs out of the annotated file's directory", async () => {
     await withSession("escape", async ({ url, base }) => {
-      for (const spelling of ["../../etc/hosts.html", "%2e%2e/secret.html"]) {
+      for await (const spelling of inOrder([
+        "../../etc/hosts.html",
+        "%2e%2e/secret.html",
+      ])) {
         const response = await fetch(`${url}${base}${spelling}`, {
           headers: { "sec-fetch-dest": "iframe" },
         });

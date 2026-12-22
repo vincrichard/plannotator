@@ -29,12 +29,35 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import path from "node:path";
 
+import { fromCallback } from "../generated/ai/types.ts";
 import { getPlannotatorDataDir } from "../generated/data-dir.ts";
+import { jsonRecord, fetchRecord, at } from "../test-support.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
 
 const MINIMAL_HTML = "<html><body>editor</body></html>";
+
+const page = (marker: string) => `<html><body>${marker}</body></html>`;
+
+// realpath so the deleted-file fallback is reachable: containment realpaths
+// the root but keeps a missing target's lexical path, which on a symlinked
+// tmpdir (macOS) would never match.
+const freshDocDir = (label: string) =>
+  realpathSync(
+    mkdtempSync(path.join(tmpdir(), `plannotator-pi-root-html-${label}-`))
+  );
+
+// The old behavior hung forever, so the request is raced against a timeout.
+const withTimeout = async <T>(p: Promise<T>, ms = 5000): Promise<T> =>
+  await Promise.race([
+    p,
+    fromCallback<T>((_, reject) => {
+      setTimeout(() => {
+        reject(new Error(`request did not answer within ${ms}ms`));
+      }, ms);
+    }),
+  ]);
 
 describe("pi annotate server: local rendered-HTML root freshness", () => {
   let savedPort: string | undefined;
@@ -76,23 +99,14 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
   };
 
   afterAll(() => {
-    const historyDir = join(getPlannotatorDataDir(), "history");
+    const historyDir = path.join(getPlannotatorDataDir(), "history");
     for (const project of mintedProjects) {
-      rmSync(join(historyDir, project), { recursive: true, force: true });
+      rmSync(path.join(historyDir, project), { recursive: true, force: true });
     }
   });
 
-  const page = (marker: string) => `<html><body>${marker}</body></html>`;
-  // realpath so the deleted-file fallback is reachable: containment realpaths
-  // the root but keeps a missing target's lexical path, which on a symlinked
-  // tmpdir (macOS) would never match.
-  const freshDocDir = (label: string) =>
-    realpathSync(
-      mkdtempSync(join(tmpdir(), `plannotator-pi-root-html-${label}-`))
-    );
-
   test("/api/share-html shares the root document's current bytes after the file changes on disk", async () => {
-    const pagePath = join(freshDocDir("share"), "page.html");
+    const pagePath = path.join(freshDocDir("share"), "page.html");
     writeFileSync(pagePath, page("STARTUP_VERSION"), "utf-8");
 
     const server = await startAnnotateServer({
@@ -106,18 +120,16 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
 
     try {
       writeFileSync(pagePath, page("REFRESHED_VERSION"), "utf-8");
-      const refreshed = (await (
-        await fetch(
-          `${server.url}/api/share-html?path=${encodeURIComponent(pagePath)}`
-        )
-      ).json()) as { shareHtml: string };
+      const response = await fetch(
+        `${server.url}/api/share-html?path=${encodeURIComponent(pagePath)}`
+      );
+      const refreshed = await jsonRecord(response);
       expect(refreshed.shareHtml).toContain("REFRESHED_VERSION");
       expect(refreshed.shareHtml).not.toContain("STARTUP_VERSION");
 
       unlinkSync(pagePath);
-      const fallback = (await (
-        await fetch(`${server.url}/api/share-html`)
-      ).json()) as { shareHtml: string };
+      const nextResponse = await fetch(`${server.url}/api/share-html`);
+      const fallback = await jsonRecord(nextResponse);
       expect(fallback.shareHtml).toContain("STARTUP_VERSION");
     } finally {
       server.stop();
@@ -128,16 +140,8 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
   // baseline is still the previous version, so the diff is recomputed
   // against the served bytes rather than dropped. Reads never write history.
   test("/api/plan serves the root document's current bytes and recomputes the version diff against them", async () => {
-    const pagePath = join(freshDocDir("plan"), "page.html");
+    const pagePath = path.join(freshDocDir("plan"), "page.html");
     const project = uniqueProject("plan");
-    interface PlanPayload {
-      rawHtml?: string;
-      previousPlan?: string | null;
-      versionInfo?: { version: number };
-      diffCurrent?: string;
-      diffHtml?: string;
-    }
-
     writeFileSync(pagePath, page("V1"), "utf-8");
     const seed = await startAnnotateServer({
       markdown: "",
@@ -158,14 +162,13 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
       renderHtml: true,
       project,
     });
-    const plan = async () =>
-      (await (await fetch(`${server.url}/api/plan`)).json()) as PlanPayload;
+    const plan = async () => await fetchRecord(`${server.url}/api/plan`);
 
     try {
       const startup = await plan();
       expect(startup.rawHtml).toContain("V2");
       expect(startup.previousPlan).toBe(page("V1"));
-      expect(startup.versionInfo?.version).toBe(2);
+      expect(at(startup, "versionInfo", "version")).toBe(2);
       expect(startup.diffHtml).toBeDefined();
 
       writeFileSync(pagePath, page("V3"), "utf-8");
@@ -174,7 +177,7 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
       expect(reloaded.rawHtml).not.toContain("V2");
       // The baseline still names the saved previous version...
       expect(reloaded.previousPlan).toBe(page("V1"));
-      expect(reloaded.versionInfo?.version).toBe(2);
+      expect(at(reloaded, "versionInfo", "version")).toBe(2);
       // ...and the diff describes V1 -> V3, the page actually on screen.
       expect(reloaded.diffCurrent).toBe(page("V3"));
       expect(reloaded.diffHtml).toContain("<ins");
@@ -183,32 +186,29 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
 
       // The in-app Refresh reads the root through /api/doc: the same
       // recomputed diff rides along for the ROOT document only.
-      const refreshed = (await (
-        await fetch(
-          `${server.url}/api/doc?path=${encodeURIComponent(pagePath)}`
-        )
-      ).json()) as PlanPayload & { renderAs?: string };
+      const response = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(pagePath)}`
+      );
+      const refreshed = await jsonRecord(response);
       expect(refreshed.renderAs).toBe("html");
       expect(refreshed.rawHtml).toContain("V3");
       expect(refreshed.previousPlan).toBe(page("V1"));
-      expect(refreshed.versionInfo?.version).toBe(2);
+      expect(at(refreshed, "versionInfo", "version")).toBe(2);
       expect(refreshed.diffHtml).toBe(reloaded.diffHtml);
 
       // A sibling document served through /api/doc carries no version fields.
-      const siblingPath = join(dirname(pagePath), "sibling.html");
+      const siblingPath = path.join(path.dirname(pagePath), "sibling.html");
       writeFileSync(siblingPath, page("SIBLING"), "utf-8");
-      const sibling = (await (
-        await fetch(
-          `${server.url}/api/doc?path=${encodeURIComponent(siblingPath)}`
-        )
-      ).json()) as PlanPayload;
+      const nextResponse = await fetch(
+        `${server.url}/api/doc?path=${encodeURIComponent(siblingPath)}`
+      );
+      const sibling = await jsonRecord(nextResponse);
       expect(sibling.rawHtml).toContain("SIBLING");
       expect(sibling.previousPlan).toBeUndefined();
       expect(sibling.diffHtml).toBeUndefined();
 
-      const versions = (await (
-        await fetch(`${server.url}/api/plan/versions`)
-      ).json()) as { versions: unknown[] };
+      const thirdResponse = await fetch(`${server.url}/api/plan/versions`);
+      const versions = await jsonRecord(thirdResponse);
       expect(versions.versions).toHaveLength(2);
 
       unlinkSync(pagePath);
@@ -228,7 +228,7 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
   const seedTwoVersions = async (
     label: string
   ): Promise<{ pagePath: string; project: string }> => {
-    const pagePath = join(freshDocDir(label), "page.html");
+    const pagePath = path.join(freshDocDir(label), "page.html");
     const project = uniqueProject(label);
     writeFileSync(pagePath, page("V1"), "utf-8");
     const seed = await startAnnotateServer({
@@ -243,24 +243,6 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
     writeFileSync(pagePath, page("V2"), "utf-8");
     return { pagePath, project };
   };
-
-  interface FallbackPayload {
-    rawHtml?: string;
-    previousPlan?: string | null;
-    versionInfo?: { version: number };
-    diffHtml?: string;
-  }
-
-  // The old behavior hung forever, so the request is raced against a timeout.
-  const withTimeout = <T>(p: Promise<T>, ms = 5000): Promise<T> =>
-    Promise.race([
-      p,
-      new Promise<T>((_, reject) => {
-        setTimeout(() => {
-          reject(new Error(`request did not answer within ${ms}ms`));
-        }, ms);
-      }),
-    ]);
 
   test("/api/plan falls back to the startup snapshot (with its version diff) when the root path becomes a directory", async () => {
     const { pagePath, project } = await seedTwoVersions("dir");
@@ -282,17 +264,16 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
       mkdirSync(pagePath);
       const res = await withTimeout(fetch(`${server.url}/api/plan`));
       expect(res.status).toBe(200);
-      const fallback = (await res.json()) as FallbackPayload;
+      const fallback = await jsonRecord(res);
       expect(fallback.rawHtml).toContain("V2");
       expect(fallback.previousPlan).toBe(page("V1"));
-      expect(fallback.versionInfo?.version).toBe(2);
+      expect(at(fallback, "versionInfo", "version")).toBe(2);
       expect(fallback.diffHtml).toBeDefined();
 
       const share = await withTimeout(fetch(`${server.url}/api/share-html`));
       expect(share.status).toBe(200);
-      expect(
-        ((await share.json()) as { shareHtml: string }).shareHtml
-      ).toContain("V2");
+      const shared = await jsonRecord(share);
+      expect(shared.shareHtml).toContain("V2");
       // The fallback is silent to the reviewer, so the reason is logged once
       // per process (path and error), not once per read.
       const rootWarnings = warnings.filter((w) =>
@@ -328,7 +309,7 @@ describe("pi annotate server: local rendered-HTML root freshness", () => {
         chmodSync(pagePath, 0o000);
         const res = await withTimeout(fetch(`${server.url}/api/plan`));
         expect(res.status).toBe(200);
-        const fallback = (await res.json()) as FallbackPayload;
+        const fallback = await jsonRecord(res);
         expect(fallback.rawHtml).toContain("V2");
         expect(fallback.rawHtml).not.toContain("V3");
         expect(fallback.previousPlan).toBe(page("V1"));

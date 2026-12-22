@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import path from "node:path";
 
 import type {
   ExtensionAPI,
@@ -20,86 +20,101 @@ import {
 } from "./assistant-message.ts";
 import {
   getStartupErrorMessage,
-  hasPlanBrowserHtml,
-  hasReviewBrowserHtml,
   loadPlannotatorBrowser,
 } from "./plannotator-browser-runtime.ts";
+import type { PlanReviewDecision } from "./plannotator-browser.ts";
 import type { DiffType, VcsSelection } from "./server.ts";
+import {
+  errorCode,
+  hasText,
+  isJsonObject,
+  isRecord,
+  required,
+} from "./values.ts";
+
+export { getLastAssistantMessageText } from "./assistant-message.ts";
+export {
+  getStartupErrorMessage,
+  hasPlanBrowserHtml,
+  hasReviewBrowserHtml,
+} from "./plannotator-browser-runtime.ts";
 
 type PlannotatorBrowserModule = typeof import("./plannotator-browser.ts");
 
 /** Start a plan-review browser session after loading the browser/server graph on demand. */
-export const startPlanReviewBrowserSession = (
+export const startPlanReviewBrowserSession = async (
   ...args: Parameters<PlannotatorBrowserModule["startPlanReviewBrowserSession"]>
 ): ReturnType<PlannotatorBrowserModule["startPlanReviewBrowserSession"]> =>
-  loadPlannotatorBrowser().then((browser) =>
-    browser.startPlanReviewBrowserSession(...args)
+  await loadPlannotatorBrowser().then(
+    async (browser) => await browser.startPlanReviewBrowserSession(...args)
   );
 
 /** Open a plan review after loading the browser/server graph on demand. */
-export const openPlanReviewBrowser = (
+export const openPlanReviewBrowser = async (
   ...args: Parameters<PlannotatorBrowserModule["openPlanReviewBrowser"]>
 ): ReturnType<PlannotatorBrowserModule["openPlanReviewBrowser"]> =>
-  loadPlannotatorBrowser().then((browser) =>
-    browser.openPlanReviewBrowser(...args)
+  await loadPlannotatorBrowser().then(
+    async (browser) => await browser.openPlanReviewBrowser(...args)
   );
 
 /** Start a code-review browser session after loading the browser/server graph on demand. */
-export const startCodeReviewBrowserSession = (
+export const startCodeReviewBrowserSession = async (
   ...args: Parameters<PlannotatorBrowserModule["startCodeReviewBrowserSession"]>
 ): ReturnType<PlannotatorBrowserModule["startCodeReviewBrowserSession"]> =>
-  loadPlannotatorBrowser().then((browser) =>
-    browser.startCodeReviewBrowserSession(...args)
+  await loadPlannotatorBrowser().then(
+    async (browser) => await browser.startCodeReviewBrowserSession(...args)
   );
 
 /** Open a code review after loading the browser/server graph on demand. */
-export const openCodeReview = (
+export const openCodeReview = async (
   ...args: Parameters<PlannotatorBrowserModule["openCodeReview"]>
 ): ReturnType<PlannotatorBrowserModule["openCodeReview"]> =>
-  loadPlannotatorBrowser().then((browser) => browser.openCodeReview(...args));
+  await loadPlannotatorBrowser().then(
+    async (browser) => await browser.openCodeReview(...args)
+  );
 
 /** Start a markdown-annotation session after loading the browser/server graph on demand. */
-export const startMarkdownAnnotationSession = (
+export const startMarkdownAnnotationSession = async (
   ...args: Parameters<
     PlannotatorBrowserModule["startMarkdownAnnotationSession"]
   >
 ): ReturnType<PlannotatorBrowserModule["startMarkdownAnnotationSession"]> =>
-  loadPlannotatorBrowser().then((browser) =>
-    browser.startMarkdownAnnotationSession(...args)
+  await loadPlannotatorBrowser().then(
+    async (browser) => await browser.startMarkdownAnnotationSession(...args)
   );
 
 /** Open a markdown annotation after loading the browser/server graph on demand. */
-export const openMarkdownAnnotation = (
+export const openMarkdownAnnotation = async (
   ...args: Parameters<PlannotatorBrowserModule["openMarkdownAnnotation"]>
 ): ReturnType<PlannotatorBrowserModule["openMarkdownAnnotation"]> =>
-  loadPlannotatorBrowser().then((browser) =>
-    browser.openMarkdownAnnotation(...args)
+  await loadPlannotatorBrowser().then(
+    async (browser) => await browser.openMarkdownAnnotation(...args)
   );
 
 /** Start a last-message annotation session after loading the browser/server graph on demand. */
-export const startLastMessageAnnotationSession = (
+export const startLastMessageAnnotationSession = async (
   ...args: Parameters<
     PlannotatorBrowserModule["startLastMessageAnnotationSession"]
   >
 ): ReturnType<PlannotatorBrowserModule["startLastMessageAnnotationSession"]> =>
-  loadPlannotatorBrowser().then((browser) =>
-    browser.startLastMessageAnnotationSession(...args)
+  await loadPlannotatorBrowser().then(
+    async (browser) => await browser.startLastMessageAnnotationSession(...args)
   );
 
 /** Open a last-message annotation after loading the browser/server graph on demand. */
-export const openLastMessageAnnotation = (
+export const openLastMessageAnnotation = async (
   ...args: Parameters<PlannotatorBrowserModule["openLastMessageAnnotation"]>
 ): ReturnType<PlannotatorBrowserModule["openLastMessageAnnotation"]> =>
-  loadPlannotatorBrowser().then((browser) =>
-    browser.openLastMessageAnnotation(...args)
+  await loadPlannotatorBrowser().then(
+    async (browser) => await browser.openLastMessageAnnotation(...args)
   );
 
 /** Open the plan archive after loading the browser/server graph on demand. */
-export const openArchiveBrowserAction = (
+export const openArchiveBrowserAction = async (
   ...args: Parameters<PlannotatorBrowserModule["openArchiveBrowserAction"]>
 ): ReturnType<PlannotatorBrowserModule["openArchiveBrowserAction"]> =>
-  loadPlannotatorBrowser().then((browser) =>
-    browser.openArchiveBrowserAction(...args)
+  await loadPlannotatorBrowser().then(
+    async (browser) => await browser.openArchiveBrowserAction(...args)
   );
 
 export const PLANNOTATOR_REQUEST_CHANNEL = "plannotator:request" as const;
@@ -301,7 +316,7 @@ const isPlannotatorAction = (value: unknown): value is PlannotatorAction =>
   value === "archive";
 
 const defaultReviewStatusPath = (): string =>
-  join(homedir(), ".pi", "plannotator-review-status.json");
+  path.join(homedir(), ".pi", "plannotator-review-status.json");
 
 type StoredReviewStatus = Record<string, PlannotatorReviewStatusResult>;
 
@@ -310,22 +325,29 @@ type StoredReviewStatusRead =
   /** The file exists but cannot be read or parsed (torn, hand-edited). */
   | { ok: false; error: string };
 
-const readStoredReviewStatuses = (path: string): StoredReviewStatusRead => {
+/**
+ * Any JSON object counts as the status file: its entries are kept as written,
+ * so a file from another version is never thrown away.
+ */
+const isStoredReviewStatus = (value: unknown): value is StoredReviewStatus =>
+  isJsonObject(value);
+
+const readStoredReviewStatuses = (file: string): StoredReviewStatusRead => {
   let raw: string;
   try {
-    raw = readFileSync(path, "utf-8");
+    raw = readFileSync(file, "utf-8");
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (errorCode(error) === "ENOENT") {
       return { ok: true, statuses: {} };
     }
     return { ok: false, error: describeError(error) };
   }
   try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isStoredReviewStatus(parsed)) {
       return { ok: false, error: "not a JSON object" };
     }
-    return { ok: true, statuses: parsed as StoredReviewStatus };
+    return { ok: true, statuses: parsed };
   } catch (error) {
     return { ok: false, error: describeError(error) };
   }
@@ -337,14 +359,14 @@ const readStoredReviewStatuses = (path: string): StoredReviewStatusRead => {
  * file is removed when either step fails. Exported for tests.
  */
 export const writeReviewStatusesAtomically = (
-  path: string,
+  file: string,
   statuses: StoredReviewStatus
 ): void => {
-  mkdirSync(dirname(path), { recursive: true });
-  const temp = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+  mkdirSync(path.dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
   try {
     writeFileSync(temp, JSON.stringify(statuses, null, 2));
-    renameSync(temp, path);
+    renameSync(temp, file);
   } catch (error) {
     rmSync(temp, { force: true });
     throw error;
@@ -352,36 +374,148 @@ export const writeReviewStatusesAtomically = (
 };
 
 const setStoredReviewStatus = (
-  path: string,
+  file: string,
   reviewId: string,
   status: PlannotatorReviewStatusResult
 ): void => {
-  const read = readStoredReviewStatuses(path);
+  const read = readStoredReviewStatuses(file);
   if (!read.ok) {
     // Never start over from {}: that would wipe every other review's
     // recovery data. Leave the file for a person to look at.
     console.error(
-      `Plannotator: ${path} could not be read (${read.error}); left it as it is and did not record review ${reviewId}.`
+      `Plannotator: ${file} could not be read (${read.error}); left it as it is and did not record review ${reviewId}.`
     );
     return;
   }
   read.statuses[reviewId] = status;
-  writeReviewStatusesAtomically(path, read.statuses);
+  writeReviewStatusesAtomically(file, read.statuses);
 };
 
 const getStoredReviewStatus = (
-  path: string,
+  file: string,
   reviewId: string
 ): PlannotatorReviewStatusResult => {
-  const read = readStoredReviewStatuses(path);
+  const read = readStoredReviewStatuses(file);
   return (
     (read.ok ? read.statuses[reviewId] : undefined) ?? { status: "missing" }
   );
 };
 
-function describeError(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+const describeError = (err: unknown): string =>
+  err instanceof Error ? err.message : String(err);
+
+/** What a caller puts on the request channel: nothing about its payload is trusted yet. */
+type IncomingRequest = {
+  [A in PlannotatorAction]: {
+    action: A;
+    payload?: Partial<PlannotatorRequestMap[A]["payload"]> | null;
+    respond: (response: unknown) => void;
+  };
+}[PlannotatorAction];
+
+type IncomingPayload<A extends PlannotatorAction> = Extract<
+  IncomingRequest,
+  { action: A }
+>["payload"];
+
+const isIncomingRequest = (data: unknown): data is IncomingRequest =>
+  isRecord(data) &&
+  typeof data.respond === "function" &&
+  isPlannotatorAction(data.action);
+
+const annotateForRequest = async (
+  payload: IncomingPayload<"annotate">,
+  ctx: ExtensionContext
+): Promise<PlannotatorResponse<PlannotatorAnnotationResult>> => {
+  if (!hasText(payload?.filePath)) {
+    return {
+      status: "error",
+      error: "Missing filePath for annotate request.",
+    };
+  }
+  const sourceConverted =
+    /\.html?$/iu.test(payload.filePath) ||
+    /^https?:\/\//iu.test(payload.filePath);
+  const result = await openMarkdownAnnotation(
+    ctx,
+    payload.filePath,
+    payload.markdown ?? "",
+    payload.mode ?? "annotate",
+    payload.folderPath,
+    undefined,
+    sourceConverted,
+    payload.gate
+  );
+  return { status: "handled", result };
+};
+
+const annotateLastForRequest = async (
+  payload: IncomingPayload<"annotate-last">,
+  ctx: ExtensionContext
+): Promise<PlannotatorResponse<PlannotatorAnnotationResult>> => {
+  const usePayloadText = hasText(payload?.markdown?.trim());
+  const lastText = usePayloadText
+    ? required(payload?.markdown)
+    : getLastAssistantMessageText(ctx);
+  if (!hasText(lastText)) {
+    return {
+      status: "unavailable",
+      error: "No assistant message found in session.",
+    };
+  }
+  const recent = usePayloadText ? [] : getRecentAssistantMessages(ctx, 25);
+  const pickerMessages = recent.length > 1 ? recent : undefined;
+  const result = await openLastMessageAnnotation(
+    ctx,
+    lastText,
+    payload?.gate,
+    pickerMessages
+  );
+  return { status: "handled", result };
+};
+
+const openCodeReviewForRequest = async (
+  payload: IncomingPayload<"code-review">,
+  ctx: ExtensionContext
+): Promise<PlannotatorResponse<PlannotatorCodeReviewResult>> => {
+  const result = await openCodeReview(ctx, {
+    cwd: payload?.cwd,
+    defaultBranch: payload?.defaultBranch,
+    diffType: payload?.diffType,
+    vcsType: payload?.vcsType,
+    useLocal: payload?.useLocal,
+    prUrl: payload?.prUrl,
+    patchFile: payload?.patchFile,
+  });
+  return { status: "handled", result };
+};
+
+const failureResponse = (error: unknown): PlannotatorResponse<never> => {
+  const message = getStartupErrorMessage(error);
+  return {
+    status: /unavailable|not available/iu.test(message)
+      ? "unavailable"
+      : "error",
+    error: message,
+  };
+};
+
+const reviewResultEvent = (
+  reviewId: string,
+  result: PlanReviewDecision
+): PlannotatorReviewResultEvent => ({
+  reviewId,
+  approved: result.approved,
+  ...(result.feedback === undefined ? {} : { feedback: result.feedback }),
+  ...(result.savedPath === undefined ? {} : { savedPath: result.savedPath }),
+  ...(result.agentSwitch === undefined
+    ? {}
+    : { agentSwitch: result.agentSwitch }),
+  ...(result.permissionMode === undefined
+    ? {}
+    : { permissionMode: result.permissionMode }),
+  ...(result.answersOnly === true ? { answersOnly: true } : {}),
+});
 
 const createActiveSessionContext = () => {
   let currentCtx: ExtensionContext | undefined;
@@ -442,12 +576,9 @@ export const registerPlannotatorEventListeners = (
       );
     }
   };
-  const respond = (
-    request: { respond: (response: never) => void },
-    response: unknown
-  ): void => {
+  const respond = (request: IncomingRequest, response: unknown): void => {
     try {
-      request.respond(response as never);
+      request.respond(response);
     } catch (error) {
       console.error(
         `Plannotator: could not answer a ${PLANNOTATOR_REQUEST_CHANNEL} request: ${describeError(error)}`
@@ -467,217 +598,144 @@ export const registerPlannotatorEventListeners = (
     }
   };
 
+  const readReviewStatus = (
+    payload: IncomingPayload<"review-status">
+  ): PlannotatorResponse<PlannotatorReviewStatusResult> => {
+    const reviewId = payload?.reviewId;
+    if (typeof reviewId !== "string" || !reviewId.trim()) {
+      return {
+        status: "error",
+        error: "Missing reviewId for review-status request.",
+      };
+    }
+    return {
+      status: "handled",
+      result: getStoredReviewStatus(reviewStatusPath, reviewId),
+    };
+  };
+
+  const setPlanMode = async (
+    payload: IncomingPayload<"plan-mode">,
+    ctx: ExtensionContext
+  ): Promise<PlannotatorResponse<PlannotatorPlanModeResult>> => {
+    if (!options.handlePlanMode) {
+      return {
+        status: "unavailable",
+        error: "Plan mode control is not available in this session.",
+      };
+    }
+    const mode = payload?.mode ?? "toggle";
+    if (
+      mode !== "enter" &&
+      mode !== "exit" &&
+      mode !== "toggle" &&
+      mode !== "status"
+    ) {
+      return { status: "error", error: "Invalid plan-mode payload.mode." };
+    }
+    const result = await options.handlePlanMode(mode, ctx);
+    return { status: "handled", result };
+  };
+
+  const reviewPlan = async (
+    payload: IncomingPayload<"plan-review">,
+    ctx: ExtensionContext
+  ): Promise<PlannotatorResponse<PlannotatorPlanReviewStartResult>> => {
+    const planContent = payload?.planContent;
+    if (typeof planContent !== "string" || !planContent.trim()) {
+      return {
+        status: "error",
+        error: "Missing planContent for plan-review request.",
+      };
+    }
+    const session = await startPlanReview(ctx, planContent);
+    storeReviewStatus(session.reviewId, { status: "pending" });
+    session.onDecision((result) => {
+      const reviewResult = reviewResultEvent(session.reviewId, result);
+      // Recorded first, so `review-status` reports it whatever happens next.
+      storeReviewStatus(session.reviewId, {
+        status: "completed",
+        ...reviewResult,
+      });
+      // A replaced session's bus is gone; its replacement asks `review-status`.
+      if (sessionLive) {
+        emitReviewResult(reviewResult);
+      }
+    });
+    return {
+      status: "handled",
+      result: { status: "pending", reviewId: session.reviewId },
+    };
+  };
+
+  const answerRequest = async (
+    request: IncomingRequest
+  ): Promise<PlannotatorResponse<unknown>> => {
+    if (request.action === "review-status") {
+      return readReviewStatus(request.payload);
+    }
+    const ctx = activeSessionContext.get();
+    if (!ctx) {
+      return {
+        status: "unavailable",
+        error: "Plannotator context is not ready yet.",
+      };
+    }
+    switch (request.action) {
+      case "plan-mode": {
+        return await setPlanMode(request.payload, ctx);
+      }
+      case "plan-review": {
+        return await reviewPlan(request.payload, ctx);
+      }
+      case "code-review": {
+        return await openCodeReviewForRequest(request.payload, ctx);
+      }
+      case "annotate": {
+        return await annotateForRequest(request.payload, ctx);
+      }
+      case "annotate-last": {
+        return await annotateLastForRequest(request.payload, ctx);
+      }
+      case "archive": {
+        const result = await openArchiveBrowserAction(
+          ctx,
+          request.payload?.customPlanPath
+        );
+        return { status: "handled", result };
+      }
+      default: {
+        // Unreachable: isIncomingRequest admits only the actions above.
+        const unknownRequest: never = request;
+        return unknownRequest;
+      }
+    }
+  };
+
+  const handleRequest = async (data: unknown): Promise<void> => {
+    if (!isIncomingRequest(data)) {
+      return;
+    }
+    let response: PlannotatorResponse<unknown>;
+    try {
+      response = await answerRequest(data);
+    } catch (error) {
+      response = failureResponse(error);
+    }
+    respond(data, response);
+  };
+
   // Plannotator event requests are handled against the latest active session.
   // The active context is intentionally session-scoped and replaced on each session_start.
   pi.on("session_start", async (_event, ctx) => {
     sessionLive = true;
     activeSessionContext.set(ctx);
+    await Promise.resolve();
   });
   pi.on("session_shutdown", () => {
     sessionLive = false;
   });
-  pi.events.on(PLANNOTATOR_REQUEST_CHANNEL, async (data) => {
-    const request = data as Partial<PlannotatorRequest> | null;
-    const ctx = activeSessionContext.get();
-
-    if (
-      !request ||
-      typeof request.respond !== "function" ||
-      !isPlannotatorAction(request.action)
-    ) {
-      return;
-    }
-    const answer = (response: unknown) => {
-      respond(request as { respond: (response: never) => void }, response);
-    };
-
-    try {
-      if (request.action === "review-status") {
-        const reviewId = request.payload?.reviewId;
-        if (typeof reviewId !== "string" || !reviewId.trim()) {
-          answer({
-            status: "error",
-            error: "Missing reviewId for review-status request.",
-          });
-          return;
-        }
-        answer({
-          status: "handled",
-          result: getStoredReviewStatus(reviewStatusPath, reviewId),
-        });
-        return;
-      }
-
-      if (!ctx) {
-        answer({
-          status: "unavailable",
-          error: "Plannotator context is not ready yet.",
-        });
-        return;
-      }
-
-      switch (request.action) {
-        case "plan-mode": {
-          if (!options.handlePlanMode) {
-            answer({
-              status: "unavailable",
-              error: "Plan mode control is not available in this session.",
-            });
-            return;
-          }
-          const mode = request.payload?.mode ?? "toggle";
-          if (
-            mode !== "enter" &&
-            mode !== "exit" &&
-            mode !== "toggle" &&
-            mode !== "status"
-          ) {
-            answer({
-              status: "error",
-              error: "Invalid plan-mode payload.mode.",
-            });
-            return;
-          }
-          const result = await options.handlePlanMode(mode, ctx);
-          answer({ status: "handled", result });
-          return;
-        }
-        case "plan-review": {
-          const planContent = request.payload?.planContent;
-          if (typeof planContent !== "string" || !planContent.trim()) {
-            answer({
-              status: "error",
-              error: "Missing planContent for plan-review request.",
-            });
-            return;
-          }
-          const session = await startPlanReview(ctx, planContent);
-          storeReviewStatus(session.reviewId, { status: "pending" });
-          session.onDecision((result) => {
-            const reviewResult = {
-              reviewId: session.reviewId,
-              approved: result.approved,
-              ...(result.feedback === undefined
-                ? {}
-                : { feedback: result.feedback }),
-              ...(result.savedPath === undefined
-                ? {}
-                : { savedPath: result.savedPath }),
-              ...(result.agentSwitch === undefined
-                ? {}
-                : { agentSwitch: result.agentSwitch }),
-              ...(result.permissionMode === undefined
-                ? {}
-                : { permissionMode: result.permissionMode }),
-              ...(result.answersOnly ? { answersOnly: true } : {}),
-            } satisfies PlannotatorReviewResultEvent;
-            // Recorded first, so `review-status` reports it whatever happens next.
-            storeReviewStatus(session.reviewId, {
-              status: "completed",
-              ...reviewResult,
-            });
-            // A replaced session's bus is gone; its replacement asks `review-status`.
-            if (!sessionLive) {
-              return;
-            }
-            emitReviewResult(reviewResult);
-          });
-          answer({
-            status: "handled",
-            result: {
-              status: "pending",
-              reviewId: session.reviewId,
-            },
-          });
-          return;
-        }
-        case "code-review": {
-          const result = await openCodeReview(ctx, {
-            cwd: request.payload?.cwd,
-            defaultBranch: request.payload?.defaultBranch,
-            diffType: request.payload?.diffType,
-            vcsType: request.payload?.vcsType,
-            useLocal: request.payload?.useLocal,
-            prUrl: request.payload?.prUrl,
-            patchFile: request.payload?.patchFile,
-          });
-          answer({ status: "handled", result });
-          return;
-        }
-        case "annotate": {
-          const { payload } = request;
-          if (!payload?.filePath) {
-            answer({
-              status: "error",
-              error: "Missing filePath for annotate request.",
-            });
-            return;
-          }
-          const sourceConverted =
-            /\.html?$/iu.test(payload.filePath) ||
-            /^https?:\/\//iu.test(payload.filePath);
-          const result = await openMarkdownAnnotation(
-            ctx,
-            payload.filePath,
-            payload.markdown ?? "",
-            payload.mode ?? "annotate",
-            payload.folderPath,
-            undefined,
-            sourceConverted,
-            payload.gate
-          );
-          answer({ status: "handled", result });
-          return;
-        }
-        case "annotate-last": {
-          const { payload } = request;
-          const usePayloadText = !!payload?.markdown?.trim();
-          const lastText = usePayloadText
-            ? payload!.markdown!
-            : getLastAssistantMessageText(ctx);
-          if (!lastText) {
-            answer({
-              status: "unavailable",
-              error: "No assistant message found in session.",
-            });
-            return;
-          }
-          const recent = usePayloadText
-            ? []
-            : getRecentAssistantMessages(ctx, 25);
-          const pickerMessages = recent.length > 1 ? recent : undefined;
-          const result = await openLastMessageAnnotation(
-            ctx,
-            lastText,
-            payload?.gate,
-            pickerMessages
-          );
-          answer({ status: "handled", result });
-          return;
-        }
-        case "archive": {
-          const result = await openArchiveBrowserAction(
-            ctx,
-            request.payload?.customPlanPath
-          );
-          answer({ status: "handled", result });
-          return;
-        }
-      }
-    } catch (error) {
-      const message = getStartupErrorMessage(error);
-      if (/unavailable|not available/iu.test(message)) {
-        answer({ status: "unavailable", error: message });
-        return;
-      }
-      answer({ status: "error", error: message });
-    }
+  pi.events.on(PLANNOTATOR_REQUEST_CHANNEL, (data) => {
+    void handleRequest(data);
   });
-};
-
-export {
-  getLastAssistantMessageText,
-  hasPlanBrowserHtml,
-  hasReviewBrowserHtml,
-  getStartupErrorMessage,
 };

@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import * as http from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { inOrder, fromCallback } from "./generated/ai/types.ts";
 import { loadConfig } from "./generated/config.ts";
 import { startReviewServer } from "./server.ts";
 
@@ -28,7 +29,9 @@ beforeEach(() => {
   for (const key of KEYS) {
     saved[key] = process.env[key];
   }
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-vscode-proxy-writes-"));
+  dataDir = mkdtempSync(
+    path.join(tmpdir(), "plannotator-pi-vscode-proxy-writes-")
+  );
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   process.env.PLANNOTATOR_REMOTE = "0";
   delete process.env.PLANNOTATOR_PORT;
@@ -37,7 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
@@ -45,15 +48,15 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-const send = (
+const send = async (
   url: string,
-  path: string,
+  route: string,
   headers: Record<string, string>,
   body: string
 ): Promise<number> =>
-  new Promise((resolve, reject) => {
+  await fromCallback((resolve, reject) => {
     const req = http.request(
-      new URL(path, url),
+      new URL(route, url),
       { method: "POST", headers: { "content-type": "text/plain", ...headers } },
       (res) => {
         res.resume();
@@ -86,20 +89,20 @@ describe("write endpoints behind the VS Code cookie proxy (Pi review server)", (
         { origin: "http://127.0.0.1:9999", "sec-fetch-site": "same-site" },
         { origin: "null", "sec-fetch-site": "same-origin" },
       ];
-      for (const headers of foreign) {
-        for (const [path, body] of WRITES) {
+      for await (const headers of inOrder(foreign)) {
+        for await (const [route, body] of inOrder(WRITES)) {
           expect([
-            path,
+            route,
             headers.origin,
-            await send(server.url, path, { host, ...headers }, body),
-          ]).toEqual([path, headers.origin, 403]);
+            await send(server.url, route, { host, ...headers }, body),
+          ]).toEqual([route, headers.origin, 403]);
         }
       }
       expect(loadConfig()).toEqual({});
-      for (const [path, body] of WRITES) {
+      for await (const [route, body] of inOrder(WRITES)) {
         const status = await send(
           server.url,
-          path,
+          route,
           {
             host,
             origin: "http://127.0.0.1:53111",
@@ -107,7 +110,7 @@ describe("write endpoints behind the VS Code cookie proxy (Pi review server)", (
           },
           body
         );
-        expect([path, status === 403]).toEqual([path, false]);
+        expect([route, status === 403]).toEqual([route, false]);
       }
       expect(loadConfig().agentTool).toBe(true);
     } finally {

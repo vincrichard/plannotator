@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import path from "node:path";
+
+import { required } from "./values.ts";
 
 /**
  * This package is distributed and executed as raw TypeScript through jiti
@@ -18,7 +20,7 @@ import { join } from "node:path";
 const ROOT = import.meta.dir;
 const SKIP_DIRS = new Set(["node_modules", "dist", ".git"]);
 const RELATIVE_SPECIFIER =
-  /(?:from\s+|import\s*\(\s*|import\s+)(["'])(\.\.?\/[^"']+)\1/gu;
+  /(?:from\s+|import\s*\(\s*|import\s+)(?<quote>["'])(?<specifier>\.\.?\/[^"']+)\k<quote>/gu;
 
 const isInexactTypeScriptSpecifier = (specifier: string): boolean =>
   /\.(?:c|m)?js$/u.test(specifier) || !/\.[^/]+$/u.test(specifier);
@@ -28,7 +30,7 @@ const collectTsFiles = (dir: string, out: string[] = []): string[] => {
     if (SKIP_DIRS.has(name)) {
       continue;
     }
-    const full = join(dir, name);
+    const full = path.join(dir, name);
     if (statSync(full).isDirectory()) {
       collectTsFiles(full, out);
     } else if (name.endsWith(".ts") || name.endsWith(".tsx")) {
@@ -45,7 +47,7 @@ test("relative import specifiers name the .ts files that actually ship", () => {
     let match: RegExpExecArray | null;
     RELATIVE_SPECIFIER.lastIndex = 0;
     while ((match = RELATIVE_SPECIFIER.exec(text))) {
-      const specifier = match[2];
+      const specifier = required(match.groups?.specifier);
       if (isInexactTypeScriptSpecifier(specifier)) {
         offenders.push(`${file.slice(ROOT.length + 1)} -> ${specifier}`);
       }

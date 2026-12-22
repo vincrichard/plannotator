@@ -6,6 +6,8 @@ import {
   occupyConsecutivePorts,
 } from "../../../tests/helpers/ports.ts";
 import { startServerWithSelfPreemption } from "../plannotator-browser.ts";
+import { settled, jsonRecord, at } from "../test-support.ts";
+import { required } from "../values.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
 
 // A local Pi with PLANNOTATOR_PORT set binds every review on ONE port, and an
@@ -34,7 +36,7 @@ afterEach(() => {
 
 const reserveFreePort = async (): Promise<number> => {
   const { start, servers } = await occupyConsecutivePorts(1);
-  await closeServer(servers[0]);
+  await closeServer(required(servers[0]));
   return start;
 };
 
@@ -55,19 +57,19 @@ describe("Pi annotate on a fixed local port", () => {
 
     const first = await startAnnotateServer(annotateOptions("first"));
     try {
-      const plan = await fetch(`${first.url}/api/plan`).then((res) =>
-        res.json()
+      const plan = await fetch(`${first.url}/api/plan`).then(
+        async (res) => await jsonRecord(res)
       );
       // The agent terminal (the WebSocket server) is what used to crash.
-      expect(plan.agentTerminal.enabled).toBe(true);
+      expect(at(plan, "agentTerminal", "enabled")).toBe(true);
 
-      await expect(
-        startAnnotateServer(annotateOptions("second"))
-      ).rejects.toThrow(`Port ${process.env.PLANNOTATOR_PORT} in use`);
+      expect(
+        await settled(startAnnotateServer(annotateOptions("second")))
+      ).toThrow(`Port ${process.env.PLANNOTATOR_PORT} in use`);
 
       // The open session is untouched by the failed start.
-      const again = await fetch(`${first.url}/api/plan`).then((res) =>
-        res.json()
+      const again = await fetch(`${first.url}/api/plan`).then(
+        async (res) => await jsonRecord(res)
       );
       expect(again.plan).toBe("# first");
     } finally {
@@ -85,7 +87,7 @@ describe("Pi annotate on a fixed local port", () => {
     const first = await startAnnotateServer(annotateOptions("first"));
     let stoppedFirst = 0;
     const second = await startServerWithSelfPreemption(
-      () => startAnnotateServer(annotateOptions("second")),
+      async () => await startAnnotateServer(annotateOptions("second")),
       () => {
         stoppedFirst += 1;
         first.stop();
@@ -95,11 +97,11 @@ describe("Pi annotate on a fixed local port", () => {
     try {
       expect(stoppedFirst).toBe(1);
       expect(second.port).toBe(port);
-      const plan = await fetch(`${second.url}/api/plan`).then((res) =>
-        res.json()
+      const plan = await fetch(`${second.url}/api/plan`).then(
+        async (res) => await jsonRecord(res)
       );
       expect(plan.plan).toBe("# second");
-      expect(plan.agentTerminal.enabled).toBe(true);
+      expect(at(plan, "agentTerminal", "enabled")).toBe(true);
     } finally {
       second.stop();
       first.stop();

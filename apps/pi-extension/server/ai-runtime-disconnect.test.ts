@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
+
+import { hasText, required } from "../values.ts";
 
 const tempDirs: string[] = [];
 
@@ -17,14 +19,16 @@ describe("handlePiAIRequest client disconnect", () => {
   // a client disconnect on the response, so the check runs in a real Node.
   const node = Bun.which("node");
 
-  test.skipIf(!node)(
+  test.skipIf(!hasText(node))(
     "cancels the endpoint's stream when the browser goes away mid-answer",
     async () => {
-      const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-ai-disconnect-"));
+      const dir = mkdtempSync(
+        path.join(tmpdir(), "plannotator-pi-ai-disconnect-")
+      );
       tempDirs.push(dir);
-      const runner = join(dir, "runner.mjs");
+      const runner = path.join(dir, "runner.mjs");
       const runtimeUrl = pathToFileURL(
-        join(import.meta.dir, "ai-runtime.ts")
+        path.join(import.meta.dir, "ai-runtime.ts")
       ).href;
       writeFileSync(
         runner,
@@ -57,7 +61,7 @@ describe("handlePiAIRequest client disconnect", () => {
 			process.exit(0);
 		`
       );
-      const proc = Bun.spawn([node!, runner], {
+      const proc = Bun.spawn([required(node), runner], {
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -67,7 +71,7 @@ describe("handlePiAIRequest client disconnect", () => {
         proc.exited,
       ]);
       expect(exitCode, stderr).toBe(0);
-      expect(JSON.parse(stdout.trim().split("\n").at(-1)!)).toEqual({
+      expect(JSON.parse(required(stdout.trim().split("\n").at(-1)))).toEqual({
         cancelled: true,
       });
     },

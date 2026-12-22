@@ -1,71 +1,8 @@
 import { spawn } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
-import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
-import { basename, resolve as resolvePath } from "node:path";
-
-import {
-  likelyAppHtmlEncoding,
-  prewarmAppHtml,
-} from "../generated/app-html.ts";
-import {
-  agentToolSaveFailed,
-  loadConfig,
-  saveConfig,
-  detectGitUser,
-  getServerConfig,
-  parseReviewAnalysisConfig,
-  resolveAIEnabled,
-  resolveSharingEnabled,
-  resolveClaudeSandbox,
-  resolveCursorSandbox,
-  resolveFeedbackHistory,
-  resolveGuideHistory,
-  resolveGuideShareUrl,
-  resolveGitRemoteCheck,
-  resolveReviewProgress,
-} from "../generated/config.ts";
-import { contentHash } from "../generated/draft.ts";
-import { isFaviconStyle } from "../generated/favicon.ts";
-import type { FaviconStyle } from "../generated/favicon.ts";
-import {
-  appendFeedbackRecord,
-  countChangedFiles,
-  deriveFeedbackProject,
-} from "../generated/feedback-archive.ts";
-import type {
-  FeedbackDecision,
-  FeedbackReviewTarget,
-} from "../generated/feedback-archive.ts";
-import {
-  countUnsentDraftComments,
-  hostSessionClosedEvent,
-} from "../generated/host-control.ts";
-import { isSameOriginOrNoOrigin } from "../generated/request-origin.ts";
-import { getExtraMarkdownExtensions } from "../generated/resolve-file.ts";
-import {
-  createReviewDraftSession,
-  prDraftTargetKey,
-} from "../generated/review-draft.ts";
-import type { ReviewDraftKeys } from "../generated/review-draft.ts";
-import { createReviewTurnPins } from "../generated/review-turn.ts";
-import {
-  checkServerSession,
-  createServerSessionNonce,
-  serverSessionMismatchBody,
-} from "../generated/server-session.ts";
-import { SingleFlight } from "../generated/single-flight.ts";
-import { currentPiHost } from "../pi-host.ts";
-import { handleHostControl, resolveHostControlToken } from "./host-control.ts";
-import type { HostControl } from "./host-control.ts";
-import { createRequestHostGuard } from "./request-host-guard.ts";
-import { piUpdateAdvert } from "./update-advert.ts";
-
-export type {
-  DiffOption,
-  DiffType,
-  GitContext,
-} from "../generated/review-core.ts";
+import path from "node:path";
 
 import {
   REVIEW_OUTPUT_FAILED,
@@ -79,6 +16,11 @@ import {
 } from "../generated/agent-review-message.ts";
 import type { WorkspaceReviewPromptContext } from "../generated/agent-review-message.ts";
 import type { SessionBridge } from "../generated/ai/session-bridge.ts";
+import { fromCallback } from "../generated/ai/types.ts";
+import {
+  likelyAppHtmlEncoding,
+  prewarmAppHtml,
+} from "../generated/app-html.ts";
 import {
   CallFlowInstallCoordinator,
   callFlowInstallOriginAllowed,
@@ -124,6 +66,34 @@ import {
 } from "../generated/commit-history.ts";
 import type { CommitDiffInfo } from "../generated/commit-history.ts";
 import {
+  agentToolSaveFailed,
+  loadConfig,
+  saveConfig,
+  detectGitUser,
+  getServerConfig,
+  parseReviewAnalysisConfig,
+  resolveAIEnabled,
+  resolveSharingEnabled,
+  resolveClaudeSandbox,
+  resolveCursorSandbox,
+  resolveFeedbackHistory,
+  resolveGuideHistory,
+  resolveGuideShareUrl,
+  resolveGitRemoteCheck,
+  resolveReviewProgress,
+} from "../generated/config.ts";
+import { contentHash } from "../generated/draft.ts";
+import { isFaviconStyle } from "../generated/favicon.ts";
+import {
+  appendFeedbackRecord,
+  countChangedFiles,
+  deriveFeedbackProject,
+} from "../generated/feedback-archive.ts";
+import type {
+  FeedbackDecision,
+  FeedbackReviewTarget,
+} from "../generated/feedback-archive.ts";
+import {
   detectGeneratedFiles,
   detectGeneratedFilesByName,
 } from "../generated/generated-files.ts";
@@ -163,6 +133,10 @@ import {
   updateGuideShare,
 } from "../generated/guide-store.ts";
 import { GUIDE_VIEWER_MANIFEST } from "../generated/guide-viewer-manifest.ts";
+import {
+  countUnsentDraftComments,
+  hostSessionClosedEvent,
+} from "../generated/host-control.ts";
 import { resolveOpenInTarget } from "../generated/html-assets-node.ts";
 import { canonicalizeJjCommitDiffType } from "../generated/jj-core.ts";
 import {
@@ -175,7 +149,7 @@ import {
   makeMarkerNonce,
   extractMarkerNonce,
 } from "../generated/marker-review.ts";
-import type { MarkerEngineId } from "../generated/marker-review.ts";
+import type { MarkerEngine } from "../generated/marker-review.ts";
 import {
   readContainedText,
   readPatchBackedFile,
@@ -216,7 +190,10 @@ import type {
   PRListItem,
   PRRef,
   PRReviewFileComment,
+  PRStackTree,
 } from "../generated/pr-types.ts";
+import { isSameOriginOrNoOrigin } from "../generated/request-origin.ts";
+import { getExtraMarkdownExtensions } from "../generated/resolve-file.ts";
 import {
   detectRemoteDefaultInfo,
   nextRemoteBaseCheckInterval,
@@ -244,6 +221,11 @@ import type {
   FileBytesRead,
 } from "../generated/review-core.ts";
 import {
+  createReviewDraftSession,
+  prDraftTargetKey,
+} from "../generated/review-draft.ts";
+import type { ReviewDraftKeys } from "../generated/review-draft.ts";
+import {
   REVIEW_IMAGE_ENDPOINT,
   REVIEW_IMAGE_READ_CONCURRENCY,
   createConcurrencyLimiter,
@@ -266,6 +248,7 @@ import {
   listAllSkills,
   enableReviewSkill,
 } from "../generated/review-skill-loader.ts";
+import { createReviewTurnPins } from "../generated/review-turn.ts";
 import type {
   WorkspaceReviewSession,
   WorkspaceDiffType,
@@ -284,15 +267,31 @@ import {
   SemanticDiffResponseCache,
 } from "../generated/semantic-diff.ts";
 import {
+  checkServerSession,
+  createServerSessionNonce,
+  serverSessionMismatchBody,
+} from "../generated/server-session.ts";
+import { SingleFlight } from "../generated/single-flight.ts";
+import {
   createTourSession,
   TOUR_EMPTY_OUTPUT_ERROR,
 } from "../generated/tour-review.ts";
 import { resolvePoolCwd } from "../generated/worktree-pool.ts";
 import type { WorktreePool } from "../generated/worktree-pool.ts";
+import { currentPiHost } from "../pi-host.ts";
+import {
+  hasText,
+  isJsonObject,
+  isList,
+  leadingInteger,
+  nonEmpty,
+  required,
+} from "../values.ts";
 import {
   createAgentJobHandler,
   whichCmd as commandExists,
 } from "./agent-jobs.ts";
+import type { BuiltJobCommand } from "./agent-jobs.ts";
 import { createPiAIRuntime, handlePiAIRequest } from "./ai-runtime.ts";
 import { createEditorAnnotationHandler } from "./annotations.ts";
 import { createExternalAnnotationHandler } from "./external-annotations.ts";
@@ -311,9 +310,10 @@ import {
   parseBody,
   parseJsonBody,
   readBody,
-  requestUrl,
   send,
 } from "./helpers.ts";
+import { handleHostControl, resolveHostControlToken } from "./host-control.ts";
+import type { HostControl } from "./host-control.ts";
 import {
   buildAdvertisedUrl,
   isRemoteSession,
@@ -337,6 +337,10 @@ import {
   submitPRReview,
 } from "./pr.ts";
 import { getRepoInfo } from "./project.ts";
+import { createRoutedServer } from "./routes.ts";
+import type { Route, RouteContext } from "./routes.ts";
+import { resolveSharing } from "./sharing.ts";
+import { piUpdateAdvert } from "./update-advert.ts";
 import {
   canStageFiles,
   detectRemoteDefaultCompareTarget,
@@ -356,16 +360,22 @@ import {
   vcsSupportsSnapshot,
 } from "./vcs.ts";
 
+export type {
+  DiffOption,
+  DiffType,
+  GitContext,
+} from "../generated/review-core.ts";
+
 const piCodeNavRuntime: CodeNavRuntime = {
-  runCommand(command, args, options) {
-    return new Promise((resolve) => {
+  async runCommand(command, args, options) {
+    return await fromCallback((resolve) => {
       const proc = spawn(command, args, {
         cwd: options?.cwd,
         stdio: ["ignore", "pipe", "pipe"],
       });
       let timer: ReturnType<typeof setTimeout> | undefined;
       let timedOut = false;
-      if (options?.timeoutMs) {
+      if (options?.timeoutMs !== undefined && options.timeoutMs !== 0) {
         timer = setTimeout(() => {
           timedOut = true;
           proc.kill();
@@ -373,8 +383,12 @@ const piCodeNavRuntime: CodeNavRuntime = {
       }
       const stdoutChunks: Buffer[] = [];
       const stderrChunks: Buffer[] = [];
-      proc.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
-      proc.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+      proc.stdout.on("data", (chunk: Buffer) => {
+        stdoutChunks.push(chunk);
+      });
+      proc.stderr.on("data", (chunk: Buffer) => {
+        stderrChunks.push(chunk);
+      });
       proc.on("close", (code: number | null, signal: NodeJS.Signals | null) => {
         if (timer) {
           clearTimeout(timer);
@@ -395,11 +409,11 @@ const piCodeNavRuntime: CodeNavRuntime = {
     });
   },
 
-  readFile: (path, options) =>
-    readContainedText(
+  readFile: async (filePath, options) =>
+    await readContainedText(
       reviewRuntime,
       options?.cwd ?? process.cwd(),
-      path,
+      filePath,
       CODE_NAV_MAX_FILE_BYTES
     ),
   git: reviewRuntime,
@@ -433,37 +447,39 @@ const detectWSL = (): boolean => {
   return false;
 };
 
+export interface ReviewDecision {
+  approved: boolean;
+  feedback: string;
+  reviewDirectory?: string;
+  annotations: unknown[];
+  agentSwitch?: string;
+  exit?: boolean;
+  /** The host closed the session: an `exit` that keeps the draft. */
+  closedBy?: "agent";
+  /** With `closedBy`: the reviewer's unsent comments kept in the draft. */
+  unsentAnnotations?: number;
+  /** The review was posted to the PR platform (`POST /api/pr-action`); `feedback` is only its status line. */
+  platform?: true;
+  /**
+   * What the decision is about, as the server shows it NOW: the active PR's
+   * URL (after any in-place `/api/pr-switch`), the workspace root, or the
+   * working tree the active diff reads. Absent for a static patch.
+   */
+  target?: string;
+}
+
 export interface ReviewServerResult {
   port: number;
   portSource: "env" | "remote-default" | "random";
   url: string;
   isRemote: boolean;
-  waitForDecision: () => Promise<{
-    approved: boolean;
-    feedback: string;
-    reviewDirectory?: string;
-    annotations: unknown[];
-    agentSwitch?: string;
-    exit?: boolean;
-    /** The host closed the session: an `exit` that keeps the draft. */
-    closedBy?: "agent";
-    /** With `closedBy`: the reviewer's unsent comments kept in the draft. */
-    unsentAnnotations?: number;
-    /** The review was posted to the PR platform (`POST /api/pr-action`); `feedback` is only its status line. */
-    platform?: true;
-    /**
-     * What the decision is about, as the server shows it NOW: the active PR's
-     * URL (after any in-place `/api/pr-switch`), the workspace root, or the
-     * working tree the active diff reads. Absent for a static patch.
-     */
-    target?: string;
-  }>;
+  waitForDecision: () => Promise<ReviewDecision>;
   stop: () => void;
   /** Host-only status and close (packages/shared/host-control.ts), for Pi to call in-process. */
   hostControl: HostControl;
 }
 
-export const startReviewServer = async (options: {
+export interface ReviewServerOptions {
   /** "Ask this session": the in-process bridge to the Pi session that opened this review. */
   sessionBridge?: SessionBridge;
   /** Turns on `/api/host/status` and `/api/host/close` for a caller in another process (never in remote mode). */
@@ -499,9 +515,9 @@ export const startReviewServer = async (options: {
    */
   openStatePinned?: boolean;
   /** Freshness token captured atomically with the initial provider patch. */
-  initialFingerprint?: string;
+  initialFingerprint?: string | undefined;
   initialFileIdentities?: Record<string, string>;
-  error?: string;
+  error?: string | undefined;
   sharingEnabled?: boolean;
   /**
    * Whether this session's decision consumer delivers approve-time feedback
@@ -555,33 +571,637 @@ export const startReviewServer = async (options: {
   /** Cleanup callback invoked when server stops (e.g., remove temp worktree) */
   onCleanup?: () => void | Promise<void>;
   /** Called when server starts with the URL, remote status, and port */
-  onReady?: (url: string, isRemote: boolean, port: number) => void;
-}): Promise<ReviewServerResult> => {
+  onReady?: (
+    url: string,
+    isRemote: boolean,
+    port: number
+  ) => void | Promise<void>;
+}
+
+interface CallFlowSource {
+  cwd: string;
+  vcsType: Parameters<typeof materializeVcsSnapshot>[0];
+  diffType: DiffType;
+  base: string;
+  prCommitPair?: { from: string; to: string };
+}
+
+type CompletedJobMeta = Parameters<
+  NonNullable<Parameters<typeof createAgentJobHandler>[0]["onJobComplete"]>
+>[1];
+
+/**
+ * A diff type named by a request. Which types exist is each provider's
+ * decision (`vcsOwnsDiffType`), so any non-empty name passes here.
+ */
+const isDiffTypeName = (value: unknown): value is DiffType =>
+  typeof value === "string" && value !== "";
+
+/** The VCS view behind a diff type; a workspace's combined modes read the working tree. */
+const vcsDiffType = (diffType: DiffType | WorkspaceDiffType): DiffType =>
+  diffType === "workspace-current" ||
+  diffType === "workspace-staged" ||
+  diffType === "workspace-unstaged" ||
+  diffType === "workspace-last"
+    ? "uncommitted"
+    : diffType;
+
+const initialDiffType = (
+  options: ReviewServerOptions
+): DiffType | WorkspaceDiffType =>
+  options.diffType ?? options.workspace?.diffType ?? "uncommitted";
+
+const hidesWhitespace = (): boolean =>
+  loadConfig().diffOptions?.hideWhitespace ?? false;
+
+/** One replaceable value, read back exactly as it was set. */
+const createCell = <T>(initial: T) => {
+  let value = initial;
+  return {
+    get: () => value,
+    set: (next: T) => {
+      value = next;
+    },
+  };
+};
+
+const contextRevisionOf = (context: GitContext | undefined): string =>
+  getGitButlerContextRevision(context) ?? "";
+
+/** Two known fingerprints that disagree; an unknown one never counts as a change. */
+const fingerprintsDiffer = (a: string | null, b: string | null): boolean =>
+  hasText(a) && hasText(b) && a !== b;
+
+const stringField = (
+  config: Record<string, unknown> | undefined,
+  key: string
+): string | undefined => {
+  const value = config?.[key];
+  return typeof value === "string" ? value : undefined;
+};
+
+const markerEngineOf = (id: string): MarkerEngine | undefined =>
+  Object.values(MARKER_ENGINES).find((engine) => engine.id === id);
+
+/** Who is reviewing, and the PR they opened. */
+const describeSession = async (options: ReviewServerOptions) => {
   const gitUser = detectGitUser(
     options.workspace?.root ?? options.gitContext?.cwd
   );
+  const prRef = options.prMetadata
+    ? prRefFromMetadata(options.prMetadata)
+    : null;
+  return {
+    gitUser,
+    sessionVcsType: options.gitContext?.vcsType,
+    prRef,
+    platformUser: prRef ? await getPRUser(prRef) : null,
+  };
+};
+
+const initialPRScopeOptions = (
+  options: ReviewServerOptions,
+  metadata: PRMetadata
+) =>
+  getPRDiffScopeOptions(
+    metadata,
+    options.worktreePool !== undefined || hasText(options.agentCwd)
+  );
+
+const fetchStackTree = async (
+  ref: PRRef,
+  metadata: PRMetadata
+): Promise<PRStackTree | null> => {
+  try {
+    return await fetchPRStack(ref, metadata);
+  } catch {
+    return null;
+  }
+};
+
+/** The files the platform says were viewed; none when it cannot say. */
+const fetchViewedPaths = async (ref: PRRef): Promise<string[]> => {
+  try {
+    const viewed = await fetchPRViewedFiles(ref);
+    return Object.entries(viewed)
+      .filter(([, isViewed]) => isViewed)
+      .map(([filePath]) => filePath);
+  } catch {
+    return [];
+  }
+};
+
+const prRepoInfo = (metadata: PRMetadata) => ({
+  display: getDisplayRepo(metadata),
+  branch: `${getMRLabel(metadata)} ${getMRNumberLabel(metadata)}`,
+});
+
+const initialRepoInfo = (
+  options: ReviewServerOptions
+): ReturnType<typeof getRepoInfo> | undefined => {
+  // Static patch: the session has no repository. Whatever repo the process
+  // happens to sit in is NOT the patch's origin, and advertising it would put
+  // an unrelated repo and branch in the review header.
+  if (options.diffType === STATIC_PATCH_DIFF_TYPE) {
+    return undefined;
+  }
+  if (options.prMetadata) {
+    return prRepoInfo(options.prMetadata);
+  }
+  return options.workspace
+    ? { display: path.basename(options.workspace.root), branch: "Workspace" }
+    : getRepoInfo(options.gitContext?.cwd);
+};
+
+const patchBackingOf = (options: ReviewServerOptions): PatchBacking =>
+  options.diffType === STATIC_PATCH_DIFF_TYPE && options.patchBacking
+    ? options.patchBacking
+    : { kind: "none" };
+
+const launchDiffContext = (view: {
+  diffType: DiffType | WorkspaceDiffType;
+  base: string;
+  gitRef: string;
+  snapshotId: string;
+  isWorkspace: boolean;
+  isPR: boolean;
+}): AgentJobInfo["diffContext"] | undefined => {
+  if (view.isWorkspace) {
+    return { mode: view.diffType, worktreePath: null };
+  }
+  if (view.isPR) {
+    return undefined;
+  }
+  const worktree = view.diffType.startsWith("worktree:")
+    ? parseWorktreeDiffType(view.diffType)
+    : null;
+  return {
+    mode: worktree?.subType ?? view.diffType,
+    base: view.base,
+    worktreePath: worktree?.path ?? null,
+    ...(view.diffType.startsWith("gitbutler:") && {
+      label: view.gitRef,
+      snapshotId: view.snapshotId,
+    }),
+  };
+};
+
+/**
+ * The post-image path of a numstat entry, whose rename forms are
+ * "src/{old => new}/f" and "old => new": refs use post-image paths, matching
+ * what the agent sees.
+ */
+const numstatPath = (raw: string): string => {
+  const brace = /^(?<before>.*)\{.* => (?<renamed>.*)\}(?<after>.*)$/u.exec(
+    raw
+  )?.groups;
+  if (brace) {
+    return `${brace.before}${brace.renamed}${brace.after}`.replaceAll(
+      "//",
+      "/"
+    );
+  }
+  return raw.split(" => ").at(-1) ?? raw;
+};
+
+const parseNumstat = (stdout: string) =>
+  stdout.split("\n").flatMap((line) => {
+    const [additions, deletions, ...rest] = line.split("\t");
+    const raw = rest.join("\t");
+    // Binary files report "-\t-\tpath" — count as 0/0.
+    return line.trim() === "" || raw === ""
+      ? []
+      : [
+          {
+            path: numstatPath(raw),
+            additions: Number(additions) || 0,
+            deletions: Number(deletions) || 0,
+          },
+        ];
+  });
+
+/**
+ * The engine a guide repair runs on. Prefer the failed job's OWN engine,
+ * marker or not, when its binary is present on this machine: the failed job
+ * got far enough to produce capturable output, so that engine is PROVABLY
+ * runnable here — a fact no other candidate can claim. claude/codex are only a
+ * FALLBACK (in that order) when the failed engine's binary is missing, because
+ * binary presence alone means installed, not authenticated/usable — a broken
+ * claude repair would itself become the newest failed job and hijack the
+ * recovery panel next render, a doom loop. Marker engines' binary name can
+ * differ from the engine id (Cursor's CLI binary is `agent`, not `cursor`), so
+ * resolve it through the engine before falling back to the id itself.
+ */
+const repairEngineFor = (requested: string | undefined): string => {
+  const failedEngine = nonEmpty(requested);
+  if (
+    failedEngine !== undefined &&
+    commandExists(markerEngineOf(failedEngine)?.binary ?? failedEngine)
+  ) {
+    return failedEngine;
+  }
+  return (
+    ["claude", "codex"].find((command) => commandExists(command)) ??
+    failedEngine ??
+    "claude"
+  );
+};
+
+const prGuideSource = (metadata: PRMetadata): GuideSnapshotSource => ({
+  kind: "pr",
+  repo: getDisplayRepo(metadata),
+  branch: metadata.headBranch,
+  headSha: metadata.headSha,
+  pr: {
+    url: metadata.url,
+    number: getPRNumber(metadata),
+    title: metadata.title,
+    // The portable guide format names only github/gitlab; other
+    // platforms omit the optional field rather than widen it.
+    ...(metadata.platform === "github" || metadata.platform === "gitlab"
+      ? { platform: metadata.platform }
+      : {}),
+  },
+});
+
+const counted = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+type AvailableDiffType = ReturnType<typeof resolveAvailableDiffType>;
+
+/** A list of ticks, as the client sent it. */
+const isFlagList = (value: unknown): value is boolean[] => Array.isArray(value);
+
+const isFileCommentList = (value: unknown): value is PRReviewFileComment[] =>
+  Array.isArray(value);
+
+const isPathList = (value: unknown): value is string[] => Array.isArray(value);
+
+const fileCommentsOf = (value: unknown): PRReviewFileComment[] => {
+  const comments = value ?? [];
+  if (!isFileCommentList(comments)) {
+    throw new TypeError("fileComments must be a list");
+  }
+  return comments;
+};
+
+const pathsOf = (value: unknown): string[] => {
+  if (!isPathList(value)) {
+    throw new TypeError("filePaths must be a list");
+  }
+  return value;
+};
+
+/** The PR a platform review names; empty when it is about the one on screen. */
+const targetPrUrlOf = (value: unknown): string => {
+  if (value === undefined || value === null) {
+    return "";
+  }
+  return typeof value === "string" ? value : JSON.stringify(value);
+};
+
+const isCodeNavRequest = (body: unknown): body is CodeNavRequest =>
+  validateCodeNavRequest(body) === null;
+
+const submittedDecision = (
+  approved: boolean,
+  feedback: string,
+  annotations: readonly unknown[]
+): FeedbackDecision => {
+  if (!approved) {
+    return "feedback";
+  }
+  return feedback.trim() !== "" || annotations.length > 0
+    ? "approved-with-notes"
+    : "lgtm";
+};
+
+const parseJsonObject = (raw: string): Record<string, unknown> | null => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isJsonObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const readBodyOrNull = async (req: IncomingMessage): Promise<string | null> => {
+  try {
+    return await readBody(req);
+  } catch {
+    return null;
+  }
+};
+
+/** How to share a guide. Every field is optional, so no body at all means the defaults. */
+const parseShareRequest = (
+  raw: string | null
+): { mode: "plain" | "encrypted"; ttlSeconds?: number } | { error: string } => {
+  const body = raw === null ? null : parseJsonObject(raw.trim() || "{}");
+  if (!body) {
+    return { error: "Invalid JSON" };
+  }
+  if (body.public !== undefined && typeof body.public !== "boolean") {
+    return { error: "public must be a boolean" };
+  }
+  const mode = body.public === true ? "plain" : "encrypted";
+  const { ttlSeconds } = body;
+  if (ttlSeconds === undefined) {
+    return { mode };
+  }
+  return typeof ttlSeconds === "number" &&
+    Number.isSafeInteger(ttlSeconds) &&
+    ttlSeconds > 0
+    ? { mode, ttlSeconds }
+    : { error: "ttlSeconds must be a positive integer" };
+};
+
+const answerShareError = (res: ServerResponse, error: unknown): void => {
+  if (error instanceof GuideShareError) {
+    json(res, { error: error.message }, 502);
+    return;
+  }
+  json(res, { error: "internal error" }, 500);
+};
+
+/** Job fields the store persists for export provenance. Mirrors packages/server/review.ts. */
+const guideSaveJob = (job: AgentJobInfo) => ({
+  id: job.id,
+  ...(job.engine === undefined ? {} : { engine: job.engine }),
+  ...(job.model === undefined ? {} : { model: job.model }),
+  generatedAt: job.endedAt ?? Date.now(),
+});
+
+const semanticDiffEnabled = (): boolean =>
+  loadConfig().reviewAnalysis?.semanticDiff !== false;
+const callFlowEnabled = (): boolean =>
+  loadConfig().reviewAnalysis?.callFlow === true;
+
+const createSemanticDiffRuntime = (cwd: string) => ({
+  ...createDefaultSemanticDiffRuntime(),
+  cwd,
+});
+
+const reviewAlreadyDecided = (res: ServerResponse) => {
+  json(res, { error: "This review session has already been decided." }, 409);
+};
+
+// Durable checkpoints belong to detached Bun reviews; never imply Pi saved one.
+const routeHostSuspend = ({ res, url }: RouteContext): boolean => {
+  const matches =
+    url.pathname === "/api/host/suspend" ||
+    url.pathname.startsWith("/api/review-lifecycle/");
+  if (!matches) {
+    return false;
+  }
+  json(
+    res,
+    {
+      error: "Durable review suspension is unavailable in Pi",
+      code: "review_lifecycle_unsupported",
+    },
+    404
+  );
+  return true;
+};
+
+const routeImage = ({ res, url }: RouteContext): boolean => {
+  const matches = url.pathname === "/api/image";
+  if (!matches) {
+    return false;
+  }
+  handleImageRequest(res, url);
+
+  return true;
+};
+
+const routePostUpload = async ({
+  req,
+  res,
+  url,
+}: RouteContext): Promise<boolean> => {
+  const matches = url.pathname === "/api/upload" && req.method === "POST";
+  if (!matches) {
+    return false;
+  }
+  await handleUploadRequest(req, res);
+
+  return true;
+};
+
+const routeGetAgents = ({ req, res, url }: RouteContext): boolean => {
+  const matches = url.pathname === "/api/agents" && req.method === "GET";
+  if (!matches) {
+    return false;
+  }
+  json(res, { agents: [] });
+
+  return true;
+};
+
+const routeGetAgentsReviewProfiles = ({
+  req,
+  res,
+  url,
+}: RouteContext): boolean => {
+  const matches =
+    url.pathname === "/api/agents/review-profiles" && req.method === "GET";
+  if (!matches) {
+    return false;
+  }
+  // Custom reviews discovery. Reloaded per request, no file watching.
+  // Catalog only — directory listing, no SKILL.md bodies read here.
+  // Bodies are read at launch, for the one selected skill.
+  const body: ReviewProfilesResponse = {
+    profiles: [
+      {
+        id: BUILTIN_DEFAULT_PROFILE.id,
+        label: BUILTIN_DEFAULT_PROFILE.label,
+        source: BUILTIN_DEFAULT_PROFILE.source,
+        ...(BUILTIN_DEFAULT_PROFILE.default === undefined
+          ? {}
+          : { default: BUILTIN_DEFAULT_PROFILE.default }),
+      },
+      ...discoverCuratedSkills().map((s) => ({
+        id: `skill:${s.name}`,
+        label: s.name,
+        source: "user" as const,
+        sourcePath: s.sourcePath,
+      })),
+    ],
+  };
+  json(res, body);
+
+  return true;
+};
+
+const routeGetAgentsSkills = ({ req, res, url }: RouteContext): boolean => {
+  const matches = url.pathname === "/api/agents/skills" && req.method === "GET";
+  if (!matches) {
+    return false;
+  }
+  // All discovered skills for the "add a review" picker, each flagged
+  // with whether it is already enabled.
+  json(res, { skills: listAllSkills() });
+
+  return true;
+};
+
+const routePostAgentsReviewSkills = async ({
+  req,
+  res,
+  url,
+}: RouteContext): Promise<boolean> => {
+  const matches =
+    url.pathname === "/api/agents/review-skills" && req.method === "POST";
+  if (!matches) {
+    return false;
+  }
+  // Enable a skill as a review (curation write to review-skills.json).
+  let name: unknown;
+  try {
+    ({ name } = await parseBody(req));
+  } catch {
+    json(res, { error: "Invalid JSON" }, 400);
+    return true;
+  }
+  if (typeof name !== "string" || name.length === 0) {
+    json(res, { error: "`name` is required." }, 400);
+    return true;
+  }
+  try {
+    json(res, enableReviewSkill(name));
+  } catch (error) {
+    json(
+      res,
+      {
+        error:
+          error instanceof Error ? error.message : "Could not enable review.",
+      },
+      400
+    );
+  }
+
+  return true;
+};
+
+const routeGetAgentsGuideInstructions = ({
+  req,
+  res,
+  url,
+}: RouteContext): boolean => {
+  const matches =
+    url.pathname === "/api/agents/guide-instructions" && req.method === "GET";
+  if (!matches) {
+    return false;
+  }
+  // Guided Review standing instructions (#1265) — server-owned, stored in
+  // the data dir like review-skills.json. Guide launches apply the stored
+  // text when the launch body carries none.
+  json(res, { instructions: readGuideInstructions() });
+
+  return true;
+};
+
+const routePutAgentsGuideInstructions = async ({
+  req,
+  res,
+  url,
+}: RouteContext): Promise<boolean> => {
+  const matches =
+    url.pathname === "/api/agents/guide-instructions" && req.method === "PUT";
+  if (!matches) {
+    return false;
+  }
+  let instructions: unknown;
+  try {
+    ({ instructions } = await parseBody(req));
+  } catch {
+    json(res, { error: "Invalid JSON" }, 400);
+    return true;
+  }
+  if (typeof instructions !== "string") {
+    json(res, { error: "`instructions` must be a string." }, 400);
+    return true;
+  }
+  json(res, { instructions: writeGuideInstructions(instructions) });
+
+  return true;
+};
+
+const routeReviewDiscussions = ({ req, res, url }: RouteContext): boolean => {
+  const matches =
+    url.pathname === "/api/review-discussions" ||
+    url.pathname.startsWith("/api/review-discussions/");
+  if (!matches) {
+    return false;
+  }
+  // Headless discussion forks currently target the standalone Codex/Claude CLI.
+  json(
+    res,
+    {
+      supported: false,
+      available: false,
+      threads: [],
+      version: 0,
+      snapshotId: "",
+      reason: "Discussion forks are not supported by the Pi server.",
+    },
+    req.method === "GET" ? 200 : 501
+  );
+
+  return true;
+};
+
+const routeFaviconPng = ({ res, url }: RouteContext): boolean => {
+  const matches = url.pathname === "/favicon.png";
+  if (!matches) {
+    return false;
+  }
+  handleFavicon(res);
+
+  return true;
+};
+
+const routeUnknownApi = ({ res, url }: RouteContext): boolean => {
+  if (!url.pathname.startsWith("/api/")) {
+    return false;
+  }
+  handleApiNotFound(res, url.pathname);
+
+  return true;
+};
+
+export const startReviewServer = async (
+  options: ReviewServerOptions
+): Promise<ReviewServerResult> => {
   const aiEnabled = resolveAIEnabled();
   const submitPlatformReview = options.prReviewSubmitter ?? submitPRReview;
   let draftKey = contentHash(options.rawPatch);
   let prMeta = options.prMetadata;
   const isPRMode = !!prMeta;
+  // Static patch mode (`--patch-file`): caller-supplied diff bytes, no repo,
+  // no working tree. Advertised as `sourceKind: "patch"` on every diff payload
+  // (absent reads as "vcs") and enforced by 400ing the endpoints that would
+  // otherwise resolve the patch's paths against an unrelated cwd. Mirrors
+  // packages/server/review.ts.
+  const isStaticPatchMode = options.diffType === STATIC_PATCH_DIFF_TYPE;
   const { workspace } = options;
   const isWorkspaceMode = !!workspace;
   const hasLocalAccess = !!options.gitContext;
-  const sessionVcsType = options.gitContext?.vcsType;
   let clientGitContext = options.gitContext;
   const turnPins = createReviewTurnPins();
   const isRemote = isRemoteSession();
   const wslFlag = detectWSL();
-  let prRef = prMeta ? prRefFromMetadata(prMeta) : null;
-  const platformUser = prRef ? await getPRUser(prRef) : null;
-  let prStackInfo = isPRMode ? getPRStackInfo(prMeta) : null;
-  let prDiffScopeOptions = isPRMode
-    ? getPRDiffScopeOptions(
-        prMeta,
-        !!(options.worktreePool || options.agentCwd)
-      )
-    : [];
+  const {
+    gitUser,
+    sessionVcsType,
+    platformUser,
+    prRef: initialPRRef,
+  } = await describeSession(options);
+  let prRef = initialPRRef;
+  let prStackInfo = prMeta ? getPRStackInfo(prMeta) : null;
+  let prDiffScopeOptions = prMeta ? initialPRScopeOptions(options, prMeta) : [];
 
   let prListCache: PRListItem[] | null = null;
   let prListCacheTime = 0;
@@ -593,23 +1213,13 @@ export const startReviewServer = async (options: {
   // Partiality is INFORMATION (the platform withheld content) and is always
   // reported; whether a local recompute can be OFFERED is a separate
   // capability, gated on the pool below (layerUpgradeAvailable).
-  let layerPatchIncomplete = (options.prPatchIncomplete ?? false) && isPRMode;
+  let layerPatchIncomplete = isPRMode && options.prPatchIncomplete === true;
   const layerUpgradeAvailable = !!options.worktreePool;
   const prSwitchCache = new Map<
     string,
     { metadata: PRMetadata; rawPatch: string; patchIncomplete?: boolean }
   >();
-  if (isPRMode && prMeta) {
-    prSwitchCache.set(prMeta.url, {
-      metadata: prMeta,
-      rawPatch: options.rawPatch,
-      patchIncomplete: layerPatchIncomplete,
-    });
-  }
-  const prStackTreeCache = new Map<
-    string,
-    import("../generated/pr-types.ts").PRStackTree | null
-  >();
+  const prStackTreeCache = new Map<string, PRStackTree | null>();
   const prContextLive = createPRContextLiveCache({
     fetchContext: fetchPRContext,
   });
@@ -619,61 +1229,40 @@ export const startReviewServer = async (options: {
 
   // Fetch full stack tree (best-effort — always try in PR mode so root PRs
   // that target the default branch can still discover descendant PRs)
-  let prStackTree: import("../generated/pr-types.ts").PRStackTree | null = null;
-  if (prRef && prMeta) {
-    warmPRContext(prMeta.url, prRef);
-    try {
-      prStackTree = await fetchPRStack(prRef, prMeta);
-    } catch {
-      // Non-fatal: client falls back to buildMinimalStackTree()
-    }
-    prStackTreeCache.set(prMeta.url, prStackTree);
-    const resolved = resolveStackInfo(prMeta, prStackTree, prStackInfo);
+  let prStackTree: PRStackTree | null = null;
+  const openPR = async (ref: PRRef, metadata: PRMetadata): Promise<void> => {
+    prSwitchCache.set(metadata.url, {
+      metadata,
+      rawPatch: options.rawPatch,
+      patchIncomplete: layerPatchIncomplete,
+    });
+    warmPRContext(metadata.url, ref);
+    // Without a tree the client falls back to buildMinimalStackTree().
+    prStackTree = await fetchStackTree(ref, metadata);
+    prStackTreeCache.set(metadata.url, prStackTree);
+    const resolved = resolveStackInfo(metadata, prStackTree, prStackInfo);
     if (resolved && !prStackInfo) {
       prStackInfo = resolved;
-      prDiffScopeOptions = getPRDiffScopeOptions(
-        prMeta,
-        !!(options.worktreePool || options.agentCwd)
-      );
+      prDiffScopeOptions = initialPRScopeOptions(options, metadata);
     }
-  }
+  };
 
-  // Fetch GitHub viewed file state (non-blocking — errors are silently ignored)
+  // GitHub viewed file state, best-effort.
   let initialViewedFiles: string[] = [];
-  if (isPRMode && prRef) {
-    try {
-      const viewedMap = await fetchPRViewedFiles(prRef);
-      initialViewedFiles = Object.entries(viewedMap)
-        .filter(([, isViewed]) => isViewed)
-        .map(([path]) => path);
-    } catch {
-      // Non-fatal: viewed state is best-effort
-    }
+  if (prMeta && prRef) {
+    await openPR(prRef, prMeta);
+    initialViewedFiles = await fetchViewedPaths(prRef);
   }
-  // Static patch: the session has no repository. Whatever repo the process
-  // happens to sit in is NOT the patch's origin, and advertising it would put
-  // an unrelated repo and branch in the review header.
-  let repoInfo =
-    options.diffType === STATIC_PATCH_DIFF_TYPE
-      ? undefined
-      : prMeta
-        ? {
-            display: getDisplayRepo(prMeta),
-            branch: `${getMRLabel(prMeta)} ${getMRNumberLabel(prMeta)}`,
-          }
-        : workspace
-          ? { display: basename(workspace.root), branch: "Workspace" }
-          : getRepoInfo(options.gitContext?.cwd);
+  let repoInfo = initialRepoInfo(options);
   const editorAnnotations = createEditorAnnotationHandler();
   const externalAnnotations = createExternalAnnotationHandler("review");
 
   let currentPatch = options.rawPatch;
   let currentFileIdentities = options.initialFileIdentities;
   let currentGitRef = options.gitRef;
-  let currentDiffType: DiffType | WorkspaceDiffType =
-    options.diffType || workspace?.diffType || "uncommitted";
+  let currentDiffType = initialDiffType(options);
   let currentError = options.error;
-  let currentHideWhitespace = loadConfig().diffOptions?.hideWhitespace ?? false;
+  let currentHideWhitespace = hidesWhitespace();
   let originalPRPatch = options.rawPatch;
   let originalPRGitRef = options.gitRef;
   let originalPRError = options.error;
@@ -702,10 +1291,12 @@ export const startReviewServer = async (options: {
   // the reviewer is currently looking at. Honors an explicit initialBase from
   // the caller — e.g. programmatic Pi callers can request a non-detected base.
   const detectedCompareTarget = (): string =>
-    options.gitContext?.defaultBranch ||
-    options.gitContext?.compareTarget?.fallback ||
+    (options.gitContext?.defaultBranch ?? "") ||
+    (options.gitContext?.compareTarget?.fallback ?? "") ||
     "main";
-  let currentBase = options.initialBase || detectedCompareTarget();
+  let currentBase = hasText(options.initialBase)
+    ? options.initialBase
+    : detectedCompareTarget();
   const isGitButlerCommittedView = (
     diffType: string = currentDiffType
   ): boolean =>
@@ -735,7 +1326,7 @@ export const startReviewServer = async (options: {
     const remoteBranch = remoteDefaultInfo?.branch;
     if (
       !explicitlyChosen &&
-      remoteBranch &&
+      hasText(remoteBranch) &&
       remoteBranch.startsWith("origin/") &&
       resolved === remoteBranch.replace(/^origin\//u, "")
     ) {
@@ -762,7 +1353,7 @@ export const startReviewServer = async (options: {
   let currentFingerprint =
     options.initialFingerprint ??
     getGitButlerPatchFingerprint(
-      currentDiffType as DiffType,
+      vcsDiffType(currentDiffType),
       currentPatch,
       clientGitContext
     );
@@ -800,7 +1391,7 @@ export const startReviewServer = async (options: {
         return null;
       }
       return await getVcsDiffFingerprint(
-        currentDiffType as DiffType,
+        vcsDiffType(currentDiffType),
         currentBase,
         options.gitContext?.cwd,
         { hideWhitespace: currentHideWhitespace }
@@ -830,14 +1421,14 @@ export const startReviewServer = async (options: {
   // PLANNOTATOR_REVIEW_PROGRESS / config.reviewProgress: when off, no snapshot
   // exists, so the endpoint answers `available: false` without touching disk and
   // the client keeps viewed marks in the draft, as for unsupported modes.
-  const captureProgress = () => {
+  const captureProgress = async () => {
     if (!resolveReviewProgress(loadConfig())) {
-      return Promise.resolve(null);
+      return await Promise.resolve(null);
     }
     const cwd = options.gitContext
       ? (options.gitContext.cwd ?? process.cwd())
       : undefined;
-    return captureReviewProgress(
+    return await captureReviewProgress(
       {
         patch: currentPatch,
         ...(currentFileIdentities === undefined
@@ -858,15 +1449,17 @@ export const startReviewServer = async (options: {
   };
   // Captured once at startup: either by the initial fingerprint capture below
   // or, when the caller already supplied a fingerprint, right after it.
-  let progressSnapshot: ReturnType<typeof captureProgress> =
-    Promise.resolve(null);
+  const progressSnapshot = createCell<ReturnType<typeof captureProgress>>(
+    Promise.resolve(null)
+  );
   const captureDiffFingerprint = (knownFingerprint?: string): void => {
-    progressSnapshot = captureProgress();
+    progressSnapshot.set(captureProgress());
     // A fingerprint capture marks a committed review-view change. Stop work
     // for the prior snapshot even when the new view cannot run CallDiff.
     callFlowService.cancelAll();
     fileContentFingerprintProbes.clear();
-    const generation = ++fingerprintGeneration;
+    fingerprintGeneration += 1;
+    const generation = fingerprintGeneration;
     if (knownFingerprint !== undefined) {
       currentFingerprint = knownFingerprint;
       pendingFingerprintCapture = null;
@@ -877,17 +1470,19 @@ export const startReviewServer = async (options: {
     currentFingerprint = null;
     const capture = computeDiffFingerprint();
     pendingFingerprintCapture = capture;
-    void capture.then((fingerprint) => {
+    const settleBaseline = async (): Promise<void> => {
+      const fingerprint = await capture;
       if (generation === fingerprintGeneration) {
         currentFingerprint = fingerprint;
         pendingFingerprintCapture = null;
       }
-    });
+    };
+    void settleBaseline();
   };
   if (currentFingerprint === null) {
     captureDiffFingerprint();
   } else {
-    progressSnapshot = captureProgress();
+    progressSnapshot.set(captureProgress());
   }
 
   // --- Base staleness vs the remote (mirrors Bun review.ts) -----------------
@@ -943,7 +1538,7 @@ export const startReviewServer = async (options: {
     if (
       !remoteBaseCheckApplies() ||
       !baseRelevantDiffType(diffType) ||
-      !remoteInfo?.remoteHeadSha
+      !hasText(remoteInfo?.remoteHeadSha)
     ) {
       return false;
     }
@@ -1013,7 +1608,9 @@ export const startReviewServer = async (options: {
       return;
     }
     lastRemoteBaseCheck = Date.now();
-    void refreshRemoteBaseInfo().catch(() => {});
+    void refreshRemoteBaseInfo().catch(() => {
+      // Intentionally empty.
+    });
   };
 
   // Commit-author avatar resolution for /api/commits — session-scoped so the
@@ -1042,19 +1639,19 @@ export const startReviewServer = async (options: {
     const effective = parseWorktreeDiffType(diffType)?.subType ?? diffType;
     const sha = parseCommitDiffType(effective)?.sha;
     const jjCommitId = parseJjCommitDiffType(effective)?.commitId;
-    if (!sha && !jjCommitId) {
+    if (!hasText(sha) && !hasText(jjCommitId)) {
       return undefined;
     }
     const cwd = resolveVcsCwd(diffType, options.gitContext.cwd);
-    const info = jjCommitId
+    const info = hasText(jjCommitId)
       ? await getJjCommitDiffInfo(jjRuntime, jjCommitId, cwd)
-      : await getCommitDiffInfo(reviewRuntime, sha!, cwd);
+      : await getCommitDiffInfo(reviewRuntime, required(sha), cwd);
     if (!info) {
       return undefined;
     }
     const avatars = await commitAvatars.resolve(cwd, [info.authorEmail]);
     const avatarUrl = avatars.get(info.authorEmail);
-    return avatarUrl ? { ...info, avatarUrl } : info;
+    return hasText(avatarUrl) ? { ...info, avatarUrl } : info;
   };
 
   // Base AND diff type are parameterized so callers can pin them to a
@@ -1094,13 +1691,14 @@ export const startReviewServer = async (options: {
       !workspace &&
       options.gitContext &&
       (sessionVcsType ?? "git") === "git";
-    const generated = plainLocalGit
-      ? await detectGeneratedFiles(
-          reviewRuntime,
-          resolveVcsCwd(diffType, options.gitContext!.cwd),
-          paths
-        )
-      : detectGeneratedFilesByName(paths);
+    const generated =
+      plainLocalGit === true
+        ? await detectGeneratedFiles(
+            reviewRuntime,
+            resolveVcsCwd(diffType, required(options.gitContext).cwd),
+            paths
+          )
+        : detectGeneratedFilesByName(paths);
     return generated.length > 0 ? generated : undefined;
   };
 
@@ -1118,59 +1716,69 @@ export const startReviewServer = async (options: {
   // detectRemoteDefaultCompareTarget itself runs an ls-remote, so the opt-out
   // would not be honest if only the staleness probe were suppressed. The base
   // then stays whatever local ref discovery resolved.
-  if (options.gitContext && !isPRMode && remoteCheckEnabled) {
-    const gitCwd = options.gitContext.cwd;
-    detectRemoteDefaultCompareTarget(gitCwd, sessionVcsType).then(
-      async (remote) => {
-        if (remote && !baseEverSwitched && currentBase !== remote) {
-          const localName = remote.replace(/^origin\//u, "");
-          // An explicitly-pinned base (`--base main`) means the LOCAL ref
-          // on purpose — never upgrade it, even when it is the default's
-          // bare local name. Unpinned forwarded local names keep upgrading.
-          if (
-            !options.initialBaseExplicit &&
-            (!options.initialBase || currentBase === localName)
-          ) {
-            // Rebuild the diff for the upgraded base BEFORE swapping it in, and
-            // commit base+patch+ref+fingerprint together — otherwise the initial
-            // patch (built against the old base) would be served under the new
-            // base label: a mixed-base review. Skip if the user switched meanwhile.
-            try {
-              const rebuilt = await runVcsDiff(
-                currentDiffType as DiffType,
-                remote,
-                gitCwd,
-                {
-                  hideWhitespace: currentHideWhitespace,
-                  captureFileIdentities: true,
-                }
-              );
-              if (!baseEverSwitched) {
-                currentBase = remote;
-                currentPatch = rebuilt.patch;
-                currentFileIdentities = rebuilt.fileIdentities;
-                currentGitRef = rebuilt.label;
-                currentError = rebuilt.error;
-                // draftKey doubles as the snapshot id the freshness probe
-                // compares against each client's echoed ?snapshot= — a client
-                // that loaded the pre-upgrade patch mismatches and gets the
-                // "Diff out of date · Refresh" banner; later loads carry the
-                // new id and stay fresh. That per-client signal is what lets
-                // the fingerprint re-baseline unconditionally here.
-                draftKey = contentHash(currentPatch);
-                captureDiffFingerprint();
-              }
-            } catch {
-              /* keep the initial base+patch — they still match each other */
-            }
-          }
+  const upgradeStartupBase = async (gitCwd?: string): Promise<void> => {
+    let remote: string | null | undefined;
+    try {
+      remote = await detectRemoteDefaultCompareTarget(gitCwd, sessionVcsType);
+    } catch {
+      return;
+    }
+    if (!hasText(remote) || baseEverSwitched || currentBase === remote) {
+      return;
+    }
+    const localName = remote.replace(/^origin\//u, "");
+    // An explicitly-pinned base (`--base main`) means the LOCAL ref
+    // on purpose — never upgrade it, even when it is the default's
+    // bare local name. Unpinned forwarded local names keep upgrading.
+    if (
+      options.initialBaseExplicit === true ||
+      (hasText(options.initialBase) && currentBase !== localName)
+    ) {
+      return;
+    }
+    // Rebuild the diff for the upgraded base BEFORE swapping it in, and
+    // commit base+patch+ref+fingerprint together — otherwise the initial
+    // patch (built against the old base) would be served under the new
+    // base label: a mixed-base review. Skip if the user switched meanwhile.
+    try {
+      const rebuilt = await runVcsDiff(
+        vcsDiffType(currentDiffType),
+        remote,
+        gitCwd,
+        {
+          hideWhitespace: currentHideWhitespace,
+          captureFileIdentities: true,
         }
-        void refreshRemoteBaseInfo().catch(() => {});
-      },
-      () => {
-        void refreshRemoteBaseInfo().catch(() => {});
+      );
+      if (!baseEverSwitched) {
+        currentBase = remote;
+        currentPatch = rebuilt.patch;
+        currentFileIdentities = rebuilt.fileIdentities;
+        currentGitRef = rebuilt.label;
+        currentError = rebuilt.error;
+        // draftKey doubles as the snapshot id the freshness probe
+        // compares against each client's echoed ?snapshot= — a client
+        // that loaded the pre-upgrade patch mismatches and gets the
+        // "Diff out of date · Refresh" banner; later loads carry the
+        // new id and stay fresh. That per-client signal is what lets
+        // the fingerprint re-baseline unconditionally here.
+        draftKey = contentHash(currentPatch);
+        captureDiffFingerprint();
       }
-    );
+    } catch {
+      /* keep the initial base+patch — they still match each other */
+    }
+  };
+  const probeRemoteBase = async (gitCwd?: string): Promise<void> => {
+    await upgradeStartupBase(gitCwd);
+    try {
+      await refreshRemoteBaseInfo();
+    } catch {
+      // Best-effort: the next probe tries again.
+    }
+  };
+  if (remoteCheckEnabled && !isPRMode && options.gitContext) {
+    void probeRemoteBase(options.gitContext.cwd);
   }
 
   // Agent jobs — background process manager (late-binds serverUrl via getter).
@@ -1206,11 +1814,11 @@ export const startReviewServer = async (options: {
     }
     if (options.worktreePool && prMeta) {
       const poolPath = options.worktreePool.resolve(prMeta.url);
-      if (poolPath) {
+      if (hasText(poolPath)) {
         return poolPath;
       }
     }
-    if (options.agentCwd) {
+    if (hasText(options.agentCwd)) {
       return options.agentCwd;
     }
     return (
@@ -1234,14 +1842,15 @@ export const startReviewServer = async (options: {
         // warming up — don't fall back
       }
     }
-    return options.agentCwd && existsSync(options.agentCwd)
+    return hasText(options.agentCwd) && existsSync(options.agentCwd)
       ? options.agentCwd
       : null;
   };
   const ensurePRCallFlowCwd = async (): Promise<string | null> => {
     if (options.worktreePool && prMeta) {
       try {
-        return (await options.worktreePool.ensure(reviewRuntime, prMeta)).path;
+        const result = await options.worktreePool.ensure(reviewRuntime, prMeta);
+        return result.path;
       } catch {
         return null;
       }
@@ -1278,8 +1887,7 @@ export const startReviewServer = async (options: {
   // byte-identical. Include its compact context revision in the snapshot id so
   // a refresh in one tab cannot make another tab's stale picker look current.
   // Other VCS snapshot ids remain byte-for-byte unchanged. Mirrors Bun.
-  let currentContextRevision =
-    getGitButlerContextRevision(clientGitContext) ?? "";
+  let currentContextRevision = contextRevisionOf(clientGitContext);
 
   // Ask AI "changes under review" context for the CURRENT view, built by the
   // SAME machine the review jobs use (contextOnly=true). Returned in the diff
@@ -1315,7 +1923,7 @@ export const startReviewServer = async (options: {
   // project AND reviews a moved/renamed working directory buckets under the
   // new directory name, exactly like the rest of the data dir does.
   const feedbackProject = (): string =>
-    options.project?.trim()
+    hasText(options.project?.trim())
       ? options.project
       : deriveFeedbackProject(
           options.gitContext?.cwd ?? options.agentCwd ?? process.cwd()
@@ -1323,7 +1931,7 @@ export const startReviewServer = async (options: {
 
   const feedbackReviewTarget = (): FeedbackReviewTarget => {
     const target: FeedbackReviewTarget = {
-      diffType: String(currentDiffType),
+      diffType: currentDiffType,
       base: currentBase,
       gitRef: currentGitRef,
       snapshotId: currentSnapshotId(),
@@ -1336,7 +1944,7 @@ export const startReviewServer = async (options: {
       target.vcsType = "workspace";
     }
     const cwd = options.gitContext?.cwd ?? options.agentCwd;
-    if (cwd) {
+    if (hasText(cwd)) {
       target.cwd = cwd;
     }
     if (prMeta) {
@@ -1380,7 +1988,7 @@ export const startReviewServer = async (options: {
   const buildCurrentAiReviewContext = (
     patch: string = currentPatch,
     base: string = currentBase,
-    diffType: DiffType = currentDiffType as DiffType
+    diffType: DiffType = vcsDiffType(currentDiffType)
   ): string | undefined => {
     if (!aiEnabled) {
       return undefined;
@@ -1394,15 +2002,19 @@ export const startReviewServer = async (options: {
     }
     // Ready-checked (matches Bun): a warming PR checkout must NOT claim local
     // access, or the agent would be told to diff a checkout that isn't there.
-    const hasLocalAccess =
+    const hasCheckout =
       !!options.gitContext ||
       (options.worktreePool && prMeta
         ? resolvePRLocalCwd() !== null
-        : !!options.agentCwd);
+        : hasText(options.agentCwd));
     return buildAgentReviewUserMessage(
       patch,
       diffType,
-      { defaultBranch: base, hasLocalAccess, prDiffScope: currentPRDiffScope },
+      {
+        defaultBranch: base,
+        hasLocalAccess: hasCheckout,
+        prDiffScope: currentPRDiffScope,
+      },
       prMeta,
       true
     );
@@ -1421,13 +2033,11 @@ export const startReviewServer = async (options: {
       return result.exitCode === 0 ? result.stdout : null;
     },
     getGitCwd: () =>
-      isPRMode || isWorkspaceMode
+      isPRMode || isWorkspaceMode || !options.gitContext
         ? undefined
-        : options.gitContext
-          ? (resolveVcsCwd(currentDiffType, options.gitContext.cwd) ??
-            options.gitContext.cwd ??
-            process.cwd())
-          : undefined,
+        : (resolveVcsCwd(currentDiffType, options.gitContext.cwd) ??
+          options.gitContext.cwd ??
+          process.cwd()),
     getPRInfo: () =>
       prMeta
         ? {
@@ -1437,17 +2047,11 @@ export const startReviewServer = async (options: {
           }
         : null,
     getBranchLabel: () =>
-      clientGitContext?.currentBranch || options.gitContext?.currentBranch,
+      hasText(clientGitContext?.currentBranch)
+        ? clientGitContext?.currentBranch
+        : options.gitContext?.currentBranch,
     getFallbackDir: () => workspace?.root ?? options.agentCwd ?? process.cwd(),
     writesEnabled: () => resolveGuideHistory(loadConfig()),
-  });
-
-  /** Job fields the store persists for export provenance. Mirrors packages/server/review.ts. */
-  const guideSaveJob = (job: AgentJobInfo) => ({
-    id: job.id,
-    ...(job.engine === undefined ? {} : { engine: job.engine }),
-    ...(job.model === undefined ? {} : { model: job.model }),
-    generatedAt: job.endedAt ?? Date.now(),
   });
 
   /** Snapshot for exporting a guide (`saved:{id}` → store; live job → session launch review, store fallback). */
@@ -1478,28 +2082,29 @@ export const startReviewServer = async (options: {
     }
     return await guideStore.getJobGuideSnapshot(jobId);
   };
+
   const semanticDiffScratchCwd = getSemanticDiffScratchCwd();
   const resolveSemanticDiffCwd = (
-    diffType: DiffType = currentDiffType as DiffType
+    diffType: DiffType = vcsDiffType(currentDiffType)
   ): string => {
     if (workspace) {
       return workspace.root;
     }
     if (options.worktreePool && prMeta) {
       const poolPath = options.worktreePool.resolve(prMeta.url);
-      if (poolPath) {
+      if (hasText(poolPath)) {
         return poolPath;
       }
     }
-    if (options.agentCwd) {
+    if (hasText(options.agentCwd)) {
       return options.agentCwd;
     }
     if (options.gitContext) {
       const vcsCwd = resolveVcsCwd(diffType, options.gitContext.cwd);
-      if (vcsCwd) {
+      if (hasText(vcsCwd)) {
         return vcsCwd;
       }
-      if (options.gitContext.cwd) {
+      if (hasText(options.gitContext.cwd)) {
         return options.gitContext.cwd;
       }
     }
@@ -1511,37 +2116,34 @@ export const startReviewServer = async (options: {
     Promise<SemanticDiffAvailability>
   >();
 
-  const semanticDiffEnabled = (): boolean =>
-    loadConfig().reviewAnalysis?.semanticDiff !== false;
-  const callFlowEnabled = (): boolean =>
-    loadConfig().reviewAnalysis?.callFlow === true;
-
-  const createSemanticDiffRuntime = (cwd: string) => ({
-    ...createDefaultSemanticDiffRuntime(),
-    cwd,
-  });
-
-  const getSemanticDiffAvailabilityForCwd = (
+  const getSemanticDiffAvailabilityForCwd = async (
     cwd: string
   ): Promise<SemanticDiffAvailability> => {
     const cached = semanticDiffAvailabilityCache.get(cwd);
     if (cached) {
-      return cached;
+      return await cached;
     }
 
-    const next: Promise<SemanticDiffAvailability> = getSemanticDiffAvailability(
-      createSemanticDiffRuntime(cwd)
-    ).catch((error) => ({
-      available: false,
-      reason: "sem-probe-failed",
-      message: error instanceof Error ? error.message : String(error),
-    }));
+    const probe = async (): Promise<SemanticDiffAvailability> => {
+      try {
+        return await getSemanticDiffAvailability(
+          createSemanticDiffRuntime(cwd)
+        );
+      } catch (error) {
+        return {
+          available: false,
+          reason: "sem-probe-failed",
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    };
+    const next = probe();
     semanticDiffAvailabilityCache.set(cwd, next);
-    return next;
+    return await next;
   };
 
   const getSemanticDiffAdvert = async (
-    diffType: DiffType = currentDiffType as DiffType,
+    diffType: DiffType = vcsDiffType(currentDiffType),
     enabled = semanticDiffEnabled()
   ) => {
     if (!enabled) {
@@ -1555,10 +2157,12 @@ export const startReviewServer = async (options: {
     );
     return {
       available: availability.available,
-      ...(availability.semVersion
+      ...(hasText(availability.semVersion)
         ? { semVersion: availability.semVersion }
         : {}),
-      ...(availability.semSource ? { semSource: availability.semSource } : {}),
+      ...(hasText(availability.semSource)
+        ? { semSource: availability.semSource }
+        : {}),
     };
   };
 
@@ -1604,20 +2208,25 @@ export const startReviewServer = async (options: {
     return result;
   };
 
-  const getCallFlowAdvert = (
-    diffType: DiffType = currentDiffType as DiffType,
+  const getCallFlowAdvert = async (
+    diffType: DiffType = vcsDiffType(currentDiffType),
     enabled = callFlowEnabled()
   ) =>
-    callFlowService.getAdvert(enabled, {
+    await callFlowService.getAdvert(enabled, {
       snapshotSupported:
         !workspace &&
         (isPRMode || vcsSupportsSnapshot(sessionVcsType ?? "git", diffType)),
       rawPatch: currentPatch,
     });
 
-  const getCallFlow = async (url: URL): Promise<CallFlowResponse> => {
-    const requestedSnapshot = url.searchParams.get("snapshot");
-    if (!requestedSnapshot || requestedSnapshot !== currentSnapshotId()) {
+  /** Why call flow cannot run for the view on screen, or null when it can. */
+  const callFlowRefusal = async (
+    requestedSnapshot: string
+  ): Promise<CallFlowResponse | null> => {
+    if (
+      !hasText(requestedSnapshot) ||
+      requestedSnapshot !== currentSnapshotId()
+    ) {
       return {
         status: "stale",
         reason: "snapshot-mismatch",
@@ -1649,62 +2258,89 @@ export const startReviewServer = async (options: {
           advert.message ?? "Call flow is not available for this review view.",
       };
     }
+    return null;
+  };
 
-    let analysisCwd: string | undefined;
-    let analysisDiffType = currentDiffType as string;
-    let analysisBase = currentBase;
-    let prCommitPair: { from: string; to: string } | undefined;
-    if (isPRMode && prMeta) {
-      if (currentPRDiffScope === "layer" && layerPatchIncomplete) {
-        return {
-          status: "unsupported",
-          reason: "incomplete-patch",
-          message:
-            "Call flow is unavailable until the complete PR layer diff is available locally.",
-        };
-      }
-      analysisCwd = (await ensurePRCallFlowCwd()) ?? undefined;
-      if (!analysisCwd) {
-        return {
-          status: "unavailable",
-          reason: "checkout-unavailable",
-          message: "Call flow needs a local PR checkout, which is not ready.",
-        };
-      }
-      if (currentPRDiffScope === "full-stack" && prMeta.defaultBranch) {
-        const baseRef = await resolvePRFullStackBaseRef(
-          reviewRuntime,
-          prMeta.defaultBranch,
-          analysisCwd
-        );
-        if (!baseRef) {
-          return {
+  /** The checkout and comparison a PR's call flow reads. */
+  const prCallFlowSource = async (
+    metadata: PRMetadata
+  ): Promise<CallFlowSource | CallFlowResponse> => {
+    if (currentPRDiffScope === "layer" && layerPatchIncomplete) {
+      return {
+        status: "unsupported",
+        reason: "incomplete-patch",
+        message:
+          "Call flow is unavailable until the complete PR layer diff is available locally.",
+      };
+    }
+    const cwd = await ensurePRCallFlowCwd();
+    if (!hasText(cwd)) {
+      return {
+        status: "unavailable",
+        reason: "checkout-unavailable",
+        message: "Call flow needs a local PR checkout, which is not ready.",
+      };
+    }
+    if (
+      currentPRDiffScope === "full-stack" &&
+      hasText(metadata.defaultBranch)
+    ) {
+      const baseRef = await resolvePRFullStackBaseRef(
+        reviewRuntime,
+        metadata.defaultBranch,
+        cwd
+      );
+      return hasText(baseRef)
+        ? { cwd, vcsType: "git", diffType: "merge-base", base: baseRef }
+        : {
             status: "unavailable",
             reason: "base-unavailable",
             message: "The full-stack base commit is unavailable locally.",
           };
-        }
-        analysisDiffType = "merge-base";
-        analysisBase = baseRef;
-      } else {
-        prCommitPair = {
-          from: prMeta.mergeBaseSha ?? prMeta.baseSha,
-          to: prMeta.headSha,
-        };
-      }
-    } else {
-      analysisCwd =
-        resolveVcsCwd(currentDiffType, options.gitContext?.cwd) ??
-        options.gitContext?.cwd ??
-        options.agentCwd ??
-        process.cwd();
     }
-    if (!analysisCwd) {
-      return {
-        status: "unavailable",
-        reason: "checkout-unavailable",
-        message: "Call flow requires a local Git checkout.",
-      };
+    return {
+      cwd,
+      vcsType: "git",
+      diffType: vcsDiffType(currentDiffType),
+      base: currentBase,
+      prCommitPair: {
+        from: metadata.mergeBaseSha ?? metadata.baseSha,
+        to: metadata.headSha,
+      },
+    };
+  };
+
+  const localCallFlowSource = (): CallFlowSource | CallFlowResponse => {
+    const cwd =
+      resolveVcsCwd(currentDiffType, options.gitContext?.cwd) ??
+      options.gitContext?.cwd ??
+      options.agentCwd ??
+      process.cwd();
+    return hasText(cwd)
+      ? {
+          cwd,
+          vcsType: sessionVcsType ?? "git",
+          diffType: vcsDiffType(currentDiffType),
+          base: currentBase,
+        }
+      : {
+          status: "unavailable",
+          reason: "checkout-unavailable",
+          message: "Call flow requires a local Git checkout.",
+        };
+  };
+
+  const getCallFlow = async (url: URL): Promise<CallFlowResponse> => {
+    const requestedSnapshot = url.searchParams.get("snapshot") ?? "";
+    const refusal = await callFlowRefusal(requestedSnapshot);
+    if (refusal) {
+      return refusal;
+    }
+    const source = prMeta
+      ? await prCallFlowSource(prMeta)
+      : localCallFlowSource();
+    if ("status" in source) {
+      return source;
     }
 
     const baseline = pendingFingerprintCapture
@@ -1713,7 +2349,7 @@ export const startReviewServer = async (options: {
     const before = await computeDiffFingerprint();
     if (
       requestedSnapshot !== currentSnapshotId() ||
-      (baseline && before && baseline !== before)
+      fingerprintsDiffer(baseline, before)
     ) {
       return {
         status: "stale",
@@ -1722,19 +2358,16 @@ export const startReviewServer = async (options: {
           "The files changed before call flow could start. Refresh the review first.",
       };
     }
-    const analysisVcsType = isPRMode ? "git" : (sessionVcsType ?? "git");
+    const { vcsType, ...comparison } = source;
     return await callFlowService.analyze({
       snapshotId: requestedSnapshot,
       rawPatch: currentPatch,
       snapshot: {
-        materialize: ({ includedExtensions, signal }) =>
-          materializeVcsSnapshot(analysisVcsType, {
-            cwd: analysisCwd,
-            diffType: analysisDiffType as DiffType,
-            base: analysisBase,
+        materialize: async ({ includedExtensions, signal }) =>
+          await materializeVcsSnapshot(vcsType, {
+            ...comparison,
             rawPatch: currentPatch,
             includedExtensions,
-            ...(prCommitPair ? { prCommitPair } : {}),
             ...(signal === undefined ? {} : { signal }),
           }),
       },
@@ -1742,10 +2375,635 @@ export const startReviewServer = async (options: {
         const after = await computeDiffFingerprint();
         return (
           requestedSnapshot === currentSnapshotId() &&
-          !(before && after && before !== after)
+          !fingerprintsDiffer(before, after)
         );
       },
     });
+  };
+
+  /**
+   * Everything a job launch reads, taken before any await. A concurrent switch
+   * must not retarget the prompt, attribution, or line anchors, and every read
+   * in the launch must describe the same changeset, not whatever the reviewer
+   * has since switched to.
+   */
+  const snapshotLaunch = (config?: Record<string, unknown>) => {
+    // Fail fast in PR-pool mode when this PR's checkout doesn't exist
+    // (e.g. a pr-switch whose worktree creation failed): falling back
+    // would run the agent against the wrong revision or directory.
+    if (
+      options.worktreePool &&
+      prMeta &&
+      !hasText(options.worktreePool.resolve(prMeta.url))
+    ) {
+      throw new Error(
+        "Local PR checkout unavailable — the agent can't run against the PR files. Retry shortly (the checkout may still be recovering)."
+      );
+    }
+    const workspacePrompt = getWorkspacePromptContext();
+    // Resolve the requested review, or throw a clear error. An unresolvable
+    // non-default id (renamed/removed skill, stale cookie, malformed request)
+    // never silently downgrades to the default — explicit selection is
+    // authoritative at this boundary.
+    const reviewProfile = resolveRequestedReviewProfile(
+      stringField(config, "reviewProfileId")
+    );
+    // The diff context is fixed at launch (see review.ts buildCommand for the
+    // rationale — keeps downstream "Copy All" honest across subsequent
+    // context switches).
+    const diffContext = launchDiffContext({
+      diffType: currentDiffType,
+      base: currentBase,
+      gitRef: currentGitRef,
+      snapshotId: currentSnapshotId(),
+      isWorkspace: !!workspacePrompt,
+      isPR: !!prMeta,
+    });
+    return {
+      cwd: resolveAgentCwd(),
+      prMeta,
+      patch: currentPatch,
+      diffType: currentDiffType,
+      base: currentBase,
+      scope: currentPRDiffScope,
+      gitRef: currentGitRef,
+      layerPatchIncomplete,
+      workspacePrompt,
+      reviewProfile,
+      messageOptions: {
+        defaultBranch: currentBase,
+        hasLocalAccess:
+          !!workspacePrompt ||
+          !!options.worktreePool ||
+          hasText(options.agentCwd) ||
+          !!options.gitContext,
+        prDiffScope: currentPRDiffScope,
+        ...(workspacePrompt && { workspace: workspacePrompt }),
+      },
+      /** Launch context recorded on the job, whatever its kind. */
+      jobFields: {
+        ...(prMeta === undefined ? {} : { prUrl: prMeta.url }),
+        ...(isPRMode && { diffScope: currentPRDiffScope }),
+        ...(diffContext === undefined ? {} : { diffContext }),
+        reviewProfileId: reviewProfile.id,
+        reviewProfileLabel: reviewProfile.label,
+      },
+    };
+  };
+  type JobLaunch = ReturnType<typeof snapshotLaunch>;
+
+  const buildTourJob = async (
+    launch: JobLaunch,
+    config?: Record<string, unknown>
+  ): Promise<BuiltJobCommand> => {
+    const built = await tour.buildCommand({
+      cwd: launch.cwd,
+      patch: launch.patch,
+      diffType: vcsDiffType(launch.diffType),
+      options: launch.messageOptions,
+      ...(launch.prMeta === undefined ? {} : { prMetadata: launch.prMeta }),
+      ...(config === undefined ? {} : { config }),
+    });
+    return { ...built, ...launch.jobFields };
+  };
+
+  /**
+   * The changed files the guide's model plans section placement against, from
+   * the same launch-time patch as the rest of the launch. The SAME list is
+   * snapshotted onto the job (changedFilesSnapshot) and reused by
+   * onJobComplete to validate refs, rather than re-deriving from whatever
+   * patch/diff/base the reviewer has switched to by the time the job finishes
+   * — a mid-generation diff/base switch would otherwise invalidate every ref
+   * in an otherwise-valid guide.
+   *
+   * Very large PRs: the platform API withholds per-file patches
+   * (layerPatchIncomplete) — but the PR-mode prompt tells the agent to
+   * read the FULL local diff (git diff origin/<base>...HEAD in the
+   * checkout). The changed-files block and the validation snapshot must
+   * describe that SAME diff: derived from the partial API patch they
+   * under-list files to the model and then validation drops its valid
+   * refs (or fails the guide closed when no section survives).
+   * Recompute names+counts locally when the checkout is ready; on any
+   * failure fall back to the partial list — no worse than before.
+   * Mirrors packages/server/review.ts's guide branch.
+   * Layer scope only — a full-stack patch is already a local full
+   * recompute; the layer diff would drop earlier stack layers' files.
+   */
+  const launchChangedFiles = async (launch: JobLaunch) => {
+    const listed = listPatchFiles(launch.patch);
+    const baseBranch = launch.prMeta?.baseBranch;
+    if (
+      !launch.layerPatchIncomplete ||
+      launch.scope === "full-stack" ||
+      !hasText(baseBranch)
+    ) {
+      return listed;
+    }
+    const localCwd = resolvePRLocalCwd();
+    if (!hasText(localCwd)) {
+      return listed;
+    }
+    try {
+      const res = await reviewRuntime.runGit(
+        ["diff", "--numstat", `origin/${baseBranch}...HEAD`],
+        { cwd: localCwd }
+      );
+      const recomputed = res.exitCode === 0 ? parseNumstat(res.stdout) : [];
+      return recomputed.length > 0 ? recomputed : listed;
+    } catch {
+      return listed;
+    }
+  };
+
+  /** The failed job's captured output, for a guide launched to repair it. */
+  const guideRepair = (
+    repairOf: string | undefined,
+    config?: Record<string, unknown>
+  ) => {
+    if (!hasText(repairOf)) {
+      return config === undefined ? {} : { config };
+    }
+    const payload = guide.getFailedPayload(repairOf);
+    if (!hasText(payload)) {
+      throw new Error(
+        "No captured output to repair for that job — run the guide again instead."
+      );
+    }
+    return {
+      config: {
+        ...config,
+        engine: repairEngineFor(stringField(config, "engine")),
+      },
+      repair: { payload },
+    };
+  };
+
+  const guideLaunchSource = (
+    launch: JobLaunch,
+    headSha: string | undefined
+  ): GuideSnapshotSource => {
+    if (launch.workspacePrompt) {
+      return {
+        kind: "workspace",
+        ...(hasText(repoInfo?.display) && { repo: repoInfo.display }),
+      };
+    }
+    if (launch.prMeta) {
+      return prGuideSource(launch.prMeta);
+    }
+    const commitSha = commitFamilyId(launch.diffType) ?? undefined;
+    return {
+      kind: hasText(commitSha) ? "commit" : "local",
+      ...(hasText(repoInfo?.display) && { repo: repoInfo.display }),
+      ...(hasText(clientGitContext?.currentBranch) && {
+        branch: clientGitContext.currentBranch,
+      }),
+      ...(hasText(headSha) && { headSha }),
+      ...(hasText(commitSha) && { commitSha }),
+    };
+  };
+
+  const buildGuideJob = async (
+    launch: JobLaunch,
+    config?: Record<string, unknown>
+  ): Promise<BuiltJobCommand> => {
+    const changedFiles = await launchChangedFiles(launch);
+    const repairOf = nonEmpty(stringField(config, "repairOf"));
+    const built = await guide.buildCommand({
+      cwd: launch.cwd,
+      patch: launch.patch,
+      diffType: vcsDiffType(launch.diffType),
+      options: launch.messageOptions,
+      ...(launch.prMeta === undefined ? {} : { prMetadata: launch.prMeta }),
+      changedFiles,
+      ...guideRepair(repairOf, config),
+    });
+    // A repair job's payload is the FAILED job's previously-captured
+    // output, not this launch's diff — its file refs were validated
+    // (and, for onJobComplete, must be re-validated) against the failed
+    // job's own recorded changed-file set. Falling back to this launch's
+    // freshly-derived `changedFiles` here would validate a repair against
+    // whatever diff/base happens to be on screen right now, reintroducing
+    // the destroy-on-switch bug this snapshot exists to prevent — just
+    // for repairs instead of the original launch. Fall back only if the
+    // failed job's set was never recorded (defensive; shouldn't happen
+    // since onJobComplete always records it before returning).
+    const repaired = hasText(repairOf)
+      ? {
+          changedFiles: guide.getLaunchChangedFiles(repairOf),
+          context: agentJobs.getJob(repairOf)?.guideContext,
+          review: guide.getLaunchReview(repairOf),
+        }
+      : undefined;
+    // Snapshot the launch-time review-target context (#1112): guide jobs
+    // run for minutes while the session supports mid-generation PR/diff
+    // switching, so the persisted envelope must be labeled with the
+    // context this guide is GENERATED against — captured now, carried on
+    // the job (guideContext), and read back at completion instead of the
+    // live session state. Repairs reuse the FAILED job's own snapshot,
+    // same as the changed files above. Mirrors packages/server/review.ts.
+    const guideContext =
+      repaired?.context ?? (await guideStore.captureLaunchContext());
+    // The review this guide describes, for portable export (decision
+    // record D6). Mirrors packages/server/review.ts.
+    const instructions = stringField(config, "instructions");
+    const launchReview: GuideLaunchReview = repaired?.review ?? {
+      rawPatch: launch.patch,
+      gitRef: launch.gitRef,
+      diffType: launch.diffType,
+      ...(launch.base && { base: launch.base }),
+      source: guideLaunchSource(launch, guideContext.headSha),
+      ...(hasText(instructions?.trim()) && {
+        customInstructions: instructions,
+      }),
+    };
+    return {
+      ...built,
+      ...launch.jobFields,
+      changedFilesSnapshot:
+        repaired?.changedFiles ?? changedFiles.map((f) => f.path),
+      guideContext,
+      launchReview,
+    };
+  };
+
+  const buildReviewJob = async (
+    provider: string,
+    launch: JobLaunch,
+    config?: Record<string, unknown>
+  ): Promise<BuiltJobCommand | null> => {
+    const { cwd, reviewProfile, workspacePrompt } = launch;
+    // A custom review skill carries its own instructions and becomes the whole
+    // prompt; strip the default framing prose from the user message so only the
+    // git/PR context remains. The default review keeps today's message verbatim.
+    const isCustomReview = reviewProfile.source === "user";
+    const userMessage = workspacePrompt
+      ? buildAgentReviewUserMessageForTarget(
+          {
+            kind: "workspace",
+            patch: launch.patch,
+            workspace: workspacePrompt,
+          },
+          isCustomReview
+        )
+      : buildAgentReviewUserMessage(
+          launch.patch,
+          vcsDiffType(launch.diffType),
+          launch.messageOptions,
+          launch.prMeta,
+          isCustomReview
+        );
+    const label = workspacePrompt ? "Workspace Review" : "Code Review";
+    const model = nonEmpty(stringField(config, "model"));
+    const modelField = model === undefined ? {} : { model };
+
+    if (provider === "codex") {
+      const reasoningEffort = nonEmpty(stringField(config, "reasoningEffort"));
+      const effortField =
+        reasoningEffort === undefined ? {} : { reasoningEffort };
+      const fastMode = config?.fastMode === true;
+      const outputPath = generateOutputPath();
+      const prompt = composeCodexReviewPrompt(userMessage, reviewProfile);
+      const command = await buildCodexCommand({
+        cwd,
+        outputPath,
+        prompt,
+        ...modelField,
+        ...effortField,
+        fastMode,
+      });
+      return {
+        command,
+        outputPath,
+        prompt,
+        cwd,
+        label,
+        ...modelField,
+        ...effortField,
+        ...(fastMode ? { fastMode: true } : {}),
+        ...launch.jobFields,
+      };
+    }
+
+    if (provider === "claude") {
+      const effort = nonEmpty(stringField(config, "effort"));
+      const prompt = composeClaudeReviewPrompt(userMessage, reviewProfile);
+      const { command, stdinPrompt } = buildClaudeCommand(
+        prompt,
+        model,
+        effort,
+        { sandbox: resolveClaudeSandbox(loadConfig()) }
+      );
+      return {
+        command,
+        stdinPrompt,
+        prompt,
+        cwd,
+        label,
+        captureStdout: true,
+        ...modelField,
+        ...(effort === undefined ? {} : { effort }),
+        ...launch.jobFields,
+      };
+    }
+
+    // Marker engines (Cursor, OpenCode, Pi) — one branch, same shape as Claude.
+    // None of the three has a schema flag, so composeMarkerReviewPrompt ALWAYS
+    // appends the marker-block output contract (even for a custom profile —
+    // it's the only thing that makes their prose output parseable). The
+    // engine's buildArgv passes the prompt as the trailing positional arg and
+    // threads the spawn cwd (--workspace for Cursor; OpenCode (#1609) and Pi have
+    // no cwd flag — they use the process's actual cwd, which spawnJob
+    // already sets from this same cwd).
+    // captureStdout is required: the marker block comes back on stdout NDJSON.
+    const markerEngine = markerEngineOf(provider);
+    if (!markerEngine) {
+      return null;
+    }
+    const thinking = nonEmpty(stringField(config, "thinking"));
+    const thinkingField = thinking === undefined ? {} : { thinking };
+    // Per-job nonce embedded in the marker contract; recovered from job.prompt
+    // at parse time so echoed/quoted bare tags can't be mistaken for the payload.
+    const prompt = composeMarkerReviewPrompt(
+      reviewProfile,
+      userMessage,
+      makeMarkerNonce()
+    );
+    const { command } = buildMarkerCommand(markerEngine, prompt, model, cwd, {
+      ...thinkingField,
+      cursorSandbox: resolveCursorSandbox(loadConfig()),
+    });
+    return {
+      command,
+      prompt,
+      cwd,
+      label,
+      captureStdout: true,
+      ...modelField,
+      ...thinkingField,
+      ...launch.jobFields,
+    };
+  };
+
+  const normalizeFindingPath = workspace
+    ? (filePath: string) => workspace.normalizeAnnotationPath(filePath)
+    : undefined;
+
+  /** The PR a job reviewed, as its annotations carry it. */
+  const jobPRFields = (prUrl: string | undefined) => {
+    if (!hasText(prUrl)) {
+      return {};
+    }
+    const metadata = prSwitchCache.get(prUrl)?.metadata;
+    return metadata
+      ? {
+          prUrl,
+          prNumber: getPRNumber(metadata),
+          prTitle: metadata.title,
+          prRepo: getDisplayRepo(metadata),
+        }
+      : { prUrl };
+  };
+
+  /**
+   * Map a job's findings onto annotations and add them to the review; returns
+   * why they were refused, if they were. No-ops on an empty set so a clean
+   * (zero-finding) review stays "done".
+   */
+  const ingestFindings = (
+    job: AgentJobInfo,
+    findings: readonly object[],
+    logTag: string
+  ): string | undefined => {
+    if (findings.length === 0) {
+      return undefined;
+    }
+    // Only tag annotations with a *custom* profile — the default review needs no tag.
+    const profileLabel =
+      hasText(job.reviewProfileId) &&
+      job.reviewProfileId !== BUILTIN_DEFAULT_PROFILE.id
+        ? job.reviewProfileLabel
+        : undefined;
+    const shared = {
+      ...jobPRFields(job.prUrl),
+      ...(hasText(job.diffScope) && { diffScope: job.diffScope }),
+      ...getAgentJobAnnotationContext(job.diffContext),
+      ...(hasText(profileLabel) && { reviewProfileLabel: profileLabel }),
+    };
+    const result = externalAnnotations.addAnnotations({
+      annotations: findings.map((finding) => ({ ...finding, ...shared })),
+    });
+    if (!("error" in result)) {
+      return undefined;
+    }
+    console.error(`[${logTag}] addAnnotations error:`, result.error);
+    return result.error;
+  };
+
+  const completeCodexReview = async (
+    job: AgentJobInfo,
+    cwd: string,
+    outputPath: string | undefined
+  ): Promise<void> => {
+    const output = hasText(outputPath)
+      ? await parseCodexOutput(outputPath)
+      : null;
+    if (!output) {
+      // Process exited 0 but output is missing/unparseable — not a green run.
+      markJobReviewFailed(job, REVIEW_OUTPUT_FAILED);
+      return;
+    }
+    const hasBlockingFindings = output.findings.some(
+      (f) => f.priority !== null && f.priority <= 1
+    );
+    job.summary = {
+      correctness: hasBlockingFindings
+        ? "Issues Found"
+        : output.overall_correctness,
+      explanation: output.overall_explanation,
+      confidence: output.overall_confidence_score,
+    };
+    ingestFindings(
+      job,
+      transformReviewFindings(
+        output.findings,
+        job.source,
+        cwd,
+        "Codex",
+        normalizeFindingPath
+      ),
+      "codex-review"
+    );
+  };
+
+  const completeClaudeReview = (
+    job: AgentJobInfo,
+    cwd: string,
+    stdout: string
+  ): void => {
+    const output = parseClaudeStreamOutput(stdout);
+    if (!output) {
+      console.error(
+        `[claude-review] Failed to parse output (${stdout.length} bytes, last 200: ${stdout.slice(-200)})`
+      );
+      markJobReviewFailed(job, REVIEW_OUTPUT_FAILED);
+      return;
+    }
+    // Recompute the verdict from the findings we actually render. Nothing is
+    // dropped now (un-pinnable findings become file/general comments), so the
+    // count reflects reality and the card can never claim more than it shows.
+    const transformed = transformClaudeFindings(
+      output.findings,
+      job.source,
+      cwd,
+      normalizeFindingPath
+    );
+    const counts = { important: 0, nit: 0, pre_existing: 0 };
+    for (const a of transformed) {
+      counts[a.severity] += 1;
+    }
+    const total = counts.important + counts.nit + counts.pre_existing;
+    job.summary = {
+      correctness: counts.important === 0 ? "Correct" : "Issues Found",
+      explanation: `${counts.important} important, ${counts.nit} nit, ${counts.pre_existing} pre-existing`,
+      confidence: total === 0 ? 1 : Math.max(0, 1 - counts.important * 0.2),
+    };
+    ingestFindings(job, transformed, "claude-review");
+  };
+
+  // --- Marker path (Cursor, OpenCode, Pi) ---
+  // FAIL-CLOSED: marker output is prompt-enforced (no schema flag), so any
+  // missing/malformed/schema/transform/insertion failure must MUTATE the job
+  // to failed — NEVER throw (agent-jobs.ts swallows throws, silently leaving
+  // an exit-0 job marked done). Mirrors the Tour fail-closed pattern.
+  // Findings carry nullable file/line, classified into line/whole-file/
+  // general by transformMarkerFindings — nothing is dropped (same as Claude).
+  const completeMarkerReview = (
+    job: AgentJobInfo,
+    markerEngine: MarkerEngine,
+    cwd: string,
+    stdout: string
+  ): void => {
+    // Recover the per-job nonce embedded in the prompt; without it no block
+    // can be trusted, so parse fails closed below.
+    const nonce = extractMarkerNonce(job.prompt ?? "");
+    const output =
+      hasText(nonce) && hasText(stdout)
+        ? parseMarkerStreamOutput(stdout, markerEngine, nonce)
+        : null;
+    if (!output) {
+      job.status = "failed";
+      const providerError = hasText(stdout)
+        ? reduceMarkerStream(stdout, markerEngine).providerError
+        : null;
+      job.error =
+        providerError ??
+        `${markerEngine.author} review output missing or unparseable (no valid marker JSON).`;
+      if (hasText(providerError)) {
+        console.error(
+          `[${markerEngine.id}-review] Provider error for job ${job.id}: ${providerError}`
+        );
+      }
+      return;
+    }
+
+    // Derive the verdict from finding severities (like Claude) rather than
+    // trusting the model's free-form `correctness` string. Marker engines
+    // have no schema flag, so a model value like "not correct" would be
+    // stored verbatim and the detail panel (any string containing "correct"
+    // except "incorrect" → green) would invert the displayed result.
+    const hasImportant = output.findings.some(
+      (f) => f.severity === "important"
+    );
+    job.summary = {
+      correctness: hasImportant ? "Issues Found" : "Correct",
+      explanation: output.summary.explanation,
+      confidence: output.summary.confidence,
+    };
+
+    const refused = ingestFindings(
+      job,
+      transformMarkerFindings(
+        output.findings,
+        job.source,
+        markerEngine.author,
+        cwd,
+        normalizeFindingPath
+      ),
+      `${markerEngine.id}-review`
+    );
+    if (refused !== undefined) {
+      job.status = "failed";
+      job.error = `${markerEngine.author} annotation insertion failed: ${refused}`;
+    }
+  };
+
+  const completeReviewJob = async (
+    job: AgentJobInfo,
+    meta: CompletedJobMeta
+  ): Promise<void> => {
+    const cwd = meta.cwd ?? resolveAgentCwd();
+    if (job.provider === "codex") {
+      await completeCodexReview(job, cwd, meta.outputPath);
+      return;
+    }
+    if (job.provider === "claude") {
+      completeClaudeReview(job, cwd, meta.stdout ?? "");
+      return;
+    }
+    const markerEngine = markerEngineOf(job.provider);
+    if (markerEngine) {
+      completeMarkerReview(job, markerEngine, cwd, meta.stdout ?? "");
+    }
+  };
+
+  const completeGuideJob = async (
+    job: AgentJobInfo,
+    meta: CompletedJobMeta
+  ): Promise<void> => {
+    // Validate refs against the LAUNCH-time changed-file set (snapshotted
+    // on the job at buildCommand time), not the current patch — the model
+    // planned section placement against that exact file set, and the
+    // client already degrades stale refs per-file if the reviewer has
+    // since switched diff/base/PR. Re-deriving from the current patch
+    // here would spuriously invalidate every ref in an otherwise-valid
+    // guide the moment the view changes mid-generation. Falls back to the
+    // current patch only if the snapshot is missing (defensive; should
+    // not happen in practice — see agent-jobs.ts's changedFilesSnapshot).
+    const changedFiles =
+      meta.changedFilesSnapshot ??
+      listPatchFiles(currentPatch).map((f) => f.path);
+    const { summary, error } = await guide.onJobComplete({
+      job,
+      meta,
+      changedFiles,
+      ...(meta.launchReview === undefined
+        ? {}
+        : { launchReview: meta.launchReview }),
+    });
+    if (!summary) {
+      // Same fail-closed precedent as Tour: an exit-0 job with empty,
+      // malformed, or fully-invalidated output must not look like a
+      // successful card that 404s on /api/guide/:id.
+      job.status = "failed";
+      job.error = error ?? GUIDE_EMPTY_OUTPUT_ERROR;
+      return;
+    }
+    job.summary = summary;
+    // Autosave (#1112): only guides that passed validateGuideOutput
+    // ever reach guideResults, so a getGuide hit here IS the
+    // validation gate. Failed/invalid guides never write. The job's
+    // launch-time context snapshot labels the envelope — never the
+    // live session state, which may have PR/diff-switched mid-run.
+    const validated = guide.getGuide(job.id);
+    if (validated) {
+      await guideStore.saveForJob(
+        guideSaveJob(job),
+        validated,
+        job.guideContext,
+        meta.launchReview
+      );
+    }
   };
 
   const agentJobs = createAgentJobHandler({
@@ -1754,677 +3012,17 @@ export const startReviewServer = async (options: {
     getCwd: resolveAgentCwd,
 
     async buildCommand(provider, config) {
-      // Snapshot every mutable review selector before any await. A concurrent
-      // switch must not retarget the prompt, attribution, or line anchors.
-      const launchPrMeta = prMeta;
-      const launchPatch = currentPatch;
-      const launchDiffType = currentDiffType;
-      const launchBase = currentBase;
-      const launchScope = currentPRDiffScope;
-      const launchGitRef = currentGitRef;
-      const launchSnapshotId = currentSnapshotId();
-      const launchWorkspacePrompt = getWorkspacePromptContext();
-      const launchLayerPatchIncomplete = layerPatchIncomplete;
-      // Fail fast in PR-pool mode when this PR's checkout doesn't exist
-      // (e.g. a pr-switch whose worktree creation failed): falling back
-      // would run the agent against the wrong revision or directory.
-      if (
-        options.worktreePool &&
-        launchPrMeta &&
-        !options.worktreePool.resolve(launchPrMeta.url)
-      ) {
-        throw new Error(
-          "Local PR checkout unavailable — the agent can't run against the PR files. Retry shortly (the checkout may still be recovering)."
-        );
-      }
-      const cwd = resolveAgentCwd();
-      const workspacePrompt = launchWorkspacePrompt;
-      const hasAgentLocalAccess =
-        !!workspacePrompt ||
-        !!options.worktreePool ||
-        !!options.agentCwd ||
-        !!options.gitContext;
-      const userMessageOptions = {
-        defaultBranch: launchBase,
-        hasLocalAccess: hasAgentLocalAccess,
-        prDiffScope: launchScope,
-        ...(workspacePrompt && { workspace: workspacePrompt }),
-      };
-
-      // Snapshot the diff context at launch (see review.ts buildCommand
-      // for the rationale — keeps downstream "Copy All" honest across
-      // subsequent context switches).
-      const worktreeParts = String(launchDiffType).startsWith("worktree:")
-        ? parseWorktreeDiffType(launchDiffType)
-        : null;
-      const launchPrUrl = launchPrMeta?.url;
-      const launchDiffScope = isPRMode ? launchScope : undefined;
-
-      const requestedProfileId =
-        typeof config?.reviewProfileId === "string"
-          ? config.reviewProfileId
-          : undefined;
-      // Resolve the requested review, or throw a clear error. An unresolvable
-      // non-default id (renamed/removed skill, stale cookie, malformed request)
-      // never silently downgrades to the default — explicit selection is
-      // authoritative at this boundary.
-      const reviewProfile = resolveRequestedReviewProfile(requestedProfileId);
-
-      const diffContext: AgentJobInfo["diffContext"] | undefined =
-        workspacePrompt
-          ? { mode: String(launchDiffType), worktreePath: null }
-          : launchPrMeta
-            ? undefined
-            : {
-                mode: worktreeParts?.subType ?? launchDiffType,
-                base: launchBase,
-                worktreePath: worktreeParts?.path ?? null,
-                ...(String(launchDiffType).startsWith("gitbutler:") && {
-                  label: launchGitRef,
-                  snapshotId: launchSnapshotId,
-                }),
-              };
-
+      const launch = snapshotLaunch(config);
       if (provider === "tour") {
-        const built = await tour.buildCommand({
-          cwd,
-          patch: launchPatch,
-          diffType: launchDiffType as DiffType,
-          options: userMessageOptions,
-          ...(launchPrMeta === undefined ? {} : { prMetadata: launchPrMeta }),
-          ...(config === undefined ? {} : { config }),
-        });
-        return built
-          ? {
-              ...built,
-              ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
-              ...(launchDiffScope === undefined
-                ? {}
-                : { diffScope: launchDiffScope }),
-              ...(diffContext === undefined ? {} : { diffContext }),
-              reviewProfileId: reviewProfile.id,
-              reviewProfileLabel: reviewProfile.label,
-            }
-          : built;
+        return await buildTourJob(launch, config);
       }
-
       if (provider === "guide") {
-        // Snapshot ALL launch-relevant mutable closure state into locals
-        // before any await below — currentPatch/currentDiffType/prMeta can
-        // all be reassigned by a concurrent request (diff/base/PR switch)
-        // while this async branch is suspended, and every read below must
-        // describe the same launch, not whatever the reviewer has since
-        // switched to (mirrors review.ts buildCommand's top-of-function
-        // snapshot).
-        const launchPRDiffScope = launchScope;
-
-        // The changed-file list is derived from the same launch-time patch
-        // snapshot as the rest of this branch — it's what the model plans
-        // section placement against at generation time. The SAME list is
-        // snapshotted onto the job (changedFilesSnapshot, below) and reused
-        // by onJobComplete to validate refs, rather than re-deriving from
-        // whatever patch/diff/base the reviewer has switched to by the time
-        // the job finishes — a mid-generation diff/base switch would
-        // otherwise invalidate every ref in an otherwise-valid guide.
-        let changedFiles = listPatchFiles(launchPatch);
-        // Very large PRs: the platform API withholds per-file patches
-        // (layerPatchIncomplete) — but the PR-mode prompt tells the agent to
-        // read the FULL local diff (git diff origin/<base>...HEAD in the
-        // checkout). The changed-files block and the validation snapshot must
-        // describe that SAME diff: derived from the partial API patch they
-        // under-list files to the model and then validation drops its valid
-        // refs (or fails the guide closed when no section survives).
-        // Recompute names+counts locally when the checkout is ready; on any
-        // failure fall back to the partial list — no worse than before.
-        // Mirrors packages/server/review.ts's guide branch.
-        // Layer scope only — full-stack launchPatch is already a local full
-        // recompute; the layer diff would drop earlier stack layers' files.
-        if (
-          launchLayerPatchIncomplete &&
-          launchPRDiffScope !== "full-stack" &&
-          launchPrMeta?.baseBranch
-        ) {
-          const localCwd = resolvePRLocalCwd();
-          if (localCwd) {
-            try {
-              const res = await reviewRuntime.runGit(
-                [
-                  "diff",
-                  "--numstat",
-                  `origin/${launchPrMeta.baseBranch}...HEAD`,
-                ],
-                { cwd: localCwd }
-              );
-              if (res.exitCode === 0) {
-                const recomputed = res.stdout
-                  .split("\n")
-                  .filter((line) => line.trim())
-                  .map((line) => {
-                    const [a, d, ...rest] = line.split("\t");
-                    const raw = rest.join("\t");
-                    if (!raw) {
-                      return null;
-                    }
-                    // numstat rename forms: "src/{old => new}/f" or "old => new"
-                    // — refs use post-image paths, matching what the agent sees.
-                    const brace = /^(.*)\{.* => (.*)\}(.*)$/u.exec(raw);
-                    const path = brace
-                      ? `${brace[1]}${brace[2]}${brace[3]}`.replaceAll(
-                          "//",
-                          "/"
-                        )
-                      : raw.includes(" => ")
-                        ? raw.split(" => ").pop()!
-                        : raw;
-                    // Binary files report "-\t-\tpath" — count as 0/0.
-                    return {
-                      path,
-                      additions: Number(a) || 0,
-                      deletions: Number(d) || 0,
-                    };
-                  })
-                  .filter(
-                    (
-                      f
-                    ): f is {
-                      path: string;
-                      additions: number;
-                      deletions: number;
-                    } => f !== null
-                  );
-                if (recomputed.length > 0) {
-                  changedFiles = recomputed;
-                }
-              }
-            } catch {
-              // keep the partial-patch list
-            }
-          }
-        }
-
-        const repairOf =
-          typeof config?.repairOf === "string" ? config.repairOf : undefined;
-        let repair: { payload: string } | undefined;
-        let guideConfig = config;
-        if (repairOf) {
-          const payload = guide.getFailedPayload(repairOf);
-          if (!payload) {
-            throw new Error(
-              "No captured output to repair for that job — run the guide again instead."
-            );
-          }
-          // Prefer the failed job's OWN engine, marker or not, when its
-          // binary is present on this machine: the failed job got far
-          // enough to produce capturable output, so that engine is
-          // PROVABLY runnable here — a fact no other candidate can claim.
-          // claude/codex are only a FALLBACK (in that order) when the
-          // failed engine's binary is missing, because binary presence
-          // alone means installed, not authenticated/usable — a broken
-          // claude repair would itself become the newest failed job and
-          // hijack the recovery panel next render, a doom loop. Marker
-          // engines' binary name can differ from the engine id (Cursor's
-          // CLI binary is `agent`, not `cursor`), so resolve via
-          // MARKER_ENGINES[...].binary before falling back to the engine
-          // id itself for claude/codex.
-          const failedEngine =
-            typeof config?.engine === "string" && config.engine
-              ? config.engine
-              : undefined;
-          const failedEngineBinary = failedEngine
-            ? (MARKER_ENGINES[failedEngine as MarkerEngineId]?.binary ??
-              failedEngine)
-            : undefined;
-          const repairEngine =
-            failedEngine && commandExists(failedEngineBinary!)
-              ? failedEngine
-              : commandExists("claude")
-                ? "claude"
-                : commandExists("codex")
-                  ? "codex"
-                  : (failedEngine ?? "claude");
-          repair = { payload };
-          guideConfig = { ...config, engine: repairEngine };
-        }
-
-        const built = await guide.buildCommand({
-          cwd,
-          patch: launchPatch,
-          diffType: launchDiffType as DiffType,
-          options: userMessageOptions,
-          ...(launchPrMeta === undefined ? {} : { prMetadata: launchPrMeta }),
-          changedFiles,
-          ...(guideConfig === undefined ? {} : { config: guideConfig }),
-          ...(repair && { repair }),
-        });
-        // A repair job's payload is the FAILED job's previously-captured
-        // output, not this launch's diff — its file refs were validated
-        // (and, for onJobComplete, must be re-validated) against the failed
-        // job's own recorded changed-file set. Falling back to this launch's
-        // freshly-derived `changedFiles` here would validate a repair against
-        // whatever diff/base happens to be on screen right now, reintroducing
-        // the destroy-on-switch bug this snapshot exists to prevent — just
-        // for repairs instead of the original launch. Fall back only if the
-        // failed job's set was never recorded (defensive; shouldn't happen
-        // since onJobComplete always records it before returning).
-        const changedFilesSnapshot = repairOf
-          ? (guide.getLaunchChangedFiles(repairOf) ??
-            changedFiles.map((f) => f.path))
-          : changedFiles.map((f) => f.path);
-        // Snapshot the launch-time review-target context (#1112): guide jobs
-        // run for minutes while the session supports mid-generation PR/diff
-        // switching, so the persisted envelope must be labeled with the
-        // context this guide is GENERATED against — captured now, carried on
-        // the job (guideContext), and read back at completion instead of the
-        // live session state. Repairs reuse the FAILED job's own snapshot,
-        // same as changedFilesSnapshot above. Mirrors packages/server/review.ts.
-        const guideContext =
-          (repairOf ? agentJobs.getJob(repairOf)?.guideContext : undefined) ??
-          (await guideStore.captureLaunchContext());
-        // The review this guide describes, for portable export (decision
-        // record D6). Mirrors packages/server/review.ts.
-        const commitSha = commitFamilyId(String(launchDiffType)) ?? undefined;
-        const launchSource: GuideSnapshotSource = workspacePrompt
-          ? {
-              kind: "workspace",
-              ...(repoInfo?.display && { repo: repoInfo.display }),
-            }
-          : launchPrMeta
-            ? {
-                kind: "pr",
-                repo: getDisplayRepo(launchPrMeta),
-                branch: launchPrMeta.headBranch,
-                headSha: launchPrMeta.headSha,
-                pr: {
-                  url: launchPrMeta.url,
-                  number: getPRNumber(launchPrMeta),
-                  title: launchPrMeta.title,
-                  // The portable guide format names only github/gitlab; other
-                  // platforms omit the optional field rather than widen it.
-                  ...(launchPrMeta.platform === "github" ||
-                  launchPrMeta.platform === "gitlab"
-                    ? { platform: launchPrMeta.platform }
-                    : {}),
-                },
-              }
-            : {
-                kind: commitSha ? "commit" : "local",
-                ...(repoInfo?.display && { repo: repoInfo.display }),
-                ...(clientGitContext?.currentBranch && {
-                  branch: clientGitContext.currentBranch,
-                }),
-                ...(guideContext.headSha && { headSha: guideContext.headSha }),
-                ...(commitSha && { commitSha }),
-              };
-        const launchReview: GuideLaunchReview = (repairOf
-          ? guide.getLaunchReview(repairOf)
-          : null) ?? {
-          rawPatch: launchPatch,
-          gitRef: launchGitRef,
-          diffType: String(launchDiffType),
-          ...(launchBase && { base: launchBase }),
-          source: launchSource,
-          ...(typeof config?.instructions === "string" &&
-            config.instructions.trim() && {
-              customInstructions: config.instructions,
-            }),
-        };
-        return {
-          ...built,
-          ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
-          ...(launchDiffScope === undefined
-            ? {}
-            : { diffScope: launchDiffScope }),
-          ...(diffContext === undefined ? {} : { diffContext }),
-          reviewProfileId: reviewProfile.id,
-          reviewProfileLabel: reviewProfile.label,
-          changedFilesSnapshot,
-          guideContext,
-          launchReview,
-        };
+        return await buildGuideJob(launch, config);
       }
-
-      // A custom review skill carries its own instructions and becomes the whole
-      // prompt; strip the default framing prose from the user message so only the
-      // git/PR context remains. The default review keeps today's message verbatim.
-      const isCustomReview = reviewProfile.source === "user";
-      const userMessage = workspacePrompt
-        ? buildAgentReviewUserMessageForTarget(
-            {
-              kind: "workspace",
-              patch: launchPatch,
-              workspace: workspacePrompt,
-            },
-            isCustomReview
-          )
-        : buildAgentReviewUserMessage(
-            launchPatch,
-            launchDiffType as DiffType,
-            userMessageOptions,
-            launchPrMeta,
-            isCustomReview
-          );
-      const jobLabel = workspacePrompt ? "Workspace Review" : "Code Review";
-
-      if (provider === "codex") {
-        const model =
-          typeof config?.model === "string" && config.model
-            ? config.model
-            : undefined;
-        const reasoningEffort =
-          typeof config?.reasoningEffort === "string" && config.reasoningEffort
-            ? config.reasoningEffort
-            : undefined;
-        const fastMode = config?.fastMode === true;
-        const outputPath = generateOutputPath();
-        const prompt = composeCodexReviewPrompt(userMessage, reviewProfile);
-        const command = await buildCodexCommand({
-          cwd,
-          outputPath,
-          prompt,
-          ...(model === undefined ? {} : { model }),
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-          fastMode,
-        });
-        return {
-          command,
-          outputPath,
-          prompt,
-          cwd,
-          label: jobLabel,
-          ...(model === undefined ? {} : { model }),
-          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-          ...(fastMode ? { fastMode: true } : {}),
-          ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
-          ...(launchDiffScope === undefined
-            ? {}
-            : { diffScope: launchDiffScope }),
-          ...(diffContext === undefined ? {} : { diffContext }),
-          reviewProfileId: reviewProfile.id,
-          reviewProfileLabel: reviewProfile.label,
-        };
-      }
-
-      if (provider === "claude") {
-        const model =
-          typeof config?.model === "string" && config.model
-            ? config.model
-            : undefined;
-        const effort =
-          typeof config?.effort === "string" && config.effort
-            ? config.effort
-            : undefined;
-        const prompt = composeClaudeReviewPrompt(userMessage, reviewProfile);
-        const { command, stdinPrompt } = buildClaudeCommand(
-          prompt,
-          model,
-          effort,
-          { sandbox: resolveClaudeSandbox(loadConfig()) }
-        );
-        return {
-          command,
-          stdinPrompt,
-          prompt,
-          cwd,
-          label: jobLabel,
-          captureStdout: true,
-          ...(model === undefined ? {} : { model }),
-          ...(effort === undefined ? {} : { effort }),
-          ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
-          ...(launchDiffScope === undefined
-            ? {}
-            : { diffScope: launchDiffScope }),
-          ...(diffContext === undefined ? {} : { diffContext }),
-          reviewProfileId: reviewProfile.id,
-          reviewProfileLabel: reviewProfile.label,
-        };
-      }
-
-      // Marker engines (Cursor, OpenCode, Pi) — one branch, same shape as Claude.
-      // None of the three has a schema flag, so composeMarkerReviewPrompt ALWAYS
-      // appends the marker-block output contract (even for a custom profile —
-      // it's the only thing that makes their prose output parseable). The
-      // engine's buildArgv passes the prompt as the trailing positional arg and
-      // threads the spawn cwd (--workspace for Cursor; OpenCode (#1609) and Pi have
-      // no cwd flag — they use the process's actual cwd, which spawnJob
-      // already sets from this same cwd).
-      // captureStdout is required: the marker block comes back on stdout NDJSON.
-      const markerEngine = MARKER_ENGINES[provider as MarkerEngineId];
-      if (markerEngine) {
-        const model =
-          typeof config?.model === "string" && config.model
-            ? config.model
-            : undefined;
-        const thinking =
-          typeof config?.thinking === "string" && config.thinking
-            ? config.thinking
-            : undefined;
-        // Per-job nonce embedded in the marker contract; recovered from job.prompt
-        // at parse time so echoed/quoted bare tags can't be mistaken for the payload.
-        const nonce = makeMarkerNonce();
-        const prompt = composeMarkerReviewPrompt(
-          reviewProfile,
-          userMessage,
-          nonce
-        );
-        const { command } = buildMarkerCommand(
-          markerEngine,
-          prompt,
-          model,
-          cwd,
-          {
-            ...(thinking === undefined ? {} : { thinking }),
-            cursorSandbox: resolveCursorSandbox(loadConfig()),
-          }
-        );
-        return {
-          command,
-          prompt,
-          cwd,
-          label: jobLabel,
-          captureStdout: true,
-          ...(model === undefined ? {} : { model }),
-          ...(thinking === undefined ? {} : { thinking }),
-          ...(launchPrUrl === undefined ? {} : { prUrl: launchPrUrl }),
-          ...(launchDiffScope === undefined
-            ? {}
-            : { diffScope: launchDiffScope }),
-          ...(diffContext === undefined ? {} : { diffContext }),
-          reviewProfileId: reviewProfile.id,
-          reviewProfileLabel: reviewProfile.label,
-        };
-      }
-
-      return null;
+      return await buildReviewJob(provider, launch, config);
     },
 
     async onJobComplete(job, meta) {
-      const cwd = meta.cwd ?? resolveAgentCwd();
-      const jobPrUrl = job.prUrl;
-      const jobDiffScope = job.diffScope;
-      const jobPrMeta = jobPrUrl
-        ? prSwitchCache.get(jobPrUrl)?.metadata
-        : undefined;
-      const jobPrContext = jobPrMeta
-        ? {
-            prUrl: jobPrUrl,
-            prNumber: getPRNumber(jobPrMeta),
-            prTitle: jobPrMeta.title,
-            prRepo: getDisplayRepo(jobPrMeta),
-          }
-        : jobPrUrl
-          ? { prUrl: jobPrUrl }
-          : {};
-
-      // Only tag annotations with a *custom* profile — the default review needs no tag.
-      const profileLabel =
-        job.reviewProfileId &&
-        job.reviewProfileId !== BUILTIN_DEFAULT_PROFILE.id
-          ? job.reviewProfileLabel
-          : undefined;
-
-      // Map findings onto annotations and ingest. Shared by both engine branches;
-      // no-ops on an empty set so a clean (zero-finding) review stays "done".
-      const ingest = <T extends object>(
-        transformed: readonly T[],
-        logTag: string
-      ) => {
-        if (transformed.length === 0) {
-          return;
-        }
-        const annotations = transformed.map((a) => ({
-          ...a,
-          ...jobPrContext,
-          ...(jobDiffScope && { diffScope: jobDiffScope }),
-          ...getAgentJobAnnotationContext(job.diffContext),
-          ...(profileLabel && { reviewProfileLabel: profileLabel }),
-        }));
-        const result = externalAnnotations.addAnnotations({ annotations });
-        if ("error" in result) {
-          console.error(`[${logTag}] addAnnotations error:`, result.error);
-        }
-        return result;
-      };
-
-      if (job.provider === "codex") {
-        const output = meta.outputPath
-          ? await parseCodexOutput(meta.outputPath)
-          : null;
-        if (!output) {
-          // Process exited 0 but output is missing/unparseable — not a green run.
-          markJobReviewFailed(job, REVIEW_OUTPUT_FAILED);
-          return;
-        }
-
-        const hasBlockingFindings = output.findings.some(
-          (f) => f.priority !== null && f.priority <= 1
-        );
-        job.summary = {
-          correctness: hasBlockingFindings
-            ? "Issues Found"
-            : output.overall_correctness,
-          explanation: output.overall_explanation,
-          confidence: output.overall_confidence_score,
-        };
-
-        ingest(
-          transformReviewFindings(
-            output.findings,
-            job.source,
-            cwd,
-            "Codex",
-            workspace
-              ? (filePath) => workspace.normalizeAnnotationPath(filePath)
-              : undefined
-          ),
-          "codex-review"
-        );
-        return;
-      }
-
-      if (job.provider === "claude") {
-        const stdout = meta.stdout ?? "";
-        const output = parseClaudeStreamOutput(stdout);
-        if (!output) {
-          console.error(
-            `[claude-review] Failed to parse output (${stdout.length} bytes, last 200: ${stdout.slice(-200)})`
-          );
-          markJobReviewFailed(job, REVIEW_OUTPUT_FAILED);
-          return;
-        }
-
-        // Recompute the verdict from the findings we actually render. Nothing is
-        // dropped now (un-pinnable findings become file/general comments), so the
-        // count reflects reality and the card can never claim more than it shows.
-        const transformed = transformClaudeFindings(
-          output.findings,
-          job.source,
-          cwd,
-          workspace
-            ? (filePath) => workspace.normalizeAnnotationPath(filePath)
-            : undefined
-        );
-        const counts = { important: 0, nit: 0, pre_existing: 0 };
-        for (const a of transformed) {
-          counts[a.severity] += 1;
-        }
-        const total = counts.important + counts.nit + counts.pre_existing;
-        job.summary = {
-          correctness: counts.important === 0 ? "Correct" : "Issues Found",
-          explanation: `${counts.important} important, ${counts.nit} nit, ${counts.pre_existing} pre-existing`,
-          confidence: total === 0 ? 1 : Math.max(0, 1 - counts.important * 0.2),
-        };
-
-        ingest(transformed, "claude-review");
-        return;
-      }
-
-      // --- Marker path (Cursor, OpenCode, Pi) ---
-      // FAIL-CLOSED: marker output is prompt-enforced (no schema flag), so any
-      // missing/malformed/schema/transform/insertion failure must MUTATE the job
-      // to failed — NEVER throw (agent-jobs.ts swallows throws, silently leaving
-      // an exit-0 job marked done). Mirrors the Tour fail-closed pattern below.
-      // Findings carry nullable file/line, classified into line/whole-file/
-      // general by transformMarkerFindings — nothing is dropped (same as Claude).
-      const markerEngine = MARKER_ENGINES[job.provider as MarkerEngineId];
-      if (markerEngine) {
-        // Recover the per-job nonce embedded in the prompt; without it no block
-        // can be trusted, so parse fails closed below.
-        const nonce = extractMarkerNonce(job.prompt ?? "");
-        const output =
-          nonce && meta.stdout
-            ? parseMarkerStreamOutput(meta.stdout, markerEngine, nonce)
-            : null;
-        if (!output) {
-          job.status = "failed";
-          const providerError = meta.stdout
-            ? reduceMarkerStream(meta.stdout, markerEngine).providerError
-            : null;
-          job.error =
-            providerError ??
-            `${markerEngine.author} review output missing or unparseable (no valid marker JSON).`;
-          if (providerError) {
-            console.error(
-              `[${markerEngine.id}-review] Provider error for job ${job.id}: ${providerError}`
-            );
-          }
-          return;
-        }
-
-        // Derive the verdict from finding severities (like Claude) rather than
-        // trusting the model's free-form `correctness` string. Marker engines
-        // have no schema flag, so a model value like "not correct" would be
-        // stored verbatim and the detail panel (any string containing "correct"
-        // except "incorrect" → green) would invert the displayed result.
-        const hasImportant = output.findings.some(
-          (f) => f.severity === "important"
-        );
-        job.summary = {
-          correctness: hasImportant ? "Issues Found" : "Correct",
-          explanation: output.summary.explanation,
-          confidence: output.summary.confidence,
-        };
-
-        // Reuse the shared ingest() decoration; add a fail-closed check on result.
-        const result = ingest(
-          transformMarkerFindings(
-            output.findings,
-            job.source,
-            markerEngine.author,
-            cwd,
-            workspace
-              ? (filePath) => workspace.normalizeAnnotationPath(filePath)
-              : undefined
-          ),
-          `${markerEngine.id}-review`
-        );
-        if (result && "error" in result) {
-          job.status = "failed";
-          job.error = `${markerEngine.author} annotation insertion failed: ${result.error}`;
-          return;
-        }
-        return;
-      }
-
       if (job.provider === "tour") {
         const { summary } = await tour.onJobComplete({ job, meta });
         if (summary) {
@@ -2438,57 +3036,14 @@ export const startReviewServer = async (options: {
         }
         return;
       }
-
       if (job.provider === "guide") {
-        // Validate refs against the LAUNCH-time changed-file set (snapshotted
-        // on the job at buildCommand time), not the current patch — the model
-        // planned section placement against that exact file set, and the
-        // client already degrades stale refs per-file if the reviewer has
-        // since switched diff/base/PR. Re-deriving from the current patch
-        // here would spuriously invalidate every ref in an otherwise-valid
-        // guide the moment the view changes mid-generation. Falls back to the
-        // current patch only if the snapshot is missing (defensive; should
-        // not happen in practice — see agent-jobs.ts's changedFilesSnapshot).
-        const changedFiles =
-          meta.changedFilesSnapshot ??
-          listPatchFiles(currentPatch).map((f) => f.path);
-        const { summary, error } = await guide.onJobComplete({
-          job,
-          meta,
-          changedFiles,
-          ...(meta.launchReview === undefined
-            ? {}
-            : { launchReview: meta.launchReview }),
-        });
-        if (summary) {
-          job.summary = summary;
-          // Autosave (#1112): only guides that passed validateGuideOutput
-          // ever reach guideResults, so a getGuide hit here IS the
-          // validation gate. Failed/invalid guides never write. The job's
-          // launch-time context snapshot labels the envelope — never the
-          // live session state, which may have PR/diff-switched mid-run.
-          const validated = guide.getGuide(job.id);
-          if (validated) {
-            await guideStore.saveForJob(
-              guideSaveJob(job),
-              validated,
-              job.guideContext,
-              meta.launchReview
-            );
-          }
-        } else {
-          // Same fail-closed precedent as Tour: an exit-0 job with empty,
-          // malformed, or fully-invalidated output must not look like a
-          // successful card that 404s on /api/guide/:id.
-          job.status = "failed";
-          job.error = error ?? GUIDE_EMPTY_OUTPUT_ERROR;
-        }
+        await completeGuideJob(job, meta);
         return;
       }
+      await completeReviewJob(job, meta);
     },
   });
-  const sharingEnabled =
-    options.sharingEnabled ?? resolveSharingEnabled(loadConfig());
+  const { sharingEnabled, shareBaseUrl, pasteApiUrl } = resolveSharing(options);
   // Session-constant capability advert; rides every diff payload (see the
   // option's doc). Absent option = false, so old callers advertise honestly.
   const approvalNotesSupported = options.approvalNotesSupported === true;
@@ -2497,14 +3052,7 @@ export const startReviewServer = async (options: {
   // decision; a different nonce is refused with 409 session_mismatch.
   // Missing is accepted (older clients).
   const serverSession = createServerSessionNonce();
-  // Static patch mode (`--patch-file`): caller-supplied diff bytes, no repo,
-  // no working tree. Advertised as `sourceKind: "patch"` on every diff payload
-  // (absent reads as "vcs") and enforced by 400ing the endpoints that would
-  // otherwise resolve the patch's paths against an unrelated cwd. Mirrors
-  // packages/server/review.ts.
-  const isStaticPatchMode = options.diffType === STATIC_PATCH_DIFF_TYPE;
-  const patchBacking: PatchBacking = (isStaticPatchMode &&
-    options.patchBacking) || { kind: "none" };
+  const patchBacking = patchBackingOf(options);
   // A static patch is searchable by itself; a verified checkout adds the rest of its repository.
   const codeNavCorpus = (): CodeNavCorpus =>
     isStaticPatchMode
@@ -2545,15 +3093,15 @@ export const startReviewServer = async (options: {
     if (
       isPRMode &&
       currentPRDiffScope === "full-stack" &&
-      prCwd &&
-      prMeta?.defaultBranch
+      hasText(prCwd) &&
+      hasText(prMeta?.defaultBranch)
     ) {
       const baseRef = await resolvePRFullStackBaseRef(
         reviewRuntime,
         prMeta.defaultBranch,
         prCwd
       );
-      if (!baseRef) {
+      if (!hasText(baseRef)) {
         return { kind: "missing" };
       }
       return await getFileBytesForDiffCore(
@@ -2569,7 +3117,7 @@ export const startReviewServer = async (options: {
     }
     if (hasLocalAccess && !isPRMode) {
       return await getVcsFileBytesForDiff(
-        currentDiffType as DiffType,
+        vcsDiffType(currentDiffType),
         currentBase,
         filePath,
         oldPath,
@@ -2589,69 +3137,27 @@ export const startReviewServer = async (options: {
         filePath,
         ...(oldPath === undefined ? {} : { oldPath }),
         maxBytes,
-        fetchBytes: (sha, path, max) => fetchPRFileBytes(ref, sha, path, max),
+        fetchBytes: async (sha, repoPath, max) =>
+          await fetchPRFileBytes(ref, sha, repoPath, max),
         ...(signal === undefined ? {} : { signal }),
       });
     }
     return { kind: "unavailable" };
   };
-  const sourceKindAdvert = isStaticPatchMode
-    ? ({ sourceKind: "patch" } as const)
-    : ({} as Record<string, never>);
-  const shareBaseUrl =
-    (options.shareBaseUrl ?? process.env.PLANNOTATOR_SHARE_URL) || undefined;
-  const pasteApiUrl =
-    (options.pasteApiUrl ?? process.env.PLANNOTATOR_PASTE_URL) || undefined;
+  // Session constants that ride every diff payload.
+  const capabilities = {
+    approvalNotesSupported,
+    serverSession,
+    imagePreviewSupported,
+    markdownPreviewSupported,
+    ...(isStaticPatchMode && { sourceKind: "patch" }),
+  };
   let reviewDecided = false;
-  let resolveDecision!: (result: {
-    approved: boolean;
-    feedback: string;
-    reviewDirectory?: string;
-    annotations: unknown[];
-    agentSwitch?: string;
-    exit?: boolean;
-    /** The host closed the session: an `exit` that keeps the draft. */
-    closedBy?: "agent";
-    /** With `closedBy`: the reviewer's unsent comments kept in the draft. */
-    unsentAnnotations?: number;
-    /** The review was posted to the PR platform (`POST /api/pr-action`); `feedback` is only its status line. */
-    platform?: true;
-    /**
-     * What the decision is about, as the server shows it NOW: the active PR's
-     * URL (after any in-place `/api/pr-switch`), the workspace root, or the
-     * working tree the active diff reads. Absent for a static patch.
-     */
-    target?: string;
-  }) => void;
-  const decisionPromise = new Promise<{
-    approved: boolean;
-    feedback: string;
-    reviewDirectory?: string;
-    annotations: unknown[];
-    agentSwitch?: string;
-    exit?: boolean;
-    /** The host closed the session: an `exit` that keeps the draft. */
-    closedBy?: "agent";
-    /** With `closedBy`: the reviewer's unsent comments kept in the draft. */
-    unsentAnnotations?: number;
-    /** The review was posted to the PR platform (`POST /api/pr-action`); `feedback` is only its status line. */
-    platform?: true;
-    /**
-     * What the decision is about, as the server shows it NOW: the active PR's
-     * URL (after any in-place `/api/pr-switch`), the workspace root, or the
-     * working tree the active diff reads. Absent for a static patch.
-     */
-    target?: string;
-  }>((r) => {
-    resolveDecision = (result) => {
-      reviewDecided = true;
-      const target = result.target ?? activeReviewTarget();
-      r(target ? { ...result, target } : result);
-    };
-  });
-
-  const reviewAlreadyDecided = (res: import("node:http").ServerResponse) => {
-    json(res, { error: "This review session has already been decided." }, 409);
+  const decision = Promise.withResolvers<ReviewDecision>();
+  const resolveDecision = (result: ReviewDecision): void => {
+    reviewDecided = true;
+    const target = result.target ?? activeReviewTarget();
+    decision.resolve(hasText(target) ? { ...result, target } : result);
   };
 
   // Host-only session control: mirrors packages/server/review.ts. Closing is
@@ -2688,180 +3194,577 @@ export const startReviewServer = async (options: {
   };
 
   // Set once bound: "Ask this session" answers only a loopback Host with this port.
-  let boundPort: number | undefined;
+  const bound: { port?: number } = {};
   const aiRuntime = aiEnabled
     ? await createPiAIRuntime({
         getCwd: resolveAgentCwd,
         ...(options.sessionBridge === undefined
           ? {}
           : { sessionBridge: options.sessionBridge }),
-        getServerPort: () => boundPort,
+        getServerPort: () => bound.port,
       })
     : null;
 
-  const requestHostGuard = createRequestHostGuard();
-  const server = createServer(async (req, res) => {
-    // Host allowlist first, before any route (request-host-guard.ts).
-    if (requestHostGuard.refuse(req, res)) {
-      return;
-    }
-    const url = requestUrl(req);
-
-    // Durable checkpoints belong to detached Bun reviews; never imply Pi saved one.
+  const routeHostControl = ({ req, res, url }: RouteContext): boolean => {
     if (
-      url.pathname === "/api/host/suspend" ||
-      url.pathname.startsWith("/api/review-lifecycle/")
-    ) {
-      json(
-        res,
-        {
-          error: "Durable review suspension is unavailable in Pi",
-          code: "review_lifecycle_unsupported",
-        },
-        404
-      );
-      return;
-    }
-
-    if (
-      handleHostControl(req, res, url, {
+      !handleHostControl(req, res, url, {
         token: hostControlToken,
-        getServerPort: () => boundPort,
+        getServerPort: () => bound.port,
         control: hostControl,
       })
     ) {
-      return;
+      return false;
     }
+    return true;
+  };
 
-    // API: Get tour result
-    if (/^\/api\/tour\/[^/]+$/u.test(url.pathname) && req.method === "GET") {
-      const jobId = url.pathname.slice("/api/tour/".length);
-      const result = tour.getTour(jobId);
-      if (!result) {
-        json(res, { error: "Tour not found" }, 404);
-        return;
+  // API: Get tour result
+  const routeTour = ({ req, res, url }: RouteContext): boolean => {
+    if (!/^\/api\/tour\/[^/]+$/u.test(url.pathname) || req.method !== "GET") {
+      return false;
+    }
+    const jobId = url.pathname.slice("/api/tour/".length);
+    const result = tour.getTour(jobId);
+    if (!result) {
+      json(res, { error: "Tour not found" }, 404);
+      return true;
+    }
+    json(res, result);
+    return true;
+  };
+
+  // API: Save tour checklist state
+  const routeTourChecklist = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const jobId = /^\/api\/tour\/(?<id>[^/]+)\/checklist$/u.exec(url.pathname)
+      ?.groups?.id;
+    if (!hasText(jobId) || req.method !== "PUT") {
+      return false;
+    }
+    try {
+      const { checked } = await parseBody(req);
+      if (isFlagList(checked)) {
+        tour.saveChecklist(jobId, checked);
       }
-      json(res, result);
-      return;
+      json(res, { ok: true });
+    } catch {
+      json(res, { error: "Invalid JSON" }, 400);
     }
+    return true;
+  };
 
-    // API: Save tour checklist state
-    const checklistMatch = /^\/api\/tour\/([^/]+)\/checklist$/u.exec(
-      url.pathname
-    );
-    if (checklistMatch?.[1] && req.method === "PUT") {
-      const jobId = checklistMatch[1];
-      try {
-        const body = (await parseBody(req)) as { checked: boolean[] };
-        if (Array.isArray(body.checked)) {
-          tour.saveChecklist(jobId, body.checked);
-        }
-        json(res, { ok: true });
-      } catch {
-        json(res, { error: "Invalid JSON" }, 400);
-      }
-      return;
+  // API: Get guide result — live job ids, or `saved:{id}` for a
+  // persisted guide loaded from the on-disk store (#1112).
+  const routeGuide = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    if (!/^\/api\/guide\/[^/]+$/u.test(url.pathname) || req.method !== "GET") {
+      return false;
     }
-
-    // API: Get guide result — live job ids, or `saved:{id}` for a
-    // persisted guide loaded from the on-disk store (#1112).
-    if (/^\/api\/guide\/[^/]+$/u.test(url.pathname) && req.method === "GET") {
-      const jobId = decodeURIComponent(
-        url.pathname.slice("/api/guide/".length)
+    const jobId = decodeURIComponent(url.pathname.slice("/api/guide/".length));
+    if (jobId.startsWith(SAVED_GUIDE_ID_PREFIX)) {
+      const saved = await guideStore.getSavedGuideData(
+        jobId.slice(SAVED_GUIDE_ID_PREFIX.length)
       );
-      if (jobId.startsWith(SAVED_GUIDE_ID_PREFIX)) {
-        const saved = await guideStore.getSavedGuideData(
-          jobId.slice(SAVED_GUIDE_ID_PREFIX.length)
-        );
-        if (!saved) {
-          json(res, { error: "Guide not found" }, 404);
-          return;
-        }
-        json(res, saved);
-        return;
-      }
-      const result = guide.getGuide(jobId);
-      if (!result) {
+      if (!saved) {
         json(res, { error: "Guide not found" }, 404);
+        return true;
+      }
+      json(res, saved);
+      return true;
+    }
+    const result = guide.getGuide(jobId);
+    if (!result) {
+      json(res, { error: "Guide not found" }, 404);
+      return true;
+    }
+    json(res, {
+      ...result,
+      ...(guideStore.isJobSaved(jobId) ? { saved: true } : {}),
+    });
+    return true;
+  };
+
+  const applyGuideBlocks = async (
+    res: ServerResponse,
+    job: AgentJobInfo,
+    update: Record<string, unknown>
+  ): Promise<void> => {
+    pendingGuideUpdates.add(job.id);
+    try {
+      const result = guide.updateBlocks(
+        job.id,
+        typeof update.revision === "number" ? update.revision : Number.NaN,
+        update.updates
+      );
+      if ("error" in result) {
+        json(res, { error: result.error }, result.status);
         return;
       }
-      json(res, {
-        ...result,
-        ...(guideStore.isJobSaved(jobId) ? { saved: true } : {}),
-      });
+      if (result.draft.coverage.complete) {
+        const repaired = required(guide.getGuide(job.id));
+        await guideStore.saveForJob(
+          guideSaveJob(job),
+          repaired,
+          job.guideContext,
+          guide.getLaunchReview(job.id) ?? undefined
+        );
+        agentJobs.completeJobExternally(job.id, {
+          correctness: "Guide Generated",
+          explanation: "All changed lines covered by focused blocks",
+          confidence: 1,
+        });
+      }
+      json(res, result.draft);
+    } finally {
+      pendingGuideUpdates.delete(job.id);
+    }
+  };
+
+  const patchGuideBlocks = async (
+    { req, res, url }: RouteContext,
+    jobId: string
+  ): Promise<void> => {
+    if (
+      !callFlowInstallOriginAllowed(
+        req.headers.origin,
+        url.host,
+        req.headers["sec-fetch-site"]
+      )
+    ) {
+      json(res, { error: "Cross-origin guide updates are not allowed" }, 403);
       return;
     }
+    if (reviewDecided) {
+      json(res, { error: "This review has ended" }, 409);
+      return;
+    }
+    const job = agentJobs.getJob(jobId);
+    if (!job) {
+      json(res, { error: "Job not found" }, 404);
+      return;
+    }
+    if (!["done", "failed", "killed"].includes(job.status)) {
+      json(
+        res,
+        {
+          error: "Wait for guide generation to finish before updating blocks",
+        },
+        409
+      );
+      return;
+    }
+    let raw: string;
+    try {
+      raw = await readBody(req);
+    } catch {
+      json(res, { error: "Invalid JSON" }, 400);
+      return;
+    }
+    if (raw.length > 1024 * 1024) {
+      json(res, { error: "Guide update is too large" }, 413);
+      return;
+    }
+    const update = parseJsonObject(raw);
+    if (!update) {
+      json(res, { error: "Invalid JSON" }, 400);
+      return;
+    }
+    if (update.serverSession !== serverSession) {
+      json(res, serverSessionMismatchBody(), 409);
+      return;
+    }
+    if (reviewDecided) {
+      json(res, { error: "This review has ended" }, 409);
+      return;
+    }
+    if (pendingGuideUpdates.has(jobId)) {
+      json(res, { error: "Guide updates are being saved; retry shortly" }, 409);
+      return;
+    }
+    await applyGuideBlocks(res, job, update);
+  };
 
-    // Focused guide repair mirrors the Bun endpoint, retaining the same nonce and revision guards.
-    const guideBlocksMatch = /^\/api\/guide\/([^/]+)\/(coverage|blocks)$/u.exec(
+  // Focused guide repair mirrors the Bun endpoint, retaining the same nonce and revision guards.
+  const routeGuideBlocks = async (context: RouteContext): Promise<boolean> => {
+    const { req, res, url } = context;
+    const match =
+      /^\/api\/guide\/(?<id>[^/]+)\/(?<part>coverage|blocks)$/u.exec(
+        url.pathname
+      )?.groups;
+    if (!hasText(match?.id)) {
+      return false;
+    }
+    const jobId = decodeURIComponent(match.id);
+    if (match.part === "coverage" && req.method === "GET") {
+      const draft = guide.getDraft(jobId);
+      json(
+        res,
+        draft ?? { error: "Focused guide draft not found" },
+        draft ? 200 : 404
+      );
+      return true;
+    }
+    if (match.part !== "blocks" || req.method !== "PATCH") {
+      json(res, { error: "Method not allowed" }, 405);
+      return true;
+    }
+    await patchGuideBlocks(context, jobId);
+    return true;
+  };
+
+  // API: Save guide reviewed state. Live job ids also write through to
+  // the job's autosaved file; `saved:{id}` ids persist directly.
+  const routeGuideReviewed = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const encodedId = /^\/api\/guide\/(?<id>[^/]+)\/reviewed$/u.exec(
       url.pathname
-    );
-    if (guideBlocksMatch?.[1]) {
-      const jobId = decodeURIComponent(guideBlocksMatch[1]);
-      if (guideBlocksMatch[2] === "coverage" && req.method === "GET") {
-        const draft = guide.getDraft(jobId);
+    )?.groups?.id;
+    if (!hasText(encodedId) || req.method !== "PUT") {
+      return false;
+    }
+    const jobId = decodeURIComponent(encodedId);
+    try {
+      const { reviewed } = await parseBody(req);
+      if (pendingGuideUpdates.has(jobId)) {
         json(
           res,
-          draft ?? { error: "Focused guide draft not found" },
-          draft ? 200 : 404
+          { error: "Guide updates are being saved; retry shortly" },
+          409
         );
-        return;
+        return true;
       }
-      if (guideBlocksMatch[2] !== "blocks" || req.method !== "PATCH") {
-        json(res, { error: "Method not allowed" }, 405);
-        return;
+      if (isFlagList(reviewed)) {
+        if (jobId.startsWith(SAVED_GUIDE_ID_PREFIX)) {
+          const ok = await guideStore.updateSavedReviewed(
+            jobId.slice(SAVED_GUIDE_ID_PREFIX.length),
+            reviewed
+          );
+          if (!ok) {
+            json(res, { error: "Guide not found" }, 404);
+            return true;
+          }
+        } else {
+          guide.saveReviewed(jobId, reviewed);
+          await guideStore.writeThroughReviewed(jobId, reviewed);
+        }
       }
-      if (
-        !callFlowInstallOriginAllowed(
-          req.headers.origin,
-          url.host,
-          req.headers["sec-fetch-site"]
-        )
-      ) {
-        json(res, { error: "Cross-origin guide updates are not allowed" }, 403);
-        return;
-      }
-      if (reviewDecided) {
-        json(res, { error: "This review has ended" }, 409);
-        return;
-      }
-      const job = agentJobs.getJob(jobId);
-      if (!job) {
-        json(res, { error: "Job not found" }, 404);
-        return;
-      }
-      if (!["done", "failed", "killed"].includes(job.status)) {
+      json(res, { ok: true });
+    } catch {
+      json(res, { error: "Invalid JSON" }, 400);
+    }
+    return true;
+  };
+
+  // API: Portable export of a guide (decision record D1/D9). Mirrors packages/server/review.ts.
+  const routeGuideExport = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const match =
+      /^\/api\/guide\/(?<id>[^/]+)\/(?<part>export|export-info)$/u.exec(
+        url.pathname
+      )?.groups;
+    if (!hasText(match?.id) || req.method !== "GET") {
+      return false;
+    }
+    const jobId = decodeURIComponent(match.id);
+    // Unlike Bun.serve, node:http does not turn a thrown error into a
+    // 500 — an unguarded throw here would take the extension host down.
+    let snapshot: GuideSnapshot | null;
+    let page: string;
+    try {
+      snapshot = await resolveGuideSnapshotForExport(jobId);
+      if (!snapshot) {
         json(
           res,
           {
-            error: "Wait for guide generation to finish before updating blocks",
+            error: "This guide cannot be exported: its diff was not retained.",
           },
-          409
+          404
+        );
+        return true;
+      }
+      const viewerBaseUrl = process.env.PLANNOTATOR_GUIDE_VIEWER_URL;
+      const viewer = resolveGuideViewerAssets(
+        GUIDE_VIEWER_MANIFEST,
+        viewerBaseUrl === undefined ? {} : { baseUrl: viewerBaseUrl }
+      );
+      page = createGuideHtml(snapshot, { viewer });
+    } catch {
+      json(res, { error: "internal error" }, 500);
+      return true;
+    }
+    const filename = guideExportFilename(snapshot.guide.title);
+    if (match.part === "export-info") {
+      json(res, {
+        bytes: Buffer.byteLength(page, "utf-8"),
+        filename,
+        languages: detectGuideLanguages(snapshot.review.rawPatch),
+      });
+      return true;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "no-store",
+    });
+    res.end(page);
+    return true;
+  };
+
+  // API: Share a guide on the guide host (guide share hosting contract §7).
+  // Mirrors packages/server/review.ts: share-info reports enabled/serviceUrl and
+  // any existing link.
+  const routeGuideShareInfo = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const encodedId = /^\/api\/guide\/(?<id>[^/]+)\/share-info$/u.exec(
+      url.pathname
+    )?.groups?.id;
+    if (!hasText(encodedId) || req.method !== "GET") {
+      return false;
+    }
+    const jobId = decodeURIComponent(encodedId);
+    const config = loadConfig();
+    const nextResult = await guideStore.locateEnvelope(jobId);
+    const existing = nextResult?.envelope.share;
+    json(res, {
+      enabled: resolveSharingEnabled(config),
+      serviceUrl: resolveGuideShareUrl(config),
+      ...(existing
+        ? { existing: { url: existing.url, createdAt: existing.createdAt } }
+        : {}),
+    });
+    return true;
+  };
+
+  const createShareLink = async (
+    { req, res }: RouteContext,
+    jobId: string
+  ): Promise<void> => {
+    const config = loadConfig();
+    const serviceUrl = resolveGuideShareUrl(config);
+    if (!resolveSharingEnabled(config)) {
+      json(res, { error: "sharing disabled" }, 403);
+      return;
+    }
+    const request = parseShareRequest(await readBodyOrNull(req));
+    if ("error" in request) {
+      json(res, request, 400);
+      return;
+    }
+    // One link per guide: the envelope is the only place the delete
+    // token lives, so a second upload would orphan the first on the
+    // host. Remove the existing link before creating another.
+    const located = await guideStore.locateEnvelope(jobId);
+    const existing = located?.envelope.share;
+    if (existing) {
+      json(
+        res,
+        {
+          error:
+            "This guide already has a share link. Remove it before creating another.",
+          url: existing.url,
+        },
+        409
+      );
+      return;
+    }
+    try {
+      const snapshot = await resolveGuideSnapshotForExport(jobId);
+      if (!snapshot) {
+        json(
+          res,
+          {
+            error: "This guide cannot be shared: its diff was not retained.",
+          },
+          404
         );
         return;
       }
-      let body;
-      try {
-        const raw = await readBody(req);
-        if (raw.length > 1024 * 1024) {
-          json(res, { error: "Guide update is too large" }, 413);
-          return;
-        }
-        body = JSON.parse(raw);
-        if (!body || typeof body !== "object" || Array.isArray(body)) {
-          throw new Error();
-        }
-      } catch {
-        json(res, { error: "Invalid JSON" }, 400);
+      const shared = await shareGuide(snapshot, {
+        serviceUrl,
+        ...request,
+        viewer: GUIDE_VIEWER_MANIFEST,
+      });
+      // `recorded` tells the client whether this Plannotator can
+      // remove the link later; without an envelope (guide history
+      // off, or an autosave that never happened) only the one-time
+      // token can.
+      const recorded = located
+        ? updateGuideShare(located.repoKey, located.id, {
+            id: shared.id,
+            url: shared.url,
+            createdAt: new Date().toISOString(),
+            deleteToken: shared.deleteToken,
+            serviceUrl,
+          })
+        : false;
+      json(res, { ...shared, recorded });
+    } catch (error) {
+      // node:http does not convert a throw into a 500 the way Bun.serve
+      // does; an unguarded throw would take the extension host down.
+      answerShareError(res, error);
+    }
+  };
+
+  // The record is the only place the delete token lives, and it
+  // names the host the link was created on; the configured share URL
+  // may have changed since (or differ from the CLI shell that created
+  // the link), and a 404 from the wrong host would forget a link that
+  // is still live.
+  const removeShareLink = async (
+    res: ServerResponse,
+    jobId: string
+  ): Promise<void> => {
+    const located = await guideStore.locateEnvelope(jobId);
+    const record = located?.envelope.share;
+    if (!located || !record) {
+      json(res, { error: "No share link for this guide" }, 404);
+      return;
+    }
+    try {
+      await unshareGuide(record.id, record.deleteToken, {
+        serviceUrl: record.serviceUrl,
+      });
+    } catch (error) {
+      // Already gone on the host (expired or removed elsewhere): the
+      // link is dead either way, so forget it here too.
+      if (!(error instanceof GuideShareError && error.status === 404)) {
+        answerShareError(res, error);
         return;
       }
-      if (body.serverSession !== serverSession) {
-        json(res, serverSessionMismatchBody(), 409);
-        return;
-      }
+    }
+    updateGuideShare(located.repoKey, located.id, null);
+    res.writeHead(204);
+    res.end();
+  };
+
+  // API: Share a guide on the guide host (guide share hosting contract §7).
+  // Mirrors packages/server/review.ts: POST uploads (encrypted unless
+  // `public`) and records the link on the saved envelope; DELETE removes
+  // it with the stored token. Both carry the cross-origin guard.
+  const routeGuideShare = async (context: RouteContext): Promise<boolean> => {
+    const { req, res, url } = context;
+    const encodedId = /^\/api\/guide\/(?<id>[^/]+)\/share$/u.exec(url.pathname)
+      ?.groups?.id;
+    if (
+      !hasText(encodedId) ||
+      (req.method !== "POST" && req.method !== "DELETE")
+    ) {
+      return false;
+    }
+    if (
+      !callFlowInstallOriginAllowed(
+        req.headers.origin ?? null,
+        req.headers.host ?? "",
+        req.headers["sec-fetch-site"]
+      )
+    ) {
+      json(res, { error: "Cross-origin share requests are not allowed" }, 403);
+      return true;
+    }
+    const jobId = decodeURIComponent(encodedId);
+    await (req.method === "POST"
+      ? createShareLink(context, jobId)
+      : removeShareLink(res, jobId));
+    return true;
+  };
+
+  // API: List saved guides for the current repo (#1112)
+  const routeGetGuides = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/guides" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    json(res, await guideStore.listSaved());
+    return true;
+  };
+
+  // API: Delete a saved guide (#1112). Its share link goes with it, best
+  // effort: the envelope is the only copy of the delete token.
+  const routeSavedGuideDelete = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const encodedId = /^\/api\/guides\/(?<id>[^/]+)$/u.exec(url.pathname)
+      ?.groups?.id;
+    if (!hasText(encodedId) || req.method !== "DELETE") {
+      return false;
+    }
+    const savedId = decodeURIComponent(encodedId);
+    const thirdResult = await guideStore.locateEnvelope(
+      `${SAVED_GUIDE_ID_PREFIX}${savedId}`
+    );
+    await unshareBeforeDelete(thirdResult?.envelope.share);
+    const ok = await guideStore.deleteSaved(savedId);
+    if (!ok) {
+      json(res, { error: "Guide not found" }, 404);
+      return true;
+    }
+    json(res, { ok: true });
+    return true;
+  };
+
+  // API: Get a failed guide job's captured raw output for manual repair
+  const routeGuideOutput = ({ req, res, url }: RouteContext): boolean => {
+    const jobId = /^\/api\/guide\/(?<id>[^/]+)\/output$/u.exec(url.pathname)
+      ?.groups?.id;
+    if (!hasText(jobId) || req.method !== "GET") {
+      return false;
+    }
+    const payload = guide.getFailedPayload(jobId);
+    if (payload === null) {
+      json(res, { error: "No captured output" }, 404);
+      return true;
+    }
+    json(res, { payload });
+    return true;
+  };
+
+  // API: Manually submit corrected guide JSON for a failed job
+  const routeGuideSubmit = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const jobId = /^\/api\/guide\/(?<id>[^/]+)\/submit$/u.exec(url.pathname)
+      ?.groups?.id;
+    if (!hasText(jobId) || req.method !== "POST") {
+      return false;
+    }
+    const existingJob = agentJobs.getJob(jobId);
+    if (!existingJob) {
+      json(res, { error: "Job not found" }, 404);
+      return true;
+    }
+    if (existingJob.status !== "failed" && existingJob.status !== "killed") {
+      json(res, { error: "This job already has a guide" }, 409);
+      return true;
+    }
+    let updating = false;
+    try {
+      const body = await parseBody(req);
       if (reviewDecided) {
         json(res, { error: "This review has ended" }, 409);
-        return;
+        return true;
       }
       if (pendingGuideUpdates.has(jobId)) {
         json(
@@ -2869,2743 +3772,2722 @@ export const startReviewServer = async (options: {
           { error: "Guide updates are being saved; retry shortly" },
           409
         );
-        return;
+        return true;
+      }
+      if (
+        !["failed", "killed"].includes(agentJobs.getJob(jobId)?.status ?? "")
+      ) {
+        json(res, { error: "This job already has a guide" }, 409);
+        return true;
       }
       pendingGuideUpdates.add(jobId);
-      try {
-        const result = guide.updateBlocks(jobId, body.revision, body.updates);
-        if ("error" in result) {
-          json(res, { error: result.error }, result.status);
-          return;
-        }
-        if (result.draft.coverage.complete) {
-          const repaired = guide.getGuide(jobId)!;
-          await guideStore.saveForJob(
-            guideSaveJob(job),
-            repaired,
-            job.guideContext,
-            guide.getLaunchReview(jobId) ?? undefined
-          );
-          agentJobs.completeJobExternally(jobId, {
-            correctness: "Guide Generated",
-            explanation: "All changed lines covered by focused blocks",
-            confidence: 1,
-          });
-        }
-        json(res, result.draft);
-        return;
-      } finally {
+      updating = true;
+      const payload = typeof body.payload === "string" ? body.payload : "";
+      // Fallback only — submitManualOutput prefers the job's own
+      // launch-time changed-file set (guide.launchChangedFiles,
+      // recorded by onJobComplete) over this current-patch derivation.
+      const changedFiles = listPatchFiles(currentPatch).map((f) => f.path);
+      const result = guide.submitManualOutput(jobId, payload, changedFiles);
+      if ("error" in result) {
+        json(res, { error: result.error }, 400);
+        return true;
+      }
+      const { sections, files } = result;
+      agentJobs.completeJobExternally(jobId, {
+        correctness: "Guide Generated",
+        explanation: `${counted(sections, "section")}, ${counted(files, "file")} placed (manually repaired)`,
+        confidence: 1,
+      });
+      // A manually repaired guide passed the same validateGuideOutput
+      // gate as an automatic one — persist it too (#1112), labeled
+      // with the job's own launch-time context snapshot.
+      const repaired = guide.getGuide(jobId);
+      if (repaired) {
+        await guideStore.saveForJob(
+          guideSaveJob(existingJob),
+          repaired,
+          existingJob.guideContext,
+          guide.getLaunchReview(jobId) ?? undefined
+        );
+      }
+      json(res, { ok: true, sections, files });
+    } catch {
+      json(res, { error: "Invalid JSON" }, 400);
+    } finally {
+      if (updating) {
         pendingGuideUpdates.delete(jobId);
       }
     }
+    return true;
+  };
 
-    // API: Save guide reviewed state. Live job ids also write through to
-    // the job's autosaved file; `saved:{id}` ids persist directly.
-    const reviewedMatch = /^\/api\/guide\/([^/]+)\/reviewed$/u.exec(
-      url.pathname
+  const layerPatchAdvert = () =>
+    layerPatchIncomplete
+      ? {
+          prPatchIncomplete: true,
+          prPatchUpgradeAvailable: layerUpgradeAvailable,
+        }
+      : {};
+
+  const prAdvert = (prDiffScope: PRDiffScope) => ({
+    prMetadata: prMeta,
+    platformUser,
+    prStackInfo,
+    prStackTree,
+    prDiffScope,
+    prDiffScopeOptions,
+    ...layerPatchAdvert(),
+    ...(initialViewedFiles.length > 0 && { viewedFiles: initialViewedFiles }),
+  });
+
+  const agentCwdAdvert = (): { agentCwd?: string | null } => {
+    if (isPRMode) {
+      return { agentCwd: resolvePRLocalCwd() };
+    }
+    const agentCwd = workspace?.root ?? nonEmpty(options.agentCwd);
+    return agentCwd === undefined ? {} : { agentCwd };
+  };
+
+  const routeGetDiff = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/diff" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    maybeRefreshRemoteBaseInfo();
+    // Snapshot the served state BEFORE the sidecar await: the startup
+    // base upgrade can land mid-await, and reading the globals after
+    // it would pair a rebuilt patch with sections computed from the
+    // old base — a misgrouped panel. snapshotId travels with the
+    // patch it identifies: a mid-await upgrade bumps draftKey, and
+    // this client's next freshness probe (echoing the OLD id) raises
+    // the Refresh banner for the consistent old snapshot served here.
+    const servedPatch = currentPatch;
+    const servedBase = currentBase;
+    const servedGitRef = currentGitRef;
+    const servedError = currentError;
+    const servedDiffType = currentDiffType;
+    const servedHideWhitespace = currentHideWhitespace;
+    const servedPRDiffScope = currentPRDiffScope;
+    const servedSnapshotId = currentSnapshotId();
+    const servedGitContext = clientGitContext;
+    const sections = await buildSectionsSidecar(servedBase, servedDiffType);
+    const commitInfo = await buildCommitInfoSidecar(servedDiffType);
+    const generatedFiles = await buildGeneratedFilesSidecar(
+      servedPatch,
+      servedDiffType
     );
-    if (reviewedMatch?.[1] && req.method === "PUT") {
-      const jobId = decodeURIComponent(reviewedMatch[1]);
-      try {
-        const body = (await parseBody(req)) as { reviewed: boolean[] };
-        if (pendingGuideUpdates.has(jobId)) {
-          json(
-            res,
-            { error: "Guide updates are being saved; retry shortly" },
-            409
-          );
-          return;
-        }
-        if (Array.isArray(body.reviewed)) {
-          if (jobId.startsWith(SAVED_GUIDE_ID_PREFIX)) {
-            const ok = await guideStore.updateSavedReviewed(
-              jobId.slice(SAVED_GUIDE_ID_PREFIX.length),
-              body.reviewed
-            );
-            if (!ok) {
-              json(res, { error: "Guide not found" }, 404);
-              return;
-            }
-          } else {
-            guide.saveReviewed(jobId, body.reviewed);
-            await guideStore.writeThroughReviewed(jobId, body.reviewed);
-          }
-        }
-        json(res, { ok: true });
-      } catch {
-        json(res, { error: "Invalid JSON" }, 400);
-      }
-      return;
-    }
-
-    // API: Portable export of a guide (decision record D1/D9). Mirrors packages/server/review.ts.
-    const guideExportMatch =
-      /^\/api\/guide\/([^/]+)\/(export|export-info)$/u.exec(url.pathname);
-    if (guideExportMatch?.[1] && req.method === "GET") {
-      const jobId = decodeURIComponent(guideExportMatch[1]);
-      // Unlike Bun.serve, node:http does not turn a thrown error into a
-      // 500 — an unguarded throw here would take the extension host down.
-      let snapshot: GuideSnapshot | null;
-      let html: string;
-      try {
-        snapshot = await resolveGuideSnapshotForExport(jobId);
-        if (!snapshot) {
-          json(
-            res,
-            {
-              error:
-                "This guide cannot be exported: its diff was not retained.",
-            },
-            404
-          );
-          return;
-        }
-        const viewerBaseUrl = process.env.PLANNOTATOR_GUIDE_VIEWER_URL;
-        const viewer = resolveGuideViewerAssets(GUIDE_VIEWER_MANIFEST, {
-          ...(viewerBaseUrl === undefined ? {} : { baseUrl: viewerBaseUrl }),
-        });
-        html = createGuideHtml(snapshot, { viewer });
-      } catch {
-        json(res, { error: "internal error" }, 500);
-        return;
-      }
-      const filename = guideExportFilename(snapshot.guide.title);
-      if (guideExportMatch[2] === "export-info") {
-        json(res, {
-          bytes: Buffer.byteLength(html, "utf-8"),
-          filename,
-          languages: detectGuideLanguages(snapshot.review.rawPatch),
-        });
-        return;
-      }
-      res.writeHead(200, {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${filename}"`,
-        "Cache-Control": "no-store",
-      });
-      res.end(html);
-      return;
-    }
-
-    // API: Share a guide on the guide host (guide share hosting contract §7).
-    // Mirrors packages/server/review.ts: POST uploads (encrypted unless
-    // `public`) and records the link on the saved envelope; DELETE removes
-    // it with the stored token; share-info reports enabled/serviceUrl and
-    // any existing link. Mutating verbs carry the cross-origin guard.
-    const guideShareMatch = /^\/api\/guide\/([^/]+)\/(share|share-info)$/u.exec(
-      url.pathname
-    );
-    if (
-      guideShareMatch?.[1] &&
-      guideShareMatch[2] === "share-info" &&
-      req.method === "GET"
-    ) {
-      const jobId = decodeURIComponent(guideShareMatch[1]);
-      const config = loadConfig();
-      const existing = (await guideStore.locateEnvelope(jobId))?.envelope.share;
-      json(res, {
-        enabled: resolveSharingEnabled(config),
-        serviceUrl: resolveGuideShareUrl(config),
-        ...(existing
-          ? { existing: { url: existing.url, createdAt: existing.createdAt } }
-          : {}),
-      });
-      return;
-    }
-    if (
-      guideShareMatch?.[1] &&
-      guideShareMatch[2] === "share" &&
-      (req.method === "POST" || req.method === "DELETE")
-    ) {
-      if (
-        !callFlowInstallOriginAllowed(
-          req.headers.origin ?? null,
-          req.headers.host ?? "",
-          req.headers["sec-fetch-site"]
-        )
-      ) {
-        json(
-          res,
-          { error: "Cross-origin share requests are not allowed" },
-          403
-        );
-        return;
-      }
-      const jobId = decodeURIComponent(guideShareMatch[1]);
-      const config = loadConfig();
-      const serviceUrl = resolveGuideShareUrl(config);
-      if (req.method === "POST") {
-        if (!resolveSharingEnabled(config)) {
-          json(res, { error: "sharing disabled" }, 403);
-          return;
-        }
-        // Every body field is optional, so no body at all means the defaults.
-        let body: { public?: unknown; ttlSeconds?: unknown };
-        try {
-          const raw = await readBody(req);
-          const parsed: unknown = raw.trim() === "" ? {} : JSON.parse(raw);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-            throw new Error("not an object");
-          }
-          body = parsed;
-        } catch {
-          json(res, { error: "Invalid JSON" }, 400);
-          return;
-        }
-        if (body.public !== undefined && typeof body.public !== "boolean") {
-          json(res, { error: "public must be a boolean" }, 400);
-          return;
-        }
-        if (
-          body.ttlSeconds !== undefined &&
-          (typeof body.ttlSeconds !== "number" ||
-            !Number.isSafeInteger(body.ttlSeconds) ||
-            body.ttlSeconds <= 0)
-        ) {
-          json(res, { error: "ttlSeconds must be a positive integer" }, 400);
-          return;
-        }
-        // One link per guide: the envelope is the only place the delete
-        // token lives, so a second upload would orphan the first on the
-        // host. Remove the existing link before creating another.
-        const located = await guideStore.locateEnvelope(jobId);
-        const existing = located?.envelope.share;
-        if (existing) {
-          json(
-            res,
-            {
-              error:
-                "This guide already has a share link. Remove it before creating another.",
-              url: existing.url,
-            },
-            409
-          );
-          return;
-        }
-        try {
-          const snapshot = await resolveGuideSnapshotForExport(jobId);
-          if (!snapshot) {
-            json(
-              res,
-              {
-                error:
-                  "This guide cannot be shared: its diff was not retained.",
-              },
-              404
-            );
-            return;
-          }
-          const shared = await shareGuide(snapshot, {
-            serviceUrl,
-            mode: body.public === true ? "plain" : "encrypted",
-            ...(body.ttlSeconds === undefined
-              ? {}
-              : { ttlSeconds: body.ttlSeconds }),
-            viewer: GUIDE_VIEWER_MANIFEST,
-          });
-          // `recorded` tells the client whether this Plannotator can
-          // remove the link later; without an envelope (guide history
-          // off, or an autosave that never happened) only the one-time
-          // token can.
-          const recorded = located
-            ? updateGuideShare(located.repoKey, located.id, {
-                id: shared.id,
-                url: shared.url,
-                createdAt: new Date().toISOString(),
-                deleteToken: shared.deleteToken,
-                serviceUrl,
-              })
-            : false;
-          json(res, { ...shared, recorded });
-        } catch (error) {
-          // node:http does not convert a throw into a 500 the way Bun.serve
-          // does; an unguarded throw would take the extension host down.
-          json(
-            res,
-            {
-              error:
-                error instanceof GuideShareError
-                  ? error.message
-                  : "internal error",
-            },
-            error instanceof GuideShareError ? 502 : 500
-          );
-        }
-        return;
-      }
-      // DELETE: the record is the only place the delete token lives, and it
-      // names the host the link was created on; the configured share URL
-      // may have changed since (or differ from the CLI shell that created
-      // the link), and a 404 from the wrong host would forget a link that
-      // is still live.
-      const located = await guideStore.locateEnvelope(jobId);
-      const record = located?.envelope.share;
-      if (!located || !record) {
-        json(res, { error: "No share link for this guide" }, 404);
-        return;
-      }
-      try {
-        await unshareGuide(record.id, record.deleteToken, {
-          serviceUrl: record.serviceUrl,
-        });
-      } catch (error) {
-        // Already gone on the host (expired or removed elsewhere): the
-        // link is dead either way, so forget it here too.
-        if (!(error instanceof GuideShareError && error.status === 404)) {
-          json(
-            res,
-            {
-              error:
-                error instanceof GuideShareError
-                  ? error.message
-                  : "internal error",
-            },
-            error instanceof GuideShareError ? 502 : 500
-          );
-          return;
-        }
-      }
-      updateGuideShare(located.repoKey, located.id, null);
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-
-    // API: List saved guides for the current repo (#1112)
-    if (url.pathname === "/api/guides" && req.method === "GET") {
-      json(res, await guideStore.listSaved());
-      return;
-    }
-
-    // API: Delete a saved guide (#1112). Its share link goes with it, best
-    // effort: the envelope is the only copy of the delete token.
-    const savedGuideDeleteMatch = /^\/api\/guides\/([^/]+)$/u.exec(
-      url.pathname
-    );
-    if (savedGuideDeleteMatch?.[1] && req.method === "DELETE") {
-      const savedId = decodeURIComponent(savedGuideDeleteMatch[1]);
-      await unshareBeforeDelete(
-        (await guideStore.locateEnvelope(`${SAVED_GUIDE_ID_PREFIX}${savedId}`))
-          ?.envelope.share
-      );
-      const ok = await guideStore.deleteSaved(savedId);
-      if (!ok) {
-        json(res, { error: "Guide not found" }, 404);
-        return;
-      }
-      json(res, { ok: true });
-      return;
-    }
-
-    // API: Get a failed guide job's captured raw output for manual repair
-    const guideOutputMatch = /^\/api\/guide\/([^/]+)\/output$/u.exec(
-      url.pathname
-    );
-    if (guideOutputMatch?.[1] && req.method === "GET") {
-      const jobId = guideOutputMatch[1];
-      const payload = guide.getFailedPayload(jobId);
-      if (payload === null) {
-        json(res, { error: "No captured output" }, 404);
-        return;
-      }
-      json(res, { payload });
-      return;
-    }
-
-    // API: Manually submit corrected guide JSON for a failed job
-    const guideSubmitMatch = /^\/api\/guide\/([^/]+)\/submit$/u.exec(
-      url.pathname
-    );
-    if (guideSubmitMatch?.[1] && req.method === "POST") {
-      const jobId = guideSubmitMatch[1];
-      const existingJob = agentJobs.getJob(jobId);
-      if (!existingJob) {
-        json(res, { error: "Job not found" }, 404);
-        return;
-      }
-      if (existingJob.status !== "failed" && existingJob.status !== "killed") {
-        json(res, { error: "This job already has a guide" }, 409);
-        return;
-      }
-      let updating = false;
-      try {
-        const body = (await parseBody(req)) as { payload?: string };
-        if (reviewDecided) {
-          json(res, { error: "This review has ended" }, 409);
-          return;
-        }
-        if (pendingGuideUpdates.has(jobId)) {
-          json(
-            res,
-            { error: "Guide updates are being saved; retry shortly" },
-            409
-          );
-          return;
-        }
-        if (
-          !["failed", "killed"].includes(agentJobs.getJob(jobId)?.status ?? "")
-        ) {
-          json(res, { error: "This job already has a guide" }, 409);
-          return;
-        }
-        pendingGuideUpdates.add(jobId);
-        updating = true;
-        const payload = typeof body.payload === "string" ? body.payload : "";
-        // Fallback only — submitManualOutput prefers the job's own
-        // launch-time changed-file set (guide.launchChangedFiles,
-        // recorded by onJobComplete) over this current-patch derivation.
-        const changedFiles = listPatchFiles(currentPatch).map((f) => f.path);
-        const result = guide.submitManualOutput(jobId, payload, changedFiles);
-        if ("error" in result) {
-          json(res, { error: result.error }, 400);
-          return;
-        }
-        const { sections, files } = result;
-        agentJobs.completeJobExternally(jobId, {
-          correctness: "Guide Generated",
-          explanation: `${sections} section${sections === 1 ? "" : "s"}, ${files} file${files === 1 ? "" : "s"} placed (manually repaired)`,
-          confidence: 1,
-        });
-        // A manually repaired guide passed the same validateGuideOutput
-        // gate as an automatic one — persist it too (#1112), labeled
-        // with the job's own launch-time context snapshot.
-        const repaired = guide.getGuide(jobId);
-        if (repaired) {
-          await guideStore.saveForJob(
-            guideSaveJob(existingJob),
-            repaired,
-            existingJob.guideContext,
-            guide.getLaunchReview(jobId) ?? undefined
-          );
-        }
-        json(res, { ok: true, sections, files });
-      } catch {
-        json(res, { error: "Invalid JSON" }, 400);
-      } finally {
-        if (updating) {
-          pendingGuideUpdates.delete(jobId);
-        }
-      }
-      return;
-    }
-
-    if (url.pathname === "/api/diff" && req.method === "GET") {
-      maybeRefreshRemoteBaseInfo();
-      // Snapshot the served state BEFORE the sidecar await: the startup
-      // base upgrade can land mid-await, and reading the globals after
-      // it would pair a rebuilt patch with sections computed from the
-      // old base — a misgrouped panel. snapshotId travels with the
-      // patch it identifies: a mid-await upgrade bumps draftKey, and
-      // this client's next freshness probe (echoing the OLD id) raises
-      // the Refresh banner for the consistent old snapshot served here.
-      const servedPatch = currentPatch;
-      const servedBase = currentBase;
-      const servedGitRef = currentGitRef;
-      const servedError = currentError;
-      const servedDiffType = currentDiffType;
-      const servedHideWhitespace = currentHideWhitespace;
-      const servedPRDiffScope = currentPRDiffScope;
-      const servedSnapshotId = currentSnapshotId();
-      const servedGitContext = clientGitContext;
-      const sections = await buildSectionsSidecar(servedBase, servedDiffType);
-      const commitInfo = await buildCommitInfoSidecar(servedDiffType);
-      const generatedFiles = await buildGeneratedFilesSidecar(
+    json(res, {
+      rawPatch: servedPatch,
+      aiReviewContext: buildCurrentAiReviewContext(
         servedPatch,
-        servedDiffType
-      );
+        servedBase,
+        vcsDiffType(servedDiffType)
+      ),
+      aiEnabled,
+      gitRef: servedGitRef,
+      snapshotId: servedSnapshotId,
+      origin: options.origin ?? "pi",
+      mode: isWorkspaceMode ? "workspace" : undefined,
+      diffType:
+        hasLocalAccess || isWorkspaceMode || isStaticPatchMode
+          ? servedDiffType
+          : undefined,
+      // Echo the active base so page refresh/reconnect rehydrates the
+      // picker to what the server is actually using, not the detected default.
+      base: hasLocalAccess ? servedBase : undefined,
+      hideWhitespace: servedHideWhitespace,
+      ...(workspace && { diffOptions: workspace.diffOptions }),
+      gitContext: hasLocalAccess ? servedGitContext : undefined,
+      sharingEnabled,
+      ...capabilities,
+      // Mount is the only place the pin matters, so it rides /api/diff
+      // alone (not the switch endpoints).
+      ...(options.openStatePinned === true && { openStatePinned: true }),
+      shareBaseUrl,
+      pasteApiUrl,
+      repoInfo,
+      isWSL: wslFlag,
+      // config.json `markdownExtensions`: extra extensions the review
+      // UI's Markdown preview treats as Markdown.
+      markdownExtensions: getExtraMarkdownExtensions(),
+      // PR mode advertises the ready PR checkout (null while warming), so
+      // the Open-in button gates correctly from the initial load — not the
+      // launch repo. Non-PR keeps the workspace/local cwd.
+      ...agentCwdAdvert(),
+      ...(isPRMode && prAdvert(servedPRDiffScope)),
+      ...(sections && { sections }),
+      ...(commitInfo && { commitInfo }),
+      ...(generatedFiles && { generatedFiles }),
+      ...(baseBehindRemote && { baseBehindRemote: true }),
+      ...(hasText(servedError) && { error: servedError }),
+      semanticDiff: await getSemanticDiffAdvert(vcsDiffType(servedDiffType)),
+      callFlow: await getCallFlowAdvert(vcsDiffType(servedDiffType)),
+      serverConfig: getServerConfig(gitUser, currentPiHost()),
+      ...piUpdateAdvert(options.origin),
+    });
+
+    return true;
+  };
+
+  const routePostFetchBase = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/fetch-base" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    // Fetch the remote default branch so the local baseline catches up
+    // with GitHub. Client re-runs /api/diff/switch afterwards.
+    if (!gitRemoteSessionApplies()) {
+      json(res, { error: "Not available in this mode" }, 400);
+      return true;
+    }
+    const branchRef =
+      remoteDefaultInfo?.branch ??
+      (currentBase.startsWith("origin/") ? currentBase : null);
+    if (!hasText(branchRef)) {
+      json(res, { error: "No remote-tracking base to fetch" }, 400);
+      return true;
+    }
+    const branchName = branchRef.replace(/^origin\//u, "");
+    const result = await reviewRuntime.runGit(
+      ["fetch", "--end-of-options", "origin", branchName],
+      { cwd: options.gitContext?.cwd, timeoutMs: 30_000 }
+    );
+    if (result.exitCode !== 0) {
+      json(res, { error: result.stderr.trim() || "git fetch failed" }, 500);
+      return true;
+    }
+    // Re-query the remote (fresh ls-remote) and recompute rather than
+    // trusting a cached tip: a narrow fetch refspec can exit 0 without
+    // advancing refs/remotes/origin/<branch>, so we must observe the
+    // actual post-fetch state instead of silently clearing the banner. With
+    // the remote check off (#1553) this is a no-op, which is consistent:
+    // that session never shows the banner in the first place.
+    await refreshRemoteBaseInfo();
+    json(res, { ok: true, baseBehindRemote });
+
+    return true;
+  };
+
+  const routeGetDiffFresh = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/diff/fresh" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    // Cheap staleness probe — has the underlying VCS state changed since
+    // the current diff snapshot was computed? Best-effort: anything that
+    // cannot be fingerprinted reports fresh (no banner).
+    // In PR review the local checkout can appear (pool warmup) or change
+    // (in-place PR switch) after the initial /api/diff, so re-advertise it
+    // on every probe — the Open-in control tracks the current checkout
+    // without a page reload. Null until a usable checkout exists (the pool
+    // resolves a path only once ready). Non-PR sessions omit this field.
+    const prCwdAdvert = isPRMode ? { agentCwd: resolvePRLocalCwd() } : {};
+    const baseline = currentFingerprint;
+    // Carry baseBehindRemote on EVERY response — the client sets the flag
+    // unconditionally each probe, so omitting it clears the 'behind GitHub'
+    // banner for that poll (a flicker) until the next one.
+    const behind = baseBehindRemote ? { baseBehindRemote: true } : {};
+    // Per-CLIENT staleness: the client echoes the snapshotId it is
+    // rendering; a mismatch means the SERVER's snapshot moved under it
+    // (startup base upgrade, a switch from another tab, an in-place PR
+    // switch) regardless of what the VCS fingerprint says. This is what
+    // lets one server serve multiple tabs holding different snapshots
+    // without lying to any of them. The "snapshot:" fingerprint keys
+    // the client's dismissal to the server snapshot that made it stale.
+    const clientSnapshot = url.searchParams.get("snapshot");
+    const serverSnapshot = currentSnapshotId();
+    if (hasText(clientSnapshot) && clientSnapshot !== serverSnapshot) {
       json(res, {
-        rawPatch: servedPatch,
-        aiReviewContext: buildCurrentAiReviewContext(
-          servedPatch,
-          servedBase,
-          servedDiffType as DiffType
-        ),
-        aiEnabled,
-        gitRef: servedGitRef,
-        snapshotId: servedSnapshotId,
-        origin: options.origin ?? "pi",
-        mode: isWorkspaceMode ? "workspace" : undefined,
-        diffType:
-          hasLocalAccess || isWorkspaceMode || isStaticPatchMode
-            ? servedDiffType
-            : undefined,
-        // Echo the active base so page refresh/reconnect rehydrates the
-        // picker to what the server is actually using, not the detected default.
-        base: hasLocalAccess ? servedBase : undefined,
-        hideWhitespace: servedHideWhitespace,
-        ...(workspace && { diffOptions: workspace.diffOptions }),
-        gitContext: hasLocalAccess ? servedGitContext : undefined,
-        sharingEnabled,
-        approvalNotesSupported,
-        serverSession,
-        imagePreviewSupported,
-        markdownPreviewSupported,
-        ...sourceKindAdvert,
-        // Mount is the only place the pin matters, so it rides /api/diff
-        // alone (not the switch endpoints).
-        ...(options.openStatePinned && { openStatePinned: true }),
-        shareBaseUrl,
-        pasteApiUrl,
-        repoInfo,
-        isWSL: wslFlag,
-        // config.json `markdownExtensions`: extra extensions the review
-        // UI's Markdown preview treats as Markdown.
-        markdownExtensions: getExtraMarkdownExtensions(),
-        // PR mode advertises the ready PR checkout (null while warming), so
-        // the Open-in button gates correctly from the initial load — not the
-        // launch repo. Non-PR keeps the workspace/local cwd.
-        ...(isPRMode
-          ? { agentCwd: resolvePRLocalCwd() }
-          : workspace
-            ? { agentCwd: workspace.root }
-            : options.agentCwd
-              ? { agentCwd: options.agentCwd }
-              : {}),
-        ...(isPRMode && {
-          prMetadata: prMeta,
-          platformUser,
-          prStackInfo,
-          prStackTree,
-          prDiffScope: servedPRDiffScope,
-          prDiffScopeOptions,
-        }),
-        ...(isPRMode &&
-          layerPatchIncomplete && {
-            prPatchIncomplete: true,
-            prPatchUpgradeAvailable: layerUpgradeAvailable,
-          }),
-        ...(isPRMode &&
-          initialViewedFiles.length > 0 && { viewedFiles: initialViewedFiles }),
-        ...(sections && { sections }),
-        ...(commitInfo && { commitInfo }),
-        ...(generatedFiles && { generatedFiles }),
-        ...(baseBehindRemote && { baseBehindRemote: true }),
-        ...(servedError && { error: servedError }),
-        semanticDiff: await getSemanticDiffAdvert(servedDiffType as DiffType),
-        callFlow: await getCallFlowAdvert(servedDiffType as DiffType),
-        serverConfig: getServerConfig(gitUser, currentPiHost()),
-        ...piUpdateAdvert(options.origin),
-      });
-    } else if (url.pathname === "/api/fetch-base" && req.method === "POST") {
-      // Fetch the remote default branch so the local baseline catches up
-      // with GitHub. Client re-runs /api/diff/switch afterwards.
-      if (!gitRemoteSessionApplies()) {
-        json(res, { error: "Not available in this mode" }, 400);
-        return;
-      }
-      const branchRef =
-        remoteDefaultInfo?.branch ??
-        (currentBase.startsWith("origin/") ? currentBase : null);
-      if (!branchRef) {
-        json(res, { error: "No remote-tracking base to fetch" }, 400);
-        return;
-      }
-      const branchName = branchRef.replace(/^origin\//u, "");
-      const result = await reviewRuntime.runGit(
-        ["fetch", "--end-of-options", "origin", branchName],
-        { cwd: options.gitContext?.cwd, timeoutMs: 30_000 }
-      );
-      if (result.exitCode !== 0) {
-        json(res, { error: result.stderr.trim() || "git fetch failed" }, 500);
-        return;
-      }
-      // Re-query the remote (fresh ls-remote) and recompute rather than
-      // trusting a cached tip: a narrow fetch refspec can exit 0 without
-      // advancing refs/remotes/origin/<branch>, so we must observe the
-      // actual post-fetch state instead of silently clearing the banner. With
-      // the remote check off (#1553) this is a no-op, which is consistent:
-      // that session never shows the banner in the first place.
-      await refreshRemoteBaseInfo();
-      json(res, { ok: true, baseBehindRemote });
-    } else if (url.pathname === "/api/diff/fresh" && req.method === "GET") {
-      // Cheap staleness probe — has the underlying VCS state changed since
-      // the current diff snapshot was computed? Best-effort: anything that
-      // cannot be fingerprinted reports fresh (no banner).
-      // In PR review the local checkout can appear (pool warmup) or change
-      // (in-place PR switch) after the initial /api/diff, so re-advertise it
-      // on every probe — the Open-in control tracks the current checkout
-      // without a page reload. Null until a usable checkout exists (the pool
-      // resolves a path only once ready). Non-PR sessions omit this field.
-      const prCwdAdvert = isPRMode ? { agentCwd: resolvePRLocalCwd() } : {};
-      const baseline = currentFingerprint;
-      // Carry baseBehindRemote on EVERY response — the client sets the flag
-      // unconditionally each probe, so omitting it clears the 'behind GitHub'
-      // banner for that poll (a flicker) until the next one.
-      const behind = baseBehindRemote ? { baseBehindRemote: true } : {};
-      // Per-CLIENT staleness: the client echoes the snapshotId it is
-      // rendering; a mismatch means the SERVER's snapshot moved under it
-      // (startup base upgrade, a switch from another tab, an in-place PR
-      // switch) regardless of what the VCS fingerprint says. This is what
-      // lets one server serve multiple tabs holding different snapshots
-      // without lying to any of them. The "snapshot:" fingerprint keys
-      // the client's dismissal to the server snapshot that made it stale.
-      const clientSnapshot = url.searchParams.get("snapshot");
-      const serverSnapshot = currentSnapshotId();
-      if (clientSnapshot && clientSnapshot !== serverSnapshot) {
-        json(res, {
-          fresh: false,
-          fingerprint: `snapshot:${serverSnapshot}`,
-          ...behind,
-          ...prCwdAdvert,
-        });
-        return;
-      }
-      if (baseline == null) {
-        json(res, { fresh: true, ...behind, ...prCwdAdvert });
-        return;
-      }
-      const probe = await computeDiffFingerprint();
-      // A diff switch landing mid-probe replaces the snapshot (and its
-      // fingerprint); report fresh and let the next poll compare against
-      // the new baseline.
-      if (currentFingerprint !== baseline) {
-        json(res, { fresh: true, ...behind, ...prCwdAdvert });
-        return;
-      }
-      const fresh = probe == null || probe === baseline;
-      // Deliberately NO maybeRefreshRemoteBaseInfo() here (#1553). This
-      // endpoint is polled every 5s for as long as the page is open, so
-      // hanging the 60s remote probe off it made an idle review contact the
-      // remote once a minute forever — one hardware-key touch prompt per
-      // minute on a smartcard-backed SSH setup, with no visible UI activity.
-      // The remote is now queried on the interactions that can change the
-      // answer: startup, /api/diff, /api/diff/switch (the Refresh button and
-      // the base/diff pickers) and the explicit Fetch. `baseBehindRemote`
-      // still rides every response below, from the cached value.
-      // The probe fingerprint lets the client distinguish "still the same
-      // staleness I dismissed" from "ANOTHER change landed since".
-      json(res, {
-        fresh,
-        ...(fresh ? {} : { fingerprint: probe }),
-        ...(baseBehindRemote && { baseBehindRemote: true }),
+        fresh: false,
+        fingerprint: `snapshot:${serverSnapshot}`,
+        ...behind,
         ...prCwdAdvert,
       });
-    } else if (url.pathname === "/api/semantic-diff" && req.method === "GET") {
-      json(res, await getSemanticDiff(url));
-    } else if (url.pathname === "/api/call-flow" && req.method === "GET") {
-      // A throw here must never escape the handler: on Node it becomes an
-      // unhandled rejection, and Pi's process-level handler exits the whole
-      // session. Contain it as the same JSON error envelope Bun serves.
-      let result: CallFlowResponse;
-      try {
-        result = await getCallFlow(url);
-      } catch (error) {
-        result = {
-          status: "error",
-          reason: "analysis-failed",
-          message: error instanceof Error ? error.message : String(error),
-        };
-      }
-      res.setHeader("Cache-Control", "no-store");
-      json(res, result, result.status === "stale" ? 409 : 200);
-    } else if (
-      url.pathname === "/api/call-flow/install" &&
-      req.method === "POST"
+      return true;
+    }
+    if (baseline === null) {
+      json(res, { fresh: true, ...behind, ...prCwdAdvert });
+      return true;
+    }
+    const probe = await computeDiffFingerprint();
+    // A diff switch landing mid-probe replaces the snapshot (and its
+    // fingerprint); report fresh and let the next poll compare against
+    // the new baseline.
+    if (currentFingerprint !== baseline) {
+      json(res, { fresh: true, ...behind, ...prCwdAdvert });
+      return true;
+    }
+    const fresh = probe === null || probe === baseline;
+    // Deliberately NO maybeRefreshRemoteBaseInfo() here (#1553). This
+    // endpoint is polled every 5s for as long as the page is open, so
+    // hanging the 60s remote probe off it made an idle review contact the
+    // remote once a minute forever — one hardware-key touch prompt per
+    // minute on a smartcard-backed SSH setup, with no visible UI activity.
+    // The remote is now queried on the interactions that can change the
+    // answer: startup, /api/diff, /api/diff/switch (the Refresh button and
+    // the base/diff pickers) and the explicit Fetch. `baseBehindRemote`
+    // still rides every response below, from the cached value.
+    // The probe fingerprint lets the client distinguish "still the same
+    // staleness I dismissed" from "ANOTHER change landed since".
+    json(res, {
+      fresh,
+      ...(fresh ? {} : { fingerprint: probe }),
+      ...(baseBehindRemote && { baseBehindRemote: true }),
+      ...prCwdAdvert,
+    });
+
+    return true;
+  };
+
+  const routeGetSemanticDiff = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/semantic-diff" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    json(res, await getSemanticDiff(url));
+
+    return true;
+  };
+
+  const routeGetCallFlow = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/call-flow" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    // A throw here must never escape the handler: on Node it becomes an
+    // unhandled rejection, and Pi's process-level handler exits the whole
+    // session. Contain it as the same JSON error envelope Bun serves.
+    let result: CallFlowResponse;
+    try {
+      result = await getCallFlow(url);
+    } catch (error) {
+      result = {
+        status: "error",
+        reason: "analysis-failed",
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
+    res.setHeader("Cache-Control", "no-store");
+    json(res, result, result.status === "stale" ? 409 : 200);
+
+    return true;
+  };
+
+  const routePostCallFlowInstall = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/call-flow/install" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    // Opt-in CallDiff runtime install (mirrors Bun review.ts).
+    // Single-flighted: concurrent POSTs join the in-flight install.
+    // Node preflight runs before any download, and a cross-origin
+    // POST is rejected because this endpoint starts a large
+    // download and build.
+    // requestUrl() parses against a fixed localhost base, so the real
+    // request authority is the Host header, not url.host.
+    if (
+      !callFlowInstallOriginAllowed(
+        req.headers.origin ?? null,
+        req.headers.host ?? "",
+        req.headers["sec-fetch-site"]
+      )
     ) {
-      // Opt-in CallDiff runtime install (mirrors Bun review.ts).
-      // Single-flighted: concurrent POSTs join the in-flight install.
-      // Node preflight runs before any download, and a cross-origin
-      // POST is rejected because this endpoint starts a large
-      // download and build.
-      // requestUrl() parses against a fixed localhost base, so the real
-      // request authority is the Host header, not url.host.
-      if (
-        !callFlowInstallOriginAllowed(
-          req.headers.origin ?? null,
-          req.headers.host ?? "",
-          req.headers["sec-fetch-site"]
-        )
-      ) {
-        json(
-          res,
-          { error: "Cross-origin install requests are not allowed" },
-          403
-        );
-        return;
-      }
-      let installRequest: ReturnType<typeof parseCallFlowInstallRequest>;
-      try {
-        installRequest = parseCallFlowInstallRequest(await parseJsonBody(req));
-      } catch {
-        installRequest = null;
-      }
-      if (!installRequest) {
-        json(res, { error: "Invalid call-flow install request" }, 400);
-        return;
-      }
-      const advert = await getCallFlowAdvert(currentDiffType as DiffType, true);
-      const languageIds = resolveCallFlowInstallTargets(
-        installRequest.languageIds,
-        advert.installPlan?.languageIds,
-        advert.available
+      json(
+        res,
+        { error: "Cross-origin install requests are not allowed" },
+        403
       );
-      if (!advert.installable || languageIds.length === 0) {
-        json(
-          res,
-          {
-            error:
-              advert.message ??
-              "No call-flow language support needs installation.",
-          },
-          409
-        );
-        return;
+      return true;
+    }
+    let installRequest: ReturnType<typeof parseCallFlowInstallRequest>;
+    try {
+      installRequest = parseCallFlowInstallRequest(await parseJsonBody(req));
+    } catch {
+      installRequest = null;
+    }
+    if (!installRequest) {
+      json(res, { error: "Invalid call-flow install request" }, 400);
+      return true;
+    }
+    const advert = await getCallFlowAdvert(vcsDiffType(currentDiffType), true);
+    const languageIds = resolveCallFlowInstallTargets(
+      installRequest.languageIds,
+      advert.installPlan?.languageIds,
+      advert.available
+    );
+    if (advert.installable !== true || languageIds.length === 0) {
+      json(
+        res,
+        {
+          error:
+            advert.message ??
+            "No call-flow language support needs installation.",
+        },
+        409
+      );
+      return true;
+    }
+    const status = await callFlowInstall.start(languageIds);
+    res.setHeader("Cache-Control", "no-store");
+    json(res, status);
+
+    return true;
+  };
+
+  const routeGetCallFlowInstallStatus = ({
+    req,
+    res,
+    url,
+  }: RouteContext): boolean => {
+    const matches =
+      url.pathname === "/api/call-flow/install-status" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    // Poll the in-app runtime install. done persists until the runtime
+    // advert resolves available; error persists until the next POST.
+    res.setHeader("Cache-Control", "no-store");
+    json(res, callFlowInstall.getStatus());
+
+    return true;
+  };
+
+  const routeGetReviewAnalysis = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/review-analysis" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    // Read-only capability refresh. It must not participate in the
+    // settings mutation epoch or supersede a concurrent toggle write.
+    if (reviewAnalysisMutationEpoch !== null) {
+      res.setHeader("Cache-Control", "no-store");
+      json(res, { superseded: true });
+      return true;
+    }
+    const analysisEpoch = reviewAnalysisEpoch;
+    const viewEpoch = diffSwitchEpoch;
+    const scopeEpoch = prScopeEpoch;
+    const [semanticDiff, callFlow] = await Promise.all([
+      getSemanticDiffAdvert(),
+      getCallFlowAdvert(),
+    ]);
+    if (
+      analysisEpoch !== reviewAnalysisEpoch ||
+      reviewAnalysisMutationEpoch !== null ||
+      viewEpoch !== diffSwitchEpoch ||
+      scopeEpoch !== prScopeEpoch
+    ) {
+      json(res, { superseded: true });
+      return true;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    json(res, { semanticDiff, callFlow });
+
+    return true;
+  };
+
+  const routePostReviewAnalysis = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/review-analysis" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    reviewAnalysisEpoch += 1;
+    const analysisEpoch = reviewAnalysisEpoch;
+    reviewAnalysisMutationEpoch = analysisEpoch;
+    const viewEpoch = diffSwitchEpoch;
+    const scopeEpoch = prScopeEpoch;
+    try {
+      const reviewAnalysis = parseReviewAnalysisConfig(await parseBody(req));
+      if (!reviewAnalysis) {
+        json(res, { error: "Invalid analysis settings" }, 400);
+        return true;
       }
-      const status = await callFlowInstall.start(languageIds);
-      res.setHeader("Cache-Control", "no-store");
-      json(res, status);
-    } else if (
-      url.pathname === "/api/call-flow/install-status" &&
-      req.method === "GET"
-    ) {
-      // Poll the in-app runtime install. done persists until the runtime
-      // advert resolves available; error persists until the next POST.
-      res.setHeader("Cache-Control", "no-store");
-      json(res, callFlowInstall.getStatus());
-    } else if (
-      url.pathname === "/api/review-analysis" &&
-      req.method === "GET"
-    ) {
-      // Read-only capability refresh. It must not participate in the
-      // settings mutation epoch or supersede a concurrent toggle write.
-      if (reviewAnalysisMutationEpoch !== null) {
-        res.setHeader("Cache-Control", "no-store");
+      if (analysisEpoch !== reviewAnalysisEpoch) {
         json(res, { superseded: true });
-        return;
+        return true;
       }
-      const analysisEpoch = reviewAnalysisEpoch;
-      const viewEpoch = diffSwitchEpoch;
-      const scopeEpoch = prScopeEpoch;
+      const nextSemanticDiffEnabled =
+        reviewAnalysis.semanticDiff ?? semanticDiffEnabled();
+      const nextCallFlowEnabled = reviewAnalysis.callFlow ?? callFlowEnabled();
       const [semanticDiff, callFlow] = await Promise.all([
-        getSemanticDiffAdvert(),
-        getCallFlowAdvert(),
+        getSemanticDiffAdvert(
+          vcsDiffType(currentDiffType),
+          nextSemanticDiffEnabled
+        ),
+        getCallFlowAdvert(vcsDiffType(currentDiffType), nextCallFlowEnabled),
       ]);
       if (
         analysisEpoch !== reviewAnalysisEpoch ||
-        reviewAnalysisMutationEpoch !== null ||
         viewEpoch !== diffSwitchEpoch ||
         scopeEpoch !== prScopeEpoch
       ) {
         json(res, { superseded: true });
-        return;
+        return true;
       }
-      res.setHeader("Cache-Control", "no-store");
+      saveConfig({ reviewAnalysis });
+      if (!nextCallFlowEnabled) {
+        callFlowService.cancelAll();
+      }
       json(res, { semanticDiff, callFlow });
-    } else if (
-      url.pathname === "/api/review-analysis" &&
-      req.method === "POST"
-    ) {
-      const analysisEpoch = ++reviewAnalysisEpoch;
-      reviewAnalysisMutationEpoch = analysisEpoch;
-      const viewEpoch = diffSwitchEpoch;
-      const scopeEpoch = prScopeEpoch;
-      try {
-        const reviewAnalysis = parseReviewAnalysisConfig(await parseBody(req));
-        if (!reviewAnalysis) {
-          json(res, { error: "Invalid analysis settings" }, 400);
-          return;
-        }
-        if (analysisEpoch !== reviewAnalysisEpoch) {
-          json(res, { superseded: true });
-          return;
-        }
-        const nextSemanticDiffEnabled =
-          reviewAnalysis.semanticDiff ?? semanticDiffEnabled();
-        const nextCallFlowEnabled =
-          reviewAnalysis.callFlow ?? callFlowEnabled();
-        const [semanticDiff, callFlow] = await Promise.all([
-          getSemanticDiffAdvert(
-            currentDiffType as DiffType,
-            nextSemanticDiffEnabled
-          ),
-          getCallFlowAdvert(currentDiffType as DiffType, nextCallFlowEnabled),
-        ]);
-        if (
-          analysisEpoch !== reviewAnalysisEpoch ||
-          viewEpoch !== diffSwitchEpoch ||
-          scopeEpoch !== prScopeEpoch
-        ) {
-          json(res, { superseded: true });
-          return;
-        }
-        saveConfig({ reviewAnalysis });
-        if (!nextCallFlowEnabled) {
-          callFlowService.cancelAll();
-        }
-        json(res, { semanticDiff, callFlow });
-      } catch {
-        json(res, { error: "Invalid request" }, 400);
-      } finally {
-        // Mark the mutation settled. A read-only refresh that began while
-        // it was active must yield rather than publish stale capabilities.
-        if (reviewAnalysisEpoch === analysisEpoch) {
-          reviewAnalysisEpoch += 1;
-        }
-        if (reviewAnalysisMutationEpoch === analysisEpoch) {
-          reviewAnalysisMutationEpoch = null;
-        }
+    } catch {
+      json(res, { error: "Invalid request" }, 400);
+    } finally {
+      // Mark the mutation settled. A read-only refresh that began while
+      // it was active must yield rather than publish stale capabilities.
+      if (reviewAnalysisEpoch === analysisEpoch) {
+        reviewAnalysisEpoch += 1;
       }
-    } else if (url.pathname === "/api/commits" && req.method === "GET") {
-      // Linear commit history for the Commits panel (mirrors Bun review.ts).
-      // Local git and jj sessions only — PR/workspace/GitButler/p4 don't
-      // offer the view. Computed against the active diff's cwd
-      // (worktree-aware) and the active base so the divider matches the
-      // review baseline (jj: the compare target, resolveJjCommitRailBase).
-      const commitsVcs = sessionVcsType ?? "git";
-      if (
-        !options.gitContext ||
-        isPRMode ||
-        workspace ||
-        (commitsVcs !== "git" && commitsVcs !== "jj")
-      ) {
-        json(
-          res,
-          {
-            error:
-              "Commit history is only available for local git and jj reviews",
-          },
-          400
-        );
-        return;
+      if (reviewAnalysisMutationEpoch === analysisEpoch) {
+        reviewAnalysisMutationEpoch = null;
       }
-      const limitParam = Number.parseInt(
-        url.searchParams.get("limit") ?? "",
-        10
-      );
-      const before = url.searchParams.get("before") ?? undefined;
-      const commitsCwd = resolveVcsCwd(currentDiffType, options.gitContext.cwd);
-      const pageOptions = {
-        ...(Number.isFinite(limitParam) && { limit: limitParam }),
-        ...(before !== undefined && { before }),
-      };
-      let page;
-      try {
-        if (commitsVcs === "jj") {
-          const railBase = resolveJjCommitRailBase(
-            currentBase,
-            clientGitContext ?? options.gitContext
-          );
-          page = await listJjCommitHistory(
-            jjRuntime,
-            railBase.target,
-            commitsCwd,
-            {
-              ...pageOptions,
-              baseLabel: railBase.label,
-            }
-          );
-        } else {
-          page = await listCommitHistory(
-            reviewRuntime,
-            currentBase,
-            commitsCwd,
-            pageOptions
-          );
-        }
-      } catch (error) {
-        json(
-          res,
-          {
-            error:
-              error instanceof Error
-                ? error.message
-                : "Could not read commit history",
-          },
-          500
-        );
-        return;
-      }
-      if (!page) {
-        json(res, { error: "Could not read commit history" }, 500);
-        return;
-      }
-      // Best-effort author avatars from the origin forge (memoized per
-      // session; misses just render the initials fallback client-side).
-      const avatars = await commitAvatars.resolve(
-        commitsCwd,
-        page.commits.map((c) => c.authorEmail)
-      );
-      for (const c of page.commits) {
-        const avatarUrl = avatars.get(c.authorEmail);
-        if (avatarUrl) {
-          c.avatarUrl = avatarUrl;
-        }
-      }
-      json(res, page);
-    } else if (url.pathname === "/api/diff/switch" && req.method === "POST") {
-      // Capture the ordering token BEFORE any await — body delivery can
-      // finish out of arrival order under network jitter, so capturing after
-      // parseBody let a slow-body OLDER request overwrite a newer one.
-      const switchEpoch = ++diffSwitchEpoch;
-      // The remote probe moved here from the 5s freshness poll (#1553).
-      // This endpoint backs the diff-type and base pickers AND the
-      // "Diff out of date · Refresh" button, so it fires when the reviewer
-      // asks for a fresh answer rather than on a timer. Fire-and-forget: a
-      // hanging remote must never make a diff switch wait on the network.
-      maybeRefreshRemoteBaseInfo();
-      if (!hasLocalAccess && !workspace) {
-        json(res, { error: "Not available without local file access" }, 400);
-        return;
-      }
-      try {
-        const body = await parseBody(req);
-        let newType = body.diffType as DiffType | WorkspaceDiffType;
-        if (typeof newType !== "string" || !newType) {
-          json(res, { error: "Missing diffType" }, 400);
-          return;
-        }
-        // Don't commit hideWhitespace to shared state until we win the
-        // epoch check — a superseded request must not leave its value.
-        const effectiveHideWhitespace =
-          typeof body.hideWhitespace === "boolean"
-            ? body.hideWhitespace
-            : currentHideWhitespace;
-        if (workspace) {
-          const snapshot = await workspace.rebuild({
-            diffType: newType,
-            hideWhitespace: effectiveHideWhitespace,
-          });
-          if (switchEpoch !== diffSwitchEpoch) {
-            json(res, { superseded: true });
-            return;
-          }
-          currentHideWhitespace = effectiveHideWhitespace;
-          currentPatch = snapshot.rawPatch;
-          currentFileIdentities = undefined;
-          currentGitRef = snapshot.gitRef;
-          currentDiffType = workspace.diffType;
-          currentError = snapshot.error;
-          draftKey = contentHash(currentPatch);
-          captureDiffFingerprint();
+    }
 
-          json(res, {
-            rawPatch: currentPatch,
-            // Snapshot arg: robust against a future await sneaking in
-            // between the epoch check and this response.
-            aiReviewContext: buildCurrentAiReviewContext(snapshot.rawPatch),
-            gitRef: currentGitRef,
-            snapshotId: currentSnapshotId(),
-            approvalNotesSupported,
-            serverSession,
-            imagePreviewSupported,
-            markdownPreviewSupported,
-            ...sourceKindAdvert,
-            diffType: currentDiffType,
-            diffOptions: workspace.diffOptions,
-            hideWhitespace: currentHideWhitespace,
-            ...(currentError ? { error: currentError } : {}),
-            semanticDiff: await getSemanticDiffAdvert(),
-            callFlow: await getCallFlowAdvert(),
-          });
-          return;
-        }
-        if (sessionVcsType && !vcsOwnsDiffType(sessionVcsType, newType)) {
-          json(
-            res,
-            {
-              error: `Diff type is not available in this ${sessionVcsType} session`,
-            },
-            400
-          );
-          return;
-        }
-        // An explicit pick from the base picker is honored verbatim —
-        // the local/remote groups are distinct choices, so "main" must
-        // not be canonicalized to "origin/main" when the user chose the
-        // local ref on purpose. Sticky: later echoes of that choice
-        // (diff-type switches, refreshes) must not re-canonicalize it.
-        const nextBaseExplicitlyChosen =
-          baseExplicitlyChosen ||
-          (body.explicitBase === true &&
-            typeof body.base === "string" &&
-            !!body.base);
-        const requestedDiffType = newType as DiffType;
-        const availability = clientGitContext
-          ? resolveAvailableDiffType(
-              clientGitContext,
-              requestedDiffType,
-              nextBaseExplicitlyChosen
-            )
-          : { diffType: requestedDiffType };
-        newType = availability.diffType;
-        // Mirrors Bun review.ts: a rewritten jj revision resolves to its
-        // change's current version (Refresh after editing `@`).
-        if (sessionVcsType === "jj") {
-          newType = (await canonicalizeJjCommitDiffType(
-            jjRuntime,
-            newType,
-            options.gitContext?.cwd
-          )) as DiffType;
-        }
-        const base = resolveReviewBase(
-          typeof body.base === "string" ? body.base : undefined,
-          nextBaseExplicitlyChosen,
-          currentBase
-        );
-        const defaultCwd = options.gitContext?.cwd;
-        const result = await runVcsDiff(newType, base, defaultCwd, {
-          captureFileIdentities: sessionVcsType === "git",
-          hideWhitespace: effectiveHideWhitespace,
-        });
-        const resultContext =
-          sessionVcsType === "gitbutler" &&
-          result.gitContext?.vcsType === "gitbutler"
-            ? result.gitContext
-            : undefined;
-        const resultBase = resultContext?.defaultBranch ?? base;
-        // A newer switch superseded us — don't touch shared state.
-        if (switchEpoch !== diffSwitchEpoch) {
-          json(res, { superseded: true });
-          return;
-        }
-        // Stage every field locally. No shared review state is written until
-        // the final epoch guard, so a newer invalid request cannot strand a
-        // patch/fingerprint beside the prior GitButler context revision.
-        const previousDiffType = currentDiffType;
+    return true;
+  };
 
-        // Recompute gitContext for the effective cwd so the client's
-        // sidebar reflects the worktree we're now reviewing.
-        // Best-effort: on failure the client keeps its existing context.
-        // Skipped for same-cwd commit:<sha> switches (the commit-rail hot
-        // path — mirrors Bun review.ts): the recompute dominated click
-        // latency and a historical commit's diff can't change any of it.
-        let updatedContext = resultContext;
-        let updatedContextRevision = resultContext
-          ? (getGitButlerContextRevision(resultContext) ?? "")
-          : undefined;
-        if (
-          !updatedContext &&
-          options.gitContext &&
-          !isSameCwdCommitSwitch(previousDiffType, newType)
-        ) {
-          try {
-            const effectiveCwd = resolveVcsCwd(newType, options.gitContext.cwd);
-            const context = await getVcsContext(effectiveCwd, sessionVcsType);
-            turnPins.retain(context);
-            updatedContext = context;
-            updatedContextRevision =
-              getGitButlerContextRevision(updatedContext) ?? "";
-          } catch {
-            /* best-effort */
-          }
-        }
-
-        // Base may have changed — re-evaluate behind-ness from the cached
-        // remote tip (cheap, local-only).
-        // Await (not fire-and-forget) so the switch response carries the
-        // freshly-recomputed baseBehindRemote — otherwise the banner lags a
-        // poll cycle switching INTO a base-relative mode, or lingers stale
-        // switching AWAY from one. Local rev-parse only; cheap.
-        const nextBase =
-          updatedContext && sessionVcsType === "gitbutler"
-            ? updatedContext.defaultBranch
-            : resultBase;
-        const nextBaseBehindRemote = await computeBaseBehindRemote(
-          nextBase,
-          newType as string,
-          nextBaseExplicitlyChosen
-        ).catch(() => false);
-        const sections = await buildSectionsSidecar(nextBase, newType);
-        const commitInfo = await buildCommitInfoSidecar(newType);
-        const generatedFiles = await buildGeneratedFilesSidecar(
-          result.patch,
-          newType
-        );
-        const [switchSemanticDiff, switchCallFlow] = await Promise.all([
-          getSemanticDiffAdvert(newType),
-          getCallFlowAdvert(newType),
-        ]);
-        // Final guard: a newer switch during trailing awaits wins.
-        if (switchEpoch !== diffSwitchEpoch) {
-          json(res, { superseded: true });
-          return;
-        }
-        currentHideWhitespace = effectiveHideWhitespace;
-        currentPatch = result.patch;
-        currentFileIdentities = result.fileIdentities;
-        currentGitRef = result.label;
-        currentDiffType = newType;
-        currentBase = nextBase;
-        baseEverSwitched = true;
-        baseExplicitlyChosen = nextBaseExplicitlyChosen;
-        baseBehindRemote = nextBaseBehindRemote;
-        currentError = result.error;
-        draftKey = contentHash(currentPatch);
-        // Session-context adoption is provider-scoped: gitbutler (as
-        // before this change) because its stack topology is the
-        // context, and jj so the jj-line availability/fallback stays
-        // fresh across reloads. Plain git keeps the launch-frozen
-        // session context — currentBranch labels the launch cwd in
-        // WorktreePicker and the feedback branch label, and adopting a
-        // switched worktree's recomputed context here would repoint
-        // those on the next reload.
-        const adoptContext =
-          updatedContext !== undefined &&
-          (sessionVcsType === "gitbutler" || sessionVcsType === "jj");
-        const nextClientContext = adoptContext
-          ? updatedContext
-          : clientGitContext;
-        if (nextClientContext) {
-          const { diffFallback: _droppedFallback, ...restContext } =
-            nextClientContext;
-          clientGitContext = {
-            ...restContext,
-            ...(availability.fallback
-              ? {
-                  diffFallback: {
-                    requestedDiffType,
-                    effectiveDiffType: newType,
-                    message: availability.fallback.message,
-                    ...(availability.fallback.candidates === undefined
-                      ? {}
-                      : { candidates: availability.fallback.candidates }),
-                  },
-                }
-              : {}),
-          };
-        }
-        if (updatedContext && sessionVcsType === "gitbutler") {
-          currentContextRevision = updatedContextRevision ?? "";
-        }
-        captureDiffFingerprint(result.fingerprint);
-        json(res, {
-          rawPatch: currentPatch,
-          // Snapshot args: robust against a future await sneaking in
-          // between the epoch check and this response.
-          aiReviewContext: buildCurrentAiReviewContext(
-            result.patch,
-            currentBase
-          ),
-          gitRef: currentGitRef,
-          snapshotId: currentSnapshotId(),
-          approvalNotesSupported,
-          serverSession,
-          imagePreviewSupported,
-          markdownPreviewSupported,
-          ...sourceKindAdvert,
-          diffType: currentDiffType,
-          // Echo the base the server actually used. resolveBaseBranch
-          // trusts the caller verbatim; this echo lets the client
-          // confirm the request landed (and pick it up when the client
-          // didn't supply one and we fell back to detected default).
-          base: currentBase,
-          hideWhitespace: currentHideWhitespace,
-          ...(sections ? { sections } : {}),
-          ...(commitInfo ? { commitInfo } : {}),
-          ...(generatedFiles ? { generatedFiles } : {}),
-          ...(baseBehindRemote ? { baseBehindRemote: true } : {}),
-          // The response still carries a transiently recomputed context
-          // (worktree switches on plain git) even when the session did
-          // not adopt it — matching the pre-jj-line behavior.
-          // Emitted only when a context was actually recomputed: on a
-          // same-cwd commit:<sha> switch (recompute skipped) the client
-          // keeps what it has. Echoing the launch-frozen session context
-          // here would revert the base picker and commit-baseline list
-          // on every Commits-rail click.
-          ...(updatedContext
-            ? {
-                gitContext: {
-                  ...updatedContext,
-                  diffFallback: clientGitContext?.diffFallback,
-                },
-              }
-            : {}),
-          ...(currentError ? { error: currentError } : {}),
-          semanticDiff: switchSemanticDiff,
-          callFlow: switchCallFlow,
-        });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Failed to switch diff";
-        json(res, { error: message }, 500);
-      }
-    } else if (url.pathname === "/api/pr-diff-scope" && req.method === "POST") {
-      if (!isPRMode || !prMeta) {
-        json(res, { error: "Not in PR mode" }, 400);
-        return;
-      }
-      try {
-        const body = (await parseBody(req)) as { scope?: PRDiffScope };
-        if (body.scope !== "layer" && body.scope !== "full-stack") {
-          json(res, { error: "Invalid PR diff scope" }, 400);
-          return;
-        }
-
-        const scopeEpoch = ++prScopeEpoch;
-        // A newer scope select or pr-switch landed while this request was
-        // parked on an await: drop this request's writes and return the
-        // newest state so the client converges on it.
-        const respondSuperseded = async () => {
-          const [semanticDiff, callFlow] = await Promise.all([
-            getSemanticDiffAdvert(),
-            getCallFlowAdvert(),
-          ]);
-          json(res, {
-            rawPatch: currentPatch,
-            aiReviewContext: buildCurrentAiReviewContext(),
-            gitRef: currentGitRef,
-            snapshotId: currentSnapshotId(),
-            draftState: reviewDrafts.state(currentDraftKeys()),
-            approvalNotesSupported,
-            serverSession,
-            imagePreviewSupported,
-            markdownPreviewSupported,
-            ...sourceKindAdvert,
-            prDiffScope: currentPRDiffScope,
-            ...(layerPatchIncomplete
-              ? {
-                  prPatchIncomplete: true,
-                  prPatchUpgradeAvailable: layerUpgradeAvailable,
-                }
-              : {}),
-            ...(currentError ? { error: currentError } : {}),
-            semanticDiff,
-            callFlow,
-          });
-        };
-
-        if (body.scope === "layer") {
-          // Upgrade path: the platform withheld per-file content for this
-          // PR (too large). Once a pool checkout exists, recompute the
-          // exact layer diff locally and replace the truncated API
-          // reconstruction. Snapshot the PR before the await — a pr-switch
-          // landing mid-recompute must not have its patch overwritten with
-          // the previous PR's diff.
-          const upgradeMeta = prMeta;
-          let upgradeError: string | undefined;
-          if (layerPatchIncomplete && options.worktreePool && upgradeMeta) {
-            let upgradeCwd: string | undefined;
-            try {
-              upgradeCwd = (
-                await options.worktreePool.ensure(reviewRuntime, upgradeMeta)
-              ).path;
-            } catch {
-              // Pool can't make a worktree (e.g. cross-repo pool after a
-              // pr-switch). The initial clone is still the right repo —
-              // pr-switch enforces same-project — and the recompute diffs
-              // explicit SHAs (fetching missing ones), so fall back to it.
-              upgradeCwd =
-                options.agentCwd && existsSync(options.agentCwd)
-                  ? options.agentCwd
-                  : undefined;
-            }
-            if (upgradeCwd && prMeta === upgradeMeta) {
-              const result = await runPRLayerLocalDiff(
-                reviewRuntime,
-                upgradeMeta,
-                upgradeCwd
-              );
-              if (prMeta === upgradeMeta) {
-                if (result.error) {
-                  upgradeError = `Could not recompute the full diff locally: ${result.error}`;
-                  console.error(
-                    `Local PR diff recompute failed: ${result.error}`
-                  );
-                } else {
-                  originalPRPatch = result.patch;
-                  originalPRError = undefined;
-                  layerPatchIncomplete = false;
-                  prSwitchCache.set(upgradeMeta.url, {
-                    metadata: upgradeMeta,
-                    rawPatch: result.patch,
-                    patchIncomplete: false,
-                  });
-                }
-              }
-            }
-          }
-          if (scopeEpoch !== prScopeEpoch) {
-            return respondSuperseded();
-          }
-          currentPatch = originalPRPatch;
-          currentFileIdentities = undefined;
-          currentGitRef = originalPRGitRef;
-          currentError = originalPRError;
-          currentPRDiffScope = "layer";
-          // INVARIANT: every commit point re-keys — draftKey doubles as
-          // the snapshotId clients echo on freshness probes AND the
-          // draft-storage key, so it must always identify currentPatch.
-          // (This was previously conditional on !layerPatchIncomplete,
-          // which only stayed consistent because the full-stack branch
-          // never re-keyed at all.)
-          draftKey = contentHash(currentPatch);
-          captureDiffFingerprint();
-          json(res, {
-            rawPatch: currentPatch,
-            aiReviewContext: buildCurrentAiReviewContext(),
-            gitRef: currentGitRef,
-            snapshotId: currentSnapshotId(),
-            draftState: reviewDrafts.state(currentDraftKeys()),
-            approvalNotesSupported,
-            serverSession,
-            imagePreviewSupported,
-            markdownPreviewSupported,
-            ...sourceKindAdvert,
-            prDiffScope: currentPRDiffScope,
-            ...(layerPatchIncomplete
-              ? {
-                  prPatchIncomplete: true,
-                  prPatchUpgradeAvailable: layerUpgradeAvailable,
-                }
-              : {}),
-            ...((currentError ?? upgradeError)
-              ? { error: currentError ?? upgradeError }
-              : {}),
-            semanticDiff: await getSemanticDiffAdvert(),
-            callFlow: await getCallFlowAdvert(),
-          });
-          return;
-        }
-
-        const fullStackOption = prDiffScopeOptions.find(
-          (option) => option.id === "full-stack"
-        );
-        if (
-          !fullStackOption?.enabled ||
-          !(options.worktreePool || options.agentCwd)
-        ) {
-          json(
-            res,
-            {
-              error:
-                "Full stack diff requires a stacked PR and a local checkout",
-            },
-            400
-          );
-          return;
-        }
-
-        const fullStackCwd =
-          (options.worktreePool && prMeta
-            ? options.worktreePool.resolve(prMeta.url)
-            : undefined) ?? options.agentCwd;
-        const result = await runPRFullStackDiff(
-          reviewRuntime,
-          prMeta,
-          fullStackCwd
-        );
-
-        if (result.error) {
-          json(res, { error: result.error }, 400);
-          return;
-        }
-
-        if (scopeEpoch !== prScopeEpoch) {
-          return respondSuperseded();
-        }
-        currentPatch = result.patch;
-        currentFileIdentities = undefined;
-        currentGitRef = result.label;
-        currentError = undefined;
-        currentPRDiffScope = "full-stack";
-        // INVARIANT: every commit point re-keys (see the layer branch).
-        // Skipping this advertised the LAYER snapshot id for the
-        // full-stack patch — stale layer tabs never got the banner and
-        // full-stack drafts collided with layer drafts.
-        draftKey = contentHash(currentPatch);
-        captureDiffFingerprint();
-        json(res, {
-          rawPatch: currentPatch,
-          aiReviewContext: buildCurrentAiReviewContext(),
-          gitRef: currentGitRef,
-          snapshotId: currentSnapshotId(),
-          draftState: reviewDrafts.state(currentDraftKeys()),
-          approvalNotesSupported,
-          serverSession,
-          imagePreviewSupported,
-          markdownPreviewSupported,
-          ...sourceKindAdvert,
-          prDiffScope: currentPRDiffScope,
-          semanticDiff: await getSemanticDiffAdvert(),
-          callFlow: await getCallFlowAdvert(),
-        });
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to switch PR diff scope";
-        json(res, { error: message }, 500);
-      }
-    } else if (url.pathname === "/api/pr-switch" && req.method === "POST") {
-      if (!isPRMode || !prRef) {
-        json(res, { error: "Not in PR mode" }, 400);
-        return;
-      }
-      try {
-        const body = (await parseBody(req)) as { url?: string };
-        if (!body?.url) {
-          json(res, { error: "Missing PR URL" }, 400);
-          return;
-        }
-        const newRef = parsePRUrl(body.url);
-        if (!newRef) {
-          json(res, { error: "Invalid PR URL" }, 400);
-          return;
-        }
-        if (!isSameProject(newRef, prRef)) {
-          json(
-            res,
-            { error: "Cannot switch to a PR in a different repository" },
-            400
-          );
-          return;
-        }
-
-        const cached = prSwitchCache.get(body.url);
-        const pr = cached ?? (await (options.prFetcher ?? fetchPR)(newRef));
-        if (!cached) {
-          prSwitchCache.set(body.url, pr);
-        }
-        // Bump the scope epoch so a scope request parked on a long await
-        // cannot overwrite this switch.
-        prScopeEpoch += 1;
-        prMeta = pr.metadata;
-        prRef = prRefFromMetadata(pr.metadata);
-        warmPRContext(pr.metadata.url, prRef);
-        currentPatch = pr.rawPatch;
-        currentFileIdentities = undefined;
-        currentGitRef = `${getMRLabel(pr.metadata)} ${getMRNumberLabel(pr.metadata)}`;
-        currentError = undefined;
-        originalPRPatch = pr.rawPatch;
-        originalPRGitRef = currentGitRef;
-        originalPRError = undefined;
-        currentPRDiffScope = "layer";
-        layerPatchIncomplete = pr.patchIncomplete ?? false;
-        draftKey = contentHash(pr.rawPatch);
-        prListCache = null;
-        captureDiffFingerprint();
-
-        prStackInfo = getPRStackInfo(pr.metadata);
-        if (prStackTreeCache.has(body.url)) {
-          prStackTree = prStackTreeCache.get(body.url) ?? null;
-        } else {
-          try {
-            prStackTree = await fetchPRStack(prRef, pr.metadata);
-          } catch {
-            prStackTree = null;
-          }
-          prStackTreeCache.set(body.url, prStackTree);
-        }
-
-        let hasLocalForNewPR = false;
-        if (options.worktreePool) {
-          try {
-            await options.worktreePool.ensure(reviewRuntime, pr.metadata);
-            hasLocalForNewPR = true;
-          } catch {}
-        } else if (options.agentCwd) {
-          hasLocalForNewPR = await checkoutPRHead(
-            reviewRuntime,
-            pr.metadata,
-            options.agentCwd
-          );
-        }
-
-        prStackInfo = resolveStackInfo(pr.metadata, prStackTree, prStackInfo);
-
-        prDiffScopeOptions = prStackInfo
-          ? getPRDiffScopeOptions(pr.metadata, hasLocalForNewPR)
-          : [];
-
-        let switchedViewedFiles: string[] = [];
-        try {
-          const viewedMap = await fetchPRViewedFiles(prRef);
-          switchedViewedFiles = Object.entries(viewedMap)
-            .filter(([, v]) => v)
-            .map(([p]) => p);
-        } catch {}
-        initialViewedFiles = switchedViewedFiles;
-
-        repoInfo = {
-          display: getDisplayRepo(pr.metadata),
-          branch: `${getMRLabel(pr.metadata)} ${getMRNumberLabel(pr.metadata)}`,
-        };
-
-        json(res, {
-          rawPatch: currentPatch,
-          aiReviewContext: buildCurrentAiReviewContext(),
-          gitRef: currentGitRef,
-          snapshotId: currentSnapshotId(),
-          draftState: reviewDrafts.state(currentDraftKeys()),
-          approvalNotesSupported,
-          serverSession,
-          imagePreviewSupported,
-          markdownPreviewSupported,
-          ...sourceKindAdvert,
-          prMetadata: pr.metadata,
-          // The new PR's checkout (null while warming) so Open-in re-roots
-          // immediately on switch instead of waiting for the 5s probe.
-          agentCwd: resolvePRLocalCwd() ?? null,
-          prStackInfo,
-          prStackTree,
-          prDiffScope: currentPRDiffScope,
-          prDiffScopeOptions,
-          ...(layerPatchIncomplete
-            ? {
-                prPatchIncomplete: true,
-                prPatchUpgradeAvailable: layerUpgradeAvailable,
-              }
-            : {}),
-          repoInfo,
-          ...(switchedViewedFiles.length > 0 && {
-            viewedFiles: switchedViewedFiles,
-          }),
-          ...(currentError ? { error: currentError } : {}),
-          semanticDiff: await getSemanticDiffAdvert(),
-          callFlow: await getCallFlowAdvert(),
-        });
-        return;
-      } catch (error) {
-        json(
-          res,
-          {
-            error:
-              error instanceof Error ? error.message : "Failed to switch PR",
-          },
-          500
-        );
-        return;
-      }
-    } else if (url.pathname === "/api/pr-list" && req.method === "GET") {
-      if (!isPRMode || !prRef) {
-        json(res, { error: "Not in PR mode" }, 400);
-        return;
-      }
-      try {
-        const now = Date.now();
-        if (prListCache && now - prListCacheTime < 30_000) {
-          json(res, { prs: prListCache });
-          return;
-        }
-        const prs = await fetchPRList(prRef);
-        prListCache = prs;
-        prListCacheTime = now;
-        json(res, { prs });
-        return;
-      } catch {
-        json(res, { error: "Failed to fetch PR list" }, 500);
-        return;
-      }
-    } else if (url.pathname === "/api/pr-context" && req.method === "GET") {
-      if (!isPRMode || !prRef || !prMeta) {
-        json(res, { error: "Not in PR mode" }, 400);
-        return;
-      }
-      try {
-        const context = await prContextLive.getContext(prMeta.url, prRef);
-        json(res, context);
-      } catch (error) {
-        json(
-          res,
-          {
-            error:
-              error instanceof Error
-                ? error.message
-                : "Failed to fetch PR context",
-          },
-          500
-        );
-      }
-    } else if (
-      url.pathname === "/api/pr-artifact-document" &&
-      req.method === "GET"
-    ) {
-      if (!isPRMode || !prRef || !prMeta) {
-        json(res, { error: "Not in PR mode" }, 400);
-        return;
-      }
-      const artifactUrl = url.searchParams.get("url");
-      if (!artifactUrl) {
-        json(res, { error: "Missing artifact URL" }, 400);
-        return;
-      }
-      try {
-        const context = await prContextLive.getContext(prMeta.url, prRef);
-        const document = await fetchPRArtifactDocument(
-          prCommandRuntime,
-          prMeta,
-          context,
-          artifactUrl
-        );
-        send(res, document.content, 200, {
-          "Content-Type": "text/plain; charset=utf-8",
-          "Cache-Control": "private, max-age=300",
-          "Content-Security-Policy": "sandbox; default-src 'none'",
-          "X-Content-Type-Options": "nosniff",
-        });
-      } catch (error) {
-        const status =
-          error instanceof PRArtifactDocumentError ? error.status : 500;
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch artifact document";
-        json(res, { error: message }, status);
-      }
-    } else if (
-      url.pathname === "/api/pr-artifact-content" &&
-      req.method === "GET"
-    ) {
-      if (!isPRMode || !prRef || !prMeta) {
-        json(res, { error: "Not in PR mode" }, 400);
-        return;
-      }
-      const artifactUrl = url.searchParams.get("url");
-      if (!artifactUrl) {
-        json(res, { error: "Missing artifact URL" }, 400);
-        return;
-      }
-      try {
-        const context = await prContextLive.getContext(prMeta.url, prRef);
-        const sourceUrl = url.searchParams.get("source") ?? undefined;
-        const content = await fetchPRArtifactContent(
-          prCommandRuntime,
-          prMeta,
-          context,
-          artifactUrl,
-          {
-            ...(sourceUrl === undefined ? {} : { sourceUrl }),
-            ...(typeof req.headers.range === "string"
-              ? { range: req.headers.range }
-              : {}),
-          }
-        );
-        send(res, Buffer.from(content.content), content.status, {
-          "Content-Type": content.contentType,
-          "Cache-Control": "private, max-age=300",
-          "Content-Security-Policy": "sandbox",
-          "X-Content-Type-Options": "nosniff",
-          "Content-Length": String(content.content.byteLength),
-          ...(content.contentRange
-            ? { "Content-Range": content.contentRange }
-            : {}),
-          ...(content.acceptRanges
-            ? { "Accept-Ranges": content.acceptRanges }
-            : {}),
-        });
-      } catch (error) {
-        const status =
-          error instanceof PRArtifactDocumentError ? error.status : 500;
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to fetch artifact content";
-        json(res, { error: message }, status);
-      }
-    } else if (url.pathname === "/api/pr-action" && req.method === "POST") {
-      if (!isPRMode || !prMeta || !prRef) {
-        json(res, { error: "Not in PR mode" }, 400);
-        return;
-      }
-      try {
-        const body = await parseBody(req);
-        // Stale-tab guard: a tab of an earlier session on this port must
-        // not post a review to the platform as if it were this one's.
-        if (checkServerSession(body, serverSession) === "mismatch") {
-          json(res, serverSessionMismatchBody(), 409);
-          return;
-        }
-        const action = parsePRReviewAction(body.action);
-        if (!action) {
-          json(
-            res,
-            {
-              error: "action must be one of approve, comment, request_changes",
-            },
-            400
-          );
-          return;
-        }
-        const fileComments = (body.fileComments as PRReviewFileComment[]) || [];
-        const fileLevelComments = parseFileLevelComments(
-          body.fileLevelComments
-        );
-        const targetPrUrl = body.targetPrUrl as string | undefined;
-
-        let targetRef = prRef;
-        let targetHeadSha = prMeta.headSha;
-        let targetUrl = prMeta.url;
-
-        if (targetPrUrl) {
-          const cached = prSwitchCache.get(targetPrUrl);
-          if (!cached) {
-            json(res, { error: "Target PR not found in session" }, 400);
-            return;
-          }
-          targetRef = prRefFromMetadata(cached.metadata);
-          targetHeadSha = cached.metadata.headSha;
-          targetUrl = cached.metadata.url;
-        } else if (currentPRDiffScope !== "layer") {
-          json(
-            res,
-            { error: "Switch to Layer diff before posting a platform review" },
-            400
-          );
-          return;
-        }
-
-        console.error(
-          `[pr-action] ${action} with ${fileComments.length} line comment(s) and ${fileLevelComments.length} file-level comment(s), target=${targetUrl}, headSha=${targetHeadSha}`
-        );
-        const submission = await submitPlatformReview(
-          targetRef,
-          targetHeadSha,
-          action,
-          body.body as string,
-          fileComments,
-          fileLevelComments
-        );
-        console.error(
-          `[pr-action] ${submission.status === "complete" ? "Success" : "Partial success"}`
-        );
-        prContextLive.refreshAfterWrite(targetUrl, targetRef);
-        json(res, { ok: true, prUrl: targetUrl, submission });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Failed to submit PR review";
-        console.error(`[pr-action] Failed: ${message}`);
-        json(res, { error: message }, 500);
-      }
-    } else if (url.pathname === "/api/pr-viewed" && req.method === "POST") {
-      if (!isPRMode || !prMeta || !prRef) {
-        json(res, { error: "Not in PR mode" }, 400);
-        return;
-      }
-      if (prMeta.platform !== "github") {
-        json(res, { error: "Viewed sync only supported for GitHub" }, 400);
-        return;
-      }
-      const { prNodeId } = prMeta;
-      if (!prNodeId) {
-        json(res, { error: "PR node ID not available" }, 400);
-        return;
-      }
-      try {
-        const body = await parseBody(req);
-        await markPRFilesViewed(
-          prRef,
-          prNodeId,
-          body.filePaths as string[],
-          body.viewed as boolean
-        );
-        json(res, { ok: true });
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : "Failed to update viewed state";
-        console.error("[plannotator] /api/pr-viewed error:", message);
-        json(res, { error: message }, 500);
-      }
-    } else if (
-      url.pathname === REVIEW_MARKDOWN_IMAGE_ENDPOINT &&
-      req.method === "GET"
-    ) {
-      // An image a reviewed Markdown file shows, read at that side's
-      // revision. Mirrors packages/server/review.ts.
-      const requestAbort = new AbortController();
-      res.on("close", () => {
-        if (!res.writableEnded) {
-          requestAbort.abort();
-        }
-      });
-      const result = await handleReviewMarkdownImageRequest({
-        params: url.searchParams,
-        ifNoneMatch:
-          typeof req.headers["if-none-match"] === "string"
-            ? req.headers["if-none-match"]
-            : null,
-        available: imagePreviewSupported,
-        patch: currentPatch,
-        markdownExtensions: getExtraMarkdownExtensions(),
-        isCurrentSnapshot: (snapshot) => snapshot === currentSnapshotId(),
-        signal: requestAbort.signal,
-        readSide: (side, filePath, oldPath, maxBytes, signal) =>
-          runImageRead(
-            () => readReviewSide(side, filePath, oldPath, maxBytes, signal),
-            signal
-          ),
-      });
-      if (requestAbort.signal.aborted) {
-        return;
-      }
-      res.writeHead(result.status, result.headers);
-      res.end(result.body ?? undefined);
-    } else if (url.pathname === REVIEW_IMAGE_ENDPOINT && req.method === "GET") {
-      // One side of a changed image, as bytes (#1598). Mirrors
-      // packages/server/review.ts: every decision is in the shared handler;
-      // readReviewSide only says where the current mode reads a side from.
-      // node:http has no request signal: abort when the client closes the
-      // socket before the response is written.
-      const requestAbort = new AbortController();
-      res.on("close", () => {
-        if (!res.writableEnded) {
-          requestAbort.abort();
-        }
-      });
-      const result = await handleReviewImageRequest({
-        params: url.searchParams,
-        ifNoneMatch:
-          typeof req.headers["if-none-match"] === "string"
-            ? req.headers["if-none-match"]
-            : null,
-        available: imagePreviewSupported,
-        patch: currentPatch,
-        isCurrentSnapshot: (snapshot) => snapshot === currentSnapshotId(),
-        signal: requestAbort.signal,
-        readSide: (side, filePath, oldPath, maxBytes, signal) =>
-          runImageRead(
-            () => readReviewSide(side, filePath, oldPath, maxBytes, signal),
-            signal
-          ),
-      });
-      if (requestAbort.signal.aborted) {
-        return;
-      }
-      res.writeHead(result.status, result.headers);
-      res.end(result.body ?? undefined);
-    } else if (url.pathname === "/api/file-content" && req.method === "GET") {
-      // No repository behind a static patch: the patch IS the whole content
-      // of the session, so there is nothing to expand into.
-      if (isStaticPatchMode && patchBacking.kind === "none") {
-        json(
-          res,
-          { error: "File content is unavailable for a static patch review" },
-          400
-        );
-        return;
-      }
-      const filePath = url.searchParams.get("path");
-      if (!filePath) {
-        json(res, { error: "Missing path" }, 400);
-        return;
-      }
-      try {
-        validateFilePath(filePath);
-      } catch {
-        json(res, { error: "Invalid path" }, 400);
-        return;
-      }
-      const oldPath = url.searchParams.get("oldPath") || undefined;
-      if (oldPath) {
-        try {
-          validateFilePath(oldPath);
-        } catch {
-          json(res, { error: "Invalid path" }, 400);
-          return;
-        }
-      }
-
-      // Bind expansion to the patch snapshot held by this tab. GitButler
-      // topology and other VCS state can move without a route change; serving
-      // newly-resolved contents beside an old patch would corrupt context.
-      const requestedSnapshot = url.searchParams.get("snapshot");
-      if (requestedSnapshot) {
-        if (requestedSnapshot !== currentSnapshotId()) {
-          json(
-            res,
-            {
-              error: "Diff snapshot is stale; refresh before expanding context",
-            },
-            409
-          );
-          return;
-        }
-        const baselineGeneration = fingerprintGeneration;
-        let baseline = currentFingerprint;
-        const pendingCapture = pendingFingerprintCapture;
-        if (baseline == null && pendingCapture) {
-          baseline = await pendingCapture;
-        }
-        if (
-          requestedSnapshot !== currentSnapshotId() ||
-          baselineGeneration !== fingerprintGeneration
-        ) {
-          json(
-            res,
-            {
-              error: "Diff snapshot is stale; refresh before expanding context",
-            },
-            409
-          );
-          return;
-        }
-        if (baseline != null) {
-          const probe = await fileContentFingerprintProbes.run(
-            `${requestedSnapshot}:${baselineGeneration}`,
-            computeDiffFingerprint
-          );
-          if (
-            requestedSnapshot !== currentSnapshotId() ||
-            currentFingerprint !== baseline ||
-            (probe != null && probe !== baseline)
-          ) {
-            json(
-              res,
-              {
-                error:
-                  "Diff snapshot is stale; refresh before expanding context",
-              },
-              409
-            );
-            return;
-          }
-        }
-      }
-
-      if (patchBacking.kind === "checkout") {
-        json(
-          res,
-          await readPatchBackedFile(
-            reviewRuntime,
-            patchBacking.root,
-            currentPatch,
-            filePath,
-            oldPath
-          )
-        );
-        return;
-      }
-
-      if (isBinaryPatchFile(currentPatch, filePath)) {
-        json(res, { oldContent: null, newContent: null });
-        return;
-      }
-
-      if (workspace) {
-        try {
-          const result = await workspace.getFileContents(filePath, oldPath);
-          json(res, result);
-        } catch (error) {
-          json(
-            res,
-            {
-              error:
-                error instanceof Error
-                  ? error.message
-                  : "No file access available",
-            },
-            400
-          );
-        }
-        return;
-      }
-
-      const fileContentCwd =
-        options.worktreePool && prMeta
-          ? options.worktreePool.resolve(prMeta.url)
-          : options.agentCwd;
-      if (
-        isPRMode &&
-        currentPRDiffScope === "full-stack" &&
-        fileContentCwd &&
-        prMeta?.defaultBranch
-      ) {
-        const baseRef = await resolvePRFullStackBaseRef(
-          reviewRuntime,
-          prMeta.defaultBranch,
-          fileContentCwd
-        );
-        if (!baseRef) {
-          json(res, { oldContent: null, newContent: null });
-          return;
-        }
-        const result = await getFileContentsForDiffCore(
-          reviewRuntime,
-          "merge-base",
-          baseRef,
-          filePath,
-          oldPath,
-          fileContentCwd
-        );
-        json(res, result);
-        return;
-      }
-
-      // Local mode first (matches Bun server priority)
-      if (hasLocalAccess && !isPRMode) {
-        const base = resolveReviewBase(
-          url.searchParams.get("base") ?? undefined
-        );
-        const defaultCwd = options.gitContext?.cwd;
-        const result = await getVcsFileContentsForDiff(
-          currentDiffType as DiffType,
-          base,
-          filePath,
-          oldPath,
-          defaultCwd
-        );
-        json(res, result);
-        return;
-      }
-
-      // PR mode: fetch from platform API using merge-base/head SHAs
-      if (isPRMode && prRef && prMeta) {
-        try {
-          const oldSha = prMeta.mergeBaseSha ?? prMeta.baseSha;
-          const [oldContent, newContent] = await Promise.all([
-            fetchPRFileContent(prRef, oldSha, oldPath || filePath),
-            fetchPRFileContent(prRef, prMeta.headSha, filePath),
-          ]);
-          json(res, { oldContent, newContent });
-        } catch (error) {
-          json(
-            res,
-            {
-              error:
-                error instanceof Error
-                  ? error.message
-                  : "Failed to fetch file content",
-            },
-            500
-          );
-        }
-        return;
-      }
-
-      json(res, { error: "No file access available" }, 400);
-    } else if (
-      url.pathname === "/api/code-nav/resolve" &&
-      req.method === "POST"
-    ) {
-      if (isGitButlerCommittedView()) {
-        json(
-          res,
-          {
-            error:
-              "Code navigation is unavailable for committed GitButler views",
-          },
-          400
-        );
-        return;
-      }
-      const hasCodeNavAccess =
-        !!workspace ||
-        !!options.gitContext ||
-        !!options.agentCwd ||
-        !!options.worktreePool ||
-        isStaticPatchMode;
-      if (!hasCodeNavAccess) {
-        json(res, { error: "Code navigation requires local access" }, 400);
-        return;
-      }
-      try {
-        const body = (await parseBody(req)) as unknown as CodeNavRequest;
-        const error = validateCodeNavRequest(body);
-        if (error) {
-          json(res, { error }, 400);
-          return;
-        }
-        const changedFiles = extractChangedFiles(currentPatch);
-        const result = await resolveCodeNav(
-          piCodeNavRuntime,
-          body,
-          codeNavCorpus(),
-          changedFiles
-        );
-        json(res, result);
-      } catch (error) {
-        json(
-          res,
-          {
-            error:
-              error instanceof Error ? error.message : "Code navigation failed",
-          },
-          500
-        );
-      }
-    } else if (
-      url.pathname === "/api/code-nav/hover" &&
-      req.method === "POST"
-    ) {
-      // Same guards as /resolve — the hover pipeline reads exactly what
-      // Cmd+click reads.
-      if (isGitButlerCommittedView()) {
-        json(
-          res,
-          {
-            error:
-              "Code navigation is unavailable for committed GitButler views",
-          },
-          400
-        );
-        return;
-      }
-      const hasCodeNavAccess =
-        !!workspace ||
-        !!options.gitContext ||
-        !!options.agentCwd ||
-        !!options.worktreePool ||
-        isStaticPatchMode;
-      if (!hasCodeNavAccess) {
-        json(res, { error: "Code navigation requires local access" }, 400);
-        return;
-      }
-      try {
-        const body = (await parseBody(req)) as unknown as CodeNavRequest;
-        const error = validateCodeNavRequest(body);
-        if (error) {
-          json(res, { error }, 400);
-          return;
-        }
-        const changedFiles = extractChangedFiles(currentPatch);
-        const result = await resolveCodeNavHover(
-          piCodeNavRuntime,
-          body,
-          codeNavCorpus(),
-          changedFiles
-        );
-        json(res, result);
-      } catch (error) {
-        json(
-          res,
-          {
-            error:
-              error instanceof Error ? error.message : "Code navigation failed",
-          },
-          500
-        );
-      }
-    } else if (url.pathname === "/api/code-nav/file" && req.method === "GET") {
-      if (isGitButlerCommittedView()) {
-        json(
-          res,
-          {
-            error:
-              "Code navigation is unavailable for committed GitButler views",
-          },
-          400
-        );
-        return;
-      }
-      const hasCodeNavAccess =
-        !!workspace ||
-        !!options.gitContext ||
-        !!options.agentCwd ||
-        !!options.worktreePool ||
-        patchBacking.kind === "checkout";
-      if (!hasCodeNavAccess) {
-        json(res, { error: "Code navigation requires local access" }, 400);
-        return;
-      }
-      const filePath = url.searchParams.get("path");
-      if (!filePath) {
-        json(res, { error: "Missing path" }, 400);
-        return;
-      }
-      try {
-        validateFilePath(filePath);
-      } catch {
-        json(res, { error: "Invalid path" }, 400);
-        return;
-      }
-      if (patchBacking.kind === "checkout") {
-        const { newContent } = await readPatchBackedFile(
-          reviewRuntime,
-          patchBacking.root,
-          currentPatch,
-          filePath
-        );
-        if (newContent === null) {
-          json(res, { error: "File not found" }, 404);
-        } else {
-          json(res, { content: newContent });
-        }
-        return;
-      }
-      try {
-        const navCwd = resolveAgentCwd();
-        const content = readFileSync(`${navCwd}/${filePath}`, "utf-8");
-        json(res, { content });
-      } catch {
-        json(res, { error: "File not found" }, 404);
-      }
-    } else if (url.pathname === "/api/config" && req.method === "POST") {
-      if (
-        !isSameOriginOrNoOrigin(
-          req.headers.origin ?? null,
-          req.headers.host ?? "",
-          req.headers["sec-fetch-site"]
-        )
-      ) {
-        json(res, { error: "Cross-origin config writes are not allowed" }, 403);
-        return;
-      }
-      try {
-        const body = (await parseBody(req)) as {
-          displayName?: string;
-          diffOptions?: Record<string, unknown>;
-          theme?: Record<string, unknown>;
-          favicon?: FaviconStyle;
-          autoUpdate?: unknown;
-          updateCheck?: unknown;
-          agentTool?: unknown;
-          reviewAnalysis?: Record<string, unknown>;
-          conventionalComments?: boolean;
-        };
-        const toSave: Record<string, unknown> = {};
-        if (body.displayName !== undefined) {
-          toSave.displayName = body.displayName;
-        }
-        if (body.diffOptions !== undefined) {
-          toSave.diffOptions = body.diffOptions;
-        }
-        if (body.theme !== undefined) {
-          toSave.theme = body.theme;
-        }
-        if (isFaviconStyle(body.favicon)) {
-          toSave.favicon = body.favicon;
-        }
-        if (typeof body.autoUpdate === "boolean") {
-          toSave.autoUpdate = body.autoUpdate;
-        }
-        if (typeof body.updateCheck === "boolean") {
-          toSave.updateCheck = body.updateCheck;
-        }
-        // The agent tool switch: boolean only; it applies to the next session.
-        if (typeof body.agentTool === "boolean") {
-          toSave.agentTool = body.agentTool;
-        }
-        if (body.reviewAnalysis !== undefined) {
-          const reviewAnalysis = parseReviewAnalysisConfig(body.reviewAnalysis);
-          if (!reviewAnalysis) {
-            json(res, { error: "Invalid analysis settings" }, 400);
-            return;
-          }
-          toSave.reviewAnalysis = reviewAnalysis;
-          if (reviewAnalysis.callFlow === false) {
-            callFlowService.cancelAll();
-          }
-        }
-        if (body.conventionalComments !== undefined) {
-          toSave.conventionalComments = body.conventionalComments;
-        }
-        if (Object.keys(toSave).length > 0) {
-          saveConfig(toSave);
-        }
-        if (agentToolSaveFailed(toSave)) {
-          json(
-            res,
-            { error: "Could not save the setting to config.json." },
-            500
-          );
-          return;
-        }
-        json(res, { ok: true });
-      } catch {
-        json(res, { error: "Invalid request" }, 400);
-      }
-    } else if (url.pathname === "/api/image") {
-      handleImageRequest(res, url);
-    } else if (url.pathname === "/api/upload" && req.method === "POST") {
-      await handleUploadRequest(req, res);
-    } else if (url.pathname === "/api/agents" && req.method === "GET") {
-      json(res, { agents: [] });
-    } else if (!aiEnabled && url.pathname.startsWith("/api/agents/")) {
-      // The exact endpoint above is feedback routing, not a review job.
-      if (
-        url.pathname.slice("/api/agents/".length) === "capabilities" &&
-        req.method === "GET"
-      ) {
-        json(res, { mode: "review", providers: [], available: false });
-      } else {
-        json(res, { error: "AI features disabled" }, 503);
-      }
-    } else if (
-      url.pathname === "/api/agents/review-profiles" &&
-      req.method === "GET"
-    ) {
-      // Custom reviews discovery. Reloaded per request, no file watching.
-      // Catalog only — directory listing, no SKILL.md bodies read here.
-      // Bodies are read at launch, for the one selected skill.
-      const body: ReviewProfilesResponse = {
-        profiles: [
-          {
-            id: BUILTIN_DEFAULT_PROFILE.id,
-            label: BUILTIN_DEFAULT_PROFILE.label,
-            source: BUILTIN_DEFAULT_PROFILE.source,
-            ...(BUILTIN_DEFAULT_PROFILE.default === undefined
-              ? {}
-              : { default: BUILTIN_DEFAULT_PROFILE.default }),
-          },
-          ...discoverCuratedSkills().map((s) => ({
-            id: `skill:${s.name}`,
-            label: s.name,
-            source: "user" as const,
-            sourcePath: s.sourcePath,
-          })),
-        ],
-      };
-      json(res, body);
-    } else if (url.pathname === "/api/agents/skills" && req.method === "GET") {
-      // All discovered skills for the "add a review" picker, each flagged
-      // with whether it is already enabled.
-      json(res, { skills: listAllSkills() });
-    } else if (
-      url.pathname === "/api/agents/review-skills" &&
-      req.method === "POST"
-    ) {
-      // Enable a skill as a review (curation write to review-skills.json).
-      let name: unknown;
-      try {
-        const body = await parseBody(req);
-        name = body.name;
-      } catch {
-        json(res, { error: "Invalid JSON" }, 400);
-        return;
-      }
-      if (typeof name !== "string" || name.length === 0) {
-        json(res, { error: "`name` is required." }, 400);
-        return;
-      }
-      try {
-        json(res, enableReviewSkill(name));
-      } catch (error) {
-        json(
-          res,
-          {
-            error:
-              error instanceof Error
-                ? error.message
-                : "Could not enable review.",
-          },
-          400
-        );
-      }
-    } else if (
-      url.pathname === "/api/agents/guide-instructions" &&
-      req.method === "GET"
-    ) {
-      // Guided Review standing instructions (#1265) — server-owned, stored in
-      // the data dir like review-skills.json. Guide launches apply the stored
-      // text when the launch body carries none.
-      json(res, { instructions: readGuideInstructions() });
-    } else if (
-      url.pathname === "/api/agents/guide-instructions" &&
-      req.method === "PUT"
-    ) {
-      let instructions: unknown;
-      try {
-        const body = await parseBody(req);
-        instructions = body.instructions;
-      } catch {
-        json(res, { error: "Invalid JSON" }, 400);
-        return;
-      }
-      if (typeof instructions !== "string") {
-        json(res, { error: "`instructions` must be a string." }, 400);
-        return;
-      }
-      json(res, { instructions: writeGuideInstructions(instructions) });
-    } else if (url.pathname === "/api/git-add" && req.method === "POST") {
-      if (isStaticPatchMode) {
-        json(
-          res,
-          { error: "Staging is unavailable for a static patch review" },
-          400
-        );
-        return;
-      }
-      try {
-        const body = await parseBody(req);
-        const filePath = body.filePath as string | undefined;
-        if (typeof filePath !== "string" || !filePath) {
-          json(res, { error: "Missing filePath" }, 400);
-          return;
-        }
-        try {
-          validateFilePath(filePath);
-        } catch {
-          json(res, { error: "Invalid path" }, 400);
-          return;
-        }
-        const undo = body.undo === true;
-
-        if (workspace) {
-          try {
-            await workspace.stageFile(filePath, undo);
-            json(res, { ok: true });
-          } catch (error) {
-            json(
-              res,
-              {
-                error:
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to stage file",
-              },
-              400
-            );
-          }
-          return;
-        }
-
-        const stageCwd = resolveVcsCwd(
-          currentDiffType,
-          options.gitContext?.cwd
-        );
-        if (
-          isPRMode ||
-          (sessionVcsType &&
-            !vcsOwnsDiffType(sessionVcsType, currentDiffType)) ||
-          !(await canStageFiles(currentDiffType, stageCwd))
-        ) {
-          json(res, { error: "Staging not available" }, 400);
-          return;
-        }
-
-        if (undo) {
-          await unstageFile(currentDiffType, filePath, stageCwd);
-        } else {
-          await stageFile(currentDiffType, filePath, stageCwd);
-        }
-        json(res, { ok: true });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Failed to stage file";
-        json(res, { error: message }, 500);
-      }
-    } else if (url.pathname === "/api/open-in/apps" && req.method === "GET") {
-      // Static patch mode has no tree the patch's paths belong to, so
-      // advertise no apps: the client hides the control rather than offering
-      // to open a same-named file from an unrelated checkout.
-      if (isStaticPatchMode) {
-        json(res, { available: false, apps: [] });
-        return;
-      }
-      // Remote/headless sessions can't open apps on the user's machine —
-      // report unavailable so the UI hides the control entirely.
-      if (isRemote) {
-        json(res, { available: false, apps: [] });
-        return;
-      }
-      json(res, { available: true, apps: getAvailableOpenInApps() });
-    } else if (url.pathname === "/api/open-in" && req.method === "POST") {
-      if (isGitButlerCommittedView()) {
-        json(
-          res,
-          { error: "Open in app is unavailable for committed GitButler views" },
-          400
-        );
-        return;
-      }
-      // A static patch's paths belong to whatever tree produced the patch,
-      // which this process cannot know — resolving them against the session
-      // cwd would open an unrelated file with the same name.
-      if (isStaticPatchMode) {
-        json(
-          res,
-          {
-            ok: false,
-            error: "Open in app is unavailable for a static patch review",
-          },
-          400
-        );
-        return;
-      }
-      if (isRemote) {
-        json(
-          res,
-          { ok: false, error: "Open in app is unavailable in remote sessions" },
-          400
-        );
-        return;
-      }
-      try {
-        const body = await parseBody(req);
-        const { filePath } = body;
-        if (typeof filePath !== "string" || !filePath) {
-          json(res, { ok: false, error: "Missing filePath" }, 400);
-          return;
-        }
-        const appId = typeof body.appId === "string" ? body.appId : undefined;
-        // Resolve repo-relative `git diff` paths against the VCS root
-        // server-side (resolveAgentCwd folds in workspace.root, the PR
-        // local checkout, resolveVcsCwd(gitContext.cwd), and process.cwd())
-        // — not the client `base`, which is wrong when review runs from a
-        // subdirectory — then containment-check.
-        const abs = resolveOpenInTarget(filePath, null, resolveOpenInRoot);
-        if (abs == null) {
-          json(
-            res,
-            { ok: false, error: "Path is outside the allowed directory" },
-            403
-          );
-          return;
-        }
-        const result = await openFileInApp(abs, appId);
-        json(res, result, 200);
-      } catch (error) {
-        json(
-          res,
-          {
-            ok: false,
-            error:
-              error instanceof Error ? error.message : "Failed to open file",
-          },
-          500
-        );
-      }
-    } else if (url.pathname === "/api/review-progress") {
-      if (
-        req.method === "POST" &&
-        !callFlowInstallOriginAllowed(
-          req.headers.origin ?? null,
-          req.headers.host ?? "",
-          req.headers["sec-fetch-site"]
-        )
-      ) {
-        json(
-          res,
-          { error: "Cross-origin progress updates are not allowed" },
-          403
-        );
-        return;
-      }
-      let body: unknown;
-      if (req.method === "POST") {
-        try {
-          body = JSON.parse(await readBody(req));
-        } catch {
-          json(res, { error: "Invalid JSON" }, 400);
-          return;
-        }
-      }
-      const result = await handleReviewProgress({
-        method: req.method ?? "GET",
-        snapshotId: url.searchParams.get("snapshot"),
-        currentSnapshotId,
-        progress: progressSnapshot,
-        currentProgress: () => progressSnapshot,
-        body,
-        platformViewed: isPRMode ? initialViewedFiles : [],
-      });
-      json(res, result.body, result.status);
-    } else if (
-      url.pathname === "/api/review-discussions" ||
-      url.pathname.startsWith("/api/review-discussions/")
-    ) {
-      // Headless discussion forks currently target the standalone Codex/Claude CLI.
-      json(
-        res,
-        {
-          supported: false,
-          available: false,
-          threads: [],
-          version: 0,
-          snapshotId: "",
-          reason: "Discussion forks are not supported by the Pi server.",
-        },
-        req.method === "GET" ? 200 : 501
-      );
-    } else if (url.pathname === "/api/draft") {
-      await handleReviewDraftRequest(
-        req,
-        res,
-        currentDraftKeys(),
-        reviewDrafts
-      );
-    } else if (url.pathname === "/favicon.png") {
-      handleFavicon(res);
-    } else if (
-      isGitButlerCommittedView() &&
-      url.pathname === "/api/editor-annotations" &&
-      req.method === "GET"
-    ) {
-      json(res, { annotations: [] });
-    } else if (
-      isGitButlerCommittedView() &&
-      url.pathname === "/api/editor-annotation" &&
-      req.method === "POST"
+  const routeGetCommits = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/commits" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    // Linear commit history for the Commits panel (mirrors Bun review.ts).
+    // Local git and jj sessions only — PR/workspace/GitButler/p4 don't
+    // offer the view. Computed against the active diff's cwd
+    // (worktree-aware) and the active base so the divider matches the
+    // review baseline (jj: the compare target, resolveJjCommitRailBase).
+    const commitsVcs = sessionVcsType ?? "git";
+    if (
+      !options.gitContext ||
+      isPRMode ||
+      workspace ||
+      (commitsVcs !== "git" && commitsVcs !== "jj")
     ) {
       json(
         res,
         {
           error:
-            "Editor annotations are unavailable for committed GitButler views",
+            "Commit history is only available for local git and jj reviews",
         },
         400
       );
-    } else if (await editorAnnotations.handle(req, res, url)) {
-      return;
-    } else if (
-      url.pathname === "/api/pr-context/stream" &&
-      req.method === "GET"
+      return true;
+    }
+    const limitParam = leadingInteger(url.searchParams.get("limit") ?? "");
+    const before = url.searchParams.get("before") ?? undefined;
+    const commitsCwd = resolveVcsCwd(currentDiffType, options.gitContext.cwd);
+    const pageOptions = {
+      ...(Number.isFinite(limitParam) && { limit: limitParam }),
+      ...(before !== undefined && { before }),
+    };
+    let page;
+    try {
+      if (commitsVcs === "jj") {
+        const railBase = resolveJjCommitRailBase(
+          currentBase,
+          clientGitContext ?? options.gitContext
+        );
+        page = await listJjCommitHistory(
+          jjRuntime,
+          railBase.target,
+          commitsCwd,
+          {
+            ...pageOptions,
+            baseLabel: railBase.label,
+          }
+        );
+      } else {
+        page = await listCommitHistory(
+          reviewRuntime,
+          currentBase,
+          commitsCwd,
+          pageOptions
+        );
+      }
+    } catch (error) {
+      json(
+        res,
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not read commit history",
+        },
+        500
+      );
+      return true;
+    }
+    if (!page) {
+      json(res, { error: "Could not read commit history" }, 500);
+      return true;
+    }
+    // Best-effort author avatars from the origin forge (memoized per
+    // session; misses just render the initials fallback client-side).
+    const avatars = await commitAvatars.resolve(
+      commitsCwd,
+      page.commits.map((c) => c.authorEmail)
+    );
+    for (const c of page.commits) {
+      const avatarUrl = avatars.get(c.authorEmail);
+      if (hasText(avatarUrl)) {
+        c.avatarUrl = avatarUrl;
+      }
+    }
+    json(res, page);
+
+    return true;
+  };
+
+  interface DiffSwitchRequest {
+    /** Orders concurrent switches: only the newest may commit. */
+    epoch: number;
+    diffType: DiffType;
+    hideWhitespace: boolean;
+    base: string | undefined;
+    explicitBase: boolean;
+  }
+
+  const switchWorkspaceDiff = async (
+    session: WorkspaceReviewSession,
+    request: DiffSwitchRequest
+  ): Promise<Record<string, unknown>> => {
+    const snapshot = await session.rebuild({
+      diffType: request.diffType,
+      hideWhitespace: request.hideWhitespace,
+    });
+    if (request.epoch !== diffSwitchEpoch) {
+      return { superseded: true };
+    }
+    currentHideWhitespace = request.hideWhitespace;
+    currentPatch = snapshot.rawPatch;
+    currentFileIdentities = undefined;
+    currentGitRef = snapshot.gitRef;
+    currentDiffType = session.diffType;
+    currentError = snapshot.error;
+    draftKey = contentHash(currentPatch);
+    captureDiffFingerprint();
+    return {
+      rawPatch: currentPatch,
+      // Snapshot arg: robust against a future await sneaking in
+      // between the epoch check and this response.
+      aiReviewContext: buildCurrentAiReviewContext(snapshot.rawPatch),
+      gitRef: currentGitRef,
+      snapshotId: currentSnapshotId(),
+      ...capabilities,
+      diffType: currentDiffType,
+      diffOptions: session.diffOptions,
+      hideWhitespace: currentHideWhitespace,
+      ...(hasText(currentError) ? { error: currentError } : {}),
+      semanticDiff: await getSemanticDiffAdvert(),
+      callFlow: await getCallFlowAdvert(),
+    };
+  };
+
+  /** The view a switch lands on, and why when it is not the one asked for. */
+  const resolveSwitchView = async (
+    requested: DiffType,
+    baseIsExplicit: boolean
+  ): Promise<{
+    diffType: DiffType;
+    diffFallback?: NonNullable<GitContext["diffFallback"]>;
+  }> => {
+    const { diffType: available, fallback }: AvailableDiffType =
+      clientGitContext
+        ? resolveAvailableDiffType(clientGitContext, requested, baseIsExplicit)
+        : { diffType: requested };
+    // Mirrors Bun review.ts: a rewritten jj revision resolves to its
+    // change's current version (Refresh after editing `@`).
+    const current =
+      sessionVcsType === "jj"
+        ? await canonicalizeJjCommitDiffType(
+            jjRuntime,
+            available,
+            options.gitContext?.cwd
+          )
+        : available;
+    const diffType = isDiffTypeName(current) ? current : available;
+    return {
+      diffType,
+      ...(fallback && {
+        diffFallback: {
+          requestedDiffType: requested,
+          effectiveDiffType: diffType,
+          message: fallback.message,
+          ...(fallback.candidates === undefined
+            ? {}
+            : { candidates: fallback.candidates }),
+        },
+      }),
+    };
+  };
+
+  // Recompute gitContext for the effective cwd so the client's
+  // sidebar reflects the worktree we're now reviewing.
+  // Best-effort: on failure the client keeps its existing context.
+  // Skipped for same-cwd commit:<sha> switches (the commit-rail hot
+  // path — mirrors Bun review.ts): the recompute dominated click
+  // latency and a historical commit's diff can't change any of it.
+  const recomputeSwitchedContext = async (
+    previousDiffType: string,
+    diffType: DiffType
+  ): Promise<GitContext | undefined> => {
+    if (
+      !options.gitContext ||
+      isSameCwdCommitSwitch(previousDiffType, diffType)
     ) {
-      if (!isPRMode || !prRef || !prMeta) {
-        json(res, { error: "Not in PR mode" }, 400);
-        return;
+      return undefined;
+    }
+    try {
+      const effectiveCwd = resolveVcsCwd(diffType, options.gitContext.cwd);
+      const context = await getVcsContext(effectiveCwd, sessionVcsType);
+      turnPins.retain(context);
+      return context;
+    } catch {
+      return undefined;
+    }
+  };
+
+  // Session-context adoption is provider-scoped: gitbutler (as
+  // before this change) because its stack topology is the
+  // context, and jj so the jj-line availability/fallback stays
+  // fresh across reloads. Plain git keeps the launch-frozen
+  // session context — currentBranch labels the launch cwd in
+  // WorktreePicker and the feedback branch label, and adopting a
+  // switched worktree's recomputed context here would repoint
+  // those on the next reload.
+  const adoptSwitchedContext = (
+    context: GitContext | undefined,
+    diffFallback: GitContext["diffFallback"]
+  ): void => {
+    const adopts = sessionVcsType === "gitbutler" || sessionVcsType === "jj";
+    const next = (adopts ? context : undefined) ?? clientGitContext;
+    if (next) {
+      const { diffFallback: _droppedFallback, ...restContext } = next;
+      clientGitContext = {
+        ...restContext,
+        ...(diffFallback === undefined ? {} : { diffFallback }),
+      };
+    }
+    if (context && sessionVcsType === "gitbutler") {
+      currentContextRevision = contextRevisionOf(context);
+    }
+  };
+
+  const switchBehindRemote = async (
+    base: string,
+    diffType: DiffType,
+    baseIsExplicit: boolean
+  ): Promise<boolean> => {
+    try {
+      return await computeBaseBehindRemote(base, diffType, baseIsExplicit);
+    } catch {
+      return false;
+    }
+  };
+
+  const switchVcsDiff = async (
+    request: DiffSwitchRequest
+  ): Promise<Record<string, unknown>> => {
+    // An explicit pick from the base picker is honored verbatim —
+    // the local/remote groups are distinct choices, so "main" must
+    // not be canonicalized to "origin/main" when the user chose the
+    // local ref on purpose. Sticky: later echoes of that choice
+    // (diff-type switches, refreshes) must not re-canonicalize it.
+    const baseIsExplicit = baseExplicitlyChosen || request.explicitBase;
+    const { diffType, diffFallback } = await resolveSwitchView(
+      request.diffType,
+      baseIsExplicit
+    );
+    const base = resolveReviewBase(request.base, baseIsExplicit, currentBase);
+    const result = await runVcsDiff(diffType, base, options.gitContext?.cwd, {
+      captureFileIdentities: sessionVcsType === "git",
+      hideWhitespace: request.hideWhitespace,
+    });
+    // A newer switch superseded us — don't touch shared state.
+    if (request.epoch !== diffSwitchEpoch) {
+      return { superseded: true };
+    }
+    // Stage every field locally. No shared review state is written until
+    // the final epoch guard, so a newer invalid request cannot strand a
+    // patch/fingerprint beside the prior GitButler context revision.
+    const isGitButler = sessionVcsType === "gitbutler";
+    const resultContext =
+      isGitButler && result.gitContext?.vcsType === "gitbutler"
+        ? result.gitContext
+        : undefined;
+    const updatedContext =
+      resultContext ??
+      (await recomputeSwitchedContext(currentDiffType, diffType));
+
+    // Base may have changed — re-evaluate behind-ness from the cached
+    // remote tip (cheap, local-only).
+    // Await (not fire-and-forget) so the switch response carries the
+    // freshly-recomputed baseBehindRemote — otherwise the banner lags a
+    // poll cycle switching INTO a base-relative mode, or lingers stale
+    // switching AWAY from one. Local rev-parse only; cheap.
+    const nextBase =
+      isGitButler && updatedContext ? updatedContext.defaultBranch : base;
+    const nextBaseBehindRemote = await switchBehindRemote(
+      nextBase,
+      diffType,
+      baseIsExplicit
+    );
+    const sections = await buildSectionsSidecar(nextBase, diffType);
+    const commitInfo = await buildCommitInfoSidecar(diffType);
+    const generatedFiles = await buildGeneratedFilesSidecar(
+      result.patch,
+      diffType
+    );
+    const [semanticDiff, callFlow] = await Promise.all([
+      getSemanticDiffAdvert(diffType),
+      getCallFlowAdvert(diffType),
+    ]);
+    // Final guard: a newer switch during trailing awaits wins.
+    if (request.epoch !== diffSwitchEpoch) {
+      return { superseded: true };
+    }
+    currentHideWhitespace = request.hideWhitespace;
+    currentPatch = result.patch;
+    currentFileIdentities = result.fileIdentities;
+    currentGitRef = result.label;
+    currentDiffType = diffType;
+    currentBase = nextBase;
+    baseEverSwitched = true;
+    baseExplicitlyChosen = baseIsExplicit;
+    baseBehindRemote = nextBaseBehindRemote;
+    currentError = result.error;
+    draftKey = contentHash(currentPatch);
+    adoptSwitchedContext(updatedContext, diffFallback);
+    captureDiffFingerprint(result.fingerprint);
+    return {
+      rawPatch: currentPatch,
+      // Snapshot args: robust against a future await sneaking in
+      // between the epoch check and this response.
+      aiReviewContext: buildCurrentAiReviewContext(result.patch, currentBase),
+      gitRef: currentGitRef,
+      snapshotId: currentSnapshotId(),
+      ...capabilities,
+      diffType: currentDiffType,
+      // Echo the base the server actually used. resolveBaseBranch
+      // trusts the caller verbatim; this echo lets the client
+      // confirm the request landed (and pick it up when the client
+      // didn't supply one and we fell back to detected default).
+      base: currentBase,
+      hideWhitespace: currentHideWhitespace,
+      ...(sections && { sections }),
+      ...(commitInfo && { commitInfo }),
+      ...(generatedFiles && { generatedFiles }),
+      ...(baseBehindRemote && { baseBehindRemote: true }),
+      // The response still carries a transiently recomputed context
+      // (worktree switches on plain git) even when the session did
+      // not adopt it — matching the pre-jj-line behavior.
+      // Emitted only when a context was actually recomputed: on a
+      // same-cwd commit:<sha> switch (recompute skipped) the client
+      // keeps what it has. Echoing the launch-frozen session context
+      // here would revert the base picker and commit-baseline list
+      // on every Commits-rail click.
+      ...(updatedContext && {
+        gitContext: {
+          ...updatedContext,
+          diffFallback: clientGitContext?.diffFallback,
+        },
+      }),
+      ...(hasText(currentError) && { error: currentError }),
+      semanticDiff,
+      callFlow,
+    };
+  };
+
+  const routePostDiffSwitch = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/diff/switch" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    // Capture the ordering token BEFORE any await — body delivery can
+    // finish out of arrival order under network jitter, so capturing after
+    // parseBody let a slow-body OLDER request overwrite a newer one.
+    diffSwitchEpoch += 1;
+    const epoch = diffSwitchEpoch;
+    // The remote probe moved here from the 5s freshness poll (#1553).
+    // This endpoint backs the diff-type and base pickers AND the
+    // "Diff out of date · Refresh" button, so it fires when the reviewer
+    // asks for a fresh answer rather than on a timer. Fire-and-forget: a
+    // hanging remote must never make a diff switch wait on the network.
+    maybeRefreshRemoteBaseInfo();
+    if (!hasLocalAccess && !workspace) {
+      json(res, { error: "Not available without local file access" }, 400);
+      return true;
+    }
+    try {
+      const body = await parseBody(req);
+      if (!isDiffTypeName(body.diffType)) {
+        json(res, { error: "Missing diffType" }, 400);
+        return true;
+      }
+      const base = typeof body.base === "string" ? body.base : undefined;
+      const request: DiffSwitchRequest = {
+        epoch,
+        diffType: body.diffType,
+        // Not committed to shared state until this request wins the
+        // epoch check — a superseded request must not leave its value.
+        hideWhitespace:
+          typeof body.hideWhitespace === "boolean"
+            ? body.hideWhitespace
+            : currentHideWhitespace,
+        base,
+        explicitBase: body.explicitBase === true && hasText(base),
+      };
+      if (workspace) {
+        json(res, await switchWorkspaceDiff(workspace, request));
+        return true;
+      }
+      if (
+        sessionVcsType &&
+        !vcsOwnsDiffType(sessionVcsType, request.diffType)
+      ) {
+        json(
+          res,
+          {
+            error: `Diff type is not available in this ${sessionVcsType} session`,
+          },
+          400
+        );
+        return true;
+      }
+      json(res, await switchVcsDiff(request));
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to switch diff";
+      json(res, { error: message }, 500);
+    }
+
+    return true;
+  };
+
+  /** The PR view on screen, as every scope answer carries it. */
+  const prScopeView = () => ({
+    rawPatch: currentPatch,
+    aiReviewContext: buildCurrentAiReviewContext(),
+    gitRef: currentGitRef,
+    snapshotId: currentSnapshotId(),
+    draftState: reviewDrafts.state(currentDraftKeys()),
+    ...capabilities,
+    prDiffScope: currentPRDiffScope,
+  });
+
+  // A newer scope select or pr-switch landed while a scope request was
+  // parked on an await: drop that request's writes and return the
+  // newest state so the client converges on it.
+  const respondSuperseded = async (res: ServerResponse): Promise<void> => {
+    const [semanticDiff, callFlow] = await Promise.all([
+      getSemanticDiffAdvert(),
+      getCallFlowAdvert(),
+    ]);
+    json(res, {
+      ...prScopeView(),
+      ...layerPatchAdvert(),
+      ...(hasText(currentError) ? { error: currentError } : {}),
+      semanticDiff,
+      callFlow,
+    });
+  };
+
+  const layerUpgradeCwd = async (
+    pool: WorktreePool,
+    metadata: PRMetadata
+  ): Promise<string | undefined> => {
+    try {
+      const checkout = await pool.ensure(reviewRuntime, metadata);
+      return checkout.path;
+    } catch {
+      // Pool can't make a worktree (e.g. cross-repo pool after a
+      // pr-switch). The initial clone is still the right repo —
+      // pr-switch enforces same-project — and the recompute diffs
+      // explicit SHAs (fetching missing ones), so fall back to it.
+      return hasText(options.agentCwd) && existsSync(options.agentCwd)
+        ? options.agentCwd
+        : undefined;
+    }
+  };
+
+  // Upgrade path: the platform withheld per-file content for this
+  // PR (too large). Once a pool checkout exists, recompute the
+  // exact layer diff locally and replace the truncated API
+  // reconstruction. Snapshot the PR before the await — a pr-switch
+  // landing mid-recompute must not have its patch overwritten with
+  // the previous PR's diff. Answers why the recompute failed, if it did.
+  const upgradeLayerPatch = async (): Promise<string | undefined> => {
+    const upgradeMeta = prMeta;
+    if (!layerPatchIncomplete || !options.worktreePool || !upgradeMeta) {
+      return undefined;
+    }
+    const upgradeCwd = await layerUpgradeCwd(options.worktreePool, upgradeMeta);
+    if (!hasText(upgradeCwd) || prMeta !== upgradeMeta) {
+      return undefined;
+    }
+    const result = await runPRLayerLocalDiff(
+      reviewRuntime,
+      upgradeMeta,
+      upgradeCwd
+    );
+    if (prMeta !== upgradeMeta) {
+      return undefined;
+    }
+    if (hasText(result.error)) {
+      console.error(`Local PR diff recompute failed: ${result.error}`);
+      return `Could not recompute the full diff locally: ${result.error}`;
+    }
+    originalPRPatch = result.patch;
+    originalPRError = undefined;
+    layerPatchIncomplete = false;
+    prSwitchCache.set(upgradeMeta.url, {
+      metadata: upgradeMeta,
+      rawPatch: result.patch,
+      patchIncomplete: false,
+    });
+    return undefined;
+  };
+
+  const showPRScope = (
+    scope: PRDiffScope,
+    view: { patch: string; gitRef: string; error: string | undefined }
+  ): void => {
+    currentPatch = view.patch;
+    currentFileIdentities = undefined;
+    currentGitRef = view.gitRef;
+    currentError = view.error;
+    currentPRDiffScope = scope;
+    // INVARIANT: every commit point re-keys — draftKey doubles as
+    // the snapshotId clients echo on freshness probes AND the
+    // draft-storage key, so it must always identify currentPatch.
+    // (Skipping it for full-stack once advertised the LAYER snapshot id
+    // for the full-stack patch: stale layer tabs never got the banner and
+    // full-stack drafts collided with layer drafts.)
+    draftKey = contentHash(currentPatch);
+    captureDiffFingerprint();
+  };
+
+  const showLayerScope = async (
+    res: ServerResponse,
+    scopeEpoch: number
+  ): Promise<void> => {
+    const upgradeError = await upgradeLayerPatch();
+    if (scopeEpoch !== prScopeEpoch) {
+      await respondSuperseded(res);
+      return;
+    }
+    showPRScope("layer", {
+      patch: originalPRPatch,
+      gitRef: originalPRGitRef,
+      error: originalPRError,
+    });
+    const error = currentError ?? upgradeError;
+    json(res, {
+      ...prScopeView(),
+      ...layerPatchAdvert(),
+      ...(hasText(error) ? { error } : {}),
+      semanticDiff: await getSemanticDiffAdvert(),
+      callFlow: await getCallFlowAdvert(),
+    });
+  };
+
+  const showFullStackScope = async (
+    res: ServerResponse,
+    metadata: PRMetadata,
+    scopeEpoch: number
+  ): Promise<void> => {
+    const fullStackOption = prDiffScopeOptions.find(
+      (option) => option.id === "full-stack"
+    );
+    if (
+      fullStackOption?.enabled !== true ||
+      !(options.worktreePool || hasText(options.agentCwd))
+    ) {
+      json(
+        res,
+        {
+          error: "Full stack diff requires a stacked PR and a local checkout",
+        },
+        400
+      );
+      return;
+    }
+    const result = await runPRFullStackDiff(
+      reviewRuntime,
+      metadata,
+      options.worktreePool?.resolve(metadata.url) ?? options.agentCwd
+    );
+    if (hasText(result.error)) {
+      json(res, { error: result.error }, 400);
+      return;
+    }
+    if (scopeEpoch !== prScopeEpoch) {
+      await respondSuperseded(res);
+      return;
+    }
+    showPRScope("full-stack", {
+      patch: result.patch,
+      gitRef: result.label,
+      error: undefined,
+    });
+    json(res, {
+      ...prScopeView(),
+      semanticDiff: await getSemanticDiffAdvert(),
+      callFlow: await getCallFlowAdvert(),
+    });
+  };
+
+  const routePostPrDiffScope = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/pr-diff-scope" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    if (!isPRMode || !prMeta) {
+      json(res, { error: "Not in PR mode" }, 400);
+      return true;
+    }
+    try {
+      const { scope } = await parseBody(req);
+      if (scope !== "layer" && scope !== "full-stack") {
+        json(res, { error: "Invalid PR diff scope" }, 400);
+        return true;
+      }
+      prScopeEpoch += 1;
+      await (scope === "layer"
+        ? showLayerScope(res, prScopeEpoch)
+        : showFullStackScope(res, prMeta, prScopeEpoch));
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to switch PR diff scope";
+      json(res, { error: message }, 500);
+    }
+
+    return true;
+  };
+
+  /** Whether the switched-to PR's files are readable on this machine. */
+  const prepareSwitchedCheckout = async (
+    metadata: PRMetadata
+  ): Promise<boolean> => {
+    if (options.worktreePool) {
+      try {
+        await options.worktreePool.ensure(reviewRuntime, metadata);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    return (
+      hasText(options.agentCwd) &&
+      (await checkoutPRHead(reviewRuntime, metadata, options.agentCwd))
+    );
+  };
+
+  const showPR = async (
+    prUrl: string,
+    pr: { metadata: PRMetadata; rawPatch: string; patchIncomplete?: boolean }
+  ): Promise<void> => {
+    const ref = prRefFromMetadata(pr.metadata);
+    // Bump the scope epoch so a scope request parked on a long await
+    // cannot overwrite this switch.
+    prScopeEpoch += 1;
+    prMeta = pr.metadata;
+    prRef = ref;
+    warmPRContext(pr.metadata.url, ref);
+    originalPRPatch = pr.rawPatch;
+    originalPRGitRef = `${getMRLabel(pr.metadata)} ${getMRNumberLabel(pr.metadata)}`;
+    originalPRError = undefined;
+    layerPatchIncomplete = pr.patchIncomplete ?? false;
+    prListCache = null;
+    showPRScope("layer", {
+      patch: originalPRPatch,
+      gitRef: originalPRGitRef,
+      error: undefined,
+    });
+
+    prStackInfo = getPRStackInfo(pr.metadata);
+    const knownTree = prStackTreeCache.get(prUrl);
+    prStackTree =
+      knownTree === undefined
+        ? await fetchStackTree(ref, pr.metadata)
+        : knownTree;
+    prStackTreeCache.set(prUrl, prStackTree);
+
+    const hasLocalForNewPR = await prepareSwitchedCheckout(pr.metadata);
+    prStackInfo = resolveStackInfo(pr.metadata, prStackTree, prStackInfo);
+    prDiffScopeOptions = prStackInfo
+      ? getPRDiffScopeOptions(pr.metadata, hasLocalForNewPR)
+      : [];
+    initialViewedFiles = await fetchViewedPaths(ref);
+    repoInfo = prRepoInfo(pr.metadata);
+  };
+
+  const routePostPrSwitch = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/pr-switch" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    if (!isPRMode || !prRef) {
+      json(res, { error: "Not in PR mode" }, 400);
+      return true;
+    }
+    try {
+      const body = await parseBody(req);
+      if (typeof body.url !== "string" || body.url === "") {
+        json(res, { error: "Missing PR URL" }, 400);
+        return true;
+      }
+      const newRef = parsePRUrl(body.url);
+      if (!newRef) {
+        json(res, { error: "Invalid PR URL" }, 400);
+        return true;
+      }
+      if (!isSameProject(newRef, prRef)) {
+        json(
+          res,
+          { error: "Cannot switch to a PR in a different repository" },
+          400
+        );
+        return true;
       }
 
-      res.writeHead(200, {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
+      const switched = prSwitchCache.get(body.url);
+      const pr = switched ?? (await (options.prFetcher ?? fetchPR)(newRef));
+      if (!switched) {
+        prSwitchCache.set(body.url, pr);
+      }
+      await showPR(body.url, pr);
+      json(res, {
+        rawPatch: currentPatch,
+        aiReviewContext: buildCurrentAiReviewContext(),
+        gitRef: currentGitRef,
+        snapshotId: currentSnapshotId(),
+        draftState: reviewDrafts.state(currentDraftKeys()),
+        ...capabilities,
+        prMetadata: pr.metadata,
+        // The new PR's checkout (null while warming) so Open-in re-roots
+        // immediately on switch instead of waiting for the 5s probe.
+        agentCwd: resolvePRLocalCwd(),
+        prStackInfo,
+        prStackTree,
+        prDiffScope: currentPRDiffScope,
+        prDiffScopeOptions,
+        ...layerPatchAdvert(),
+        repoInfo,
+        ...(initialViewedFiles.length > 0 && {
+          viewedFiles: initialViewedFiles,
+        }),
+        ...(hasText(currentError) ? { error: currentError } : {}),
+        semanticDiff: await getSemanticDiffAdvert(),
+        callFlow: await getCallFlowAdvert(),
       });
-      res.setTimeout(0);
+    } catch (error) {
+      json(
+        res,
+        {
+          error: error instanceof Error ? error.message : "Failed to switch PR",
+        },
+        500
+      );
+    }
 
-      const activeRef = prRef;
-      const activeUrl = prMeta.url;
-      const unsubscribe = prContextLive.watch(activeUrl, activeRef, (event) => {
-        res.write(serializePRContextSSEEvent(event));
+    return true;
+  };
+
+  const routeGetPrList = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/pr-list" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    if (!isPRMode || !prRef) {
+      json(res, { error: "Not in PR mode" }, 400);
+      return true;
+    }
+    try {
+      const now = Date.now();
+      if (prListCache && now - prListCacheTime < 30_000) {
+        json(res, { prs: prListCache });
+        return true;
+      }
+      const prs = await fetchPRList(prRef);
+      prListCache = prs;
+      prListCacheTime = now;
+      json(res, { prs });
+    } catch {
+      json(res, { error: "Failed to fetch PR list" }, 500);
+    }
+
+    return true;
+  };
+
+  const routeGetPrContext = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/pr-context" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    if (!isPRMode || !prRef || !prMeta) {
+      json(res, { error: "Not in PR mode" }, 400);
+      return true;
+    }
+    try {
+      const context = await prContextLive.getContext(prMeta.url, prRef);
+      json(res, context);
+    } catch (error) {
+      json(
+        res,
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Failed to fetch PR context",
+        },
+        500
+      );
+    }
+
+    return true;
+  };
+
+  const routeGetPrArtifactDocument = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/pr-artifact-document" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    if (!isPRMode || !prRef || !prMeta) {
+      json(res, { error: "Not in PR mode" }, 400);
+      return true;
+    }
+    const artifactUrl = url.searchParams.get("url");
+    if (!hasText(artifactUrl)) {
+      json(res, { error: "Missing artifact URL" }, 400);
+      return true;
+    }
+    try {
+      const context = await prContextLive.getContext(prMeta.url, prRef);
+      const document = await fetchPRArtifactDocument(
+        prCommandRuntime,
+        prMeta,
+        context,
+        artifactUrl
+      );
+      send(res, document.content, 200, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "private, max-age=300",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "X-Content-Type-Options": "nosniff",
       });
-      const heartbeatTimer = setInterval(() => {
-        try {
-          res.write(PR_CONTEXT_HEARTBEAT_COMMENT);
-        } catch {
-          clearInterval(heartbeatTimer);
-          unsubscribe();
+    } catch (error) {
+      const status =
+        error instanceof PRArtifactDocumentError ? error.status : 500;
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to fetch artifact document";
+      json(res, { error: message }, status);
+    }
+
+    return true;
+  };
+
+  const routeGetPrArtifactContent = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/pr-artifact-content" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    if (!isPRMode || !prRef || !prMeta) {
+      json(res, { error: "Not in PR mode" }, 400);
+      return true;
+    }
+    const artifactUrl = url.searchParams.get("url");
+    if (!hasText(artifactUrl)) {
+      json(res, { error: "Missing artifact URL" }, 400);
+      return true;
+    }
+    try {
+      const context = await prContextLive.getContext(prMeta.url, prRef);
+      const sourceUrl = url.searchParams.get("source") ?? undefined;
+      const content = await fetchPRArtifactContent(
+        prCommandRuntime,
+        prMeta,
+        context,
+        artifactUrl,
+        {
+          ...(sourceUrl === undefined ? {} : { sourceUrl }),
+          ...(typeof req.headers.range === "string"
+            ? { range: req.headers.range }
+            : {}),
         }
-      }, PR_CONTEXT_HEARTBEAT_INTERVAL_MS);
-
-      res.on("close", () => {
-        clearInterval(heartbeatTimer);
-        unsubscribe();
+      );
+      send(res, Buffer.from(content.content), content.status, {
+        "Content-Type": content.contentType,
+        "Cache-Control": "private, max-age=300",
+        "Content-Security-Policy": "sandbox",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Length": String(content.content.byteLength),
+        ...(hasText(content.contentRange)
+          ? { "Content-Range": content.contentRange }
+          : {}),
+        ...(hasText(content.acceptRanges)
+          ? { "Accept-Ranges": content.acceptRanges }
+          : {}),
       });
+    } catch (error) {
+      const status =
+        error instanceof PRArtifactDocumentError ? error.status : 500;
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to fetch artifact content";
+      json(res, { error: message }, status);
+    }
+
+    return true;
+  };
+
+  const routePostPrAction = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/pr-action" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    if (!isPRMode || !prMeta || !prRef) {
+      json(res, { error: "Not in PR mode" }, 400);
+      return true;
+    }
+    try {
+      const body = await parseBody(req);
+      // Stale-tab guard: a tab of an earlier session on this port must
+      // not post a review to the platform as if it were this one's.
+      if (checkServerSession(body, serverSession) === "mismatch") {
+        json(res, serverSessionMismatchBody(), 409);
+        return true;
+      }
+      const action = parsePRReviewAction(body.action);
+      if (!action) {
+        json(
+          res,
+          {
+            error: "action must be one of approve, comment, request_changes",
+          },
+          400
+        );
+        return true;
+      }
+      const fileComments = fileCommentsOf(body.fileComments);
+      const fileLevelComments = parseFileLevelComments(body.fileLevelComments);
+      const targetPrUrl = targetPrUrlOf(body.targetPrUrl);
+
+      let targetRef = prRef;
+      let targetHeadSha = prMeta.headSha;
+      let targetUrl = prMeta.url;
+
+      if (hasText(targetPrUrl)) {
+        const cached = prSwitchCache.get(targetPrUrl);
+        if (!cached) {
+          json(res, { error: "Target PR not found in session" }, 400);
+          return true;
+        }
+        targetRef = prRefFromMetadata(cached.metadata);
+        targetHeadSha = cached.metadata.headSha;
+        targetUrl = cached.metadata.url;
+      } else if (currentPRDiffScope !== "layer") {
+        json(
+          res,
+          { error: "Switch to Layer diff before posting a platform review" },
+          400
+        );
+        return true;
+      }
+
+      console.error(
+        `[pr-action] ${action} with ${fileComments.length} line comment(s) and ${fileLevelComments.length} file-level comment(s), target=${targetUrl}, headSha=${targetHeadSha}`
+      );
+      const submission = await submitPlatformReview(
+        targetRef,
+        targetHeadSha,
+        action,
+        typeof body.body === "string" ? body.body : "",
+        fileComments,
+        fileLevelComments
+      );
+      console.error(
+        `[pr-action] ${submission.status === "complete" ? "Success" : "Partial success"}`
+      );
+      prContextLive.refreshAfterWrite(targetUrl, targetRef);
+      json(res, { ok: true, prUrl: targetUrl, submission });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to submit PR review";
+      console.error(`[pr-action] Failed: ${message}`);
+      json(res, { error: message }, 500);
+    }
+
+    return true;
+  };
+
+  const routePostPrViewed = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/pr-viewed" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    if (!isPRMode || !prMeta || !prRef) {
+      json(res, { error: "Not in PR mode" }, 400);
+      return true;
+    }
+    if (prMeta.platform !== "github") {
+      json(res, { error: "Viewed sync only supported for GitHub" }, 400);
+      return true;
+    }
+    const { prNodeId } = prMeta;
+    if (!hasText(prNodeId)) {
+      json(res, { error: "PR node ID not available" }, 400);
+      return true;
+    }
+    try {
+      const body = await parseBody(req);
+      await markPRFilesViewed(
+        prRef,
+        prNodeId,
+        pathsOf(body.filePaths),
+        Boolean(body.viewed)
+      );
+      json(res, { ok: true });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to update viewed state";
+      console.error("[plannotator] /api/pr-viewed error:", message);
+      json(res, { error: message }, 500);
+    }
+
+    return true;
+  };
+
+  const routeReviewMarkdownImage = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === REVIEW_MARKDOWN_IMAGE_ENDPOINT && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    // An image a reviewed Markdown file shows, read at that side's
+    // revision. Mirrors packages/server/review.ts.
+    const requestAbort = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        requestAbort.abort();
+      }
+    });
+    const result = await handleReviewMarkdownImageRequest({
+      params: url.searchParams,
+      ifNoneMatch:
+        typeof req.headers["if-none-match"] === "string"
+          ? req.headers["if-none-match"]
+          : null,
+      available: imagePreviewSupported,
+      patch: currentPatch,
+      markdownExtensions: getExtraMarkdownExtensions(),
+      isCurrentSnapshot: (snapshot) => snapshot === currentSnapshotId(),
+      signal: requestAbort.signal,
+      readSide: async (side, filePath, oldPath, maxBytes, signal) =>
+        await runImageRead(
+          async () =>
+            await readReviewSide(side, filePath, oldPath, maxBytes, signal),
+          signal
+        ),
+    });
+    if (requestAbort.signal.aborted) {
+      return true;
+    }
+    res.writeHead(result.status, result.headers);
+    res.end(result.body ?? undefined);
+
+    return true;
+  };
+
+  const routeReviewImage = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === REVIEW_IMAGE_ENDPOINT && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    // One side of a changed image, as bytes (#1598). Mirrors
+    // packages/server/review.ts: every decision is in the shared handler;
+    // readReviewSide only says where the current mode reads a side from.
+    // node:http has no request signal: abort when the client closes the
+    // socket before the response is written.
+    const requestAbort = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) {
+        requestAbort.abort();
+      }
+    });
+    const result = await handleReviewImageRequest({
+      params: url.searchParams,
+      ifNoneMatch:
+        typeof req.headers["if-none-match"] === "string"
+          ? req.headers["if-none-match"]
+          : null,
+      available: imagePreviewSupported,
+      patch: currentPatch,
+      isCurrentSnapshot: (snapshot) => snapshot === currentSnapshotId(),
+      signal: requestAbort.signal,
+      readSide: async (side, filePath, oldPath, maxBytes, signal) =>
+        await runImageRead(
+          async () =>
+            await readReviewSide(side, filePath, oldPath, maxBytes, signal),
+          signal
+        ),
+    });
+    if (requestAbort.signal.aborted) {
+      return true;
+    }
+    res.writeHead(result.status, result.headers);
+    res.end(result.body ?? undefined);
+
+    return true;
+  };
+
+  // Bind expansion to the patch snapshot held by this tab. GitButler
+  // topology and other VCS state can move without a route change; serving
+  // newly-resolved contents beside an old patch would corrupt context.
+  const isSnapshotStale = async (snapshot: string): Promise<boolean> => {
+    if (snapshot !== currentSnapshotId()) {
+      return true;
+    }
+    const generation = fingerprintGeneration;
+    const baseline = currentFingerprint ?? (await pendingFingerprintCapture);
+    if (
+      snapshot !== currentSnapshotId() ||
+      generation !== fingerprintGeneration
+    ) {
+      return true;
+    }
+    if (baseline === null) {
+      return false;
+    }
+    const probe = await fileContentFingerprintProbes.run(
+      `${snapshot}:${generation}`,
+      computeDiffFingerprint
+    );
+    return (
+      snapshot !== currentSnapshotId() ||
+      currentFingerprint !== baseline ||
+      (probe !== null && probe !== baseline)
+    );
+  };
+
+  /** A PR's file on both sides, or null when this is not a PR. */
+  const readPRFileContents = async (
+    filePath: string,
+    oldPath: string | undefined
+  ): Promise<{
+    oldContent: string | null;
+    newContent: string | null;
+  } | null> => {
+    if (!prMeta || !prRef) {
+      return null;
+    }
+    const cwd = options.worktreePool
+      ? options.worktreePool.resolve(prMeta.url)
+      : options.agentCwd;
+    if (
+      currentPRDiffScope === "full-stack" &&
+      hasText(cwd) &&
+      hasText(prMeta.defaultBranch)
+    ) {
+      const baseRef = await resolvePRFullStackBaseRef(
+        reviewRuntime,
+        prMeta.defaultBranch,
+        cwd
+      );
+      return hasText(baseRef)
+        ? await getFileContentsForDiffCore(
+            reviewRuntime,
+            "merge-base",
+            baseRef,
+            filePath,
+            oldPath,
+            cwd
+          )
+        : { oldContent: null, newContent: null };
+    }
+    // Platform API at the merge-base/head SHAs.
+    const [oldContent, newContent] = await Promise.all([
+      fetchPRFileContent(
+        prRef,
+        prMeta.mergeBaseSha ?? prMeta.baseSha,
+        oldPath ?? filePath
+      ),
+      fetchPRFileContent(prRef, prMeta.headSha, filePath),
+    ]);
+    return { oldContent, newContent };
+  };
+
+  const answerFileContents = async (
+    { res, url }: RouteContext,
+    filePath: string,
+    oldPath: string | undefined
+  ): Promise<void> => {
+    if (patchBacking.kind === "checkout") {
+      json(
+        res,
+        await readPatchBackedFile(
+          reviewRuntime,
+          patchBacking.root,
+          currentPatch,
+          filePath,
+          oldPath
+        )
+      );
       return;
-    } else if (await externalAnnotations.handle(req, res, url)) {
+    }
+    if (isBinaryPatchFile(currentPatch, filePath)) {
+      json(res, { oldContent: null, newContent: null });
       return;
-    } else if (await agentJobs.handle(req, res, url)) {
+    }
+    if (workspace) {
+      try {
+        json(res, await workspace.getFileContents(filePath, oldPath));
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "No file access available";
+        json(res, { error: message }, 400);
+      }
       return;
-    } else if (url.pathname.startsWith("/api/ai/")) {
-      // AI sessions pin their cwd at creation — make sure the PR checkout
-      // exists first so sessions never root in a transient fallback
-      // (mirrors the Bun server; no-op while the pool entry is ready).
-      if (
-        aiRuntime &&
-        req.method === "POST" &&
-        url.pathname === "/api/ai/session" &&
-        options.worktreePool &&
-        prMeta
-      ) {
-        // If the checkout can't be produced, refuse instead of starting a
-        // session rooted in the wrong directory.
+    }
+    if (isPRMode) {
+      try {
+        const contents = await readPRFileContents(filePath, oldPath);
+        json(
+          res,
+          contents ?? { error: "No file access available" },
+          contents ? 200 : 400
+        );
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Failed to fetch file content";
+        json(res, { error: message }, 500);
+      }
+      return;
+    }
+    if (hasLocalAccess) {
+      json(
+        res,
+        await getVcsFileContentsForDiff(
+          vcsDiffType(currentDiffType),
+          resolveReviewBase(url.searchParams.get("base") ?? undefined),
+          filePath,
+          oldPath,
+          options.gitContext?.cwd
+        )
+      );
+      return;
+    }
+    json(res, { error: "No file access available" }, 400);
+  };
+
+  const routeGetFileContent = async (
+    context: RouteContext
+  ): Promise<boolean> => {
+    const { req, res, url } = context;
+    const matches =
+      url.pathname === "/api/file-content" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    // No repository behind a static patch: the patch IS the whole content
+    // of the session, so there is nothing to expand into.
+    if (isStaticPatchMode && patchBacking.kind === "none") {
+      json(
+        res,
+        { error: "File content is unavailable for a static patch review" },
+        400
+      );
+      return true;
+    }
+    const filePath = url.searchParams.get("path");
+    if (!hasText(filePath)) {
+      json(res, { error: "Missing path" }, 400);
+      return true;
+    }
+    const oldPath = nonEmpty(url.searchParams.get("oldPath"));
+    try {
+      validateFilePath(filePath);
+      if (oldPath !== undefined) {
+        validateFilePath(oldPath);
+      }
+    } catch {
+      json(res, { error: "Invalid path" }, 400);
+      return true;
+    }
+    const requestedSnapshot = url.searchParams.get("snapshot");
+    if (
+      hasText(requestedSnapshot) &&
+      (await isSnapshotStale(requestedSnapshot))
+    ) {
+      json(
+        res,
+        { error: "Diff snapshot is stale; refresh before expanding context" },
+        409
+      );
+      return true;
+    }
+    await answerFileContents(context, filePath, oldPath);
+    return true;
+  };
+
+  const routePostCodeNavResolve = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/code-nav/resolve" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    if (isGitButlerCommittedView()) {
+      json(
+        res,
+        {
+          error: "Code navigation is unavailable for committed GitButler views",
+        },
+        400
+      );
+      return true;
+    }
+    const hasCodeNavAccess =
+      !!workspace ||
+      !!options.gitContext ||
+      hasText(options.agentCwd) ||
+      !!options.worktreePool ||
+      isStaticPatchMode;
+    if (!hasCodeNavAccess) {
+      json(res, { error: "Code navigation requires local access" }, 400);
+      return true;
+    }
+    try {
+      const body = await parseBody(req);
+      if (!isCodeNavRequest(body)) {
+        json(res, { error: validateCodeNavRequest(body) }, 400);
+        return true;
+      }
+      const changedFiles = extractChangedFiles(currentPatch);
+      const result = await resolveCodeNav(
+        piCodeNavRuntime,
+        body,
+        codeNavCorpus(),
+        changedFiles
+      );
+      json(res, result);
+    } catch (error) {
+      json(
+        res,
+        {
+          error:
+            error instanceof Error ? error.message : "Code navigation failed",
+        },
+        500
+      );
+    }
+
+    return true;
+  };
+
+  const routePostCodeNavHover = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/code-nav/hover" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    // Same guards as /resolve — the hover pipeline reads exactly what
+    // Cmd+click reads.
+    if (isGitButlerCommittedView()) {
+      json(
+        res,
+        {
+          error: "Code navigation is unavailable for committed GitButler views",
+        },
+        400
+      );
+      return true;
+    }
+    const hasCodeNavAccess =
+      !!workspace ||
+      !!options.gitContext ||
+      hasText(options.agentCwd) ||
+      !!options.worktreePool ||
+      isStaticPatchMode;
+    if (!hasCodeNavAccess) {
+      json(res, { error: "Code navigation requires local access" }, 400);
+      return true;
+    }
+    try {
+      const body = await parseBody(req);
+      if (!isCodeNavRequest(body)) {
+        json(res, { error: validateCodeNavRequest(body) }, 400);
+        return true;
+      }
+      const changedFiles = extractChangedFiles(currentPatch);
+      const result = await resolveCodeNavHover(
+        piCodeNavRuntime,
+        body,
+        codeNavCorpus(),
+        changedFiles
+      );
+      json(res, result);
+    } catch (error) {
+      json(
+        res,
+        {
+          error:
+            error instanceof Error ? error.message : "Code navigation failed",
+        },
+        500
+      );
+    }
+
+    return true;
+  };
+
+  const routeGetCodeNavFile = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches =
+      url.pathname === "/api/code-nav/file" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    if (isGitButlerCommittedView()) {
+      json(
+        res,
+        {
+          error: "Code navigation is unavailable for committed GitButler views",
+        },
+        400
+      );
+      return true;
+    }
+    const hasCodeNavAccess =
+      !!workspace ||
+      !!options.gitContext ||
+      hasText(options.agentCwd) ||
+      !!options.worktreePool ||
+      patchBacking.kind === "checkout";
+    if (!hasCodeNavAccess) {
+      json(res, { error: "Code navigation requires local access" }, 400);
+      return true;
+    }
+    const filePath = url.searchParams.get("path");
+    if (!hasText(filePath)) {
+      json(res, { error: "Missing path" }, 400);
+      return true;
+    }
+    try {
+      validateFilePath(filePath);
+    } catch {
+      json(res, { error: "Invalid path" }, 400);
+      return true;
+    }
+    if (patchBacking.kind === "checkout") {
+      const { newContent } = await readPatchBackedFile(
+        reviewRuntime,
+        patchBacking.root,
+        currentPatch,
+        filePath
+      );
+      if (newContent === null) {
+        json(res, { error: "File not found" }, 404);
+      } else {
+        json(res, { content: newContent });
+      }
+      return true;
+    }
+    try {
+      const navCwd = resolveAgentCwd();
+      const content = readFileSync(`${navCwd}/${filePath}`, "utf-8");
+      json(res, { content });
+    } catch {
+      json(res, { error: "File not found" }, 404);
+    }
+
+    return true;
+  };
+
+  const routePostConfig = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/config" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    if (
+      !isSameOriginOrNoOrigin(
+        req.headers.origin ?? null,
+        req.headers.host ?? "",
+        req.headers["sec-fetch-site"]
+      )
+    ) {
+      json(res, { error: "Cross-origin config writes are not allowed" }, 403);
+      return true;
+    }
+    try {
+      const body = await parseBody(req);
+      const toSave: Record<string, unknown> = {};
+      if (body.displayName !== undefined) {
+        toSave.displayName = body.displayName;
+      }
+      if (body.diffOptions !== undefined) {
+        toSave.diffOptions = body.diffOptions;
+      }
+      if (body.theme !== undefined) {
+        toSave.theme = body.theme;
+      }
+      if (isFaviconStyle(body.favicon)) {
+        toSave.favicon = body.favicon;
+      }
+      if (typeof body.autoUpdate === "boolean") {
+        toSave.autoUpdate = body.autoUpdate;
+      }
+      if (typeof body.updateCheck === "boolean") {
+        toSave.updateCheck = body.updateCheck;
+      }
+      // The agent tool switch: boolean only; it applies to the next session.
+      if (typeof body.agentTool === "boolean") {
+        toSave.agentTool = body.agentTool;
+      }
+      if (body.reviewAnalysis !== undefined) {
+        const reviewAnalysis = parseReviewAnalysisConfig(body.reviewAnalysis);
+        if (!reviewAnalysis) {
+          json(res, { error: "Invalid analysis settings" }, 400);
+          return true;
+        }
+        toSave.reviewAnalysis = reviewAnalysis;
+        if (reviewAnalysis.callFlow === false) {
+          callFlowService.cancelAll();
+        }
+      }
+      if (body.conventionalComments !== undefined) {
+        toSave.conventionalComments = body.conventionalComments;
+      }
+      if (Object.keys(toSave).length > 0) {
+        saveConfig(toSave);
+      }
+      if (agentToolSaveFailed(toSave)) {
+        json(res, { error: "Could not save the setting to config.json." }, 500);
+        return true;
+      }
+      json(res, { ok: true });
+    } catch {
+      json(res, { error: "Invalid request" }, 400);
+    }
+
+    return true;
+  };
+
+  const routeAgents = ({ req, res, url }: RouteContext): boolean => {
+    if (aiEnabled || !url.pathname.startsWith("/api/agents/")) {
+      return false;
+    }
+    // The exact endpoint above is feedback routing, not a review job.
+    if (
+      url.pathname.slice("/api/agents/".length) === "capabilities" &&
+      req.method === "GET"
+    ) {
+      json(res, { mode: "review", providers: [], available: false });
+    } else {
+      json(res, { error: "AI features disabled" }, 503);
+    }
+
+    return true;
+  };
+
+  const routePostGitAdd = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/git-add" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    if (isStaticPatchMode) {
+      json(
+        res,
+        { error: "Staging is unavailable for a static patch review" },
+        400
+      );
+      return true;
+    }
+    try {
+      const body = await parseBody(req);
+      const { filePath } = body;
+      if (typeof filePath !== "string" || !filePath) {
+        json(res, { error: "Missing filePath" }, 400);
+        return true;
+      }
+      try {
+        validateFilePath(filePath);
+      } catch {
+        json(res, { error: "Invalid path" }, 400);
+        return true;
+      }
+      const undo = body.undo === true;
+
+      if (workspace) {
         try {
-          await options.worktreePool.ensure(reviewRuntime, prMeta);
-        } catch {
+          await workspace.stageFile(filePath, undo);
+          json(res, { ok: true });
+        } catch (error) {
           json(
             res,
             {
               error:
-                "Local PR checkout unavailable — Ask AI can't read the PR files right now. Retry shortly.",
+                error instanceof Error ? error.message : "Failed to stage file",
             },
-            503
+            400
           );
-          return;
         }
+        return true;
       }
-      if (await handlePiAIRequest(req, res, url, aiRuntime)) {
-        return;
-      }
-      handleApiNotFound(res, url.pathname);
-      return;
-    } else if (url.pathname === "/api/exit" && req.method === "POST") {
-      // Exit posts carry no body: the nonce rides the query string.
+
+      const stageCwd = resolveVcsCwd(currentDiffType, options.gitContext?.cwd);
       if (
-        checkServerSession(
-          { serverSession: url.searchParams.get("serverSession") ?? undefined },
-          serverSession
-        ) === "mismatch"
+        isPRMode ||
+        (sessionVcsType && !vcsOwnsDiffType(sessionVcsType, currentDiffType)) ||
+        !(await canStageFiles(currentDiffType, stageCwd))
       ) {
-        json(res, serverSessionMismatchBody(), 409);
-        return;
+        json(res, { error: "Staging not available" }, 400);
+        return true;
       }
-      // Already decided (the host closed it, or another tab decided):
-      // archiving or settling now would delete a draft the close kept.
+
+      await (undo ? unstageFile : stageFile)(
+        currentDiffType,
+        filePath,
+        stageCwd
+      );
+      json(res, { ok: true });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to stage file";
+      json(res, { error: message }, 500);
+    }
+
+    return true;
+  };
+
+  const routeGetOpenInApps = ({ req, res, url }: RouteContext): boolean => {
+    const matches =
+      url.pathname === "/api/open-in/apps" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    // Static patch mode has no tree the patch's paths belong to, so
+    // advertise no apps: the client hides the control rather than offering
+    // to open a same-named file from an unrelated checkout.
+    if (isStaticPatchMode) {
+      json(res, { available: false, apps: [] });
+      return true;
+    }
+    // Remote/headless sessions can't open apps on the user's machine —
+    // report unavailable so the UI hides the control entirely.
+    if (isRemote) {
+      json(res, { available: false, apps: [] });
+      return true;
+    }
+    json(res, { available: true, apps: getAvailableOpenInApps() });
+
+    return true;
+  };
+
+  const routePostOpenIn = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/open-in" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    if (isGitButlerCommittedView()) {
+      json(
+        res,
+        { error: "Open in app is unavailable for committed GitButler views" },
+        400
+      );
+      return true;
+    }
+    // A static patch's paths belong to whatever tree produced the patch,
+    // which this process cannot know — resolving them against the session
+    // cwd would open an unrelated file with the same name.
+    if (isStaticPatchMode) {
+      json(
+        res,
+        {
+          ok: false,
+          error: "Open in app is unavailable for a static patch review",
+        },
+        400
+      );
+      return true;
+    }
+    if (isRemote) {
+      json(
+        res,
+        { ok: false, error: "Open in app is unavailable in remote sessions" },
+        400
+      );
+      return true;
+    }
+    try {
+      const body = await parseBody(req);
+      const { filePath } = body;
+      if (typeof filePath !== "string" || !filePath) {
+        json(res, { ok: false, error: "Missing filePath" }, 400);
+        return true;
+      }
+      const appId = typeof body.appId === "string" ? body.appId : undefined;
+      // Resolve repo-relative `git diff` paths against the VCS root
+      // server-side (resolveAgentCwd folds in workspace.root, the PR
+      // local checkout, resolveVcsCwd(gitContext.cwd), and process.cwd())
+      // — not the client `base`, which is wrong when review runs from a
+      // subdirectory — then containment-check.
+      const abs = resolveOpenInTarget(filePath, null, resolveOpenInRoot);
+      if (abs === null) {
+        json(
+          res,
+          { ok: false, error: "Path is outside the allowed directory" },
+          403
+        );
+        return true;
+      }
+      const result = await openFileInApp(abs, appId);
+      json(res, result, 200);
+    } catch (error) {
+      json(
+        res,
+        {
+          ok: false,
+          error: error instanceof Error ? error.message : "Failed to open file",
+        },
+        500
+      );
+    }
+
+    return true;
+  };
+
+  const routeReviewProgress = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/review-progress";
+    if (!matches) {
+      return false;
+    }
+    if (
+      req.method === "POST" &&
+      !callFlowInstallOriginAllowed(
+        req.headers.origin ?? null,
+        req.headers.host ?? "",
+        req.headers["sec-fetch-site"]
+      )
+    ) {
+      json(
+        res,
+        { error: "Cross-origin progress updates are not allowed" },
+        403
+      );
+      return true;
+    }
+    let body: unknown;
+    if (req.method === "POST") {
+      try {
+        body = JSON.parse(await readBody(req));
+      } catch {
+        json(res, { error: "Invalid JSON" }, 400);
+        return true;
+      }
+    }
+    const result = await handleReviewProgress({
+      method: req.method ?? "GET",
+      snapshotId: url.searchParams.get("snapshot"),
+      currentSnapshotId,
+      progress: progressSnapshot.get(),
+      // The same promise each time: the handler tells a newer capture by identity.
+      currentProgress: progressSnapshot.get,
+      body,
+      platformViewed: isPRMode ? initialViewedFiles : [],
+    });
+    json(res, result.body, result.status);
+
+    return true;
+  };
+
+  const routeDraft = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/draft";
+    if (!matches) {
+      return false;
+    }
+    await handleReviewDraftRequest(req, res, currentDraftKeys(), reviewDrafts);
+
+    return true;
+  };
+
+  const routeGetEditorAnnotations = ({
+    req,
+    res,
+    url,
+  }: RouteContext): boolean => {
+    const matches =
+      isGitButlerCommittedView() &&
+      url.pathname === "/api/editor-annotations" &&
+      req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    json(res, { annotations: [] });
+
+    return true;
+  };
+
+  const routePostEditorAnnotation = ({
+    req,
+    res,
+    url,
+  }: RouteContext): boolean => {
+    const matches =
+      isGitButlerCommittedView() &&
+      url.pathname === "/api/editor-annotation" &&
+      req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    json(
+      res,
+      {
+        error:
+          "Editor annotations are unavailable for committed GitButler views",
+      },
+      400
+    );
+
+    return true;
+  };
+
+  const routeEditorAnnotations = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    if (!(await editorAnnotations.handle(req, res, url))) {
+      return false;
+    }
+    return true;
+  };
+
+  const routeGetPrContextStream = ({
+    req,
+    res,
+    url,
+  }: RouteContext): boolean => {
+    const matches =
+      url.pathname === "/api/pr-context/stream" && req.method === "GET";
+    if (!matches) {
+      return false;
+    }
+    if (!isPRMode || !prRef || !prMeta) {
+      json(res, { error: "Not in PR mode" }, 400);
+      return true;
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
+    res.setTimeout(0);
+
+    const activeRef = prRef;
+    const activeUrl = prMeta.url;
+    const unsubscribe = prContextLive.watch(activeUrl, activeRef, (event) => {
+      res.write(serializePRContextSSEEvent(event));
+    });
+    const heartbeatTimer = setInterval(() => {
+      try {
+        res.write(PR_CONTEXT_HEARTBEAT_COMMENT);
+      } catch {
+        clearInterval(heartbeatTimer);
+        unsubscribe();
+      }
+    }, PR_CONTEXT_HEARTBEAT_INTERVAL_MS);
+
+    res.on("close", () => {
+      clearInterval(heartbeatTimer);
+      unsubscribe();
+    });
+
+    return true;
+  };
+
+  const routeExternalAnnotations = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    if (!(await externalAnnotations.handle(req, res, url))) {
+      return false;
+    }
+    return true;
+  };
+
+  const routeAgentJobs = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    if (!(await agentJobs.handle(req, res, url))) {
+      return false;
+    }
+    return true;
+  };
+
+  const routeAi = async ({ req, res, url }: RouteContext): Promise<boolean> => {
+    if (!url.pathname.startsWith("/api/ai/")) {
+      return false;
+    }
+    // AI sessions pin their cwd at creation — make sure the PR checkout
+    // exists first so sessions never root in a transient fallback
+    // (mirrors the Bun server; no-op while the pool entry is ready).
+    if (
+      aiRuntime &&
+      req.method === "POST" &&
+      url.pathname === "/api/ai/session" &&
+      options.worktreePool &&
+      prMeta
+    ) {
+      // If the checkout can't be produced, refuse instead of starting a
+      // session rooted in the wrong directory.
+      try {
+        await options.worktreePool.ensure(reviewRuntime, prMeta);
+      } catch {
+        json(
+          res,
+          {
+            error:
+              "Local PR checkout unavailable — Ask AI can't read the PR files right now. Retry shortly.",
+          },
+          503
+        );
+        return true;
+      }
+    }
+    if (await handlePiAIRequest(req, res, url, aiRuntime)) {
+      return true;
+    }
+    handleApiNotFound(res, url.pathname);
+
+    return true;
+  };
+
+  const routePostExit = ({ req, res, url }: RouteContext): boolean => {
+    const matches = url.pathname === "/api/exit" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    // Exit posts carry no body: the nonce rides the query string.
+    if (
+      checkServerSession(
+        { serverSession: url.searchParams.get("serverSession") ?? undefined },
+        serverSession
+      ) === "mismatch"
+    ) {
+      json(res, serverSessionMismatchBody(), 409);
+      return true;
+    }
+    // Already decided (the host closed it, or another tab decided):
+    // archiving or settling now would delete a draft the close kept.
+    if (reviewDecided) {
+      reviewAlreadyDecided(res);
+      return true;
+    }
+    // Decision-only line: dismissal rate is behavior data, and a
+    // contentless failure must not change the legacy draft behavior.
+    archiveReviewSubmission("", [], "dismissed");
+    reviewDrafts.settle(currentDraftKeys(), readDraftGenerationFromUrl(req));
+    resolveDecision({
+      approved: false,
+      feedback: "",
+      annotations: [],
+      exit: true,
+    });
+    json(res, { ok: true });
+
+    return true;
+  };
+
+  const routePostFeedback = async ({
+    req,
+    res,
+    url,
+  }: RouteContext): Promise<boolean> => {
+    const matches = url.pathname === "/api/feedback" && req.method === "POST";
+    if (!matches) {
+      return false;
+    }
+    try {
+      const body = await parseBody(req);
+      if (checkServerSession(body, serverSession) === "mismatch") {
+        json(res, serverSessionMismatchBody(), 409);
+        return true;
+      }
+      // Checked after the body is read: a host close can land while
+      // it streams. A decided session must not archive, delete the
+      // draft, or answer ok for feedback nobody will receive.
       if (reviewDecided) {
         reviewAlreadyDecided(res);
-        return;
+        return true;
       }
-      // Decision-only line: dismissal rate is behavior data, and a
-      // contentless failure must not change the legacy draft behavior.
-      archiveReviewSubmission("", [], "dismissed");
-      reviewDrafts.settle(currentDraftKeys(), readDraftGenerationFromUrl(req));
+      // Archive BEFORE the draft delete: a failed write keeps the
+      // draft as the reviewer's recovery copy (#678 ordering).
+      // Defensive on the body's own types: a malformed value must
+      // degrade to the legacy behavior (settle + 200), never throw.
+      const approved = Boolean(body.approved);
+      const feedbackText = stringField(body, "feedback") ?? "";
+      const annotationList = isList(body.annotations) ? body.annotations : [];
+      const durable = archiveReviewSubmission(
+        feedbackText,
+        annotationList,
+        submittedDecision(approved, feedbackText, annotationList)
+      );
+      if (durable) {
+        reviewDrafts.settle(
+          currentDraftKeys(),
+          readDraftGenerationFromBody(body)
+        );
+      }
+      const agentSwitch = stringField(body, "agentSwitch");
       resolveDecision({
-        approved: false,
-        feedback: "",
-        annotations: [],
-        exit: true,
+        approved,
+        feedback: feedbackText,
+        ...(options.includeReviewDirectory === true &&
+        !prMeta &&
+        options.diffType !== STATIC_PATCH_DIFF_TYPE
+          ? { reviewDirectory: resolveAgentCwd() }
+          : {}),
+        annotations: annotationList,
+        ...(agentSwitch === undefined ? {} : { agentSwitch }),
+        // The platform path's status post marks itself; only a real
+        // boolean true counts, so consumers never infer it from an
+        // empty annotation list (PR description, PR comment and
+        // editor comments ride only in `feedback`).
+        ...(body.platform === true && { platform: true }),
       });
       json(res, { ok: true });
-    } else if (url.pathname === "/api/feedback" && req.method === "POST") {
-      try {
-        const body = await parseBody(req);
-        if (checkServerSession(body, serverSession) === "mismatch") {
-          json(res, serverSessionMismatchBody(), 409);
-          return;
-        }
-        // Checked after the body is read: a host close can land while
-        // it streams. A decided session must not archive, delete the
-        // draft, or answer ok for feedback nobody will receive.
-        if (reviewDecided) {
-          reviewAlreadyDecided(res);
-          return;
-        }
-        // Archive BEFORE the draft delete: a failed write keeps the
-        // draft as the reviewer's recovery copy (#678 ordering).
-        // Defensive on the body's own types: a malformed value must
-        // degrade to the legacy behavior (settle + 200), never throw.
-        const approved = (body.approved as boolean) ?? false;
-        const feedbackText = (body.feedback as string) || "";
-        const annotationList = (body.annotations as unknown[]) || [];
-        const hasContent =
-          (typeof feedbackText === "string" &&
-            feedbackText.trim().length > 0) ||
-          (Array.isArray(annotationList) && annotationList.length > 0);
-        const durable = archiveReviewSubmission(
-          feedbackText,
-          annotationList,
-          approved ? (hasContent ? "approved-with-notes" : "lgtm") : "feedback"
-        );
-        if (durable) {
-          reviewDrafts.settle(
-            currentDraftKeys(),
-            readDraftGenerationFromBody(body)
-          );
-        }
-        const agentSwitch =
-          typeof body.agentSwitch === "string" ? body.agentSwitch : undefined;
-        resolveDecision({
-          approved,
-          feedback: feedbackText,
-          ...(options.includeReviewDirectory &&
-          !prMeta &&
-          options.diffType !== STATIC_PATCH_DIFF_TYPE
-            ? { reviewDirectory: resolveAgentCwd() }
-            : {}),
-          annotations: annotationList,
-          ...(agentSwitch === undefined ? {} : { agentSwitch }),
-          // The platform path's status post marks itself; only a real
-          // boolean true counts, so consumers never infer it from an
-          // empty annotation list (PR description, PR comment and
-          // editor comments ride only in `feedback`).
-          ...(body.platform === true && { platform: true as const }),
-        });
-        json(res, { ok: true });
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Failed to process feedback";
-        json(res, { error: message }, 500);
-      }
-    } else if (url.pathname.startsWith("/api/")) {
-      handleApiNotFound(res, url.pathname);
-    } else {
-      await html(req, res, options.htmlContent, isRemoteSession());
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to process feedback";
+      json(res, { error: message }, 500);
     }
-  });
 
-  requestHostGuard.attach(server);
-  try {
-    turnPins.retain(options.gitContext);
-  } catch (error) {
-    turnPins.dispose();
-    throw error;
-  }
-  const { port, portSource } = await listenOnPort(server).catch((error) => {
-    turnPins.dispose();
-    throw error;
-  });
-  boundPort = port;
+    return true;
+  };
+
+  const routeFallback = async ({
+    req,
+    res,
+  }: RouteContext): Promise<boolean> => {
+    await html(req, res, options.htmlContent, isRemoteSession());
+
+    return true;
+  };
+
+  const routes: Route[] = [
+    routeHostSuspend,
+    routeHostControl,
+    routeTour,
+    routeTourChecklist,
+    routeGuide,
+    routeGuideBlocks,
+    routeGuideReviewed,
+    routeGuideExport,
+    routeGuideShareInfo,
+    routeGuideShare,
+    routeGetGuides,
+    routeSavedGuideDelete,
+    routeGuideOutput,
+    routeGuideSubmit,
+    routeGetDiff,
+    routePostFetchBase,
+    routeGetDiffFresh,
+    routeGetSemanticDiff,
+    routeGetCallFlow,
+    routePostCallFlowInstall,
+    routeGetCallFlowInstallStatus,
+    routeGetReviewAnalysis,
+    routePostReviewAnalysis,
+    routeGetCommits,
+    routePostDiffSwitch,
+    routePostPrDiffScope,
+    routePostPrSwitch,
+    routeGetPrList,
+    routeGetPrContext,
+    routeGetPrArtifactDocument,
+    routeGetPrArtifactContent,
+    routePostPrAction,
+    routePostPrViewed,
+    routeReviewMarkdownImage,
+    routeReviewImage,
+    routeGetFileContent,
+    routePostCodeNavResolve,
+    routePostCodeNavHover,
+    routeGetCodeNavFile,
+    routePostConfig,
+    routeImage,
+    routePostUpload,
+    routeGetAgents,
+    routeAgents,
+    routeGetAgentsReviewProfiles,
+    routeGetAgentsSkills,
+    routePostAgentsReviewSkills,
+    routeGetAgentsGuideInstructions,
+    routePutAgentsGuideInstructions,
+    routePostGitAdd,
+    routeGetOpenInApps,
+    routePostOpenIn,
+    routeReviewProgress,
+    routeReviewDiscussions,
+    routeDraft,
+    routeFaviconPng,
+    routeGetEditorAnnotations,
+    routePostEditorAnnotation,
+    routeEditorAnnotations,
+    routeGetPrContextStream,
+    routeExternalAnnotations,
+    routeAgentJobs,
+    routeAi,
+    routePostExit,
+    routePostFeedback,
+    routeUnknownApi,
+    routeFallback,
+  ];
+
+  const server = createRoutedServer(routes);
+  const listen = async (): ReturnType<typeof listenOnPort> => {
+    try {
+      turnPins.retain(options.gitContext);
+      return await listenOnPort(server);
+    } catch (error) {
+      turnPins.dispose();
+      throw error;
+    }
+  };
+  const { port, portSource } = await listen();
+  bound.port = port;
   // Remote sessions serve the app page compressed (#1617); start gzip (what
   // browsers ask for over plain http) now so the first load does not wait.
   if (isRemoteSession()) {
@@ -5613,7 +6495,9 @@ export const startReviewServer = async (options: {
   }
   serverUrl = buildAdvertisedUrl(port);
   agentApiUrl = `http://127.0.0.1:${port}`;
-  const exitHandler = () => agentJobs.killAll();
+  const exitHandler = (): void => {
+    agentJobs.killAll();
+  };
   process.once("exit", exitHandler);
 
   const stop = () => {
@@ -5637,7 +6521,9 @@ export const startReviewServer = async (options: {
         try {
           const result = options.onCleanup();
           if (result instanceof Promise) {
-            result.catch(() => {});
+            result.catch(() => {
+              // Intentionally empty.
+            });
           }
         } catch {
           /* best effort */
@@ -5659,7 +6545,7 @@ export const startReviewServer = async (options: {
     portSource,
     url: serverUrl,
     isRemote,
-    waitForDecision: () => decisionPromise,
+    waitForDecision: async () => await decision.promise,
     hostControl,
     stop,
   };

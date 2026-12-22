@@ -3,6 +3,8 @@ import type {
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 
+import { hasText } from "./values.ts";
+
 type SendUserMessageContent = Parameters<ExtensionAPI["sendUserMessage"]>[0];
 type SendUserMessageOptions = Parameters<ExtensionAPI["sendUserMessage"]>[1];
 type NotificationType = "info" | "warning" | "error";
@@ -64,7 +66,7 @@ const globalStore = globalThis as PlannotatorGlobal;
  */
 export const isCtxAlive = (ctx: Pick<ExtensionContext, "mode">): boolean => {
   try {
-    ctx.mode;
+    Reflect.get(ctx, "mode");
     return true;
   } catch {
     return false;
@@ -104,10 +106,10 @@ const isDifferentSession = (
   if (origin.runtimeToken && current.runtimeToken) {
     return origin.runtimeToken !== current.runtimeToken;
   }
-  if (origin.sessionId && current.sessionId) {
+  if (hasText(origin.sessionId) && hasText(current.sessionId)) {
     return origin.sessionId !== current.sessionId;
   }
-  if (origin.sessionFile && current.sessionFile) {
+  if (hasText(origin.sessionFile) && hasText(current.sessionFile)) {
     return origin.sessionFile !== current.sessionFile;
   }
   return false;
@@ -185,9 +187,9 @@ const getCurrentPiSessionLabel = (): string => {
     return "unknown";
   }
   return (
-    identity.sessionName ||
-    identity.sessionFile ||
-    identity.sessionId ||
+    (identity.sessionName ?? "") ||
+    (identity.sessionFile ?? "") ||
+    (identity.sessionId ?? "") ||
     "current active Pi session"
   );
 };

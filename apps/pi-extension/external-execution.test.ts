@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
+import { inOrder } from "./generated/ai/types.ts";
 import plannotator from "./index.ts";
 import { PLANNOTATOR_PLAN_APPROVED_CHANNEL } from "./plannotator-events.ts";
+import { at, asExtensionApi } from "./test-support.ts";
+import { required } from "./values.ts";
 
 const tempDirs: string[] = [];
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -70,8 +74,8 @@ const createHarness = (cwd: string) => {
     }) => tools.set(tool.name, tool),
     getFlag: () => true,
     getActiveTools: () => [...state.activeTools],
-    setActiveTools: (tools: string[]) => {
-      state.activeTools = [...tools];
+    setActiveTools: (next: string[]) => {
+      state.activeTools = [...next];
     },
     getThinkingLevel: () => state.thinkingLevel,
     setThinkingLevel: (level: string) => {
@@ -79,7 +83,7 @@ const createHarness = (cwd: string) => {
     },
     setModel: async (model: { provider: string; id: string }) => {
       state.selectedModel = model;
-      return true;
+      return await Promise.resolve(true);
     },
     appendEntry: (type: string, data: unknown) => entries.push({ type, data }),
     sendMessage: () => {},
@@ -124,31 +128,38 @@ const createHarness = (cwd: string) => {
     sentUserMessages,
     state,
     async startSession(): Promise<void> {
-      plannotator(pi as never);
-      for (const handler of handlers.get("session_start") ?? []) {
+      void plannotator(asExtensionApi(pi));
+      for await (const handler of inOrder(
+        handlers.get("session_start") ?? []
+      )) {
         await handler({ reason: "startup" }, ctx);
       }
     },
-    submitPlan(filePath: string) {
-      return tools
-        .get("plannotator_submit_plan")!
-        .execute("call-1", { filePath }, undefined, undefined, ctx);
+    async submitPlan(filePath: string) {
+      return await required(tools.get("plannotator_submit_plan")).execute(
+        "call-1",
+        { filePath },
+        undefined,
+        undefined,
+        ctx
+      );
     },
     async endAgentTurn(): Promise<void> {
-      for (const handler of handlers.get("agent_end") ?? []) {
+      for await (const handler of inOrder(handlers.get("agent_end") ?? [])) {
         await handler({ messages: [] }, ctx);
       }
       // The automatic-execution continuation is scheduled on a macrotask.
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      await delay(0);
     },
   };
 };
 
 const writePlannotatorConfig = (cwd: string, config: unknown): void => {
-  mkdirSync(join(cwd, ".pi"), { recursive: true });
-  writeFileSync(join(cwd, ".pi", "plannotator.json"), JSON.stringify(config));
+  mkdirSync(path.join(cwd, ".pi"), { recursive: true });
+  writeFileSync(
+    path.join(cwd, ".pi", "plannotator.json"),
+    JSON.stringify(config)
+  );
 };
 
 const PLAN_CONTENT = "# Plan\n\n- [ ] Implement the change\n";
@@ -165,17 +176,14 @@ describe("external plan execution", () => {
         },
       },
     });
-    writeFileSync(join(cwd, "PLAN.md"), PLAN_CONTENT);
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN_CONTENT);
 
     const harness = createHarness(cwd);
     await harness.startSession();
-    const result = (await harness.submitPlan("PLAN.md")) as {
-      details: { approved: boolean; handedOff?: boolean };
-      terminate?: boolean;
-    };
+    const result = await harness.submitPlan("PLAN.md");
 
-    expect(result.details).toEqual({ approved: true, handedOff: true });
-    expect(result.terminate).toBe(true);
+    expect(at(result, "details")).toEqual({ approved: true, handedOff: true });
+    expect(at(result, "terminate")).toBe(true);
     expect(harness.emitted).toContainEqual({
       channel: PLANNOTATOR_PLAN_APPROVED_CHANNEL,
       payload: {
@@ -216,17 +224,14 @@ describe("external plan execution", () => {
         },
       },
     });
-    writeFileSync(join(cwd, "PLAN.md"), PLAN_CONTENT);
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN_CONTENT);
 
     const harness = createHarness(cwd);
     await harness.startSession();
-    const result = (await harness.submitPlan("PLAN.md")) as {
-      details: { approved: boolean; handedOff?: boolean };
-      terminate?: boolean;
-    };
+    const result = await harness.submitPlan("PLAN.md");
 
-    expect(result.details).toEqual({ approved: true });
-    expect(result.terminate).toBe(true);
+    expect(at(result, "details")).toEqual({ approved: true });
+    expect(at(result, "terminate")).toBe(true);
     expect(
       harness.emitted.some(
         (event) => event.channel === PLANNOTATOR_PLAN_APPROVED_CHANNEL
@@ -243,9 +248,7 @@ describe("external plan execution", () => {
     const persisted = harness.entries.filter(
       (entry) => entry.type === "plannotator"
     );
-    expect((persisted.at(-1)?.data as { phase?: string })?.phase).toBe(
-      "executing"
-    );
+    expect(at(persisted.at(-1)?.data, "phase")).toBe("executing");
 
     await harness.endAgentTurn();
     expect(harness.sentUserMessages).toEqual([

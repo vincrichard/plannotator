@@ -9,9 +9,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
+import { inOrder, requireRecord } from "./generated/ai/types.ts";
 import plannotator from "./index.ts";
+import { requireText, asExtensionApi } from "./test-support.ts";
+import { required } from "./values.ts";
 
 /**
  * Extension-level coverage for the todo-provider mirror: proves the plan
@@ -27,7 +30,7 @@ let originalPiTodoPath: string | undefined;
 let originalTodoProviderEnv: string | undefined;
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -35,7 +38,7 @@ const makeTempDir = (prefix: string): string => {
 /** Restore an env var to its pre-test value instead of deleting ambient state. */
 const restoreEnv = (name: string, value: string | undefined): void => {
   if (value === undefined) {
-    delete process.env[name];
+    Reflect.deleteProperty(process.env, name);
   } else {
     process.env[name] = value;
   }
@@ -107,7 +110,7 @@ const createHarness = (cwd: string) => {
     setThinkingLevel: (level: string) => {
       state.thinkingLevel = level;
     },
-    setModel: async () => true,
+    setModel: async () => await Promise.resolve(true),
     appendEntry: () => {},
     sendMessage: () => {},
     sendUserMessage: () => {},
@@ -147,23 +150,33 @@ const createHarness = (cwd: string) => {
     notifications,
     widgets,
     async startSession(): Promise<void> {
-      plannotator(pi as never);
-      for (const handler of handlers.get("session_start") ?? []) {
+      void plannotator(asExtensionApi(pi));
+      for await (const handler of inOrder(
+        handlers.get("session_start") ?? []
+      )) {
         await handler({ reason: "startup" }, ctx);
       }
     },
-    submitPlan(filePath: string) {
-      return tools
-        .get("plannotator_submit_plan")!
-        .execute("call-1", { filePath }, undefined, undefined, ctx);
+    async submitPlan(filePath: string) {
+      return await required(tools.get("plannotator_submit_plan")).execute(
+        "call-1",
+        { filePath },
+        undefined,
+        undefined,
+        ctx
+      );
     },
-    markStepDone(step: number) {
-      return tools
-        .get("plannotator_mark_done")!
-        .execute("call-2", { step }, undefined, undefined, ctx);
+    async markStepDone(step: number) {
+      return await required(tools.get("plannotator_mark_done")).execute(
+        "call-2",
+        { step },
+        undefined,
+        undefined,
+        ctx
+      );
     },
     async endTurn(text: string): Promise<void> {
-      for (const handler of handlers.get("turn_end") ?? []) {
+      for await (const handler of inOrder(handlers.get("turn_end") ?? [])) {
         await handler(
           { message: { role: "assistant", content: [{ type: "text", text }] } },
           ctx
@@ -179,44 +192,32 @@ const createHarness = (cwd: string) => {
 
 const PLAN_CONTENT = "# Plan\n\n- [ ] First step\n- [ ] Second step\n";
 
-const readTodos = (
-  todosDir: string
-): {
-  title: string;
-  status: string;
-  tags: string[];
-  assigned_to_session?: string;
-}[] => {
+const readTodos = (todosDir: string): Record<string, unknown>[] => {
   if (!existsSync(todosDir)) {
     return [];
   }
   return readdirSync(todosDir)
     .filter((entry) => entry.endsWith(".md"))
     .map((entry) => {
-      const content = readFileSync(join(todosDir, entry), "utf-8");
+      const content = readFileSync(path.join(todosDir, entry), "utf-8");
       const end = content.indexOf("\n}");
-      return JSON.parse(content.slice(0, end + 2)) as {
-        title: string;
-        status: string;
-        tags: string[];
-        assigned_to_session?: string;
-      };
+      return requireRecord(JSON.parse(content.slice(0, end + 2)));
     });
 };
 
 describe("plan execution mirrors into a detected todo provider", () => {
   test("approving a plan writes the checklist to .pi/todos", async () => {
     const cwd = makeTempDir("plannotator-todo-sync-");
-    const todosDir = join(cwd, ".pi", "todos");
+    const todosDir = path.join(cwd, ".pi", "todos");
     mkdirSync(todosDir, { recursive: true });
-    writeFileSync(join(cwd, "PLAN.md"), PLAN_CONTENT);
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN_CONTENT);
 
     const harness = createHarness(cwd);
     await harness.startSession();
     await harness.submitPlan("PLAN.md");
 
     const todos = readTodos(todosDir);
-    expect(todos.map((todo) => todo.title).sort()).toEqual([
+    expect(todos.map((todo) => requireText(todo.title)).toSorted()).toEqual([
       "1. First step",
       "2. Second step",
     ]);
@@ -232,9 +233,9 @@ describe("plan execution mirrors into a detected todo provider", () => {
 
   test("marking a step during execution persists only that step", async () => {
     const cwd = makeTempDir("plannotator-todo-sync-");
-    const todosDir = join(cwd, ".pi", "todos");
+    const todosDir = path.join(cwd, ".pi", "todos");
     mkdirSync(todosDir, { recursive: true });
-    const planPath = join(cwd, "PLAN.md");
+    const planPath = path.join(cwd, "PLAN.md");
     writeFileSync(planPath, PLAN_CONTENT);
 
     const harness = createHarness(cwd);
@@ -254,9 +255,9 @@ describe("plan execution mirrors into a detected todo provider", () => {
 
   test("a DONE marker closes the matching todo and persists the plan", async () => {
     const cwd = makeTempDir("plannotator-todo-sync-");
-    const todosDir = join(cwd, ".pi", "todos");
+    const todosDir = path.join(cwd, ".pi", "todos");
     mkdirSync(todosDir, { recursive: true });
-    const planPath = join(cwd, "PLAN.md");
+    const planPath = path.join(cwd, "PLAN.md");
     writeFileSync(planPath, PLAN_CONTENT);
 
     const harness = createHarness(cwd);
@@ -276,9 +277,9 @@ describe("plan execution mirrors into a detected todo provider", () => {
 
   test("keeps the progress widget even while mirroring", async () => {
     const cwd = makeTempDir("plannotator-todo-sync-");
-    const todosDir = join(cwd, ".pi", "todos");
+    const todosDir = path.join(cwd, ".pi", "todos");
     mkdirSync(todosDir, { recursive: true });
-    writeFileSync(join(cwd, "PLAN.md"), PLAN_CONTENT);
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN_CONTENT);
 
     const harness = createHarness(cwd);
     await harness.startSession();
@@ -293,7 +294,7 @@ describe("plan execution mirrors into a detected todo provider", () => {
     // ...and the provider actually received the same two steps, not just
     // an empty or partial mirror running alongside an unaffected widget.
     const todos = readTodos(todosDir);
-    expect(todos.map((todo) => todo.title).sort()).toEqual([
+    expect(todos.map((todo) => requireText(todo.title)).toSorted()).toEqual([
       "1. First step",
       "2. Second step",
     ]);
@@ -304,7 +305,7 @@ describe("plan execution mirrors into a detected todo provider", () => {
 
   test("stays widget-only when no provider is present", async () => {
     const cwd = makeTempDir("plannotator-todo-sync-");
-    writeFileSync(join(cwd, "PLAN.md"), PLAN_CONTENT);
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN_CONTENT);
 
     const harness = createHarness(cwd);
     await harness.startSession();
@@ -312,7 +313,7 @@ describe("plan execution mirrors into a detected todo provider", () => {
     await harness.endTurn("Done with one. [DONE:1]");
 
     // No .pi/todos to detect, so nothing is created and nothing warns.
-    expect(existsSync(join(cwd, ".pi", "todos"))).toBe(false);
+    expect(existsSync(path.join(cwd, ".pi", "todos"))).toBe(false);
     expect(
       harness.notifications.filter((note) => note.includes("sync failed"))
     ).toEqual([]);
@@ -324,9 +325,9 @@ describe("plan execution mirrors into a detected todo provider", () => {
 
   test("re-detects a provider that appears after the first plan", async () => {
     const cwd = makeTempDir("plannotator-todo-sync-");
-    const todosDir = join(cwd, ".pi", "todos");
-    writeFileSync(join(cwd, "PLAN.md"), PLAN_CONTENT);
-    writeFileSync(join(cwd, "SECOND.md"), "# Plan\n\n- [ ] Later step\n");
+    const todosDir = path.join(cwd, ".pi", "todos");
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN_CONTENT);
+    writeFileSync(path.join(cwd, "SECOND.md"), "# Plan\n\n- [ ] Later step\n");
 
     const harness = createHarness(cwd);
     await harness.startSession();
@@ -347,9 +348,9 @@ describe("plan execution mirrors into a detected todo provider", () => {
 
   test("a sync failure notifies once and latches while the widget keeps updating", async () => {
     const cwd = makeTempDir("plannotator-todo-sync-");
-    const todosDir = join(cwd, ".pi", "todos");
+    const todosDir = path.join(cwd, ".pi", "todos");
     mkdirSync(todosDir, { recursive: true });
-    writeFileSync(join(cwd, "PLAN.md"), PLAN_CONTENT);
+    writeFileSync(path.join(cwd, "PLAN.md"), PLAN_CONTENT);
 
     const harness = createHarness(cwd);
     await harness.startSession();

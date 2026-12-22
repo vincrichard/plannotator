@@ -32,11 +32,36 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import path from "node:path";
 
 import { deriveAnnotateHistorySlug } from "../generated/annotate-history.ts";
 import { getPlannotatorDataDir } from "../generated/data-dir.ts";
+import { jsonRecord } from "../test-support.ts";
+import { required } from "../values.ts";
 import { startAnnotateServer } from "./server-annotate.ts";
+
+const submissionsDir = (project: string, docPath: string): string =>
+  path.join(
+    getPlannotatorDataDir(),
+    "history",
+    project,
+    deriveAnnotateHistorySlug(path.resolve(docPath)),
+    "submissions"
+  );
+
+// The project name is baked into the markdown so every test gets a unique
+// content-hashed draft key — drafts live in the real data dir and identical
+// markdown across tests would collide on one draft file.
+const startServer = async (project: string, docPath: string) => {
+  const markdown = `# Doc ${project}\n\nBody\n`;
+  writeFileSync(docPath, markdown, "utf-8");
+  return await startAnnotateServer({
+    markdown,
+    filePath: docPath,
+    htmlContent: "<html></html>",
+    project,
+  });
+};
 
 describe("pi annotate server: durable submit records (#678)", () => {
   let savedPort: string | undefined;
@@ -80,38 +105,17 @@ describe("pi annotate server: durable submit records (#678)", () => {
   };
 
   afterAll(() => {
-    const historyDir = join(getPlannotatorDataDir(), "history");
+    const historyDir = path.join(getPlannotatorDataDir(), "history");
     for (const project of mintedProjects) {
-      rmSync(join(historyDir, project), { recursive: true, force: true });
+      rmSync(path.join(historyDir, project), { recursive: true, force: true });
     }
   });
 
-  const submissionsDir = (project: string, docPath: string): string =>
-    join(
-      getPlannotatorDataDir(),
-      "history",
-      project,
-      deriveAnnotateHistorySlug(resolve(docPath)),
-      "submissions"
-    );
-
-  // The project name is baked into the markdown so every test gets a unique
-  // content-hashed draft key — drafts live in the real data dir and identical
-  // markdown across tests would collide on one draft file.
-  const startServer = async (project: string, docPath: string) => {
-    const markdown = `# Doc ${project}\n\nBody\n`;
-    writeFileSync(docPath, markdown, "utf-8");
-    return await startAnnotateServer({
-      markdown,
-      filePath: docPath,
-      htmlContent: "<html></html>",
-      project,
-    });
-  };
-
   test("feedback submit writes a durable record and only then deletes the draft", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-submit-durable-"));
-    const docPath = join(dir, "doc.md");
+    const dir = mkdtempSync(
+      path.join(tmpdir(), "plannotator-pi-submit-durable-")
+    );
+    const docPath = path.join(dir, "doc.md");
     const project = uniqueProject("feedback");
     const server = await startServer(project, docPath);
 
@@ -133,16 +137,19 @@ describe("pi annotate server: durable submit records (#678)", () => {
         }),
       });
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ ok: true });
+      expect(await jsonRecord(response)).toEqual({ ok: true });
 
       // Durable record: one markdown file next to the file's version history.
       const recordDir = submissionsDir(project, docPath);
       const records = readdirSync(recordDir).filter((f) => f.endsWith(".md"));
       expect(records.length).toBe(1);
-      const content = readFileSync(join(recordDir, records[0]), "utf-8");
+      const content = readFileSync(
+        path.join(recordDir, required(records[0])),
+        "utf-8"
+      );
       expect(content).toContain("Please fix X in the second paragraph.");
       expect(content).toContain("- Decision: feedback");
-      expect(content).toContain(`- Source: ${resolve(docPath)}`);
+      expect(content).toContain(`- Source: ${path.resolve(docPath)}`);
 
       // Draft is gone AFTER the record exists.
       const draft = await fetch(`${server.url}/api/draft`);
@@ -154,8 +161,10 @@ describe("pi annotate server: durable submit records (#678)", () => {
   });
 
   test("approve with notes persists a record", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-submit-approve-"));
-    const docPath = join(dir, "notes.md");
+    const dir = mkdtempSync(
+      path.join(tmpdir(), "plannotator-pi-submit-approve-")
+    );
+    const docPath = path.join(dir, "notes.md");
     const project = uniqueProject("approve-notes");
     const server = await startServer(project, docPath);
 
@@ -172,7 +181,10 @@ describe("pi annotate server: durable submit records (#678)", () => {
       const recordDir = submissionsDir(project, docPath);
       const records = readdirSync(recordDir).filter((f) => f.endsWith(".md"));
       expect(records.length).toBe(1);
-      const content = readFileSync(join(recordDir, records[0]), "utf-8");
+      const content = readFileSync(
+        path.join(recordDir, required(records[0])),
+        "utf-8"
+      );
       expect(content).toContain("LGTM, but rename the helper.");
       expect(content).toContain("- Decision: approved (with notes)");
     } finally {
@@ -203,7 +215,7 @@ describe("pi annotate server: durable submit records (#678)", () => {
       });
       expect(response.status).toBe(200);
       expect(
-        existsSync(join(getPlannotatorDataDir(), "history", lastProject))
+        existsSync(path.join(getPlannotatorDataDir(), "history", lastProject))
       ).toBe(false);
     } finally {
       lastServer.stop();
@@ -227,7 +239,7 @@ describe("pi annotate server: durable submit records (#678)", () => {
       });
       expect(response.status).toBe(200);
       expect(
-        existsSync(join(getPlannotatorDataDir(), "history", urlProject))
+        existsSync(path.join(getPlannotatorDataDir(), "history", urlProject))
       ).toBe(false);
     } finally {
       urlServer.stop();
@@ -235,8 +247,10 @@ describe("pi annotate server: durable submit records (#678)", () => {
   });
 
   test("a malformed feedback body degrades to legacy behavior, never a 500", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-submit-malformed-"));
-    const docPath = join(dir, "doc.md");
+    const dir = mkdtempSync(
+      path.join(tmpdir(), "plannotator-pi-submit-malformed-")
+    );
+    const docPath = path.join(dir, "doc.md");
     const project = uniqueProject("malformed");
     const server = await startServer(project, docPath);
 
@@ -265,8 +279,10 @@ describe("pi annotate server: durable submit records (#678)", () => {
 
   test("annotateHistory disabled: no content is written and the draft is deleted (legacy behavior)", async () => {
     process.env.PLANNOTATOR_ANNOTATE_HISTORY = "0";
-    const dir = mkdtempSync(join(tmpdir(), "plannotator-pi-submit-optout-"));
-    const docPath = join(dir, "doc.md");
+    const dir = mkdtempSync(
+      path.join(tmpdir(), "plannotator-pi-submit-optout-")
+    );
+    const docPath = path.join(dir, "doc.md");
     const project = uniqueProject("opt-out");
     const server = await startServer(project, docPath);
 
@@ -290,7 +306,7 @@ describe("pi annotate server: durable submit records (#678)", () => {
       // The opt-out means "no annotate content in the data dir": no version
       // snapshot AND no submission record — the project dir never appears.
       expect(
-        existsSync(join(getPlannotatorDataDir(), "history", project))
+        existsSync(path.join(getPlannotatorDataDir(), "history", project))
       ).toBe(false);
       // Legacy behavior preserved: the draft is still deleted on submit.
       const draft = await fetch(`${server.url}/api/draft`);

@@ -17,13 +17,16 @@
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, relative, resolve } from "node:path";
+import path from "node:path";
 
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { Type } from "@earendil-works/pi-ai";
 import type {
   ExtensionAPI,
+  BeforeAgentStartEventResult,
   ExtensionContext,
+  SessionEntry,
+  ToolCallEventResult,
 } from "@earendil-works/pi-coding-agent";
 import { Key } from "@earendil-works/pi-tui";
 
@@ -82,7 +85,10 @@ import {
   plannotatorToolArgs,
   plannotatorToolOpenedText,
 } from "./generated/plannotator-tool.ts";
-import type { PlannotatorTarget } from "./generated/plannotator-tool.ts";
+import type {
+  PlannotatorTarget,
+  PlannotatorToolInput,
+} from "./generated/plannotator-tool.ts";
 import { setupPiInbox } from "./inbox.ts";
 import { detectPiHost, setPiHost } from "./pi-host.ts";
 import { createPiSessionBridgeHub } from "./pi-session-bridge.ts";
@@ -133,6 +139,7 @@ import {
   stripPlanningOnlyTools,
 } from "./tool-scope.ts";
 import type { Phase } from "./tool-scope.ts";
+import { asRecord, hasText, isList, isRecord, required } from "./values.ts";
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -140,16 +147,14 @@ type PlannotatorPromptsModule = typeof import("./generated/prompts.ts");
 
 let promptsModulePromise: Promise<PlannotatorPromptsModule> | undefined;
 
-const loadPlannotatorPrompts = (): Promise<PlannotatorPromptsModule> => {
-  if (!promptsModulePromise) {
-    promptsModulePromise = import("./generated/prompts.ts").catch(
-      (error: unknown) => {
-        promptsModulePromise = undefined;
-        throw error;
-      }
-    );
+const loadPlannotatorPrompts = async (): Promise<PlannotatorPromptsModule> => {
+  promptsModulePromise ??= import("./generated/prompts.ts");
+  try {
+    return await promptsModulePromise;
+  } catch (error) {
+    promptsModulePromise = undefined;
+    throw error;
   }
-  return promptsModulePromise;
 };
 
 const loadAnnotateCommandModules = async () => {
@@ -395,7 +400,6 @@ const sendUserMessageWithCurrentSessionFallback = (
 
   try {
     pi.sendUserMessage(content, options);
-    return;
   } catch (error) {
     if (
       trySendUserMessageToDifferentCurrentSession(
@@ -465,7 +469,8 @@ const planSubmittedForReviewText = (
   version: number | undefined,
   revised: boolean
 ): string => {
-  const label = version && version > 0 ? ` as version ${version}` : "";
+  const label =
+    version !== undefined && version > 0 ? ` as version ${version}` : "";
   const opening = revised
     ? `Revised plan ${filePath} pushed into the open Plannotator review${label}.`
     : `Plan ${filePath} submitted for review in Plannotator${label}.`;
@@ -499,6 +504,589 @@ export const approvedPlanSection = (
     ? `\n\n**${filePath} has changed since the reviewer saw it.** Those edits were NOT reviewed: do not execute them, and do not re-read ${filePath} for the plan. If you still want those changes, stop and tell the user so they can return to plan mode and you can resubmit the plan for review.`
     : "";
   return `## Approved plan\n\nThis is the exact plan text the reviewer approved. Execute it as written here, not from the file.${drift}\n\n${fence}markdown\n${approvedPlan.replace(/\n$/u, "")}\n${fence}`;
+};
+
+/** Annotate arguments, from `parseAnnotateArgs` (slash command) or the tool's call. */
+interface AnnotateRequest {
+  filePath: string;
+  rawFilePath: string;
+  gate: boolean;
+  renderHtml: boolean;
+  renderMarkdown: boolean;
+  noJina: boolean;
+  app: boolean;
+  static: boolean;
+  /**
+   * The tool's list target: several files as ONE review (a bundle), in
+   * this order. Every entry must be an existing file named by its path.
+   */
+  targets?: string[];
+}
+
+type AnnotateModules = Awaited<ReturnType<typeof loadAnnotateCommandModules>>;
+
+interface Refusal {
+  ok: false;
+  error: string;
+}
+
+interface AnnotateTarget {
+  ok: true;
+  filePath: string;
+  rawFilePath: string;
+  /** Several files as one review, in this order. */
+  bundleFiles?: AnnotateBundleFile[];
+}
+
+const refuse = (error: string): Refusal => ({ ok: false, error });
+
+/**
+ * What the arguments name. Tolerant (#1182): when the whole argument string
+ * names nothing, probe each token; exactly one existing target proceeds,
+ * several is an error, several unresolvable words get an actionable message
+ * instead of "File not found: the". Bare directory names only count in the
+ * sole-arg pre-pass, and unrecognized dash-prefixed tokens disable tolerance
+ * so a typo'd flag errors the way it always did. Several existing file paths
+ * (every word one) open as one review, in the typed order: the shared bundle
+ * rule, same as the CLI.
+ */
+const selectAnnotateTarget = (
+  modules: AnnotateModules,
+  request: AnnotateRequest,
+  cwd: string,
+  tolerant: boolean
+): AnnotateTarget | Refusal => {
+  const { filePath, rawFilePath } = request;
+  const probeToken = (token: string) =>
+    modules.probeAnnotateToken(token, cwd, { bareDirectories: false });
+  const bundleProbes = {
+    bundlePath: (token: string) => modules.probeAnnotateBundlePath(token, cwd),
+    pathExists: (token: string) => modules.annotatePathExists(token, cwd),
+  };
+  const openBundle = (files: { value: string }[]): AnnotateTarget | Refusal => {
+    const checked = modules.resolveAnnotateBundleFiles(
+      files.map((file) => file.value),
+      { convertHtml: request.renderMarkdown }
+    );
+    return checked.ok
+      ? { ok: true, filePath, rawFilePath, bundleFiles: checked.files }
+      : refuse(checked.message);
+  };
+  if (request.targets) {
+    // The tool's list: the same shared selection, but only a bundle may
+    // open from it (never fewer files than the agent named).
+    const selection = modules.selectAnnotateTokenTarget(
+      request.targets,
+      probeToken,
+      bundleProbes
+    );
+    if (selection.kind === "missing") {
+      return refuse(
+        modules.buildMissingAnnotateFilesMessage(selection.missing)
+      );
+    }
+    if (selection.kind !== "bundle") {
+      return refuse(
+        `A list target opens several files as one review, so every entry must be an existing file named by its path (no folders, URLs or bare names): ${request.targets.join(", ")}`
+      );
+    }
+    return openBundle(selection.files);
+  }
+  const asTyped: AnnotateTarget = { ok: true, filePath, rawFilePath };
+  if (!tolerant || modules.annotateInputNamesExistingTarget(rawFilePath, cwd)) {
+    return asTyped;
+  }
+  const selection = modules.selectAnnotateTokenTarget(
+    rawFilePath,
+    probeToken,
+    bundleProbes
+  );
+  if (selection.kind === "missing") {
+    // A list of files with a typo: never review fewer than named.
+    return refuse(modules.buildMissingAnnotateFilesMessage(selection.missing));
+  }
+  if (selection.kind === "bundle") {
+    return openBundle(selection.files);
+  }
+  if (selection.kind === "single") {
+    const { value } = selection.candidate;
+    return { ok: true, filePath: value, rawFilePath: value };
+  }
+  if (selection.kind === "multiple") {
+    return refuse(
+      modules.buildAmbiguousAnnotateArgsMessage(selection.candidates, {
+        bundleHint: true,
+      })
+    );
+  }
+  if (selection.kind === "none" && selection.words.length > 1) {
+    // Content flags only; --gate is transport for this
+    // invocation, not a property of the target.
+    const flags = [
+      ...(request.renderMarkdown ? ["--markdown"] : []),
+      ...(request.noJina ? ["--no-jina"] : []),
+      ...(request.renderHtml ? ["--render-html"] : []),
+    ];
+    return refuse(
+      modules.buildUnresolvedAnnotateArgsMessage({
+        words: selection.words,
+        flags,
+      })
+    );
+  }
+  // "flagged" (unrecognized dash tokens) or a single unresolvable
+  // word falls through to the existing pipeline so its specific
+  // errors stay verbatim.
+  return asTyped;
+};
+
+/** The document (or folder, bundle, live app) an annotate session opens on. */
+interface AnnotateSource {
+  ok: true;
+  markdown: string;
+  absolutePath: string;
+  mode?: "annotate-folder" | "annotate-app" | "annotate-bundle";
+  rawHtml?: string;
+  folderPath?: string;
+  sourceInfo?: string;
+  sourceConverted?: boolean;
+  liveTargetUrl?: string;
+}
+
+/**
+ * Live app detection (shared probe: same 3s timeout, same
+ * "< 500 + HTML + same loopback origin" gate as the Bun CLI). Null means the
+ * static conversion pipeline handles the URL.
+ */
+const probeLiveApp = async (
+  ctx: ExtensionContext,
+  filePath: string,
+  flags: { app: boolean; static: boolean }
+): Promise<AnnotateSource | Refusal | null> => {
+  const {
+    LIVE_APP_REMOTE_MESSAGE,
+    LIVE_APP_REQUIRES_HTTP_MESSAGE,
+    LIVE_APP_REQUIRES_LOOPBACK_MESSAGE,
+    buildForceAppFailureMessage,
+    buildLiveProbeFallbackNotice,
+    classifyLiveAppCandidate,
+    probeLiveAppTarget,
+  } = await import("./generated/live-probe.ts");
+  const { parsed: parsedUrl, loopback } = classifyLiveAppCandidate(filePath);
+
+  if (flags.app && !loopback) {
+    return refuse(LIVE_APP_REQUIRES_LOOPBACK_MESSAGE);
+  }
+  if (flags.app && parsedUrl?.protocol === "https:") {
+    // The live proxy is http-only.
+    return refuse(LIVE_APP_REQUIRES_HTTP_MESSAGE);
+  }
+  if (!loopback || parsedUrl?.protocol !== "http:" || flags.static) {
+    return null;
+  }
+
+  const probe = await probeLiveAppTarget(filePath, parsedUrl);
+  if (probe.liveEligible) {
+    // Remote hard-off (layer 1 of 2; the server throw in
+    // server-annotate.ts backstops it): a live proxy relays
+    // the user's authenticated dev app, and a remote Pi
+    // session is reachable beyond loopback.
+    if (isRemoteSession()) {
+      return refuse(LIVE_APP_REMOTE_MESSAGE);
+    }
+    ctx.ui.notify(`Live app: ${filePath}`, "info");
+    return {
+      ok: true,
+      markdown: "",
+      absolutePath: filePath,
+      mode: "annotate-app",
+      sourceInfo: filePath,
+      liveTargetUrl: filePath,
+    };
+  }
+  if (flags.app) {
+    return refuse(buildForceAppFailureMessage(filePath, probe));
+  }
+  if (probe.probeError !== null) {
+    // A dev server still starting up probes as unreachable;
+    // say so instead of silently downgrading to static.
+    ctx.ui.notify(
+      buildLiveProbeFallbackNotice(filePath, probe.probeError),
+      "info"
+    );
+  }
+  return null;
+};
+
+const loadUrlSource = async (
+  ctx: ExtensionContext,
+  filePath: string,
+  request: AnnotateRequest
+): Promise<AnnotateSource | Refusal> => {
+  const live = await probeLiveApp(ctx, filePath, request);
+  if (live) {
+    return live;
+  }
+  const useJina = resolveUseJina(request.noJina, loadConfig());
+  ctx.ui.notify(
+    `Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}...`,
+    "info"
+  );
+  try {
+    const { isConvertedSource, urlToMarkdown } =
+      await import("./generated/url-to-markdown.ts");
+    const { markdown, source } = await urlToMarkdown(filePath, { useJina });
+    return {
+      ok: true,
+      markdown,
+      absolutePath: filePath,
+      sourceInfo: filePath,
+      sourceConverted: isConvertedSource(source),
+    };
+  } catch (error) {
+    return refuse(
+      `Failed to fetch URL: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
+
+const loadLocalSource = async (
+  modules: AnnotateModules,
+  ctx: ExtensionContext,
+  target: AnnotateTarget,
+  renderMarkdown: boolean
+): Promise<AnnotateSource | Refusal> => {
+  const { filePath, rawFilePath } = target;
+  // Pick the interpretation of the user input that actually exists:
+  // stripped form first (reference-mode primary), literal as fallback
+  // for scoped-package-style names. Falls back to the stripped form
+  // for the error message if neither exists.
+  const resolvedCandidate = modules.resolveAtReference(rawFilePath, (c) =>
+    existsSync(modules.resolveUserPath(c, ctx.cwd))
+  );
+  if (resolvedCandidate === null) {
+    return refuse(
+      `File not found: ${modules.resolveUserPath(filePath, ctx.cwd)}`
+    );
+  }
+  const absolutePath = modules.resolveUserPath(resolvedCandidate, ctx.cwd);
+
+  let isFolder: boolean;
+  try {
+    isFolder = statSync(absolutePath).isDirectory();
+  } catch {
+    return refuse(`Cannot access: ${absolutePath}`);
+  }
+
+  if (isFolder) {
+    if (
+      !modules.hasMarkdownFiles(
+        absolutePath,
+        modules.FILE_BROWSER_EXCLUDED,
+        modules.getAnnotatableDocRegex()
+      )
+    ) {
+      return refuse(
+        `No annotatable files (markdown, plain-text, config, or HTML) found in ${absolutePath}`
+      );
+    }
+    ctx.ui.notify(`Opening annotation UI for folder ${filePath}...`, "info");
+    return {
+      ok: true,
+      markdown: "",
+      absolutePath,
+      folderPath: absolutePath,
+      mode: "annotate-folder",
+    };
+  }
+  if (/\.html?$/iu.test(absolutePath)) {
+    const html = readFileSync(absolutePath, "utf-8");
+    const sourceInfo = path.basename(absolutePath);
+    if (!renderMarkdown) {
+      ctx.ui.notify(`Opening annotation UI for ${filePath}...`, "info");
+      return {
+        ok: true,
+        markdown: "",
+        rawHtml: html,
+        absolutePath,
+        sourceInfo,
+      };
+    }
+    const { htmlToMarkdown } = await import("./generated/html-to-markdown.ts");
+    const markdown = htmlToMarkdown(html);
+    ctx.ui.notify(`Opening annotation UI for ${filePath}...`, "info");
+    return {
+      ok: true,
+      markdown,
+      absolutePath,
+      sourceInfo,
+      sourceConverted: true,
+    };
+  }
+  if (!modules.isAnnotatableTextPath(absolutePath)) {
+    return refuse(
+      `File type not supported. Supported types: ${modules.getAnnotatableExtensionsHint()}`
+    );
+  }
+  if (statSync(absolutePath).size > modules.MAX_ANNOTATABLE_FILE_BYTES) {
+    return refuse(`File too large to annotate (max 2MB): ${absolutePath}`);
+  }
+  const markdown = readFileSync(absolutePath, "utf-8");
+  ctx.ui.notify(`Opening annotation UI for ${filePath}...`, "info");
+  return { ok: true, markdown, absolutePath };
+};
+
+const loadAnnotateSource = async (
+  modules: AnnotateModules,
+  ctx: ExtensionContext,
+  target: AnnotateTarget,
+  request: AnnotateRequest
+): Promise<AnnotateSource | Refusal> => {
+  const { bundleFiles, filePath } = target;
+  const isUrl = !bundleFiles && /^https?:\/\//iu.test(filePath);
+
+  // --app is contracted to fail loudly whenever it cannot apply; a
+  // file or folder target silently swallowing it would hide the
+  // flag's typo'd use (same contract as the Bun CLI).
+  if (!isUrl && request.app) {
+    const { LIVE_APP_REQUIRES_URL_MESSAGE } =
+      await import("./generated/live-probe.ts");
+    return refuse(LIVE_APP_REQUIRES_URL_MESSAGE);
+  }
+
+  if (bundleFiles) {
+    ctx.ui.notify(
+      `Opening annotation UI for ${bundleFiles.length} files...`,
+      "info"
+    );
+    // The deepest directory holding every file stands in for the
+    // session's path; the files ride the server's `bundleFiles`.
+    return {
+      ok: true,
+      markdown: "",
+      absolutePath: modules.annotateBundleRoot(
+        bundleFiles.map((file) => file.path)
+      ),
+      mode: "annotate-bundle",
+    };
+  }
+  return isUrl
+    ? await loadUrlSource(ctx, filePath, request)
+    : await loadLocalSource(modules, ctx, target, request.renderMarkdown);
+};
+
+const annotateFileHeader = (bundle: boolean, folder: boolean): string => {
+  if (bundle) {
+    return "Files";
+  }
+  return folder ? "Folder" : "File";
+};
+
+const isPhase = (value: unknown): value is Phase =>
+  value === "idle" || value === "planning" || value === "executing";
+
+/** Any recorded level: Pi clamps one the running model does not support. */
+const isThinkingLevel = (value: unknown): value is ThinkingLevel =>
+  typeof value === "string";
+
+const readSavedState = (value: unknown): SavedPhaseState | undefined => {
+  const saved = asRecord(value);
+  if (!saved || !isThinkingLevel(saved.thinkingLevel)) {
+    return undefined;
+  }
+  const { model, thinkingLevel } = saved;
+  return isRecord(model) &&
+    typeof model.provider === "string" &&
+    typeof model.id === "string"
+    ? { model: { provider: model.provider, id: model.id }, thinkingLevel }
+    : { thinkingLevel };
+};
+
+const readRecordedState = (
+  value: unknown
+): Partial<PersistedPlannotatorState> | undefined => {
+  const data = asRecord(value);
+  if (!data) {
+    return undefined;
+  }
+  const savedState = readSavedState(data.savedState);
+  return {
+    ...(isPhase(data.phase) ? { phase: data.phase } : {}),
+    ...(typeof data.lastSubmittedPath === "string"
+      ? { lastSubmittedPath: data.lastSubmittedPath }
+      : {}),
+    ...(savedState ? { savedState } : {}),
+    ...(isList(data.phaseAddedTools)
+      ? {
+          phaseAddedTools: data.phaseAddedTools.filter(
+            (tool) => typeof tool === "string"
+          ),
+        }
+      : {}),
+    framingDelivered: data.framingDelivered === true,
+    idleNoticePending: data.idleNoticePending === true,
+  };
+};
+
+/** The data of the last custom entry of this type on the session path. */
+const lastCustomData = (entries: SessionEntry[], customType: string): unknown =>
+  entries
+    .flatMap((entry) =>
+      entry.type === "custom" && entry.customType === customType ? [entry] : []
+    )
+    .at(-1)?.data;
+
+/** The messages after the last `plannotator-execute` entry (all, without one). */
+const messagesSinceExecution = (entries: SessionEntry[]) => {
+  const executeIndex = entries.findLastIndex(
+    (entry) =>
+      "customType" in entry && entry.customType === "plannotator-execute"
+  );
+  return entries
+    .slice(executeIndex + 1)
+    .flatMap((entry) => (entry.type === "message" ? [entry.message] : []));
+};
+
+/** The step a `plannotator_mark_done` result completed, if that is what this message is. */
+const markedDoneStep = (message: unknown): unknown => {
+  const result = asRecord(message);
+  const details = asRecord(result?.details);
+  return result?.role === "toolResult" &&
+    result.toolName === PLAN_MARK_DONE_TOOL &&
+    details?.completed === true
+    ? details.step
+    : undefined;
+};
+
+const TODO_LIST_VARIABLE = `\${todoList}`;
+
+const framingMessage = (content: string, phase: Phase) => ({
+  message: {
+    customType: "plannotator-framing",
+    content,
+    display: false,
+    details: { phase },
+  },
+});
+
+const todoMessage = (todoStatus: string | null) =>
+  hasText(todoStatus)
+    ? {
+        message: {
+          customType: "plannotator-context",
+          content: todoStatus,
+          display: false,
+        },
+      }
+    : undefined;
+
+interface PlanToolResult {
+  content: { type: "text"; text: string }[];
+  details: Record<string, unknown>;
+  terminate?: boolean;
+}
+
+const planToolResult = (
+  text: string,
+  details: Record<string, unknown>,
+  terminate = false
+): PlanToolResult => ({
+  content: [{ type: "text", text }],
+  details,
+  ...(terminate ? { terminate } : {}),
+});
+
+/** The plan file `plannotator_submit_plan` names, or why it cannot be reviewed. */
+const readSubmittedPlan = (
+  requestedPath: string | undefined,
+  cwd: string
+): { ok: true; inputPath: string; planContent: string } | Refusal => {
+  const inputPath = requestedPath?.trim();
+  if (!hasText(inputPath)) {
+    return refuse(
+      `Error: ${PLAN_SUBMIT_TOOL} requires a filePath argument pointing to your markdown plan file (e.g. "PLAN.md" or "plans/auth.md").`
+    );
+  }
+  if (!isPlanWritePathAllowed(inputPath, cwd)) {
+    return refuse(
+      `Error: plan file must be a markdown file (.md or .mdx) inside the working directory. Rejected: ${inputPath}`
+    );
+  }
+  const fullPath = path.resolve(cwd, inputPath);
+  try {
+    if (!statSync(fullPath).isFile()) {
+      return refuse(
+        `Error: ${inputPath} is not a regular file. Write your plan to a markdown file first, then call ${PLAN_SUBMIT_TOOL} with its path.`
+      );
+    }
+  } catch {
+    return refuse(
+      `Error: ${inputPath} does not exist. Write your plan using the write tool first, then call ${PLAN_SUBMIT_TOOL} again.`
+    );
+  }
+  let planContent: string;
+  try {
+    planContent = readFileSync(fullPath, "utf-8");
+  } catch (error) {
+    return refuse(
+      `Error: failed to read ${inputPath}: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  if (planContent.trim().length === 0) {
+    return refuse(
+      `Error: ${inputPath} is empty. Write your plan first, then call ${PLAN_SUBMIT_TOOL} again.`
+    );
+  }
+  return { ok: true, inputPath, planContent };
+};
+
+/**
+ * A user-supplied phases.planning.activeTools replaces the built-in list
+ * wholesale, so union the submit tool back in: the planning system prompt
+ * instructs the model to call it, and without it the phase is a dead end.
+ * It still flows through phaseAddedTools, so it is released on phase exit
+ * like any other addition (and is skipped if already active).
+ */
+const withPhaseTool = (
+  phase: "planning" | "executing",
+  configuredTools: string[]
+): string[] => {
+  const tool = phase === "planning" ? PLAN_SUBMIT_TOOL : PLAN_MARK_DONE_TOOL;
+  return configuredTools.includes(tool)
+    ? configuredTools
+    : [...configuredTools, tool];
+};
+
+/** The id of the Pi session that owns a review; list/close only see their own. */
+const ownerOf = (ctx: ExtensionContext): string | undefined => {
+  try {
+    return ctx.sessionManager.getSessionId();
+  } catch {
+    return undefined;
+  }
+};
+
+/** A decision message for the agent: the heading naming subject, id and outcome, then the prompt. */
+const withDecisionHeading = (
+  review: PiOpenReview,
+  outcome: string,
+  body: string
+): string =>
+  `${plannotatorDecisionHeading(review.subject, review.id, outcome, review.target)}\n\n${body}`;
+
+/** Close a review nobody can deliver a decision for. */
+const closeOrphanedPlanReview = (session: PlanReviewBrowserSession): void => {
+  try {
+    // A tab that already loaded learns the review closed.
+    session.closeKeepingDraft?.();
+  } catch {
+    // Best effort, as below.
+  }
+  try {
+    session.stop();
+  } catch {
+    // Best effort: nothing was delivered through it.
+  }
 };
 
 export default function plannotator(
@@ -538,6 +1126,8 @@ export default function plannotator(
    */
   const openReviews = getProcessPiReviewRegistry();
   let phase: Phase = "idle";
+  const isPlanning = (): boolean => phase === "planning";
+  const isExecuting = (): boolean => phase === "executing";
   registerPlannotatorEventListeners(pi, {
     handlePlanMode: async (mode, ctx) => {
       if (mode === "status") {
@@ -612,7 +1202,7 @@ export default function plannotator(
    * for the session, so the tool list (part of the prompt prefix) stays put.
    */
   let agentToolActivationSettled = false;
-  function settleAgentToolActivation(ctx: ExtensionContext): void {
+  const settleAgentToolActivation = (ctx: ExtensionContext): void => {
     if (!agentToolEnabled || agentToolActivationSettled) {
       return;
     }
@@ -626,7 +1216,7 @@ export default function plannotator(
         active.filter((tool) => tool !== PLANNOTATOR_TOOL_NAME)
       );
     }
-  }
+  };
 
   // The plannotator knowledge skill is offered here rather than through a
   // static `pi.skills` manifest entry, so it can yield to the copy the CLI
@@ -677,12 +1267,12 @@ export default function plannotator(
         "plannotator",
         ctx.ui.theme.fg("accent", `📋 ${completed}/${checklistItems.length}`)
       );
-    } else if (phase === "planning" && profile?.statusLabel) {
+    } else if (phase === "planning" && hasText(profile?.statusLabel)) {
       ctx.ui.setStatus(
         "plannotator",
         ctx.ui.theme.fg("warning", profile.statusLabel)
       );
-    } else if (phase === "executing" && profile?.statusLabel) {
+    } else if (phase === "executing" && hasText(profile?.statusLabel)) {
       ctx.ui.setStatus(
         "plannotator",
         ctx.ui.theme.fg("accent", profile.statusLabel)
@@ -724,7 +1314,7 @@ export default function plannotator(
     if (todoProviderDisabled) {
       return;
     }
-    if (phase !== "executing" || !lastSubmittedPath) {
+    if (phase !== "executing" || !hasText(lastSubmittedPath)) {
       return;
     }
     if (!todoProvider) {
@@ -740,7 +1330,7 @@ export default function plannotator(
     // Tag on the cwd-relative path: it is stable across machines and reads
     // cleanly in the /todos detail view, which renders raw tags.
     const planId =
-      relative(ctx.cwd, resolve(ctx.cwd, lastSubmittedPath)) ||
+      path.relative(ctx.cwd, path.resolve(ctx.cwd, lastSubmittedPath)) ||
       lastSubmittedPath;
     try {
       await todoProvider.sync(checklistItems, planId);
@@ -793,8 +1383,8 @@ export default function plannotator(
     }
 
     item.completed = true;
-    if (lastSubmittedPath) {
-      persistCompletedChecklist(resolve(ctx.cwd, lastSubmittedPath));
+    if (hasText(lastSubmittedPath)) {
+      persistCompletedChecklist(path.resolve(ctx.cwd, lastSubmittedPath));
     }
     updateStatus(ctx);
     updateWidget(ctx);
@@ -812,7 +1402,7 @@ export default function plannotator(
     };
   };
 
-  function persistState(): void {
+  const persistState = (): void => {
     pi.appendEntry("plannotator", {
       phase,
       lastSubmittedPath,
@@ -821,14 +1411,16 @@ export default function plannotator(
       framingDelivered,
       idleNoticePending,
     });
-  }
+  };
 
   const applyModelRef = async (
     ref: { provider: string; id: string },
     ctx: ExtensionContext,
     reason: string
   ): Promise<void> => {
-    const model = ctx.modelRegistry.find(ref.provider, ref.id);
+    const { modelRegistry } = ctx;
+    const findModel = modelRegistry.find.bind(modelRegistry);
+    const model = findModel(ref.provider, ref.id);
     if (!model) {
       ctx.ui.notify(
         `Plannotator: ${reason} model ${ref.provider}/${ref.id} not found.`,
@@ -866,6 +1458,25 @@ export default function plannotator(
     }
   };
 
+  const applyActivePhaseTools = (configuredTools: string[]): void => {
+    if (phase === "planning" || phase === "executing") {
+      const activeTools = pi.getActiveTools();
+      const phaseTools = withPhaseTool(phase, configuredTools);
+      const selection = applyPhaseTools(
+        activeTools,
+        phaseAddedTools,
+        phaseTools
+      );
+      phaseAddedTools = selection.addedTools;
+      if (
+        selection.activeTools.length !== activeTools.length ||
+        selection.activeTools.some((tool, index) => tool !== activeTools[index])
+      ) {
+        pi.setActiveTools(selection.activeTools);
+      }
+    }
+  };
+
   /**
    * Apply the current phase's tools, model and thinking level. With
    * `applyModelSettings: false` only the tools are re-applied: the model and
@@ -882,35 +1493,7 @@ export default function plannotator(
       await restoreSavedState(ctx);
     }
 
-    if (phase === "planning" || phase === "executing") {
-      const activeTools = pi.getActiveTools();
-      const configuredTools = profile?.activeTools ?? [];
-      // A user-supplied phases.planning.activeTools replaces the built-in list
-      // wholesale, so union the submit tool back in: the planning system prompt
-      // instructs the model to call it, and without it the phase is a dead end.
-      // It still flows through phaseAddedTools, so it is released on phase exit
-      // like any other addition (and is skipped if already active).
-      const phaseTools =
-        phase === "planning" && !configuredTools.includes(PLAN_SUBMIT_TOOL)
-          ? [...configuredTools, PLAN_SUBMIT_TOOL]
-          : phase === "executing" &&
-              !configuredTools.includes(PLAN_MARK_DONE_TOOL)
-            ? [...configuredTools, PLAN_MARK_DONE_TOOL]
-            : configuredTools;
-      const selection = applyPhaseTools(
-        activeTools,
-        phaseAddedTools,
-        phaseTools
-      );
-      phaseAddedTools = selection.addedTools;
-      if (
-        selection.activeTools.length !== activeTools.length ||
-        selection.activeTools.some((tool, index) => tool !== activeTools[index])
-      ) {
-        pi.setActiveTools(selection.activeTools);
-      }
-    }
-
+    applyActivePhaseTools(profile?.activeTools ?? []);
     if (applyModelSettings && profile?.model) {
       await applyModelRef(profile.model, ctx, phase);
     }
@@ -928,7 +1511,7 @@ export default function plannotator(
     await syncTodoProvider(ctx);
   };
 
-  async function enterPlanning(ctx: ExtensionContext): Promise<void> {
+  const enterPlanning = async (ctx: ExtensionContext): Promise<void> => {
     phase = "planning";
     framingDelivered = false;
     // An undelivered plan-mode-off notice is superseded by the planning
@@ -944,10 +1527,10 @@ export default function plannotator(
       hasUI: ctx.hasUI,
       hasPlanHtml: planBrowserHtmlAvailable(),
     });
-    if (warning) {
+    if (hasText(warning)) {
       ctx.ui.notify(warning, "warning");
     }
-  }
+  };
 
   /**
    * The single exit sequence every idle transition shares: drop phase state,
@@ -959,7 +1542,7 @@ export default function plannotator(
    * Close the open plan review, if any, without delivering anything. Its
    * decision handler sees `settled` and stays silent.
    */
-  function stopPendingPlanReview(): void {
+  const stopPendingPlanReview = (): void => {
     const review = pendingPlanReview;
     if (!review) {
       return;
@@ -985,7 +1568,7 @@ export default function plannotator(
         `Plannotator: failed to close the plan review: ${error instanceof Error ? error.message : String(error)}`
       );
     }
-  }
+  };
 
   const returnToIdle = async (ctx: ExtensionContext): Promise<void> => {
     // Leaving plan mode abandons a plan still in review: its decision would
@@ -1013,18 +1596,14 @@ export default function plannotator(
     persistState();
   };
 
-  async function exitToIdle(ctx: ExtensionContext): Promise<void> {
+  const exitToIdle = async (ctx: ExtensionContext): Promise<void> => {
     await returnToIdle(ctx);
     ctx.ui.notify("Plannotator: disabled. Full access restored.");
-  }
+  };
 
-  async function togglePlanMode(ctx: ExtensionContext): Promise<void> {
-    if (phase === "idle") {
-      await enterPlanning(ctx);
-    } else {
-      await exitToIdle(ctx);
-    }
-  }
+  const togglePlanMode = async (ctx: ExtensionContext): Promise<void> => {
+    await (phase === "idle" ? enterPlanning(ctx) : exitToIdle(ctx));
+  };
 
   const handoffApprovedPlan = async (
     ctx: ExtensionContext,
@@ -1038,7 +1617,7 @@ export default function plannotator(
       cwd: ctx.cwd,
       planFilePath,
       planContent,
-      ...(feedback ? { feedback } : {}),
+      ...(hasText(feedback) ? { feedback } : {}),
     } satisfies PlannotatorPlanApprovedEvent);
     ctx.ui.notify(
       "Plannotator: approved plan handed off for external execution."
@@ -1084,23 +1663,6 @@ export default function plannotator(
     skipToolCallId?: string;
   }
 
-  /** The id of the Pi session that owns a review; list/close only see their own. */
-  const ownerOf = (ctx: ExtensionContext): string | undefined => {
-    try {
-      return ctx.sessionManager.getSessionId();
-    } catch {
-      return undefined;
-    }
-  };
-
-  /** A decision message for the agent: the heading naming subject, id and outcome, then the prompt. */
-  const withDecisionHeading = (
-    review: PiOpenReview,
-    outcome: string,
-    body: string
-  ): string =>
-    `${plannotatorDecisionHeading(review.subject, review.id, outcome, review.target)}\n\n${body}`;
-
   /**
    * Record a review that just opened and deliver its decision when it
    * settles. A review the agent closed itself (host control) delivers
@@ -1130,29 +1692,32 @@ export default function plannotator(
         ? {}
         : { hostControl: session.hostControl }),
     });
-    void session
-      .waitForDecision()
-      .then(async (result) => {
-        openReviews.remove(review);
-        try {
-          if (result.closedBy === "agent") {
-            safeNotify(
-              ctx,
-              agentClosedNotice(review, result.unsentAnnotations),
-              "info",
-              origin
-            );
-            return;
-          }
-          await deliver(result, review);
-        } catch (error) {
-          reportBackgroundError(ctx, errors.send, error, origin);
-        }
-      })
-      .catch((error) => {
+    const deliverWhenDecided = async (): Promise<void> => {
+      let result: T;
+      try {
+        result = await session.waitForDecision();
+      } catch (error) {
         openReviews.remove(review);
         reportBackgroundError(ctx, errors.session, error, origin);
-      });
+        return;
+      }
+      openReviews.remove(review);
+      try {
+        if (result.closedBy === "agent") {
+          safeNotify(
+            ctx,
+            agentClosedNotice(review, result.unsentAnnotations),
+            "info",
+            origin
+          );
+          return;
+        }
+        await deliver(result, review);
+      } catch (error) {
+        reportBackgroundError(ctx, errors.send, error, origin);
+      }
+    };
+    void deliverWhenDecided();
     return review;
   };
 
@@ -1189,13 +1754,13 @@ export default function plannotator(
       }
       const reviewTarget = resolveReviewTarget(reviewArgs, ctx.cwd);
       const ignoredNotice = formatIgnoredReviewWords(reviewTarget);
-      if (ignoredNotice) {
+      if (hasText(ignoredNotice)) {
         ctx.ui.notify(`Plannotator: ${ignoredNotice}`, "info");
       }
       const session = await startCodeReview(ctx, {
         sessionBridge: sessionBridgeFor(ctx, origin),
         cwd: reviewTarget.directory,
-        includeReviewDirectory: !!reviewTarget.directory,
+        includeReviewDirectory: hasText(reviewTarget.directory),
         prUrl: reviewArgs.prUrl,
         patchFile: reviewArgs.patchFile,
         vcsType: reviewArgs.vcsType,
@@ -1217,18 +1782,18 @@ export default function plannotator(
         sessionOpenedMessage("Code review opened", session.url),
         "info"
       );
-      const subject = reviewArgs.patchFile
-        ? `patch ${basename(reviewArgs.patchFile)}`
+      const subject = hasText(reviewArgs.patchFile)
+        ? `patch ${path.basename(reviewArgs.patchFile)}`
         : reviewSubject(reviewArgs.prUrl, reviewTarget.directory);
       // What was reviewed, in full: the PR URL, the patch file or the directory.
       const target =
         reviewArgs.prUrl ??
-        (reviewArgs.patchFile && reviewArgs.patchFile !== "-"
-          ? resolve(ctx.cwd, reviewArgs.patchFile)
+        (hasText(reviewArgs.patchFile) && reviewArgs.patchFile !== "-"
+          ? path.resolve(ctx.cwd, reviewArgs.patchFile)
           : undefined) ??
-        (reviewArgs.patchFile
+        (hasText(reviewArgs.patchFile)
           ? undefined
-          : resolve(reviewTarget.directory ?? ctx.cwd));
+          : path.resolve(reviewTarget.directory ?? ctx.cwd));
       const errors = {
         send: "Plannotator code review feedback could not be sent",
         session: "Plannotator code review session failed",
@@ -1237,13 +1802,13 @@ export default function plannotator(
         ctx,
         origin,
         "review",
-        { subject, ...(target ? { target } : {}) },
+        { subject, ...(hasText(target) ? { target } : {}) },
         session,
         errors,
         async (result, tracked) => {
           // The server names what the decision is about NOW: an in-place PR
           // switch or a worktree diff moves it from what was opened.
-          if (result.target) {
+          if (hasText(result.target)) {
             tracked.subject = plannotatorDecisionSubject(
               tracked.subject,
               tracked.target,
@@ -1251,7 +1816,7 @@ export default function plannotator(
             );
             tracked.target = result.target;
           }
-          if (result.feedback) {
+          if (hasText(result.feedback)) {
             result.feedback = withReviewDirectory(
               result.feedback,
               result.reviewDirectory
@@ -1268,7 +1833,7 @@ export default function plannotator(
             // send the approved-with-notes framing (non-blocking guidance).
             const { composeReviewApprovedMessage } =
               await loadPlannotatorPrompts();
-            const label = result.feedback
+            const label = hasText(result.feedback)
               ? `Approved with notes${commentCountSuffix(result.annotations)}`
               : "Approved";
             sendUserMessageWithCurrentSessionFallback(
@@ -1327,69 +1892,16 @@ export default function plannotator(
     }
   };
 
-  /** Annotate arguments, from `parseAnnotateArgs` (slash command) or the tool's call. */
-  interface AnnotateRequest {
-    filePath: string;
-    rawFilePath: string;
-    gate: boolean;
-    renderHtml: boolean;
-    renderMarkdown: boolean;
-    noJina: boolean;
-    app: boolean;
-    static: boolean;
-    /**
-     * The tool's list target: several files as ONE review (a bundle), in
-     * this order. Every entry must be an existing file named by its path.
-     */
-    targets?: string[];
-  }
-
   const launchAnnotate = async (
     ctx: ExtensionContext,
     request: AnnotateRequest,
     options: LaunchOptions = {}
   ): Promise<LaunchResult> => {
-    const {
-      FILE_BROWSER_EXCLUDED,
-      hasMarkdownFiles,
-      annotateInputNamesExistingTarget,
-      buildAmbiguousAnnotateArgsMessage,
-      buildUnresolvedAnnotateArgsMessage,
-      probeAnnotateToken,
-      buildMissingAnnotateFilesMessage,
-      probeAnnotateBundlePath,
-      annotatePathExists,
-      resolveAnnotateBundleFiles,
-      annotateBundleRoot,
-      annotateBundleTargetText,
-      selectAnnotateTokenTarget,
-      resolveAtReference,
-      resolveUserPath,
-      isAnnotatableTextPath,
-      getAnnotatableDocRegex,
-      getAnnotatableExtensionsHint,
-      MAX_ANNOTATABLE_FILE_BYTES,
-    } = await loadAnnotateCommandModules();
-    let { filePath, rawFilePath } = request;
-    const probeToken = (token: string) =>
-      probeAnnotateToken(token, ctx.cwd, { bareDirectories: false });
-    const bundleProbes = {
-      bundlePath: (token: string) => probeAnnotateBundlePath(token, ctx.cwd),
-      pathExists: (token: string) => annotatePathExists(token, ctx.cwd),
-    };
-    const {
-      gate,
-      renderHtml: renderHtmlFlag,
-      renderMarkdown: renderMarkdownFlag,
-      noJina,
-      app: appFlag,
-      static: staticFlag,
-    } = request;
     // Same flag-conflict-first ordering as the Bun CLI.
-    if (appFlag && staticFlag) {
+    if (request.app && request.static) {
       return { ok: false, error: "--app and --static are mutually exclusive" };
     }
-    if (!filePath) {
+    if (!request.filePath) {
       return {
         ok: false,
         error:
@@ -1397,99 +1909,15 @@ export default function plannotator(
       };
     }
 
-    // Tolerant fallback (#1182): when the whole argument string names
-    // nothing, probe each token; exactly one existing target proceeds,
-    // several is an error, several unresolvable words get an actionable
-    // message instead of "File not found: the". Bare directory names
-    // only count in the sole-arg pre-pass, and unrecognized
-    // dash-prefixed tokens disable tolerance so a typo'd flag errors
-    // the way it always did.
-    // Several existing file paths (every word one) open as one review,
-    // in the typed order: the shared bundle rule, same as the CLI.
-    let bundleFiles: AnnotateBundleFile[] | undefined;
-    const openBundle = (paths: string[]): string | null => {
-      const checked = resolveAnnotateBundleFiles(paths, {
-        convertHtml: renderMarkdownFlag,
-      });
-      if (!checked.ok) {
-        return checked.message;
-      }
-      bundleFiles = checked.files;
-      return null;
-    };
-    if (request.targets) {
-      // The tool's list: the same shared selection, but only a bundle may
-      // open from it (never fewer files than the agent named).
-      const selection = selectAnnotateTokenTarget(
-        request.targets,
-        probeToken,
-        bundleProbes
-      );
-      if (selection.kind === "missing") {
-        return {
-          ok: false,
-          error: buildMissingAnnotateFilesMessage(selection.missing),
-        };
-      }
-      if (selection.kind !== "bundle") {
-        return {
-          ok: false,
-          error: `A list target opens several files as one review, so every entry must be an existing file named by its path (no folders, URLs or bare names): ${request.targets.join(", ")}`,
-        };
-      }
-      const problem = openBundle(selection.files.map((file) => file.value));
-      if (problem) {
-        return { ok: false, error: problem };
-      }
-    } else if (
-      options.tolerant !== false &&
-      !annotateInputNamesExistingTarget(rawFilePath, ctx.cwd)
-    ) {
-      const selection = selectAnnotateTokenTarget(
-        rawFilePath,
-        probeToken,
-        bundleProbes
-      );
-      if (selection.kind === "missing") {
-        // A list of files with a typo: never review fewer than named.
-        return {
-          ok: false,
-          error: buildMissingAnnotateFilesMessage(selection.missing),
-        };
-      } else if (selection.kind === "bundle") {
-        const problem = openBundle(selection.files.map((file) => file.value));
-        if (problem) {
-          return { ok: false, error: problem };
-        }
-      } else if (selection.kind === "single") {
-        filePath = selection.candidate.value;
-        rawFilePath = selection.candidate.value;
-      } else if (selection.kind === "multiple") {
-        return {
-          ok: false,
-          error: buildAmbiguousAnnotateArgsMessage(selection.candidates, {
-            bundleHint: true,
-          }),
-        };
-      } else if (selection.kind === "none" && selection.words.length > 1) {
-        // Content flags only; --gate is transport for this
-        // invocation, not a property of the target.
-        const tolerantFlags = [
-          ...(renderMarkdownFlag ? ["--markdown"] : []),
-          ...(noJina ? ["--no-jina"] : []),
-          ...(renderHtmlFlag ? ["--render-html"] : []),
-        ];
-        return {
-          ok: false,
-          error: buildUnresolvedAnnotateArgsMessage({
-            words: selection.words,
-            flags: tolerantFlags,
-          }),
-        };
-      }
-      // "flagged" (unrecognized dash tokens) or a single unresolvable
-      // word falls through to the existing pipeline so its specific
-      // errors stay verbatim.
+    const modules = await loadAnnotateCommandModules();
+    const annotateTarget = selectAnnotateTarget(
+      modules,
+      request,
+      ctx.cwd,
+      options.tolerant !== false
+    );
+    if (!annotateTarget.ok) {
+      return annotateTarget;
     }
     if (!planBrowserHtmlAvailable()) {
       return {
@@ -1499,193 +1927,17 @@ export default function plannotator(
       };
     }
 
-    let markdown: string;
-    let rawHtml: string | undefined;
-    let absolutePath: string;
-    let folderPath: string | undefined;
-    let mode:
-      | "annotate"
-      | "annotate-folder"
-      | "annotate-app"
-      | "annotate-bundle"
-      | undefined;
-    let sourceInfo: string | undefined;
-    let sourceConverted = false;
-    let isFolder = false;
-    let liveTargetUrl: string | undefined;
-
-    // --- URL annotation ---
-    const isUrl = !bundleFiles && /^https?:\/\//iu.test(filePath);
-
-    // --app is contracted to fail loudly whenever it cannot apply; a
-    // file or folder target silently swallowing it would hide the
-    // flag's typo'd use (same contract as the Bun CLI).
-    if (!isUrl && appFlag) {
-      const { LIVE_APP_REQUIRES_URL_MESSAGE } =
-        await import("./generated/live-probe.ts");
-      return { ok: false, error: LIVE_APP_REQUIRES_URL_MESSAGE };
+    const source = await loadAnnotateSource(
+      modules,
+      ctx,
+      annotateTarget,
+      request
+    );
+    if (!source.ok) {
+      return source;
     }
-
-    if (bundleFiles) {
-      // The deepest directory holding every file stands in for the
-      // session's path; the files ride the server's `bundleFiles`.
-      markdown = "";
-      absolutePath = annotateBundleRoot(bundleFiles.map((file) => file.path));
-      mode = "annotate-bundle";
-      ctx.ui.notify(
-        `Opening annotation UI for ${bundleFiles.length} files...`,
-        "info"
-      );
-    } else if (isUrl) {
-      // --- Live app detection (shared probe: same 3s timeout, same
-      // "< 500 + HTML + same loopback origin" gate as the Bun CLI) ---
-      const {
-        LIVE_APP_REMOTE_MESSAGE,
-        LIVE_APP_REQUIRES_HTTP_MESSAGE,
-        LIVE_APP_REQUIRES_LOOPBACK_MESSAGE,
-        buildForceAppFailureMessage,
-        buildLiveProbeFallbackNotice,
-        classifyLiveAppCandidate,
-        probeLiveAppTarget,
-      } = await import("./generated/live-probe.ts");
-      const { parsed: parsedUrl, loopback } =
-        classifyLiveAppCandidate(filePath);
-
-      if (appFlag && !loopback) {
-        return { ok: false, error: LIVE_APP_REQUIRES_LOOPBACK_MESSAGE };
-      }
-      if (appFlag && parsedUrl?.protocol === "https:") {
-        // The live proxy is http-only.
-        return { ok: false, error: LIVE_APP_REQUIRES_HTTP_MESSAGE };
-      }
-
-      if (loopback && parsedUrl?.protocol === "http:" && !staticFlag) {
-        const probe = await probeLiveAppTarget(filePath, parsedUrl);
-        if (probe.liveEligible) {
-          // Remote hard-off (layer 1 of 2; the server throw in
-          // server-annotate.ts backstops it): a live proxy relays
-          // the user's authenticated dev app, and a remote Pi
-          // session is reachable beyond loopback.
-          if (isRemoteSession()) {
-            return { ok: false, error: LIVE_APP_REMOTE_MESSAGE };
-          }
-          liveTargetUrl = filePath;
-          mode = "annotate-app";
-          ctx.ui.notify(`Live app: ${filePath}`, "info");
-        } else if (appFlag) {
-          return {
-            ok: false,
-            error: buildForceAppFailureMessage(filePath, probe),
-          };
-        } else if (probe.probeError !== null) {
-          // A dev server still starting up probes as unreachable;
-          // say so instead of silently downgrading to static.
-          ctx.ui.notify(
-            buildLiveProbeFallbackNotice(filePath, probe.probeError),
-            "info"
-          );
-        }
-      }
-
-      if (liveTargetUrl) {
-        markdown = "";
-        absolutePath = filePath;
-        sourceInfo = filePath;
-      } else {
-        const useJina = resolveUseJina(noJina, loadConfig());
-        ctx.ui.notify(
-          `Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}...`,
-          "info"
-        );
-        try {
-          const { isConvertedSource, urlToMarkdown } =
-            await import("./generated/url-to-markdown.ts");
-          const result = await urlToMarkdown(filePath, { useJina });
-          markdown = result.markdown;
-          sourceConverted = isConvertedSource(result.source);
-        } catch (error) {
-          return {
-            ok: false,
-            error: `Failed to fetch URL: ${error instanceof Error ? error.message : String(error)}`,
-          };
-        }
-        absolutePath = filePath;
-        sourceInfo = filePath;
-      }
-    } else {
-      // Pick the interpretation of the user input that actually exists:
-      // stripped form first (reference-mode primary), literal as fallback
-      // for scoped-package-style names. Falls back to the stripped form
-      // for the error message if neither exists.
-      const resolvedCandidate = resolveAtReference(rawFilePath, (c) => {
-        const abs = resolveUserPath(c, ctx.cwd);
-        return existsSync(abs);
-      });
-      if (resolvedCandidate === null) {
-        return {
-          ok: false,
-          error: `File not found: ${resolveUserPath(filePath, ctx.cwd)}`,
-        };
-      }
-      absolutePath = resolveUserPath(resolvedCandidate, ctx.cwd);
-
-      try {
-        isFolder = statSync(absolutePath).isDirectory();
-      } catch {
-        return { ok: false, error: `Cannot access: ${absolutePath}` };
-      }
-
-      if (isFolder) {
-        if (
-          !hasMarkdownFiles(
-            absolutePath,
-            FILE_BROWSER_EXCLUDED,
-            getAnnotatableDocRegex()
-          )
-        ) {
-          return {
-            ok: false,
-            error: `No annotatable files (markdown, plain-text, config, or HTML) found in ${absolutePath}`,
-          };
-        }
-        markdown = "";
-        folderPath = absolutePath;
-        mode = "annotate-folder";
-        ctx.ui.notify(
-          `Opening annotation UI for folder ${filePath}...`,
-          "info"
-        );
-      } else if (/\.html?$/iu.test(absolutePath)) {
-        const html = readFileSync(absolutePath, "utf-8");
-        const renderHtmlForFile = !renderMarkdownFlag;
-        if (renderHtmlForFile) {
-          rawHtml = html;
-          markdown = "";
-        } else {
-          const { htmlToMarkdown } =
-            await import("./generated/html-to-markdown.ts");
-          markdown = htmlToMarkdown(html);
-          sourceConverted = true;
-        }
-        sourceInfo = basename(absolutePath);
-        ctx.ui.notify(`Opening annotation UI for ${filePath}...`, "info");
-      } else {
-        if (!isAnnotatableTextPath(absolutePath)) {
-          return {
-            ok: false,
-            error: `File type not supported. Supported types: ${getAnnotatableExtensionsHint()}`,
-          };
-        }
-        if (statSync(absolutePath).size > MAX_ANNOTATABLE_FILE_BYTES) {
-          return {
-            ok: false,
-            error: `File too large to annotate (max 2MB): ${absolutePath}`,
-          };
-        }
-        markdown = readFileSync(absolutePath, "utf-8");
-        ctx.ui.notify(`Opening annotation UI for ${filePath}...`, "info");
-      }
-    }
+    const { absolutePath, folderPath, rawHtml } = source;
+    const { bundleFiles } = annotateTarget;
 
     currentPiSession.update(ctx);
     const origin = getPiSessionIdentity(ctx);
@@ -1694,17 +1946,17 @@ export default function plannotator(
       const session = await startAnnotation(
         ctx,
         absolutePath,
-        markdown,
-        mode ?? "annotate",
+        source.markdown,
+        source.mode ?? "annotate",
         folderPath,
-        sourceInfo,
-        sourceConverted,
-        gate,
+        source.sourceInfo,
+        source.sourceConverted === true,
+        request.gate,
         rawHtml,
-        !!rawHtml,
-        renderMarkdownFlag,
+        hasText(rawHtml),
+        request.renderMarkdown,
         undefined,
-        liveTargetUrl,
+        source.liveTargetUrl,
         sessionBridgeFor(ctx, origin),
         bundleFiles
       );
@@ -1735,9 +1987,9 @@ export default function plannotator(
             safeNotify(ctx, "Annotation session closed.", "info", origin);
             return;
           }
-          if (!outcome.feedback) {
+          if (!hasText(outcome.feedback)) {
             if (outcome.notification === "approved") {
-              if (options.deliverApproval) {
+              if (options.deliverApproval === true) {
                 const { getAnnotateApprovedPrompt } =
                   await loadPlannotatorPrompts();
                 sendUserMessageWithCurrentSessionFallback(
@@ -1763,13 +2015,12 @@ export default function plannotator(
             getAnnotateFileFeedbackPrompt,
           } = await loadPlannotatorPrompts();
           // A bundle names every file of the review, in order.
-          const fileHeader = bundlePaths
-            ? "Files"
-            : isFolder
-              ? "Folder"
-              : "File";
+          const fileHeader = annotateFileHeader(
+            bundlePaths !== undefined,
+            folderPath !== undefined
+          );
           const targetText = bundlePaths
-            ? annotateBundleTargetText(bundlePaths)
+            ? modules.annotateBundleTargetText(bundlePaths)
             : absolutePath;
           const context = `${fileHeader}: ${targetText}`;
           const prompt =
@@ -1824,7 +2075,7 @@ export default function plannotator(
     // From the tool: the assistant message calling it is already saved and
     // is the newest; it is not the answer the user wants to annotate.
     const { skipToolCallId } = options;
-    const skip = skipToolCallId
+    const skip = hasText(skipToolCallId)
       ? (entry: { message?: unknown }) =>
           isAssistantEntryForToolCall(entry, skipToolCallId)
       : undefined;
@@ -1871,9 +2122,9 @@ export default function plannotator(
             safeNotify(ctx, "Annotation session closed.", "info", origin);
             return;
           }
-          if (!outcome.feedback) {
+          if (!hasText(outcome.feedback)) {
             if (outcome.notification === "approved") {
-              if (options.deliverApproval) {
+              if (options.deliverApproval === true) {
                 const { getAnnotateApprovedPrompt } =
                   await loadPlannotatorPrompts();
                 sendUserMessageWithCurrentSessionFallback(
@@ -1897,7 +2148,7 @@ export default function plannotator(
           // Picker may have changed which message the feedback targets; if so,
           // look that one up in the current branch so the anchor quote matches.
           const target =
-            result.selectedMessageId &&
+            hasText(result.selectedMessageId) &&
             result.selectedMessageId !== snapshot.entryId
               ? (findAssistantMessageByEntryId(ctx, result.selectedMessageId) ??
                 snapshot)
@@ -2008,7 +2259,7 @@ export default function plannotator(
       description: PLANNOTATOR_TOOL_DESCRIPTION,
       // The shared JSON Schema as is: Pi validates plain JSON Schema tool
       // parameters (no TypeBox Kind needed) since 0.79.1, the peer floor.
-      parameters: PLANNOTATOR_TOOL_INPUT_SCHEMA as any,
+      parameters: PLANNOTATOR_TOOL_INPUT_SCHEMA,
       // "Edit the file, then open it" in one assistant message must open the
       // edited file: sequential makes Pi run the batch in order (#1622).
       executionMode: "sequential",
@@ -2020,17 +2271,63 @@ export default function plannotator(
         return {
           content: [{ type: "text", text: text.text }],
           details: text.details,
-          ...(text.terminate ? { terminate: true } : {}),
+          ...(text.terminate === true ? { terminate: true } : {}),
         };
       },
     });
   }
 
   /**
+   * One fixed port (remote mode, or a single PLANNOTATOR_PORT): a second
+   * server would silently stop the open review to take its port. Refuse
+   * and name the open one instead.
+   */
+  const refuseBusyPort = (owner: string | undefined): void => {
+    const { ports } = getServerPorts();
+    if (ports.length !== 1 || ports[0] === 0) {
+      return;
+    }
+    const open = openReviews.openAll();
+    const busy = open.find((review) => review.owner === owner) ?? open[0];
+    if (busy) {
+      throw new Error(fixedPortBusyText(busy, busy.owner === owner));
+    }
+  };
+
+  const launchToolAnnotate = async (
+    call: PlannotatorToolInput,
+    ctx: ExtensionContext,
+    gate: boolean
+  ): Promise<LaunchResult> => {
+    // A list of files is ONE review of all of them (a bundle), in order.
+    const targets = Array.isArray(call.target) ? call.target : undefined;
+    const target = Array.isArray(call.target) ? call.target[0] : call.target;
+    if (!hasText(target)) {
+      throw new Error("Plannotator did not open: missing target.");
+    }
+    const { stripAtPrefix } = await import("./generated/at-reference.ts");
+    return await launchAnnotate(
+      ctx,
+      {
+        ...(targets ? { targets } : {}),
+        filePath: stripAtPrefix(target),
+        rawFilePath: target,
+        gate,
+        renderHtml: false,
+        renderMarkdown: call.options?.markdown === true,
+        noJina: false,
+        app: false,
+        static: false,
+      },
+      { deliverApproval: gate, tolerant: false }
+    );
+  };
+
+  /**
    * One `plannotator` tool call. Throws (an error result for the model) for a
    * bad call, a review that could not open, or a close that did not happen.
    */
-  async function runPlannotatorTool(
+  const runPlannotatorTool = async (
     params: unknown,
     ctx: ExtensionContext,
     signal: AbortSignal | undefined,
@@ -2039,52 +2336,35 @@ export default function plannotator(
     text: string;
     details: Record<string, unknown>;
     terminate?: boolean;
-  }> {
+  }> => {
     const parsed = parsePlannotatorToolInput(params);
     if (!parsed.ok) {
       throw new Error(parsed.error);
     }
     const call = parsed.input;
     const owner = ownerOf(ctx);
-    switch (call.action) {
-      case "list": {
-        return {
-          text: openReviews.listText(owner),
-          details: { action: "list" },
-        };
+    if (call.action === "list") {
+      return {
+        text: openReviews.listText(owner),
+        details: { action: "list" },
+      };
+    }
+    if (call.action === "close") {
+      const closed = openReviews.close(owner, required(call.session));
+      if (!closed.ok) {
+        throw new Error(closed.text);
       }
-      case "close": {
-        const closed = openReviews.close(owner, call.session as string);
-        if (!closed.ok) {
-          throw new Error(closed.text);
-        }
-        return { text: closed.text, details: { action: "close" } };
-      }
-      case "annotate":
-      case "review":
-      case "last": {
-        break;
-      }
+      return { text: closed.text, details: { action: "close" } };
     }
     if (!ctx.hasUI) {
       throw new Error(
         "Plannotator did not open: this Pi session has no interactive UI (print or JSON mode), so nothing could deliver the reviewer's decision later. Ask the user to run it from an interactive Pi session."
       );
     }
-    if (signal?.aborted) {
+    if (signal?.aborted === true) {
       throw new Error("Plannotator did not open: the call was cancelled.");
     }
-    // One fixed port (remote mode, or a single PLANNOTATOR_PORT): a second
-    // server would silently stop the open review to take its port. Refuse
-    // and name the open one instead.
-    const { ports } = getServerPorts();
-    if (ports.length === 1 && ports[0] !== 0) {
-      const open = openReviews.openAll();
-      const busy = open.find((review) => review.owner === owner) ?? open[0];
-      if (busy) {
-        throw new Error(fixedPortBusyText(busy, busy.owner === owner));
-      }
-    }
+    refuseBusyPort(owner);
 
     const gate = call.gate === true;
     let launched: LaunchResult;
@@ -2095,28 +2375,7 @@ export default function plannotator(
         skipToolCallId: toolCallId,
       });
     } else {
-      // A list of files is ONE review of all of them (a bundle), in order.
-      const targets = Array.isArray(call.target) ? call.target : undefined;
-      const target = targets ? targets[0] : (call.target as string);
-      if (!target) {
-        throw new Error("Plannotator did not open: missing target.");
-      }
-      const { stripAtPrefix } = await import("./generated/at-reference.ts");
-      launched = await launchAnnotate(
-        ctx,
-        {
-          ...(targets ? { targets } : {}),
-          filePath: stripAtPrefix(target),
-          rawFilePath: target,
-          gate,
-          renderHtml: false,
-          renderMarkdown: call.options?.markdown === true,
-          noJina: false,
-          app: false,
-          static: false,
-        },
-        { deliverApproval: gate, tolerant: false }
-      );
+      launched = await launchToolAnnotate(call, ctx, gate);
     }
     if (!launched.ok) {
       throw new Error(`Plannotator did not open: ${launched.error}`);
@@ -2133,7 +2392,7 @@ export default function plannotator(
       details: { action: call.action, session: review.id, url: review.url },
       terminate: true,
     };
-  }
+  };
 
   pi.registerShortcut(Key.ctrlAlt("p"), {
     description: "Toggle plannotator",
@@ -2154,7 +2413,7 @@ export default function plannotator(
         description: "One-based number of the completed plan checklist step.",
         multipleOf: 1,
       }),
-    }) as any,
+    }),
 
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       if (phase !== "executing") {
@@ -2166,7 +2425,7 @@ export default function plannotator(
         };
       }
 
-      const step = (params as { step?: unknown })?.step;
+      const { step } = params;
       if (
         typeof step !== "number" ||
         !Number.isInteger(step) ||
@@ -2221,355 +2480,294 @@ export default function plannotator(
         description:
           "Path to the markdown plan file, relative to the working directory. Must end in .md or .mdx and resolve inside cwd.",
       }),
-    }) as any,
+    }),
 
-    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-      // Guard: must be in planning phase
-      if (phase !== "planning") {
-        return {
-          content: [
-            {
-              type: "text",
-              text: "Error: Not in plan mode. Use /plannotator-plan-mode to enter planning mode first.",
-            },
-          ],
-          details: { approved: false },
-        };
-      }
+    execute: async (_toolCallId, params, _signal, _onUpdate, ctx) =>
+      await submitPlan(params.filePath, ctx),
+  });
 
-      const inputPath = (params as { filePath?: string })?.filePath?.trim();
-      if (!inputPath) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Error: ${PLAN_SUBMIT_TOOL} requires a filePath argument pointing to your markdown plan file (e.g. "PLAN.md" or "plans/auth.md").`,
-            },
-          ],
-          details: { approved: false },
-        };
-      }
-
-      if (!isPlanWritePathAllowed(inputPath, ctx.cwd)) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Error: plan file must be a markdown file (.md or .mdx) inside the working directory. Rejected: ${inputPath}`,
-            },
-          ],
-          details: { approved: false },
-        };
-      }
-
-      const fullPath = resolve(ctx.cwd, inputPath);
-
-      try {
-        if (!statSync(fullPath).isFile()) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: `Error: ${inputPath} is not a regular file. Write your plan to a markdown file first, then call ${PLAN_SUBMIT_TOOL} with its path.`,
-              },
-            ],
-            details: { approved: false },
-          };
-        }
-      } catch {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Error: ${inputPath} does not exist. Write your plan using the write tool first, then call ${PLAN_SUBMIT_TOOL} again.`,
-            },
-          ],
-          details: { approved: false },
-        };
-      }
-
-      let planContent: string;
-      try {
-        planContent = readFileSync(fullPath, "utf-8");
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Error: failed to read ${inputPath}: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-          details: { approved: false },
-        };
-      }
-
-      if (planContent.trim().length === 0) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Error: ${inputPath} is empty. Write your plan first, then call ${PLAN_SUBMIT_TOOL} again.`,
-            },
-          ],
-          details: { approved: false },
-        };
-      }
-
-      lastSubmittedPath = inputPath;
-      checklistItems = parseChecklist(planContent);
-
-      // Non-interactive or no HTML: auto-approve
-      if (!ctx.hasUI || !planBrowserHtmlAvailable()) {
-        if (resolveExecutionMode(plannotatorConfig) === "external") {
-          await handoffApprovedPlan(ctx, inputPath, planContent);
-          return {
-            content: [
-              {
-                type: "text",
-                text: "Plan approved and handed off for external execution.",
-              },
-            ],
-            details: { approved: true, handedOff: true },
-            terminate: true,
-          };
-        }
-
-        approvedPlanContent = null;
-        phase = "executing";
-        framingDelivered = false;
-        await applyPhaseConfig(ctx, { restoreSavedState: true });
-        pi.appendEntry("plannotator-execute", { lastSubmittedPath });
-        persistState();
-        justApprovedPlan = true;
-        const { getPlanAutoApprovedPrompt } = await loadPlannotatorPrompts();
-        return {
-          content: [
-            {
-              type: "text",
-              text: getPlanAutoApprovedPrompt("pi", loadConfig()),
-            },
-          ],
-          details: { approved: true },
-          terminate: true,
-        };
-      }
-
-      // A plan already in review: push the revision into the open tab
-      // instead of opening a second one. The tab keeps the reviewer's
-      // comments and shows the version diff.
-      const open = pendingPlanReview;
-      if (open && !open.settled) {
-        let revision: ReturnType<PlanReviewBrowserSession["updatePlan"]> = null;
-        let updateFailed = false;
-        try {
-          revision = open.session.updatePlan(planContent);
-        } catch (error) {
-          updateFailed = true;
-          console.error(
-            `Plannotator: could not update the open plan review: ${error instanceof Error ? error.message : String(error)}`
-          );
-        }
-        if (revision) {
-          open.filePath = inputPath;
-          open.planContent = planContent;
-          if (open.tracked && !revision.unchanged) {
-            open.tracked.subject = planSubject(revision.version);
-          }
-          if (revision.unchanged) {
-            return {
-              content: [
-                {
-                  type: "text",
-                  text: `${inputPath} is unchanged from the plan already open for review. Do not start implementing: end your turn now and wait for the reviewer's decision, which arrives as a new message in this session.`,
-                },
-              ],
-              details: { approved: false, pending: true, unchanged: true },
-              terminate: true,
-            };
-          }
-          safeNotify(
-            ctx,
-            `Plannotator: revised plan sent to the open review (version ${revision.version}).`
-          );
-          return {
-            content: [
-              {
-                type: "text",
-                text: planSubmittedForReviewText(
-                  inputPath,
-                  revision.version,
-                  true
-                ),
-              },
-            ],
-            details: {
-              approved: false,
-              pending: true,
-              revised: true,
-              version: revision.version,
-            },
-            terminate: true,
-          };
-        }
-        // The reviewer decided on the version on screen while this revision
-        // was being written: that decision is being recorded and is on its
-        // way. Opening a fresh review here would stop the old one and drop
-        // the decision (a deny's feedback would be lost), so wait for it.
-        if (!updateFailed && !open.settled) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: `The reviewer has just decided on the version of the plan that was open for review, so this revision was not sent. Do not start implementing: end your turn now and wait for the reviewer's decision, which arrives as a new message in this session. If it asks for changes, call ${PLAN_SUBMIT_TOOL} again afterwards.`,
-              },
-            ],
-            details: { approved: false, pending: true, decisionInFlight: true },
-            terminate: true,
-          };
-        }
-      }
-
-      currentPiSession.update(ctx);
-      const origin = getPiSessionIdentity(ctx);
-      let session: PlanReviewBrowserSession;
-      const planSessionBridge = sessionBridgeFor(ctx, origin);
-      try {
-        session = await startPlanReview(ctx, planContent, undefined, {
-          ...(planSessionBridge === undefined
-            ? {}
-            : { sessionBridge: planSessionBridge }),
-          planRevisions: true,
-        });
-      } catch (error) {
-        const message = `Failed to start plan review UI: ${getStartupErrorMessage(error)}`;
-        ctx.ui.notify(message, "error");
-        return {
-          content: [{ type: "text", text: message }],
-          details: { approved: false },
-        };
-      }
-
-      // Planning ended while this review was starting (an earlier review's
-      // approval settling during the await, or plan mode turned off): this
-      // review would be an orphan whose decision nobody delivers.
-      if (phase !== "planning") {
-        try {
-          // A tab that already loaded learns the review closed.
-          session.closeKeepingDraft?.();
-        } catch {
-          // Best effort, as below.
-        }
-        try {
-          session.stop();
-        } catch {
-          // Best effort: nothing was delivered through it.
-        }
-        return {
-          content: [
-            {
-              type: "text",
-              text: "Planning ended while this review was opening (the plan was approved, or plan mode was turned off), so no review was opened. Follow the latest message in this session.",
-            },
-          ],
-          details: { approved: false },
-          terminate: true,
-        };
-      }
-
-      const review: PendingPlanReview = {
-        session,
-        filePath: inputPath,
-        planContent,
-        settled: false,
+  /** Non-interactive or no HTML: approve without a review. */
+  const autoApprovePlan = async (
+    ctx: ExtensionContext,
+    inputPath: string,
+    planContent: string
+  ): Promise<PlanToolResult> => {
+    if (resolveExecutionMode(plannotatorConfig) === "external") {
+      await handoffApprovedPlan(ctx, inputPath, planContent);
+      return {
+        content: [
+          {
+            type: "text",
+            text: "Plan approved and handed off for external execution.",
+          },
+        ],
+        details: { approved: true, handedOff: true },
+        terminate: true,
       };
-      // A previous review that is somehow still tracked loses to the new one.
-      if (pendingPlanReview && pendingPlanReview !== review) {
-        stopPendingPlanReview();
-      }
-      pendingPlanReview = review;
-      // The history version the server saved this plan as: pushing the SAME
-      // text is a no-op that reports it (updatePlan's unchanged branch).
-      let planVersion: number | undefined;
-      try {
-        planVersion = session.updatePlan?.(planContent)?.version;
-      } catch {
-        planVersion = undefined;
-      }
-      review.tracked = openReviews.add({
-        kind: "plan",
-        subject: planSubject(planVersion),
-        target: resolve(ctx.cwd, inputPath),
-        url: session.url,
-        owner: ownerOf(ctx),
-        ...(session.hostControl === undefined
-          ? {}
-          : { hostControl: session.hostControl }),
-      });
-      persistState();
+    }
 
-      void session
-        .waitForDecision()
-        .then(async (result) => {
-          if (review.tracked) {
-            openReviews.remove(review.tracked);
-          }
-          if (review.settled) {
-            return;
-          }
-          review.settled = true;
-          if (pendingPlanReview === review) {
-            pendingPlanReview = null;
-          }
-          await deliverPlanDecision(ctx, review, result);
-        })
-        .catch((error: unknown) => {
-          if (review.tracked) {
-            openReviews.remove(review.tracked);
-          }
-          const wasSettled = review.settled;
-          review.settled = true;
-          if (pendingPlanReview === review) {
-            pendingPlanReview = null;
-          }
-          // Stopped on purpose (plan mode left, session replaced): silent.
-          if (wasSettled) {
-            return;
-          }
-          if (isBrowserSessionStoppedError(error)) {
-            safeNotify(
-              ctx,
-              "Plan review session was closed before a decision. Ask the agent to resubmit the plan to reopen it.",
-              "info",
-              origin
-            );
-            return;
-          }
-          reportBackgroundError(
-            ctx,
-            "Plannotator plan review failed",
-            error,
-            origin
-          );
-        });
+    approvedPlanContent = null;
+    phase = "executing";
+    framingDelivered = false;
+    await applyPhaseConfig(ctx, { restoreSavedState: true });
+    pi.appendEntry("plannotator-execute", { lastSubmittedPath });
+    persistState();
+    justApprovedPlan = true;
+    const { getPlanAutoApprovedPrompt } = await loadPlannotatorPrompts();
+    return {
+      content: [
+        {
+          type: "text",
+          text: getPlanAutoApprovedPrompt("pi", loadConfig()),
+        },
+      ],
+      details: { approved: true },
+      terminate: true,
+    };
+  };
 
+  /**
+   * Push a revision into the plan review that is already open, instead of
+   * opening a second one. The tab keeps the reviewer's comments and shows the
+   * version diff. Null: open a new review.
+   */
+  const reviseOpenPlan = (
+    ctx: ExtensionContext,
+    open: PendingPlanReview,
+    inputPath: string,
+    planContent: string
+  ): PlanToolResult | null => {
+    let revision: ReturnType<PlanReviewBrowserSession["updatePlan"]> = null;
+    let updateFailed = false;
+    try {
+      revision = open.session.updatePlan(planContent);
+    } catch (error) {
+      updateFailed = true;
+      console.error(
+        `Plannotator: could not update the open plan review: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+    if (revision) {
+      open.filePath = inputPath;
+      open.planContent = planContent;
+      if (open.tracked && !revision.unchanged) {
+        open.tracked.subject = planSubject(revision.version);
+      }
+      if (revision.unchanged) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `${inputPath} is unchanged from the plan already open for review. Do not start implementing: end your turn now and wait for the reviewer's decision, which arrives as a new message in this session.`,
+            },
+          ],
+          details: { approved: false, pending: true, unchanged: true },
+          terminate: true,
+        };
+      }
       safeNotify(
         ctx,
-        sessionOpenedMessage("Plannotator: plan review opened", session.url),
-        "info",
-        origin
+        `Plannotator: revised plan sent to the open review (version ${revision.version}).`
       );
       return {
         content: [
           {
             type: "text",
-            text: planSubmittedForReviewText(inputPath, undefined, false),
+            text: planSubmittedForReviewText(inputPath, revision.version, true),
           },
         ],
-        details: { approved: false, pending: true, reviewId: session.reviewId },
+        details: {
+          approved: false,
+          pending: true,
+          revised: true,
+          version: revision.version,
+        },
         terminate: true,
       };
-    },
-  });
+    }
+    // The reviewer decided on the version on screen while this revision
+    // was being written: that decision is being recorded and is on its
+    // way. Opening a fresh review here would stop the old one and drop
+    // the decision (a deny's feedback would be lost), so wait for it.
+    if (!updateFailed && !open.settled) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `The reviewer has just decided on the version of the plan that was open for review, so this revision was not sent. Do not start implementing: end your turn now and wait for the reviewer's decision, which arrives as a new message in this session. If it asks for changes, call ${PLAN_SUBMIT_TOOL} again afterwards.`,
+          },
+        ],
+        details: { approved: false, pending: true, decisionInFlight: true },
+        terminate: true,
+      };
+    }
+    return null;
+  };
+
+  const trackPlanReview = (
+    ctx: ExtensionContext,
+    session: PlanReviewBrowserSession,
+    inputPath: string,
+    planContent: string
+  ): PendingPlanReview => {
+    const review: PendingPlanReview = {
+      session,
+      filePath: inputPath,
+      planContent,
+      settled: false,
+    };
+    // A previous review that is somehow still tracked loses to the new one.
+    if (pendingPlanReview && pendingPlanReview !== review) {
+      stopPendingPlanReview();
+    }
+    pendingPlanReview = review;
+    // The history version the server saved this plan as: pushing the SAME
+    // text is a no-op that reports it (updatePlan's unchanged branch).
+    let planVersion: number | undefined;
+    try {
+      planVersion = session.updatePlan?.(planContent)?.version;
+    } catch {
+      planVersion = undefined;
+    }
+    review.tracked = openReviews.add({
+      kind: "plan",
+      subject: planSubject(planVersion),
+      target: path.resolve(ctx.cwd, inputPath),
+      url: session.url,
+      owner: ownerOf(ctx),
+      ...(session.hostControl === undefined
+        ? {}
+        : { hostControl: session.hostControl }),
+    });
+    persistState();
+    return review;
+  };
+
+  const settlePlanReview = (review: PendingPlanReview): boolean => {
+    if (review.tracked) {
+      openReviews.remove(review.tracked);
+    }
+    const wasSettled = review.settled;
+    review.settled = true;
+    if (!wasSettled && pendingPlanReview === review) {
+      pendingPlanReview = null;
+    }
+    return wasSettled;
+  };
+
+  /** Wait for the reviewer, then hand their decision to the session. */
+  const deliverPlanDecisionWhenMade = async (
+    ctx: ExtensionContext,
+    review: PendingPlanReview,
+    origin: PiSessionIdentity
+  ): Promise<void> => {
+    let delivering = false;
+    try {
+      const result = await review.session.waitForDecision();
+      // Stopped on purpose (plan mode left, session replaced): silent.
+      if (settlePlanReview(review)) {
+        return;
+      }
+      delivering = true;
+      await deliverPlanDecision(ctx, review, result);
+    } catch (error) {
+      if (delivering || settlePlanReview(review)) {
+        return;
+      }
+      if (isBrowserSessionStoppedError(error)) {
+        safeNotify(
+          ctx,
+          "Plan review session was closed before a decision. Ask the agent to resubmit the plan to reopen it.",
+          "info",
+          origin
+        );
+        return;
+      }
+      reportBackgroundError(
+        ctx,
+        "Plannotator plan review failed",
+        error,
+        origin
+      );
+    }
+  };
+
+  const submitPlan = async (
+    requestedPath: string | undefined,
+    ctx: ExtensionContext
+  ): Promise<PlanToolResult> => {
+    // Guard: must be in planning phase
+    if (phase !== "planning") {
+      return planToolResult(
+        "Error: Not in plan mode. Use /plannotator-plan-mode to enter planning mode first.",
+        { approved: false }
+      );
+    }
+    const submitted = readSubmittedPlan(requestedPath, ctx.cwd);
+    if (!submitted.ok) {
+      return planToolResult(submitted.error, { approved: false });
+    }
+    const { inputPath, planContent } = submitted;
+
+    lastSubmittedPath = inputPath;
+    checklistItems = parseChecklist(planContent);
+
+    if (!ctx.hasUI || !planBrowserHtmlAvailable()) {
+      return await autoApprovePlan(ctx, inputPath, planContent);
+    }
+
+    const open = pendingPlanReview;
+    if (open && !open.settled) {
+      const revised = reviseOpenPlan(ctx, open, inputPath, planContent);
+      if (revised) {
+        return revised;
+      }
+    }
+
+    currentPiSession.update(ctx);
+    const origin = getPiSessionIdentity(ctx);
+    let session: PlanReviewBrowserSession;
+    const planSessionBridge = sessionBridgeFor(ctx, origin);
+    try {
+      session = await startPlanReview(ctx, planContent, undefined, {
+        ...(planSessionBridge === undefined
+          ? {}
+          : { sessionBridge: planSessionBridge }),
+        planRevisions: true,
+      });
+    } catch (error) {
+      const message = `Failed to start plan review UI: ${getStartupErrorMessage(error)}`;
+      ctx.ui.notify(message, "error");
+      return planToolResult(message, { approved: false });
+    }
+
+    // Planning ended while this review was starting (an earlier review's
+    // approval settling during the await, or plan mode turned off): this
+    // review would be an orphan whose decision nobody delivers.
+    if (!isPlanning()) {
+      closeOrphanedPlanReview(session);
+      return planToolResult(
+        "Planning ended while this review was opening (the plan was approved, or plan mode was turned off), so no review was opened. Follow the latest message in this session.",
+        { approved: false },
+        true
+      );
+    }
+
+    const review = trackPlanReview(ctx, session, inputPath, planContent);
+    void deliverPlanDecisionWhenMade(ctx, review, origin);
+
+    safeNotify(
+      ctx,
+      sessionOpenedMessage("Plannotator: plan review opened", session.url),
+      "info",
+      origin
+    );
+    return planToolResult(
+      planSubmittedForReviewText(inputPath, undefined, false),
+      { approved: false, pending: true, reviewId: session.reviewId },
+      true
+    );
+  };
 
   /**
    * Deliver a plan decision that arrived after `plannotator_submit_plan`
@@ -2578,11 +2776,11 @@ export default function plannotator(
    * feedback use. Approval switches to the executing phase first, so the
    * turn it starts gets the executing framing and tools.
    */
-  async function deliverPlanDecision(
+  const deliverPlanDecision = async (
     ctx: ExtensionContext,
     review: PendingPlanReview,
     result: PlanReviewDecision
-  ): Promise<void> {
+  ): Promise<void> => {
     // The decision belongs to this session's planning phase. A replaced or
     // torn-down session, or one that left plan mode, gets nothing.
     if (!sessionAlive || !isCtxAlive(ctx) || phase !== "planning") {
@@ -2629,7 +2827,8 @@ export default function plannotator(
       let fileDiffers = true;
       try {
         fileDiffers =
-          readFileSync(resolve(ctx.cwd, inputPath), "utf-8") !== planContent;
+          readFileSync(path.resolve(ctx.cwd, inputPath), "utf-8") !==
+          planContent;
       } catch {
         fileDiffers = true;
       }
@@ -2650,7 +2849,7 @@ export default function plannotator(
           : "";
       const { getPlanApprovedPrompt, getPlanApprovedWithNotesPrompt } =
         await loadPlannotatorPrompts();
-      const approvedPrompt = result.feedback
+      const approvedPrompt = hasText(result.feedback)
         ? getPlanApprovedWithNotesPrompt("pi", loadConfig(), {
             planFilePath: inputPath,
             doneMsg,
@@ -2669,7 +2868,9 @@ export default function plannotator(
 
     // Denied, or only questions answered: stay in planning and ask for a revision.
     persistState();
-    const feedbackText = result.feedback || "Plan rejected. Please revise.";
+    const feedbackText = hasText(result.feedback)
+      ? result.feedback
+      : "Plan rejected. Please revise.";
     const { buildPlanFileRule, composePlanDeniedMessage, getPlanToolName } =
       await loadPlannotatorPrompts();
     send(
@@ -2686,22 +2887,24 @@ export default function plannotator(
           : [{ answersOnly: result.answersOnly }])
       )
     );
-  }
+  };
 
   // ── Event Handlers ───────────────────────────────────────────────────
 
   // Gate writes during planning — only markdown files inside cwd.
-  pi.on("tool_call", async (event, ctx) => {
+  pi.on("tool_call", (event, ctx): ToolCallEventResult | undefined => {
     if (phase !== "planning") {
-      return;
+      return undefined;
     }
     if (event.toolName !== "write" && event.toolName !== "edit") {
-      return;
+      return undefined;
     }
 
-    const inputPath = event.input.path as string;
+    const inputPath = String(
+      "path" in event.input ? event.input.path : undefined
+    );
     if (isPlannotatorSubmitDevicePath(inputPath)) {
-      return;
+      return undefined;
     }
     if (!isPlanWritePathAllowed(inputPath, ctx.cwd)) {
       const verb = event.toolName === "write" ? "writes" : "edits";
@@ -2710,55 +2913,26 @@ export default function plannotator(
         reason: `Plannotator: during planning, ${verb} are limited to markdown files (.md, .mdx) inside the working directory. Blocked: ${inputPath}`,
       };
     }
+    return undefined;
   });
 
-  // Deliver phase framing once per phase entry, plus per-turn todo status.
-  // Plannotator never returns or modifies systemPrompt: Pi's base prompt
-  // (AGENTS.md context, skills catalog, tools guidance, user append text) is
-  // left untouched, and cache-busting reduces to conversation-suffix appends
-  // (#922, approach suggested by Karrq).
-  pi.on("before_agent_start", async (_event, ctx) => {
-    if (phase !== "planning" && phase !== "executing") {
-      // Idle injects nothing (#1269) — with one exception: the first
-      // prompt after a planning/executing → idle transition delivers a
-      // one-shot plan-mode-off countermand (#1320). Delivered framing
-      // stays in history (#1380), so this notice is what ends plan mode:
-      // the model's plan-mode turns, blocked-write tool results, and the
-      // framing itself keep steering it until the end is said out loud.
-      // Cache-wise the notice is free unconditionally — a pure
-      // conversation-suffix append on a prefix nothing else perturbs.
-      // Fresh idle sessions never arm the latch and inject nothing.
-      if (phase !== "idle" || !idleNoticePending) {
-        return;
-      }
-      idleNoticePending = false;
-      persistState();
-      return {
-        message: {
-          customType: "plannotator-framing",
-          content: PLAN_MODE_OFF_NOTICE,
-          display: false,
-          details: { phase },
-        },
-      };
-    }
-
-    const profile = getPhaseProfile();
+  /** The todo snapshot for this prompt: null outside execution, or with nothing left. */
+  const executingTodos = (cwd: string) => {
     // An approved snapshot is the plan: point at it, not at the file, which
     // may hold edits the reviewer never saw.
     const planRef =
-      lastSubmittedPath && approvedPlanContent !== null
+      hasText(lastSubmittedPath) && approvedPlanContent !== null
         ? `the approved plan in the approval message (${lastSubmittedPath} as the reviewer approved it)`
         : (lastSubmittedPath ?? "your plan file");
 
     if (
       phase === "executing" &&
-      lastSubmittedPath &&
+      hasText(lastSubmittedPath) &&
       approvedPlanContent === null
     ) {
       // Re-read from disk each turn to stay current (auto-approved plans
       // only: an approved snapshot is the plan, the file is not re-read)
-      const fullPath = resolve(ctx.cwd, lastSubmittedPath);
+      const fullPath = path.resolve(cwd, lastSubmittedPath);
       try {
         const planContent = readFileSync(fullPath, "utf-8");
         checklistItems = parseChecklist(planContent);
@@ -2784,43 +2958,36 @@ ${todoStats.todoList}
 
 Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the next step. [DONE:n] markers remain a fallback for interrupted executions.`
         : null;
+    return { planRef, todoStats, todoStatus };
+  };
 
-    if (framingDelivered) {
-      // Same phase, later prompt: the framing already sits in conversation
-      // history, so inject nothing beyond the small todo snapshot during
-      // execution.
-      if (!todoStatus) {
-        return;
-      }
-      return {
-        message: {
-          customType: "plannotator-context",
-          content: todoStatus,
-          display: false,
-        },
-      };
+  /**
+   * Idle injects nothing (#1269), with one exception: the first
+   * prompt after a planning/executing → idle transition delivers a
+   * one-shot plan-mode-off countermand (#1320). Delivered framing
+   * stays in history (#1380), so this notice is what ends plan mode:
+   * the model's plan-mode turns, blocked-write tool results, and the
+   * framing itself keep steering it until the end is said out loud.
+   * Cache-wise the notice is free unconditionally — a pure
+   * conversation-suffix append on a prefix nothing else perturbs.
+   * Fresh idle sessions never arm the latch and inject nothing.
+   */
+  const takeIdleNotice = (): BeforeAgentStartEventResult | undefined => {
+    if (phase !== "idle" || !idleNoticePending) {
+      return undefined;
     }
-
-    framingDelivered = true;
+    idleNoticePending = false;
     persistState();
+    return framingMessage(PLAN_MODE_OFF_NOTICE, phase);
+  };
 
-    if (!profile?.instructions) {
-      // Framing explicitly disabled (instructions null/empty): deliver only
-      // the todo snapshot during execution, nothing during planning.
-      if (!todoStatus) {
-        return;
-      }
-      return {
-        message: {
-          customType: "plannotator-context",
-          content: todoStatus,
-          display: false,
-        },
-      };
-    }
-
+  const renderFraming = (
+    ctx: ExtensionContext,
+    instructions: string,
+    { planRef, todoStats, todoStatus }: ReturnType<typeof executingTodos>
+  ): string => {
     const rendered = renderTemplate(
-      profile.instructions,
+      instructions,
       buildPromptVariables({
         planFilePath: planRef,
         phase,
@@ -2847,26 +3014,52 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
         pfmEnabled,
         improvementHookContent: hook?.content ?? null,
       });
-      if (improveContext) {
+      if (hasText(improveContext)) {
         content += `\n\n---\n\n${improveContext}`;
       }
     }
     // Instructions render an entry-time todo snapshot when they reference
     // ${todoList}; otherwise append the snapshot so the first executing
     // prompt still carries the checklist.
-    if (todoStatus && !profile.instructions.includes("${todoList}")) {
+    if (hasText(todoStatus) && !instructions.includes(TODO_LIST_VARIABLE)) {
       content += `\n\n${todoStatus}`;
     }
+    return content;
+  };
 
-    return {
-      message: {
-        customType: "plannotator-framing",
-        content,
-        display: false,
-        details: { phase },
-      },
-    };
-  });
+  // Deliver phase framing once per phase entry, plus per-turn todo status.
+  // Plannotator never returns or modifies systemPrompt: Pi's base prompt
+  // (AGENTS.md context, skills catalog, tools guidance, user append text) is
+  // left untouched, and cache-busting reduces to conversation-suffix appends
+  // (#922, approach suggested by Karrq).
+  pi.on(
+    "before_agent_start",
+    (_event, ctx): BeforeAgentStartEventResult | undefined => {
+      if (phase !== "planning" && phase !== "executing") {
+        return takeIdleNotice();
+      }
+
+      const profile = getPhaseProfile();
+      const todos = executingTodos(ctx.cwd);
+      const instructions = profile?.instructions;
+      // Same phase, later prompt: the framing already sits in conversation
+      // history, so inject nothing beyond the small todo snapshot during
+      // execution.
+      if (framingDelivered) {
+        return todoMessage(todos.todoStatus);
+      }
+
+      framingDelivered = true;
+      persistState();
+
+      // Framing explicitly disabled (instructions null/empty): deliver only
+      // the todo snapshot during execution, nothing during planning.
+      if (!hasText(instructions)) {
+        return todoMessage(todos.todoStatus);
+      }
+      return framingMessage(renderFraming(ctx, instructions, todos), phase);
+    }
+  );
 
   // There is deliberately NO "context" handler (#1380). One existed here and
   // stripped plannotator-injected messages at phase transitions; Pi applies a
@@ -2890,12 +3083,12 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
     }
 
     const text = getAssistantMessageText(event.message);
-    if (!text) {
+    if (!hasText(text)) {
       return;
     }
     if (markCompletedSteps(text, checklistItems) > 0) {
-      if (lastSubmittedPath) {
-        persistCompletedChecklist(resolve(ctx.cwd, lastSubmittedPath));
+      if (hasText(lastSubmittedPath)) {
+        persistCompletedChecklist(path.resolve(ctx.cwd, lastSubmittedPath));
       }
       updateStatus(ctx);
       updateWidget(ctx);
@@ -2966,193 +3159,127 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
     }
   });
 
-  // Restore state on session start/resume
-  /**
-   * Re-derive phase, framing latch, and checklist state from the ACTIVE
-   * session path (root to current leaf). Shared by session_start (resume) and
-   * session_tree (branch navigation): a branch switch can land on a path
-   * whose plannotator state differs from memory, or where the delivered
-   * framing message is absent because it lives on another branch.
-   */
-  const resyncPhaseFromSession = async (
-    ctx: ExtensionContext,
-    options: {
-      phaseWhenUnrecorded: Phase;
-      warnOnPlanning: boolean;
-      keepModelWhenPhaseUnchanged?: boolean;
-    }
-  ): Promise<void> => {
-    const phaseBefore = phase;
-    const entries = ctx.sessionManager.getBranch();
-    const stateEntry = entries
-      .filter(
-        (e: { type: string; customType?: string }) =>
-          e.type === "custom" && e.customType === "plannotator"
-      )
-      .pop() as { data?: PersistedPlannotatorState } | undefined;
-
-    if (stateEntry?.data) {
-      phase = stateEntry.data.phase ?? options.phaseWhenUnrecorded;
-      lastSubmittedPath =
-        stateEntry.data.lastSubmittedPath ?? lastSubmittedPath;
-      savedState = stateEntry.data.savedState ?? savedState;
-      phaseAddedTools = stateEntry.data.phaseAddedTools ?? phaseAddedTools;
+  /** Take phase and latches from the path's last recorded state. */
+  const restoreRecordedState = (
+    recorded: Partial<PersistedPlannotatorState> | undefined,
+    phaseWhenUnrecorded: Phase
+  ): void => {
+    if (recorded) {
+      phase = recorded.phase ?? phaseWhenUnrecorded;
+      lastSubmittedPath = recorded.lastSubmittedPath ?? lastSubmittedPath;
+      savedState = recorded.savedState ?? savedState;
+      phaseAddedTools = recorded.phaseAddedTools ?? phaseAddedTools;
       // The framing message persists in the restored conversation history,
       // so a resumed phase must not deliver it again. A path recorded
       // before delivery restores the latch open and re-delivers.
-      framingDelivered = stateEntry.data.framingDelivered ?? false;
+      framingDelivered = recorded.framingDelivered ?? false;
       // Same contract for the plan-mode-off notice: a path that recorded
       // the transition but not yet the delivery still owes it; a path
       // that recorded the delivery must not repeat it.
-      idleNoticePending = stateEntry.data.idleNoticePending ?? false;
+      idleNoticePending = recorded.idleNoticePending ?? false;
     } else {
       // No plannotator activity on this path. Memory savedState and
       // phaseAddedTools are kept so the idle branch below can hand back
       // tools and settings a now-abandoned branch's phase had taken.
-      phase = options.phaseWhenUnrecorded;
+      phase = phaseWhenUnrecorded;
       framingDelivered = false;
       // A path with no plannotator state never had plan mode, so no
       // countermand is owed — and injecting one here would break the
       // #1269 fresh-session inject-nothing promise.
       idleNoticePending = false;
     }
+  };
 
-    if (phase === "planning" && !savedState) {
-      captureSavedState(ctx);
-    }
+  /**
+   * The recorded phase is executing but its plan cannot be rebuilt. The
+   * session provably used plan mode and its framing residue is still in
+   * history: owe the countermand. Arming here cannot break the #1269
+   * fresh-session promise — only a persisted executing entry gets here.
+   */
+  const demoteToIdle = (): void => {
+    phase = "idle";
+    idleNoticePending = true;
+  };
 
-    // Rebuild execution state from disk + session messages
-    if (phase === "executing") {
-      // An approval from the browser recorded the exact text it approved on
-      // its plannotator-execute entry: that snapshot is the plan, and the
-      // file only contributes checkmarks while its checklist still matches.
-      const executeEntry = entries
-        .filter(
-          (e: { type: string; customType?: string }) =>
-            e.type === "custom" && e.customType === "plannotator-execute"
-        )
-        .pop() as { data?: { approvedPlan?: unknown } } | undefined;
-      const snapshot =
-        typeof executeEntry?.data?.approvedPlan === "string"
-          ? executeEntry.data.approvedPlan
-          : null;
-      approvedPlanContent = snapshot;
-      if (snapshot !== null && lastSubmittedPath) {
-        checklistItems = parseChecklist(snapshot);
-        const fullPath = resolve(ctx.cwd, lastSubmittedPath);
-        try {
-          const fileItems = parseChecklist(readFileSync(fullPath, "utf-8"));
-          if (sameChecklistSteps(fileItems, checklistItems)) {
-            fileItems.forEach((item, index) => {
-              const targetItem = checklistItems[index];
-              if (item.completed && targetItem) {
-                targetItem.completed = true;
-              }
-            });
+  /**
+   * An approval from the browser recorded the exact text it approved on
+   * its plannotator-execute entry: that snapshot is the plan, and the
+   * file only contributes checkmarks while its checklist still matches.
+   */
+  const rebuildFromSnapshot = (
+    entries: SessionEntry[],
+    snapshot: string,
+    fullPath: string
+  ): void => {
+    checklistItems = parseChecklist(snapshot);
+    try {
+      const fileItems = parseChecklist(readFileSync(fullPath, "utf-8"));
+      if (sameChecklistSteps(fileItems, checklistItems)) {
+        for (const [index, item] of fileItems.entries()) {
+          const targetItem = checklistItems[index];
+          if (item.completed && targetItem) {
+            targetItem.completed = true;
           }
-        } catch {
-          // The snapshot does not need the file.
-        }
-        let executeIndex = -1;
-        for (let i = entries.length - 1; i >= 0; i -= 1) {
-          if (
-            (entries[i] as { customType?: string }).customType ===
-            "plannotator-execute"
-          ) {
-            executeIndex = i;
-            break;
-          }
-        }
-        for (let i = executeIndex + 1; i < entries.length; i += 1) {
-          const entry = entries[i];
-          if (!entry || entry.type !== "message" || !("message" in entry)) {
-            continue;
-          }
-          const text = getAssistantMessageText(entry.message);
-          if (text) {
-            markCompletedSteps(text, checklistItems);
-          }
-          const message = entry.message as {
-            role?: string;
-            toolName?: string;
-            details?: { completed?: unknown; step?: unknown };
-          };
-          if (
-            message.role === "toolResult" &&
-            message.toolName === PLAN_MARK_DONE_TOOL &&
-            message.details?.completed === true
-          ) {
-            const item = checklistItems.find(
-              (candidate) => candidate.step === message.details?.step
-            );
-            if (item) {
-              item.completed = true;
-            }
-          }
-        }
-        persistCompletedChecklist(fullPath);
-      } else if (lastSubmittedPath) {
-        const fullPath = resolve(ctx.cwd, lastSubmittedPath);
-        if (existsSync(fullPath)) {
-          const content = readFileSync(fullPath, "utf-8");
-          checklistItems = parseChecklist(content);
-
-          // Find last execution marker and scan messages after it for [DONE:n]
-          let executeIndex = -1;
-          for (let i = entries.length - 1; i >= 0; i -= 1) {
-            const entry = entries[i] as { type: string; customType?: string };
-            if (entry.customType === "plannotator-execute") {
-              executeIndex = i;
-              break;
-            }
-          }
-
-          for (let i = executeIndex + 1; i < entries.length; i += 1) {
-            const entry = entries[i];
-            if (entry && entry.type === "message" && "message" in entry) {
-              const text = getAssistantMessageText(entry.message);
-              if (text) {
-                markCompletedSteps(text, checklistItems);
-              }
-            }
-          }
-          persistCompletedChecklist(fullPath);
-        } else {
-          // Plan file gone — fall back to idle. This demotes a RECORDED
-          // executing phase, so the session provably used plan mode and
-          // its framing residue is still in history: owe the countermand.
-          // Arming here cannot break the #1269 fresh-session promise —
-          // only a persisted executing entry reaches this branch.
-          phase = "idle";
-          lastSubmittedPath = null;
-          idleNoticePending = true;
-        }
-      } else {
-        // No path recorded — can't rebuild, fall back to idle. Same
-        // recorded-executing demotion as above: the countermand is owed.
-        phase = "idle";
-        idleNoticePending = true;
-      }
-    }
-
-    if (phase === "planning") {
-      checklistItems = [];
-      if (options.warnOnPlanning) {
-        const warning = getPlanReviewAvailabilityWarning({
-          hasUI: ctx.hasUI,
-          hasPlanHtml: planBrowserHtmlAvailable(),
-        });
-        if (warning) {
-          ctx.ui.notify(warning, "warning");
         }
       }
+    } catch {
+      // The snapshot does not need the file.
     }
-
-    // A branch whose path is not planning has no plan waiting on review.
-    if (phase !== "planning") {
-      stopPendingPlanReview();
+    for (const message of messagesSinceExecution(entries)) {
+      const text = getAssistantMessageText(message);
+      if (hasText(text)) {
+        markCompletedSteps(text, checklistItems);
+      }
+      const step = markedDoneStep(message);
+      const item = checklistItems.find((candidate) => candidate.step === step);
+      if (item) {
+        item.completed = true;
+      }
     }
+    persistCompletedChecklist(fullPath);
+  };
 
+  /** An auto-approved plan: the file is the plan. */
+  const rebuildFromFile = (entries: SessionEntry[], fullPath: string): void => {
+    checklistItems = parseChecklist(readFileSync(fullPath, "utf-8"));
+    // Scan messages after the last execution marker for [DONE:n]
+    for (const message of messagesSinceExecution(entries)) {
+      const text = getAssistantMessageText(message);
+      if (hasText(text)) {
+        markCompletedSteps(text, checklistItems);
+      }
+    }
+    persistCompletedChecklist(fullPath);
+  };
+
+  /** Rebuild execution state from disk + session messages. */
+  const rebuildExecution = (entries: SessionEntry[], cwd: string): void => {
+    const approvedPlan = asRecord(
+      lastCustomData(entries, "plannotator-execute")
+    )?.approvedPlan;
+    const snapshot = typeof approvedPlan === "string" ? approvedPlan : null;
+    approvedPlanContent = snapshot;
+    if (!hasText(lastSubmittedPath)) {
+      // No path recorded — can't rebuild.
+      demoteToIdle();
+      return;
+    }
+    const fullPath = path.resolve(cwd, lastSubmittedPath);
+    if (snapshot !== null) {
+      rebuildFromSnapshot(entries, snapshot, fullPath);
+    } else if (existsSync(fullPath)) {
+      rebuildFromFile(entries, fullPath);
+    } else {
+      // Plan file gone.
+      demoteToIdle();
+      lastSubmittedPath = null;
+    }
+  };
+
+  const settleIntoPhase = async (
+    ctx: ExtensionContext,
+    keepModel: boolean
+  ): Promise<void> => {
     if (phase === "idle") {
       releaseAddedPhaseTools();
       if (savedState) {
@@ -3173,11 +3300,64 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
       // still re-derived from the new path.
       await applyPhaseConfig(ctx, {
         restoreSavedState: true,
-        applyModelSettings: !(
-          options.keepModelWhenPhaseUnchanged && phase === phaseBefore
-        ),
+        applyModelSettings: !keepModel,
       });
     }
+  };
+
+  // Restore state on session start/resume
+  /**
+   * Re-derive phase, framing latch, and checklist state from the ACTIVE
+   * session path (root to current leaf). Shared by session_start (resume) and
+   * session_tree (branch navigation): a branch switch can land on a path
+   * whose plannotator state differs from memory, or where the delivered
+   * framing message is absent because it lives on another branch.
+   */
+  const resyncPhaseFromSession = async (
+    ctx: ExtensionContext,
+    options: {
+      phaseWhenUnrecorded: Phase;
+      warnOnPlanning: boolean;
+      keepModelWhenPhaseUnchanged?: boolean;
+    }
+  ): Promise<void> => {
+    const phaseBefore = phase;
+    const entries = ctx.sessionManager.getBranch();
+    restoreRecordedState(
+      readRecordedState(lastCustomData(entries, "plannotator")),
+      options.phaseWhenUnrecorded
+    );
+
+    if (phase === "planning" && !savedState) {
+      captureSavedState(ctx);
+    }
+
+    if (isExecuting()) {
+      rebuildExecution(entries, ctx.cwd);
+    }
+
+    if (isPlanning()) {
+      checklistItems = [];
+      if (options.warnOnPlanning) {
+        const warning = getPlanReviewAvailabilityWarning({
+          hasUI: ctx.hasUI,
+          hasPlanHtml: planBrowserHtmlAvailable(),
+        });
+        if (hasText(warning)) {
+          ctx.ui.notify(warning, "warning");
+        }
+      }
+    }
+
+    // A branch whose path is not planning has no plan waiting on review.
+    if (!isPlanning()) {
+      stopPendingPlanReview();
+    }
+
+    await settleIntoPhase(
+      ctx,
+      options.keepModelWhenPhaseUnchanged === true && phase === phaseBefore
+    );
 
     updateStatus(ctx);
     updateWidget(ctx);
@@ -3190,13 +3370,12 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
     // fires (see PROJECT_TRUST_CAPABILITY_WARNING). A host that provides
     // the function is honored verbatim — including one that hardcodes
     // `true` because it has no project-trust gate by policy (oh-my-pi's
-    // planned shim). A throwing trustFn (real Pi throws on a stale
+    // planned shim). A throwing isProjectTrusted (real Pi throws on a stale
     // context) propagates deliberately: config loading never runs, so
     // project-local config still cannot load.
-    const trustFn = ctx.isProjectTrusted as (() => boolean) | undefined;
-    const projectTrusted =
-      typeof trustFn === "function" ? trustFn.call(ctx) : false;
-    if (typeof trustFn !== "function") {
+    const reportsTrust = typeof ctx.isProjectTrusted === "function";
+    const projectTrusted = reportsTrust && ctx.isProjectTrusted();
+    if (!reportsTrust) {
       ctx.ui.notify(PROJECT_TRUST_CAPABILITY_WARNING, "warning");
     }
     const loadedConfig = loadPlannotatorConfig(ctx.cwd, {
@@ -3225,7 +3404,7 @@ Call ${PLAN_MARK_DONE_TOOL} immediately after each completed step and before the
   // (#1380): the copies are identical instructions, the newest governs, and
   // compaction already invalidated the cached prefix, so appending a fresh
   // copy costs nothing while removing the survivor would cost the cache.
-  pi.on("session_compact", async () => {
+  pi.on("session_compact", () => {
     if (phase !== "planning" && phase !== "executing") {
       return;
     }

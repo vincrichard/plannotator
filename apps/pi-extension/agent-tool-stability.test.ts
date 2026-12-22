@@ -1,3 +1,7 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 /**
  * The `plannotator` tool must not move under a running Pi session.
  *
@@ -21,11 +25,14 @@
  *    folds into the system prompt);
  *  - the agent tool switch stops keeping the tool out (off is Pi's default).
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
+import {
+  requireRecord,
+  attempts,
+  inOrder,
+  fromCallback,
+} from "./generated/ai/types.ts";
 import {
   PLANNOTATOR_TOOL_DESCRIPTION,
   PLANNOTATOR_TOOL_INPUT_SCHEMA,
@@ -35,6 +42,8 @@ import plannotator from "./index.ts";
 import type { PlannotatorExtensionDeps } from "./index.ts";
 import { setPiHost } from "./pi-host.ts";
 import type { PlanReviewDecision } from "./plannotator-browser.ts";
+import { at, asExtensionApi } from "./test-support.ts";
+import { required } from "./values.ts";
 
 const TOOL = PLANNOTATOR_TOOL_NAME;
 const PI_DEFAULT_TOOLS = ["read", "bash", "edit", "write"];
@@ -49,7 +58,7 @@ const savedEnv = {
 };
 const restore = (name: string, value: string | undefined): void => {
   if (value === undefined) {
-    delete process.env[name];
+    Reflect.deleteProperty(process.env, name);
   } else {
     process.env[name] = value;
   }
@@ -70,7 +79,7 @@ afterEach(() => {
 });
 
 const makeTempDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = mkdtempSync(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
 };
@@ -80,7 +89,13 @@ type PiActivation = "pre-0.99" | "0.99+";
 
 type ToolDefinition = Record<string, unknown> & {
   name: string;
-  execute: (...args: unknown[]) => Promise<any>;
+  execute: (...args: unknown[]) => Promise<unknown>;
+};
+
+const settle = async (until: () => boolean): Promise<void> => {
+  for await (const _attempt of attempts((index) => index < 50 && !until())) {
+    await delay(5);
+  }
 };
 
 const createPi = (options: {
@@ -92,8 +107,8 @@ const createPi = (options: {
   // Isolate Pi-side config lookup (never the developer's ~/.pi).
   const home = makeTempDir("plannotator-tool-stability-home-");
   process.env.HOME = home;
-  process.env.PI_CODING_AGENT_DIR = join(home, ".pi", "agent");
-  writeFileSync(join(cwd, "PLAN.md"), PLAN);
+  process.env.PI_CODING_AGENT_DIR = path.join(home, ".pi", "agent");
+  writeFileSync(path.join(cwd, "PLAN.md"), PLAN);
 
   const state = { activeTools: [...PI_DEFAULT_TOOLS] };
   /** Every registerTool call, across reloads. */
@@ -142,7 +157,7 @@ const createPi = (options: {
     PlannotatorExtensionDeps["startPlanReview"]
   > = async () => {
     let resolve!: (result: PlanReviewDecision) => void;
-    const decision = new Promise<PlanReviewDecision>((res) => {
+    const decision = fromCallback<PlanReviewDecision>((res) => {
       resolve = res;
     });
     reviews.push({
@@ -150,14 +165,14 @@ const createPi = (options: {
         resolve(result);
       },
     });
-    return {
+    return await Promise.resolve({
       url: "http://localhost:4100",
       reviewId: `review-${reviews.length}`,
-      waitForDecision: () => decision,
+      waitForDecision: async () => await decision,
       onDecision: () => () => {},
       stop: () => {},
       updatePlan: () => null,
-    };
+    });
   };
 
   let handlers = new Map<
@@ -179,7 +194,7 @@ const createPi = (options: {
     const pi = {
       // Oh My Pi's ExtensionAPI also carries its schema builder and SDK module
       // (what apps/pi-extension/pi-host.ts reads); Pi's never does.
-      ...(options.ohMyPi ? { arktype: () => {}, pi: {} } : {}),
+      ...(options.ohMyPi === true ? { arktype: () => {}, pi: {} } : {}),
       events: { on: () => () => {}, emit: () => {} },
       on: (
         event: string,
@@ -210,14 +225,14 @@ const createPi = (options: {
       },
       getThinkingLevel: () => "medium",
       setThinkingLevel: () => {},
-      setModel: async () => true,
+      setModel: async () => await Promise.resolve(true),
       getCommands: () => [],
       appendEntry: (customType: string, data: unknown) =>
         entries.push({ type: "custom", customType, data }),
       sendMessage: () => {},
       sendUserMessage: (text: string) => sentUserMessages.push(text),
     };
-    plannotator(pi as never, {
+    void plannotator(asExtensionApi(pi), {
       startPlanReview,
       hasPlanBrowserHtml: () => true,
     });
@@ -235,23 +250,15 @@ const createPi = (options: {
     ];
   };
 
-  async function emit(
+  const emit = async (
     event: string,
     payload: unknown = {}
-  ): Promise<unknown[]> {
+  ): Promise<unknown[]> => {
     const results = [];
-    for (const handler of handlers.get(event) ?? []) {
+    for await (const handler of inOrder(handlers.get(event) ?? [])) {
       results.push(await handler(payload, ctx));
     }
     return results;
-  }
-
-  const settle = async (until: () => boolean): Promise<void> => {
-    for (let i = 0; i < 50 && !until(); i += 1) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 5);
-      });
-    }
   };
 
   return {
@@ -263,10 +270,10 @@ const createPi = (options: {
     reviews,
     sentUserMessages,
     lastPhase: () =>
-      (
-        entries.filter((entry) => entry.customType === "plannotator").at(-1)
-          ?.data as { phase?: string } | undefined
-      )?.phase,
+      at(
+        entries.findLast((entry) => entry.customType === "plannotator")?.data,
+        "phase"
+      ),
     async start() {
       step = "session_start";
       load(null);
@@ -290,30 +297,32 @@ const createPi = (options: {
     },
     async togglePlanMode(label: string) {
       step = label;
-      await commands.get("plannotator-plan-mode")!.handler("", ctx);
+      await required(commands.get("plannotator-plan-mode")).handler("", ctx);
     },
     async submit() {
       step = "submit";
-      return await tools
-        .get("plannotator_submit_plan")!
-        .execute(
-          "call-submit",
-          { filePath: "PLAN.md" },
-          undefined,
-          undefined,
-          ctx
-        );
+      return await required(tools.get("plannotator_submit_plan")).execute(
+        "call-submit",
+        { filePath: "PLAN.md" },
+        undefined,
+        undefined,
+        ctx
+      );
     },
     async approve() {
       step = "approve";
-      reviews.at(-1)!.decide({ approved: true });
+      required(reviews.at(-1)).decide({ approved: true });
       await settle(() => sentUserMessages.length > 0);
     },
     async markDone(stepNumber: number) {
       step = `mark_done:${stepNumber}`;
-      return await tools
-        .get("plannotator_mark_done")!
-        .execute("call-done", { step: stepNumber }, undefined, undefined, ctx);
+      return await required(tools.get("plannotator_mark_done")).execute(
+        "call-done",
+        { step: stepNumber },
+        undefined,
+        undefined,
+        ctx
+      );
     },
     async agentEnd(label: string) {
       step = label;
@@ -445,7 +454,7 @@ describe("the plannotator tool stays put for the whole session", () => {
     // Framing messages were delivered, so the handler did return something.
     expect(results.length).toBeGreaterThan(0);
     for (const result of results) {
-      expect(Object.keys(result as object)).not.toContain("systemPrompt");
+      expect(Object.keys(requireRecord(result))).not.toContain("systemPrompt");
     }
   });
 
@@ -499,7 +508,7 @@ describe("the plannotator tool stays put for the whole session", () => {
         delete process.env.PLANNOTATOR_AGENT_TOOL;
         const dataDir = makeTempDir("plannotator-tool-stability-data-");
         writeFileSync(
-          join(dataDir, "config.json"),
+          path.join(dataDir, "config.json"),
           JSON.stringify({ agentTool: false })
         );
         process.env.PLANNOTATOR_DATA_DIR = dataDir;

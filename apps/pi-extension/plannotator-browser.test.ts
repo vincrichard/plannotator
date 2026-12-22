@@ -1,3 +1,16 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { fromCallback, inOrder } from "./generated/ai/types.ts";
+import {
+  getActiveBrowserSessionCount,
+  shouldUseLocalPrCheckout,
+  startBrowserDecisionSession,
+  startServerWithSelfPreemption,
+  stopAllBrowserDecisionSessions,
+} from "./plannotator-browser.ts";
+import { rejectionOf, asExtensionContext, settled } from "./test-support.ts";
+import { required } from "./values.ts";
 // Remote mode suppresses the browser launch so these tests never spawn the
 // developer's browser or read their ~/.plannotator config. BROWSER overrides
 // bypass the remote-mode suppression, so they are cleared too. (env reads
@@ -13,20 +26,10 @@ process.env.PLANNOTATOR_REMOTE = "1";
 delete process.env.PLANNOTATOR_BROWSER;
 delete process.env.BROWSER;
 
-import { afterAll, describe, expect, test } from "bun:test";
-
-import {
-  getActiveBrowserSessionCount,
-  shouldUseLocalPrCheckout,
-  startBrowserDecisionSession,
-  startServerWithSelfPreemption,
-  stopAllBrowserDecisionSessions,
-} from "./plannotator-browser.ts";
-
 afterAll(() => {
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = value;
     }
@@ -56,7 +59,7 @@ describe("browser URL notification", () => {
     process.env.BROWSER = process.execPath;
 
     try {
-      const ctx = {
+      const ctx = asExtensionContext({
         mode: "rpc",
         hasUI: true,
         ui: {
@@ -64,16 +67,14 @@ describe("browser URL notification", () => {
             notifications.push(message);
           },
         },
-      } as any;
+      });
       const session = startBrowserDecisionSession(
         { url: "http://localhost:4321", stop() {} },
         ctx,
-        () => new Promise<never>(() => {})
+        async () => await fromCallback<never>(() => {})
       );
 
-      await new Promise((resolve) => {
-        setTimeout(resolve, 0);
-      });
+      await delay(0);
       session.stop();
 
       expect(notifications).toEqual(["[Plannotator] http://localhost:4321"]);
@@ -98,40 +99,45 @@ describe("browser URL notification", () => {
 });
 
 describe("browser session cleanup", () => {
-  const ctx = {
+  const ctx = asExtensionContext({
     hasUI: true,
     ui: {
       notify() {},
       theme: { fg: () => "" },
       setStatus() {},
     },
-  } as any;
+  });
 
   test("positive: host shutdown stops every active browser session and rejects its pending decision", async () => {
     const stopCounts = [0, 0];
-    const never = new Promise<never>(() => {});
+    const never = fromCallback<never>(() => {});
     const sessions = stopCounts.map((_, index) =>
       startBrowserDecisionSession(
         {
           url: `http://localhost:${index + 1}`,
-          stop: () => stopCounts[index]++,
+          stop: () => {
+            stopCounts[index] = required(stopCounts[index]) + 1;
+          },
         },
         ctx,
-        () => never
+        async () => await never
       )
     );
-    const decisions = sessions.map((session) =>
-      session.waitForDecision().catch((error) => error)
+    const decisions = sessions.map(
+      async (session) => await rejectionOf(session.waitForDecision())
     );
 
     stopAllBrowserDecisionSessions();
 
     expect(stopCounts).toEqual([1, 1]);
     expect(getActiveBrowserSessionCount()).toBe(0);
-    for (const decision of decisions) {
+    for await (const decision of inOrder(decisions)) {
       const error = await decision;
       expect(error).toBeInstanceOf(Error);
-      expect(error.message).toBe("Plannotator browser session was stopped.");
+      expect(error).toHaveProperty(
+        "message",
+        "Plannotator browser session was stopped."
+      );
     }
   });
 
@@ -139,17 +145,24 @@ describe("browser session cleanup", () => {
     let stops = 0;
     const controller = new AbortController();
     const session = startBrowserDecisionSession(
-      { url: "http://localhost:1", stop: () => stops++ },
+      {
+        url: "http://localhost:1",
+        stop: () => {
+          stops += 1;
+        },
+      },
       ctx,
-      () => new Promise<never>(() => {}),
+      async () => await fromCallback<never>(() => {}),
       controller.signal
     );
-    const decision = session.waitForDecision().catch((error) => error);
+    const decision = rejectionOf(session.waitForDecision());
 
     controller.abort();
 
     expect(stops).toBe(1);
-    expect((await decision).message).toBe(
+    const resolved = await decision;
+    expect(resolved).toHaveProperty(
+      "message",
       "Plannotator browser session was stopped."
     );
   });
@@ -160,16 +173,23 @@ describe("browser session cleanup", () => {
     controller.abort();
 
     const session = startBrowserDecisionSession(
-      { url: "http://localhost:1", stop: () => stops++ },
+      {
+        url: "http://localhost:1",
+        stop: () => {
+          stops += 1;
+        },
+      },
       ctx,
-      () => new Promise<never>(() => {}),
+      async () => await fromCallback<never>(() => {}),
       controller.signal
     );
-    const decision = session.waitForDecision().catch((error) => error);
+    const decision = rejectionOf(session.waitForDecision());
     stopAllBrowserDecisionSessions();
 
     expect(stops).toBe(1);
-    expect((await decision).message).toBe(
+    const resolved = await decision;
+    expect(resolved).toHaveProperty(
+      "message",
       "Plannotator browser session was stopped."
     );
   });
@@ -177,18 +197,25 @@ describe("browser session cleanup", () => {
   test("negative: host shutdown does not stop an already-stopped session again", async () => {
     let stops = 0;
     const session = startBrowserDecisionSession(
-      { url: "http://localhost:1", stop: () => stops++ },
+      {
+        url: "http://localhost:1",
+        stop: () => {
+          stops += 1;
+        },
+      },
       ctx,
-      () => new Promise<never>(() => {})
+      async () => await fromCallback<never>(() => {})
     );
-    const decision = session.waitForDecision().catch((error) => error);
+    const decision = rejectionOf(session.waitForDecision());
 
     session.stop();
     stopAllBrowserDecisionSessions();
     stopAllBrowserDecisionSessions();
 
     expect(stops).toBe(1);
-    expect((await decision).message).toBe(
+    const resolved = await decision;
+    expect(resolved).toHaveProperty(
+      "message",
       "Plannotator browser session was stopped."
     );
   });
@@ -206,17 +233,20 @@ describe("browser session cleanup", () => {
   test("positive: self-preemption stops only sessions registered before the failing start", async () => {
     let staleStops = 0;
     let freshStops = 0;
-    const never = new Promise<never>(() => {});
+    const never = fromCallback<never>(() => {});
     startBrowserDecisionSession(
-      { url: "http://localhost:1", stop: () => staleStops++ },
+      {
+        url: "http://localhost:1",
+        stop: () => {
+          staleStops += 1;
+        },
+      },
       ctx,
-      () => never
+      async () => await never
     );
     // Date.now() has millisecond resolution; make the stale session strictly
     // older than the failing start.
-    await new Promise((resolve) => {
-      setTimeout(resolve, 5);
-    });
+    await delay(5);
 
     let attempts = 0;
     const result = await startServerWithSelfPreemption(async () => {
@@ -225,13 +255,18 @@ describe("browser session cleanup", () => {
         // A concurrent sibling command binds while this start is failing;
         // its fresh session must survive the sweep.
         startBrowserDecisionSession(
-          { url: "http://localhost:2", stop: () => freshStops++ },
+          {
+            url: "http://localhost:2",
+            stop: () => {
+              freshStops += 1;
+            },
+          },
           ctx,
-          () => never
+          async () => await never
         );
         throw new Error("Port 19432 in use after 5 retries");
       }
-      return "ok";
+      return await Promise.resolve("ok");
     });
 
     expect(result).toBe("ok");
@@ -246,19 +281,28 @@ describe("browser session cleanup", () => {
 
   test("negative: self-preemption rethrows when every tracked session is younger than the failing start", async () => {
     let freshStops = 0;
-    const never = new Promise<never>(() => {});
+    const never = fromCallback<never>(() => {});
     let attempts = 0;
-    await expect(
-      startServerWithSelfPreemption(async () => {
-        attempts += 1;
-        startBrowserDecisionSession(
-          { url: "http://localhost:1", stop: () => freshStops++ },
-          ctx,
-          () => never
-        );
-        throw new Error("Port 19432 in use after 5 retries");
-      })
-    ).rejects.toThrow("Port 19432 in use after 5 retries");
+    expect(
+      await settled(
+        startServerWithSelfPreemption(async () => {
+          attempts += 1;
+          startBrowserDecisionSession(
+            {
+              url: "http://localhost:1",
+              stop: () => {
+                freshStops += 1;
+              },
+            },
+            ctx,
+            async () => await never
+          );
+          return await Promise.reject(
+            new Error("Port 19432 in use after 5 retries")
+          );
+        })
+      )
+    ).toThrow("Port 19432 in use after 5 retries");
 
     expect(attempts).toBe(1);
     expect(freshStops).toBe(0);

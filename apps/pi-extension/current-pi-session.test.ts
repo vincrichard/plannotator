@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import {
   getPiSessionIdentity,
@@ -12,6 +9,7 @@ import {
   sendUserMessageToCurrentPiSession,
 } from "./current-pi-session.ts";
 import type { CurrentPiSessionRegistration } from "./current-pi-session.ts";
+import { asExtensionContext, asExtensionApi } from "./test-support.ts";
 
 const registrations: CurrentPiSessionRegistration[] = [];
 
@@ -25,7 +23,7 @@ const createContext = (
   sessionId: string,
   notifications: string[]
 ): ExtensionContext =>
-  ({
+  asExtensionContext({
     cwd: "/tmp",
     mode: "tui",
     sessionManager: {
@@ -34,16 +32,17 @@ const createContext = (
       getSessionName: () => sessionId,
     },
     ui: { notify: (message: string) => notifications.push(message) },
-  }) as unknown as ExtensionContext;
+  });
 
 const registerSessionRuntime = (
   sessionId: string,
   messages: string[],
   notifications: string[]
 ): { registration: CurrentPiSessionRegistration; ctx: ExtensionContext } => {
-  const pi = {
+  const pi = asExtensionApi({
+    on: () => {},
     sendUserMessage: (content: string) => messages.push(content),
-  } as unknown as ExtensionAPI;
+  });
   const registration = registerCurrentPiSession(pi);
   registrations.push(registration);
   const ctx = createContext(sessionId, notifications);

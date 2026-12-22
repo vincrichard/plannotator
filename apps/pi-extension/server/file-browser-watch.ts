@@ -1,11 +1,8 @@
 import { existsSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { dirname, isAbsolute, relative } from "node:path";
+import path from "node:path";
 
-import {
-  createExactFileWatchListener,
-  createFileBrowserWatchRegistry,
-} from "../generated/file-browser-watch-core.ts";
+import { createFileBrowserWatchRegistry } from "../generated/file-browser-watch-core.ts";
 import type {
   FileBrowserChangeEvent,
   FileBrowserWatchRegistry,
@@ -16,6 +13,8 @@ import { isFileBrowserExcludedPath } from "../generated/reference-common.ts";
 import { resolveUserPath } from "../generated/resolve-file.ts";
 import { getGitMetadataWatchPaths } from "../generated/workspace-status.ts";
 import { json } from "./helpers.ts";
+
+export { createExactFileWatchListener } from "../generated/file-browser-watch-core.ts";
 
 // The watcher engine (deferred warmup, reconnect grace, native recursive
 // backend) lives in the vendored file-browser-watch-core (#1313). This module
@@ -40,8 +39,6 @@ const registry: FileBrowserWatchRegistry<ServerResponse> =
     getGitMetadataWatchPaths,
   });
 
-export { createExactFileWatchListener };
-
 /** Immediate teardown of every live watcher. Server stop and tests. */
 export const closeAllFileBrowserWatchers = (): void => {
   registry.closeAll();
@@ -60,11 +57,11 @@ export const __fileBrowserWatchTestHooks = {
 };
 
 export const isFileBrowserWatchIgnoredPath = (
-  path: string,
+  file: string,
   root: string
 ): boolean => {
-  const rel = relative(root, path).replaceAll("\\", "/");
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+  const rel = path.relative(root, file).replaceAll("\\", "/");
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
     return false;
   }
   return isFileBrowserExcludedPath(rel);
@@ -86,7 +83,7 @@ const isValidFileTarget = (filePath: string): boolean => {
     if (existsSync(filePath)) {
       return !statSync(filePath).isDirectory();
     }
-    return isValidDirectory(dirname(filePath));
+    return isValidDirectory(path.dirname(filePath));
   } catch {
     return false;
   }
@@ -126,7 +123,7 @@ export const handleFileBrowserStreamRequest = (
           watchPath: dirPath,
           clientDirPath: rawDirPath,
           watchGit: true,
-          ignored: (path) => isFileBrowserWatchIgnoredPath(path, dirPath),
+          ignored: (file) => isFileBrowserWatchIgnoredPath(file, dirPath),
         });
       }
     }
@@ -139,11 +136,11 @@ export const handleFileBrowserStreamRequest = (
       }
       const key = `file:${filePath}`;
       if (!targets.has(key)) {
-        const parentPath = dirname(filePath);
+        const parentPath = path.dirname(filePath);
         targets.set(key, {
           key,
           watchPath: parentPath,
-          clientDirPath: dirname(rawFilePath),
+          clientDirPath: path.dirname(rawFilePath),
           watchGit: false,
           exactFilePath: filePath,
         });

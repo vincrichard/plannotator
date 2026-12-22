@@ -7,12 +7,14 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import { startFakeBitbucket } from "../../tests/test-fixtures/bitbucket/fake-bitbucket.ts";
 import type { FakeBitbucket } from "../../tests/test-fixtures/bitbucket/fake-bitbucket.ts";
 import { fetchPR, parsePRUrl } from "./server/pr.ts";
 import { startReviewServer } from "./server/server-review.ts";
+import { jsonRecord, at, requireList } from "./test-support.ts";
+import { hasText, required } from "./values.ts";
 
 const KEYS = [
   "PLANNOTATOR_AI",
@@ -30,12 +32,12 @@ afterEach(() => {
   fake?.stop();
   for (const k of KEYS) {
     if (saved[k] === undefined) {
-      delete process.env[k];
+      Reflect.deleteProperty(process.env, k);
     } else {
       process.env[k] = saved[k];
     }
   }
-  if (dataDir) {
+  if (hasText(dataDir)) {
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
@@ -45,7 +47,7 @@ test("Pi reviews a Bitbucket PR: diff, comments, and a posted review", async () 
     email: "ada@example.invalid",
     token: "pi-fake-token",
   });
-  dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-bb-"));
+  dataDir = mkdtempSync(path.join(tmpdir(), "plannotator-pi-bb-"));
   process.env.PLANNOTATOR_AI = "disabled";
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
   delete process.env.PLANNOTATOR_PORT;
@@ -55,7 +57,7 @@ test("Pi reviews a Bitbucket PR: diff, comments, and a posted review", async () 
 
   const ref = parsePRUrl("https://bitbucket.org/ws/repo/pull-requests/1");
   expect(ref?.platform).toBe("bitbucket");
-  const pr = await fetchPR(ref!);
+  const pr = await fetchPR(required(ref));
   const server = await startReviewServer({
     rawPatch: pr.rawPatch,
     gitRef: "PR #1",
@@ -63,16 +65,14 @@ test("Pi reviews a Bitbucket PR: diff, comments, and a posted review", async () 
     prMetadata: pr.metadata,
   });
   try {
-    const diff = (await (
-      await fetch(`${server.url}/api/diff`)
-    ).json()) as Record<string, any>;
-    expect(diff.prMetadata.platform).toBe("bitbucket");
+    const response = await fetch(`${server.url}/api/diff`);
+    const diff = await jsonRecord(response);
+    expect(at(diff, "prMetadata", "platform")).toBe("bitbucket");
     expect(diff.platformUser).toBe("Ada Reviewer");
 
-    const ctx = (await (
-      await fetch(`${server.url}/api/pr-context`)
-    ).json()) as Record<string, any>;
-    expect(ctx.reviewThreads.length).toBeGreaterThan(0);
+    const nextResponse = await fetch(`${server.url}/api/pr-context`);
+    const ctx = await jsonRecord(nextResponse);
+    expect(requireList(ctx.reviewThreads).length).toBeGreaterThan(0);
 
     const res = await fetch(`${server.url}/api/pr-action`, {
       method: "POST",

@@ -37,6 +37,7 @@
     "inbox.ts",
     "server.ts",
     "tool-scope.ts",
+    "values.ts",
     "config.ts",
     "plannotator.json",
     "server/",

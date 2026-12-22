@@ -1,3 +1,5 @@
+import { hasText } from "./values.ts";
+
 export interface PiReviewDecision {
   approved: boolean;
   feedback?: string;
@@ -23,13 +25,13 @@ export type ClassifiedReviewOutcome =
 export const classifyReviewOutcome = (
   result: PiReviewDecision
 ): ClassifiedReviewOutcome => {
-  if (result.exit) {
+  if (result.exit === true) {
     return { kind: "closed" };
   }
   if (result.approved) {
     return { kind: "approved" };
   }
-  if (!result.feedback) {
+  if (!hasText(result.feedback)) {
     return { kind: "no-feedback" };
   }
   return { kind: "feedback", appendDeniedSuffix: result.platform !== true };

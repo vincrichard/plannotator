@@ -28,13 +28,16 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 
 import {
   lastMessage,
   messageText,
   startScriptedModel,
 } from "../../tests/helpers/scripted-model.ts";
+import { requireRecord, attempts } from "./generated/ai/types.ts";
+import { jsonRecord, pluck, at } from "./test-support.ts";
+import { hasText, required } from "./values.ts";
 
 const ompBin = process.env.PLANNOTATOR_OMP_BIN;
 const extensionDir = import.meta.dir;
@@ -43,20 +46,20 @@ const ANSWER = "The doc says 42.";
 
 const stubbed: string[] = [];
 afterAll(() => {
-  for (const path of stubbed) {
-    rmSync(path, { force: true });
+  for (const file of stubbed) {
+    rmSync(file, { force: true });
   }
 });
 
 /** The extension refuses to open without its built HTML; a stub is enough for the API proof. */
 const stubHtml = (): void => {
   for (const name of ["plannotator.html", "review-editor.html"]) {
-    const path = join(extensionDir, name);
-    if (existsSync(path)) {
+    const file = path.join(extensionDir, name);
+    if (existsSync(file)) {
       continue;
     }
-    writeFileSync(path, "<!doctype html><title>test</title>");
-    stubbed.push(path);
+    writeFileSync(file, "<!doctype html><title>test</title>");
+    stubbed.push(file);
   }
 };
 
@@ -66,9 +69,9 @@ const waitFor = async <T>(
   ms = 30_000
 ): Promise<T> => {
   const end = Date.now() + ms;
-  while (Date.now() < end) {
+  for await (const _attempt of attempts(() => Date.now() < end)) {
     const value = check();
-    if (value) {
+    if (value !== undefined && value !== null && value !== false) {
       return value;
     }
     await Bun.sleep(100);
@@ -76,21 +79,21 @@ const waitFor = async <T>(
   throw new Error(`timed out waiting for ${what}`);
 };
 
-describe.skipIf(!ompBin || process.platform === "win32")(
+describe.skipIf(!hasText(ompBin) || process.platform === "win32")(
   "Oh My Pi: Ask this session (the real omp in RPC mode)",
   () => {
     test("/plannotator-annotate in OMP offers Ask this session, and a question is answered by the OMP session", async () => {
       stubHtml();
       const root = realpathSync(
-        mkdtempSync(join(tmpdir(), "plannotator-omp-"))
+        mkdtempSync(path.join(tmpdir(), "plannotator-omp-"))
       );
-      const home = join(root, "home");
-      const agentDir = join(home, ".omp", "agent");
-      const project = join(root, "project");
+      const home = path.join(root, "home");
+      const agentDir = path.join(home, ".omp", "agent");
+      const project = path.join(root, "project");
       mkdirSync(agentDir, { recursive: true });
       mkdirSync(project, { recursive: true });
       writeFileSync(
-        join(project, "notes.md"),
+        path.join(project, "notes.md"),
         "# Notes\n\nThe secret number is 42.\n"
       );
 
@@ -100,7 +103,7 @@ describe.skipIf(!ompBin || process.platform === "win32")(
           : { text: "OK." }
       );
       writeFileSync(
-        join(agentDir, "models.yml"),
+        path.join(agentDir, "models.yml"),
         [
           "providers:",
           "  scripted:",
@@ -122,17 +125,17 @@ describe.skipIf(!ompBin || process.platform === "win32")(
         PATH: process.env.PATH ?? "/usr/bin:/bin",
         HOME: home,
         PI_CODING_AGENT_DIR: agentDir,
-        PLANNOTATOR_DATA_DIR: join(home, ".plannotator"),
-        XDG_CONFIG_HOME: join(home, ".config"),
-        XDG_CACHE_HOME: join(home, ".cache"),
-        XDG_DATA_HOME: join(home, ".local", "share"),
-        XDG_STATE_HOME: join(home, ".local", "state"),
+        PLANNOTATOR_DATA_DIR: path.join(home, ".plannotator"),
+        XDG_CONFIG_HOME: path.join(home, ".config"),
+        XDG_CACHE_HOME: path.join(home, ".cache"),
+        XDG_DATA_HOME: path.join(home, ".local", "share"),
+        XDG_STATE_HOME: path.join(home, ".local", "state"),
         PLANNOTATOR_BROWSER: "/usr/bin/true",
         PLANNOTATOR_GLIMPSE: "0",
       };
       const omp = Bun.spawn(
         [
-          ompBin!,
+          required(ompBin),
           "--mode",
           "rpc",
           "--model",
@@ -145,11 +148,11 @@ describe.skipIf(!ompBin || process.platform === "win32")(
           "--no-title",
           "--no-lsp",
           "--session-dir",
-          join(root, "sessions"),
+          path.join(root, "sessions"),
         ],
         { cwd: project, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" }
       );
-      const events: Record<string, any>[] = [];
+      const events: Record<string, unknown>[] = [];
       void (async () => {
         let buffered = "";
         for await (const chunk of omp.stdout) {
@@ -159,7 +162,7 @@ describe.skipIf(!ompBin || process.platform === "win32")(
             const line = buffered.slice(0, newline);
             buffered = buffered.slice(newline + 1);
             try {
-              events.push(JSON.parse(line));
+              events.push(requireRecord(JSON.parse(line)));
             } catch {
               // a non-JSON line is not a protocol frame
             }
@@ -167,8 +170,8 @@ describe.skipIf(!ompBin || process.platform === "win32")(
         }
       })();
       const send = (frame: unknown) => {
-        omp.stdin.write(`${JSON.stringify(frame)}\n`);
-        omp.stdin.flush();
+        void omp.stdin.write(`${JSON.stringify(frame)}\n`);
+        void omp.stdin.flush();
       };
 
       try {
@@ -195,44 +198,41 @@ describe.skipIf(!ompBin || process.platform === "win32")(
           return null;
         });
 
-        const capabilities = await (
-          await fetch(`${url}/api/ai/capabilities`)
-        ).json();
+        const response = await fetch(`${url}/api/ai/capabilities`);
+        const capabilities = await jsonRecord(response);
         expect(capabilities.defaultProvider).toBe("session-bridge");
-        expect(
-          capabilities.providers.map((provider: { id: string }) => provider.id)
-        ).toEqual(["session-bridge"]);
-        expect(capabilities.providers[0].sessionBridge).toMatchObject({
-          host: "pi",
-          status: "ready",
-        });
+        expect(pluck(capabilities.providers, "id")).toEqual(["session-bridge"]);
+        expect(at(capabilities, "providers", 0, "sessionBridge")).toMatchObject(
+          {
+            host: "pi",
+            status: "ready",
+          }
+        );
 
-        const session = await (
-          await fetch(`${url}/api/ai/session`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              providerId: "session-bridge",
-              context: {
-                mode: "annotate",
-                annotate: {
-                  content: "# Notes",
-                  filePath: join(project, "notes.md"),
-                },
+        const nextResponse = await fetch(`${url}/api/ai/session`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            providerId: "session-bridge",
+            context: {
+              mode: "annotate",
+              annotate: {
+                content: "# Notes",
+                filePath: path.join(project, "notes.md"),
               },
-            }),
-          })
-        ).json();
-        const answer = await (
-          await fetch(`${url}/api/ai/query`, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              sessionId: session.sessionId,
-              prompt: "What number does the doc mention?",
-            }),
-          })
-        ).text();
+            },
+          }),
+        });
+        const session = await jsonRecord(nextResponse);
+        const thirdResponse = await fetch(`${url}/api/ai/query`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            sessionId: session.sessionId,
+            prompt: "What number does the doc mention?",
+          }),
+        });
+        const answer = await thirdResponse.text();
         // The answer streamed back is the OMP session's own turn: the scripted
         // model only says it to a request that carries Plannotator's question.
         expect(answer).toContain(ANSWER);
@@ -242,7 +242,7 @@ describe.skipIf(!ompBin || process.platform === "win32")(
           events.some(
             (event) =>
               event.type === "message_start" &&
-              event.message?.customType === "plannotator-ask"
+              at(event, "message", "customType") === "plannotator-ask"
           )
         ).toBe(true);
 
@@ -261,16 +261,15 @@ describe.skipIf(!ompBin || process.platform === "win32")(
           expect(systemText(request)).toContain("xd://plannotator");
           expect(request.tools).not.toContain("plannotator");
         }
-        const plan = (await (await fetch(`${url}/api/plan`)).json()) as {
-          serverConfig: Record<string, unknown>;
-        };
+        const fourthResponse = await fetch(`${url}/api/plan`);
+        const plan = await jsonRecord(fourthResponse);
         expect(plan.serverConfig).toMatchObject({
           agentToolHost: "oh-my-pi",
           agentToolEnabled: true,
           agentToolConfigured: false,
         });
       } finally {
-        omp.stdin.end();
+        void omp.stdin.end();
         await Promise.race([omp.exited, Bun.sleep(5000)]);
         omp.kill(9);
         model.stop();

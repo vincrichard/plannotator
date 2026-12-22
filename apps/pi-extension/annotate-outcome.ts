@@ -18,10 +18,10 @@ export interface ClassifiedAnnotateOutcome {
 export const classifyAnnotateOutcome = (
   result: PiAnnotateDecision
 ): ClassifiedAnnotateOutcome => {
-  if (result.exit) {
+  if (result.exit === true) {
     return { feedback: null, notification: "closed", promptKind: null };
   }
-  if (result.approved) {
+  if (result.approved === true) {
     return {
       feedback: result.feedback || null,
       notification: "approved",
