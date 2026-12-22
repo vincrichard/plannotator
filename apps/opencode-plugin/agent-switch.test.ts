@@ -13,42 +13,49 @@ describe("OpenCode agent switch validation", () => {
   });
 
   test("normalizes no-agent defaults before validation", async () => {
-    const agents = mock(async () => ({ data: [{ name: "build" }] }));
+    const agents = mock(
+      async () => await Promise.resolve({ data: [{ name: "build" }] })
+    );
 
-    await expect(
-      resolveValidatedTargetAgent({
+    expect(
+      await resolveValidatedTargetAgent({
         client: { app: { agents } },
         targetAgent: "disabled",
       })
-    ).resolves.toBeUndefined();
+    ).toBeUndefined();
 
     expect(agents).not.toHaveBeenCalled();
   });
 
   test("keeps explicit agents that OpenCode reports", async () => {
-    const agents = mock(async () => ({
-      data: [{ name: "plan" }, { name: "build" }],
-    }));
+    const agents = mock(
+      async () =>
+        await Promise.resolve({
+          data: [{ name: "plan" }, { name: "build" }],
+        })
+    );
     const showToast = mock(() => {});
     const client = {
       app: { agents },
       tui: { showToast },
     };
 
-    await expect(
-      resolveValidatedTargetAgent({
+    expect(
+      await resolveValidatedTargetAgent({
         client,
         targetAgent: "build",
         directory: "/repo",
       })
-    ).resolves.toBe("build");
+    ).toBe("build");
 
     expect(agents).toHaveBeenCalledWith({ query: { directory: "/repo" } });
     expect(showToast).not.toHaveBeenCalled();
   });
 
   test("omits invalid explicit agents and warns visibly", async () => {
-    const agents = mock(async () => ({ data: [{ name: "plan" }] }));
+    const agents = mock(
+      async () => await Promise.resolve({ data: [{ name: "plan" }] })
+    );
     const log = mock(() => {});
     const showToast = mock(() => {});
     const client = {
@@ -56,12 +63,12 @@ describe("OpenCode agent switch validation", () => {
       tui: { showToast },
     };
 
-    await expect(
-      resolveValidatedTargetAgent({
+    expect(
+      await resolveValidatedTargetAgent({
         client,
         targetAgent: "build",
       })
-    ).resolves.toBeUndefined();
+    ).toBeUndefined();
 
     expect(log).toHaveBeenCalledWith({
       level: "info",
@@ -79,7 +86,9 @@ describe("OpenCode agent switch validation", () => {
   });
 
   test("names plan approval in the warning on the plan path", async () => {
-    const agents = mock(async () => ({ data: [{ name: "plan" }] }));
+    const agents = mock(
+      async () => await Promise.resolve({ data: [{ name: "plan" }] })
+    );
     const log = mock(() => {});
     const showToast = mock(() => {});
     const client = {
@@ -87,13 +96,13 @@ describe("OpenCode agent switch validation", () => {
       tui: { showToast },
     };
 
-    await expect(
-      resolveValidatedTargetAgent({
+    expect(
+      await resolveValidatedTargetAgent({
         client,
         targetAgent: "build",
         delivery: "plan-approval",
       })
-    ).resolves.toBeUndefined();
+    ).toBeUndefined();
 
     expect(log).toHaveBeenCalledWith({
       level: "info",
@@ -103,21 +112,21 @@ describe("OpenCode agent switch validation", () => {
   });
 
   test("omits explicit agents when OpenCode agent lookup fails", async () => {
-    const agents = mock(async () => {
-      throw new Error("agents unavailable");
-    });
+    const agents = mock(
+      async () => await Promise.reject(new Error("agents unavailable"))
+    );
     const showToast = mock(() => {});
     const client = {
       app: { agents },
       tui: { showToast },
     };
 
-    await expect(
-      resolveValidatedTargetAgent({
+    expect(
+      await resolveValidatedTargetAgent({
         client,
         targetAgent: "build",
       })
-    ).resolves.toBeUndefined();
+    ).toBeUndefined();
 
     expect(showToast).toHaveBeenCalled();
   });

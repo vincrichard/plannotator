@@ -6,21 +6,17 @@ export const recoverNativeFetchConstructors = (): void => {
     return;
   }
 
-  const responseProto = Object.getPrototypeOf(Response.prototype);
-  if (
-    responseProto?.constructor &&
-    responseProto.constructor !== Response &&
-    responseProto.constructor !== Object
-  ) {
-    globalThis.Response = responseProto.constructor;
-  }
-
-  const requestProto = Object.getPrototypeOf(Request.prototype);
-  if (
-    requestProto?.constructor &&
-    requestProto.constructor !== Request &&
-    requestProto.constructor !== Object
-  ) {
-    globalThis.Request = requestProto.constructor;
+  for (const key of ["Response", "Request"] as const) {
+    const current = globalThis[key];
+    const proto: unknown = Object.getPrototypeOf(current.prototype);
+    if (
+      typeof proto === "object" &&
+      proto !== null &&
+      typeof proto.constructor === "function" &&
+      proto.constructor !== current &&
+      proto.constructor !== Object
+    ) {
+      Reflect.set(globalThis, key, proto.constructor);
+    }
   }
 };

@@ -14,7 +14,9 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import nodePath from "node:path";
+
+const { join, relative, resolve } = nodePath;
 
 const repoRoot = resolve(import.meta.dir, "..");
 const WORKFLOW = ".github/workflows/test.yml";
@@ -65,7 +67,7 @@ const testFiles = (dir: string, out: string[] = []): string[] => {
  * too — that comment is the author saying the file needs the flag.
  */
 const isDomGated = (source: string): boolean => {
-  if (/\b(describe|test|it)\.(if|skipIf)\(!?hasDom\)/u.test(source)) {
+  if (/\b(?:describe|test|it)\.(?:if|skipIf)\(!?hasDom\)/u.test(source)) {
     return true;
   }
   return source.includes("DOM_TESTS");
@@ -74,7 +76,7 @@ const isDomGated = (source: string): boolean => {
 describe("DOM test allowlist", () => {
   test("every DOM-gated test file is named in a DOM_TESTS step of the CI workflow", () => {
     const workflow = readFileSync(join(repoRoot, WORKFLOW), "utf-8");
-    const listed = new Set(workflow.match(/[\w./-]+\.test\.tsx?/gu) ?? []);
+    const listed = new Set(workflow.match(/[\w./-]+\.test\.tsx?/gu));
 
     const gated = SEARCH_ROOTS.flatMap((root) =>
       testFiles(join(repoRoot, root))
@@ -88,7 +90,7 @@ describe("DOM test allowlist", () => {
     // pass forever. The repo has well over a hundred DOM-gated files.
     expect(gated.length).toBeGreaterThan(50);
 
-    const missing = gated.filter((file) => !listed.has(file)).sort();
+    const missing = gated.filter((file) => !listed.has(file)).toSorted();
     expect(missing).toEqual([]);
   });
 });

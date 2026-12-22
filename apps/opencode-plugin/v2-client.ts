@@ -1,3 +1,4 @@
+import type { OpenCodeBridgeAgent } from "./cli-bridge";
 /**
  * Duck-typed adapters over the OpenCode 2 plugin context.
  *
@@ -6,14 +7,13 @@
  * imports the plugin package at runtime: optional capabilities are probed so
  * older hosts retain their fallback behavior.
  */
-
-import type { OpenCodeBridgeAgent } from "./cli-bridge";
+import { hasText, isRecord, isList } from "./values";
 
 /** The subset of the V2 session domain this plugin touches. */
 export interface V2SessionDomain {
   get?: (input: {
     sessionID: string;
-  }) => Promise<{ location?: { directory?: string } }>;
+  }) => Promise<{ location?: { directory?: string }; agent?: string }>;
   prompt?: (input: {
     sessionID: string;
     text: string;
@@ -69,9 +69,7 @@ export interface V2SessionDomain {
  * of `transform` as support.
  */
 export interface V2CommandDomain {
-  transform?: (
-    apply: (draft: V2CommandDraft) => void
-  ) => Promise<unknown> | unknown;
+  transform?: (apply: (draft: V2CommandDraft) => void) => unknown;
   list?: (input?: unknown) => Promise<unknown>;
   reload?: () => Promise<unknown>;
 }
@@ -163,9 +161,6 @@ export interface V2BridgeClient {
   dispose: () => void;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object";
-
 /**
  * Unwrap a list response that may or may not be enveloped.
  *
@@ -212,13 +207,10 @@ export const normalizeAgentList = (
     if (!isRecord(entry)) {
       continue;
     }
-    const name =
-      typeof entry.id === "string"
-        ? entry.id
-        : typeof entry.name === "string"
-          ? entry.name
-          : undefined;
-    if (!name) {
+    const name = [entry.id, entry.name].find(
+      (item) => typeof item === "string"
+    );
+    if (!hasText(name)) {
       continue;
     }
     const model = normalizeAgentModel(entry.model);
@@ -235,7 +227,7 @@ export const normalizeAgentList = (
   return agents;
 };
 
-function normalizeAgentModel(value: unknown): OpenCodeBridgeAgent["model"] {
+const normalizeAgentModel = (value: unknown): OpenCodeBridgeAgent["model"] => {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -251,9 +243,9 @@ function normalizeAgentModel(value: unknown): OpenCodeBridgeAgent["model"] {
   return {
     providerID: value.providerID,
     id: value.id,
-    ...(value.variant ? { variant: value.variant } : {}),
+    ...(hasText(value.variant) ? { variant: value.variant } : {}),
   };
-}
+};
 
 /** True when this host's session domain can switch the active agent. */
 export const supportsSwitchAgent = (ctx: V2ContextLike): boolean =>
@@ -413,13 +405,10 @@ const readSettledInboxRef = (
   if (!data || typeof data.sessionID !== "string") {
     return undefined;
   }
-  const inboxID =
-    typeof data.inboxID === "string"
-      ? data.inboxID
-      : typeof data.inputID === "string"
-        ? data.inputID
-        : undefined;
-  if (!inboxID) {
+  const inboxID = [data.inboxID, data.inputID].find(
+    (item) => typeof item === "string"
+  );
+  if (!hasText(inboxID)) {
     return undefined;
   }
   return { sessionID: data.sessionID, inboxID };
@@ -528,7 +517,11 @@ export const createNoticePendingTracker = (
       }
       pending = true;
       const subscribe = ctx.event?.subscribe;
-      if (controller || typeof subscribe !== "function" || !sessionID) {
+      if (
+        controller ||
+        typeof subscribe !== "function" ||
+        !hasText(sessionID)
+      ) {
         return;
       }
       const own = new AbortController();
@@ -635,15 +628,18 @@ const isSessionUrlNoticeMessage = (message: unknown): boolean => {
     return false;
   }
   const { content } = message;
-  const text =
-    typeof content === "string"
-      ? content
-      : Array.isArray(content) &&
-          content.length === 1 &&
-          isRecord(content[0]) &&
-          content[0].type === "text"
-        ? content[0].text
-        : undefined;
+  let text: unknown = content;
+  if (
+    isList(content) &&
+    content.length === 1 &&
+    isRecord(content[0]) &&
+    content[0].type === "text"
+  ) {
+    const [part] = content;
+    if (isRecord(part)) {
+      ({ text } = part);
+    }
+  }
   if (typeof text !== "string") {
     return false;
   }
@@ -683,17 +679,17 @@ const isSessionUrlNoticeMessage = (message: unknown): boolean => {
  */
 export const dropSessionUrlNotices = (messages: unknown[]): number => {
   const notices: number[] = [];
-  messages.forEach((message, index) => {
+  for (const [index, message] of messages.entries()) {
     if (isSessionUrlNoticeMessage(message)) {
       notices.push(index);
     }
-  });
+  }
   if (notices.length === 0) {
     return 0;
   }
 
   let keep: number | undefined;
-  const lastNotice = notices[notices.length - 1];
+  const lastNotice = notices.at(-1);
   if (lastNotice === messages.length - 1) {
     let previous = lastNotice - 1;
     while (previous >= 0 && notices.includes(previous)) {
@@ -798,7 +794,7 @@ export const createSessionUrlNotifier = (
   | ((input: { url: string; message: string }) => Promise<unknown>)
   | undefined => {
   const synthetic = ctx.session?.synthetic;
-  if (typeof synthetic !== "function" || !sessionID) {
+  if (typeof synthetic !== "function" || !hasText(sessionID)) {
     return undefined;
   }
   return async ({ url }) => {
@@ -831,12 +827,12 @@ export const createSessionUrlNotifier = (
  * (`SessionInbox.promotedFromMessage` looks the message up by exactly that id).
  * Undefined for any other shape, which degrades the tracker to the old flag.
  */
-function readAdmittedInboxID(response: unknown): string | undefined {
+const readAdmittedInboxID = (response: unknown): string | undefined => {
   if (!isRecord(response) || typeof response.id !== "string" || !response.id) {
     return undefined;
   }
   return response.id;
-}
+};
 
 /**
  * Show the person that a slash command failed, as a transcript notice.
@@ -865,7 +861,7 @@ export const createCommandFailureNotifier = (
   | ((input: { command: string; message: string }) => Promise<unknown>)
   | undefined => {
   const synthetic = ctx.session?.synthetic;
-  if (typeof synthetic !== "function" || !sessionID) {
+  if (typeof synthetic !== "function" || !hasText(sessionID)) {
     return undefined;
   }
   return async ({ command, message }) => {
@@ -946,15 +942,16 @@ export const createV2BridgeClient = (input: {
     rejected: notice.rejected,
   });
   const noticeOpen = input.notice?.open;
+  // Checked synchronously at the call, before anything is posted.
   const notifyUrl =
     postNotice && noticeOpen
-      ? // Checked synchronously at the call, before anything is posted.
-        async (url: { url: string; message: string }) =>
+      ? async (url: { url: string; message: string }) =>
           noticeOpen() ? await postNotice(url) : undefined
       : postNotice;
-  const notifyFailure = input.failureNotices
-    ? createCommandFailureNotifier(input.ctx, input.sessionID)
-    : undefined;
+  const notifyFailure =
+    input.failureNotices === true
+      ? createCommandFailureNotifier(input.ctx, input.sessionID)
+      : undefined;
   return {
     ...(notifyUrl && { notifyUrl }),
     ...(notifyFailure && { notifyFailure }),
@@ -963,10 +960,10 @@ export const createV2BridgeClient = (input: {
       agents: async () => ({ data: await input.getAgents() }),
       log: ({ message }) => {
         const url = /https?:\/\/\S+/u.exec(message)?.[0];
-        if (url && loggedUrls.has(url)) {
+        if (hasText(url) && loggedUrls.has(url)) {
           return;
         }
-        if (url) {
+        if (hasText(url)) {
           loggedUrls.add(url);
         }
         console.error(message);
@@ -975,7 +972,7 @@ export const createV2BridgeClient = (input: {
     session: {
       messages: async (request) => {
         const sessionID = readSessionId(request);
-        if (!sessionID) {
+        if (!hasText(sessionID)) {
           return { data: [] };
         }
         const context = await input.ctx.session?.context?.({ sessionID });
@@ -983,7 +980,7 @@ export const createV2BridgeClient = (input: {
       },
       prompt: async (request) => {
         const sessionID = readSessionId(request);
-        if (!sessionID) {
+        if (!hasText(sessionID)) {
           throw new Error(
             "Plannotator feedback has no OpenCode session to deliver to."
           );
@@ -991,7 +988,10 @@ export const createV2BridgeClient = (input: {
         const body =
           isRecord(request) && isRecord(request.body) ? request.body : {};
         const agent = typeof body.agent === "string" ? body.agent : undefined;
-        if (agent && typeof input.ctx.session?.switchAgent === "function") {
+        if (
+          hasText(agent) &&
+          typeof input.ctx.session?.switchAgent === "function"
+        ) {
           // A failed switch must never cost the reviewer their feedback: the
           // same guarantee `switchV2SessionAgent` gives the approval path.
           try {
@@ -1020,7 +1020,7 @@ export const createV2BridgeClient = (input: {
           // Co-promotion only helps a notice in THIS session's inbox.
           delivery:
             notice.pending() &&
-            !input.alwaysQueue &&
+            !(input.alwaysQueue === true) &&
             sessionID === noticeSessionID
               ? CO_PROMOTED_DELIVERY
               : FEEDBACK_DELIVERY,

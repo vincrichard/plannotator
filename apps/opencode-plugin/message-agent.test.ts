@@ -5,6 +5,7 @@ import {
   resolveAddressableAgent,
   resolveAnnotatedMessageAgent,
 } from "./message-agent";
+import { runInOrder } from "./test-utils";
 
 // #1612: feedback on a message must be answered by the agent that wrote it.
 describe("resolveAnnotatedMessageAgent", () => {
@@ -65,25 +66,23 @@ describe("readLastUserAgent", () => {
   });
 });
 
-describe("resolveAddressableAgent", () => {
-  const client = (agents: unknown[] | Error) => ({
-    app: {
-      agents: mock(async () => {
-        if (agents instanceof Error) {
-          throw agents;
-        }
-        return {
-          data: agents as {
-            name?: string;
-            mode?: string;
-            hidden?: boolean;
-          }[],
-        };
-      }),
-      log: mock(() => {}),
-    },
-  });
+const client = (
+  agents: { name?: string; mode?: string; hidden?: boolean }[] | Error
+) => ({
+  app: {
+    agents: mock(async () => {
+      if (agents instanceof Error) {
+        return await Promise.reject(agents);
+      }
+      return {
+        data: agents,
+      };
+    }),
+    log: mock(() => {}),
+  },
+});
 
+describe("resolveAddressableAgent", () => {
   test("keeps a listed primary agent", async () => {
     expect(
       await resolveAddressableAgent({
@@ -97,16 +96,19 @@ describe("resolveAddressableAgent", () => {
   // which would lose the feedback; hidden agents write messages (compaction)
   // but must never be addressed.
   test("drops unlisted, hidden and subagent names, and a failed listing", async () => {
-    const cases: [string, unknown[] | Error][] = [
+    const cases: [
+      string,
+      { name?: string; mode?: string; hidden?: boolean }[] | Error,
+    ][] = [
       ["agent-engineer", [{ name: "build", mode: "primary" }]],
       ["compaction", [{ name: "compaction", mode: "primary", hidden: true }]],
       ["explore", [{ name: "explore", mode: "subagent" }]],
       ["agent-engineer", new Error("offline")],
     ];
-    for (const [agent, listing] of cases) {
+    await runInOrder(cases, async ([agent, listing]) => {
       expect(
         await resolveAddressableAgent({ client: client(listing), agent })
       ).toBeUndefined();
-    }
+    });
   });
 });

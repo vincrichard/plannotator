@@ -32,13 +32,16 @@ export const applyEdits = (
   existingLines: string[],
   edits: PlanEdit[]
 ): string[] => {
-  const sorted = [...edits].sort((a, b) => a.start - b.start);
+  const sorted = edits.toSorted((a, b) => a.start - b.start);
   const lines = [...existingLines];
   let offset = 0;
 
   for (const edit of sorted) {
     const start = edit.start - 1 + offset;
-    const end = edit.end == null ? lines.length : edit.end + offset;
+    const end =
+      edit.end === undefined || edit.end === null
+        ? lines.length
+        : edit.end + offset;
 
     const newLines = edit.content ? edit.content.split("\n") : [];
     const removedCount = end - start;
@@ -66,7 +69,7 @@ export const validateEdits = (
     if (edit.start > lineCount + 1) {
       return `start (${edit.start}) exceeds file length + 1 (${lineCount + 1})`;
     }
-    if (edit.end != null) {
+    if (edit.end !== undefined && edit.end !== null) {
       if (!Number.isInteger(edit.end) || edit.end < edit.start) {
         return `end (${edit.end}) must be >= start (${edit.start})`;
       }
@@ -80,7 +83,7 @@ export const validateEdits = (
     }
   }
 
-  const sorted = [...edits].sort((a, b) => a.start - b.start);
+  const sorted = edits.toSorted((a, b) => a.start - b.start);
   for (let i = 1; i < sorted.length; i += 1) {
     const prev = sorted[i - 1];
     const curr = sorted[i];

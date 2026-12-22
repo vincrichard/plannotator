@@ -17,13 +17,17 @@
 
 import { spawnSync } from "node:child_process";
 import { mkdirSync, realpathSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 import { INBOX_WAKES_META_KEY } from "../packages/shared/inbox/connection";
 import { refuseRealDataDir } from "../tests/helpers/real-data-dir";
+import { readBrief, sentMessage, threadResult } from "./inbox-sim-results";
+import { record, records, stringValue } from "./values";
+
+const { dirname, join, resolve } = nodePath;
 
 export interface SimAgentOptions {
   /** The compiled `plannotator` binary. */
@@ -38,14 +42,34 @@ export interface SimAgentOptions {
   cwd?: string;
 }
 
-type Structured = Record<string, any>;
-
+type Structured = Record<string, unknown>;
+const pendingReply = (result: Structured) => {
+  const status = stringValue(result.status);
+  const pending = {
+    ...result,
+    status,
+    get reply(): never {
+      throw new Error(`No Inbox reply (${status})`);
+    },
+    get questions(): never {
+      throw new Error(`No Inbox reply (${status})`);
+    },
+  };
+  Object.defineProperties(pending, {
+    reply: { enumerable: false },
+    questions: { enumerable: false },
+  });
+  return pending;
+};
 export class SimAgent {
-  private constructor(
-    private readonly client: Client,
-    readonly name: string,
-    readonly host: string
-  ) {}
+  readonly host: string;
+  readonly name: string;
+  private readonly client: Client;
+  private constructor(client: Client, name: string, host: string) {
+    this.host = host;
+    this.name = name;
+    this.client = client;
+  }
 
   static async connect(options: SimAgentOptions): Promise<SimAgent> {
     // The shim falls back to the default data dir without one: never let it reach the person's Inbox.
@@ -71,24 +95,22 @@ export class SimAgent {
     args: Record<string, unknown>,
     meta?: Record<string, unknown>
   ): Promise<Structured> {
-    const result = (await this.client.callTool({
+    const result = await this.client.callTool({
       name,
       arguments: args,
       ...(meta ? { _meta: meta } : {}),
-    })) as {
-      isError?: boolean;
-      content?: { type: string; text?: string }[];
-      structuredContent?: Structured;
-    };
-    if (result.isError) {
+    });
+    if (result.isError === true) {
       throw new TypeError(
-        `${name}: ${result.content?.map((c) => c.text).join(" ")}`
+        `${name}: ${records(result.content ?? [])
+          .map((c) => c.text)
+          .join(" ")}`
       );
     }
-    return result.structuredContent ?? {};
+    return record(result.structuredContent ?? {});
   }
 
-  send(
+  async send(
     input: {
       project_path: string;
       body: string;
@@ -102,23 +124,24 @@ export class SimAgent {
       supersedes?: string[];
     },
     options: { wakes?: boolean } = {}
-  ): Promise<Structured> {
+  ) {
     // `wakes`: send as a connection whose session the person's reply wakes
     // would (the mod, Pi, OpenCode 2), so the Inbox may call it ended later.
-    return this.call(
+    const result = await this.call(
       "send_message",
       { ...input, agent_name: this.name, agent_host: this.host },
-      options.wakes ? { [INBOX_WAKES_META_KEY]: true } : undefined
+      options.wakes === true ? { [INBOX_WAKES_META_KEY]: true } : undefined
     );
+    return sentMessage(result);
   }
 
   /** get_guide_brief: the method, the guide's shape, the diff steps, the rules and a worked example call. */
-  guideBrief(): Promise<Structured> {
-    return this.call("get_guide_brief", {});
+  async guideBrief() {
+    return readBrief(await this.call("get_guide_brief", {}));
   }
 
   /** submit_guide: a guide plus its patch, or a snapshot; a refusal throws with the Inbox's words. */
-  submitGuide(input: {
+  async submitGuide(input: {
     project_path?: string;
     guide?: unknown;
     patch?: string;
@@ -128,31 +151,45 @@ export class SimAgent {
     thread?: string;
     reply_to?: string;
     idempotency_key?: string;
-  }): Promise<Structured> {
-    return this.call("submit_guide", {
+  }) {
+    const result = await this.call("submit_guide", {
       ...input,
       agent_name: this.name,
       agent_host: this.host,
     });
+    const guide = record(result.guide);
+    return {
+      ...sentMessage(result),
+      guide: { ...guide, sha256: stringValue(guide.sha256) },
+    };
   }
 
   /** The thread as the agent reads it (this also tells the Inbox the agent has read the person's reply). */
-  async readThread(threadId: string): Promise<Structured> {
-    return (await this.call("read_thread", { thread_id: threadId }))
-      .thread as Structured;
+  async readThread(threadId: string) {
+    const result = await this.call("read_thread", { thread_id: threadId });
+    return threadResult(result);
   }
 
   /** `cursor`: the one a previous answer returned, to wait for a later reply only. */
-  waitForReply(
-    threadId: string,
-    timeoutSeconds = 50,
-    cursor?: number
-  ): Promise<Structured> {
-    return this.call("wait_for_reply", {
+  async waitForReply(threadId: string, timeoutSeconds = 50, cursor?: number) {
+    const result = await this.call("wait_for_reply", {
       thread_id: threadId,
       timeout_seconds: timeoutSeconds,
       ...(cursor === undefined ? {} : { cursor }),
     });
+    if (result.status !== "replied") {
+      return pendingReply(result);
+    }
+    const reply = record(result.reply);
+    return {
+      ...result,
+      status: result.status,
+      reply: { ...reply, body: stringValue(reply.body) },
+      questions: records(result.questions).map((question) => ({
+        ...question,
+        state: stringValue(question.state),
+      })),
+    };
   }
 
   /** The project's decisions as an agent reads them (`state`: current by default, or replaced, retired, all). */
@@ -160,30 +197,35 @@ export class SimAgent {
     projectPath: string,
     state?: "current" | "replaced" | "retired" | "all"
   ): Promise<Structured[]> {
-    return (
-      await this.call("list_decisions", {
-        project_path: projectPath,
-        ...(state ? { state } : {}),
-      })
-    ).decisions as Structured[];
+    const result = await this.call("list_decisions", {
+      project_path: projectPath,
+      ...(state ? { state } : {}),
+    });
+    return records(result.decisions);
   }
 
   /** An agent records a decision it settled with the person. */
-  recordDecision(input: {
+  async recordDecision(input: {
     project_path: string;
     text: string;
     reason?: string;
     idempotency_key?: string;
-  }): Promise<Structured> {
-    return this.call("record_decision", {
+  }) {
+    const result = await this.call("record_decision", {
       ...input,
       agent_name: this.name,
       agent_host: this.host,
     });
+    const decision = record(result.decision);
+    return {
+      ...result,
+      replayed: result.replayed,
+      decision: { ...decision, id: stringValue(decision.id) },
+    };
   }
 
-  close(): Promise<void> {
-    return this.client.close();
+  async close(): Promise<void> {
+    await this.client.close();
   }
 }
 
@@ -263,7 +305,7 @@ const main = async (): Promise<void> => {
   };
   const binary = resolve(flag("--binary") ?? ".local/plannotator");
   const dataDir = resolve(flag("--data-dir") ?? "");
-  if (!flag("--data-dir")) {
+  if (!(flag("--data-dir") ?? "")) {
     process.stderr.write(
       "Usage: bun scripts/inbox-sim.ts --binary <plannotator> --data-dir <scratch data dir>\n"
     );
@@ -274,7 +316,9 @@ const main = async (): Promise<void> => {
   try {
     refuseRealDataDir(flag("--data-dir"), "inbox-sim");
   } catch (error) {
-    process.stderr.write(`${(error as Error).message}\n`);
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`
+    );
     process.exit(2);
   }
   mkdirSync(dataDir, { recursive: true });
@@ -328,14 +372,18 @@ const main = async (): Promise<void> => {
 
 // A run by hand under Bun; imported (the browser proof), it does nothing.
 if (
-  typeof (globalThis as { Bun?: unknown }).Bun !== "undefined" &&
-  process.argv[1] &&
-  process.argv[1].endsWith("inbox-sim.ts")
+  typeof Bun !== "undefined" &&
+  process.argv[1]?.endsWith("inbox-sim.ts") === true
 ) {
-  main().catch((error) => {
-    process.stderr.write(
-      `${error instanceof Error ? error.stack : String(error)}\n`
-    );
-    process.exit(1);
-  });
+  const run = async () => {
+    try {
+      await main();
+    } catch (error) {
+      process.stderr.write(
+        `${error instanceof Error ? error.stack : String(error)}\n`
+      );
+      process.exit(1);
+    }
+  };
+  void run();
 }

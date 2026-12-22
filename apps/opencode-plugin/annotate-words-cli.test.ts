@@ -23,7 +23,6 @@ import {
   test,
 } from "bun:test";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -40,6 +39,7 @@ import {
 import { runNativeCommand } from "./native-commands";
 import type { NativeCommandDeps } from "./native-commands";
 import { OpenCodeLaunchRegistry } from "./plannotator-tool";
+import { waitForValue, objectValue, required } from "./test-utils";
 
 const ENTRY = path.resolve(import.meta.dir, "../hook/server/index.ts");
 let stubs: string[] = [];
@@ -110,12 +110,12 @@ const makeHost = () => {
     description?: string;
     resume?: boolean;
   }[] = [];
-  const ctx: any = {
+  const ctx = {
     session: {
-      get: async () => ({ location: { directory: root } }),
+      get: async () => await Promise.resolve({ location: { directory: root } }),
       prompt: mock(async (input: { sessionID: string; text: string }) => {
         prompts.push({ sessionID: input.sessionID, text: input.text });
-        return {};
+        return await Promise.resolve({});
       }),
       synthetic: mock(
         async (input: {
@@ -125,18 +125,19 @@ const makeHost = () => {
           resume?: boolean;
         }) => {
           notices.push(input);
-          return {};
+          return await Promise.resolve({});
         }
       ),
-      context: async () => [],
+      context: async () => await Promise.resolve([]),
     },
     location: { directory: root },
   };
   const registry = new OpenCodeLaunchRegistry();
   const deps: NativeCommandDeps = {
     ctx,
-    getAgents: async () => [],
-    getBridgeContext: async () => ({ sharingEnabled: false }),
+    getAgents: async () => await Promise.resolve([]),
+    getBridgeContext: async () =>
+      await Promise.resolve({ sharingEnabled: false }),
     launches: registry,
   };
   return { prompts, notices, registry, deps };
@@ -145,19 +146,7 @@ const makeHost = () => {
 const waitFor = async <T>(
   read: () => T | undefined | null | false,
   ms = 20_000
-): Promise<T> => {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const value = read();
-    if (value) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error("timed out waiting");
-    }
-    await Bun.sleep(25);
-  }
-};
+) => await waitForValue(read, ms);
 
 /** Run the slash command with `words`, wait for the page, and answer with feedback. */
 const openAndSendFeedback = async (words: string) => {
@@ -173,7 +162,7 @@ const openAndSendFeedback = async (words: string) => {
   });
   const launch = await waitFor(
     () =>
-      host.registry.openFor("ses_a").find((entry) => entry.port) ??
+      host.registry.openFor("ses_a").find((entry) => Boolean(entry.port)) ??
       (settled && "ended")
   );
   if (launch === "ended") {
@@ -181,9 +170,8 @@ const openAndSendFeedback = async (words: string) => {
       `the command ended without opening; notices: ${host.notices.map((n) => n.text).join(" | ")}`
     );
   }
-  const plan = (await (
-    await fetch(`http://127.0.0.1:${launch.port}/api/plan`)
-  ).json()) as { filePath?: string };
+  const response = await fetch(`http://127.0.0.1:${launch.port}/api/plan`);
+  const plan = objectValue(await response.json());
   const res = await fetch(`http://127.0.0.1:${launch.port}/api/feedback`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -194,20 +182,24 @@ const openAndSendFeedback = async (words: string) => {
   return { host, plan, launch };
 };
 
+const verifyWords = async (words: string) => {
+  const { host, plan } = await openAndSendFeedback(words);
+  expect(plan.filePath).toBe(path.join(root, "notes.md"));
+  expect(host.prompts).toHaveLength(1);
+  expect(required(host.prompts[0]).text).toContain(
+    `Target: ${path.join(root, "notes.md")}`
+  );
+  expect(required(host.prompts[0]).text).toContain("Tighten the intro.");
+};
 describe.skipIf(process.platform === "win32")(
   "OpenCode 2 /plannotator-annotate words through the real CLI",
   () => {
     // Failure caught: the words passed as one argument, which the real CLI
     // reads as the path ". notes.md" (opened nothing).
+
     for (const words of [". notes.md", "notes.md .", "please notes.md"]) {
       test(`"${words}" opens notes.md`, async () => {
-        const { host, plan } = await openAndSendFeedback(words);
-        expect(plan.filePath).toBe(path.join(root, "notes.md"));
-        expect(host.prompts).toHaveLength(1);
-        expect(host.prompts[0].text).toContain(
-          `Target: ${path.join(root, "notes.md")}`
-        );
-        expect(host.prompts[0].text).toContain("Tighten the intro.");
+        await verifyWords(words);
       }, 30_000);
     }
 
@@ -230,16 +222,16 @@ describe.skipIf(process.platform === "win32")(
       );
       expect(host.prompts).toHaveLength(0);
       expect(host.notices).toHaveLength(1);
-      const notice = host.notices[0];
+      const notice = required(host.notices[0]);
       expect(notice.sessionID).toBe("ses_a");
       expect(notice.resume).toBe(false);
       expect(
-        notice.description!.startsWith(
+        required(notice.description).startsWith(
           "Plannotator /plannotator-annotate failed: "
         )
       ).toBe(true);
       expect(notice.description).toContain("nothere.md");
-      expect(notice.text.startsWith(notice.description!)).toBe(true);
+      expect(notice.text.startsWith(required(notice.description))).toBe(true);
     }, 30_000);
 
     // `./` is an explicit path to a folder, so beside a file it is a second
@@ -253,10 +245,10 @@ describe.skipIf(process.platform === "win32")(
       );
       expect(host.prompts).toHaveLength(0);
       expect(host.notices).toHaveLength(1);
-      expect(host.notices[0].description).toContain(
+      expect(required(host.notices[0]).description).toContain(
         "Ambiguous annotate arguments"
       );
-      expect(host.notices[0].description).toContain(
+      expect(required(host.notices[0]).description).toContain(
         path.join(root, "notes.md")
       );
     }, 30_000);

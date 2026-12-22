@@ -14,25 +14,32 @@ import {
 } from "@plannotator/shared/inbox/connection";
 
 import { addInboxReminder, openCode2InboxReminder } from "./server";
+import { runInOrder, required } from "./test-utils";
 
 const agents = async () =>
-  [
+  await Promise.resolve([
     { name: "build", mode: "primary" },
     { name: "explore", mode: "subagent" },
-  ] as never;
+  ]);
 
 const request = (
   agent: string,
-  tools: Record<string, unknown> = { plannotator_inbox: {} },
+  tools?: Record<string, unknown>,
   system = "You are OpenCode."
-) => ({ agent, tools, system: [{ type: "text" as const, text: system }] });
+) => ({
+  agent,
+  tools: tools ?? { plannotator_inbox: {} },
+  system: [{ type: "text" as const, text: system }],
+});
 
 describe("addInboxReminder", () => {
   test("a primary agent's request with the tool gets the line once, composed into the one system part, the same every time", async () => {
     const first = request("build");
     await addInboxReminder(first, agents);
     expect(first.system).toHaveLength(1);
-    expect(first.system[0].text.split(INBOX_REMINDER_TEXT)).toHaveLength(2);
+    expect(
+      required(first.system[0]).text.split(INBOX_REMINDER_TEXT)
+    ).toHaveLength(2);
     const second = request("build");
     await addInboxReminder(second, agents);
     expect(second.system).toEqual(first.system);
@@ -52,19 +59,24 @@ describe("addInboxReminder", () => {
     expect(openCode2InboxReminder({})).toBe(INBOX_REMINDER_TEXT_NO_WAKE);
     const event = request("build");
     await addInboxReminder(event, agents, openCode2InboxReminder({}));
-    expect(event.system[0].text).toContain(INBOX_REMINDER_TEXT_NO_WAKE);
-    expect(event.system[0].text).not.toContain(INBOX_REMINDER_TEXT);
+    expect(required(event.system[0]).text).toContain(
+      INBOX_REMINDER_TEXT_NO_WAKE
+    );
+    expect(required(event.system[0]).text).not.toContain(INBOX_REMINDER_TEXT);
   });
 
   test("no line without the tool, for a subagent, or on a title request", async () => {
-    for (const event of [
-      request("build", {}),
-      request("explore"),
-      request("build", undefined, "You are a title generator."),
-    ]) {
-      const before = JSON.stringify(event.system);
-      await addInboxReminder(event, agents);
-      expect(JSON.stringify(event.system)).toBe(before);
-    }
+    await runInOrder(
+      [
+        request("build", {}),
+        request("explore"),
+        request("build", undefined, "You are a title generator."),
+      ],
+      async (event) => {
+        const before = JSON.stringify(event.system);
+        await addInboxReminder(event, agents);
+        expect(JSON.stringify(event.system)).toBe(before);
+      }
+    );
   });
 });

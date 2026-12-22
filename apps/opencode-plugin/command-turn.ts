@@ -1,3 +1,4 @@
+import { hasText, isCallable } from "./values";
 /**
  * OpenCode 1: deliver slash-command feedback through the command's OWN turn.
  *
@@ -44,7 +45,7 @@ export interface CommandFeedback {
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === "object";
+  value !== null && typeof value === "object";
 
 const joinText = (parts: unknown): string => {
   if (!Array.isArray(parts)) {
@@ -68,10 +69,10 @@ const bindingProxy = <T extends object>(
       if (Object.hasOwn(overrides, key)) {
         return overrides[key];
       }
-      const value = Reflect.get(object, key, object);
+      const value: unknown = Reflect.get(object, key, object);
       // SDK methods read `this` (the generated client keeps its transport on
       // the instance), so unbound access through the proxy would break them.
-      return typeof value === "function" ? value.bind(object) : value;
+      return isCallable(value) ? value.bind(object) : value;
     },
   });
 
@@ -102,25 +103,23 @@ export const createCommandTurnClient = <T>(
       return undefined;
     }
     const entries = recorded.splice(0);
-    const agent = entries
-      .map((entry) => entry.agent)
-      .filter(Boolean)
-      .pop();
+    const agent = entries.map((entry) => entry.agent).findLast(Boolean);
     return {
       text: entries.map((entry) => entry.text).join("\n\n"),
-      ...(agent && { agent }),
+      ...(hasText(agent) && { agent }),
     };
   };
 
   const session = isRecord(client) ? client.session : undefined;
   if (
-    !sessionID ||
+    !hasText(sessionID) ||
     !isRecord(session) ||
-    typeof session.prompt !== "function"
+    !isCallable(session.prompt) ||
+    !isRecord(client)
   ) {
     return { client, take };
   }
-  const send = (session.prompt as (request: unknown) => unknown).bind(session);
+  const send = session.prompt.bind(session);
 
   const prompt = async (request: unknown) => {
     const path =
@@ -142,18 +141,16 @@ export const createCommandTurnClient = <T>(
 
   const overrides: Record<PropertyKey, unknown> = { prompt };
   const { messageAgents } = options;
-  if (messageAgents && typeof session.messages === "function") {
-    const list = (session.messages as (request: unknown) => unknown).bind(
-      session
-    );
+  if (messageAgents && isCallable(session.messages)) {
+    const list = session.messages.bind(session);
     overrides.messages = async (request: unknown) =>
       messageAgents.restore(await list(request));
   }
 
   return {
-    client: bindingProxy(client as object, {
+    client: bindingProxy(client, {
       session: bindingProxy(session, overrides),
-    }) as T,
+    }),
     take,
   };
 };
@@ -180,7 +177,10 @@ export const createCommandTurnClient = <T>(
 export class CommandMessageAgents {
   private readonly agents = new Map<string, string>();
 
-  constructor(private readonly limit = 500) {}
+  private readonly limit: number;
+  constructor(limit = 500) {
+    this.limit = limit;
+  }
 
   /** Remember `originalAgent` for a message that now carries another agent. */
   record(
@@ -238,7 +238,7 @@ export class CommandMessageAgents {
         return entry;
       }
       const original = this.originalOf(entry.info.id);
-      if (!original) {
+      if (!hasText(original)) {
         return entry;
       }
       changed = true;
@@ -283,13 +283,13 @@ const modelRef = (value: unknown): CommandModelRef | undefined => {
   if (!isRecord(value)) {
     return undefined;
   }
-  const modelID =
-    typeof value.modelID === "string"
-      ? value.modelID
-      : typeof value.id === "string"
-        ? value.id
-        : undefined;
-  if (typeof value.providerID !== "string" || !value.providerID || !modelID) {
+  const modelID = typeof value.modelID === "string" ? value.modelID : value.id;
+  if (
+    typeof value.providerID !== "string" ||
+    !value.providerID ||
+    typeof modelID !== "string" ||
+    !modelID
+  ) {
     return undefined;
   }
   return { providerID: value.providerID, modelID };
@@ -325,7 +325,9 @@ export type AgentVariantRule =
 export const agentVariantRule = (
   hostVersion: string | undefined
 ): AgentVariantRule => {
-  const match = /^(\d+)\.(\d+)\.(\d+)/u.exec(hostVersion ?? "");
+  const match = /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)/u.exec(
+    hostVersion ?? ""
+  );
   if (!match) {
     return "agent-model";
   }
@@ -385,9 +387,9 @@ export const resolveFeedbackTarget = (input: {
   hostVersion?: string;
 }): FeedbackTarget | undefined => {
   let agent: CommandAgentInfo | undefined;
-  if (input.namedAgent) {
+  if (hasText(input.namedAgent)) {
     agent = input.agents.find((entry) => entry.name === input.namedAgent);
-  } else if (input.defaultAgent) {
+  } else if (hasText(input.defaultAgent)) {
     agent = input.agents.find((entry) => entry.name === input.defaultAgent);
   } else {
     const visible = input.agents.filter(
@@ -398,7 +400,7 @@ export const resolveFeedbackTarget = (input: {
         visible.find((entry) => entry.name === name)
       ).find(Boolean) ?? visible[0];
   }
-  if (!agent?.name) {
+  if (!hasText(agent?.name)) {
     return undefined;
   }
 
@@ -411,13 +413,13 @@ export const resolveFeedbackTarget = (input: {
   } else {
     // The model the variant is checked against: the agent's own under the
     // current rule, whichever model the message gets under "offered".
-    const variantModel =
-      rule === "agent-model"
-        ? agentModel
-        : rule === "offered"
-          ? model
-          : undefined;
-    if (variantModel && agent.variant) {
+    let variantModel;
+    if (rule === "agent-model") {
+      variantModel = agentModel;
+    } else if (rule === "offered") {
+      variantModel = model;
+    }
+    if (variantModel && hasText(agent.variant)) {
       const offered = input.modelVariants?.(variantModel);
       variant =
         offered === undefined || offered.includes(agent.variant)
@@ -428,7 +430,7 @@ export const resolveFeedbackTarget = (input: {
   return {
     agent: agent.name,
     ...(model && { model }),
-    ...(variant && { variant }),
+    ...(hasText(variant) && { variant }),
   };
 };
 
@@ -484,11 +486,12 @@ export const retargetCommandMessage = (input: {
     message.model = {
       providerID: model.providerID,
       modelID: model.modelID,
-      ...(!topLevelVariant && target.variant && { variant: target.variant }),
+      ...(!topLevelVariant &&
+        hasText(target.variant) && { variant: target.variant }),
     };
   }
   if (topLevelVariant) {
-    if (target.variant) {
+    if (hasText(target.variant)) {
       message.variant = target.variant;
     } else {
       delete message.variant;

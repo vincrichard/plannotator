@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import type { OpenCodeConfig } from "./workflow";
 import {
   applyWorkflowConfig,
   normalizeWorkflowOptions,
@@ -140,7 +141,7 @@ describe("workflow gates", () => {
 
 describe("applyWorkflowConfig", () => {
   test("manual mode leaves OpenCode config untouched", () => {
-    const config: any = {};
+    const config: OpenCodeConfig = {};
 
     applyWorkflowConfig(
       config,
@@ -152,7 +153,7 @@ describe("applyWorkflowConfig", () => {
   });
 
   test("user-managed mode leaves OpenCode config untouched", () => {
-    const config: any = {};
+    const config: OpenCodeConfig = {};
 
     applyWorkflowConfig(
       config,
@@ -164,7 +165,7 @@ describe("applyWorkflowConfig", () => {
   });
 
   test("plan-agent mode exposes submit_plan to plan and denies build", () => {
-    const config: any = {
+    const config: OpenCodeConfig = {
       experimental: {
         primary_tools: ["bash"],
         other: true,
@@ -177,13 +178,13 @@ describe("applyWorkflowConfig", () => {
       primary_tools: ["bash", "submit_plan"],
       other: true,
     });
-    expect(config.agent.plan.permission.submit_plan).toBe("allow");
-    expect(config.agent.plan.permission.edit).toEqual({ "*.md": "allow" });
-    expect(config.agent.build.permission.submit_plan).toBe("deny");
+    expect(config.agent?.plan?.permission?.submit_plan).toBe("allow");
+    expect(config.agent?.plan?.permission?.edit).toEqual({ "*.md": "allow" });
+    expect(config.agent?.build?.permission?.submit_plan).toBe("deny");
   });
 
   test("plan-agent mode ignores malformed primary_tools instead of spreading it", () => {
-    const config: any = {
+    const config: OpenCodeConfig = {
       experimental: {
         primary_tools: "bash",
         other: true,
@@ -199,7 +200,7 @@ describe("applyWorkflowConfig", () => {
   });
 
   test("plan-agent mode filters and deduplicates primary_tools", () => {
-    const config: any = {
+    const config: OpenCodeConfig = {
       experimental: {
         primary_tools: [" bash ", "bash", "", 123, "submit_plan"],
       },
@@ -207,11 +208,11 @@ describe("applyWorkflowConfig", () => {
 
     applyWorkflowConfig(config, normalizeWorkflowOptions(undefined), false);
 
-    expect(config.experimental.primary_tools).toEqual(["bash", "submit_plan"]);
+    expect(config.experimental?.primary_tools).toEqual(["bash", "submit_plan"]);
   });
 
   test("plan-agent mode preserves user agent fields and adds custom planning agents", () => {
-    const config: any = {
+    const config: OpenCodeConfig = {
       agent: {
         planner: {
           mode: "primary",
@@ -234,19 +235,19 @@ describe("applyWorkflowConfig", () => {
       false
     );
 
-    expect(config.agent.planner.model).toBe("test-model");
-    expect(config.agent.planner.prompt).toBe("custom prompt");
-    expect(config.agent.planner.permission.bash).toBe("deny");
-    expect(config.agent.planner.permission.submit_plan).toBe("allow");
-    expect(config.agent.planner.permission.edit).toEqual({
+    expect(config.agent?.planner?.model).toBe("test-model");
+    expect(config.agent?.planner?.prompt).toBe("custom prompt");
+    expect(config.agent?.planner?.permission?.bash).toBe("deny");
+    expect(config.agent?.planner?.permission?.submit_plan).toBe("allow");
+    expect(config.agent?.planner?.permission?.edit).toEqual({
       "*": "deny",
       "*.md": "allow",
     });
-    expect(config.agent.plan.permission.submit_plan).toBe("allow");
+    expect(config.agent?.plan?.permission?.submit_plan).toBe("allow");
   });
 
   test("plan-agent mode treats planningAgents as additive to built-in plan", () => {
-    const config: any = {};
+    const config: OpenCodeConfig = {};
 
     applyWorkflowConfig(
       config,
@@ -257,15 +258,15 @@ describe("applyWorkflowConfig", () => {
       false
     );
 
-    expect(config.agent.plan.permission.submit_plan).toBe("allow");
-    expect(config.agent.planner.permission.submit_plan).toBe("allow");
-    expect(config.agent.build.permission.submit_plan).toBe("deny");
+    expect(config.agent?.plan?.permission?.submit_plan).toBe("allow");
+    expect(config.agent?.planner?.permission?.submit_plan).toBe("allow");
+    expect(config.agent?.build?.permission?.submit_plan).toBe("deny");
   });
 
   test("plan-agent mode resolves planningAgents to existing display-named agents", () => {
     const prometheusKey = "\u200B\u200B\u200BPrometheus - Plan Builder";
     const sisyphusKey = "Sisyphus (Ultraworker)";
-    const config: any = {
+    const config: OpenCodeConfig = {
       agent: {
         [prometheusKey]: {
           mode: "primary",
@@ -287,15 +288,17 @@ describe("applyWorkflowConfig", () => {
       false
     );
 
-    expect(config.agent[prometheusKey].permission.submit_plan).toBe("allow");
-    expect(config.agent[sisyphusKey].permission.submit_plan).toBe("allow");
-    expect(config.agent.prometheus).toBeUndefined();
-    expect(config.agent.sisyphus).toBeUndefined();
-    expect(config.agent.build.permission.submit_plan).toBe("deny");
+    expect(config.agent?.[prometheusKey]?.permission?.submit_plan).toBe(
+      "allow"
+    );
+    expect(config.agent?.[sisyphusKey]?.permission?.submit_plan).toBe("allow");
+    expect(config.agent?.prometheus).toBeUndefined();
+    expect(config.agent?.sisyphus).toBeUndefined();
+    expect(config.agent?.build?.permission?.submit_plan).toBe("deny");
   });
 
   test("plan-agent mode denies user-configured non-planning primary agents", () => {
-    const config: any = {
+    const config: OpenCodeConfig = {
       agent: {
         reviewer: {
           mode: "primary",
@@ -314,12 +317,12 @@ describe("applyWorkflowConfig", () => {
 
     applyWorkflowConfig(config, normalizeWorkflowOptions(undefined), false);
 
-    expect(config.agent.reviewer.permission.submit_plan).toBe("deny");
-    expect(config.agent.helper.permission.submit_plan).toBeUndefined();
+    expect(config.agent?.reviewer?.permission?.submit_plan).toBe("deny");
+    expect(config.agent?.helper?.permission?.submit_plan).toBeUndefined();
   });
 
   test("allow-subagents mode also denies non-planning subagents", () => {
-    const config: any = {
+    const config: OpenCodeConfig = {
       agent: {
         helper: {
           mode: "subagent",
@@ -331,11 +334,11 @@ describe("applyWorkflowConfig", () => {
     applyWorkflowConfig(config, normalizeWorkflowOptions(undefined), true);
 
     expect(config.experimental?.primary_tools).toBeUndefined();
-    expect(config.agent.helper.permission.submit_plan).toBe("deny");
+    expect(config.agent?.helper?.permission?.submit_plan).toBe("deny");
   });
 
   test("all-agents mode preserves broad access while allowing planning agents", () => {
-    const config: any = {
+    const config: OpenCodeConfig = {
       agent: {
         build: {
           permission: {
@@ -351,9 +354,9 @@ describe("applyWorkflowConfig", () => {
       false
     );
 
-    expect(config.agent.plan.permission.submit_plan).toBe("allow");
-    expect(config.agent.build.permission.submit_plan).toBeUndefined();
-    expect(config.agent.build.permission.bash).toBe("ask");
-    expect(config.experimental.primary_tools).toEqual(["submit_plan"]);
+    expect(config.agent?.plan?.permission?.submit_plan).toBe("allow");
+    expect(config.agent?.build?.permission?.submit_plan).toBeUndefined();
+    expect(config.agent?.build?.permission?.bash).toBe("ask");
+    expect(config.experimental?.primary_tools).toEqual(["submit_plan"]);
   });
 });

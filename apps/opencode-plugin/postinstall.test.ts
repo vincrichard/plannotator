@@ -16,22 +16,7 @@ import path from "node:path";
 // developer's real OpenCode config inside this monorepo. Every test works in
 // temp dirs and passes XDG_CONFIG_HOME / HOME explicitly; nothing here may read
 // or write the real ~/.config.
-const postinstall = require("./scripts/postinstall.cjs") as {
-  OVERRIDE_ENV: string;
-  shouldCopy(
-    packageDir: string,
-    env: Record<string, string | undefined>
-  ): { copy: boolean; reason: string };
-  opencodeConfigDir(
-    env: Record<string, string | undefined>,
-    homedir: string
-  ): string;
-  run(options: {
-    packageDir: string;
-    env: Record<string, string | undefined>;
-    homedir?: string;
-  }): { decision: { copy: boolean; reason: string }; written: string[] };
-};
+import postinstall from "./scripts/postinstall.cjs";
 
 const SCRIPT = path.join(import.meta.dir, "scripts", "postinstall.cjs");
 const tempDirs: string[] = [];
@@ -91,12 +76,14 @@ const listFiles = (dir: string): string[] => {
       out.push(path.relative(dir, path.join(entry.parentPath, entry.name)));
     }
   }
-  return out.sort();
+  return out.toSorted();
 };
 
 const runtime = (): string =>
   // npm and pnpm run the postinstall under node; fall back to bun if absent.
   Bun.which("node") ?? process.execPath;
+
+const overrideEnv = (value: string) => ({ [postinstall.OVERRIDE_ENV]: value });
 
 describe("postinstall decision", () => {
   test("copies for a package under node_modules, with either separator", () => {
@@ -144,33 +131,40 @@ describe("postinstall decision", () => {
   });
 
   test("the override env forces or disables the copy", () => {
-    const env = (value: string) => ({ [postinstall.OVERRIDE_ENV]: value });
     expect(
-      postinstall.shouldCopy("/src/plannotator/apps/opencode-plugin", env("1"))
+      postinstall.shouldCopy(
+        "/src/plannotator/apps/opencode-plugin",
+        overrideEnv("1")
+      )
     ).toEqual({ copy: true, reason: "forced" });
     expect(
       postinstall.shouldCopy(
         "/src/plannotator/apps/opencode-plugin",
-        env("true")
+        overrideEnv("true")
       ).copy
     ).toBe(true);
     expect(
-      postinstall.shouldCopy("/p/node_modules/@plannotator/opencode", env("0"))
+      postinstall.shouldCopy(
+        "/p/node_modules/@plannotator/opencode",
+        overrideEnv("0")
+      )
     ).toEqual({ copy: false, reason: "disabled" });
     // Unrecognized values fall through to the path check.
     expect(
       postinstall.shouldCopy(
         "/p/node_modules/@plannotator/opencode",
-        env("maybe")
+        overrideEnv("maybe")
       ).copy
     ).toBe(true);
     expect(
-      postinstall.shouldCopy("/src/plannotator/apps/opencode-plugin", env(""))
-        .copy
+      postinstall.shouldCopy(
+        "/src/plannotator/apps/opencode-plugin",
+        overrideEnv("")
+      ).copy
     ).toBe(false);
   });
 
-  test("resolves ${XDG_CONFIG_HOME:-$HOME/.config}/opencode", () => {
+  test(`resolves \${XDG_CONFIG_HOME:-$HOME/.config}/opencode`, () => {
     expect(
       postinstall.opencodeConfigDir({ XDG_CONFIG_HOME: "/xdg" }, "/home/u")
     ).toBe(path.join("/xdg", "opencode"));
@@ -267,10 +261,9 @@ describe("postinstall copy", () => {
       env: { XDG_CONFIG_HOME: xdg },
     });
 
-    expect(result.written.map((file) => path.basename(file)).sort()).toEqual([
-      "plannotator-annotate.md",
-      "plannotator-review.md",
-    ]);
+    expect(
+      result.written.map((file) => path.basename(file)).toSorted()
+    ).toEqual(["plannotator-annotate.md", "plannotator-review.md"]);
   });
 
   test("an unwritable config dir exits 0 and writes nothing", () => {

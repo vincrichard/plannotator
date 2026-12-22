@@ -1,3 +1,4 @@
+import { heapStats } from "bun:jsc";
 /**
  * Inbox search against the brief's worst case (approved "inbox-search",
  * section 11): 4,000 threads, 30,000 messages, about 60 MB of text, 40
@@ -21,11 +22,9 @@
  *
  * Only a scratch data dir is accepted (tests/helpers/real-data-dir.ts).
  */
-
-import { heapStats } from "bun:jsc";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { inboxAttachmentId } from "../packages/core/inbox-attachments";
 import { inboxId } from "../packages/core/inbox-types";
@@ -36,6 +35,17 @@ import type {
 } from "../packages/core/inbox-types";
 import { InboxStore } from "../packages/shared/inbox/store";
 import { refuseRealDataDir } from "../tests/helpers/real-data-dir";
+import {
+  hasText,
+  required,
+  pollWhile,
+  eachInOrder,
+  fetchObject,
+  isRecord,
+  records,
+} from "./values";
+
+const { join } = nodePath;
 
 export interface SeedShape {
   threads: number;
@@ -52,15 +62,47 @@ export const WORST_CASE: SeedShape = {
   textBytes: 60 * 1024 * 1024,
 };
 
-/** A small deterministic generator, so two runs seed the same store. */
+// Mulberry32 uses unsigned 32-bit arithmetic. Precompute byte pairs once
+// so that the hot loop can mix whole bytes without a per-bit loop.
+const byteXor = new Uint8Array(256 * 256);
+for (let left = 0; left < 256; left += 1) {
+  for (let right = 0; right < 256; right += 1) {
+    let value = 0;
+    for (let bit = 1; bit <= 128; bit *= 2) {
+      if (Math.floor(left / bit) % 2 !== Math.floor(right / bit) % 2) {
+        value += bit;
+      }
+    }
+    byteXor[left * 256 + right] = value;
+  }
+}
+const uint32 = (value: number) =>
+  Math.imul(value, 1) < 0
+    ? Math.imul(value, 1) + 4_294_967_296
+    : Math.imul(value, 1);
+const xor = (left: number, right: number) => {
+  let result = 0;
+  for (let scale = 1; scale < 4_294_967_296; scale *= 256) {
+    const index =
+      (Math.floor(left / scale) % 256) * 256 +
+      (Math.floor(right / scale) % 256);
+    result += (byteXor[index] ?? 0) * scale;
+  }
+  return result;
+};
 const rng = (seed: number) => {
-  let s = seed >>> 0;
+  let s = uint32(seed);
   return () => {
-    s = (s + 0x6d_2b_79_f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+    s = uint32(s + 0x6d_2b_79_f5);
+    const odd = s - (s % 2) + 1;
+    const t = uint32(Math.imul(xor(s, Math.floor(s / 32_768)), odd));
+    // Setting the low bits in 61 leaves only the twos bit unchanged.
+    const factor = t - (t % 64) + 61 + (t % 4 >= 2 ? 2 : 0);
+    const mixed = xor(
+      t,
+      uint32(t + Math.imul(xor(t, Math.floor(t / 128)), factor))
+    );
+    return xor(mixed, Math.floor(mixed / 16_384)) / 4_294_967_296;
   };
 };
 
@@ -125,11 +167,12 @@ export interface UniqueMix {
   kind: "ids" | "words";
 }
 
+const defaultMix: UniqueMix = { share: 0, kind: "ids" };
 export const seedInboxSearchWorld = (
   dataDir: string,
   shape: SeedShape = WORST_CASE,
   seed = 1,
-  unique: UniqueMix = { share: 0, kind: "ids" }
+  unique: UniqueMix = defaultMix
 ): { store: InboxStore; textChars: number; threadIds: string[] } => {
   refuseRealDataDir(dataDir, "scripts/inbox-search-bench.ts");
   const random = rng(seed);
@@ -161,7 +204,7 @@ export const seedInboxSearchWorld = (
     const own = Array.from({ length: 60 }, () => pick(pool));
     // Each named word leads in a few projects.
     for (let k = 0; k < 6; k += 1) {
-      own[k] = TECH[(i * 6 + k) % TECH.length]!;
+      own[k] = required(TECH[(i * 6 + k) % TECH.length]);
     }
     return own;
   });
@@ -230,7 +273,7 @@ export const seedInboxSearchWorld = (
   };
   const sentence = (n: number) => {
     const words = Array.from({ length: n }, word);
-    const first = words[0];
+    const [first] = words;
     if (first !== undefined) {
       words[0] = first.charAt(0).toUpperCase() + first.slice(1);
     }
@@ -326,25 +369,25 @@ export const seedInboxSearchWorld = (
       const { message } = store.sendMessage({
         project_id: project.id,
         author,
-        subject: root
+        subject: hasText(root)
           ? null
           : sentence(5 + Math.floor(random() * 6)).slice(0, 120),
         body: text,
         reply_to: root,
-        thread: root ? null : `t${t}`,
+        thread: hasText(root) ? null : `t${t}`,
         ...(attachments ? { attachments } : {}),
       });
       sent += 1;
-      if (!root) {
+      if (!hasText(root)) {
         root = message.id;
         threadIds.push(root);
       }
     }
     if (random() < 0.6) {
-      store.markSeen(root!);
+      store.markSeen(required(root));
     }
     if (random() < 0.25) {
-      store.resolveThread(root!, true);
+      store.resolveThread(required(root), true);
     }
     if (random() < 0.12) {
       const decision: InboxDecision = {
@@ -410,7 +453,7 @@ const QUERIES = [
 ];
 
 const percentile = (values: number[], p: number): number => {
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   return (
     sorted[
       Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))
@@ -428,7 +471,7 @@ const heldBytes = (): number => {
   for (let i = 0; i < 3; i += 1) {
     Bun.gc(true);
   }
-  const stats = heapStats() as { heapSize: number; extraMemorySize: number };
+  const stats = heapStats();
   return stats.heapSize + stats.extraMemorySize;
 };
 
@@ -468,51 +511,48 @@ const main = async () => {
     const heapBefore = heldBytes();
     // Health with nothing else running, then while the first search builds the index.
     const idle: number[] = [];
-    for (let i = 0; i < 60; i += 1) {
-      const t = performance.now();
+    const measureHealth = async (samples: number[]) => {
+      const start = performance.now();
       await fetch(`${base}/api/inbox/health`);
-      idle.push(performance.now() - t);
-    }
+      samples.push(performance.now() - start);
+    };
+    await eachInOrder(Array.from({ length: 60 }), async () => {
+      await measureHealth(idle);
+    });
     const health: number[] = [];
     let building = true;
-    const healthLoop = (async () => {
-      while (building) {
-        const t = performance.now();
-        await fetch(`${base}/api/inbox/health`);
-        health.push(performance.now() - t);
-        await new Promise((r) => {
-          setTimeout(r, 2);
-        });
+    const healthLoop = pollWhile(
+      () => building,
+      async () => {
+        await measureHealth(health);
+        await Bun.sleep(2);
       }
-    })();
+    );
     const buildStart = performance.now();
-    let first: Record<string, any>;
-    for (;;) {
-      first = (await (
-        await fetch(`${base}/api/inbox/search?q=relay`)
-      ).json()) as Record<string, any>;
-      if (!first.indexing) {
-        break;
+    let first = await fetchObject(`${base}/api/inbox/search?q=relay`);
+    await pollWhile(
+      () => first.indexing === true,
+      async () => {
+        await Bun.sleep(20);
+        first = await fetchObject(`${base}/api/inbox/search?q=relay`);
       }
-      await new Promise((r) => {
-        setTimeout(r, 20);
-      });
-    }
+    );
     const buildWall = performance.now() - buildStart;
     building = false;
     await healthLoop;
-    const stats = server.search.lastBuildStats()!;
+    const stats = required(server.search.lastBuildStats());
     Bun.gc(true);
     const heapAfter = heldBytes();
 
     const took: number[] = [];
     const roundTrip: number[] = [];
     const byQuery = new Map<string, number[]>();
-    const firstProject = server.store.listProjects()[0];
+    const [firstProject] = server.store.listProjects();
     if (!firstProject) {
       throw new Error("expected at least one seeded project");
     }
     const project = firstProject.id;
+    const requests: { q: string; extra: string }[] = [];
     for (let round = 0; round < 10; round += 1) {
       for (const q of QUERIES) {
         for (const extra of [
@@ -522,20 +562,24 @@ const main = async () => {
           "&from=agent",
           `&current=${project}`,
         ]) {
-          const t = performance.now();
-          const answer = (await (
-            await fetch(
-              `${base}/api/inbox/search?q=${encodeURIComponent(q)}${extra}`
-            )
-          ).json()) as Record<string, any>;
-          roundTrip.push(performance.now() - t);
-          took.push(answer.took_ms);
-          byQuery.set(q, [...(byQuery.get(q) ?? []), answer.took_ms]);
+          requests.push({ q, extra });
         }
       }
     }
+    await eachInOrder(requests, async ({ q, extra }) => {
+      const start = performance.now();
+      const answer = await fetchObject(
+        `${base}/api/inbox/search?q=${encodeURIComponent(q)}${extra}`
+      );
+      if (typeof answer.took_ms !== "number") {
+        throw new TypeError("Missing search duration");
+      }
+      roundTrip.push(performance.now() - start);
+      took.push(answer.took_ms);
+      byQuery.set(q, [...(byQuery.get(q) ?? []), answer.took_ms]);
+    });
     // A message sent after the build is found by the next search.
-    const p = server.store.listProjects()[1];
+    const [, p] = server.store.listProjects();
     if (!p) {
       throw new Error("expected at least two seeded projects");
     }
@@ -546,9 +590,7 @@ const main = async () => {
       body: "A zyxwvut message.",
     });
     const t = performance.now();
-    const late = (await (
-      await fetch(`${base}/api/inbox/search?q=zyxwvut`)
-    ).json()) as Record<string, any>;
+    const late = await fetchObject(`${base}/api/inbox/search?q=zyxwvut`);
     const lateMs = performance.now() - t;
 
     const result = {
@@ -574,8 +616,8 @@ const main = async () => {
       },
       slowest_queries_p95_ms: Object.fromEntries(
         [...byQuery]
-          .map(([q, t]) => [q, +percentile(t, 95).toFixed(2)] as const)
-          .sort((a, b) => b[1] - a[1])
+          .map(([q, times]) => [q, +percentile(times, 95).toFixed(2)] as const)
+          .toSorted((a, b) => b[1] - a[1])
           .slice(0, 5)
       ),
       unique_share: unique.share,
@@ -600,7 +642,9 @@ const main = async () => {
         2
       ),
       id_buckets: stats.idBuckets,
-      late_message_found: (late.groups?.threads ?? []).length === 1,
+      late_message_found:
+        isRecord(late.groups) &&
+        records(late.groups.threads ?? []).length === 1,
       late_message_ms: +lateMs.toFixed(1),
       first_total_relay: first.totals,
     };

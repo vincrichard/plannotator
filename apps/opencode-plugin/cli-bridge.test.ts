@@ -17,6 +17,7 @@ import {
   getReviewDeniedSuffix,
 } from "@plannotator/shared/prompts";
 
+import type { Toast } from "./cli-bridge";
 import {
   annotateCliTargets,
   buildAnnotateCliArgs,
@@ -58,29 +59,29 @@ console.log(JSON.stringify({ decision: "annotated", feedback: "done" }));
       );
       const client = {
         app: { log: mock(() => {}) },
-        session: { prompt: mock(async () => ({})) },
+        session: { prompt: mock(async () => await Promise.resolve({})) },
       };
       try {
         process.env.PLANNOTATOR_BIN = binary;
         process.env.PLANNOTATOR_DISCUSSION_PROVIDER = "codex";
         process.env.PLANNOTATOR_DISCUSSION_SESSION_ID = "ambient-parent";
         await Promise.all(
-          ["ses_one", "ses_two"].map((sessionId) =>
-            handleCliCommand({
+          ["ses_one", "ses_two"].map(async (sessionId) => {
+            await handleCliCommand({
               command: "plannotator-review",
               client,
               sessionId,
               cwd: root,
               rawArgs: "",
-            })
-          )
+            });
+          })
         );
         expect(
           readFileSync(captured, "utf-8")
             .trim()
             .split("\n")
-            .map((line) => JSON.parse(line))
-            .sort()
+            .toSorted()
+            .map((line): unknown => JSON.parse(line))
         ).toEqual([
           ["opencode", "ses_one"],
           ["opencode", "ses_two"],
@@ -95,7 +96,7 @@ console.log(JSON.stringify({ decision: "annotated", feedback: "done" }));
           PLANNOTATOR_DISCUSSION_SESSION_ID: before.id,
         })) {
           if (value === undefined) {
-            delete process.env[name];
+            Reflect.deleteProperty(process.env, name);
           } else {
             process.env[name] = value;
           }
@@ -133,8 +134,10 @@ console.log(JSON.stringify({ decision: "annotated", feedback: "caller feedback" 
       );
       const client = {
         app: { log: mock((_entry: { message: string }) => {}) },
-        session: { prompt: mock(async (_input: unknown) => ({})) },
-        tui: { showToast: mock((_input: any) => {}) },
+        session: {
+          prompt: mock(async (_input: unknown) => await Promise.resolve({})),
+        },
+        tui: { showToast: mock((_input: Toast) => {}) },
       };
       const toasts = () =>
         client.tui.showToast.mock.calls
@@ -260,8 +263,10 @@ process.exit(1);
       );
       const client = {
         app: { log: mock((_entry: { message: string }) => {}) },
-        session: { prompt: mock(async (_input: unknown) => ({})) },
-        tui: { showToast: mock((_input: any) => {}) },
+        session: {
+          prompt: mock(async (_input: unknown) => await Promise.resolve({})),
+        },
+        tui: { showToast: mock((_input: Toast) => {}) },
       };
       const previous = process.env.PLANNOTATOR_BIN;
       try {
@@ -348,6 +353,8 @@ process.exit(1);
       renderHtml: true,
       renderMarkdown: false,
       noJina: true,
+      app: false,
+      static: false,
     });
 
     expect(args).toEqual([
@@ -370,6 +377,8 @@ process.exit(1);
       renderHtml: false,
       renderMarkdown: true,
       noJina: false,
+      app: false,
+      static: false,
     });
 
     expect(args).toEqual(["annotate", "plan.html", "--json", "--markdown"]);
@@ -505,9 +514,9 @@ process.exit(1);
     const client = {
       app: { log: mock(() => {}) },
       session: {
-        prompt: mock(async () => {
-          throw new Error("session busy");
-        }),
+        prompt: mock(
+          async () => await Promise.reject(new Error("session busy"))
+        ),
       },
     };
 
@@ -521,7 +530,7 @@ process.exit(1);
       level: "error",
       message: expect.stringContaining(
         "Could not deliver Plannotator feedback"
-      ),
+      ) as unknown,
     });
   });
 
@@ -573,30 +582,33 @@ process.exit(1);
   test("collects recent assistant messages newest-first with ids and timestamps", async () => {
     const client = {
       session: {
-        messages: mock(async () => ({
-          data: [
-            {
-              info: {
-                role: "assistant",
-                id: "old",
-                time: { created: 1_700_000_000_000 },
-              },
-              parts: [{ type: "text", text: "Old" }],
-            },
-            {
-              info: { role: "user", id: "user" },
-              parts: [{ type: "text", text: "Ignore me" }],
-            },
-            {
-              info: {
-                role: "assistant",
-                id: "latest",
-                time: { created: 1_700_000_001_000 },
-              },
-              parts: [{ type: "text", text: "Latest" }],
-            },
-          ],
-        })),
+        messages: mock(
+          async () =>
+            await Promise.resolve({
+              data: [
+                {
+                  info: {
+                    role: "assistant",
+                    id: "old",
+                    time: { created: 1_700_000_000_000 },
+                  },
+                  parts: [{ type: "text", text: "Old" }],
+                },
+                {
+                  info: { role: "user", id: "user" },
+                  parts: [{ type: "text", text: "Ignore me" }],
+                },
+                {
+                  info: {
+                    role: "assistant",
+                    id: "latest",
+                    time: { created: 1_700_000_001_000 },
+                  },
+                  parts: [{ type: "text", text: "Latest" }],
+                },
+              ],
+            })
+        ),
       },
     };
 

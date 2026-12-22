@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { createTestEnvironment } from "../../tests/helpers/environment";
 import PlannotatorPlugin from "./index";
+import { invokeHook, objectValue, required } from "./test-utils";
 
 /**
  * OpenCode 1 slash-command interception.
@@ -36,30 +37,42 @@ const COMMANDS = [
   "plannotator-last",
 ] as const;
 
-const makeClient = () => ({
-  app: {
-    log: async () => ({}),
-    agents: async () => ({ data: [] }),
-  },
-  config: { get: async () => ({ data: {} }) },
+type Lookup = () => Promise<unknown>;
+interface TestClient {
+  app: { log: Lookup; agents: Lookup };
   session: {
-    messages: async () => ({ data: [] }),
-    prompt: async () => ({}),
+    messages: Lookup;
+    prompt: (request: unknown) => Promise<unknown>;
+    get?: Lookup;
+  };
+  config: { get: Lookup; providers?: Lookup };
+}
+const makeClient = (): TestClient => ({
+  app: {
+    log: async () => await Promise.resolve({}),
+    agents: async () => await Promise.resolve({ data: [] }),
+  },
+  config: { get: async () => await Promise.resolve({ data: {} }) },
+  session: {
+    messages: async () => await Promise.resolve({ data: [] }),
+    prompt: async () => await Promise.resolve({}),
   },
 });
 
 const interceptionHandler = async (options: Record<string, unknown>) => {
-  const plugin = await PlannotatorPlugin(
-    { client: makeClient(), directory: "/project" } as never,
-    // "cli" keeps the embedded server out of the test; the CLI spawn then fails
-    // fast against the bogus PLANNOTATOR_BIN below and is swallowed by
-    // handleCliCommand's own catch.
-    { runtime: "cli", ...options }
+  const plugin = objectValue(
+    await invokeHook(
+      PlannotatorPlugin,
+      { client: makeClient(), directory: "/project" },
+      // "cli" keeps the embedded server out of the test; the CLI spawn then fails
+      // fast against the bogus PLANNOTATOR_BIN below and is swallowed by
+      // handleCliCommand's own catch.
+      { runtime: "cli", ...options }
+    )
   );
-  return (plugin as Record<string, any>)["command.execute.before"] as (
-    input: Record<string, unknown>,
-    output: { parts: unknown[] }
-  ) => Promise<void>;
+  return async (input: unknown, output: unknown) => {
+    await invokeHook(plugin["command.execute.before"], input, output);
+  };
 };
 
 describe("OpenCode 1 command interception", () => {
@@ -137,56 +150,69 @@ console.log(${JSON.stringify(JSON.stringify(outcome))});
         );
         process.env.PLANNOTATOR_BIN = binary;
 
-        const client: any = makeClient();
+        const client = makeClient();
         const sent: unknown[] = [];
         client.session.prompt = async (request: unknown) => {
           sent.push(request);
-          return {};
+          return await Promise.resolve({});
         };
-        client.session.get = async () => ({
-          data: {
-            id: "ses_1",
-            model: { id: "everyday-1", providerID: "acme", variant: "default" },
-          },
-        });
-        client.app.agents = async () => ({
-          data: [
-            { name: "build", mode: "primary" },
-            {
-              name: "reviewer",
-              mode: "primary",
-              model: { providerID: "acme", modelID: "careful-1" },
-              variant: "max",
+        client.session.get = async () =>
+          await Promise.resolve({
+            data: {
+              id: "ses_1",
+              model: {
+                id: "everyday-1",
+                providerID: "acme",
+                variant: "default",
+              },
             },
-          ],
-        });
-        client.config.providers = async () => ({
-          data: {
-            providers: [
+          });
+        client.app.agents = async () =>
+          await Promise.resolve({
+            data: [
+              { name: "build", mode: "primary" },
               {
-                id: "acme",
-                models: {
-                  "careful-1": { variants: { max: {} } },
-                  "everyday-1": {},
-                },
+                name: "reviewer",
+                mode: "primary",
+                model: { providerID: "acme", modelID: "careful-1" },
+                variant: "max",
               },
             ],
-          },
-        });
-        const plugin = (await PlannotatorPlugin(
-          { client, directory: root } as never,
-          { runtime: "cli" }
-        )) as Record<string, any>;
+          });
+        client.config.providers = async () =>
+          await Promise.resolve({
+            data: {
+              providers: [
+                {
+                  id: "acme",
+                  models: {
+                    "careful-1": { variants: { max: {} } },
+                    "everyday-1": {},
+                  },
+                },
+              ],
+            },
+          });
+        const plugin = objectValue(
+          await invokeHook(
+            PlannotatorPlugin,
+            { client, directory: root },
+            { runtime: "cli" }
+          )
+        );
 
-        const parts: any[] = [{ type: "text", text: "stub body" }];
-        await plugin["command.execute.before"](
+        const parts: { type: string; text: string }[] = [
+          { type: "text", text: "stub body" },
+        ];
+        await invokeHook(
+          plugin["command.execute.before"],
           { command: "plannotator-review", sessionID: "ses_1", arguments: "" },
           { parts }
         );
 
         expect(sent).toHaveLength(0);
         expect(parts).toHaveLength(1);
-        expect(parts[0].text).toContain("Rename the helper.");
+        expect(required(parts[0]).text).toContain("Rename the helper.");
 
         // OpenCode then builds the command's message from those parts, with the
         // agent and model the TUI picked for the command.
@@ -195,15 +221,18 @@ console.log(${JSON.stringify(JSON.stringify(outcome))});
           model: { providerID: "acme", modelID: "tui-pick", variant: "low" },
         };
         const message = structuredClone(tuiPick);
-        await plugin["chat.message"](
+        await invokeHook(
+          plugin["chat.message"],
           { sessionID: "ses_1", agent: "plan" },
           { message, parts: [{ ...parts[0], id: "prt_1" }] }
         );
-        expect(message).toEqual(expected as never);
+        const actual: unknown = message;
+        expect(actual).toEqual(expected);
 
         // One-shot: the next message in the session is the user's own.
         const next = structuredClone(tuiPick);
-        await plugin["chat.message"](
+        await invokeHook(
+          plugin["chat.message"],
           { sessionID: "ses_1", agent: "plan" },
           { message: next, parts: [{ ...parts[0], id: "prt_2" }] }
         );
@@ -231,57 +260,54 @@ console.log(${JSON.stringify(JSON.stringify(outcome))});
   });
 });
 
-// 0.28.1 regression: the feedback now rides the command's own message, which
-// is retargeted to the feedback's agent. `/plannotator-annotate` reads "the
-// agent the user is talking to" from the last user message (#1612), and up to
-// 0.28.0 that was the previous command's message, still on the agent the user
-// ran it on. Both sequences the 0.28.1 smoke ran are pinned to what 0.28.0 did.
-// Failure caught: a follow-up annotate answered by whichever agent answered
-// the PREVIOUS command's feedback (sequence B lands on `build`, which can edit
-// files, for a user who is on `plan`).
-describe("OpenCode 1 follow-up commands keep the user's agent", () => {
-  async function session(root: string) {
-    const binary = path.join(root, "fake-cli.ts");
-    // One stub CLI for all three commands, answering each with feedback.
-    writeFileSync(
-      binary,
-      `#!/usr/bin/env bun
+const session = async (root: string) => {
+  const binary = path.join(root, "fake-cli.ts");
+  // One stub CLI for all three commands, answering each with feedback.
+  writeFileSync(
+    binary,
+    `#!/usr/bin/env bun
 await Bun.stdin.text();
 const command = process.argv[2];
 const feedback = command === "opencode-review" ? "Review feedback." : command === "opencode-annotate-last" ? "Last feedback." : "Annotate feedback.";
 console.log(JSON.stringify({ decision: "annotated", feedback }));
 `,
-      { mode: 0o755 }
-    );
-    process.env.PLANNOTATOR_BIN = binary;
+    { mode: 0o755 }
+  );
+  process.env.PLANNOTATOR_BIN = binary;
 
-    // The session as OpenCode stores it: messages carry the agent they were
-    // built with (after any chat.message retarget).
-    const messages: any[] = [];
-    let nextId = 0;
-    const say = (role: "user" | "assistant", agent: string, text: string) => {
-      const info = {
-        id: `msg_${String(nextId++).padStart(3, "0")}`,
-        role,
-        agent,
-        model: { providerID: "fake", modelID: `${agent}-model` },
-      };
-      messages.push({ info, parts: [{ type: "text", text }] });
-      return info;
+  // The session as OpenCode stores it: messages carry the agent they were
+  // built with (after any chat.message retarget).
+  const messages: unknown[] = [];
+  let nextId = 0;
+  const say = (role: "user" | "assistant", agent: string, text: string) => {
+    const id = nextId;
+    nextId += 1;
+    const info = {
+      id: `msg_${String(id).padStart(3, "0")}`,
+      role,
+      agent,
+      model: { providerID: "fake", modelID: `${agent}-model` },
     };
-    const client: any = makeClient();
-    client.session.messages = async () => ({ data: structuredClone(messages) });
-    client.session.prompt = async () => {
-      throw new Error("feedback must ride the command's own message");
-    };
-    client.session.get = async () => ({
+    messages.push({ info, parts: [{ type: "text", text }] });
+    return info;
+  };
+  const client = makeClient();
+  client.session.messages = async () =>
+    await Promise.resolve({ data: structuredClone(messages) });
+  client.session.prompt = async () =>
+    await Promise.reject(
+      new Error("feedback must ride the command's own message")
+    );
+  client.session.get = async () =>
+    await Promise.resolve({
       data: {
         id: "ses_1",
         version: "1.18.34",
         model: { id: "build-model", providerID: "fake" },
       },
     });
-    client.app.agents = async () => ({
+  client.app.agents = async () =>
+    await Promise.resolve({
       data: [
         {
           name: "build",
@@ -295,52 +321,69 @@ console.log(JSON.stringify({ decision: "annotated", feedback }));
         },
       ],
     });
-    client.config.providers = async () => ({
+  client.config.providers = async () =>
+    await Promise.resolve({
       data: {
         providers: [
           { id: "fake", models: { "build-model": {}, "plan-model": {} } },
         ],
       },
     });
-    const plugin = (await PlannotatorPlugin(
-      { client, directory: root } as never,
+  const plugin = objectValue(
+    await invokeHook(
+      PlannotatorPlugin,
+      { client, directory: root },
       { runtime: "cli" }
-    )) as Record<string, any>;
+    )
+  );
 
-    /** Run a command the way OpenCode 1 does; returns the agent that answers. */
-    const run = async (
-      command: string,
-      args: string,
-      userAgent: string
-    ): Promise<string> => {
-      const parts: any[] = [];
-      await plugin["command.execute.before"](
-        { command, sessionID: "ses_1", arguments: args },
-        { parts }
-      );
-      // OpenCode builds the command's message on the user's agent, then lets
-      // chat.message see it before storing it.
-      const info: any = {
-        id: `msg_${String(nextId++).padStart(3, "0")}`,
-        role: "user",
-        agent: userAgent,
-        model: { providerID: "fake", modelID: `${userAgent}-model` },
-      };
-      const messageParts = parts.map((part, index) => ({
-        ...part,
-        id: `prt_${index}`,
-      }));
-      await plugin["chat.message"](
-        { sessionID: "ses_1", agent: userAgent },
-        { message: info, parts: messageParts }
-      );
-      messages.push({ info, parts: messageParts });
-      say("assistant", info.agent, `reply to ${command}`);
-      return info.agent;
+  /** Run a command the way OpenCode 1 does; returns the agent that answers. */
+  const run = async (
+    command: string,
+    args: string,
+    userAgent: string
+  ): Promise<string> => {
+    const parts: { type: string; text: string }[] = [];
+    await invokeHook(
+      plugin["command.execute.before"],
+      { command, sessionID: "ses_1", arguments: args },
+      { parts }
+    );
+    // OpenCode builds the command's message on the user's agent, then lets
+    // chat.message see it before storing it.
+    const id = nextId;
+    nextId += 1;
+    const info = {
+      id: `msg_${String(id).padStart(3, "0")}`,
+      role: "user",
+      agent: userAgent,
+      model: { providerID: "fake", modelID: `${userAgent}-model` },
     };
-    return { say, run };
-  }
+    const messageParts = parts.map((part, index) => ({
+      ...part,
+      id: `prt_${index}`,
+    }));
+    await invokeHook(
+      plugin["chat.message"],
+      { sessionID: "ses_1", agent: userAgent },
+      { message: info, parts: messageParts }
+    );
+    messages.push({ info, parts: messageParts });
+    say("assistant", info.agent, `reply to ${command}`);
+    return info.agent;
+  };
+  return { say, run };
+};
 
+// 0.28.1 regression: the feedback now rides the command's own message, which
+// is retargeted to the feedback's agent. `/plannotator-annotate` reads "the
+// agent the user is talking to" from the last user message (#1612), and up to
+// 0.28.0 that was the previous command's message, still on the agent the user
+// ran it on. Both sequences the 0.28.1 smoke ran are pinned to what 0.28.0 did.
+// Failure caught: a follow-up annotate answered by whichever agent answered
+// the PREVIOUS command's feedback (sequence B lands on `build`, which can edit
+// files, for a user who is on `plan`).
+describe("OpenCode 1 follow-up commands keep the user's agent", () => {
   test.skipIf(process.platform === "win32")(
     "A: /plannotator-last on plan's message, then /plannotator-annotate on build",
     async () => {

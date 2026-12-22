@@ -62,8 +62,7 @@ export const composeSystemPrompt = (
   system: string[],
   additions: string[]
 ): string[] => [
-  system
-    .concat(additions)
+  [...system, ...additions]
     .map((s) => s.trim())
     .filter(Boolean)
     .join("\n\n"),

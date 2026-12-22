@@ -1,32 +1,30 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import nodePath from "node:path";
 
 import { createPiAIRuntime } from "../apps/pi-extension/server/ai-runtime.ts";
+import { record, records } from "./values";
+
+const { delimiter, join } = nodePath;
 
 const writeText = (path: string, content: string): void => {
   writeFileSync(path, content.replaceAll("\n", "\r\n"), "utf-8");
 };
 
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
-const removeTempDirWithRetry = async (path: string): Promise<void> => {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    try {
-      rmSync(path, { recursive: true, force: true });
-      return;
-    } catch (error) {
-      lastError = error;
-      await sleep(250);
+const removeTempDirWithRetry = async (
+  path: string,
+  attempts = 20
+): Promise<void> => {
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch (error) {
+    await Bun.sleep(250);
+    if (attempts === 1) {
+      throw error instanceof Error ? error : new Error(String(error));
     }
+    await removeTempDirWithRetry(path, attempts - 1);
   }
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 };
-
 const main = async (): Promise<void> => {
   if (process.platform !== "win32") {
     console.log("Skipping Pi extension AI runtime smoke: Windows-only.");
@@ -134,21 +132,17 @@ setInterval(() => {}, 1000);
         throw new Error(`/api/ai/capabilities returned ${response.status}`);
       }
 
-      const body = (await response.json()) as {
-        providers?: {
-          id: string;
-          name: string;
-          models?: { id: string; label: string }[];
-        }[];
-      };
-      const piProvider = body.providers?.find(
+      const body = record(await response.json());
+      const piProvider = records(body.providers ?? []).find(
         (provider) => provider.name === "pi-sdk"
       );
       if (!piProvider) {
         throw new Error(`pi-sdk provider missing: ${JSON.stringify(body)}`);
       }
       if (
-        !piProvider.models?.some((model) => model.id === "fake/windows-smoke")
+        !records(piProvider.models ?? []).some(
+          (model) => model.id === "fake/windows-smoke"
+        )
       ) {
         throw new Error(`fake Pi model missing: ${JSON.stringify(body)}`);
       }
@@ -163,7 +157,9 @@ setInterval(() => {}, 1000);
   }
 };
 
-main().catch((error) => {
+try {
+  await main();
+} catch (error) {
   console.error(error);
   process.exit(1);
-});
+}

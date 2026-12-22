@@ -8,16 +8,21 @@ import {
   resolveFeedbackTarget,
   retargetCommandMessage,
 } from "./command-turn";
+import { objectValue, required } from "./test-utils";
+import { hasText } from "./values";
 
 class FakeSession {
-  constructor(readonly transport: { sent: unknown[] }) {}
+  readonly transport: { sent: unknown[] };
+  constructor(transport: { sent: unknown[] }) {
+    this.transport = transport;
+  }
   // Reads `this`, like the generated SDK class: the proxy must keep it bound.
   async prompt(request: unknown) {
     this.transport.sent.push(request);
-    return { data: "sent" };
+    return await Promise.resolve({ data: "sent" });
   }
   async messages() {
-    return { data: this.transport.sent };
+    return await Promise.resolve({ data: this.transport.sent });
   }
 }
 
@@ -32,9 +37,11 @@ const makeClient = () => {
   };
 };
 
-function prompt(id: string, text: string, extra: Record<string, unknown> = {}) {
-  return { path: { id }, body: { ...extra, parts: [{ type: "text", text }] } };
-}
+const prompt = (
+  id: string,
+  text: string,
+  extra: Record<string, unknown> = {}
+) => ({ path: { id }, body: { ...extra, parts: [{ type: "text", text }] } });
 
 describe("createCommandTurnClient", () => {
   // Failure caught: feedback for the invoking session reaching OpenCode as its
@@ -62,7 +69,8 @@ describe("createCommandTurnClient", () => {
     );
     await turn.client.session.prompt(prompt("ses_1", "   "));
     // Unrelated members keep working, bound to the real object.
-    expect((await turn.client.session.messages()).data).toHaveLength(3);
+    const listing = await turn.client.session.messages();
+    expect(listing.data).toHaveLength(3);
     turn.client.app.log({ level: "info", message: "x" });
 
     expect(transport.sent).toHaveLength(3);
@@ -108,19 +116,22 @@ interface Host {
   hostVersion?: string;
 }
 const oldPromptMessage = (host: Host, agentName: string | undefined) => {
-  const ag = agentName
-    ? host.agents.find((a) => a.name === agentName)!
-    : host.defaultAgent
-      ? host.agents.find((a) => a.name === host.defaultAgent)!
-      : host.agents.find((a) => a.mode !== "subagent" && a.hidden !== true)!;
-  const model = ag.model ?? host.sessionModel!;
+  const name = hasText(agentName) ? agentName : host.defaultAgent;
+  const ag = required(
+    hasText(name)
+      ? host.agents.find((a) => a.name === name)
+      : host.agents.find((a) => a.mode !== "subagent" && a.hidden !== true)
+  );
+  const model = ag.model ?? required(host.sessionModel);
   const same =
     ag.model &&
     model.providerID === ag.model.providerID &&
     model.modelID === ag.model.modelID;
   const offered = host.variants[`${model.providerID}/${model.modelID}`];
   const variant =
-    ag.variant && same && offered?.includes(ag.variant)
+    hasText(ag.variant) &&
+    same === true &&
+    offered?.includes(ag.variant) === true
       ? ag.variant
       : undefined;
   return {
@@ -128,7 +139,7 @@ const oldPromptMessage = (host: Host, agentName: string | undefined) => {
     model: {
       providerID: model.providerID,
       modelID: model.modelID,
-      ...(variant && { variant }),
+      ...(hasText(variant) && { variant }),
     },
   };
 };
@@ -139,19 +150,25 @@ const newCommandMessage = (
   commandMessage: Record<string, unknown>
 ) => {
   const target = resolveFeedbackTarget({
-    namedAgent,
+    ...(namedAgent === undefined ? {} : { namedAgent }),
     agents: host.agents,
-    defaultAgent: host.defaultAgent,
-    sessionModel: host.sessionModel,
+    ...(host.defaultAgent === undefined
+      ? {}
+      : { defaultAgent: host.defaultAgent }),
+    ...(host.sessionModel === undefined
+      ? {}
+      : { sessionModel: host.sessionModel }),
     modelVariants: (model) =>
       host.variants[`${model.providerID}/${model.modelID}`] ?? [],
-    hostVersion: host.hostVersion,
+    ...(host.hostVersion === undefined
+      ? {}
+      : { hostVersion: host.hostVersion }),
   });
   expect(target).toBeDefined();
-  const message = structuredClone(commandMessage) as Record<string, unknown>;
+  const message = structuredClone(commandMessage);
   const applied = retargetCommandMessage({
     sessionID: "ses_1",
-    pending: { text: "Feedback body", target: target! },
+    pending: { text: "Feedback body", target: required(target) },
     hook: { sessionID: "ses_1" },
     message,
     parts: [{ type: "text", text: "Feedback body", id: "prt_1" }],
@@ -328,23 +345,29 @@ const olderEraPromptMessage = (
   host: Host & { hostVersion: string },
   agentName: string | undefined
 ) => {
-  const [, minor, patch] = host.hostVersion.split(".").map(Number);
-  const ag = agentName
-    ? host.agents.find((a) => a.name === agentName)!
-    : host.agents.find((a) => a.mode !== "subagent" && a.hidden !== true)!;
-  const model = ag.model ?? host.sessionModel!;
+  const [, minor = Number.NaN, patch = Number.NaN] = host.hostVersion
+    .split(".")
+    .map(Number);
+  const ag = hasText(agentName)
+    ? required(host.agents.find((a) => a.name === agentName))
+    : required(
+        host.agents.find((a) => a.mode !== "subagent" && a.hidden !== true)
+      );
+  const model = ag.model ?? required(host.sessionModel);
   const offered = host.variants[`${model.providerID}/${model.modelID}`];
   const same = !!ag.model;
   const at = (m: number, p: number) => minor > m || (minor === m && patch >= p);
   let variant: string | undefined;
   if (at(1, 54)) {
     variant =
-      ag.variant && (!at(3, 14) || same) && offered?.includes(ag.variant)
+      hasText(ag.variant) &&
+      (!at(3, 14) || same) &&
+      offered?.includes(ag.variant) === true
         ? ag.variant
         : undefined;
   } else if (at(1, 49)) {
     // 1.1.49-1.1.53: `agent.variant && agent.model && model === agent.model`.
-    variant = ag.variant && same ? ag.variant : undefined;
+    variant = hasText(ag.variant) && same ? ag.variant : undefined;
   }
   return {
     agent: ag.name,
@@ -390,9 +413,7 @@ describe("older OpenCode 1 versions keep the variant top-level", () => {
         const message = newCommandMessage(host, named, TUI_OLD);
         expect(message).toEqual(olderEraPromptMessage(host, named));
         // Never the TUI's pick, and never a second copy inside the model.
-        expect(
-          (message.model as Record<string, unknown>).variant
-        ).toBeUndefined();
+        expect(objectValue(message.model).variant).toBeUndefined();
       });
     }
   }
@@ -419,7 +440,10 @@ describe("default agent when no default_agent is set", () => {
       { name: "plan", mode: "primary" },
     ];
     expect(
-      resolveFeedbackTarget({ agents, sessionModel: HOST.sessionModel })?.agent
+      resolveFeedbackTarget({
+        agents,
+        sessionModel: required(HOST.sessionModel),
+      })?.agent
     ).toBe("plan");
   });
 
@@ -430,7 +454,10 @@ describe("default agent when no default_agent is set", () => {
       { name: "zeta", mode: "primary" },
     ];
     expect(
-      resolveFeedbackTarget({ agents, sessionModel: HOST.sessionModel })?.agent
+      resolveFeedbackTarget({
+        agents,
+        sessionModel: required(HOST.sessionModel),
+      })?.agent
     ).toBe("alpha");
   });
 });
@@ -470,15 +497,15 @@ describe("CommandMessageAgents", () => {
         { info: { id: "msg_3", role: "user", agent: "build" } },
       ],
     };
-    const restored = agents.restore(response) as typeof response;
-    expect(restored.data.map((entry) => entry.info.agent)).toEqual([
-      "build",
-      "plan",
-      "build",
-      "build",
-    ]);
+    const { data } = objectValue(agents.restore(response));
+    if (!Array.isArray(data)) {
+      throw new TypeError("Expected messages");
+    }
+    expect(
+      data.map((entry: unknown) => objectValue(objectValue(entry).info).agent)
+    ).toEqual(["build", "plan", "build", "build"]);
     // the host's response is not mutated
-    expect(response.data[1].info.agent).toBe("build");
+    expect(required(response.data[1]).info.agent).toBe("build");
   });
 
   test("forgets the oldest record past its bound", () => {

@@ -42,6 +42,8 @@ import serverPlugin, {
   registerPlannotatorTool,
   resolveRootSession,
 } from "./server";
+import { invokeHook, waitForValue, rejection, required } from "./test-utils";
+import { parseObject, isList } from "./values";
 
 const HOST_CONTROL = path.join(
   import.meta.dir,
@@ -192,25 +194,24 @@ const readArgv = (
     .trim()
     .split("\n")
     .filter(Boolean)
-    .map((line) => JSON.parse(line));
+    .map((line) => {
+      const { argv, stdin, token } = parseObject(line);
+      if (
+        !isList(argv) ||
+        !argv.every((arg) => typeof arg === "string") ||
+        typeof stdin !== "string" ||
+        (typeof token !== "string" && token !== null)
+      ) {
+        throw new Error("Invalid fixture output");
+      }
+      return { argv, stdin, token };
+    });
 };
 
 const waitFor = async <T>(
   read: () => T | undefined | null | false,
   ms = 8000
-): Promise<T> => {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const value = read();
-    if (value) {
-      return value;
-    }
-    if (Date.now() > deadline) {
-      throw new Error("timed out waiting");
-    }
-    await Bun.sleep(25);
-  }
-};
+) => await waitForValue(read, ms);
 
 /** The fake OpenCode 2 context the real launch path runs against. */
 const makeHost = (
@@ -229,51 +230,58 @@ const makeHost = (
         text: input.text,
         delivery: input.delivery,
       });
-      return {};
+      return await Promise.resolve({});
     }
   );
   // Session-URL notices (`session.synthetic`), as an OpenCode 2 host takes them.
   const notices: { sessionID: string; text: string }[] = [];
   const synthetic = mock(async (input: { sessionID: string; text: string }) => {
     notices.push({ sessionID: input.sessionID, text: input.text });
-    return {};
+    return await Promise.resolve({});
   });
-  const ctx: any = {
+  const ctx = {
     session: {
-      get: async ({ sessionID }: { sessionID: string }) => ({
-        location: { directory: root },
-        ...(options.parents?.[sessionID]
-          ? { parentID: options.parents[sessionID] }
-          : {}),
-      }),
+      get: async ({ sessionID }: { sessionID: string }) =>
+        await Promise.resolve({
+          location: { directory: root },
+          ...((options.parents?.[sessionID] ?? "")
+            ? { parentID: options.parents?.[sessionID] }
+            : {}),
+        }),
       prompt,
       synthetic,
-      context: async () => [],
+      context: async () => await Promise.resolve([]),
     },
     location: { directory: root },
   };
   const registry = new OpenCodeLaunchRegistry();
   const nativeDeps: NativeCommandDeps = {
     ctx,
-    getAgents: async () => [],
-    getBridgeContext: async () => ({ sharingEnabled: false }),
+    getAgents: async () => await Promise.resolve([]),
+    getBridgeContext: async () =>
+      await Promise.resolve({ sharingEnabled: false }),
     launches: registry,
   };
   const toolDeps: PlannotatorToolDeps = {
     registry,
-    launch: (request) =>
-      runNativeCommand(
+    launch: async (request) => {
+      await runNativeCommand(
         request.command,
         { sessionID: request.sessionID, prompt: { text: request.rawArgs } },
         nativeDeps,
         {
           launch: request.launch,
-          annotateArgs: request.annotateArgs,
-          annotateBundle: request.annotateBundle,
+          ...(request.annotateArgs === undefined
+            ? {}
+            : { annotateArgs: request.annotateArgs }),
+          ...(request.annotateBundle === undefined
+            ? {}
+            : { annotateBundle: request.annotateBundle }),
           notice: request.notice,
         }
-      ),
-    resolveOwner: (sessionID) => resolveRootSession(ctx, sessionID),
+      );
+    },
+    resolveOwner: async (sessionID) => await resolveRootSession(ctx, sessionID),
     reportLateFailure: async ({ sessionID, text }) => {
       await ctx.session.prompt({ sessionID, text, delivery: "queue" });
     },
@@ -282,18 +290,18 @@ const makeHost = (
   return { ctx, prompts, prompt, notices, registry, nativeDeps, toolDeps };
 };
 
-const SESSION_ID_LINE = /^Session: (pn-[0-9a-f]{6})$/mu;
+const SESSION_ID_LINE = /^Session: (?<session>pn-[0-9a-f]{6})$/mu;
 
 const sessionIdOf = (text: string): string => {
   const match = SESSION_ID_LINE.exec(text);
   if (!match) {
     throw new Error(`no session id in: ${text}`);
   }
-  return match[1];
+  return required(match[1]);
 };
 
 const portOf = (text: string): number => {
-  const match = /http:\/\/localhost:(\d+)/u.exec(text);
+  const match = /http:\/\/localhost:(?<port>\d+)/u.exec(text);
   if (!match) {
     throw new Error(`no url in: ${text}`);
   }
@@ -340,7 +348,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of SANDBOX_KEYS) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
@@ -348,27 +356,84 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe("registration", () => {
-  const toolDomain = () => {
-    const added: Record<string, any>[] = [];
-    return {
-      added,
-      domain: {
-        transform: async (
-          apply: (tools: {
-            add?: (tool: Record<string, unknown>) => void;
-          }) => void
-        ) => {
-          apply({ add: (tool) => added.push(tool) });
-        },
-      },
-    };
-  };
-  const deps = (): PlannotatorToolDeps => ({
-    registry: new OpenCodeLaunchRegistry(),
-    launch: async () => {},
-  });
+/** Run `fn` with PLANNOTATOR_AGENT_TOOL set (or unset), restoring it after. */
+const withAgentToolEnv = async <T>(
+  value: string | undefined,
+  fn: () => Promise<T>
+): Promise<T> => {
+  const previousTool = process.env.PLANNOTATOR_AGENT_TOOL;
+  if (value === undefined) {
+    delete process.env.PLANNOTATOR_AGENT_TOOL;
+  } else {
+    process.env.PLANNOTATOR_AGENT_TOOL = value;
+  }
+  try {
+    return await fn();
+  } finally {
+    if (previousTool === undefined) {
+      delete process.env.PLANNOTATOR_AGENT_TOOL;
+    } else {
+      process.env.PLANNOTATOR_AGENT_TOOL = previousTool;
+    }
+  }
+};
 
+const setupAddedTools = async (
+  workflow: "plan-agent" | "manual"
+): Promise<string[]> => {
+  const added: string[] = [];
+  await invokeHook(serverPlugin.setup, {
+    options: { workflow },
+    agent: { list: async () => await Promise.resolve({ data: [] }) },
+    session: {
+      get: async () => await Promise.resolve({ location: { directory: root } }),
+      prompt: async () => await Promise.resolve({}),
+      hook: async () => await Promise.resolve({ dispose: async () => {} }),
+    },
+    tool: {
+      transform: async (
+        apply: (tools: { add: (tool: { name: string }) => void }) => void
+      ) => {
+        apply({
+          add: (tool: { name: string }) => {
+            added.push(tool.name);
+          },
+        });
+        return await Promise.resolve({ dispose: async () => {} });
+      },
+    },
+  });
+  return added;
+};
+
+const registrationDeps = (): PlannotatorToolDeps => ({
+  registry: new OpenCodeLaunchRegistry(),
+  launch: async () => {},
+});
+
+const toolDomain = () => {
+  const added: Record<string, unknown>[] = [];
+  return {
+    added,
+    domain: {
+      transform: async (
+        apply: (tools: {
+          add?: (tool: Record<string, unknown>) => void;
+        }) => void
+      ) => {
+        apply({
+          add: (tool) => {
+            added.push(tool);
+          },
+        });
+
+        await Promise.resolve();
+      },
+    },
+  };
+};
+
+describe("registration", () => {
   // Failure caught: a forked or drifted contract (another name, a stale
   // schema without list/close, a hand-written description).
   test("registers the shared contract itself, not a copy", async () => {
@@ -376,14 +441,14 @@ describe("registration", () => {
     expect(
       await registerPlannotatorTool(
         domain,
-        { session: { prompt: async () => ({}) } },
-        deps()
+        { session: { prompt: async () => await Promise.resolve({}) } },
+        registrationDeps()
       )
     ).toBe(true);
     expect(added).toHaveLength(1);
-    expect(added[0].name).toBe(PLANNOTATOR_TOOL_NAME);
-    expect(added[0].description).toBe(PLANNOTATOR_TOOL_DESCRIPTION);
-    expect(added[0].input).toBe(PLANNOTATOR_TOOL_INPUT_SCHEMA);
+    expect(required(added[0]).name).toBe(PLANNOTATOR_TOOL_NAME);
+    expect(required(added[0]).description).toBe(PLANNOTATOR_TOOL_DESCRIPTION);
+    expect(required(added[0]).input).toBe(PLANNOTATOR_TOOL_INPUT_SCHEMA);
   });
 
   // Failure caught: a tool whose decisions could never come back (no
@@ -391,13 +456,25 @@ describe("registration", () => {
   test("registers nothing where the decision cannot be delivered or the draft has no add", async () => {
     const noPrompt = toolDomain();
     expect(
-      await registerPlannotatorTool(noPrompt.domain, { session: {} }, deps())
+      await registerPlannotatorTool(
+        noPrompt.domain,
+        { session: {} },
+        registrationDeps()
+      )
     ).toBe(false);
     expect(noPrompt.added).toHaveLength(0);
 
     let applied = false;
     const legacy = {
-      transform: async (apply: (tools: any) => void) => {
+      transform: async (
+        apply: (tools: {
+          add?: (tool: Record<string, unknown>) => void;
+          list?: () => unknown[];
+          get?: () => void;
+          update?: () => void;
+          remove?: () => void;
+        }) => void
+      ) => {
         applied = true;
         apply({
           list: () => [],
@@ -405,75 +482,33 @@ describe("registration", () => {
           update: () => {},
           remove: () => {},
         });
+
+        await Promise.resolve();
       },
     };
     expect(
       await registerPlannotatorTool(
         legacy,
-        { session: { prompt: async () => ({}) } },
-        deps()
+        { session: { prompt: async () => await Promise.resolve({}) } },
+        registrationDeps()
       )
     ).toBe(false);
     expect(applied).toBe(true);
     expect(
       await registerPlannotatorTool(
         undefined,
-        { session: { prompt: async () => ({}) } },
-        deps()
+        { session: { prompt: async () => await Promise.resolve({}) } },
+        registrationDeps()
       )
     ).toBe(false);
   });
-
-  const setupAddedTools = async (
-    workflow: "plan-agent" | "manual"
-  ): Promise<string[]> => {
-    const added: string[] = [];
-    await serverPlugin.setup({
-      options: { workflow },
-      agent: { list: async () => ({ data: [] }) },
-      session: {
-        get: async () => ({ location: { directory: root } }),
-        prompt: async () => ({}),
-        hook: async () => ({ dispose: async () => {} }),
-      },
-      tool: {
-        transform: async (apply: (tools: any) => void) => {
-          apply({ add: (tool: { name: string }) => added.push(tool.name) });
-          return { dispose: async () => {} };
-        },
-      },
-    } as never);
-    return added;
-  };
-
-  /** Run `fn` with PLANNOTATOR_AGENT_TOOL set (or unset), restoring it after. */
-  const withAgentToolEnv = async <T>(
-    value: string | undefined,
-    fn: () => Promise<T>
-  ): Promise<T> => {
-    const saved = process.env.PLANNOTATOR_AGENT_TOOL;
-    if (value === undefined) {
-      delete process.env.PLANNOTATOR_AGENT_TOOL;
-    } else {
-      process.env.PLANNOTATOR_AGENT_TOOL = value;
-    }
-    try {
-      return await fn();
-    } finally {
-      if (saved === undefined) {
-        delete process.env.PLANNOTATOR_AGENT_TOOL;
-      } else {
-        process.env.PLANNOTATOR_AGENT_TOOL = saved;
-      }
-    }
-  };
 
   // Failure caught: the tool registered only for some workflows, or setup
   // wiring that never reaches it, once the user turned it on.
   for (const workflow of ["plan-agent", "manual"] as const) {
     test(`${workflow}: plugin setup registers the plannotator tool when it is turned on`, async () => {
       expect(
-        await withAgentToolEnv("1", () => setupAddedTools(workflow))
+        await withAgentToolEnv("1", async () => await setupAddedTools(workflow))
       ).toContain(PLANNOTATOR_TOOL_NAME);
     });
   }
@@ -487,13 +522,13 @@ describe("registration", () => {
         PLANNOTATOR_TOOL_NAME
       );
       writeFileSync(
-        path.join(process.env.PLANNOTATOR_DATA_DIR!, "config.json"),
+        path.join(required(process.env.PLANNOTATOR_DATA_DIR), "config.json"),
         JSON.stringify({ agentTool: true })
       );
       expect(await setupAddedTools("manual")).toContain(PLANNOTATOR_TOOL_NAME);
     });
     expect(
-      await withAgentToolEnv("0", () => setupAddedTools("manual"))
+      await withAgentToolEnv("0", async () => await setupAddedTools("manual"))
     ).not.toContain(PLANNOTATOR_TOOL_NAME);
   });
 });
@@ -658,7 +693,7 @@ describe.skipIf(isWindows)(
       );
       expect(host.prompts).toHaveLength(0);
 
-      const [run] = readArgv(root, "current");
+      const run = required(readArgv(root, "current")[0]);
       expect(run.argv).toEqual(["annotate", "my notes.md", "--json", "--gate"]);
       expect(run.token?.length).toBeGreaterThanOrEqual(32);
 
@@ -764,7 +799,7 @@ describe.skipIf(isWindows)(
       await waitFor(() => host.prompts[0]);
       await decide(portOf(newText), { decision: "approved" });
       const approval = await waitFor(() => host.prompts[1]);
-      expect(host.prompts[0].text).toContain(`Target: ${oldPath}`);
+      expect(required(host.prompts[0]).text).toContain(`Target: ${oldPath}`);
       expect(approval.text).toBe(
         `Plannotator: releases-2026-10-04/QUESTIONS.md (${sessionIdOf(newText)}) — Approved.\nTarget: ${newPath}`
       );
@@ -785,7 +820,7 @@ describe.skipIf(isWindows)(
       expect(text).toContain(
         "Opened 2 files: notes.md, my notes.md in Plannotator: http://localhost:"
       );
-      expect(readArgv(root, "current")[0].argv).toEqual([
+      expect(required(readArgv(root, "current")[0]).argv).toEqual([
         "annotate",
         "notes.md",
         "my notes.md",
@@ -971,12 +1006,12 @@ describe.skipIf(isWindows)(
       const launch = await waitFor(() =>
         host.registry
           .openFor("ses_a")
-          .find((open) => open.id === id && open.port)
+          .find((open) => open.id === id && Boolean(open.port))
       );
       // The URL is known (the tool's list shows it), but nothing was posted.
       await Bun.sleep(100);
       expect(host.notices).toEqual([]);
-      await decide(launch.port!, { decision: "dismissed" });
+      await decide(required(launch.port), { decision: "dismissed" });
     }, 30_000);
 
     // Failure caught: the agent told "starting, wait" and then never told the
@@ -1059,9 +1094,8 @@ describe.skipIf(isWindows)(
           `Could not close notes.md (${id}): its server has host close turned off`
         );
         const port = portOf(text);
-        expect((await fetch(`http://127.0.0.1:${port}/nothing`)).status).toBe(
-          404
-        );
+        const response = await fetch(`http://127.0.0.1:${port}/nothing`);
+        expect(response.status).toBe(404);
         await decide(port, { decision: "dismissed" });
 
         process.env.PLANNOTATOR_BIN = writeStub(root, "disabled-remote");
@@ -1105,9 +1139,9 @@ describe.skipIf(isWindows)(
           errors.mock.calls.some((call) => String(call[0]).includes(closedLine))
         );
         const olderPort = portOf(older);
-        await expect(
-          fetch(`http://127.0.0.1:${olderPort}/nothing`)
-        ).rejects.toThrow();
+        expect(
+          await rejection(fetch(`http://127.0.0.1:${olderPort}/nothing`))
+        ).toBeInstanceOf(Error);
         expect(host.prompts).toHaveLength(0);
         // The agent's own close is not logged as a CLI failure.
         const logged = errors.mock.calls.map((call) => String(call[0]));
@@ -1152,7 +1186,7 @@ describe.skipIf(isWindows)(
         host.nativeDeps
       );
       const launch = await waitFor(() =>
-        host.registry.openFor("ses_a").find((entry) => entry.port)
+        host.registry.openFor("ses_a").find((entry) => Boolean(entry.port))
       );
       const list = await runPlannotatorTool(
         { action: "list" },
@@ -1160,12 +1194,12 @@ describe.skipIf(isWindows)(
         host.toolDeps
       );
       expect(list).toContain(`${launch.id} · annotate · notes.md`);
-      await decide(launch.port!, {
+      await decide(required(launch.port), {
         decision: "annotated",
         feedback: "One note.",
       });
       await running;
-      expect(host.prompts[0].text.split("\n")[0]).toBe(
+      expect(required(host.prompts[0]).text.split("\n")[0]).toBe(
         `Plannotator: notes.md (${launch.id}) — Feedback.`
       );
       expect(host.registry.openFor("ses_a")).toHaveLength(0);
@@ -1182,7 +1216,7 @@ describe.skipIf(isWindows)(
         host.nativeDeps
       );
       const launch = await waitFor(() =>
-        host.registry.openFor("ses_a").find((entry) => entry.port)
+        host.registry.openFor("ses_a").find((entry) => Boolean(entry.port))
       );
       expect(launch.subject).toBe("notes.md");
       expect(
@@ -1192,12 +1226,12 @@ describe.skipIf(isWindows)(
           host.toolDeps
         )
       ).toContain(`${launch.id} · annotate · notes.md`);
-      await decide(launch.port!, {
+      await decide(required(launch.port), {
         decision: "annotated",
         feedback: "One note.",
       });
       await running;
-      expect(host.prompts[0].text.split("\n").slice(0, 2)).toEqual([
+      expect(required(host.prompts[0]).text.split("\n").slice(0, 2)).toEqual([
         `Plannotator: notes.md (${launch.id}) — Feedback.`,
         `Target: ${path.join(root, "notes.md")}`,
       ]);

@@ -11,6 +11,12 @@ import {
   runNativeCommand,
 } from "./native-commands";
 import type { CliCommandRequest } from "./native-commands";
+import { objectValue, invokeHook, required } from "./test-utils";
+import type {
+  V2CommandDefinition,
+  V2CommandDraft,
+  V2SessionDomain,
+} from "./v2-client";
 import {
   createV2BridgeClient,
   formatSessionUrlNotice,
@@ -31,23 +37,24 @@ const legacyDraft = () => ({
 
 const makeDeps = (overrides: Record<string, unknown> = {}) => {
   const runCommand = mock(async (_request: CliCommandRequest) => {});
-  const added: {
-    name: string;
-    description?: string;
-    execute: Function;
-  }[] = [];
-  const transform = mock(
-    async (apply: (draft: { add: (d: any) => void }) => void) => {
-      apply({ add: (definition) => added.push(definition) });
-      return { dispose: async () => {} };
-    }
-  );
+  const added: V2CommandDefinition[] = [];
+  const transform = mock(async (apply: (draft: V2CommandDraft) => void) => {
+    apply({
+      add: (definition) => {
+        added.push(definition);
+      },
+    });
+    return await Promise.resolve({ dispose: async () => {} });
+  });
 
-  const ctx: any = {
+  const ctx = {
     // No list/reload here on purpose: the reclaim loop then exits before its
     // first wait, so these tests never schedule a timer.
     command: { transform },
-    session: { get: async () => ({ location: { directory: "/project" } }) },
+    session: {
+      get: async () =>
+        await Promise.resolve({ location: { directory: "/project" } }),
+    },
     location: { directory: "/fallback" },
     ...overrides,
   };
@@ -59,8 +66,9 @@ const makeDeps = (overrides: Record<string, unknown> = {}) => {
     runCommand,
     deps: {
       ctx,
-      getAgents: async () => [],
-      getBridgeContext: async () => ({ sharingEnabled: true }),
+      getAgents: async () => await Promise.resolve([]),
+      getBridgeContext: async () =>
+        await Promise.resolve({ sharingEnabled: true }),
       runCommand,
     },
   };
@@ -73,37 +81,44 @@ const makeDeps = (overrides: Record<string, unknown> = {}) => {
  */
 const makeCommandHost = () => {
   const committed = new Map<string, { name: string; description?: string }>();
-  const transforms: ((draft: any) => void)[] = [];
+  const transforms: ((draft: V2CommandDraft) => void)[] = [];
   const materialize = () => {
     committed.clear();
     for (const transform of transforms) {
-      transform({ add: (d: any) => committed.set(d.name, d) });
+      transform({
+        add: (d) => {
+          committed.set(d.name, d);
+        },
+      });
     }
   };
   return {
     committed,
     domain: {
-      transform: async (apply: (draft: any) => void) => {
+      transform: async (apply: (draft: V2CommandDraft) => void) => {
         transforms.push(apply);
         materialize();
-        return { dispose: async () => {} };
+        return await Promise.resolve({ dispose: async () => {} });
       },
-      list: async () => ({
-        location: {},
-        data: [...committed.values()].map(({ name, description }) => ({
-          name,
-          description,
-        })),
-      }),
+      list: async () =>
+        await Promise.resolve({
+          location: {},
+          data: [...committed.values()].map(({ name, description }) => ({
+            name,
+            description,
+          })),
+        }),
       reload: async () => {
         materialize();
+
+        await Promise.resolve();
       },
     },
     /** Stand-in for OpenCode's ConfigCommandPlugin, which activates after us. */
     addConfigStubs: () => {
-      transforms.push((draft: any) => {
+      transforms.push((draft: V2CommandDraft) => {
         for (const command of NATIVE_COMMANDS) {
-          draft.add({
+          required(draft.add)({
             name: command.name,
             description: "from the markdown stub",
             execute: async () => {},
@@ -129,10 +144,10 @@ describe("OpenCode 2 native command registration", () => {
     let applied = false;
     const { deps } = makeDeps({
       command: {
-        transform: async (apply: (draft: any) => void) => {
+        transform: async (apply: (draft: V2CommandDraft) => void) => {
           applied = true;
-          apply(legacyDraft());
-          return { dispose: async () => {} };
+          await invokeHook(apply, legacyDraft());
+          return await Promise.resolve({ dispose: async () => {} });
         },
       },
     });
@@ -160,9 +175,9 @@ describe("OpenCode 2 native command registration", () => {
     const { deps, added, runCommand } = makeDeps();
     await registerNativeCommands(deps);
 
-    const annotate = added.find(
-      (command) => command.name === "plannotator-annotate"
-    )!;
+    const annotate = required(
+      added.find((command) => command.name === "plannotator-annotate")
+    );
     await annotate.execute({
       sessionID: "session-9",
       prompt: { text: "notes.md --gate --json" },
@@ -170,7 +185,7 @@ describe("OpenCode 2 native command registration", () => {
     });
 
     expect(runCommand).toHaveBeenCalledTimes(1);
-    const request = runCommand.mock.calls[0][0];
+    const [request] = required(runCommand.mock.calls[0]);
     expect(request.command).toBe("plannotator-annotate");
     expect(request.sessionId).toBe("session-9");
     // Raw pass-through: flags must reach the CLI's own argument resolution
@@ -183,32 +198,31 @@ describe("OpenCode 2 native command registration", () => {
     const { deps, added, runCommand } = makeDeps();
     await registerNativeCommands(deps);
 
-    const review = added.find(
-      (command) => command.name === "plannotator-review"
-    )!;
+    const review = required(
+      added.find((command) => command.name === "plannotator-review")
+    );
     await review.execute({ sessionID: "session-1" });
 
-    expect(runCommand.mock.calls[0][0].rawArgs).toBe("");
+    expect(required(runCommand.mock.calls[0])[0].rawArgs).toBe("");
   });
 
   test("falls back to the plugin location when the session has no directory", async () => {
     const { deps, added, runCommand } = makeDeps({
       session: {
-        get: async () => {
-          throw new Error("no session");
-        },
+        get: async () => await Promise.reject(new Error("no session")),
       },
     });
     await registerNativeCommands(deps);
-    await added[0].execute({ sessionID: "session-1", prompt: { text: "" } });
+    await required(added[0]).execute({
+      sessionID: "session-1",
+      prompt: { text: "" },
+    });
 
-    expect(runCommand.mock.calls[0][0].cwd).toBe("/fallback");
+    expect(required(runCommand.mock.calls[0])[0].cwd).toBe("/fallback");
   });
 
   test("a failing command is reported, not rethrown into OpenCode", async () => {
-    const failing = mock(async () => {
-      throw new Error("boom");
-    });
+    const failing = mock(async () => await Promise.reject(new Error("boom")));
     const { deps, added } = makeDeps();
     const errors: unknown[] = [];
     const originalError = console.error;
@@ -217,7 +231,10 @@ describe("OpenCode 2 native command registration", () => {
     };
     try {
       await registerNativeCommands({ ...deps, runCommand: failing });
-      await added[0].execute({ sessionID: "session-1", prompt: { text: "" } });
+      await required(added[0]).execute({
+        sessionID: "session-1",
+        prompt: { text: "" },
+      });
     } finally {
       console.error = originalError;
     }
@@ -232,11 +249,13 @@ describe("reclaiming the command names from the config-loaded stubs", () => {
   test("re-registers after the config stubs shadow the native definitions", async () => {
     const host = makeCommandHost();
     const { deps } = makeDeps({ command: host.domain });
-    const apply = () => registerNativeCommands(deps).then(() => {});
+    const apply = async () => {
+      await registerNativeCommands(deps);
+    };
 
     await apply();
     expect(host.committed.get("plannotator-review")?.description).toBe(
-      NATIVE_COMMANDS[0].description
+      required(NATIVE_COMMANDS[0]).description
     );
 
     host.addConfigStubs();
@@ -263,7 +282,9 @@ describe("reclaiming the command names from the config-loaded stubs", () => {
     // winning once must mean winning permanently.
     const host = makeCommandHost();
     const { deps } = makeDeps({ command: host.domain });
-    const apply = () => registerNativeCommands(deps).then(() => {});
+    const apply = async () => {
+      await registerNativeCommands(deps);
+    };
 
     await apply();
     host.addConfigStubs();
@@ -276,7 +297,7 @@ describe("reclaiming the command names from the config-loaded stubs", () => {
     await host.domain.reload();
 
     expect(host.committed.get("plannotator-review")?.description).toBe(
-      NATIVE_COMMANDS[0].description
+      required(NATIVE_COMMANDS[0]).description
     );
   });
 
@@ -312,7 +333,9 @@ describe("reclaiming the command names from the config-loaded stubs", () => {
     // the shape production has.
     const host = makeCommandHost();
     const { deps } = makeDeps({ command: host.domain });
-    const apply = () => registerNativeCommands(deps).then(() => {});
+    const apply = async () => {
+      await registerNativeCommands(deps);
+    };
 
     await apply();
     host.addConfigStubs();
@@ -325,18 +348,20 @@ describe("reclaiming the command names from the config-loaded stubs", () => {
       isSupported: () => ticks > 1,
       wait: async () => {
         ticks += 1;
+
+        await Promise.resolve();
       },
     });
 
     expect(host.committed.get("plannotator-review")?.description).toBe(
-      NATIVE_COMMANDS[0].description
+      required(NATIVE_COMMANDS[0]).description
     );
   });
 
   test("does nothing on a host without list or reload, and never on an unsupported draft", async () => {
     const apply = mock(async () => {});
     await reclaimNativeCommands({
-      ctx: { command: { transform: async () => ({}) } },
+      ctx: { command: { transform: async () => await Promise.resolve({}) } },
       apply,
       isSupported: () => true,
       wait: async () => {},
@@ -358,10 +383,8 @@ describe("reclaiming the command names from the config-loaded stubs", () => {
     await reclaimNativeCommands({
       ctx: {
         command: {
-          transform: async () => ({}),
-          list: async () => {
-            throw new Error("no service");
-          },
+          transform: async () => await Promise.resolve({}),
+          list: async () => await Promise.reject(new Error("no service")),
           reload: async () => {},
         },
       },
@@ -384,7 +407,8 @@ describe("V2 list shapes", () => {
         model: { providerID: "openai", id: "gpt-5.6-sol", variant: "high" },
       },
     ];
-    expect(normalizeAgentList(entries)).toEqual([
+    const normalized: unknown = normalizeAgentList(entries);
+    expect(normalized).toEqual([
       {
         name: "plan",
         description: undefined,
@@ -408,14 +432,13 @@ describe("V2 list shapes", () => {
   });
 
   test("drops a malformed configured model without dropping its agent", () => {
-    expect(
-      normalizeAgentList([
-        {
-          id: "build",
-          model: { providerID: "openai", id: 42 },
-        },
-      ])
-    ).toEqual([
+    const result: unknown = normalizeAgentList([
+      {
+        id: "build",
+        model: { providerID: "openai", id: 42 },
+      },
+    ]);
+    expect(result).toEqual([
       {
         name: "build",
         description: undefined,
@@ -435,20 +458,29 @@ describe("V2 agent switching", () => {
     );
     switchAgent.mockImplementation(async () => {
       calls.push("agent");
+
+      await Promise.resolve();
     });
     const switchModel = mock(async () => {
       calls.push("model");
+
+      await Promise.resolve();
     });
     const result = await switchV2SessionAgent({
       ctx: { session: { switchAgent, switchModel } },
       sessionID: "session-1",
       requestedAgent: "build",
-      getAgents: async () => [
-        {
-          name: "build",
-          model: { providerID: "openai", id: "gpt-5.6-terra", variant: "low" },
-        },
-      ],
+      getAgents: async () =>
+        await Promise.resolve([
+          {
+            name: "build",
+            model: {
+              providerID: "openai",
+              id: "gpt-5.6-terra",
+              variant: "low",
+            },
+          },
+        ]),
       warn: () => {},
     });
 
@@ -473,7 +505,7 @@ describe("V2 agent switching", () => {
         ctx: { session: { switchAgent, switchModel } },
         sessionID: "session-1",
         requestedAgent: "build",
-        getAgents: async () => [{ name: "build" }],
+        getAgents: async () => await Promise.resolve([{ name: "build" }]),
         warn: () => {},
       })
     ).toBe("build");
@@ -491,13 +523,16 @@ describe("V2 agent switching", () => {
         ctx: { session: { switchAgent } },
         sessionID: "session-1",
         requestedAgent: "build",
-        getAgents: async () => [
-          {
-            name: "build",
-            model: { providerID: "openai", id: "gpt-5.6-terra" },
-          },
-        ],
-        warn: (message) => warnings.push(message),
+        getAgents: async () =>
+          await Promise.resolve([
+            {
+              name: "build",
+              model: { providerID: "openai", id: "gpt-5.6-terra" },
+            },
+          ]),
+        warn: (message) => {
+          warnings.push(message);
+        },
       })
     ).toBe("build");
 
@@ -517,20 +552,22 @@ describe("V2 agent switching", () => {
         ctx: {
           session: {
             switchAgent,
-            switchModel: async () => {
-              throw new Error("model unavailable");
-            },
+            switchModel: async () =>
+              await Promise.reject(new Error("model unavailable")),
           },
         },
         sessionID: "session-1",
         requestedAgent: "build",
-        getAgents: async () => [
-          {
-            name: "build",
-            model: { providerID: "openai", id: "gpt-5.6-terra" },
-          },
-        ],
-        warn: (message) => warnings.push(message),
+        getAgents: async () =>
+          await Promise.resolve([
+            {
+              name: "build",
+              model: { providerID: "openai", id: "gpt-5.6-terra" },
+            },
+          ]),
+        warn: (message) => {
+          warnings.push(message);
+        },
       })
     ).toBe("build");
 
@@ -546,8 +583,10 @@ describe("V2 agent switching", () => {
       ctx: { session: {} },
       sessionID: "session-1",
       requestedAgent: "build",
-      getAgents: async () => [{ name: "build" }],
-      warn: (message) => warnings.push(message),
+      getAgents: async () => await Promise.resolve([{ name: "build" }]),
+      warn: (message) => {
+        warnings.push(message);
+      },
     });
 
     expect(result).toBeUndefined();
@@ -560,21 +599,22 @@ describe("V2 agent switching", () => {
     const result = await switchV2SessionAgent({
       ctx: {
         session: {
-          switchAgent: async () => {
-            throw new Error("busy");
-          },
+          switchAgent: async () => await Promise.reject(new Error("busy")),
           switchModel,
         },
       },
       sessionID: "session-1",
       requestedAgent: "build",
-      getAgents: async () => [
-        {
-          name: "build",
-          model: { providerID: "openai", id: "gpt-5.6-terra" },
-        },
-      ],
-      warn: (message) => warnings.push(message),
+      getAgents: async () =>
+        await Promise.resolve([
+          {
+            name: "build",
+            model: { providerID: "openai", id: "gpt-5.6-terra" },
+          },
+        ]),
+      warn: (message) => {
+        warnings.push(message);
+      },
     });
 
     expect(result).toBeUndefined();
@@ -589,7 +629,7 @@ describe("V2 agent switching", () => {
         ctx: { session: { switchAgent } },
         sessionID: "session-1",
         requestedAgent: "ghost",
-        getAgents: async () => [{ name: "build" }],
+        getAgents: async () => await Promise.resolve([{ name: "build" }]),
         warn: () => {},
       })
     ).toBeUndefined();
@@ -598,7 +638,7 @@ describe("V2 agent switching", () => {
         ctx: { session: { switchAgent } },
         sessionID: "session-1",
         requestedAgent: "disabled",
-        getAgents: async () => [{ name: "build" }],
+        getAgents: async () => await Promise.resolve([{ name: "build" }]),
         warn: () => {},
       })
     ).toBeUndefined();
@@ -606,29 +646,90 @@ describe("V2 agent switching", () => {
   });
 });
 
-describe("V2 feedback delivery", () => {
-  const makeBridge = (
-    switchAgent: (input: {
-      sessionID: string;
-      agent: string;
-    }) => Promise<unknown>
-  ) => {
-    const prompt = mock(async (_input: unknown) => ({}));
-    const warnings: string[] = [];
-    const client = createV2BridgeClient({
-      ctx: { session: { prompt, switchAgent } },
-      getAgents: async () => [],
-      warn: (message) => warnings.push(message),
-    });
-    return { client, prompt, warnings };
+/**
+ * A controllable stand-in for `ctx.event.subscribe()`: an async iterable of
+ * host events that honours the abort signal the client passes it, so a test
+ * can both feed it and observe that the client stopped listening.
+ */
+const createTestEventStream = () => {
+  const buffered: unknown[] = [];
+  let deliver: ((result: IteratorResult<unknown>) => void) | undefined;
+  let aborted = false;
+  const end = () => {
+    aborted = true;
+    deliver?.({ value: undefined, done: true });
+    deliver = undefined;
   };
+  return {
+    isAborted: () => aborted,
+    subscribe: (options?: { signal?: AbortSignal }) => {
+      options?.signal?.addEventListener("abort", end);
+      return {
+        [Symbol.asyncIterator]: () => ({
+          next: async (): Promise<IteratorResult<unknown>> => {
+            if (buffered.length) {
+              return await Promise.resolve({
+                value: buffered.shift(),
+                done: false,
+              });
+            }
+            if (aborted) {
+              return await Promise.resolve({ value: undefined, done: true });
+            }
+            const deferred = Promise.withResolvers<IteratorResult<unknown>>();
+            deliver = deferred.resolve;
+            return await deferred.promise;
+          },
+          return: async (): Promise<IteratorResult<unknown>> => {
+            end();
+            return await Promise.resolve({
+              value: undefined,
+              done: true,
+            });
+          },
+        }),
+      };
+    },
+    emit: async (event: unknown) => {
+      if (deliver) {
+        const resolve = deliver;
+        deliver = undefined;
+        resolve({ value: event, done: false });
+      } else {
+        buffered.push(event);
+      }
+      // Let the client's `for await` body run before the test asserts.
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    },
+  };
+};
 
+const makeBridge = (
+  switchAgent: (input: { sessionID: string; agent: string }) => Promise<unknown>
+) => {
+  const prompt = mock(async (_input: unknown) => await Promise.resolve({}));
+  const warnings: string[] = [];
+  const client = createV2BridgeClient({
+    ctx: { session: { prompt, switchAgent } },
+    getAgents: async () => await Promise.resolve([]),
+    warn: (message) => {
+      warnings.push(message);
+    },
+  });
+  return { client, prompt, warnings };
+};
+
+describe("V2 feedback delivery", () => {
   test("a failing switchAgent still delivers the feedback", async () => {
     // Same guarantee the approval path gives: the reviewer's words must not be
     // lost because the session refused to change agent.
-    const { client, prompt, warnings } = makeBridge(async () => {
-      throw new Error("busy");
-    });
+    const { client, prompt, warnings } = makeBridge(
+      async () => await Promise.reject(new Error("busy"))
+    );
 
     await client.session.prompt({
       path: { id: "session-1" },
@@ -636,7 +737,7 @@ describe("V2 feedback delivery", () => {
     });
 
     expect(prompt).toHaveBeenCalledTimes(1);
-    expect(prompt.mock.calls[0][0]).toMatchObject({
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
       sessionID: "session-1",
       text: "please fix",
     });
@@ -654,7 +755,9 @@ describe("V2 feedback delivery", () => {
       body: { parts: [{ type: "text", text: "LGTM" }] },
     });
 
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "queue" });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "queue",
+    });
   });
 
   // Regression (#1515): a session-URL notice is a pending inbox row that the
@@ -663,15 +766,17 @@ describe("V2 feedback delivery", () => {
   // feedback behind a pending notice runs the notice as its own model turn
   // first. The two must share one promotion, and steers promote as a batch.
   test("feedback follows a pending session-URL notice into the same promotion", async () => {
-    const synthetic = mock(async (_input: unknown) => ({}));
-    const prompt = mock(async (_input: unknown) => ({}));
+    const synthetic = mock(
+      async (_input: unknown) => await Promise.resolve({})
+    );
+    const prompt = mock(async (_input: unknown) => await Promise.resolve({}));
     const client = createV2BridgeClient({
       ctx: { session: { synthetic, prompt } },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
@@ -680,8 +785,12 @@ describe("V2 feedback delivery", () => {
       body: { parts: [{ type: "text", text: "fix the null check" }] },
     });
 
-    expect(synthetic.mock.calls[0][0]).toMatchObject({ delivery: "steer" });
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "steer" });
+    expect(required(synthetic.mock.calls[0])[0]).toMatchObject({
+      delivery: "steer",
+    });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "steer",
+    });
   });
 
   // The `plannotator` tool's launches: the session is mid-turn when their
@@ -689,16 +798,18 @@ describe("V2 feedback delivery", () => {
   // still-pending notice must not turn a late decision into a steer that lands
   // inside a running turn.
   test("a tool launch's decision is queued even while its notice is pending", async () => {
-    const synthetic = mock(async (_input: unknown) => ({}));
-    const prompt = mock(async (_input: unknown) => ({}));
+    const synthetic = mock(
+      async (_input: unknown) => await Promise.resolve({})
+    );
+    const prompt = mock(async (_input: unknown) => await Promise.resolve({}));
     const client = createV2BridgeClient({
       ctx: { session: { synthetic, prompt } },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
       alwaysQueue: true,
     });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
@@ -707,23 +818,27 @@ describe("V2 feedback delivery", () => {
       body: { parts: [{ type: "text", text: "fix the null check" }] },
     });
 
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "queue" });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "queue",
+    });
   });
 
   // A notice posted into ANOTHER session (a subagent tool call's own session)
   // is not in the decision session's inbox, so it can never be co-promoted
   // there: steering the decision would only push it into a running turn.
   test("a notice in another session never steers the decision", async () => {
-    const synthetic = mock(async (_input: unknown) => ({}));
-    const prompt = mock(async (_input: unknown) => ({}));
+    const synthetic = mock(
+      async (_input: unknown) => await Promise.resolve({})
+    );
+    const prompt = mock(async (_input: unknown) => await Promise.resolve({}));
     const client = createV2BridgeClient({
       ctx: { session: { synthetic, prompt } },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "root",
       notice: { sessionID: "child", open: () => true },
     });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
@@ -732,105 +847,52 @@ describe("V2 feedback delivery", () => {
       body: { parts: [{ type: "text", text: "fix it" }] },
     });
 
-    expect(synthetic.mock.calls[0][0]).toMatchObject({ sessionID: "child" });
-    expect(prompt.mock.calls[0][0]).toMatchObject({
+    expect(required(synthetic.mock.calls[0])[0]).toMatchObject({
+      sessionID: "child",
+    });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
       sessionID: "root",
       delivery: "queue",
     });
   });
 
   test("a closed notice window posts nothing", async () => {
-    const synthetic = mock(async (_input: unknown) => ({}));
+    const synthetic = mock(
+      async (_input: unknown) => await Promise.resolve({})
+    );
     let open = true;
     const client = createV2BridgeClient({
-      ctx: { session: { synthetic, prompt: async () => ({}) } },
-      getAgents: async () => [],
+      ctx: {
+        session: { synthetic, prompt: async () => await Promise.resolve({}) },
+      },
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "root",
       notice: { sessionID: "child", open: () => open },
     });
 
     open = false;
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
     expect(synthetic).not.toHaveBeenCalled();
   });
 
-  /**
-   * A controllable stand-in for `ctx.event.subscribe()`: an async iterable of
-   * host events that honours the abort signal the client passes it, so a test
-   * can both feed it and observe that the client stopped listening.
-   */
-  const createTestEventStream = () => {
-    const buffered: unknown[] = [];
-    let deliver: ((result: IteratorResult<unknown>) => void) | undefined;
-    let aborted = false;
-    const end = () => {
-      aborted = true;
-      deliver?.({ value: undefined, done: true });
-      deliver = undefined;
-    };
-    return {
-      isAborted: () => aborted,
-      subscribe: (options?: { signal?: AbortSignal }) => {
-        options?.signal?.addEventListener("abort", end);
-        return {
-          [Symbol.asyncIterator]: () => ({
-            next: (): Promise<IteratorResult<unknown>> => {
-              if (buffered.length) {
-                return Promise.resolve({
-                  value: buffered.shift(),
-                  done: false,
-                });
-              }
-              if (aborted) {
-                return Promise.resolve({ value: undefined, done: true });
-              }
-              return new Promise((resolve) => {
-                deliver = resolve;
-              });
-            },
-            return: () => {
-              end();
-              return Promise.resolve({
-                value: undefined,
-                done: true,
-              } as IteratorResult<unknown>);
-            },
-          }),
-        };
-      },
-      emit: async (event: unknown) => {
-        if (deliver) {
-          const resolve = deliver;
-          deliver = undefined;
-          resolve({ value: event, done: false });
-        } else {
-          buffered.push(event);
-        }
-        // Let the client's `for await` body run before the test asserts.
-        for (let i = 0; i < 5; i += 1) {
-          await Promise.resolve();
-        }
-      },
-    };
-  };
-
   const makeNoticeBridge = (input: {
     stream: ReturnType<typeof createTestEventStream>;
     noticeRow?: unknown;
   }) => {
     const synthetic = mock(
-      async (_input: unknown) => input.noticeRow ?? { id: NOTICE_ROW_ID }
+      async (_input: unknown) =>
+        await Promise.resolve(input.noticeRow ?? { id: NOTICE_ROW_ID })
     );
-    const prompt = mock(async (_input: unknown) => ({}));
+    const prompt = mock(async (_input: unknown) => await Promise.resolve({}));
     const client = createV2BridgeClient({
       ctx: {
         session: { synthetic, prompt },
         event: { subscribe: input.stream.subscribe },
       },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: SESSION_ID,
     });
     return { client, prompt, synthetic };
@@ -853,7 +915,7 @@ describe("V2 feedback delivery", () => {
     const stream = createTestEventStream();
     const { client, prompt } = makeNoticeBridge({ stream });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
@@ -863,7 +925,9 @@ describe("V2 feedback delivery", () => {
     });
     await client.session.prompt(FEEDBACK);
 
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "queue" });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "queue",
+    });
   });
 
   // Older V2 hosts predate the inbox-event rename and report the same fact as
@@ -873,7 +937,7 @@ describe("V2 feedback delivery", () => {
     const stream = createTestEventStream();
     const { client, prompt } = makeNoticeBridge({ stream });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
@@ -883,7 +947,9 @@ describe("V2 feedback delivery", () => {
     });
     await client.session.prompt(FEEDBACK);
 
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "queue" });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "queue",
+    });
   });
 
   // The other direction: clearing the flag too eagerly would resurrect #1515,
@@ -894,7 +960,7 @@ describe("V2 feedback delivery", () => {
     const stream = createTestEventStream();
     const { client, prompt } = makeNoticeBridge({ stream });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
@@ -908,7 +974,9 @@ describe("V2 feedback delivery", () => {
     });
     await client.session.prompt(FEEDBACK);
 
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "steer" });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "steer",
+    });
   });
 
   // Degradation: a host that accepts the notice but reports no row id gives the
@@ -919,7 +987,7 @@ describe("V2 feedback delivery", () => {
     const stream = createTestEventStream();
     const { client, prompt } = makeNoticeBridge({ stream, noticeRow: {} });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
@@ -929,7 +997,9 @@ describe("V2 feedback delivery", () => {
     });
     await client.session.prompt(FEEDBACK);
 
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "steer" });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "steer",
+    });
   });
 
   // Documented limitation, not a fix: a review closed without feedback strands
@@ -940,7 +1010,9 @@ describe("V2 feedback delivery", () => {
   // subscription open on the host for the life of the process.
   test("a review that sends no feedback releases the notice watch", async () => {
     const stream = createTestEventStream();
-    const synthetic = mock(async (_input: unknown) => ({ id: NOTICE_ROW_ID }));
+    const synthetic = mock(
+      async (_input: unknown) => await Promise.resolve({ id: NOTICE_ROW_ID })
+    );
 
     await runNativeCommand(
       "plannotator-review",
@@ -951,16 +1023,11 @@ describe("V2 feedback delivery", () => {
           event: { subscribe: stream.subscribe },
           location: { directory: "/tmp" },
         },
-        getAgents: async () => [],
-        getBridgeContext: async () => ({ agents: [] }),
+        getAgents: async () => await Promise.resolve([]),
+        getBridgeContext: async () => await Promise.resolve({ agents: [] }),
         runCommand: async (request) => {
-          const client = request.client as {
-            notifyUrl?: (input: {
-              url: string;
-              message: string;
-            }) => Promise<unknown>;
-          };
-          await client.notifyUrl!({
+          const { client } = request;
+          await required(client.notifyUrl)({
             url: "http://127.0.0.1:19432",
             message: "ready",
           });
@@ -978,21 +1045,20 @@ describe("V2 feedback delivery", () => {
   // the notice pending before the host accepted it would steer every review on
   // a host whose `session.synthetic` never works.
   test("a rejected notice leaves the feedback queued", async () => {
-    const prompt = mock(async (_input: unknown) => ({}));
+    const prompt = mock(async (_input: unknown) => await Promise.resolve({}));
     const client = createV2BridgeClient({
       ctx: {
         session: {
-          synthetic: async () => {
-            throw new Error("session gone");
-          },
+          synthetic: async () =>
+            await Promise.reject(new Error("session gone")),
           prompt,
         },
       },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     }).catch(() => {});
@@ -1001,7 +1067,9 @@ describe("V2 feedback delivery", () => {
       body: { parts: [{ type: "text", text: "fix the null check" }] },
     });
 
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "queue" });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "queue",
+    });
   });
 
   // Regression: `dispose()` has to be TERMINAL, not just "abort what is open".
@@ -1013,14 +1081,16 @@ describe("V2 feedback delivery", () => {
   test("a notice posted after dispose opens no new event subscription", async () => {
     const stream = createTestEventStream();
     const subscribe = mock(stream.subscribe);
-    const synthetic = mock(async (_input: unknown) => ({ id: NOTICE_ROW_ID }));
+    const synthetic = mock(
+      async (_input: unknown) => await Promise.resolve({ id: NOTICE_ROW_ID })
+    );
     const client = createV2BridgeClient({
       ctx: { session: { synthetic }, event: { subscribe } },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: SESSION_ID,
     });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
@@ -1029,7 +1099,7 @@ describe("V2 feedback delivery", () => {
     client.dispose();
     expect(stream.isAborted()).toBe(true);
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
@@ -1043,31 +1113,28 @@ describe("V2 feedback delivery", () => {
   // model turn — the exact symptom.
   test("feedback delivered while the notice is still posting is co-promoted", async () => {
     const stream = createTestEventStream();
-    let admit: ((row: unknown) => void) | undefined;
-    const synthetic = mock(
-      () =>
-        new Promise<unknown>((resolve) => {
-          admit = resolve;
-        })
-    );
-    const prompt = mock(async (_input: unknown) => ({}));
+    const { promise, resolve: admit } = Promise.withResolvers<unknown>();
+    const synthetic = mock(async () => await promise);
+    const prompt = mock(async (_input: unknown) => await Promise.resolve({}));
     const client = createV2BridgeClient({
       ctx: {
         session: { synthetic, prompt },
         event: { subscribe: stream.subscribe },
       },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: SESSION_ID,
     });
 
-    const posting = client.notifyUrl!({
+    const posting = required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     });
     await client.session.prompt(FEEDBACK);
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "steer" });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "steer",
+    });
 
-    admit!({ id: NOTICE_ROW_ID });
+    admit({ id: NOTICE_ROW_ID });
     await posting;
     client.dispose();
   });
@@ -1076,27 +1143,28 @@ describe("V2 feedback delivery", () => {
   // REFUSES the notice must leave nothing armed, or every review on a host
   // whose `session.synthetic` never works would steer.
   test("a notice the host refuses lowers the provisional arm again", async () => {
-    const prompt = mock(async (_input: unknown) => ({}));
+    const prompt = mock(async (_input: unknown) => await Promise.resolve({}));
     const client = createV2BridgeClient({
       ctx: {
         session: {
-          synthetic: async () => {
-            throw new Error("session gone");
-          },
+          synthetic: async () =>
+            await Promise.reject(new Error("session gone")),
           prompt,
         },
       },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: SESSION_ID,
     });
 
-    await client.notifyUrl!({
+    await required(client.notifyUrl)({
       url: "http://127.0.0.1:19432",
       message: "ready",
     }).catch(() => {});
     await client.session.prompt(FEEDBACK);
 
-    expect(prompt.mock.calls[0][0]).toMatchObject({ delivery: "queue" });
+    expect(required(prompt.mock.calls[0])[0]).toMatchObject({
+      delivery: "queue",
+    });
   });
 });
 
@@ -1112,17 +1180,16 @@ describe("V2 session context translation", () => {
         time: { created: 5 },
         content: [{ type: "text", text: "hi" }],
       },
-    ]) as {
-      info: { id: string; role: string; time: { created: number } };
-      parts: unknown[];
-    }[];
+    ]);
 
-    expect(mapped[0].info).toEqual({
+    expect(objectValue(mapped[0]).info).toEqual({
       id: "m1",
       role: "assistant",
       time: { created: 5 },
     });
-    expect(mapped[0].parts).toEqual([{ type: "text", text: "hi" }]);
+    expect(objectValue(mapped[0]).parts).toEqual([
+      { type: "text", text: "hi" },
+    ]);
   });
 
   test("a non-array context yields no messages", () => {
@@ -1130,16 +1197,18 @@ describe("V2 session context translation", () => {
   });
 });
 
-describe("shared command stubs", () => {
-  const readStub = (name: string): { frontmatter: string; body: string } => {
-    const source = readFileSync(path.join(STUB_DIR, `${name}.md`), "utf-8");
-    const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/u.exec(source);
-    if (!match) {
-      throw new Error(`${name}.md has no frontmatter`);
-    }
-    return { frontmatter: match[1], body: match[2] };
-  };
+const readStub = (name: string): { frontmatter: string; body: string } => {
+  const source = readFileSync(path.join(STUB_DIR, `${name}.md`), "utf-8");
+  const match = /^---\n(?<frontmatter>[\s\S]*?)\n---\n(?<body>[\s\S]*)$/u.exec(
+    source
+  );
+  if (!match) {
+    throw new Error(`${name}.md has no frontmatter`);
+  }
+  return { frontmatter: required(match[1]), body: required(match[2]) };
+};
 
+describe("shared command stubs", () => {
   for (const command of NATIVE_COMMANDS) {
     // OpenCode 1 evaluates a command template's shell interpolation BEFORE the
     // V1 plugin's command.execute.before hook can clear the parts, so a `!`
@@ -1163,6 +1232,15 @@ describe("shared command stubs", () => {
   }
 });
 
+const makeSyntheticCtx = () => {
+  const synthetic = mock(
+    async (_input: Parameters<NonNullable<V2SessionDomain["synthetic"]>>[0]) =>
+      await Promise.resolve({})
+  );
+  const session: V2SessionDomain = { synthetic };
+  return { synthetic, ctx: { session } };
+};
+
 describe("V2 session URL delivery", () => {
   const SESSION_URL = "http://127.0.0.1:19432";
 
@@ -1177,13 +1255,11 @@ describe("V2 session URL delivery", () => {
     console.error = originalConsoleError;
   });
 
-  const makeSyntheticCtx = () => {
-    const synthetic = mock(async (_input: unknown) => ({}));
-    return { synthetic, ctx: { session: { synthetic } } as any };
-  };
-
-  const pushUrlLine = (client: unknown, toastedUrls = new Set<string>()) => {
-    const forwarder = createCliStderrForwarder(client as never, toastedUrls);
+  const pushUrlLine = (
+    client: Parameters<typeof createCliStderrForwarder>[0],
+    toastedUrls = new Set<string>()
+  ) => {
+    const forwarder = createCliStderrForwarder(client, toastedUrls);
     forwarder.push(`${SESSION_URL}\n`);
     return { forwarder, toastedUrls };
   };
@@ -1197,7 +1273,7 @@ describe("V2 session URL delivery", () => {
     const { synthetic, ctx } = makeSyntheticCtx();
     const client = createV2BridgeClient({
       ctx,
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
 
@@ -1205,10 +1281,7 @@ describe("V2 session URL delivery", () => {
     await Promise.resolve();
 
     expect(synthetic).toHaveBeenCalledTimes(1);
-    const call = synthetic.mock.calls[0][0] as {
-      sessionID: string;
-      text: string;
-    };
+    const [call] = required(synthetic.mock.calls[0]);
     expect(call.sessionID).toBe("session-1");
     expect(call.text).toContain(SESSION_URL);
   });
@@ -1222,14 +1295,14 @@ describe("V2 session URL delivery", () => {
     const { synthetic, ctx } = makeSyntheticCtx();
     const client = createV2BridgeClient({
       ctx,
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
 
     pushUrlLine(client);
     await Promise.resolve();
 
-    const call = synthetic.mock.calls[0][0] as { description?: string };
+    const [call] = required(synthetic.mock.calls[0]);
     expect(call.description).toBe(formatSessionUrlNotice(SESSION_URL));
     expect(call.description?.trim()).not.toBe("");
   });
@@ -1241,14 +1314,16 @@ describe("V2 session URL delivery", () => {
     const { synthetic, ctx } = makeSyntheticCtx();
     const client = createV2BridgeClient({
       ctx,
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
 
     pushUrlLine(client);
     await Promise.resolve();
 
-    expect(synthetic.mock.calls[0][0]).toMatchObject({ resume: false });
+    expect(required(synthetic.mock.calls[0])[0]).toMatchObject({
+      resume: false,
+    });
   });
 
   // Regression (#1515): `resume: false` only declines the immediate wake — the
@@ -1262,14 +1337,16 @@ describe("V2 session URL delivery", () => {
     const { synthetic, ctx } = makeSyntheticCtx();
     const client = createV2BridgeClient({
       ctx,
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
 
     pushUrlLine(client);
     await Promise.resolve();
 
-    expect(synthetic.mock.calls[0][0]).toMatchObject({ delivery: "steer" });
+    expect(required(synthetic.mock.calls[0])[0]).toMatchObject({
+      delivery: "steer",
+    });
   });
 
   // Regression: `session.synthetic` is absent on older V2 hosts, and a session
@@ -1279,12 +1356,12 @@ describe("V2 session URL delivery", () => {
   test("an older host without session.synthetic degrades instead of throwing", () => {
     const withoutSynthetic = createV2BridgeClient({
       ctx: { session: {} },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
     const withoutSession = createV2BridgeClient({
       ctx: makeSyntheticCtx().ctx,
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
     });
 
     expect(withoutSynthetic.notifyUrl).toBeUndefined();
@@ -1297,12 +1374,12 @@ describe("V2 session URL delivery", () => {
   // poller shares `toastedUrls` with the stderr forwarder and has to keep its
   // chance to deliver the same URL.
   test("a rejecting synthetic is caught and leaves the URL retryable", async () => {
-    const synthetic = mock(async () => {
-      throw new Error("session gone");
-    });
+    const synthetic = mock<() => Promise<never>>().mockRejectedValue(
+      new Error("session gone")
+    );
     const client = createV2BridgeClient({
       ctx: { session: { synthetic } },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
 
@@ -1324,7 +1401,7 @@ describe("V2 session URL delivery", () => {
     pushUrlLine({ tui: { showToast } });
 
     expect(showToast).toHaveBeenCalledTimes(1);
-    expect(showToast.mock.calls[0][0]).toMatchObject({
+    expect(required(showToast.mock.calls[0])[0]).toMatchObject({
       body: { title: "Plannotator", variant: "info" },
     });
   });
@@ -1335,7 +1412,8 @@ describe("V2 session URL delivery", () => {
   // symptom.
   test("the native command path builds a client that can notify", async () => {
     const { ctx } = makeSyntheticCtx();
-    ctx.session.get = async () => ({ location: { directory: "/project" } });
+    ctx.session.get = async () =>
+      await Promise.resolve({ location: { directory: "/project" } });
     let seen: { notifyUrl?: unknown } | undefined;
 
     await runNativeCommand(
@@ -1343,10 +1421,12 @@ describe("V2 session URL delivery", () => {
       { sessionID: "session-1", prompt: { text: "" } },
       {
         ctx,
-        getAgents: async () => [],
-        getBridgeContext: async () => ({}),
+        getAgents: async () => await Promise.resolve([]),
+        getBridgeContext: async () => await Promise.resolve({}),
         runCommand: async (request) => {
-          seen = request.client as { notifyUrl?: unknown };
+          seen = request.client;
+
+          await Promise.resolve();
         },
       }
     );

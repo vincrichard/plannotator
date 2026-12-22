@@ -34,6 +34,7 @@ const databaseEvidence = (overrides = {}) => {
   };
 };
 
+/** @param {{id?:string,name?:string,severity?:string,version?:string,fixState?:string,fixVersions?:string[],knownExploited?:unknown[]}} [options] - Inputs for this operation. */
 const vulnerabilityMatch = ({
   id = "GHSA-critical",
   severity = "Critical",
@@ -66,6 +67,7 @@ const vulnerabilityMatch = ({
   },
 });
 
+/** @param {unknown[]} [matches] - Scan findings. */
 const scan = (matches = []) => {
   const { status } = databaseEvidence();
   return {
@@ -118,33 +120,31 @@ const vexStatement = (overrides = {}) => ({
   ...overrides,
 });
 
-function vex(statements = [vexStatement()]) {
-  return {
-    "@context": OPENVEX_CONTEXT,
-    "@id": "https://github.com/backnotprop/plannotator/security/vex/test",
-    author: "Plannotator maintainers",
-    timestamp: "2026-08-01T00:00:00Z",
-    version: 1,
-    statements,
-  };
-}
+const vex = (statements = [vexStatement()]) => ({
+  "@context": OPENVEX_CONTEXT,
+  "@id": "https://github.com/backnotprop/plannotator/security/vex/test",
+  author: "Plannotator maintainers",
+  timestamp: "2026-08-01T00:00:00Z",
+  version: 1,
+  statements,
+});
 
-test("accepts clean, fresh, schema-compatible evidence", () => {
+await test("accepts clean, fresh, schema-compatible evidence", () => {
   const result = evaluate();
   assert.equal(result.decision, "accept");
   assert.equal(result.counts.total, 0);
   assert.equal(result.database.schemaVersion, "v6.1.9");
 });
 
-test("rejects an applicable fixable Critical finding", () => {
+await test("rejects an applicable fixable Critical finding", () => {
   const result = evaluate({ scan: scan([vulnerabilityMatch()]) });
   assert.equal(result.decision, "reject");
-  assert.deepEqual(result.findings[0].blockReasons, [
+  assert.deepEqual(result.findings[0]?.blockReasons, [
     "applicable-fixable-critical",
   ]);
 });
 
-test("rejects an applicable CISA KEV finding at any severity", () => {
+await test("rejects an applicable CISA KEV finding at any severity", () => {
   const result = evaluate({
     scan: scan([
       vulnerabilityMatch({
@@ -157,10 +157,10 @@ test("rejects an applicable CISA KEV finding at any severity", () => {
     ]),
   });
   assert.equal(result.decision, "reject");
-  assert.deepEqual(result.findings[0].blockReasons, ["applicable-cisa-kev"]);
+  assert.deepEqual(result.findings[0]?.blockReasons, ["applicable-cisa-kev"]);
 });
 
-test("reports High, development-only, unknown non-gated, and no-fix Critical findings", () => {
+await test("reports High, development-only, unknown non-gated, and no-fix Critical findings", () => {
   const matches = [
     vulnerabilityMatch({ id: "GHSA-high", severity: "High" }),
     vulnerabilityMatch({ id: "GHSA-dev", name: "dev-package" }),
@@ -182,13 +182,13 @@ test("reports High, development-only, unknown non-gated, and no-fix Critical fin
   assert.equal(result.counts.unknown, 1);
 });
 
-test("treats unknown applicability as runtime for KEV and fixable Critical findings", () => {
+await test("treats unknown applicability as runtime for KEV and fixable Critical findings", () => {
   const unknownCritical = evaluate({
     scan: scan([vulnerabilityMatch({ name: "unclassified-package" })]),
   });
   assert.equal(unknownCritical.decision, "reject");
-  assert.equal(unknownCritical.findings[0].applicability, "unknown");
-  assert.deepEqual(unknownCritical.findings[0].blockReasons, [
+  assert.equal(unknownCritical.findings[0]?.applicability, "unknown");
+  assert.deepEqual(unknownCritical.findings[0]?.blockReasons, [
     "applicable-fixable-critical",
   ]);
 
@@ -205,12 +205,12 @@ test("treats unknown applicability as runtime for KEV and fixable Critical findi
     ]),
   });
   assert.equal(unknownKev.decision, "reject");
-  assert.deepEqual(unknownKev.findings[0].blockReasons, [
+  assert.deepEqual(unknownKev.findings[0]?.blockReasons, [
     "applicable-cisa-kev",
   ]);
 });
 
-test("rejects stale, missing, incompatible, and unavailable database evidence", () => {
+await test("rejects stale, missing, incompatible, and unavailable database evidence", () => {
   const stale = databaseEvidence({ built: "2026-08-01T00:00:00Z" });
   assert.throws(() => evaluate({ ...stale }), /stale/u);
   assert.throws(() => evaluate({ status: null }), /must be an object/u);
@@ -222,7 +222,7 @@ test("rejects stale, missing, incompatible, and unavailable database evidence", 
   assert.throws(() => evaluate({ ...invalid }), /not valid/u);
 });
 
-test("rejects malformed scan evidence", () => {
+await test("rejects malformed scan evidence", () => {
   assert.throws(
     () => evaluate({ scan: { descriptor: {} } }),
     /must contain matches/u
@@ -243,7 +243,7 @@ test("rejects malformed scan evidence", () => {
   );
 });
 
-test("rejects every scanner-side ignored match", () => {
+await test("rejects every scanner-side ignored match", () => {
   assert.throws(
     () =>
       evaluate({
@@ -261,17 +261,17 @@ test("rejects every scanner-side ignored match", () => {
   );
 });
 
-test("accepts a valid exact OpenVEX exception and preserves the finding", () => {
+await test("accepts a valid exact OpenVEX exception and preserves the finding", () => {
   const result = evaluate({ scan: scan([vulnerabilityMatch()]), vex: vex() });
   assert.equal(result.decision, "accept");
   assert.equal(result.counts.suppressed, 1);
-  assert.equal(result.findings[0].decision, "suppressed");
-  assert.deepEqual(result.findings[0].blockReasons, [
+  assert.equal(result.findings[0]?.decision, "suppressed");
+  assert.deepEqual(result.findings[0]?.blockReasons, [
     "applicable-fixable-critical",
   ]);
 });
 
-test("rejects expired, malformed, broad, and nonmatching OpenVEX exceptions", () => {
+await test("rejects expired, malformed, broad, and nonmatching OpenVEX exceptions", () => {
   const criticalScan = scan([vulnerabilityMatch()]);
   assert.throws(
     () =>

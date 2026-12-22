@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { hasText, required as requiredValue } from "../values";
+
 interface ZapAlert {
   pluginid?: string;
   alertRef?: string;
@@ -27,14 +29,14 @@ export interface AlertSummary {
   unknown: number;
 }
 
-function assertRecord(
+const assertRecord: (
   value: unknown,
   label: string
-): asserts value is Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+) => asserts value is Record<string, unknown> = (value, label) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${label} must be a JSON object.`);
   }
-}
+};
 
 export const parseZapReport = (raw: string, label: string): ZapReport => {
   let parsed: unknown;
@@ -68,10 +70,10 @@ export const assertExpectedHost = (
   expectedHost: string
 ): void => {
   const hosts = (report.site ?? []).map((site, index) => {
-    if (site["@host"]) {
+    if (site["@host"] ?? "") {
       return site["@host"];
     }
-    if (!site["@name"]) {
+    if (!hasText(site["@name"])) {
       throw new Error(`ZAP report site ${index} does not identify its host.`);
     }
     try {
@@ -105,7 +107,7 @@ export const assertAlert = (report: ZapReport, ruleId: string): void => {
 };
 
 export const extractCrawledUrlCount = (log: string): number => {
-  const matches = [...log.matchAll(/Total of\s+(\d+)\s+URLs?/giu)];
+  const matches = [...log.matchAll(/Total of\s+(?<count>\d+)\s+URLs?/giu)];
   if (matches.length === 0) {
     throw new Error("ZAP log does not report how many URLs were crawled.");
   }
@@ -193,7 +195,7 @@ const parseArgs = (args: string[]): CliOptions => {
   for (let index = 0; index < args.length; index += 2) {
     const name = args[index];
     const value = args[index + 1];
-    if (!name?.startsWith("--") || !value) {
+    if (!(name?.startsWith("--") === true) || !hasText(value)) {
       throw new Error(
         `Expected --name value arguments; received ${args.join(" ")}.`
       );
@@ -213,7 +215,7 @@ const parseArgs = (args: string[]): CliOptions => {
     "evidence",
   ];
   for (const key of required) {
-    if (!values.get(key)) {
+    if (!(values.get(key) ?? "")) {
       throw new Error(`Missing required argument --${key}.`);
     }
   }
@@ -222,16 +224,16 @@ const parseArgs = (args: string[]): CliOptions => {
     throw new Error("--minimum-urls must be a positive integer.");
   }
   return {
-    report: values.get("report")!,
-    sentinelReport: values.get("sentinel-report")!,
-    scanLog: values.get("scan-log")!,
-    zapLog: values.get("zap-log")!,
-    sentinelZapLog: values.get("sentinel-zap-log")!,
+    report: requiredValue(values.get("report")),
+    sentinelReport: requiredValue(values.get("sentinel-report")),
+    scanLog: requiredValue(values.get("scan-log")),
+    zapLog: requiredValue(values.get("zap-log")),
+    sentinelZapLog: requiredValue(values.get("sentinel-zap-log")),
     minimumUrls,
-    expectedHost: values.get("expected-host")!,
-    sentinelRule: values.get("sentinel-rule")!,
-    summary: values.get("summary")!,
-    evidence: values.get("evidence")!,
+    expectedHost: requiredValue(values.get("expected-host")),
+    sentinelRule: requiredValue(values.get("sentinel-rule")),
+    summary: requiredValue(values.get("summary")),
+    evidence: requiredValue(values.get("evidence")),
   };
 };
 

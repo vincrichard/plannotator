@@ -1,3 +1,5 @@
+import type { OpenCodeClient } from "./cli-bridge";
+import { isCatchable } from "./values";
 /**
  * Put an OpenCode 1 session URL where the user can SEE it.
  *
@@ -15,7 +17,7 @@
  * `v2-client.ts`); on that client the toast call below is a no-op.
  */
 export const announceSessionUrl = (
-  client: any,
+  client: OpenCodeClient,
   label: string,
   url: string
 ): void => {
@@ -35,8 +37,10 @@ export const announceSessionUrl = (
     });
     // A fetch-level failure (host restarting) rejects the SDK promise; swallow
     // it so a cosmetic toast can never surface an unhandled rejection.
-    if (result && typeof result.catch === "function") {
-      result.catch(() => {});
+    if (isCatchable(result)) {
+      result.catch(() => {
+        // Toast delivery is best-effort.
+      });
     }
   } catch {
     // Toast delivery is best-effort.

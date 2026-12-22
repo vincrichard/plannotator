@@ -2,6 +2,17 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import {
+  compare,
+  fail,
+  field,
+  isArray,
+  isObject,
+  parseArgs,
+  requireObject,
+} from "./validation.mjs";
+
+/** @typedef {{version:string,repository:string,commit:string}} Release */
 export const NATIVE_SUBJECTS = [
   "plannotator-darwin-arm64",
   "plannotator-darwin-x64",
@@ -47,31 +58,17 @@ export const SBOM_SENTINELS = [
   "marked",
 ];
 
-const fail = (message) => {
-  throw new Error(message);
-};
-
-const parseArgs = (argv) => {
-  const values = new Map();
-  for (let index = 0; index < argv.length; index += 2) {
-    const key = argv[index];
-    const value = argv[index + 1];
-    if (!key?.startsWith("--") || !value) {
-      fail(`Expected --name value arguments, received: ${argv.join(" ")}`);
-    }
-    values.set(key.slice(2), value);
-  }
-  return values;
-};
-
+/** @param {Map<string,string>} args - Parsed command line.
+ * @param {string} name - Required option name. */
 const requireArg = (args, name) => {
   const value = args.get(name);
-  if (!value) {
+  if (value === undefined || value === "") {
     fail(`Missing required --${name} argument`);
   }
   return value;
 };
 
+/** @param {unknown} identity - Package name with version. */
 const packageNameFromIdentity = (identity) => {
   if (typeof identity !== "string") {
     return null;
@@ -83,14 +80,16 @@ const packageNameFromIdentity = (identity) => {
   return identity.slice(0, separator);
 };
 
+/** @param {Record<string,unknown>} lock - Parsed Bun lockfile. */
 const packageEntriesByName = (lock) => {
+  /** @type {Map<string,unknown[][]>} */
   const entries = new Map();
   for (const value of Object.values(lock.packages ?? {})) {
-    if (!Array.isArray(value)) {
+    if (!isArray(value)) {
       continue;
     }
     const name = packageNameFromIdentity(value[0]);
-    if (!name) {
+    if (name === null || name === "") {
       continue;
     }
     const existing = entries.get(name) ?? [];
@@ -100,20 +99,30 @@ const packageEntriesByName = (lock) => {
   return entries;
 };
 
+/** @param {unknown} lock - Parsed Bun lockfile. */
 export const buildApplicability = (lock) => {
-  if (!lock || typeof lock !== "object" || !lock.workspaces || !lock.packages) {
+  if (
+    !isObject(lock) ||
+    !isObject(lock.workspaces) ||
+    !isObject(lock.packages)
+  ) {
     fail("bun.lock evidence is missing workspaces or packages");
   }
 
+  /** @type {Map<string,{path:string,workspace:Record<string,unknown>}>} */
   const workspaceByName = new Map();
   for (const [workspacePath, workspace] of Object.entries(lock.workspaces)) {
-    if (workspace?.name) {
+    if (
+      isObject(workspace) &&
+      typeof workspace.name === "string" &&
+      workspace.name !== ""
+    ) {
       workspaceByName.set(workspace.name, { path: workspacePath, workspace });
     }
   }
 
   for (const workspacePath of RELEASE_WORKSPACES) {
-    if (!lock.workspaces[workspacePath]) {
+    if (!isObject(lock.workspaces[workspacePath])) {
       fail(
         `Release workspace is absent from bun.lock: ${workspacePath || "<root>"}`
       );
@@ -121,13 +130,16 @@ export const buildApplicability = (lock) => {
   }
 
   const entriesByName = packageEntriesByName(lock);
+  /** @type {Set<string>} */
   const runtimeNames = new Set();
   const visitedWorkspaces = new Set();
+  /** @type {string[]} */
   const pending = [];
 
+  /** @param {unknown} manifest - Workspace or package metadata. */
   const enqueueDependencies = (manifest) => {
-    for (const field of ["dependencies", "optionalDependencies"]) {
-      for (const name of Object.keys(manifest?.[field] ?? {})) {
+    for (const key of ["dependencies", "optionalDependencies"]) {
+      for (const name of Object.keys(field(manifest, key) ?? {})) {
         pending.push(name);
       }
     }
@@ -135,13 +147,13 @@ export const buildApplicability = (lock) => {
 
   for (const workspacePath of RELEASE_WORKSPACES) {
     const workspace = lock.workspaces[workspacePath];
-    visitedWorkspaces.add(workspace.name);
+    visitedWorkspaces.add(field(workspace, "name"));
     enqueueDependencies(workspace);
   }
 
   while (pending.length > 0) {
     const name = pending.pop();
-    if (!name) {
+    if (name === undefined || name === "") {
       continue;
     }
 
@@ -172,7 +184,7 @@ export const buildApplicability = (lock) => {
   const allNames = new Set(entriesByName.keys());
   const developmentOnlyNames = [...allNames]
     .filter((name) => !runtimeNames.has(name))
-    .sort();
+    .toSorted(compare);
 
   return {
     schemaVersion: 1,
@@ -180,7 +192,7 @@ export const buildApplicability = (lock) => {
       "conservative package-name closure over production and optional dependencies",
     confidence: "conservative-name-match",
     releaseWorkspaces: RELEASE_WORKSPACES,
-    runtimePackageNames: [...runtimeNames].sort(),
+    runtimePackageNames: [...runtimeNames].toSorted(compare),
     developmentOnlyPackageNames: developmentOnlyNames,
     counts: {
       runtimePackageNames: runtimeNames.size,
@@ -190,15 +202,18 @@ export const buildApplicability = (lock) => {
   };
 };
 
+/** @param {string} filePath - Path to read. */
 const sha256 = async (filePath) => {
   const data = await readFile(filePath);
   return createHash("sha256").update(data).digest("hex");
 };
 
+/** @param {string} subjectsRoot - Directory containing the release artifacts.
+ * @param {string} relativePath - Path relative to the root. */
 const validateSubject = async (subjectsRoot, relativePath) => {
   const filePath = path.join(subjectsRoot, relativePath);
   const details = await stat(filePath).catch(() => null);
-  if (!details?.isFile() || details.size === 0) {
+  if (!(details?.isFile() === true) || details.size === 0) {
     fail(`Release subject is missing or empty: ${relativePath}`);
   }
 
@@ -206,11 +221,13 @@ const validateSubject = async (subjectsRoot, relativePath) => {
   if (NATIVE_SUBJECTS.includes(relativePath)) {
     const sidecarPath = `${filePath}.sha256`;
     const sidecar = await readFile(sidecarPath, "utf-8").catch(() => "");
-    const match = /^([0-9a-f]{64})\s+\*?(.+)$/iu.exec(sidecar.trim());
+    const match = /^(?<digest>[0-9a-f]{64})\s+\*?(?<file>.+)$/iu.exec(
+      sidecar.trim()
+    );
     if (
       !match ||
-      match[1].toLowerCase() !== digest ||
-      path.basename(match[2]) !== relativePath
+      match[1]?.toLowerCase() !== digest ||
+      path.basename(match[2] ?? "") !== relativePath
     ) {
       fail(`SHA256 sidecar does not match ${relativePath}`);
     }
@@ -219,17 +236,21 @@ const validateSubject = async (subjectsRoot, relativePath) => {
   return { path: relativePath, sha256: digest, size: details.size };
 };
 
+/** @param {Release & {repositoryRoot:string,subjectsRoot:string,sbomInput:string,evidenceDirectory:string}} options - Inputs for this operation. */
 export const prepareReleaseEvidence = async (options) => {
   const repositoryRoot = path.resolve(options.repositoryRoot);
   const subjectsRoot = path.resolve(options.subjectsRoot);
   const sbomInput = path.resolve(options.sbomInput);
   const evidenceDirectory = path.resolve(options.evidenceDirectory);
-  const packageJson = JSON.parse(
-    await readFile(path.join(repositoryRoot, "package.json"), "utf-8")
+  const packageJson = requireObject(
+    JSON.parse(
+      await readFile(path.join(repositoryRoot, "package.json"), "utf-8")
+    ),
+    "package.json"
   );
   if (packageJson.version !== options.version) {
     fail(
-      `Release version ${options.version} does not match package.json ${packageJson.version}`
+      `Release version ${options.version} does not match package.json ${String(packageJson.version)}`
     );
   }
   if (!/^[0-9a-f]{40}$/u.test(options.commit)) {
@@ -245,9 +266,14 @@ export const prepareReleaseEvidence = async (options) => {
     );
   }
 
+  const validate = async function* validate() {
+    for (const relativePath of [...NATIVE_SUBJECTS, ...NPM_SUBJECTS]) {
+      yield validateSubject(subjectsRoot, relativePath);
+    }
+  };
   const subjects = [];
-  for (const relativePath of [...NATIVE_SUBJECTS, ...NPM_SUBJECTS]) {
-    subjects.push(await validateSubject(subjectsRoot, relativePath));
+  for await (const subject of validate()) {
+    subjects.push(subject);
   }
 
   await mkdir(sbomInput, { recursive: true });
@@ -256,8 +282,9 @@ export const prepareReleaseEvidence = async (options) => {
     path.join(repositoryRoot, "bun.lock"),
     "utf-8"
   );
+  /** @type {unknown} */
   const lock = globalThis.Bun?.JSONC?.parse(lockText);
-  if (!lock) {
+  if (!isObject(lock)) {
     fail(
       "This command must run with Bun so bun.lock JSONC can be parsed safely"
     );
@@ -294,6 +321,7 @@ export const prepareReleaseEvidence = async (options) => {
   return { applicability, subjectEvidence };
 };
 
+/** @param {Release & {subjectsRoot:string,subjectsPath:string}} options - Inputs for this operation. */
 export const verifyReleaseSubjects = async (options) => {
   const evidence = requireObject(
     JSON.parse(await readFile(options.subjectsPath, "utf-8")),
@@ -308,7 +336,7 @@ export const verifyReleaseSubjects = async (options) => {
   }
   const expectedPaths = [...NATIVE_SUBJECTS, ...NPM_SUBJECTS];
   if (
-    !Array.isArray(evidence.subjects) ||
+    !isArray(evidence.subjects) ||
     evidence.subjects.length !== expectedPaths.length
   ) {
     fail(
@@ -316,20 +344,23 @@ export const verifyReleaseSubjects = async (options) => {
     );
   }
   const byPath = new Map(
-    evidence.subjects.map((subject) => [subject?.path, subject])
+    evidence.subjects.map((subject) => [field(subject, "path"), subject])
   );
   if (byPath.size !== expectedPaths.length) {
     fail("Subject evidence contains duplicate paths");
   }
-  for (const relativePath of expectedPaths) {
-    const expected = byPath.get(relativePath);
-    if (!expected) {
-      fail(`Subject evidence is missing ${relativePath}`);
+  const verify = async function* verify() {
+    for (const relativePath of expectedPaths) {
+      const expected = byPath.get(relativePath);
+      if (!isObject(expected)) {
+        fail(`Subject evidence is missing ${relativePath}`);
+      }
+      yield validateSubject(path.resolve(options.subjectsRoot), relativePath);
     }
-    const actual = await validateSubject(
-      path.resolve(options.subjectsRoot),
-      relativePath
-    );
+  };
+  for await (const actual of verify()) {
+    const relativePath = actual.path;
+    const expected = requireObject(byPath.get(relativePath), "subject");
     if (actual.sha256 !== expected.sha256 || actual.size !== expected.size) {
       fail(`Release subject changed after the security gate: ${relativePath}`);
     }
@@ -337,23 +368,57 @@ export const verifyReleaseSubjects = async (options) => {
   return evidence.subjects.length;
 };
 
-function requireObject(value, label) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    fail(`${label} must be an object`);
+/** @param {Record<string,unknown>} cyclonedx - SBOM document.
+ * @param {string} version - Expected Syft version. */
+const validateMetadata = (cyclonedx, version) => {
+  const metadata = requireObject(cyclonedx.metadata, "CycloneDX metadata");
+  if (
+    typeof metadata.timestamp !== "string" ||
+    Number.isNaN(Date.parse(metadata.timestamp))
+  ) {
+    fail("CycloneDX generation timestamp is invalid");
   }
-  return value;
-}
-
-export const finalizeSbom = async (options) => {
-  const cyclonedxFile = await stat(options.cyclonedxPath).catch(() => null);
-  if (!cyclonedxFile?.isFile() || cyclonedxFile.size === 0) {
+  const tools = field(metadata.tools, "components");
+  const syftTool = isArray(tools)
+    ? tools.find((tool) => field(tool, "name") === "syft")
+    : undefined;
+  if (!isObject(syftTool) || syftTool.version !== version || version === "") {
+    fail(`CycloneDX metadata must identify Syft ${version}`);
+  }
+  return metadata;
+};
+/** @param {string} file - Public CycloneDX document. */
+const checkSize = async (file) => {
+  const info = await stat(file).catch(() => null);
+  if (info?.isFile() !== true || info.size === 0) {
     fail("CycloneDX SBOM is missing or empty");
   }
-  if (cyclonedxFile.size > 16 * 1024 * 1024) {
+  if (info.size > 16 * 1024 * 1024) {
     fail(
       "CycloneDX SBOM exceeds the 16 MiB GitHub attestation predicate limit"
     );
   }
+};
+/** @param {Record<string, unknown>} cyclonedx - Public SBOM. */
+const validateHeader = (cyclonedx) => {
+  if (
+    cyclonedx.bomFormat !== "CycloneDX" ||
+    cyclonedx.specVersion !== "1.6" ||
+    cyclonedx.version !== 1
+  ) {
+    fail("Public SBOM must be CycloneDX JSON 1.6 with document version 1");
+  }
+  if (
+    !/^urn:uuid:[0-9a-f-]{36}$/iu.test(
+      typeof cyclonedx.serialNumber === "string" ? cyclonedx.serialNumber : ""
+    )
+  ) {
+    fail("CycloneDX serialNumber is invalid");
+  }
+};
+/** @param {Release & {cyclonedxPath:string,syftPath:string,subjectsPath:string,syftVersion:string}} options - Inputs for this operation. */
+export const finalizeSbom = async (options) => {
+  await checkSize(options.cyclonedxPath);
   const cyclonedx = requireObject(
     JSON.parse(await readFile(options.cyclonedxPath, "utf-8")),
     "CycloneDX SBOM"
@@ -367,23 +432,11 @@ export const finalizeSbom = async (options) => {
     "subject evidence"
   );
 
-  if (
-    cyclonedx.bomFormat !== "CycloneDX" ||
-    cyclonedx.specVersion !== "1.6" ||
-    cyclonedx.version !== 1
-  ) {
-    fail("Public SBOM must be CycloneDX JSON 1.6 with document version 1");
-  }
-  if (!/^urn:uuid:[0-9a-f-]{36}$/iu.test(cyclonedx.serialNumber ?? "")) {
-    fail("CycloneDX serialNumber is invalid");
-  }
-  if (
-    !Array.isArray(cyclonedx.components) ||
-    cyclonedx.components.length === 0
-  ) {
+  validateHeader(cyclonedx);
+  if (!isArray(cyclonedx.components) || cyclonedx.components.length === 0) {
     fail("CycloneDX SBOM contains zero components");
   }
-  if (!Array.isArray(syft.artifacts) || syft.artifacts.length === 0) {
+  if (!isArray(syft.artifacts) || syft.artifacts.length === 0) {
     fail("Syft scan contains zero packages");
   }
   if (
@@ -395,27 +448,18 @@ export const finalizeSbom = async (options) => {
   }
 
   const componentNames = new Set(
-    cyclonedx.components.map((component) => component?.name)
+    cyclonedx.components.map((component) => field(component, "name"))
   );
-  const syftNames = new Set(syft.artifacts.map((artifact) => artifact?.name));
+  const syftNames = new Set(
+    syft.artifacts.map((artifact) => field(artifact, "name"))
+  );
   for (const sentinel of SBOM_SENTINELS) {
     if (!componentNames.has(sentinel) || !syftNames.has(sentinel)) {
       fail(`SBOM is missing release dependency sentinel: ${sentinel}`);
     }
   }
 
-  const metadata = requireObject(cyclonedx.metadata, "CycloneDX metadata");
-  if (Number.isNaN(Date.parse(metadata.timestamp ?? ""))) {
-    fail("CycloneDX generation timestamp is invalid");
-  }
-  const tools = metadata.tools?.components;
-  const syftTool = Array.isArray(tools)
-    ? tools.find((tool) => tool?.name === "syft")
-    : null;
-  if (!syftTool?.version || syftTool.version !== options.syftVersion) {
-    fail(`CycloneDX metadata must identify Syft ${options.syftVersion}`);
-  }
-
+  const metadata = validateMetadata(cyclonedx, options.syftVersion);
   metadata.component = {
     "bom-ref": `pkg:generic/plannotator-release@${options.version}`,
     type: "application",
@@ -438,7 +482,9 @@ export const finalizeSbom = async (options) => {
       },
       {
         name: "plannotator:sbom:subject-count",
-        value: String(subjects.subjects?.length ?? 0),
+        value: String(
+          isArray(subjects.subjects) ? subjects.subjects.length : 0
+        ),
       },
     ],
   };
@@ -448,8 +494,11 @@ export const finalizeSbom = async (options) => {
   // runner-specific prefix from the public document.
   for (const component of cyclonedx.components) {
     if (
-      component?.type === "file" &&
-      path.basename(component.name ?? "") === "bun.lock"
+      isObject(component) &&
+      component.type === "file" &&
+      path.basename(
+        typeof component.name === "string" ? component.name : ""
+      ) === "bun.lock"
     ) {
       component.name = "/bun.lock";
     }
@@ -527,8 +576,12 @@ const main = async () => {
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((error) => {
-    console.error(`release evidence error: ${error.message}`);
+  try {
+    await main();
+  } catch (error) {
+    console.error(
+      `release evidence error: ${error instanceof Error ? error.message : String(error)}`
+    );
     process.exitCode = 1;
-  });
+  }
 }

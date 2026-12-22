@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 /**
  * Plannotator Plugin for OpenCode
  *
@@ -12,13 +13,11 @@
  *   PLANNOTATOR_PLAN_TIMEOUT_SECONDS - Max wait for approval (default: 345600, set 0 to disable)
  *   PLANNOTATOR_ALLOW_SUBAGENTS - Set to "1" to allow subagents to see submit_plan
  *
- * @packageDocumentation
- */
 
-import { existsSync, readFileSync } from "node:fs";
+ */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
 import { tool } from "@opencode-ai/plugin";
 import type { Hooks, Plugin } from "@opencode-ai/plugin";
@@ -32,11 +31,11 @@ import { inboxAgentTool } from "@plannotator/shared/inbox/connection";
 import { composeImproveContext } from "@plannotator/shared/pfm-reminder";
 
 import { resolveValidatedTargetAgent } from "./agent-switch";
-import { handleCliCommand, runCliPlanReview } from "./cli-bridge";
 import type {
   OpenCodeBridgeContext,
   OpenCodePlanReviewResult,
 } from "./cli-bridge";
+import { handleCliCommand, runCliPlanReview } from "./cli-bridge";
 import {
   appendCommandFeedback,
   CommandMessageAgents,
@@ -49,6 +48,7 @@ import type {
   FeedbackTarget,
   PendingCommandFeedback,
 } from "./command-turn";
+import type { CommandClient } from "./commands";
 import {
   addInboxReminderOpenCode1,
   findInboxConnection,
@@ -63,6 +63,7 @@ import { getPlanningPrompt } from "./planning-prompt";
 import { shouldFallbackAfterEmbeddedError } from "./prompt-delivery-error";
 import { announceSessionUrl } from "./session-url";
 import { executeSubmitPlan } from "./submit-plan-executor";
+import { hasText, isRecord } from "./values";
 import {
   applyWorkflowConfig,
   isPlanningAgent,
@@ -80,7 +81,7 @@ import type { RuntimeMode, PlannotatorOpenCodeOptions } from "./workflow";
 // adds ~160ms to module parse time (see GitHub issue #410).
 let _planHtml: string | null = null;
 let _reviewHtml: string | null = null;
-const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+const moduleDir = import.meta.dirname;
 
 const resolveBundledHtmlPath = (filename: string): string => {
   const candidates = [
@@ -108,7 +109,9 @@ const preloadBundledHtml = (
   try {
     readFile(resolveBundledHtmlPath(filename), "utf-8")
       .then(assign)
-      .catch(() => {});
+      .catch(() => {
+        /* A sync read retries on demand. */
+      });
   } catch {
     // The asset is not on disk. The lazy getters raise a clear error if and
     // when a code path actually needs it.
@@ -116,14 +119,14 @@ const preloadBundledHtml = (
 };
 
 const getPlanHtml = (): string => {
-  if (!_planHtml) {
+  if (!hasText(_planHtml)) {
     _planHtml = readBundledHtml("plannotator.html");
   }
   return _planHtml;
 };
 
 const getReviewHtml = (): string => {
-  if (!_reviewHtml) {
+  if (!hasText(_reviewHtml)) {
     _reviewHtml = readBundledHtml("review-editor.html");
   }
   return _reviewHtml;
@@ -142,31 +145,22 @@ const readObjectProperty = (value: unknown, key: string): unknown => {
 };
 
 const getLastUserAgentFromMessages = (
-  messages: any[] | undefined
+  messages: { info?: { role?: string; agent?: string } }[] | undefined
 ): string | undefined => {
   if (!messages) {
     return undefined;
   }
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const msg = messages[i];
-    if (msg.info?.role === "user" && typeof msg.info.agent === "string") {
+    if (msg?.info?.role === "user" && typeof msg.info.agent === "string") {
       return msg.info.agent;
     }
   }
   return undefined;
 };
 
-const getBunRuntime = ():
-  | { serve?: unknown; sleep?: (ms: number) => Promise<void> }
-  | undefined =>
-  (
-    globalThis as typeof globalThis & {
-      Bun?: { serve?: unknown; sleep?: (ms: number) => Promise<void> };
-    }
-  ).Bun;
-
 const hasEmbeddedRuntime = (): boolean =>
-  typeof getBunRuntime()?.serve === "function";
+  typeof globalThis.Bun?.serve === "function";
 
 const shouldUseEmbeddedRuntime = (runtime: RuntimeMode): boolean =>
   runtime !== "cli" && hasEmbeddedRuntime();
@@ -174,58 +168,28 @@ const shouldUseEmbeddedRuntime = (runtime: RuntimeMode): boolean =>
 const getEmbeddedRuntimeError = (): string =>
   'runtime "embedded" requires a Bun-hosted OpenCode plugin runtime. Use runtime "auto" or "cli" with this OpenCode host.';
 
-interface EmbeddedRuntimeModule {
-  runEmbeddedPlanReview: (input: {
-    client: any;
-    planContent: string;
-    sharingEnabled: boolean;
-    shareBaseUrl?: string;
-    pasteApiUrl?: string;
-    htmlContent: string;
-    timeoutSeconds: number | null;
-    abortSignal: AbortSignal;
-    logReady: (url: string, isRemote: boolean, port: number) => void;
-  }) => Promise<OpenCodePlanReviewResult>;
-  handleEmbeddedCommand: (
-    command: string,
-    event: any,
-    deps: {
-      client: any;
-      htmlContent: string;
-      reviewHtmlContent: string;
-      getSharingEnabled: () => Promise<boolean>;
-      getShareBaseUrl: () => string | undefined;
-      getPasteApiUrl: () => string | undefined;
-      directory?: string;
-    }
-  ) => Promise<{
-    approved?: boolean;
-    feedback?: string | null;
-    agent?: string;
-  }>;
-  deliverEmbeddedAnnotateMessagePrompt: (input: {
-    client: unknown;
-    sessionId: string;
-    approved: boolean;
-    feedback: string;
-    agent?: string;
-  }) => Promise<void>;
-}
+type EmbeddedRuntimeModule = typeof import("./embedded");
+const isEmbeddedModule = (value: unknown): value is EmbeddedRuntimeModule =>
+  isRecord(value) &&
+  typeof value.runEmbeddedPlanReview === "function" &&
+  typeof value.handleEmbeddedCommand === "function" &&
+  typeof value.deliverEmbeddedAnnotateMessagePrompt === "function";
 
 const importEmbeddedRuntime = async (): Promise<EmbeddedRuntimeModule> => {
   const builtPath = path.join(moduleDir, "embedded.js");
-  if (existsSync(builtPath)) {
-    return (await import(
-      pathToFileURL(builtPath).href
-    )) as EmbeddedRuntimeModule;
+  const specifier = existsSync(builtPath)
+    ? pathToFileURL(builtPath).href
+    : "./embedded";
+  const loaded: unknown = await import(specifier);
+  if (!isEmbeddedModule(loaded)) {
+    throw new TypeError("Invalid embedded runtime module");
   }
-  const sourceSpecifier = "./embedded";
-  return (await import(sourceSpecifier)) as EmbeddedRuntimeModule;
+  return loaded;
 };
 
 /** Run one OpenCode plan review in the configured runtime. */
 const runPlanReview = async (input: {
-  client: any;
+  client: CommandClient;
   runtime: RuntimeMode;
   planContent: string;
   sharingEnabled: boolean;
@@ -272,7 +236,9 @@ const runPlanReview = async (input: {
           level: "error",
           message: `[Plannotator] Embedded runtime unavailable; falling back to CLI: ${error instanceof Error ? error.message : String(error)}`,
         });
-      } catch {}
+      } catch {
+        // Logging is best-effort.
+      }
     }
   }
 
@@ -284,6 +250,74 @@ const runPlanReview = async (input: {
     abortSignal: input.abortSignal,
     bridge: input.bridge,
   });
+};
+
+type HostAgent = NonNullable<
+  Awaited<ReturnType<Parameters<Plugin>[0]["client"]["app"]["agents"]>>["data"]
+>[number];
+// SDK generations have different declarations for the same runtime domains.
+const hasCommandAPI = (value: unknown): value is CommandClient =>
+  isRecord(value) &&
+  isRecord(value.app) &&
+  typeof value.app.agents === "function" &&
+  typeof value.app.log === "function" &&
+  isRecord(value.session) &&
+  typeof value.session.messages === "function" &&
+  typeof value.session.prompt === "function";
+const commandClient = (client: unknown): CommandClient => {
+  if (!hasCommandAPI(client)) {
+    throw new TypeError("OpenCode command API unavailable");
+  }
+  return client;
+};
+
+const allowSubagents = (): boolean => {
+  const val = process.env.PLANNOTATOR_ALLOW_SUBAGENTS?.trim();
+  return val === "1" || val === "true";
+};
+
+const getPlanTimeoutSeconds = (): number | null => {
+  const raw = process.env.PLANNOTATOR_PLAN_TIMEOUT_SECONDS?.trim();
+  if (!hasText(raw)) {
+    return DEFAULT_PLAN_TIMEOUT_SECONDS;
+  }
+
+  const parsed = Number(/^[+-]?\d+/u.exec(raw)?.[0]);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    console.error(
+      `[Plannotator] Invalid PLANNOTATOR_PLAN_TIMEOUT_SECONDS="${raw}". Using default ${DEFAULT_PLAN_TIMEOUT_SECONDS}s.`
+    );
+    return DEFAULT_PLAN_TIMEOUT_SECONDS;
+  }
+
+  if (parsed === 0) {
+    return null;
+  }
+  return parsed;
+};
+
+const getPasteApiUrl = (): string | undefined =>
+  hasText(process.env.PLANNOTATOR_PASTE_URL)
+    ? process.env.PLANNOTATOR_PASTE_URL
+    : undefined;
+
+const getShareBaseUrl = (): string | undefined =>
+  hasText(process.env.PLANNOTATOR_SHARE_URL)
+    ? process.env.PLANNOTATOR_SHARE_URL
+    : undefined;
+
+const readModel = (value: unknown): CommandModelRef | undefined => {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const modelID =
+    typeof value?.modelID === "string" ? value.modelID : value?.id;
+  return typeof value?.providerID === "string" &&
+    typeof modelID === "string" &&
+    value.providerID &&
+    modelID
+    ? { providerID: value.providerID, modelID }
+    : undefined;
 };
 
 const PlannotatorPlugin: Plugin = async (
@@ -306,7 +340,7 @@ const PlannotatorPlugin: Plugin = async (
     _reviewHtml = html;
   });
 
-  let cachedAgents: any[] | null = null;
+  let cachedAgents: HostAgent[] | null = null;
   // Feedback a slash command put in its own message, waiting for `chat.message`
   // to give that message the agent/model/variant the feedback prompt would
   // have had. Keyed by session.
@@ -327,56 +361,56 @@ const PlannotatorPlugin: Plugin = async (
     namedAgent: string | undefined
   ): Promise<FeedbackTarget | undefined> => {
     const query = { query: { directory: ctx.directory } };
-    const client = ctx.client as any;
+    const { client } = ctx;
     const [agents, config, session, providers] = await Promise.allSettled([
       client.app.agents(query),
-      namedAgent ? Promise.resolve(undefined) : client.config.get(query),
+      hasText(namedAgent)
+        ? Promise.resolve(undefined)
+        : client.config.get(query),
       client.session.get({ path: { id: sessionID }, ...query }),
       client.config.providers(query),
     ]);
-    const agentList =
-      agents.status === "fulfilled" && Array.isArray(agents.value?.data)
-        ? agents.value.data
-        : [];
-    const defaultAgent =
-      config.status === "fulfilled" &&
-      typeof config.value?.data?.default_agent === "string"
-        ? config.value.data.default_agent
-        : undefined;
-
-    const readModel = (value: any): CommandModelRef | undefined => {
-      const modelID =
-        typeof value?.modelID === "string" ? value.modelID : value?.id;
-      return typeof value?.providerID === "string" &&
-        typeof modelID === "string" &&
-        value.providerID &&
-        modelID
-        ? { providerID: value.providerID, modelID }
-        : undefined;
+    const resolveAgents = () => {
+      const agentList =
+        agents.status === "fulfilled" && Array.isArray(agents.value?.data)
+          ? agents.value.data
+          : [];
+      const configured =
+        config.status === "fulfilled"
+          ? readObjectProperty(config.value?.data, "default_agent")
+          : undefined;
+      const defaultAgent =
+        typeof configured === "string" ? configured : undefined;
+      return { agentList, defaultAgent };
     };
+    const { agentList, defaultAgent } = resolveAgents();
     // `currentModel`: the session's stored model, else the last user message's.
-    let sessionModel =
-      session.status === "fulfilled"
-        ? readModel(session.value?.data?.model)
-        : undefined;
-    if (!sessionModel) {
-      try {
-        const messages = (
-          await client.session.messages({ path: { id: sessionID }, ...query })
-        )?.data;
-        for (
-          let i = (messages?.length ?? 0) - 1;
-          i >= 0 && !sessionModel;
-          i -= 1
-        ) {
-          if (messages[i]?.info?.role === "user") {
-            sessionModel = readModel(messages[i].info.model);
+    const resolveSessionModel = async () => {
+      let model =
+        session.status === "fulfilled"
+          ? readModel(readObjectProperty(session.value?.data, "model"))
+          : undefined;
+      if (!model) {
+        try {
+          const listing = await client.session.messages({
+            path: { id: sessionID },
+            ...query,
+          });
+          const messages = listing?.data;
+          for (let i = (messages?.length ?? 0) - 1; i >= 0 && !model; i -= 1) {
+            if (messages?.[i]?.info?.role === "user") {
+              model = readModel(
+                readObjectProperty(messages?.[i]?.info, "model")
+              );
+            }
           }
+        } catch {
+          // Leave it to the message's own model.
         }
-      } catch {
-        // Leave it to the message's own model.
       }
-    }
+      return model;
+    };
+    const sessionModel = await resolveSessionModel();
 
     const providerList =
       providers.status === "fulfilled" &&
@@ -403,19 +437,18 @@ const PlannotatorPlugin: Plugin = async (
       // variants. Undefined only when the listing itself failed.
       modelVariants: (model) => {
         if (!providerList) {
-          return;
+          return providerList;
         }
         const entry = providerList.find(
-          (provider: any) => provider?.id === model.providerID
+          (provider) => provider?.id === model.providerID
         )?.models?.[model.modelID];
-        return entry?.variants && typeof entry.variants === "object"
-          ? Object.keys(entry.variants)
-          : [];
+        const variants = readObjectProperty(entry, "variants");
+        return isRecord(variants) ? Object.keys(variants) : [];
       },
     });
   };
 
-  async function getSharingEnabled(): Promise<boolean> {
+  const getSharingEnabled = async (): Promise<boolean> => {
     try {
       const response = await ctx.client.config.get({
         query: { directory: ctx.directory },
@@ -428,17 +461,9 @@ const PlannotatorPlugin: Plugin = async (
       // Config read failed, fall through to env var / plannotator config
     }
     return resolveSharingEnabled(loadConfig());
-  }
+  };
 
-  function getShareBaseUrl(): string | undefined {
-    return process.env.PLANNOTATOR_SHARE_URL || undefined;
-  }
-
-  function getPasteApiUrl(): string | undefined {
-    return process.env.PLANNOTATOR_PASTE_URL || undefined;
-  }
-
-  const getOpenCodeAgents = async (): Promise<any[] | undefined> => {
+  const getOpenCodeAgents = async (): Promise<HostAgent[] | undefined> => {
     try {
       if (!cachedAgents) {
         const response = await ctx.client.app.agents({
@@ -464,34 +489,10 @@ const PlannotatorPlugin: Plugin = async (
     };
   };
 
-  const getPlanTimeoutSeconds = (): number | null => {
-    const raw = process.env.PLANNOTATOR_PLAN_TIMEOUT_SECONDS?.trim();
-    if (!raw) {
-      return DEFAULT_PLAN_TIMEOUT_SECONDS;
-    }
-
-    const parsed = Number.parseInt(raw, 10);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      console.error(
-        `[Plannotator] Invalid PLANNOTATOR_PLAN_TIMEOUT_SECONDS="${raw}". Using default ${DEFAULT_PLAN_TIMEOUT_SECONDS}s.`
-      );
-      return DEFAULT_PLAN_TIMEOUT_SECONDS;
-    }
-
-    if (parsed === 0) {
-      return null;
-    }
-    return parsed;
-  };
-
-  const allowSubagents = (): boolean => {
-    const val = process.env.PLANNOTATOR_ALLOW_SUBAGENTS?.trim();
-    return val === "1" || val === "true";
-  };
-
   const plugin: Hooks = {
     config: async (opencodeConfig) => {
       applyWorkflowConfig(opencodeConfig, workflowOptions, allowSubagents());
+      await Promise.resolve();
     },
 
     // Replace OpenCode's "STRICTLY FORBIDDEN" plan mode prompt with a version
@@ -514,7 +515,7 @@ const PlannotatorPlugin: Plugin = async (
         if (message.info.role !== "user") {
           continue;
         }
-        for (const part of message.parts as any[]) {
+        for (const part of message.parts) {
           if (
             part.type !== "text" ||
             !part.text?.includes("STRICTLY FORBIDDEN")
@@ -542,6 +543,7 @@ tools (except writing markdown files), or otherwise make changes to the system.
 </system-reminder>`;
         }
       }
+      await Promise.resolve();
     },
 
     // Suppress plan_exit — redirect to submit_plan
@@ -559,6 +561,7 @@ tools (except writing markdown files), or otherwise make changes to the system.
         output.description =
           "While actively planning with the user, use submit_plan instead. Only use todos once implementation begins or unless the user explicitly asks.";
       }
+      await Promise.resolve();
     },
 
     // Inject planning instructions into system prompt
@@ -589,7 +592,7 @@ tools (except writing markdown files), or otherwise make changes to the system.
 
         lastUserAgent = getLastUserAgentFromMessages(messages);
 
-        if (!lastUserAgent) {
+        if (!hasText(lastUserAgent)) {
           return;
         }
 
@@ -618,7 +621,7 @@ tools (except writing markdown files), or otherwise make changes to the system.
           improvementHookContent: hook?.content ?? null,
         });
         const parts = [...stripped, getPlanningPrompt()];
-        if (improveContext) {
+        if (hasText(improveContext)) {
           parts.push(improveContext);
         }
         output.system.length = 0;
@@ -681,7 +684,7 @@ Do NOT proceed with implementation until your plan is approved.`;
         messageAgents: commandMessageAgents,
       });
       try {
-        await runPlannotatorCommand(cmd, input, turn.client);
+        await runPlannotatorCommand(cmd, input, commandClient(turn.client));
       } finally {
         const feedback = turn.take();
         if (feedback) {
@@ -689,7 +692,9 @@ Do NOT proceed with implementation until your plan is approved.`;
           const target = await resolveCommandFeedbackTarget(
             input.sessionID,
             feedback.agent
-          ).catch(() => {});
+          ).catch(() => {
+            /* Keep the original target on lookup failure. */
+          });
           if (target) {
             commandFeedback.set(input.sessionID, {
               text: feedback.text,
@@ -711,7 +716,7 @@ Do NOT proceed with implementation until your plan is approved.`;
         return;
       }
       commandFeedback.delete(input.sessionID);
-      const message = output.message as { id?: unknown; agent?: unknown };
+      const { message } = output;
       const builtWith = message.agent;
       if (
         retargetCommandMessage({
@@ -725,14 +730,15 @@ Do NOT proceed with implementation until your plan is approved.`;
         // The next command reads "the user's agent" from this message.
         commandMessageAgents.record(message.id, builtWith, message.agent);
       }
+      await Promise.resolve();
     },
   };
 
-  async function runPlannotatorCommand(
+  const runPlannotatorCommand = async (
     cmd: "plannotator-last" | "plannotator-annotate" | "plannotator-review",
     input: { sessionID: string; arguments?: string },
-    client: any
-  ): Promise<void> {
+    client: CommandClient
+  ): Promise<void> => {
     // input.arguments is the raw tail string from OpenCode's command dispatcher —
     // needed so --gate / --json reach the handlers' parseAnnotateArgs.
     const event = {
@@ -752,7 +758,7 @@ Do NOT proceed with implementation until your plan is approved.`;
           directory: ctx.directory,
         };
         const result = await embedded.handleEmbeddedCommand(cmd, event, deps);
-        if (cmd === "plannotator-last" && result.feedback) {
+        if (cmd === "plannotator-last" && hasText(result.feedback)) {
           await embedded.deliverEmbeddedAnnotateMessagePrompt({
             client,
             sessionId: input.sessionID,
@@ -774,7 +780,9 @@ Do NOT proceed with implementation until your plan is approved.`;
               message: `[Plannotator] Embedded runtime unavailable; falling back to CLI: ${error instanceof Error ? error.message : String(error)}`,
             },
           });
-        } catch {}
+        } catch {
+          // Logging is best-effort.
+        }
       }
     }
 
@@ -787,7 +795,9 @@ Do NOT proceed with implementation until your plan is approved.`;
             message: `[Plannotator] ${getEmbeddedRuntimeError()}`,
           },
         });
-      } catch {}
+      } catch {
+        // Logging is best-effort.
+      }
       return;
     }
 
@@ -799,7 +809,7 @@ Do NOT proceed with implementation until your plan is approved.`;
       cwd: ctx.directory,
       bridge: await getBridgeContext(),
     });
-  }
+  };
 
   if (shouldRegisterSubmitPlan(workflowOptions)) {
     plugin.tool = {
@@ -844,7 +854,7 @@ Do NOT proceed with implementation until your plan is approved.`;
                 const shareBaseUrl = getShareBaseUrl();
                 const pasteApiUrl = getPasteApiUrl();
                 return await runPlanReview({
-                  client: ctx.client,
+                  client: commandClient(ctx.client),
                   runtime: workflowOptions.runtime,
                   planContent,
                   sharingEnabled: await getSharingEnabled(),
@@ -865,14 +875,16 @@ Do NOT proceed with implementation until your plan is approved.`;
                 await resolveValidatedTargetAgent({
                   client: {
                     app: {
-                      agents: (options) => ctx.client.app.agents(options),
-                      log: (entry) =>
-                        ctx.client.app.log({
+                      agents: async (options) =>
+                        await ctx.client.app.agents(options),
+                      log: async (entry) =>
+                        await ctx.client.app.log({
                           body: { service: "plannotator", ...entry },
                         }),
                     },
                     tui: {
-                      showToast: (input) => ctx.client.tui.showToast(input),
+                      showToast: async (input) =>
+                        await ctx.client.tui.showToast(input),
                     },
                   },
                   ...(requestedAgent === undefined
@@ -940,7 +952,7 @@ Do NOT proceed with implementation until your plan is approved.`;
           output
         ) => {
           await planTransform?.(input, output);
-          if (!input.sessionID) {
+          if (!hasText(input.sessionID)) {
             return;
           }
           let hasInbox: boolean;
@@ -950,7 +962,7 @@ Do NOT proceed with implementation until your plan is approved.`;
             });
             const name = getLastUserAgentFromMessages(messages.data);
             let agent: { mode?: unknown; tools?: unknown } | undefined;
-            if (name) {
+            if (hasText(name)) {
               const agents = await getOpenCodeAgents();
               if (!agents) {
                 throw new Error("agents unavailable");

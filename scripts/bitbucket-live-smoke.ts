@@ -21,12 +21,34 @@
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
+import {
+  hasText,
+  record,
+  records,
+  isRecord,
+  stringValue,
+  fetchObject,
+} from "./values";
+
+const { join, resolve } = nodePath;
+
+const field = (value: unknown, name: string) =>
+  isRecord(value) ? value[name] : undefined;
+const identifier = (value: unknown) =>
+  typeof value === "number" ? String(value) : stringValue(value);
+const delays = async function* delays(count: number, ms: number) {
+  for (let i = 0; i < count; i += 1) {
+    yield Bun.sleep(ms);
+  }
+};
 const ROOT = resolve(import.meta.dir, "..");
 const CLI = join(ROOT, "apps/hook/server/index.ts");
 const API = (
-  process.env.PLANNOTATOR_BITBUCKET_API_URL || "https://api.bitbucket.org/2.0"
+  hasText(process.env.PLANNOTATOR_BITBUCKET_API_URL)
+    ? process.env.PLANNOTATOR_BITBUCKET_API_URL
+    : "https://api.bitbucket.org/2.0"
 ).replace(/\/+$/u, "");
 const EMAIL = process.env.PLANNOTATOR_BITBUCKET_EMAIL ?? "";
 const TOKEN = process.env.PLANNOTATOR_BITBUCKET_TOKEN ?? "";
@@ -76,13 +98,8 @@ const bb = async (
   method: string,
   path: string,
   body?: unknown
-): Promise<any> => {
-  const reqBody =
-    body instanceof FormData
-      ? body
-      : body === undefined
-        ? undefined
-        : JSON.stringify(body);
+): Promise<Record<string, unknown>> => {
+  const reqBody = body instanceof FormData ? body : JSON.stringify(body);
   const res = await fetch(path.startsWith("http") ? path : `${API}${path}`, {
     method,
     headers: {
@@ -100,7 +117,7 @@ const bb = async (
       redact(`${method} ${path} -> HTTP ${res.status}: ${text.slice(0, 400)}`)
     );
   }
-  return text ? JSON.parse(text) : null;
+  return text ? record(JSON.parse(text)) : {};
 };
 
 const commit = async (
@@ -112,7 +129,7 @@ const commit = async (
   const fd = new FormData();
   fd.append("message", message);
   fd.append("branch", branch);
-  if (parent) {
+  if (hasText(parent)) {
     fd.append("parents", parent);
   }
   for (const [p, c] of Object.entries(files)) {
@@ -128,7 +145,7 @@ const commit = async (
     "GET",
     `/repositories/${WS}/${REPO}/refs/branches/${encodeURIComponent(branch)}`
   );
-  return ref.target.hash;
+  return stringValue(record(ref.target).hash);
 };
 
 interface Session {
@@ -164,24 +181,28 @@ const startReview = async (prUrl: string, local: boolean): Promise<Session> => {
       stderr: "pipe",
     }
   );
-  (async () => {
-    for await (const c of proc.stderr as ReadableStream<Uint8Array>) {
+  void (async () => {
+    for await (const c of proc.stderr) {
       stderr += new TextDecoder().decode(c);
     }
   })();
-  for (let i = 0; i < 300 && !existsSync(ready); i += 1) {
-    await Bun.sleep(100);
+  if (!existsSync(ready)) {
+    for await (const _tick of delays(300, 100)) {
+      if (existsSync(ready)) {
+        break;
+      }
+    }
   }
   if (!existsSync(ready)) {
     throw new Error(`review server did not start:\n${redact(stderr)}`);
   }
-  const url = (
-    JSON.parse(readFileSync(ready, "utf-8")) as { url: string }
-  ).url.replace(/\/$/u, "");
+  const url = stringValue(
+    record(JSON.parse(readFileSync(ready, "utf-8"))).url
+  ).replace(/\/$/u, "");
   return { proc, url, dir, stderr: () => stderr };
 };
 const stopReview = async (s: Session) => {
-  await fetch(`${s.url}/api/exit`, { method: "POST" }).catch(() => {});
+  await fetch(`${s.url}/api/exit`, { method: "POST" }).catch(() => null);
   await Promise.race([s.proc.exited, Bun.sleep(5000)]);
   s.proc.kill();
   rmSync(s.dir, { recursive: true, force: true });
@@ -192,14 +213,14 @@ const prAction = async (s: Session, body: unknown) => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-  return { status: res.status, body: await res.json() };
+  return { status: res.status, body: record(await res.json()) };
 };
 
 const png = Uint8Array.from(
   atob(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
   ),
-  (c) => c.charCodeAt(0)
+  (c) => c.codePointAt(0) ?? 0
 );
 const MATH =
   "export function add(a: number, b: number): number {\n  return a + b;\n}\n\nexport function sub(a: number, b: number): number {\n  return a - b;\n}\n";
@@ -232,8 +253,7 @@ try {
     "feature/smoke",
     "Add greet, drop notes, add image",
     {
-      "src/greet.ts":
-        "export function greet(name: string): string {\n  return `Hello, ${name}!`;\n}\n",
+      "src/greet.ts": `export function greet(name: string): string {\n  return \`Hello, \${name}!\`;\n}\n`,
       "notes.txt": null,
       "dot.png": png,
     },
@@ -245,8 +265,8 @@ try {
     source: { branch: { name: "feature/smoke" } },
     destination: { branch: { name: "main" } },
   });
-  const prPath = `/repositories/${WS}/${REPO}/pullrequests/${pr.id}`;
-  const prUrl: string = pr.links.html.href;
+  const prPath = `/repositories/${WS}/${REPO}/pullrequests/${identifier(pr.id)}`;
+  const prUrl: string = stringValue(record(record(pr.links).html).href);
   log(`    PR ${prUrl}  head=${head.slice(0, 12)}`);
 
   log("==> Seeding existing comments");
@@ -265,45 +285,52 @@ try {
   log("==> Session 1: review, then approve with comments");
   const s1 = await startReview(prUrl, WITH_LOCAL);
   try {
-    const diff = await (await fetch(`${s1.url}/api/diff`)).json();
+    const diff = await fetchObject(`${s1.url}/api/diff`);
     check(
       "diff served for the Bitbucket PR",
-      diff.prMetadata?.platform === "bitbucket" &&
-        (diff.rawPatch.match(/^diff --git /gmu) ?? []).length === 4,
+      field(diff.prMetadata, "platform") === "bitbucket" &&
+        (stringValue(diff.rawPatch).match(/^diff --git /gmu) ?? []).length ===
+          4,
       diff.prMetadata
     );
-    check("metadata carries full head SHA", diff.prMetadata?.headSha === head, {
-      got: diff.prMetadata?.headSha,
-      head,
-    });
+    check(
+      "metadata carries full head SHA",
+      field(diff.prMetadata, "headSha") === head,
+      {
+        got: field(diff.prMetadata, "headSha"),
+        head,
+      }
+    );
     check(
       "image file present as a binary stub",
-      /Binary files \/dev\/null and b\/dot\.png differ/u.test(diff.rawPatch)
+      /Binary files \/dev\/null and b\/dot\.png differ/u.test(
+        stringValue(diff.rawPatch)
+      )
     );
-    const ctx = await (await fetch(`${s1.url}/api/pr-context`)).json();
+    const ctx = await fetchObject(`${s1.url}/api/pr-context`);
     check(
       "existing general comment shown",
-      ctx.comments?.some((c: any) => c.body === "Seeded general comment."),
+      records(ctx.comments ?? []).some(
+        (c) => c.body === "Seeded general comment."
+      ),
       ctx.comments
     );
-    const thread = ctx.reviewThreads?.find(
-      (t: any) => t.id === String(seededInline.id)
+    const thread = records(ctx.reviewThreads ?? []).find(
+      (t) => t.id === identifier(seededInline.id)
     );
     check(
       "existing inline thread shown with its reply",
-      thread?.line === 9 && thread?.comments?.length === 2,
+      thread?.line === 9 && field(thread?.comments, "length") === 2,
       thread
     );
-    const fc = await (
-      await fetch(`${s1.url}/api/file-content?path=src/math.ts`)
-    ).json();
+    const fc = await fetchObject(`${s1.url}/api/file-content?path=src/math.ts`);
     check(
       "file content at merge base and head",
-      !String(fc.oldContent).includes("mul") &&
-        String(fc.newContent).includes("mul")
+      !stringValue(fc.oldContent).includes("mul") &&
+        stringValue(fc.newContent).includes("mul")
     );
     const img = await fetch(
-      `${s1.url}/api/review-image?path=dot.png&side=new&snapshot=${encodeURIComponent(diff.snapshotId)}`
+      `${s1.url}/api/review-image?path=dot.png&side=new&snapshot=${encodeURIComponent(stringValue(diff.snapshotId))}`
     );
     check(
       "image preview bytes served",
@@ -314,20 +341,18 @@ try {
 
     if (WITH_LOCAL) {
       let cwd: string | null = null;
-      for (let i = 0; i < 120 && !cwd; i += 1) {
-        await Bun.sleep(1000);
-        cwd =
-          (
-            await (
-              await fetch(
-                `${s1.url}/api/diff/fresh?snapshot=${encodeURIComponent(diff.snapshotId)}`
-              )
-            ).json()
-          ).agentCwd ?? null;
+      for await (const _tick of delays(120, 1000)) {
+        const fresh = await fetchObject(
+          `${s1.url}/api/diff/fresh?snapshot=${encodeURIComponent(stringValue(diff.snapshotId))}`
+        );
+        cwd = typeof fresh.agentCwd === "string" ? fresh.agentCwd : null;
+        if (hasText(cwd)) {
+          break;
+        }
       }
       check(
         "--local checkout became ready",
-        !!cwd && existsSync(join(cwd, "src/greet.ts")),
+        hasText(cwd) && existsSync(join(cwd, "src/greet.ts")),
         redact(s1.stderr()).slice(-600)
       );
     }
@@ -341,38 +366,39 @@ try {
           engine: process.env.BITBUCKET_SMOKE_GUIDE_ENGINE ?? "claude",
         }),
       });
-      const { job } = await launch.json();
+      const { job } = record(await launch.json());
       check(
         "guided review launched",
         launch.status === 201 || launch.status === 200,
         job
       );
       let status = "";
-      for (let i = 0; i < 600 && job; i += 1) {
-        await Bun.sleep(1000);
-        const jobs = (await (await fetch(`${s1.url}/api/agents/jobs`)).json())
-          .jobs as any[];
-        status = jobs.find((j) => j.id === job.id)?.status ?? "";
-        if (status === "done" || status === "failed" || status === "killed") {
-          break;
+      if (isRecord(job)) {
+        for await (const _tick of delays(600, 1000)) {
+          const response = await fetchObject(`${s1.url}/api/agents/jobs`);
+          const found = records(response.jobs).find((j) => j.id === job.id);
+          status = typeof found?.status === "string" ? found.status : "";
+          if (status === "done" || status === "failed" || status === "killed") {
+            break;
+          }
         }
       }
       check("guided review finished", status === "done", status);
       if (status === "done") {
-        const guide = await (
-          await fetch(`${s1.url}/api/guide/${job.id}`)
-        ).json();
+        const guide = await fetchObject(
+          `${s1.url}/api/guide/${identifier(record(job).id)}`
+        );
         const files = new Set(
-          (guide.sections ?? []).flatMap((s: any) =>
-            (s.diffs ?? []).map(
-              (d: any) => d.path ?? d.file ?? JSON.stringify(d)
+          records(guide.sections ?? []).flatMap((s) =>
+            records(s.diffs ?? []).map(
+              (d) => d.path ?? d.file ?? JSON.stringify(d)
             )
           )
         );
         log(
-          `    guide: "${guide.title}" — ${guide.sections?.length ?? 0} sections, ${files.size} files`
+          `    guide: "${stringValue(guide.title)}" — ${records(guide.sections ?? []).length} sections, ${files.size} files`
         );
-        check("guide has sections", (guide.sections?.length ?? 0) > 0);
+        check("guide has sections", records(guide.sections ?? []).length > 0);
       }
     }
 
@@ -404,7 +430,8 @@ try {
     });
     check(
       "approve submission complete",
-      approve.status === 200 && approve.body.submission?.status === "complete",
+      approve.status === 200 &&
+        field(approve.body.submission, "status") === "complete",
       approve
     );
   } finally {
@@ -413,28 +440,32 @@ try {
 
   const after1 = await bb("GET", `${prPath}/comments?pagelen=100`);
   const byBody = (raw: string) =>
-    after1.values.find((c: any) => c.content?.raw === raw);
+    records(after1.values).find((c) => field(c.content, "raw") === raw);
+  const inline = (raw: string) => {
+    const value = byBody(raw)?.inline;
+    return isRecord(value) ? value : undefined;
+  };
   check(
     "general comment on Bitbucket",
     !!byBody("Smoke review: general comment.") &&
-      !byBody("Smoke review: general comment.").inline
+      !isRecord(byBody("Smoke review: general comment.")?.inline)
   );
   check(
     "inline new-side anchor",
-    byBody("Smoke inline (new side).")?.inline?.to === 10 &&
-      byBody("Smoke inline (new side).")?.inline?.path === "src/math.ts",
-    byBody("Smoke inline (new side).")?.inline
+    inline("Smoke inline (new side).")?.to === 10 &&
+      inline("Smoke inline (new side).")?.path === "src/math.ts",
+    inline("Smoke inline (new side).")
   );
   check(
     "inline old-side anchor",
-    byBody("Smoke inline (old side).")?.inline?.from === 1,
-    byBody("Smoke inline (old side).")?.inline
+    inline("Smoke inline (old side).")?.from === 1,
+    inline("Smoke inline (old side).")
   );
   check(
     "multi-line anchor",
-    byBody("Smoke multi-line.")?.inline?.start_to === 1 &&
-      byBody("Smoke multi-line.")?.inline?.to === 3,
-    byBody("Smoke multi-line.")?.inline
+    inline("Smoke multi-line.")?.start_to === 1 &&
+      inline("Smoke multi-line.")?.to === 3,
+    inline("Smoke multi-line.")
   );
   // #1583: Activity lists newest first, so the general comment must be the
   // newest of the review's comments to show above its inline comments.
@@ -443,15 +474,16 @@ try {
     "Smoke inline (old side).",
     "Smoke multi-line.",
     "Smoke review: general comment.",
-  ].map((raw) => byBody(raw)?.id ?? 0);
+  ].map((raw) => Number(byBody(raw)?.id ?? 0));
   check(
     "general comment posted after the inline comments",
-    reviewIds[3] > Math.max(...reviewIds.slice(0, 3)),
+    (reviewIds[3] ?? 0) > Math.max(...reviewIds.slice(0, 3)),
     reviewIds
   );
   const me = await bb("GET", "/user");
-  const p1 = (await bb("GET", prPath)).participants.find(
-    (p: any) => p.user?.account_id === me.account_id
+  const responsep1 = await bb("GET", prPath);
+  const p1 = records(responsep1.participants).find(
+    (p) => field(p.user, "account_id") === me.account_id
   );
   check(
     "PR approved by the token's user",
@@ -469,14 +501,15 @@ try {
     });
     check(
       "request-changes submission complete",
-      rc.status === 200 && rc.body.submission?.status === "complete",
+      rc.status === 200 && field(rc.body.submission, "status") === "complete",
       rc
     );
   } finally {
     await stopReview(s2);
   }
-  const p2 = (await bb("GET", prPath)).participants.find(
-    (p: any) => p.user?.account_id === me.account_id
+  const responsep2 = await bb("GET", prPath);
+  const p2 = records(responsep2.participants).find(
+    (p) => field(p.user, "account_id") === me.account_id
   );
   check(
     "PR shows changes requested by the token's user",

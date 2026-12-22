@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
 
 import { startAnnotateServer } from "../../packages/server/annotate";
 import { startInboxServer } from "../../packages/server/inbox";
 import { getPlannotatorDataDir } from "../../packages/shared/data-dir";
 import { refuseRealDataDir } from "../../tests/helpers/real-data-dir";
+
+const { resolve } = nodePath;
 
 const SCAN_PORT = 19_432;
 const SENTINEL_PORT = 19_433;
@@ -233,16 +235,17 @@ console.log(
   })
 );
 
-await new Promise<void>((resolveShutdown) => {
-  const shutdown = () => {
-    resolveShutdown();
-  };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
+const shutdown = Promise.withResolvers<undefined>();
+process.once("SIGINT", () => {
+  shutdown.resolve(undefined);
 });
+process.once("SIGTERM", () => {
+  shutdown.resolve(undefined);
+});
+await shutdown.promise;
 
-sentinel.stop(true);
-inboxScanTarget.stop(true);
+void sentinel.stop(true);
+void inboxScanTarget.stop(true);
 inbox.stop();
-scanTarget.stop(true);
+void scanTarget.stop(true);
 application.stop();

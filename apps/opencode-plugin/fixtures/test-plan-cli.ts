@@ -16,7 +16,7 @@ const server = Bun.serve({
 });
 
 const readyFile = process.env.PLANNOTATOR_READY_FILE;
-if (readyFile) {
+if (readyFile !== undefined && readyFile !== "") {
   appendFileSync(
     readyFile,
     `${JSON.stringify({
@@ -30,17 +30,17 @@ if (readyFile) {
 
 if (process.env.PLANNOTATOR_TEST_CLI_MODE === "fail-after-ready") {
   setTimeout(() => {
-    server.stop(true);
+    void server.stop(true);
     console.error("fixture failed after binding");
     process.exit(2);
   }, 300);
 }
 
 const stop = () => {
-  server.stop(true);
+  void server.stop(true);
   process.exit(143);
 };
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 
-await new Promise(() => {});
+await Promise.withResolvers<never>().promise;

@@ -8,11 +8,18 @@ import {
   getAnnotateMessageFeedbackPrompt,
 } from "@plannotator/shared/prompts";
 
+import type { OpenCodeClient } from "./cli-bridge";
+import type { CommandDeps, CommandEvent } from "./commands";
 import { recoverNativeFetchConstructors } from "./fetch-shim";
 import { deliverOpenCodePrompt } from "./prompt-delivery-error";
+import { hasText } from "./values";
 
 export interface EmbeddedPlanReviewInput {
-  client: any;
+  client: NonNullable<
+    Parameters<
+      typeof import("@plannotator/server").startPlannotatorServer
+    >[0]["opencodeClient"]
+  >;
   planContent: string;
   sharingEnabled: boolean;
   shareBaseUrl?: string;
@@ -46,7 +53,7 @@ const loadCommandHandlers = async () => {
 };
 
 export const deliverEmbeddedAnnotateMessagePrompt = async (input: {
-  client: any;
+  client: OpenCodeClient;
   sessionId: string;
   approved: boolean;
   feedback: string;
@@ -66,7 +73,7 @@ export const deliverEmbeddedAnnotateMessagePrompt = async (input: {
     prompt: {
       path: { id: input.sessionId },
       body: {
-        ...(input.agent && { agent: input.agent }),
+        ...(hasText(input.agent) && { agent: input.agent }),
         parts: [{ type: "text", text }],
       },
     },
@@ -96,7 +103,9 @@ export const runEmbeddedPlanReview = async (
     ...(input.sessionBridge === undefined
       ? {}
       : { sessionBridge: input.sessionBridge }),
-    ...(input.opencodeToolCapable ? { opencodeToolCapable: true } : {}),
+    ...(input.opencodeToolCapable === true
+      ? { opencodeToolCapable: true }
+      : {}),
     onReady: async (url, isRemote, port) => {
       await handleServerReady(url, isRemote, port);
       input.logReady(url, isRemote, port);
@@ -125,16 +134,8 @@ export const runEmbeddedPlanReview = async (
 
 export const handleEmbeddedCommand = async (
   command: string,
-  event: any,
-  deps: {
-    client: any;
-    htmlContent: string;
-    reviewHtmlContent: string;
-    getSharingEnabled: () => Promise<boolean>;
-    getShareBaseUrl: () => string | undefined;
-    getPasteApiUrl: () => string | undefined;
-    directory?: string;
-  }
+  event: CommandEvent,
+  deps: CommandDeps
 ): Promise<{
   approved?: boolean;
   feedback?: string | null;

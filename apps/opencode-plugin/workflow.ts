@@ -1,4 +1,5 @@
 import { normalizeEditPermission } from "./plan-mode";
+import { hasText } from "./values";
 
 export type WorkflowMode =
   | "manual"
@@ -29,22 +30,24 @@ const WORKFLOWS = new Set<WorkflowMode>([
 const RUNTIMES = new Set<RuntimeMode>(["auto", "embedded", "cli"]);
 const DEFAULT_WORKFLOW: WorkflowMode = "plan-agent";
 const DEFAULT_RUNTIME: RuntimeMode = "auto";
-const DEFAULT_PLANNING_AGENTS = ["plan"];
 const BUILTIN_PLAN_AGENT = "plan";
 
+type Permissions = Record<string, unknown> & {
+  edit?: string | Record<string, string>;
+};
 interface AgentConfig {
   mode?: string;
-  permission?: Record<string, any>;
-  [key: string]: any;
+  permission?: Permissions;
+  [key: string]: unknown;
 }
 
-interface OpenCodeConfig {
+export interface OpenCodeConfig {
   experimental?: {
     primary_tools?: unknown;
-    [key: string]: any;
+    [key: string]: unknown;
   };
   agent?: Record<string, AgentConfig | undefined>;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export const normalizeWorkflowOptions = (
@@ -52,9 +55,8 @@ export const normalizeWorkflowOptions = (
 ): NormalizedWorkflowOptions => {
   const rawWorkflow =
     typeof rawOptions?.workflow === "string" ? rawOptions.workflow.trim() : "";
-  const workflow = WORKFLOWS.has(rawWorkflow as WorkflowMode)
-    ? (rawWorkflow as WorkflowMode)
-    : DEFAULT_WORKFLOW;
+  const workflow =
+    [...WORKFLOWS].find((mode) => mode === rawWorkflow) ?? DEFAULT_WORKFLOW;
 
   const planningAgents = normalizePlanningAgents(rawOptions?.planningAgents);
   const runtime = normalizeRuntime(rawOptions?.runtime);
@@ -66,14 +68,12 @@ export const normalizeWorkflowOptions = (
   };
 };
 
-function normalizeRuntime(value: unknown): RuntimeMode {
+const normalizeRuntime = (value: unknown): RuntimeMode => {
   const rawRuntime = typeof value === "string" ? value.trim() : "";
-  return RUNTIMES.has(rawRuntime as RuntimeMode)
-    ? (rawRuntime as RuntimeMode)
-    : DEFAULT_RUNTIME;
-}
+  return [...RUNTIMES].find((mode) => mode === rawRuntime) ?? DEFAULT_RUNTIME;
+};
 
-function normalizePlanningAgents(value: unknown): string[] {
+const normalizePlanningAgents = (value: unknown): string[] => {
   const seen = new Set<string>();
   const agents: string[] = [BUILTIN_PLAN_AGENT];
   seen.add(BUILTIN_PLAN_AGENT);
@@ -95,7 +95,7 @@ function normalizePlanningAgents(value: unknown): string[] {
   }
 
   return agents;
-}
+};
 
 const normalizePrimaryTools = (value: unknown): string[] => {
   if (!Array.isArray(value)) {
@@ -122,13 +122,13 @@ const normalizePrimaryTools = (value: unknown): string[] => {
 export const isPlanningAgent = (
   agentName: string | undefined,
   options: NormalizedWorkflowOptions
-): boolean => !!agentName && options.planningAgentSet.has(agentName);
+): boolean => hasText(agentName) && options.planningAgentSet.has(agentName);
 
 /** A planning agent reviews plans; only non-planning agents receive an implementation handoff. */
 export const shouldStartImplementationForAgent = (
   agentName: string | undefined,
   options: NormalizedWorkflowOptions
-): boolean => !!agentName && !isPlanningAgent(agentName, options);
+): boolean => hasText(agentName) && !isPlanningAgent(agentName, options);
 
 export const shouldRegisterSubmitPlan = (
   options: NormalizedWorkflowOptions
@@ -158,7 +158,7 @@ export const shouldInjectGenericPlanReminder = (
   if (options.workflow !== "all-agents") {
     return false;
   }
-  if (!agentName || isSubagent) {
+  if (!hasText(agentName) || isSubagent) {
     return false;
   }
   if (agentName === "build") {
@@ -227,10 +227,10 @@ export const applyWorkflowConfig = (
   }
 };
 
-function allowPlanningAgent(
+const allowPlanningAgent = (
   opencodeConfig: OpenCodeConfig,
   agentName: string
-): void {
+): void => {
   const agent = ensureAgentConfig(opencodeConfig, agentName);
   const permission = ensurePermission(agent);
   permission.submit_plan = "allow";
@@ -238,15 +238,15 @@ function allowPlanningAgent(
     ...normalizeEditPermission(permission.edit),
     "*.md": "allow",
   };
-}
+};
 
-function denySubmitPlan(
+const denySubmitPlan = (
   opencodeConfig: OpenCodeConfig,
   agentName: string
-): void {
+): void => {
   const agent = ensureAgentConfig(opencodeConfig, agentName);
   ensurePermission(agent).submit_plan = "deny";
-}
+};
 
 const normalizeAgentLookupKey = (value: string): string =>
   value
@@ -254,10 +254,10 @@ const normalizeAgentLookupKey = (value: string): string =>
     .trim()
     .toLowerCase();
 
-function resolveAgentConfigKey(
+const resolveAgentConfigKey = (
   opencodeConfig: OpenCodeConfig,
   agentName: string
-): string {
+): string => {
   opencodeConfig.agent ??= {};
 
   if (Object.hasOwn(opencodeConfig.agent, agentName)) {
@@ -279,12 +279,12 @@ function resolveAgentConfigKey(
   }
 
   return agentName;
-}
+};
 
-function ensureAgentConfig(
+const ensureAgentConfig = (
   opencodeConfig: OpenCodeConfig,
   agentName: string
-): AgentConfig {
+): AgentConfig => {
   opencodeConfig.agent ??= {};
   const resolvedAgentName = resolveAgentConfigKey(opencodeConfig, agentName);
   let existing = opencodeConfig.agent[resolvedAgentName];
@@ -293,9 +293,9 @@ function ensureAgentConfig(
     opencodeConfig.agent[resolvedAgentName] = existing;
   }
   return existing;
-}
+};
 
-function ensurePermission(agent: AgentConfig): Record<string, any> {
+const ensurePermission = (agent: AgentConfig): Permissions => {
   if (
     !agent.permission ||
     typeof agent.permission !== "object" ||
@@ -304,15 +304,15 @@ function ensurePermission(agent: AgentConfig): Record<string, any> {
     agent.permission = {};
   }
   return agent.permission;
-}
+};
 
-function isPrimaryCapableAgent(
+const isPrimaryCapableAgent = (
   agent: AgentConfig,
   allowSubagents: boolean
-): boolean {
+): boolean => {
   const mode = typeof agent.mode === "string" ? agent.mode : "all";
   if (mode === "subagent") {
     return allowSubagents;
   }
-  return mode === "primary" || mode === "all" || !agent.mode;
-}
+  return mode === "primary" || mode === "all" || !hasText(agent.mode);
+};

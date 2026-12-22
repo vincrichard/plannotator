@@ -7,6 +7,7 @@ import { DEFAULT_PLAN_ANSWERED_PROMPT } from "@plannotator/shared/prompts";
 
 import { getPlanBackingPath } from "./plan-edits";
 import { executeSubmitPlan } from "./submit-plan-executor";
+import { runInOrder, rejection } from "./test-utils";
 import { normalizeWorkflowOptions } from "./workflow";
 
 const originalDataDir = process.env.PLANNOTATOR_DATA_DIR;
@@ -29,13 +30,37 @@ const prepareDataDir = (): void => {
   process.env.PLANNOTATOR_DATA_DIR = dir;
 };
 
+const run = async (answersOnly?: boolean) =>
+  await executeSubmitPlan(
+    {
+      edits: [{ start: 1, content: "# Plan\n\nShip it" }],
+      invokingAgent: "plan",
+      sessionId: "session-answers",
+      directory: "/workspace/example",
+      workflowOptions: normalizeWorkflowOptions(undefined),
+    },
+    {
+      reviewPlan: async () =>
+        await Promise.resolve({
+          approved: false,
+          feedback: "## Answers to your questions",
+          ...(answersOnly === undefined ? {} : { answersOnly }),
+        }),
+      resolveTargetAgent: async () => {},
+      sendApprovalHandoff: async () => {},
+    }
+  );
+
 describe("executeSubmitPlan", () => {
   test("supports hosts without cancellation signals", async () => {
     prepareDataDir();
-    const reviewPlan = mock(async () => ({
-      approved: false,
-      feedback: "Add tests",
-    }));
+    const reviewPlan = mock(
+      async () =>
+        await Promise.resolve({
+          approved: false,
+          feedback: "Add tests",
+        })
+    );
 
     const result = await executeSubmitPlan(
       {
@@ -67,25 +92,6 @@ describe("executeSubmitPlan", () => {
     // What regresses: the agent is told its plan "was not approved" when the
     // reviewer only answered its questions.
     prepareDataDir();
-    const run = (answersOnly?: boolean) =>
-      executeSubmitPlan(
-        {
-          edits: [{ start: 1, content: "# Plan\n\nShip it" }],
-          invokingAgent: "plan",
-          sessionId: "session-answers",
-          directory: "/workspace/example",
-          workflowOptions: normalizeWorkflowOptions(undefined),
-        },
-        {
-          reviewPlan: async () => ({
-            approved: false,
-            feedback: "## Answers to your questions",
-            ...(answersOnly === undefined ? {} : { answersOnly }),
-          }),
-          resolveTargetAgent: async () => {},
-          sendApprovalHandoff: async () => {},
-        }
-      );
 
     const answered = await run(true);
     const answeredOpening = DEFAULT_PLAN_ANSWERED_PROMPT.slice(
@@ -99,10 +105,10 @@ describe("executeSubmitPlan", () => {
     // The line-numbered plan still follows, for the targeted-edit resubmit.
     expect(answered).toContain("1| # Plan");
 
-    for (const flag of [undefined, false]) {
+    await runInOrder([undefined, false], async (flag) => {
       const denied = await run(flag);
       expect(denied.startsWith("YOUR PLAN WAS NOT APPROVED.")).toBe(true);
-    }
+    });
   });
 
   test("cleans up approved plans and sends implementation handoff", async () => {
@@ -119,8 +125,9 @@ describe("executeSubmitPlan", () => {
         workflowOptions: normalizeWorkflowOptions(undefined),
       },
       {
-        reviewPlan: async () => ({ approved: true, agentSwitch: "build" }),
-        resolveTargetAgent: async () => "build",
+        reviewPlan: async () =>
+          await Promise.resolve({ approved: true, agentSwitch: "build" }),
+        resolveTargetAgent: async () => await Promise.resolve("build"),
         sendApprovalHandoff,
       }
     );
@@ -147,9 +154,8 @@ describe("executeSubmitPlan", () => {
         workflowOptions: normalizeWorkflowOptions(undefined),
       },
       {
-        reviewPlan: async () => {
-          throw new Error("browser unavailable");
-        },
+        reviewPlan: async () =>
+          await Promise.reject(new Error("browser unavailable")),
         resolveTargetAgent: async () => {},
         sendApprovalHandoff: async () => {},
       }
@@ -180,13 +186,13 @@ describe("executeSubmitPlan", () => {
       {
         reviewPlan: async () => {
           controller.abort(reason);
-          throw reason;
+          return await Promise.reject(reason);
         },
         resolveTargetAgent: async () => {},
         sendApprovalHandoff: async () => {},
       }
     );
 
-    await expect(execution).rejects.toBe(reason);
+    expect(await rejection(execution)).toBe(reason);
   });
 });

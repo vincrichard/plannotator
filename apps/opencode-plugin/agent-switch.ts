@@ -1,5 +1,6 @@
 import { supportsSwitchAgent, supportsSwitchModel } from "./v2-client";
 import type { V2ContextLike } from "./v2-client";
+import { hasText, isCatchable } from "./values";
 
 /** OpenCode's durable model selection associated with an agent. */
 export interface OpenCodeAgentModel {
@@ -34,7 +35,7 @@ export const resolveTargetAgent = (
   agentSwitch?: string
 ): string | undefined => {
   const trimmed = agentSwitch?.trim();
-  return trimmed && trimmed !== "disabled" ? trimmed : undefined;
+  return hasText(trimmed) && trimmed !== "disabled" ? trimmed : undefined;
 };
 
 const warnAgentUnavailable = (
@@ -61,8 +62,10 @@ const warnAgentUnavailable = (
     const result = client.tui?.showToast?.({
       body: { title: "Plannotator", message, variant: "warning" },
     });
-    if (result && typeof (result as Promise<unknown>).catch === "function") {
-      (result as Promise<unknown>).catch(() => {});
+    if (isCatchable(result)) {
+      result.catch(() => {
+        // Toast delivery is best-effort.
+      });
     }
   } catch {
     // Toast delivery is best-effort.
@@ -76,7 +79,7 @@ export const resolveValidatedTargetAgent = async (input: {
   delivery?: AgentSwitchDelivery;
 }): Promise<string | undefined> => {
   const targetAgent = resolveTargetAgent(input.targetAgent);
-  if (!targetAgent) {
+  if (!hasText(targetAgent)) {
     return undefined;
   }
 
@@ -124,13 +127,12 @@ export const switchV2SessionAgent = async (input: {
       console.error(message);
     });
   const targetAgent = resolveTargetAgent(input.requestedAgent);
-  if (!targetAgent) {
+  if (!hasText(targetAgent)) {
     return undefined;
   }
 
-  const selected = (await input.getAgents()).find(
-    (agent) => agent.name === targetAgent
-  );
+  const agents = await input.getAgents();
+  const selected = agents.find((agent) => agent.name === targetAgent);
   if (!selected) {
     warn(
       `[Plannotator] Configured OpenCode agent "${targetAgent}" is not available; ` +
@@ -139,7 +141,7 @@ export const switchV2SessionAgent = async (input: {
     return undefined;
   }
 
-  if (!supportsSwitchAgent(input.ctx)) {
+  if (!supportsSwitchAgent(input.ctx) || !input.ctx.session?.switchAgent) {
     warn(
       "[Plannotator] This OpenCode 2 host does not expose agent switching to plugins; " +
         "approving the plan without switching agents."
@@ -148,7 +150,7 @@ export const switchV2SessionAgent = async (input: {
   }
 
   try {
-    await input.ctx.session!.switchAgent!({
+    await input.ctx.session.switchAgent({
       sessionID: input.sessionID,
       agent: targetAgent,
     });
@@ -164,7 +166,7 @@ export const switchV2SessionAgent = async (input: {
     return targetAgent;
   }
 
-  if (!supportsSwitchModel(input.ctx)) {
+  if (!supportsSwitchModel(input.ctx) || !input.ctx.session?.switchModel) {
     warn(
       `[Plannotator] Switched the OpenCode session to "${targetAgent}", but this host cannot ` +
         "select its configured model."
@@ -173,7 +175,7 @@ export const switchV2SessionAgent = async (input: {
   }
 
   try {
-    await input.ctx.session!.switchModel!({
+    await input.ctx.session.switchModel({
       sessionID: input.sessionID,
       model: selected.model,
     });

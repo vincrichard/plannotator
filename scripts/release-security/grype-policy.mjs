@@ -1,5 +1,15 @@
 import { readFile, writeFile } from "node:fs/promises";
 
+import {
+  compare,
+  fail,
+  field,
+  isArray,
+  isObject,
+  parseArgs,
+  requireObject,
+} from "./validation.mjs";
+
 export const MAX_DATABASE_AGE_HOURS = 120;
 export const SUPPORTED_DATABASE_SCHEMA = 6;
 export const OPENVEX_CONTEXT = "https://openvex.dev/ns/v0.2.0";
@@ -12,17 +22,8 @@ const VALID_JUSTIFICATIONS = new Set([
   "inline_mitigations_already_exist",
 ]);
 
-const fail = (message) => {
-  throw new Error(message);
-};
-
-const requireObject = (value, label) => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    fail(`${label} must be an object`);
-  }
-  return value;
-};
-
+/** @param {unknown} value - Value to validate.
+ * @param {string} label - Field name used in validation errors. */
 const requireString = (value, label) => {
   if (typeof value !== "string" || value.trim() === "") {
     fail(`${label} must be a non-empty string`);
@@ -30,15 +31,18 @@ const requireString = (value, label) => {
   return value;
 };
 
+/** @param {unknown} value - Value to validate.
+ * @param {string} label - Field name in errors. */
 const parseTimestamp = (value, label) => {
-  requireString(value, label);
-  const milliseconds = Date.parse(value);
+  const milliseconds = Date.parse(requireString(value, label));
   if (!Number.isFinite(milliseconds)) {
     fail(`${label} must be an ISO-8601 timestamp`);
   }
   return milliseconds;
 };
 
+/** @param {unknown} value - Value to validate.
+ * @param {string} label - Field name in errors. */
 const parseDate = (value, label) => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
     fail(`${label} must be an ISO date (YYYY-MM-DD)`);
@@ -50,6 +54,7 @@ const parseDate = (value, label) => {
   return milliseconds;
 };
 
+/** @param {unknown} value - Value to validate. */
 const databaseChecksumFromUrl = (value) => {
   const url = new URL(requireString(value, "database status.from"));
   if (
@@ -66,18 +71,19 @@ const databaseChecksumFromUrl = (value) => {
   return checksum;
 };
 
+/** @param {{status:unknown,listing:unknown,check:unknown,now?:Date}} options - Inputs for this operation. */
 export const validateDatabaseEvidence = ({
-  status,
+  status: rawStatus,
   listing,
-  check,
+  check: rawCheck,
   now = new Date(),
 }) => {
-  requireObject(status, "database status");
+  const status = requireObject(rawStatus, "database status");
   if (status.valid !== true) {
     fail("Grype database status is not valid");
   }
   const schema = requireString(status.schemaVersion, "database schemaVersion");
-  if (!new RegExp(`^v${SUPPORTED_DATABASE_SCHEMA}\\.`).test(schema)) {
+  if (!new RegExp(`^v${SUPPORTED_DATABASE_SCHEMA}\\.`, "u").test(schema)) {
     fail(
       `Grype database schema ${schema} is incompatible; expected v${SUPPORTED_DATABASE_SCHEMA}.x`
     );
@@ -95,10 +101,10 @@ export const validateDatabaseEvidence = ({
     );
   }
 
-  if (!Array.isArray(listing) || listing.length === 0) {
+  if (!isArray(listing) || listing.length === 0) {
     fail("Grype database listing is missing or empty");
   }
-  const active = listing.filter((entry) => entry?.status === "active");
+  const active = listing.filter((entry) => field(entry, "status") === "active");
   if (active.length !== 1) {
     fail(
       `Expected exactly one active Grype database listing, found ${active.length}`
@@ -119,7 +125,7 @@ export const validateDatabaseEvidence = ({
     fail("Grype database source and listing checksums do not match");
   }
 
-  requireObject(check, "database update check");
+  const check = requireObject(rawCheck, "database update check");
   const current = requireObject(
     check.currentDB,
     "database update check currentDB"
@@ -146,21 +152,29 @@ export const validateDatabaseEvidence = ({
   };
 };
 
+/** @param {unknown} value - Value to validate. */
 const validateApplicability = (value) => {
   const applicability = requireObject(value, "applicability evidence");
   if (applicability.schemaVersion !== 1) {
     fail("Unsupported applicability evidence schemaVersion");
   }
-  for (const field of ["runtimePackageNames", "developmentOnlyPackageNames"]) {
-    if (
-      !Array.isArray(applicability[field]) ||
-      applicability[field].some((item) => typeof item !== "string")
-    ) {
-      fail(`Applicability evidence ${field} must be a string array`);
+  /** @param {string} key - Property to read. */
+  const names = (key) => {
+    const items = applicability[key];
+    if (!isArray(items)) {
+      fail(`Applicability evidence ${key} must be a string array`);
     }
-  }
-  const runtime = new Set(applicability.runtimePackageNames);
-  const development = new Set(applicability.developmentOnlyPackageNames);
+    return new Set(
+      items.map((item) => {
+        if (typeof item !== "string") {
+          fail(`Applicability evidence ${key} must be a string array`);
+        }
+        return item;
+      })
+    );
+  };
+  const runtime = names("runtimePackageNames");
+  const development = names("developmentOnlyPackageNames");
   for (const name of runtime) {
     if (development.has(name)) {
       fail(`Package is both runtime and development-only: ${name}`);
@@ -169,7 +183,9 @@ const validateApplicability = (value) => {
   return { applicability, runtime, development };
 };
 
-const findingIdentity = (match) => {
+/** @param {unknown} value - Value to validate. */
+const findingIdentity = (value) => {
+  const match = requireObject(value, "Grype match");
   const artifact = requireObject(match.artifact, "Grype match artifact");
   const vulnerability = requireObject(
     match.vulnerability,
@@ -180,18 +196,32 @@ const findingIdentity = (match) => {
   const version = requireString(artifact.version, `artifact version for ${id}`);
   const purl = requireString(artifact.purl, `artifact purl for ${id}`);
   const severity = requireString(vulnerability.severity, `severity for ${id}`);
-  if (!Array.isArray(vulnerability.fix?.versions)) {
+  const { fix } = vulnerability;
+  if (!isObject(fix) || !isArray(fix.versions)) {
     fail(`fix versions for ${id} must be an array`);
   }
-  if (!Array.isArray(vulnerability.knownExploited ?? [])) {
+  const knownExploited = vulnerability.knownExploited ?? [];
+  if (!isArray(knownExploited)) {
     fail(`knownExploited for ${id} must be an array`);
   }
-  if (!Array.isArray(match.relatedVulnerabilities ?? [])) {
+  const relatedVulnerabilities = match.relatedVulnerabilities ?? [];
+  if (!isArray(relatedVulnerabilities)) {
     fail(`relatedVulnerabilities for ${id} must be an array`);
   }
-  return { artifact, vulnerability, id, name, version, purl, severity };
+  return {
+    relatedVulnerabilities,
+    knownExploited,
+    fix: { state: fix.state, versions: fix.versions },
+    id,
+    name,
+    version,
+    purl,
+    severity,
+  };
 };
 
+/** @param {unknown} document - Optional OpenVEX document.
+ * @param {Date} now - Time of the policy evaluation. */
 const validateOpenVex = (document, now) => {
   if (document === null || document === undefined) {
     return [];
@@ -203,10 +233,14 @@ const validateOpenVex = (document, now) => {
   requireString(vex["@id"], "OpenVEX @id");
   requireString(vex.author, "OpenVEX author");
   parseTimestamp(vex.timestamp, "OpenVEX timestamp");
-  if (!Number.isInteger(vex.version) || vex.version < 1) {
+  if (
+    typeof vex.version !== "number" ||
+    !Number.isInteger(vex.version) ||
+    vex.version < 1
+  ) {
     fail("OpenVEX version must be a positive integer");
   }
-  if (!Array.isArray(vex.statements) || vex.statements.length === 0) {
+  if (!isArray(vex.statements) || vex.statements.length === 0) {
     fail("An OpenVEX exception document must contain at least one statement");
   }
 
@@ -224,7 +258,7 @@ const validateOpenVex = (document, now) => {
     if (vulnerability["@id"] !== undefined) {
       requireString(vulnerability["@id"], `${label} vulnerability @id`);
     }
-    if (!Array.isArray(statement.products) || statement.products.length !== 1) {
+    if (!isArray(statement.products) || statement.products.length !== 1) {
       fail(
         `${label} must name exactly one product; broad exceptions are forbidden`
       );
@@ -237,7 +271,10 @@ const validateOpenVex = (document, now) => {
     if (statement.status !== "not_affected") {
       fail(`${label} status must be not_affected`);
     }
-    if (!VALID_JUSTIFICATIONS.has(statement.justification)) {
+    if (
+      typeof statement.justification !== "string" ||
+      !VALID_JUSTIFICATIONS.has(statement.justification)
+    ) {
       fail(
         `${label} justification is missing or is not an OpenVEX not_affected justification`
       );
@@ -248,10 +285,19 @@ const validateOpenVex = (document, now) => {
       statement.status_notes,
       `${label} status_notes`
     );
+    /** @type {Map<string,string>} */
     const metadata = new Map();
     for (const line of statusNotes.split("\n")) {
-      const match = line.match(/^plannotator-(owner|evidence|expires): (.+)$/u);
-      if (!match || metadata.has(match[1])) {
+      const match =
+        /^plannotator-(?<key>owner|evidence|expires): (?<value>.+)$/u.exec(
+          line
+        );
+      if (
+        !match ||
+        match[1] === undefined ||
+        match[2] === undefined ||
+        metadata.has(match[1])
+      ) {
         fail(
           `${label} status_notes must contain exactly one owner, evidence, and expires line`
         );
@@ -295,39 +341,45 @@ const validateOpenVex = (document, now) => {
   });
 };
 
+/** @param {ReturnType<typeof findingIdentity>} match - Validated finding. */
 const aliasesFor = (match) => {
-  const aliases = new Set([match.vulnerability.id]);
-  for (const related of match.relatedVulnerabilities ?? []) {
-    if (typeof related?.id === "string") {
+  const aliases = new Set([match.id]);
+  for (const related of match.relatedVulnerabilities) {
+    if (isObject(related) && typeof related.id === "string") {
       aliases.add(related.id);
     }
   }
-  for (const exploited of match.vulnerability.knownExploited ?? []) {
-    if (typeof exploited?.cve === "string") {
+  for (const exploited of match.knownExploited) {
+    if (isObject(exploited) && typeof exploited.cve === "string") {
       aliases.add(exploited.cve);
     }
   }
   return aliases;
 };
 
+/** @param {ReturnType<typeof findingIdentity>} match - Validated finding. */
 const isKev = (match) => {
-  if ((match.vulnerability.knownExploited ?? []).length > 0) {
+  if (match.knownExploited.length > 0) {
     return true;
   }
-  return (match.relatedVulnerabilities ?? []).some(
-    (related) => (related?.knownExploited ?? []).length > 0
-  );
+  return match.relatedVulnerabilities.some((related) => {
+    const exploited = field(related, "knownExploited");
+    return isArray(exploited) && exploited.length > 0;
+  });
 };
 
+/** @param {ReturnType<typeof findingIdentity>} match - Validated finding.
+ * @param {ReturnType<typeof validateOpenVex>} exceptions - Validated exception statements. */
 const exceptionFor = (match, exceptions) => {
   const aliases = aliasesFor(match);
   return exceptions.find(
     (exception) =>
       aliases.has(exception.vulnerabilityId) &&
-      exception.productId === match.artifact.purl
+      exception.productId === match.purl
   );
 };
 
+/** @param {Parameters<typeof validateDatabaseEvidence>[0] & {scan:unknown,applicability:unknown,vex?:unknown,grypeVersion:string|undefined}} options - Inputs for this operation. */
 export const evaluatePolicy = ({
   scan,
   status,
@@ -342,9 +394,8 @@ export const evaluatePolicy = ({
   const { runtime, development } = validateApplicability(applicability);
   const document = requireObject(scan, "Grype scan evidence");
   if (
-    !Array.isArray(document.matches) ||
-    (document.ignoredMatches !== undefined &&
-      !Array.isArray(document.ignoredMatches))
+    !isArray(document.matches) ||
+    (document.ignoredMatches !== undefined && !isArray(document.ignoredMatches))
   ) {
     fail(
       "Grype scan evidence must contain matches and, when present, an ignoredMatches array"
@@ -352,7 +403,7 @@ export const evaluatePolicy = ({
   }
   if ((document.ignoredMatches ?? []).length > 0) {
     fail(
-      `Grype scan suppressed ${document.ignoredMatches.length} match(es); scanner-side ignores are forbidden`
+      `Grype scan suppressed ${document.ignoredMatches?.length} match(es); scanner-side ignores are forbidden`
     );
   }
   const descriptor = requireObject(
@@ -363,7 +414,7 @@ export const evaluatePolicy = ({
     fail(`Grype scan descriptor must identify grype ${grypeVersion}`);
   }
   const scanDatabase = requireObject(
-    descriptor.db?.status,
+    field(descriptor.db, "status"),
     "Grype scan database status"
   );
   if (
@@ -379,18 +430,18 @@ export const evaluatePolicy = ({
   const matchedExceptions = new Set();
   const findings = document.matches.map((match) => {
     const identity = findingIdentity(match);
-    const applicabilityClass = runtime.has(identity.name)
-      ? "runtime"
-      : development.has(identity.name)
-        ? "development-only"
-        : "unknown";
+    let applicabilityClass = "unknown";
+    if (runtime.has(identity.name)) {
+      applicabilityClass = "runtime";
+    } else if (development.has(identity.name)) {
+      applicabilityClass = "development-only";
+    }
     const confidence =
       applicabilityClass === "unknown" ? "unknown" : "conservative-name-match";
-    const kev = isKev(match);
+    const kev = isKev(identity);
     const fixable =
-      identity.vulnerability.fix.state === "fixed" &&
-      identity.vulnerability.fix.versions.length > 0;
-    const exception = exceptionFor(match, exceptions);
+      identity.fix.state === "fixed" && identity.fix.versions.length > 0;
+    const exception = exceptionFor(identity, exceptions);
     if (exception) {
       matchedExceptions.add(exception);
     }
@@ -408,9 +459,10 @@ export const evaluatePolicy = ({
       blockReasons.push("applicable-fixable-critical");
     }
 
+    const decision = blockReasons.length > 0 ? "block" : "report";
     return {
       vulnerability: identity.id,
-      aliases: [...aliasesFor(match)].sort(),
+      aliases: [...aliasesFor(identity)].toSorted(compare),
       severity: identity.severity,
       package: {
         name: identity.name,
@@ -420,16 +472,11 @@ export const evaluatePolicy = ({
       applicability: applicabilityClass,
       confidence,
       fix: {
-        state: identity.vulnerability.fix.state,
-        versions: identity.vulnerability.fix.versions,
+        state: identity.fix.state,
+        versions: identity.fix.versions,
       },
       cisaKev: kev,
-      decision:
-        blockReasons.length > 0 && !exception
-          ? "block"
-          : exception
-            ? "suppressed"
-            : "report",
+      decision: exception ? "suppressed" : decision,
       blockReasons,
       exception: exception
         ? {
@@ -489,13 +536,14 @@ export const evaluatePolicy = ({
   };
 };
 
+/** @param {ReturnType<typeof evaluatePolicy>} result - Policy evaluation. */
 export const formatSummary = (result) => {
   const lines = [
     "## Release vulnerability policy",
     "",
     `**Decision:** ${result.decision === "accept" ? "ACCEPT" : "REJECT"}`,
     "",
-    `Grype ${result.scanner.version}; database ${result.database.schemaVersion}, built ${result.database.built} (${result.database.ageHours}h old).`,
+    `Grype ${result.scanner.version}; database ${result.database.schemaVersion}, built ${String(result.database.built)} (${result.database.ageHours}h old).`,
     "",
     `Findings: ${result.counts.total} total; ${result.counts.blocked} blocked; ${result.counts.suppressed} suppressed; ${result.counts.high} High; ${result.counts.critical} Critical; ${result.counts.cisaKev} CISA KEV.`,
     "",
@@ -516,27 +564,21 @@ export const formatSummary = (result) => {
   return `${lines.join("\n")}\n`;
 };
 
-const parseArgs = (argv) => {
-  const values = new Map();
-  for (let index = 0; index < argv.length; index += 2) {
-    const key = argv[index];
-    const value = argv[index + 1];
-    if (!key?.startsWith("--") || !value) {
-      fail(`Expected --name value arguments, received: ${argv.join(" ")}`);
-    }
-    values.set(key.slice(2), value);
-  }
-  return values;
-};
-
+/** @param {string|undefined} filePath - Path to read.
+ * @param {string} label - Field name in errors.
+ * @returns {Promise<unknown>} - Decoded JSON. */
 const readJson = async (filePath, label) => {
-  if (!filePath) {
+  if (filePath === undefined || filePath === "") {
     fail(`Missing ${label} path`);
   }
   try {
-    return JSON.parse(await readFile(filePath, "utf-8"));
+    /** @type {unknown} */
+    const result = JSON.parse(await readFile(filePath, "utf-8"));
+    return result;
   } catch (error) {
-    fail(`${label} is missing or malformed: ${error.message}`);
+    return fail(
+      `${label} is missing or malformed: ${error instanceof Error ? error.message : String(error)}`
+    );
   }
 };
 
@@ -552,15 +594,25 @@ const main = async () => {
       args.get("applicability"),
       "applicability evidence"
     ),
-    vex: vexPath ? await readJson(vexPath, "OpenVEX exceptions") : null,
+    vex:
+      vexPath !== undefined && vexPath !== ""
+        ? await readJson(vexPath, "OpenVEX exceptions")
+        : null,
     grypeVersion: args.get("grype-version"),
   });
-  if (!args.get("output") || !args.get("summary")) {
+  const output = args.get("output");
+  const summaryPath = args.get("summary");
+  if (
+    output === undefined ||
+    output === "" ||
+    summaryPath === undefined ||
+    summaryPath === ""
+  ) {
     fail("Missing --output or --summary path");
   }
-  await writeFile(args.get("output"), `${JSON.stringify(result, null, 2)}\n`);
+  await writeFile(output, `${JSON.stringify(result, null, 2)}\n`);
   const summary = formatSummary(result);
-  await writeFile(args.get("summary"), summary);
+  await writeFile(summaryPath, summary);
   console.log(summary);
   if (result.decision !== "accept") {
     process.exitCode = 1;
@@ -568,8 +620,12 @@ const main = async () => {
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((error) => {
-    console.error(`Grype policy evidence error: ${error.message}`);
+  try {
+    await main();
+  } catch (error) {
+    console.error(
+      `Grype policy evidence error: ${error instanceof Error ? error.message : String(error)}`
+    );
     process.exitCode = 1;
-  });
+  }
 }

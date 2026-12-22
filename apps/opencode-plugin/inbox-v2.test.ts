@@ -23,8 +23,7 @@ import {
   expect,
   test,
 } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -60,12 +59,20 @@ import type {
   ScriptedRequest,
   ScriptedTurn,
 } from "../../tests/helpers/scripted-model";
+import packageJson from "./package.json" with { type: "json" };
+import {
+  required,
+  findPlugin,
+  freePort,
+  objectValue,
+  stringValue,
+  runInOrder,
+} from "./test-utils";
+import { hasText, isRecord, parseObject } from "./values";
 
 const opencodeBin = process.env.OPENCODE2_BIN;
 const tarball = process.env.OPENCODE_PLUGIN_TARBALL;
-const packageJson = JSON.parse(
-  readFileSync(path.join(import.meta.dir, "package.json"), "utf-8")
-) as { name: string; version: string };
+
 const AUTH = {
   Authorization: `Basic ${Buffer.from("opencode:plannotator-proof").toString("base64")}`,
 };
@@ -84,29 +91,14 @@ afterAll(() => {
   removeStubbedHtml(stubs);
 });
 afterEach(async () => {
-  for (const host of hosts.splice(0)) {
+  await runInOrder(hosts.splice(0), async (host) => {
     await host.stop();
-  }
+  });
   for (const model of models.splice(0)) {
     model.stop();
   }
-  for (const w of worlds.splice(0)) {
-    await destroyInboxWorld(w);
-  }
+  await runInOrder(worlds.splice(0), destroyInboxWorld);
 });
-
-const freePort = async (): Promise<number> =>
-  await new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = address && typeof address === "object" ? address.port : 0;
-      server.close(() => {
-        resolve(port);
-      });
-    });
-  });
 
 interface OpenCodeEvent {
   type: string;
@@ -116,8 +108,8 @@ interface OpenCodeEvent {
 interface OpenCodeHost {
   url: string;
   events: OpenCodeEvent[];
-  api<T = unknown>(method: string, route: string, body?: unknown): Promise<T>;
-  stop(): Promise<void>;
+  api: (method: string, route: string, body?: unknown) => Promise<unknown>;
+  stop: () => Promise<void>;
 }
 
 /** `opencode2 serve` in the world, with the packed plugin installed through a throwaway registry and the scripted model as its provider. */
@@ -128,7 +120,7 @@ const openOpenCode = async (
   const npmRegistry = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch(request) {
+    fetch(request): Response {
       const { pathname } = new URL(request.url);
       if (decodeURIComponent(pathname.slice(1)) === packageJson.name) {
         return Response.json({
@@ -143,7 +135,7 @@ const openOpenCode = async (
         });
       }
       if (pathname === "/plugin.tgz") {
-        return new Response(Bun.file(path.resolve(tarball!)));
+        return new Response(Bun.file(path.resolve(required(tarball))));
       }
       // The plugin has no runtime dependencies: nothing else is served.
       return new Response("not found", { status: 404 });
@@ -157,7 +149,14 @@ const openOpenCode = async (
     mkdirSync(path.join(xdg, dir), { recursive: true });
   }
   const server = Bun.spawn(
-    [opencodeBin!, "serve", "--hostname", "127.0.0.1", "--port", String(port)],
+    [
+      required(opencodeBin),
+      "serve",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      String(port),
+    ],
     {
       cwd: w.project,
       env: {
@@ -195,11 +194,7 @@ const openOpenCode = async (
   const stderr = new Response(server.stderr).text().catch(() => "");
   const url = `http://127.0.0.1:${port}`;
   const directory = encodeURIComponent(w.project);
-  const api = async <T>(
-    method: string,
-    route: string,
-    body?: unknown
-  ): Promise<T> => {
+  const api: OpenCodeHost["api"] = async (method, route, body) => {
     const response = await fetch(`${url}${route}`, {
       method,
       headers: {
@@ -207,7 +202,7 @@ const openOpenCode = async (
         "x-opencode-directory": directory,
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await response.text();
     if (!response.ok) {
@@ -215,7 +210,8 @@ const openOpenCode = async (
         `${method} ${route} answered ${response.status}: ${text}`
       );
     }
-    return (text ? JSON.parse(text) : null) as T;
+    const value: unknown = text ? JSON.parse(text) : null;
+    return value;
   };
   const events: OpenCodeEvent[] = [];
   const stopEvents = new AbortController();
@@ -226,33 +222,30 @@ const openOpenCode = async (
     if (server.exitCode === null) {
       server.kill("SIGKILL");
     }
-    npmRegistry.stop(true);
+    await npmRegistry.stop(true);
   };
   const host: OpenCodeHost = { url, events, api, stop };
   hosts.push(host);
   try {
     await waitFor(
       "OpenCode 2 to answer",
-      async () =>
-        (await fetch(`${url}/api/info`, { headers: AUTH }).catch(() => null))
-          ?.ok,
+      async () => {
+        const response = await fetch(`${url}/api/info`, {
+          headers: AUTH,
+        }).catch(() => null);
+        return response?.ok;
+      },
       120_000
     );
     await waitFor(
       "the plugin to activate",
       async () => {
-        const listed = await api<{
-          data?: ({ id?: string; status?: string; error?: string } | string)[];
-        }>("GET", "/api/plugin").catch(() => null);
-        const entry = listed?.data?.find((plugin) =>
-          typeof plugin === "string"
-            ? plugin === "plannotator"
-            : plugin.id === "plannotator"
-        );
-        if (entry && typeof entry !== "string" && entry.status === "failed") {
-          throw new Error(`plugin failed: ${entry.error}`);
+        const listed = await api("GET", "/api/plugin").catch(() => null);
+        const entry = findPlugin(listed);
+        if (isRecord(entry) && entry.status === "failed") {
+          throw new Error(`plugin failed: ${String(entry.error)}`);
         }
-        return !!entry;
+        return entry !== undefined;
       },
       PLUGIN_TIMEOUT_MS
     );
@@ -270,15 +263,11 @@ const openOpenCode = async (
         headers: { ...AUTH, "x-opencode-directory": directory },
         signal: stopEvents.signal,
       });
-      const reader = response
-        .body!.pipeThrough(new TextDecoderStream())
-        .getReader();
+      const stream = required(response.body).pipeThrough(
+        new TextDecoderStream()
+      );
       let buffer = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) {
-          return;
-        }
+      for await (const value of stream) {
         buffer += value;
         let cut: number;
         while ((cut = buffer.indexOf("\n\n")) >= 0) {
@@ -293,7 +282,13 @@ const openOpenCode = async (
             continue;
           }
           try {
-            events.push(JSON.parse(data) as OpenCodeEvent);
+            const event = parseObject(data);
+            if (typeof event.type === "string") {
+              events.push({
+                type: event.type,
+                ...(isRecord(event.data) ? { data: event.data } : {}),
+              });
+            }
           } catch {
             // Not an event.
           }
@@ -314,18 +309,19 @@ const knob = (w: InboxWorld, on: boolean): void => {
   );
 };
 
-const newSession = async (host: OpenCodeHost): Promise<string> =>
-  (await host.api<{ data: { id: string } }>("POST", "/api/session", {})).data
-    .id;
+const newSession = async (host: OpenCodeHost): Promise<string> => {
+  const result = objectValue(await host.api("POST", "/api/session", {}));
+  return stringValue(objectValue(result.data).id);
+};
 
 /** The person types into the session (OpenCode's default admission). */
-async function type(
+const type = async (
   host: OpenCodeHost,
   sessionID: string,
   text: string
-): Promise<void> {
+): Promise<void> => {
   await host.api("POST", `/api/session/${sessionID}/prompt`, { text });
-}
+};
 
 const idle = async (host: OpenCodeHost, sessionID: string): Promise<void> => {
   await host.api("POST", `/api/experimental/session/${sessionID}/wait`, {});
@@ -352,12 +348,13 @@ const wakeRows = (
         event.type === "session.inbox.enqueued" &&
         event.data?.sessionID === sessionID
     )
-    .map((event) => (event.data?.item ?? {}) as Record<string, unknown>)
+    .map((event) => event.data?.item)
+    .filter(isRecord)
     .filter((item) => JSON.stringify(item).includes("Plannotator Inbox: "));
 
-function model(
+const model = (
   script: (request: ScriptedRequest) => ScriptedTurn | null
-): ScriptedModel {
+): ScriptedModel => {
   const m = startScriptedModel((request) => {
     if (request.tools.length === 0) {
       return { text: "Refund webhook 409" };
@@ -383,7 +380,7 @@ function model(
   });
   models.push(m);
   return m;
-}
+};
 
 const sentFrom = (
   m: ScriptedModel
@@ -394,13 +391,17 @@ const sentFrom = (
   if (!result) {
     throw new Error("no send_message result reached the model");
   }
-  return JSON.parse(result.text.slice(result.text.indexOf("{")));
+  const sent = parseObject(result.text.slice(result.text.indexOf("{")));
+  return {
+    message_id: stringValue(sent.message_id),
+    thread_id: stringValue(sent.thread_id),
+  };
 };
 
 const toolsOfLastTurn = (m: ScriptedModel): string[] =>
-  m.requests.filter((request) => request.tools.length > 0).at(-1)?.tools ?? [];
+  m.requests.findLast((request) => request.tools.length > 0)?.tools ?? [];
 
-describe.skipIf(!opencodeBin || !tarball)(
+describe.skipIf(!hasText(opencodeBin) || !hasText(tarball))(
   "OpenCode 2 ↔ Plannotator Inbox (the installed package on the real OpenCode 2, a real Inbox)",
   () => {
     test("silent without a registry; no tool with the switch off; with both, the tool carries what the Inbox's /mcp offers", async () => {
@@ -460,16 +461,19 @@ describe.skipIf(!opencodeBin || !tarball)(
         60_000
       );
       await idle(host, session);
-      const sent = m.requests
-        .filter((request) => request.tools.length > 0)
-        .at(-1)!;
+      const sent = required(
+        m.requests.findLast((request) => request.tools.length > 0)
+      );
       expect(sent.tools).toContain("plannotator_inbox");
-      const tool = sent.toolDefinitions.find(
-        (definition) => definition.name === "plannotator_inbox"
-      )!;
-      const actions = (
-        tool.parameters as { properties: { action: { enum: string[] } } }
-      ).properties.action.enum;
+      const tool = required(
+        sent.toolDefinitions.find(
+          (definition) => definition.name === "plannotator_inbox"
+        )
+      );
+      const parameters = objectValue(tool.parameters);
+      const actions = objectValue(
+        objectValue(parameters.properties).action
+      ).enum;
       expect(actions).toContain("send_message");
       expect(tool.description).toContain(
         "Plannotator Inbox: <subject> (<reply id>)"
@@ -499,7 +503,7 @@ describe.skipIf(!opencodeBin || !tarball)(
       await idle(host, session);
       expect(
         systemOf(
-          m.requests.filter((request) => request.tools.length > 0).at(-1)!
+          required(m.requests.findLast((request) => request.tools.length > 0))
         )
       ).toBe(systemOf(sent));
       w.proof(
@@ -526,7 +530,7 @@ describe.skipIf(!opencodeBin || !tarball)(
         ) {
           return { text: "Refactoring.", hold: personTurn.promise };
         }
-        const wake = /^Plannotator Inbox: .* \((msg_[^)]+)\)$/u.exec(
+        const wake = /^Plannotator Inbox: .* \((?<message>msg_[^)]+)\)$/u.exec(
           last.text.split("\n", 1)[0] ?? ""
         );
         if (last.role === "user" && wake) {
@@ -596,34 +600,32 @@ describe.skipIf(!opencodeBin || !tarball)(
       const lines = wake.split("\n");
       expect(lines[0]).toBe(`Plannotator Inbox: ${SUBJECT} (${replyId})`);
       expect(lines[1]).toBe(INBOX_WAKE_INSTRUCTION);
-      const reply = (await thread(w, asked.thread_id)).messages.find(
-        (message) => message.id === replyId
-      )!;
+      const arrival = await thread(w, asked.thread_id);
+      const reply = required(
+        arrival.messages.find((message) => message.id === replyId)
+      );
       expect(wake).toBe(
         inboxWakeText({ id: replyId, subject: SUBJECT, body: reply.body })
       );
       const rows = wakeRows(host, session);
       expect(rows).toHaveLength(1);
-      expect(rows[0].delivery).toBe("queue");
+      expect(required(rows[0]).delivery).toBe("queue");
       w.proof(
-        `OpenCode admitted the wake as ONE row: type ${rows[0].type}, delivery ${rows[0].delivery}; the model received it:\n${wake}\n`
+        `OpenCode admitted the wake as ONE row: type ${String(required(rows[0]).type)}, delivery ${String(required(rows[0]).delivery)}; the model received it:\n${wake}\n`
       );
 
-      const delivered = await waitFor(
-        "the delivery record",
-        async () =>
-          (await thread(w, asked.thread_id)).messages.find(
-            (message) => message.id === replyId
-          )?.delivery
-      );
+      const delivered = await waitFor("the delivery record", async () => {
+        const current = await thread(w, asked.thread_id);
+        return current.messages.find((message) => message.id === replyId)
+          ?.delivery;
+      });
       expect(delivered).toMatchObject({
         state: "delivered",
         host: "opencode",
         session,
       });
-      const row = (await listedThreads(w)).find(
-        (r) => r.thread_id === asked.thread_id
-      );
+      const threads = await listedThreads(w);
+      const row = threads.find((r) => r.thread_id === asked.thread_id);
       expect(row?.sent?.checked_at).toBe(delivered.at);
       w.proof(
         `thread shows: Delivered to OpenCode, ${delivered.at} (reply.delivery ${JSON.stringify(delivered)})`
@@ -657,7 +659,8 @@ describe.skipIf(!opencodeBin || !tarball)(
             event.data?.sessionID === session
         )
       ).toEqual([]);
-      const answered = (await thread(w, asked.thread_id)).messages.at(-1);
+      const finalThread = await thread(w, asked.thread_id);
+      const answered = finalThread.messages.at(-1);
       expect(answered?.author).toMatchObject({ kind: "agent", session });
       w.proof(
         `a prompt typed into the wake's turn took it over: 1 wake row, 0 interrupts; the wake's answer (reply_to ${replyId}) landed in the thread: Replied`
@@ -742,7 +745,8 @@ describe.skipIf(!opencodeBin || !tarball)(
       expect(wakeRequests(m)).toHaveLength(1);
       expect(wakeRows(b, session)).toHaveLength(1);
       expect(wakeRows(a, session)).toEqual([]);
-      const delivered = (await thread(w, asked.thread_id)).messages.find(
+      const current = await thread(w, asked.thread_id);
+      const delivered = current.messages.find(
         (message) => message.id === replyId
       )?.delivery;
       expect(delivered).toMatchObject({

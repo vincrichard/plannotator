@@ -5,14 +5,7 @@
  * the same path still arrives, so the test cannot pass by never prompting.
  */
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -21,6 +14,7 @@ import {
   stubHookDistHtml,
 } from "../../tests/helpers/hook-dist-stub";
 import { handleCliCommand } from "./cli-bridge";
+import { waitForValue } from "./test-utils";
 
 const ENTRY = path.resolve(import.meta.dir, "../hook/server/index.ts");
 const roots: string[] = [];
@@ -58,8 +52,8 @@ const runAnnotate = async (body: Record<string, unknown>) => {
       }),
     },
     session: {
-      prompt: mock(async (_input: unknown) => ({})),
-      messages: mock(async () => ({ data: [] })),
+      prompt: mock(async (_input: unknown) => await Promise.resolve({})),
+      messages: mock(async () => await Promise.resolve({ data: [] })),
     },
   };
   const saved = {
@@ -80,19 +74,14 @@ const runAnnotate = async (body: Record<string, unknown>) => {
       cwd: root,
       rawArgs: "notes.md",
     });
-    const deadline = Date.now() + 20_000;
-    let url: string | undefined;
-    while (!url && Date.now() < deadline) {
-      url = logs
-        .map((m) => /Open annotation UI: (\S+)/u.exec(m)?.[1])
-        .find(Boolean);
-      if (!url) {
-        await Bun.sleep(50);
-      }
-    }
-    if (!url) {
-      throw new Error(`no session URL; logs: ${logs.join(" | ")}`);
-    }
+    const url = await waitForValue(
+      () =>
+        logs
+          .map((m) => /Open annotation UI: (?<url>\S+)/u.exec(m)?.[1])
+          .find(Boolean),
+      20_000,
+      50
+    );
     const res = await fetch(new URL("/api/feedback", url), {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -109,7 +98,7 @@ const runAnnotate = async (body: Record<string, unknown>) => {
       ["PLANNOTATOR_AI", saved.ai],
     ] as const) {
       if (env === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
         process.env[key] = env;
       }

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 /**
  * The Inbox's worst case: a throwaway Inbox filled with the data that broke
  * the window in the stress test of 2026-10-12 (/tmp/break-ui-inbox, the fix
@@ -29,8 +30,6 @@
  *   PLANNOTATOR_DATA_DIR=/tmp/inbox-worst/data HOME=/tmp/inbox-worst PLANNOTATOR_INBOX_CONNECT=0 \
  *     .local/plannotator inbox --background
  */
-
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -39,8 +38,8 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { deflateSync } from "node:zlib";
+import nodePath from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 
 import { FIXTURE_V1_LOCAL } from "../packages/core/guide-format-fixtures";
 import { extractDirName, extractRepoName } from "../packages/core/project";
@@ -57,6 +56,9 @@ import {
 import { INBOX_BRIDGE_POLL_PATH } from "../packages/shared/inbox/connection";
 import { InboxStore } from "../packages/shared/inbox/store";
 import { refuseRealDataDir } from "../tests/helpers/real-data-dir";
+import { hasText, required, record, pollWhile } from "./values";
+
+const { dirname, join, resolve } = nodePath;
 
 interface Agent {
   kind: "agent";
@@ -164,18 +166,27 @@ const METRICS_TABLE = [
   "| Asia Pacific | 455,020 | 9,912 | 2.18% | 731 ms | processor timeouts in ap-southeast-2 |",
 ].join("\n");
 
+const chunk = (type: string, data: Buffer) => {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+};
+
 /** A solid-striped PNG of `width` by `height` (a tall phone screenshot): stripes every 120 px so a crop shows. */
+const palette = [
+  [99, 102, 241],
+  [236, 239, 244],
+  [16, 185, 129],
+] as const;
 export const stripedPng = (width: number, height: number): Buffer => {
   const row = width * 3 + 1;
   const raw = Buffer.alloc(row * height);
   for (let y = 0; y < height; y += 1) {
     const band = Math.floor(y / 120) % 3;
-    const [r, g, b] =
-      band === 0
-        ? [99, 102, 241]
-        : band === 1
-          ? [236, 239, 244]
-          : [16, 185, 129];
+    const [r, g, b] = required(palette[band]);
     raw[y * row] = 0;
     for (let x = 0; x < width; x += 1) {
       const at = y * row + 1 + x * 3;
@@ -184,14 +195,6 @@ export const stripedPng = (width: number, height: number): Buffer => {
       raw[at + 2] = b;
     }
   }
-  const chunk = (type: string, data: Buffer) => {
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
-    const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(crc32(body));
-    return Buffer.concat([length, body, crc]);
-  };
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
@@ -206,26 +209,6 @@ export const stripedPng = (width: number, height: number): Buffer => {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 };
-
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n += 1) {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) {
-      c = c & 1 ? 0xed_b8_83_20 ^ (c >>> 1) : c >>> 1;
-    }
-    table[n] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(bytes: Buffer): number {
-  let c = 0xff_ff_ff_ff;
-  for (const byte of bytes) {
-    c = (CRC_TABLE[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
-  }
-  return (c ^ 0xff_ff_ff_ff) >>> 0;
-}
 
 /** A git repository at `src/<folder>` (a project root, as an agent's project_path resolves). */
 const repo = (src: string, folder: string): string => {
@@ -293,20 +276,31 @@ export const seedWorstCase = async (options: {
       minute
     );
 
-  const roots = Object.fromEntries(
-    Object.entries(WORST_CASE_FOLDERS).map(([role, folder]) => [
-      role,
-      repo(src, folder),
-    ])
-  ) as Record<keyof typeof WORST_CASE_FOLDERS, string>;
+  const roots = {
+    japanese: repo(src, WORST_CASE_FOLDERS.japanese),
+    arabic: repo(src, WORST_CASE_FOLDERS.arabic),
+    vietnamese: repo(src, WORST_CASE_FOLDERS.vietnamese),
+    russian: repo(src, WORST_CASE_FOLDERS.russian),
+    apiWork: repo(src, WORST_CASE_FOLDERS.apiWork),
+    apiHome: repo(src, WORST_CASE_FOLDERS.apiHome),
+    long: repo(src, WORST_CASE_FOLDERS.long),
+    billing: repo(src, WORST_CASE_FOLDERS.billing),
+  };
   const project = (root: string) =>
     store.ensureProject({
       root,
       name: extractRepoName(root) ?? extractDirName(root) ?? "project",
     });
-  const ids = Object.fromEntries(
-    Object.entries(roots).map(([role, root]) => [role, project(root).id])
-  ) as Record<keyof typeof WORST_CASE_FOLDERS, string>;
+  const ids = {
+    japanese: project(roots.japanese).id,
+    arabic: project(roots.arabic).id,
+    vietnamese: project(roots.vietnamese).id,
+    russian: project(roots.russian).id,
+    apiWork: project(roots.apiWork).id,
+    apiHome: project(roots.apiHome).id,
+    long: project(roots.long).id,
+    billing: project(roots.billing).id,
+  };
   // A message with no thread name and no reply_to joins its session's open
   // thread: each such message gets a session of its own, so it starts its own.
   let sessions = 0;
@@ -322,10 +316,11 @@ export const seedWorstCase = async (options: {
     } = {}
   ) => {
     tick();
-    const own =
-      extra.thread || extra.reply_to
-        ? author
-        : { ...author, session: `${author.session}_${++sessions}` };
+    let own = author;
+    if (!hasText(extra.thread) && !hasText(extra.reply_to)) {
+      sessions += 1;
+      own = { ...author, session: `${author.session}_${sessions}` };
+    }
     return store.sendMessage({
       project_id: ids[projectRole],
       author: own,
@@ -334,18 +329,16 @@ export const seedWorstCase = async (options: {
     }).message;
   };
 
-  const threads = {} as Record<WorstCaseThread, string>;
-
   // Last year's thread and one from September this year: "Sep 2" must not sort under "Sep 10" as this year's.
   at(new Date(today.getFullYear() - 1, 8, 2, 16, 40));
-  threads.lastYear = send(
+  const lastYearThread = send(
     "billing",
     CLAUDE,
     "The ledger export from last year is archived in `exports/2025`. Nothing to do.",
     { subject: "Ledger export archived (last year)" }
   ).thread_id;
   at(new Date(today.getFullYear(), 8, 10, 9, 15));
-  threads.thisYear = send(
+  const thisYearThread = send(
     "billing",
     PI,
     "September close is done; the ledger balances.",
@@ -360,7 +353,7 @@ export const seedWorstCase = async (options: {
     "Started the reconciliation job for the holdings ledger. I will report each day.",
     { thread: "reconciliation-run" }
   );
-  threads.multiDay = day1.thread_id;
+  const multiDayThread = day1.thread_id;
   at(daysAgo(2));
   send(
     "long",
@@ -396,7 +389,7 @@ export const seedWorstCase = async (options: {
       117
     );
   const emojiPrompt = `${emojiLead}x🧾 and keep the original idempotency key on every retry?`;
-  threads.emojiCut = send(
+  const emojiCutThread = send(
     "japanese",
     CLAUDE,
     [
@@ -409,7 +402,7 @@ export const seedWorstCase = async (options: {
   ).thread_id;
 
   // Right-to-left: an Arabic subject (the list cut its first words), thread name and message.
-  threads.arabic = send(
+  const arabicThread = send(
     "arabic",
     PI,
     [
@@ -428,7 +421,7 @@ export const seedWorstCase = async (options: {
       thread: "مراجعة-الفواتير",
     }
   ).thread_id;
-  threads.vietnamese = send(
+  const vietnameseThread = send(
     "vietnamese",
     CLAUDE,
     question("Có nên gửi lại hoá đơn cho khách hàng ở Hà Nội không?", [
@@ -436,19 +429,19 @@ export const seedWorstCase = async (options: {
       "Không",
     ])
   ).thread_id;
-  threads.russian = send(
+  const russianThread = send(
     "russian",
     CODEX,
     "Платёжный сервис обновлён; миграция прошла без ошибок.",
     { subject: "Миграция платёжного сервиса завершена" }
   ).thread_id;
-  threads.apiWork = send(
+  const apiWorkThread = send(
     "apiWork",
     CLAUDE,
     "The API rate limits are raised for the partner tier.",
     { subject: "Partner rate limits raised" }
   ).thread_id;
-  threads.apiHome = send(
+  const apiHomeThread = send(
     "apiHome",
     PI,
     "The home API now serves the weather widget again.",
@@ -487,8 +480,10 @@ export const seedWorstCase = async (options: {
     subject: "Spike notes and reports for review",
     attachments: recorded,
   }).message;
-  threads.files = filesMessage.thread_id;
-  const changedAttachment = recorded.find((a) => a.name === files.changed)!;
+  const filesThread = filesMessage.thread_id;
+  const changedAttachment = required(
+    recorded.find((a) => a.name === files.changed)
+  );
   for (const n of [1, 2]) {
     tick();
     store.saveAnnotation({
@@ -527,7 +522,7 @@ export const seedWorstCase = async (options: {
     throw new Error("expected recorded attachment for longOnly");
   }
   tick();
-  threads.longFile = store.sendMessage({
+  const longFileThread = store.sendMessage({
     project_id: ids.long,
     author: { ...PI, session: "ses_wc_longfile" },
     body: "The reconciliation file, final version.",
@@ -542,7 +537,7 @@ export const seedWorstCase = async (options: {
     "Load test started against the holdings ledger.",
     { thread: "load-test" }
   );
-  threads.pill = first.thread_id;
+  const pillThread = first.thread_id;
   store.markSeen(first.thread_id, store.messageCursor(first.id) ?? undefined);
   for (let n = 1; n <= 8; n += 1) {
     send(
@@ -560,7 +555,7 @@ export const seedWorstCase = async (options: {
     join(shots, "checkout-mobile-full-page.png"),
     stripedPng(390, 4000)
   );
-  threads.kitchen = send(
+  const kitchenThread = send(
     "billing",
     CLAUDE,
     [
@@ -590,8 +585,8 @@ export const seedWorstCase = async (options: {
       subject: "Retry rule for partial-capture refunds",
     }
   );
-  threads.replaced = old.thread_id;
-  const oldQuestion = store.questionsOf(old.id)[0];
+  const replacedThread = old.thread_id;
+  const [oldQuestion] = store.questionsOf(old.id);
   if (!oldQuestion) {
     throw new Error("expected question on old message");
   }
@@ -612,7 +607,7 @@ export const seedWorstCase = async (options: {
   );
 
   // A question from a session that has ended (it woke through a connection and stopped polling).
-  threads.ended = send(
+  const endedThread = send(
     "billing",
     { ...CLAUDE, session: "ses_wc_gone" },
     question("Ship the ledger migration tonight?", [
@@ -621,7 +616,7 @@ export const seedWorstCase = async (options: {
     ]),
     { subject: "Ledger migration tonight?", wakes: true }
   ).thread_id;
-  threads.ended2 = send(
+  const ended2Thread = send(
     "billing",
     { ...CLAUDE, session: "ses_wc_gone2" },
     question("Rotate the processor API key this week?", ["Yes", "Next week"]),
@@ -629,7 +624,7 @@ export const seedWorstCase = async (options: {
   ).thread_id;
 
   // HTML in a message that centres itself: its own align attribute, and its parent's.
-  threads.centered = send(
+  const centeredThread = send(
     "billing",
     PI,
     [
@@ -645,7 +640,7 @@ export const seedWorstCase = async (options: {
   ).thread_id;
 
   // Settings → Storage: a subject that is one long URL.
-  threads.storageUrl = send(
+  const storageUrlThread = send(
     "billing",
     PI,
     "The incident write-up is published.",
@@ -661,7 +656,7 @@ export const seedWorstCase = async (options: {
       "Refund worker: retry policy for partial captures and the dead-letter queue for processor timeouts",
     thread: "refund-worker-retry-policy-review",
   });
-  threads.archived = archived.thread_id;
+  const archivedThread = archived.thread_id;
   tick();
   store.resolveThread(archived.id, true);
 
@@ -769,7 +764,7 @@ export const seedWorstCase = async (options: {
     { base: roots.billing, at: clock.toISOString() }
   );
   tick();
-  threads.kinds = store.sendMessage({
+  const kindsThread = store.sendMessage({
     project_id: ids.billing,
     author: { ...CLAUDE, session: "ses_wc_kinds" },
     body: "The worker log, the deploy settings, the refund figures, the processor settings, the API reference, the funnel panorama, the tracking pixel and the minified checkout bundle.",
@@ -819,7 +814,7 @@ export const seedWorstCase = async (options: {
     described.ref.sha256,
     Buffer.from(described.text, "utf-8")
   );
-  threads.guide = guideMessage.thread_id;
+  const guideThread = guideMessage.thread_id;
 
   // Question cards: a choice question whose recommendation names none of its choices, and a pick saved but not sent.
   const cardsMessage = send(
@@ -844,8 +839,8 @@ export const seedWorstCase = async (options: {
     ].join("\n"),
     { subject: "Idempotency cache and paging" }
   );
-  threads.cards = cardsMessage.thread_id;
-  const paging = store.questionsOf(cardsMessage.id)[1];
+  const cardsThread = cardsMessage.thread_id;
+  const [, paging] = store.questionsOf(cardsMessage.id);
   if (!paging) {
     throw new Error("expected second question on cardsMessage");
   }
@@ -873,7 +868,7 @@ export const seedWorstCase = async (options: {
     ]),
     { subject: "Legacy refund endpoint" }
   );
-  threads.closedCard = closed.thread_id;
+  const closedCardThread = closed.thread_id;
   tick();
   store.markRead(closed.thread_id, true);
 
@@ -891,7 +886,7 @@ export const seedWorstCase = async (options: {
   }
 
   // A four-digit count: enough waiting threads in one project.
-  if (options.bulk && options.bulk > 0) {
+  if (options.bulk !== undefined && options.bulk > 0) {
     const root = repo(src, "bulk-load");
     const bulk = project(root).id;
     for (let n = 0; n < options.bulk; n += 1) {
@@ -905,7 +900,38 @@ export const seedWorstCase = async (options: {
     }
   }
 
-  return { dataDir, src, projects: roots, threads, files, kinds };
+  return {
+    dataDir,
+    src,
+    projects: roots,
+    threads: {
+      lastYear: lastYearThread,
+      thisYear: thisYearThread,
+      multiDay: multiDayThread,
+      emojiCut: emojiCutThread,
+      arabic: arabicThread,
+      vietnamese: vietnameseThread,
+      russian: russianThread,
+      apiWork: apiWorkThread,
+      apiHome: apiHomeThread,
+      files: filesThread,
+      longFile: longFileThread,
+      pill: pillThread,
+      kitchen: kitchenThread,
+      replaced: replacedThread,
+      ended: endedThread,
+      ended2: ended2Thread,
+      centered: centeredThread,
+      storageUrl: storageUrlThread,
+      archived: archivedThread,
+      kinds: kindsThread,
+      guide: guideThread,
+      cards: cardsThread,
+      closedCard: closedCardThread,
+    },
+    files,
+    kinds,
+  };
 };
 
 /**
@@ -916,12 +942,15 @@ export const seedWorstCase = async (options: {
 export class LiveSessions {
   private stopped = false;
   private readonly loops: Promise<void>[] = [];
+  private readonly dataDir: string;
   constructor(
-    private readonly dataDir: string,
+    dataDir: string,
     projectPath: string,
     count: number,
     host = "claude-code"
   ) {
+    this.dataDir = dataDir;
+
     const started = Date.now() - 60 * 60_000;
     for (let n = 0; n < count; n += 1) {
       this.loops.push(
@@ -941,10 +970,15 @@ export class LiveSessions {
     host: string,
     startedAt: number
   ): Promise<void> {
-    while (!this.stopped) {
-      const { port, token } = JSON.parse(
-        readFileSync(join(this.dataDir, "inbox", "inbox.json"), "utf-8")
-      ) as { port: number; token: string };
+    const poll = async () => {
+      const { port, token } = record(
+        JSON.parse(
+          readFileSync(join(this.dataDir, "inbox", "inbox.json"), "utf-8")
+        )
+      );
+      if (typeof port !== "number" || typeof token !== "string") {
+        throw new TypeError("Invalid Inbox registry");
+      }
       await fetch(`http://127.0.0.1:${port}${INBOX_BRIDGE_POLL_PATH}`, {
         method: "POST",
         headers: {
@@ -960,13 +994,12 @@ export class LiveSessions {
           busy: false,
           idle_since: startedAt,
         }),
-      }).catch(
-        () =>
-          new Promise((r) => {
-            setTimeout(r, 250);
-          })
-      );
-    }
+      }).catch(async () => {
+        await Bun.sleep(250);
+      });
+    };
+    const running = () => !this.stopped;
+    await pollWhile(running, poll);
   }
 
   async stop(): Promise<void> {
@@ -982,7 +1015,7 @@ const main = async (): Promise<void> => {
     return i === -1 ? undefined : args[i + 1];
   };
   const dataDir = flag("--data-dir");
-  if (!dataDir) {
+  if (!hasText(dataDir)) {
     process.stderr.write(
       "Usage: bun scripts/inbox-worst-case.ts --data-dir <scratch data dir> [--src <folder>] [--bulk <n>] [--now <ISO date>]\n"
     );
@@ -994,20 +1027,21 @@ const main = async (): Promise<void> => {
     dataDir,
     ...(src === undefined ? {} : { src }),
     bulk: Number(flag("--bulk") ?? 0),
-    ...(now ? { now: new Date(now) } : {}),
+    ...(hasText(now) ? { now: new Date(now) } : {}),
   });
   process.stdout.write(`${JSON.stringify(world, null, 2)}\n`);
 };
 
 if (
-  typeof (globalThis as { Bun?: unknown }).Bun !== "undefined" &&
-  process.argv[1] &&
-  process.argv[1].endsWith("inbox-worst-case.ts")
+  typeof Bun !== "undefined" &&
+  process.argv[1]?.endsWith("inbox-worst-case.ts") === true
 ) {
-  main().catch((error) => {
+  try {
+    await main();
+  } catch (error) {
     process.stderr.write(
       `${error instanceof Error ? error.stack : String(error)}\n`
     );
     process.exit(1);
-  });
+  }
 }

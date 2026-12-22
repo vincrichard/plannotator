@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createTestEnvironment } from "../../tests/helpers/environment";
 import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import { runEmbeddedPlanReview } from "./embedded";
+import { required } from "./test-utils";
 
 const envKeys = [
   "PLANNOTATOR_PORT",
@@ -16,7 +17,7 @@ const environment = createTestEnvironment(
 );
 const client = {
   app: {
-    agents: async () => ({ data: [] }),
+    agents: async () => await Promise.resolve({ data: [] }),
   },
 };
 
@@ -26,7 +27,7 @@ afterEach(() => {
 
 const useFreeFixedPort = async (): Promise<number> => {
   const { start, servers } = await occupyConsecutivePorts(1);
-  await closeServer(servers[0]);
+  await closeServer(required(servers[0]));
   process.env.PLANNOTATOR_PORT = String(start);
   return start;
 };
@@ -42,10 +43,8 @@ const readyObserver = (): {
   ready: Promise<string>;
   logReady: (url: string) => void;
 } => {
-  let resolveReady: (url: string) => void = () => {};
-  const ready = new Promise<string>((resolve) => {
-    resolveReady = resolve;
-  });
+  const { promise: ready, resolve: resolveReady } =
+    Promise.withResolvers<string>();
   return { ready, logReady: resolveReady };
 };
 
@@ -88,7 +87,8 @@ describe("OpenCode embedded plan-review lifetime", () => {
 
     const firstUrl = await firstReady.ready;
     expect(firstUrl).toBe(`http://localhost:${port}`);
-    expect((await fetch(`${firstUrl}/api/plan`)).status).toBe(200);
+    const initialResponse = await fetch(`${firstUrl}/api/plan`);
+    expect(initialResponse.status).toBe(200);
     const abortReason = new DOMException("Cancelled by OpenCode", "AbortError");
     firstController.abort(abortReason);
     await expectRejectedWith(firstReview, abortReason);
@@ -116,7 +116,7 @@ describe("OpenCode embedded plan-review lifetime", () => {
       }),
     });
     expect(response.status).toBe(200);
-    await expect(secondReview).resolves.toEqual({
+    expect(await secondReview).toEqual({
       approved: false,
       feedback: "Revise this plan",
     });
@@ -151,7 +151,7 @@ describe("OpenCode embedded plan-review lifetime", () => {
       body: JSON.stringify({ planSave: { enabled: false } }),
     });
     expect(response.status).toBe(200);
-    await expect(review).resolves.toEqual({ approved: true });
+    expect(await review).toEqual({ approved: true });
     await expectPortReusable(port);
   });
 
@@ -170,7 +170,7 @@ describe("OpenCode embedded plan-review lifetime", () => {
     });
 
     await observed.ready;
-    await expect(review).resolves.toEqual({
+    expect(await review).toEqual({
       approved: false,
       feedback:
         "[Plannotator] No response within 0.01 seconds. Port released automatically. Please call submit_plan again.",

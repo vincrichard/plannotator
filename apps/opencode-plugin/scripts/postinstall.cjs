@@ -32,8 +32,9 @@ const path = require("node:path");
 const OVERRIDE_ENV = "PLANNOTATOR_OPENCODE_POSTINSTALL";
 
 /** True when a path has a `node_modules` segment (either separator). */
+/** @param {string} dir - Directory to inspect. */
 const isInsideNodeModules = (dir) =>
-  String(dir)
+  dir
     .split(/[\\/]+/u)
     .some((segment) => segment.toLowerCase() === "node_modules");
 
@@ -41,9 +42,11 @@ const isInsideNodeModules = (dir) =>
  * Decide whether to copy. Returns { copy, reason }.
  * The override env wins; otherwise copy only for an installed package.
  */
+/** @param {string} packageDir - Installed package directory.
+ * @param {Record<string,string|undefined>} env - Process environment. */
 const shouldCopy = (packageDir, env) => {
   const value =
-    env && typeof env[OVERRIDE_ENV] === "string"
+    typeof env?.[OVERRIDE_ENV] === "string"
       ? env[OVERRIDE_ENV].trim().toLowerCase()
       : "";
   if (value === "1" || value === "true" || value === "on") {
@@ -62,12 +65,15 @@ const shouldCopy = (packageDir, env) => {
  * ${XDG_CONFIG_HOME:-$HOME/.config}/opencode, as the old shell script and
  * OpenCode itself resolve it (an empty XDG_CONFIG_HOME counts as unset).
  */
+/** @param {Record<string,string|undefined>} env - Process environment.
+ * @param {string} homedir - Home directory. */
 const opencodeConfigDir = (env, homedir) => {
-  const xdg = env && env.XDG_CONFIG_HOME;
-  const base = xdg ? xdg : path.join(homedir, ".config");
+  const xdg = env?.XDG_CONFIG_HOME;
+  const base = (xdg ?? "") || path.join(homedir, ".config");
   return path.join(base, "opencode");
 };
 
+/** @param {()=>unknown} fn - Operation to attempt. */
 const attempt = (fn) => {
   try {
     fn();
@@ -78,12 +84,15 @@ const attempt = (fn) => {
 };
 
 /** Copy the stubs and the skill. Never throws. Returns the files written. */
+/** @param {string} packageDir - Package directory.
+ * @param {string} configDir - OpenCode configuration directory. */
 const copyAssets = (packageDir, configDir) => {
   const written = [];
 
   const commandsSrc = path.join(packageDir, "commands");
   const commandsDest = path.join(configDir, "commands");
   if (attempt(() => fs.mkdirSync(commandsDest, { recursive: true }))) {
+    /** @type {string[]} */
     let entries = [];
     attempt(() => {
       entries = fs
@@ -119,21 +128,22 @@ const copyAssets = (packageDir, configDir) => {
 };
 
 /** Options are for tests: packageDir, env, homedir. Never throws. */
+/** @param {{packageDir?:string,env?:Record<string,string|undefined>,homedir?:string}} [options] - Inputs for this operation. */
 const run = (options) => {
-  const opts = options || {};
-  const packageDir = opts.packageDir || path.resolve(__dirname, "..");
-  const env = opts.env || process.env;
+  const opts = options ?? {};
+  const packageDir = (opts.packageDir ?? "") || path.resolve(__dirname, "..");
+  const env = opts.env ?? process.env;
   const decision = shouldCopy(packageDir, env);
   if (!decision.copy) {
     return { decision, written: [] };
   }
-  let homedir = opts.homedir || "";
+  let homedir = opts.homedir ?? "";
   if (!homedir) {
     attempt(() => {
       homedir = os.homedir();
     });
   }
-  if (!homedir && !env.XDG_CONFIG_HOME) {
+  if (!homedir && !(env.XDG_CONFIG_HOME ?? "")) {
     return { decision, written: [] };
   }
   return {

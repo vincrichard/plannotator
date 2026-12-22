@@ -1,11 +1,10 @@
+import { statSync } from "node:fs";
 /**
  * Command Handlers for OpenCode Plugin
  *
  * Handles /plannotator-review, /plannotator-annotate, and /plannotator-last
  * slash commands. Extracted from the event hook for modularity.
  */
-
-import { statSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -84,7 +83,9 @@ import {
 } from "@plannotator/shared/url-to-markdown";
 
 import { resolveValidatedTargetAgent } from "./agent-switch";
+import type { OpenCodeClient } from "./cli-bridge";
 import {
+  assistantMessage,
   readLastUserAgent,
   readMessageAgent,
   resolveAddressableAgent,
@@ -92,38 +93,56 @@ import {
 } from "./message-agent";
 import { deliverOpenCodePrompt } from "./prompt-delivery-error";
 import { announceSessionUrl } from "./session-url";
+import { hasText, isCatchable } from "./values";
 
+export interface CommandClient extends OpenCodeClient {
+  app: {
+    agents: (
+      input?: unknown
+    ) => Promise<{ data: { name: string; mode: string }[] }>;
+    log: (entry: { level: "info" | "error"; message: string }) => unknown;
+  };
+  session: Required<NonNullable<OpenCodeClient["session"]>>;
+}
 /** Shared dependencies injected by the plugin */
 export interface CommandDeps {
-  client: any;
+  client: CommandClient;
   htmlContent: string;
   reviewHtmlContent: string;
   getSharingEnabled: () => Promise<boolean>;
   getShareBaseUrl: () => string | undefined;
   getPasteApiUrl: () => string | undefined;
-  directory?: string;
+  directory?: string | undefined;
   /**
    * Annotate server starter. Injectable so tests can supply a stub without a
    * global `mock.module` (which Bun cannot scope per-file or unset, and which
    * would leak into other suites). Defaults to the real annotate server.
    */
-  startAnnotateServer?: typeof startAnnotateServer;
+  startAnnotateServer?: (
+    options: Parameters<typeof startAnnotateServer>[0]
+  ) => Promise<
+    Omit<Awaited<ReturnType<typeof startAnnotateServer>>, "hostControl">
+  >;
   /** Review server starter — injectable for the same reason. */
-  startReviewServer?: typeof startReviewServer;
+  startReviewServer?: (
+    options: Parameters<typeof startReviewServer>[0]
+  ) => Promise<
+    Omit<Awaited<ReturnType<typeof startReviewServer>>, "hostControl">
+  >;
 }
 
 export interface CommandEvent {
-  arguments?: string;
+  arguments?: string | undefined;
   properties?: {
-    arguments?: string;
+    arguments?: string | undefined;
     sessionID?: string;
   };
 }
 
-function readEventArguments(
+const readEventArguments = (
   event: CommandEvent,
   includeTopLevel = false
-): string {
+): string => {
   const propArgs = event.properties?.arguments;
   if (typeof propArgs === "string" && propArgs.length > 0) {
     return propArgs;
@@ -132,7 +151,7 @@ function readEventArguments(
     return event.arguments;
   }
   return "";
-}
+};
 
 const readEventSessionId = (event: CommandEvent): string | undefined => {
   const sessionId = event.properties?.sessionID;
@@ -152,40 +171,52 @@ export const handleReviewCommand = async (
   } = deps;
 
   const reviewArgs = parseReviewArgs(readEventArguments(event));
-  // Argument-shape failures refuse to start a session (same contract as the
-  // CLI's exit 1) — surfaced through the plugin's existing log path.
-  if (reviewArgs.errors.length > 0) {
-    for (const parseError of reviewArgs.errors) {
-      client.app.log({
-        level: "error",
-        message: `[Plannotator] ${parseError}`,
-      });
-    }
-    return;
-  }
   const urlArg = reviewArgs.prUrl;
   let reviewDirectory: string | undefined;
-  try {
-    const target = resolveReviewTarget(reviewArgs, directory ?? process.cwd());
-    reviewDirectory = target.directory;
-    const notice = formatIgnoredReviewWords(target);
-    if (notice) {
-      client.app.log({ level: "info", message: `[Plannotator] ${notice}` });
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    client.app.log({ level: "error", message });
-    // app.log never reaches the TUI; toast so a refused target is visible.
-    try {
-      const result = client.tui?.showToast?.({
-        body: { title: "Plannotator", message, variant: "error" },
-      });
-      if (result && typeof result.catch === "function") {
-        result.catch(() => {});
+  const resolveDirectory = () => {
+    // Argument-shape failures refuse to start a session (same contract as the
+    // CLI's exit 1) — surfaced through the plugin's existing log path.
+    if (reviewArgs.errors.length > 0) {
+      for (const parseError of reviewArgs.errors) {
+        client.app.log({
+          level: "error",
+          message: `[Plannotator] ${parseError}`,
+        });
       }
-    } catch {
-      // Toast delivery is best-effort.
+      return false;
     }
+
+    try {
+      const target = resolveReviewTarget(
+        reviewArgs,
+        directory ?? process.cwd()
+      );
+      reviewDirectory = target.directory;
+      const notice = formatIgnoredReviewWords(target);
+      if (hasText(notice)) {
+        client.app.log({ level: "info", message: `[Plannotator] ${notice}` });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      client.app.log({ level: "error", message });
+      // app.log never reaches the TUI; toast so a refused target is visible.
+      try {
+        const result = client.tui?.showToast?.({
+          body: { title: "Plannotator", message, variant: "error" },
+        });
+        if (isCatchable(result)) {
+          result.catch(() => {
+            // Toast delivery is best-effort.
+          });
+        }
+      } catch {
+        // Toast delivery is best-effort.
+      }
+      return false;
+    }
+    return true;
+  };
+  if (!resolveDirectory()) {
     return;
   }
   let reviewCwd = reviewDirectory ?? directory ?? process.cwd();
@@ -197,8 +228,8 @@ export const handleReviewCommand = async (
     reviewArgs.base !== undefined || reviewArgs.diffType !== undefined;
   let initialBaseFromFlags: string | undefined;
 
-  let rawPatch: string;
-  let gitRef: string;
+  let rawPatch = "";
+  let gitRef = "";
   let diffError: string | undefined;
   let initialFingerprint: string | undefined;
   let initialFileIdentities: Record<string, string> | undefined;
@@ -212,7 +243,7 @@ export const handleReviewCommand = async (
     | undefined;
   let agentCwd: string | undefined;
 
-  if (isPRMode) {
+  const preparePullRequest = async (url: string) => {
     if (openStatePinned) {
       const openState = resolveReviewOpenState({
         parsed: reviewArgs,
@@ -220,21 +251,21 @@ export const handleReviewCommand = async (
         isWorkspace: false,
         resolvedDefaultDiffType: resolveDefaultDiffType(loadConfig()),
       });
-      if (openState.error) {
+      if (hasText(openState.error)) {
         client.app.log({
           level: "error",
           message: `[Plannotator] ${openState.error}`,
         });
-        return;
+        return false;
       }
     }
-    const prRef = parsePRUrl(urlArg);
+    const prRef = parsePRUrl(url);
     if (!prRef) {
       client.app.log({
         level: "error",
-        message: `Invalid PR/MR URL: ${urlArg}`,
+        message: `Invalid PR/MR URL: ${url}`,
       });
-      return;
+      return false;
     }
 
     client.app.log({
@@ -253,12 +284,12 @@ export const handleReviewCommand = async (
             ? error.message
             : `${cliName} auth check failed`,
       });
-      return;
+      return false;
     }
 
     try {
       const pr = await fetchPR(prRef);
-      rawPatch = pr.rawPatch;
+      ({ rawPatch } = pr);
       gitRef = `${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`;
       prMetadata = pr.metadata;
     } catch (error) {
@@ -269,25 +300,29 @@ export const handleReviewCommand = async (
             ? error.message
             : `Failed to fetch ${getMRLabel(prRef)} ${getMRNumberLabel(prRef)}`,
       });
-      return;
+      return false;
     }
-  } else {
+    return true;
+  };
+  const prepareLocal = async () => {
     client.app.log({ level: "info", message: "Opening code review UI..." });
 
     const config = loadConfig();
     const managedVcs = await detectManagedVcs(reviewCwd, reviewArgs.vcsType);
-    if (reviewDirectory) {
+    if (hasText(reviewDirectory)) {
       reviewCwd = (await managedVcs?.getRoot?.(reviewCwd)) ?? reviewCwd;
     }
     const cwd = reviewCwd;
     const forcedVcs = !!reviewArgs.vcsType && reviewArgs.vcsType !== "auto";
-    if (managedVcs || forcedVcs) {
-      const providerId = (managedVcs?.id ?? reviewArgs.vcsType) as
-        | "git"
-        | "gitbutler"
-        | "jj"
-        | "p4"
-        | undefined;
+    const prepareRepository = async () => {
+      const provider = managedVcs?.id ?? reviewArgs.vcsType;
+      const providerId =
+        provider === "git" ||
+        provider === "gitbutler" ||
+        provider === "jj" ||
+        provider === "p4"
+          ? provider
+          : undefined;
       let baseResolves: boolean | undefined;
       if (
         openStatePinned &&
@@ -316,12 +351,12 @@ export const handleReviewCommand = async (
         resolvedDefaultDiffType: resolveDefaultDiffType(config),
         ...(baseResolves === undefined ? {} : { baseResolves }),
       });
-      if (openState.error) {
+      if (hasText(openState.error)) {
         client.app.log({
           level: "error",
           message: `[Plannotator] ${openState.error}`,
         });
-        return;
+        return false;
       }
       for (const notice of openState.notices) {
         client.app.log({ level: "info", message: `[Plannotator] ${notice}` });
@@ -335,10 +370,9 @@ export const handleReviewCommand = async (
           configuredDiffType: resolveDefaultDiffType(config),
           hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
         });
-        gitContext = diffResult.gitContext;
+        ({ gitContext, rawPatch, gitRef } = diffResult);
         userDiffType = diffResult.diffType;
-        rawPatch = diffResult.rawPatch;
-        gitRef = diffResult.gitRef;
+
         diffError = diffResult.error;
         initialFingerprint = diffResult.fingerprint;
         // Forward the base the patch was computed against — without it the
@@ -356,91 +390,104 @@ export const handleReviewCommand = async (
               ? error.message
               : "Failed to prepare local review diff",
         });
-        return;
+        return false;
       }
-    } else {
-      if (openStatePinned) {
-        const openState = resolveReviewOpenState({
-          parsed: reviewArgs,
-          isPRMode: false,
-          isWorkspace: true,
-          resolvedDefaultDiffType: resolveDefaultDiffType(config),
-        });
-        if (openState.error) {
-          client.app.log({
-            level: "error",
-            message: `[Plannotator] ${openState.error}`,
-          });
-          return;
-        }
-      }
-      workspace = await buildLocalWorkspaceReview(cwd, {
-        configuredDiffType: resolveDefaultDiffType(config),
-        hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
+      return true;
+    };
+    if (managedVcs || forcedVcs) {
+      return await prepareRepository();
+    }
+    if (openStatePinned) {
+      const openState = resolveReviewOpenState({
+        parsed: reviewArgs,
+        isPRMode: false,
+        isWorkspace: true,
+        resolvedDefaultDiffType: resolveDefaultDiffType(config),
       });
-      if (workspace.repos.length === 0) {
+      if (hasText(openState.error)) {
         client.app.log({
           level: "error",
-          message:
-            "Not in a VCS repo and no nested Git/JJ/GitButler repositories were found.",
+          message: `[Plannotator] ${openState.error}`,
         });
-        return;
+        return false;
       }
-      rawPatch = workspace.rawPatch;
-      gitRef = workspace.gitRef;
-      diffError = workspace.error;
-      userDiffType = workspace.diffType;
-      agentCwd = workspace.root;
     }
+    workspace = await buildLocalWorkspaceReview(cwd, {
+      configuredDiffType: resolveDefaultDiffType(config),
+      hideWhitespace: config.diffOptions?.hideWhitespace ?? false,
+    });
+    if (workspace.repos.length === 0) {
+      client.app.log({
+        level: "error",
+        message:
+          "Not in a VCS repo and no nested Git/JJ/GitButler repositories were found.",
+      });
+      return false;
+    }
+    ({ rawPatch, gitRef } = workspace);
+    diffError = workspace.error;
+    userDiffType = workspace.diffType;
+    agentCwd = workspace.root;
+    return true;
+  };
+  const prepared = isPRMode
+    ? await preparePullRequest(urlArg)
+    : await prepareLocal();
+  if (!prepared) {
+    return;
   }
 
   const sessionId = readEventSessionId(event);
 
-  const startServer = deps.startReviewServer ?? startReviewServer;
-  const reviewProject =
-    (await detectProjectName(reviewDirectory ? reviewCwd : undefined)) ??
-    undefined;
-  const reviewDiffType = isPRMode ? undefined : userDiffType;
-  const reviewShareBaseUrl = getShareBaseUrl();
-  const server = await startServer({
-    rawPatch,
-    gitRef,
-    ...(diffError === undefined ? {} : { error: diffError }),
-    origin: "opencode",
-    ...(reviewProject === undefined ? {} : { project: reviewProject }),
-    includeReviewDirectory: !!reviewDirectory,
-    ...(reviewDiffType === undefined ? {} : { diffType: reviewDiffType }),
-    ...(gitContext === undefined ? {} : { gitContext }),
-    ...(initialBaseFromFlags === undefined
-      ? {}
-      : { initialBase: initialBaseFromFlags }),
-    initialBaseExplicit: initialBaseFromFlags !== undefined,
-    openStatePinned,
-    // `--no-git-remote-check` (#1553): session-only, and only ever a disable —
-    // undefined leaves PLANNOTATOR_GIT_REMOTE_CHECK / config.gitRemoteCheck deciding.
-    ...(reviewArgs.gitRemoteCheck === undefined
-      ? {}
-      : { gitRemoteCheck: reviewArgs.gitRemoteCheck }),
-    ...(initialFingerprint === undefined ? {} : { initialFingerprint }),
-    ...(initialFileIdentities === undefined ? {} : { initialFileIdentities }),
-    ...(prMetadata === undefined ? {} : { prMetadata }),
-    ...(workspace === undefined ? {} : { workspace }),
-    ...(agentCwd === undefined ? {} : { agentCwd }),
-    sharingEnabled: await getSharingEnabled(),
-    ...(reviewShareBaseUrl === undefined
-      ? {}
-      : { shareBaseUrl: reviewShareBaseUrl }),
-    // Approve-time notes are delivered below only when there is a session to
-    // prompt into — same per-session gating as the annotate command's advert.
-    approvalNotesSupported: Boolean(sessionId),
-    htmlContent: reviewHtmlContent,
-    opencodeClient: client,
-    opencodeSessionId: sessionId ?? "",
-    onReady: (url, isRemote, port) => {
-      handleReviewServerReady(url, isRemote, port);
-      announceSessionUrl(client, "code review", url);
-    },
-  });
+  const openReview = async () => {
+    const startServer = deps.startReviewServer ?? startReviewServer;
+    const reviewProject =
+      (await detectProjectName(
+        hasText(reviewDirectory) ? reviewCwd : undefined
+      )) ?? undefined;
+    const reviewDiffType = isPRMode ? undefined : userDiffType;
+    const reviewShareBaseUrl = getShareBaseUrl();
+    return await startServer({
+      rawPatch,
+      gitRef,
+      ...(diffError === undefined ? {} : { error: diffError }),
+      origin: "opencode",
+      ...(reviewProject === undefined ? {} : { project: reviewProject }),
+      includeReviewDirectory: hasText(reviewDirectory),
+      ...(reviewDiffType === undefined ? {} : { diffType: reviewDiffType }),
+      ...(gitContext === undefined ? {} : { gitContext }),
+      ...(initialBaseFromFlags === undefined
+        ? {}
+        : { initialBase: initialBaseFromFlags }),
+      initialBaseExplicit: initialBaseFromFlags !== undefined,
+      openStatePinned,
+      // `--no-git-remote-check` (#1553): session-only, and only ever a disable —
+      // undefined leaves PLANNOTATOR_GIT_REMOTE_CHECK / config.gitRemoteCheck deciding.
+      ...(reviewArgs.gitRemoteCheck === undefined
+        ? {}
+        : { gitRemoteCheck: reviewArgs.gitRemoteCheck }),
+      ...(initialFingerprint === undefined ? {} : { initialFingerprint }),
+      ...(initialFileIdentities === undefined ? {} : { initialFileIdentities }),
+      ...(prMetadata === undefined ? {} : { prMetadata }),
+      ...(workspace === undefined ? {} : { workspace }),
+      ...(agentCwd === undefined ? {} : { agentCwd }),
+      sharingEnabled: await getSharingEnabled(),
+      ...(reviewShareBaseUrl === undefined
+        ? {}
+        : { shareBaseUrl: reviewShareBaseUrl }),
+      // Approve-time notes are delivered below only when there is a session to
+      // prompt into — same per-session gating as the annotate command's advert.
+      approvalNotesSupported: Boolean(sessionId),
+      htmlContent: reviewHtmlContent,
+      opencodeClient: client,
+      opencodeSessionId: sessionId ?? "",
+      onReady: (url, isRemote, port) => {
+        void handleReviewServerReady(url, isRemote, port);
+        announceSessionUrl(client, "code review", url);
+      },
+    });
+  };
+  const server = await openReview();
 
   const result = await server.waitForDecision();
   result.feedback = withReviewDirectory(
@@ -450,7 +497,7 @@ export const handleReviewCommand = async (
   await Bun.sleep(1500);
   server.stop();
 
-  if (result.exit) {
+  if (result.exit === true) {
     return;
   }
 
@@ -458,39 +505,38 @@ export const handleReviewCommand = async (
   // old feedback-only gate rode on the removed LGTM placeholder making
   // `feedback` truthy on every approval — with the placeholder gone (PR5,
   // spec §6.4), gating on feedback alone would silently drop bare approvals.
-  if (result.feedback || result.approved) {
-    if (sessionId) {
-      const targetAgent = await resolveValidatedTargetAgent({
-        client,
-        ...(result.agentSwitch === undefined
-          ? {}
-          : { targetAgent: result.agentSwitch }),
-        ...(directory === undefined ? {} : { directory }),
+  if ((result.feedback || result.approved) && hasText(sessionId)) {
+    const targetAgent = await resolveValidatedTargetAgent({
+      client,
+      ...(result.agentSwitch === undefined
+        ? {}
+        : { targetAgent: result.agentSwitch }),
+      ...(directory === undefined ? {} : { directory }),
+    });
+
+    // Append the verification-only suffix to everything the reviewer sent
+    // (PR mode included, and feedback with no code annotations: PR
+    // description, PR comment and editor comments ride only in `feedback`).
+    // The platform path's status post, which the review server marks
+    // `platform: true`, goes through verbatim, no suffix.
+    // Approvals carry the reviewer's approve-time notes after the prompt.
+    let message = result.feedback;
+    if (result.approved) {
+      message = composeReviewApprovedMessage("opencode", result.feedback);
+    } else if (result.platform !== true) {
+      message += getReviewDeniedSuffix("opencode");
+    }
+
+    try {
+      await client.session.prompt({
+        path: { id: sessionId },
+        body: {
+          ...(hasText(targetAgent) && { agent: targetAgent }),
+          parts: [{ type: "text", text: message }],
+        },
       });
-
-      // Append the verification-only suffix to everything the reviewer sent
-      // (PR mode included, and feedback with no code annotations: PR
-      // description, PR comment and editor comments ride only in `feedback`).
-      // The platform path's status post, which the review server marks
-      // `platform: true`, goes through verbatim, no suffix.
-      // Approvals carry the reviewer's approve-time notes after the prompt.
-      const message = result.approved
-        ? composeReviewApprovedMessage("opencode", result.feedback)
-        : result.platform === true
-          ? result.feedback
-          : `${result.feedback}${getReviewDeniedSuffix("opencode")}`;
-
-      try {
-        await client.session.prompt({
-          path: { id: sessionId },
-          body: {
-            ...(targetAgent && { agent: targetAgent }),
-            parts: [{ type: "text", text: message }],
-          },
-        });
-      } catch {
-        // Session may not be available
-      }
+    } catch {
+      // Session may not be available
     }
   }
 };
@@ -514,14 +560,14 @@ export const handleAnnotateCommand = async (
   // --json is accepted silently (OpenCode writes to session, not stdout).
   // parseAnnotateArgs strips leading @ on filePath (reference-mode convention).
   // `rawFilePath` preserves it for the scoped-package markdown fallback.
-  let {
-    filePath,
-    rawFilePath,
+  const parsed = parseAnnotateArgs(rawArgs);
+  let { filePath, rawFilePath } = parsed;
+  const {
     gate,
     renderHtml: renderHtmlFlag,
     renderMarkdown: renderMarkdownFlag,
     noJina,
-  } = parseAnnotateArgs(rawArgs);
+  } = parsed;
   const sessionId = readEventSessionId(event);
 
   if (!filePath) {
@@ -539,114 +585,134 @@ export const handleAnnotateCommand = async (
   // "File not found: the". Bare directory names only count in the sole-arg
   // pre-pass, and unrecognized dash-prefixed tokens disable tolerance so a
   // typo'd flag errors the way it always did.
-  const tolerantRoot = directory || process.cwd();
+  const tolerantRoot = hasText(directory) ? directory : process.cwd();
   // Several existing file paths (every word one) open as one review, in the
   // typed order: the shared bundle rule, same as the CLI.
   let bundleFiles: AnnotateBundleFile[] | undefined;
-  if (!annotateInputNamesExistingTarget(rawFilePath, tolerantRoot)) {
-    const selection = selectAnnotateTokenTarget(
-      rawFilePath,
-      (token) =>
-        probeAnnotateToken(token, tolerantRoot, { bareDirectories: false }),
-      {
-        bundlePath: (token) => probeAnnotateBundlePath(token, tolerantRoot),
-        pathExists: (token) => annotatePathExists(token, tolerantRoot),
-      }
-    );
-    if (selection.kind === "missing") {
-      // A list of files with a typo: never review fewer than were named.
-      client.app.log({
-        level: "error",
-        message: buildMissingAnnotateFilesMessage(selection.missing),
-      });
-      return;
-    } else if (selection.kind === "bundle") {
-      const checked = resolveAnnotateBundleFiles(
-        selection.files.map((file) => file.value),
-        { convertHtml: renderMarkdownFlag }
+  const selectTarget = () => {
+    if (!annotateInputNamesExistingTarget(rawFilePath, tolerantRoot)) {
+      const selection = selectAnnotateTokenTarget(
+        rawFilePath,
+        (token) =>
+          probeAnnotateToken(token, tolerantRoot, { bareDirectories: false }),
+        {
+          bundlePath: (token) => probeAnnotateBundlePath(token, tolerantRoot),
+          pathExists: (token) => annotatePathExists(token, tolerantRoot),
+        }
       );
-      if (!checked.ok) {
-        client.app.log({ level: "error", message: checked.message });
-        return;
+      if (selection.kind === "missing") {
+        // A list of files with a typo: never review fewer than were named.
+        client.app.log({
+          level: "error",
+          message: buildMissingAnnotateFilesMessage(selection.missing),
+        });
+        return false;
+      } else if (selection.kind === "bundle") {
+        const checked = resolveAnnotateBundleFiles(
+          selection.files.map((file) => file.value),
+          { convertHtml: renderMarkdownFlag }
+        );
+        if (!checked.ok) {
+          client.app.log({ level: "error", message: checked.message });
+          return false;
+        }
+        bundleFiles = checked.files;
+      } else if (selection.kind === "single") {
+        filePath = selection.candidate.value;
+        rawFilePath = selection.candidate.value;
+      } else if (selection.kind === "multiple") {
+        client.app.log({
+          level: "error",
+          message: buildAmbiguousAnnotateArgsMessage(selection.candidates, {
+            bundleHint: true,
+          }),
+        });
+        return false;
+      } else if (selection.kind === "none" && selection.words.length > 1) {
+        // Content flags only; --gate is transport for this invocation, not a
+        // property of the target.
+        const flags = [
+          ...(renderMarkdownFlag ? ["--markdown"] : []),
+          ...(noJina ? ["--no-jina"] : []),
+          ...(renderHtmlFlag ? ["--render-html"] : []),
+        ];
+        client.app.log({
+          level: "error",
+          message: buildUnresolvedAnnotateArgsMessage({
+            words: selection.words,
+            flags,
+          }),
+        });
+        return false;
       }
-      bundleFiles = checked.files;
-    } else if (selection.kind === "single") {
-      filePath = selection.candidate.value;
-      rawFilePath = selection.candidate.value;
-    } else if (selection.kind === "multiple") {
-      client.app.log({
-        level: "error",
-        message: buildAmbiguousAnnotateArgsMessage(selection.candidates, {
-          bundleHint: true,
-        }),
-      });
-      return;
-    } else if (selection.kind === "none" && selection.words.length > 1) {
-      // Content flags only; --gate is transport for this invocation, not a
-      // property of the target.
-      const flags = [
-        ...(renderMarkdownFlag ? ["--markdown"] : []),
-        ...(noJina ? ["--no-jina"] : []),
-        ...(renderHtmlFlag ? ["--render-html"] : []),
-      ];
-      client.app.log({
-        level: "error",
-        message: buildUnresolvedAnnotateArgsMessage({
-          words: selection.words,
-          flags,
-        }),
-      });
-      return;
+      // "flagged" (unrecognized dash tokens) or a single unresolvable word
+      // falls through to the existing pipeline so its specific errors
+      // ("File not found", unsupported type) stay verbatim.
     }
-    // "flagged" (unrecognized dash tokens) or a single unresolvable word
-    // falls through to the existing pipeline so its specific errors
-    // ("File not found", unsupported type) stay verbatim.
+    return true;
+  };
+  if (!selectTarget()) {
+    return;
   }
 
-  let markdown: string;
+  let markdown = "";
   let rawHtml: string | undefined;
-  let absolutePath: string;
+  let absolutePath = "";
   let folderPath: string | undefined;
   let annotateMode: "annotate" | "annotate-folder" | "annotate-bundle" =
     "annotate";
   let isFolder = false;
   let sourceInfo: string | undefined;
   let sourceConverted = false;
-  const agentCwd = directory || process.cwd();
+  const agentCwd = hasText(directory) ? directory : process.cwd();
 
   // --- URL annotation ---
   const isUrl = !bundleFiles && /^https?:\/\//iu.test(filePath);
 
-  if (bundleFiles) {
-    // The deepest directory holding every file stands in for the session's
-    // path; the files ride the server's `bundleFiles`.
-    markdown = "";
-    absolutePath = annotateBundleRoot(bundleFiles.map((file) => file.path));
-    annotateMode = "annotate-bundle";
+  const loadMarkdown = async (projectRoot: string) => {
+    // Markdown file annotation
     client.app.log({
       level: "info",
-      message: `Opening annotation UI for ${bundleFiles.length} files...`,
+      message: `Opening annotation UI for ${filePath}...`,
     });
-  } else if (isUrl) {
-    const useJina = resolveUseJina(noJina, loadConfig());
-    client.app.log({
-      level: "info",
-      message: `Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}...`,
-    });
-    try {
-      const result = await urlToMarkdown(filePath, { useJina });
-      markdown = result.markdown;
-      sourceConverted = isConvertedSource(result.source);
-    } catch (error) {
+    // Strip-first with literal-@ fallback (scoped-package-style names).
+    let resolved = await Promise.resolve(
+      resolveMarkdownFile(filePath, projectRoot)
+    );
+    if (resolved.kind === "not_found" && rawFilePath !== filePath) {
+      resolved = await Promise.resolve(
+        resolveMarkdownFile(rawFilePath, projectRoot)
+      );
+    }
+
+    if (resolved.kind === "ambiguous") {
       client.app.log({
         level: "error",
-        message: `Failed to fetch URL: ${error instanceof Error ? error.message : String(error)}`,
+        message: `Ambiguous filename "${resolved.input}" — found ${resolved.matches.length} matches:\n${resolved.matches.map((m) => `  ${m}`).join("\n")}`,
       });
-      return;
+      return false;
     }
-    absolutePath = filePath;
-    sourceInfo = filePath;
-  } else {
+    if (resolved.kind !== "found") {
+      client.app.log({
+        level: "error",
+        message: `File not found: ${resolved.input}`,
+      });
+      return false;
+    }
+
+    absolutePath = resolved.path;
+    if (Bun.file(absolutePath).size > MAX_ANNOTATABLE_FILE_BYTES) {
+      client.app.log({
+        level: "error",
+        message: `File too large to annotate (max 2MB): ${absolutePath}`,
+      });
+      return false;
+    }
+    client.app.log({ level: "info", message: `Resolved: ${absolutePath}` });
+    markdown = await Bun.file(absolutePath).text();
+    return true;
+  };
+  const loadLocal = async () => {
     const projectRoot = agentCwd;
     const resolvedArg = resolveUserPath(filePath, projectRoot);
 
@@ -668,7 +734,7 @@ export const handleAnnotateCommand = async (
           level: "error",
           message: `No annotatable files (markdown, plain-text, config, or HTML) found in ${resolvedArg}`,
         });
-        return;
+        return false;
       }
       folderPath = resolvedArg;
       absolutePath = resolvedArg;
@@ -686,7 +752,7 @@ export const handleAnnotateCommand = async (
           level: "error",
           message: `File not found: ${filePath}`,
         });
-        return;
+        return false;
       }
       const html = await Bun.file(resolvedArg).text();
       const renderHtmlForFile = !renderMarkdownFlag;
@@ -704,97 +770,98 @@ export const handleAnnotateCommand = async (
         message: `${renderHtmlForFile ? "Raw HTML" : "Converted"}: ${absolutePath}`,
       });
     } else {
-      // Markdown file annotation
-      client.app.log({
-        level: "info",
-        message: `Opening annotation UI for ${filePath}...`,
-      });
-      // Strip-first with literal-@ fallback (scoped-package-style names).
-      let resolved = await resolveMarkdownFile(filePath, projectRoot);
-      if (resolved.kind === "not_found" && rawFilePath !== filePath) {
-        resolved = await resolveMarkdownFile(rawFilePath, projectRoot);
-      }
-
-      if (resolved.kind === "ambiguous") {
-        client.app.log({
-          level: "error",
-          message: `Ambiguous filename "${resolved.input}" — found ${resolved.matches.length} matches:\n${resolved.matches.map((m) => `  ${m}`).join("\n")}`,
-        });
-        return;
-      }
-      if (resolved.kind !== "found") {
-        client.app.log({
-          level: "error",
-          message: `File not found: ${resolved.input}`,
-        });
-        return;
-      }
-
-      absolutePath = resolved.path;
-      if (Bun.file(absolutePath).size > MAX_ANNOTATABLE_FILE_BYTES) {
-        client.app.log({
-          level: "error",
-          message: `File too large to annotate (max 2MB): ${absolutePath}`,
-        });
-        return;
-      }
-      client.app.log({ level: "info", message: `Resolved: ${absolutePath}` });
-      markdown = await Bun.file(absolutePath).text();
+      return await loadMarkdown(projectRoot);
     }
+    return true;
+  };
+  if (bundleFiles) {
+    // The deepest directory holding every file stands in for the session's
+    // path; the files ride the server's `bundleFiles`.
+    markdown = "";
+    absolutePath = annotateBundleRoot(bundleFiles.map((file) => file.path));
+    annotateMode = "annotate-bundle";
+    client.app.log({
+      level: "info",
+      message: `Opening annotation UI for ${bundleFiles.length} files...`,
+    });
+  } else if (isUrl) {
+    const useJina = resolveUseJina(noJina, loadConfig());
+    client.app.log({
+      level: "info",
+      message: `Fetching: ${filePath}${useJina ? " (via Jina Reader)" : " (via fetch+Turndown)"}...`,
+    });
+    try {
+      const result = await urlToMarkdown(filePath, { useJina });
+      ({ markdown } = result);
+      sourceConverted = isConvertedSource(result.source);
+    } catch (error) {
+      client.app.log({
+        level: "error",
+        message: `Failed to fetch URL: ${error instanceof Error ? error.message : String(error)}`,
+      });
+      return;
+    }
+    absolutePath = filePath;
+    sourceInfo = filePath;
+  } else if (!(await loadLocal())) {
+    return;
   }
 
-  // Per-project scoping for the annotate version history — matches the hook
-  // and Pi runtimes, which both pass it (otherwise history lands in the
-  // shared "_unknown" bucket).
-  const annotateProject = (await detectProjectName()) ?? undefined;
-  const annotateShareBaseUrl = getShareBaseUrl();
-  const annotatePasteApiUrl = getPasteApiUrl();
-  const server = await startServer({
-    markdown,
-    filePath: absolutePath,
-    origin: "opencode",
-    mode: annotateMode,
-    ...(annotateProject === undefined ? {} : { project: annotateProject }),
-    ...(folderPath === undefined ? {} : { folderPath }),
-    ...(bundleFiles === undefined ? {} : { bundleFiles }),
-    ...(sourceInfo === undefined ? {} : { sourceInfo }),
-    sourceConverted,
-    ...(rawHtml === undefined ? {} : { rawHtml }),
-    renderHtml: !!rawHtml,
-    convertHtml: renderMarkdownFlag,
-    sharingEnabled: await getSharingEnabled(),
-    ...(annotateShareBaseUrl === undefined
-      ? {}
-      : { shareBaseUrl: annotateShareBaseUrl }),
-    ...(annotatePasteApiUrl === undefined
-      ? {}
-      : { pasteApiUrl: annotatePasteApiUrl }),
-    gate,
-    approvalNotesSupported: Boolean(sessionId),
-    ...(agentCwd === undefined ? {} : { agentCwd }),
-    htmlContent,
-    onReady: (url, isRemote, port) => {
-      handleAnnotateServerReady(url, isRemote, port);
-      announceSessionUrl(client, "annotation UI", url);
-    },
-  });
+  const openAnnotation = async () => {
+    // Per-project scoping for the annotate version history — matches the hook
+    // and Pi runtimes, which both pass it (otherwise history lands in the
+    // shared "_unknown" bucket).
+    const annotateProject = (await detectProjectName()) ?? undefined;
+    const annotateShareBaseUrl = getShareBaseUrl();
+    const annotatePasteApiUrl = getPasteApiUrl();
+    return await startServer({
+      markdown,
+      filePath: absolutePath,
+      origin: "opencode",
+      mode: annotateMode,
+      ...(annotateProject === undefined ? {} : { project: annotateProject }),
+      ...(folderPath === undefined ? {} : { folderPath }),
+      ...(bundleFiles === undefined ? {} : { bundleFiles }),
+      ...(sourceInfo === undefined ? {} : { sourceInfo }),
+      sourceConverted,
+      ...(rawHtml === undefined ? {} : { rawHtml }),
+      renderHtml: hasText(rawHtml),
+      convertHtml: renderMarkdownFlag,
+      sharingEnabled: await getSharingEnabled(),
+      ...(annotateShareBaseUrl === undefined
+        ? {}
+        : { shareBaseUrl: annotateShareBaseUrl }),
+      ...(annotatePasteApiUrl === undefined
+        ? {}
+        : { pasteApiUrl: annotatePasteApiUrl }),
+      gate,
+      approvalNotesSupported: Boolean(sessionId),
+      ...(agentCwd === undefined ? {} : { agentCwd }),
+      htmlContent,
+      onReady: (url, isRemote, port) => {
+        void handleAnnotateServerReady(url, isRemote, port);
+        announceSessionUrl(client, "annotation UI", url);
+      },
+    });
+  };
+  const server = await openAnnotation();
 
   const result = await server.waitForDecision();
   await Bun.sleep(1500);
   server.stop();
 
-  // A Done with nothing to send (#1701) carries the zero-state sentence as
-  // feedback; it is not something the agent should act on.
-  if (
-    result.exit ||
-    (result.approved && !result.feedback) ||
-    result.nothingToSend === true
-  ) {
-    return;
-  }
+  const deliverFeedback = async () => {
+    // A Done with nothing to send (#1701) carries the zero-state sentence as
+    // feedback; it is not something the agent should act on.
+    if (
+      result.exit === true ||
+      (result.approved === true && !result.feedback) ||
+      result.nothingToSend === true
+    ) {
+      return;
+    }
 
-  if (result.feedback) {
-    if (sessionId) {
+    if (result.feedback && hasText(sessionId)) {
       // The agent the user is talking to reads the feedback, not OpenCode's
       // default agent (#1612). Unknown leaves the prompt unnamed as before.
       let sessionAgent: string | undefined;
@@ -812,26 +879,28 @@ export const handleAnnotateCommand = async (
         ...(directory === undefined ? {} : { directory }),
       });
       // A bundle names every file of the review, in order.
-      const fileHeader = bundleFiles ? "Files" : isFolder ? "Folder" : "File";
+      const singleHeader = isFolder ? "Folder" : "File";
+      const fileHeader = bundleFiles ? "Files" : singleHeader;
       const targetText = bundleFiles
         ? annotateBundleTargetText(bundleFiles.map((file) => file.path))
         : absolutePath;
-      const text = result.approved
-        ? getAnnotateApprovedWithNotesPrompt("opencode", undefined, {
-            context: `${fileHeader}: ${targetText}`,
-            feedback: result.feedback,
-          })
-        : getAnnotateFileFeedbackPrompt("opencode", undefined, {
-            fileHeader,
-            filePath: targetText,
-            feedback: result.feedback,
-          });
+      const text =
+        result.approved === true
+          ? getAnnotateApprovedWithNotesPrompt("opencode", undefined, {
+              context: `${fileHeader}: ${targetText}`,
+              feedback: result.feedback,
+            })
+          : getAnnotateFileFeedbackPrompt("opencode", undefined, {
+              fileHeader,
+              filePath: targetText,
+              feedback: result.feedback,
+            });
       await deliverOpenCodePrompt({
         client,
         prompt: {
           path: { id: sessionId },
           body: {
-            ...(agent && { agent }),
+            ...(hasText(agent) && { agent }),
             parts: [
               {
                 type: "text",
@@ -840,12 +909,14 @@ export const handleAnnotateCommand = async (
             ],
           },
         },
-        failureMessage: result.approved
-          ? "Could not deliver approved annotation notes to the OpenCode session."
-          : "Could not deliver annotation feedback to the OpenCode session.",
+        failureMessage:
+          result.approved === true
+            ? "Could not deliver approved annotation notes to the OpenCode session."
+            : "Could not deliver annotation feedback to the OpenCode session.",
       });
     }
-  }
+  };
+  await deliverFeedback();
 };
 
 /**
@@ -872,7 +943,7 @@ export const handleAnnotateLastCommand = async (
   const { gate } = parseAnnotateArgs(rawArgs);
 
   const sessionId = readEventSessionId(event);
-  if (!sessionId) {
+  if (!hasText(sessionId)) {
     client.app.log({ level: "error", message: "No active session." });
     return null;
   }
@@ -883,50 +954,50 @@ export const handleAnnotateLastCommand = async (
   });
   const messages = messagesResponse.data;
 
-  const RECENT_LIMIT = 25;
-  const recentMessages: {
-    messageId: string;
-    text: string;
-    timestamp?: string;
-  }[] = [];
-  // Who wrote each candidate message (#1612), kept beside the payload rather
-  // than in it: the annotate server has no use for it.
-  const messageAgents: { messageId: string; agent?: string }[] = [];
-  if (messages) {
-    for (
-      let i = messages.length - 1;
-      i >= 0 && recentMessages.length < RECENT_LIMIT;
-      i -= 1
-    ) {
-      const msg = messages[i];
-      if (msg.info.role !== "assistant") {
-        continue;
+  const collectRecentMessages = () => {
+    const RECENT_LIMIT = 25;
+    const recentMessages: {
+      messageId: string;
+      text: string;
+      timestamp?: string;
+    }[] = [];
+    // Who wrote each candidate message (#1612), kept beside the payload rather
+    // than in it: the annotate server has no use for it.
+    const messageAgents: { messageId: string; agent?: string }[] = [];
+    if (messages) {
+      for (
+        let i = messages.length - 1;
+        i >= 0 && recentMessages.length < RECENT_LIMIT;
+        i -= 1
+      ) {
+        const msg = assistantMessage(messages[i]);
+        if (!msg) {
+          continue;
+        }
+        const { textParts } = msg;
+        if (textParts.length === 0) {
+          continue;
+        }
+        const messageId = msg.id ?? `opencode-${i}`;
+        const { timestamp } = msg;
+        recentMessages.push({
+          messageId,
+          text: textParts.join("\n"),
+          ...(timestamp === undefined ? {} : { timestamp }),
+        });
+        const messageAgent = readMessageAgent(msg.info);
+        messageAgents.push({
+          messageId,
+          ...(messageAgent === undefined ? {} : { agent: messageAgent }),
+        });
       }
-      const textParts = msg.parts
-        .filter((p: any) => p.type === "text" && p.text?.trim())
-        .map((p: any) => p.text);
-      if (textParts.length === 0) {
-        continue;
-      }
-      const messageId = msg.info.id ?? `opencode-${i}`;
-      const timestamp = msg.info.time?.created
-        ? new Date(msg.info.time.created).toISOString()
-        : undefined;
-      recentMessages.push({
-        messageId,
-        text: textParts.join("\n"),
-        ...(timestamp === undefined ? {} : { timestamp }),
-      });
-      const messageAgent = readMessageAgent(msg.info);
-      messageAgents.push({
-        messageId,
-        ...(messageAgent === undefined ? {} : { agent: messageAgent }),
-      });
     }
-  }
+    return { recentMessages, messageAgents };
+  };
+  const { recentMessages, messageAgents } = collectRecentMessages();
 
   const lastText = recentMessages[0]?.text ?? null;
-  if (!lastText) {
+  if (!hasText(lastText)) {
     client.app.log({
       level: "error",
       message: "No assistant message found in session.",
@@ -960,7 +1031,7 @@ export const handleAnnotateLastCommand = async (
     approvalNotesSupported: true,
     htmlContent,
     onReady: (url, isRemote, port) => {
-      handleAnnotateServerReady(url, isRemote, port);
+      void handleAnnotateServerReady(url, isRemote, port);
       announceSessionUrl(client, "annotation UI", url);
     },
   });
@@ -970,8 +1041,8 @@ export const handleAnnotateLastCommand = async (
   server.stop();
 
   if (
-    result.exit ||
-    (result.approved && !result.feedback) ||
+    result.exit === true ||
+    (result.approved === true && !result.feedback) ||
     result.nothingToSend === true
   ) {
     return null;
@@ -997,6 +1068,6 @@ export const handleAnnotateLastCommand = async (
   return {
     approved: Boolean(result.approved),
     feedback: result.feedback,
-    ...(agent && { agent }),
+    ...(hasText(agent) && { agent }),
   };
 };

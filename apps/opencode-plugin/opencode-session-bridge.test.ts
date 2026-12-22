@@ -15,19 +15,24 @@ import {
   TAKEN_OVER_TEXT,
 } from "./opencode-session-bridge";
 import type { OpenCodeSessionBridge } from "./opencode-session-bridge";
+import { required, runInOrder, waitForValue, rejection } from "./test-utils";
+import type { V2SessionDomain } from "./v2-client";
+import { hasText } from "./values";
 
+type Prompt = Parameters<NonNullable<V2SessionDomain["prompt"]>>[0];
+type Generate = Parameters<NonNullable<V2SessionDomain["generate"]>>[0];
 const SESSION = "ses_test";
 
 /** A hand-driven stand-in for the plugin's `ctx.session` + `ctx.event`. */
 const fakeHost = (options: { events?: boolean; idle?: boolean } = {}) => {
   const listeners = new Set<(event: unknown) => void>();
-  const prompts: any[] = [];
-  const generates: any[] = [];
+  const prompts: Prompt[] = [];
+  const generates: Generate[] = [];
   let interrupts = 0;
   let idle = options.idle ?? true;
   const idleWaiters: (() => void)[] = [];
   let context: unknown[] = [];
-  let generateResult: (value: unknown) => void = () => {};
+  let generateResult: ((value: unknown) => void) | undefined;
 
   const emit = (type: string, data: Record<string, unknown> = {}) => {
     for (const listener of listeners) {
@@ -43,33 +48,38 @@ const fakeHost = (options: { events?: boolean; idle?: boolean } = {}) => {
     }
   };
 
-  const ctx: any = {
+  const ctx = {
     session: {
-      prompt: async (input: any) => {
+      prompt: async (input: Prompt) => {
         prompts.push(input);
-        return { id: input.id };
+        return await Promise.resolve({ id: input.id });
       },
-      generate: (input: any) => {
+      generate: async (input: Generate) => {
         generates.push(input);
-        return new Promise((resolve) => {
-          generateResult = resolve;
-        });
+        const result = Promise.withResolvers<unknown>();
+        generateResult = result.resolve;
+        return await result.promise;
       },
       interrupt: async () => {
         interrupts += 1;
-        return { interrupted: true };
+        return await Promise.resolve({ interrupted: true });
       },
-      wait: () =>
-        idle
-          ? Promise.resolve()
-          : new Promise<void>((resolve) => {
-              idleWaiters.push(resolve);
-            }),
-      context: async () => context,
+      wait: async () => {
+        if (!idle) {
+          const waiter = Promise.withResolvers<undefined>();
+          idleWaiters.push(() => {
+            waiter.resolve(undefined);
+          });
+          await waiter.promise;
+        }
+      },
+      context: async () => await Promise.resolve(context),
     },
     ...(options.events !== false && {
       event: {
-        subscribe: ({ signal }: { signal: AbortSignal }) => ({
+        subscribe: ({
+          signal = new AbortController().signal,
+        }: { signal?: AbortSignal } = {}) => ({
           async *[Symbol.asyncIterator]() {
             const queue: unknown[] = [];
             let wake: (() => void) | null = null;
@@ -77,26 +87,30 @@ const fakeHost = (options: { events?: boolean; idle?: boolean } = {}) => {
               queue.push(event);
               wake?.();
             };
+            const waitForEvent = async () => {
+              const waiter = Promise.withResolvers<undefined>();
+              wake = () => {
+                waiter.resolve(undefined);
+              };
+              signal.addEventListener("abort", wake, { once: true });
+              await waiter.promise;
+            };
             listeners.add(listener);
             try {
-              while (!signal.aborted) {
-                if (queue.length) {
-                  yield queue.shift();
-                  continue;
+              const events = async function* events() {
+                while (!signal.aborted) {
+                  if (queue.length) {
+                    yield { event: queue.shift() };
+                    continue;
+                  }
+                  yield waitForEvent();
+                  wake = null;
                 }
-                await new Promise<void>((resolve) => {
-                  wake = resolve;
-                  signal.addEventListener(
-                    "abort",
-                    () => {
-                      resolve();
-                    },
-                    {
-                      once: true,
-                    }
-                  );
-                });
-                wake = null;
+              };
+              for await (const item of events()) {
+                if (item !== undefined) {
+                  yield item.event;
+                }
               }
             } finally {
               listeners.delete(listener);
@@ -120,7 +134,7 @@ const fakeHost = (options: { events?: boolean; idle?: boolean } = {}) => {
       context = value;
     },
     resolveGenerate(value: unknown) {
-      generateResult(value);
+      generateResult?.(value);
     },
   };
 };
@@ -138,7 +152,7 @@ const recordingSink = () => {
         done = answer;
       },
       error: (code: SessionBridgeErrorCode, message?: string) => {
-        error = { code, message };
+        error = { code, ...(message === undefined ? {} : { message }) };
       },
     },
     deltas,
@@ -156,15 +170,7 @@ const waitFor = async (
   predicate: () => boolean,
   timeoutMs = 2000
 ): Promise<void> => {
-  const start = Date.now();
-  while (!predicate()) {
-    if (Date.now() - start > timeoutMs) {
-      throw new Error("timed out waiting");
-    }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 2);
-    });
-  }
+  await waitForValue(predicate, timeoutMs, 2);
 };
 
 const bridges: OpenCodeSessionBridge[] = [];
@@ -205,7 +211,7 @@ describe("OpenCode session bridge", () => {
       new AbortController().signal
     );
     await waitFor(() => host.prompts.length === 1);
-    const prompt = host.prompts[0];
+    const prompt = required(host.prompts[0]);
     // "steer", so the question co-promotes with the session-URL notice the
     // command left pending instead of waking a separate turn for the notice.
     expect(prompt.delivery).toBe("steer");
@@ -310,7 +316,9 @@ describe("OpenCode session bridge", () => {
       controller.signal
     );
     await waitFor(() => host.prompts.length === 1);
-    host.emit("session.inbox.delivered", { inboxID: host.prompts[0].id });
+    host.emit("session.inbox.delivered", {
+      inboxID: required(host.prompts[0]).id,
+    });
     host.emit("session.text.delta", {
       assistantMessageID: "m1",
       ordinal: 0,
@@ -335,11 +343,11 @@ describe("OpenCode session bridge", () => {
     );
     await waitFor(() => host.prompts.length === 1);
     controller.abort();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    await Bun.sleep(20);
     expect(host.interrupts).toBe(0);
-    host.emit("session.inbox.delivered", { inboxID: host.prompts[0].id });
+    host.emit("session.inbox.delivered", {
+      inboxID: required(host.prompts[0]).id,
+    });
     await waitFor(() => host.interrupts === 1);
   });
 
@@ -358,7 +366,9 @@ describe("OpenCode session bridge", () => {
     );
     await waitFor(() => host.prompts.length === 1);
     host.emit("session.execution.started");
-    host.emit("session.inbox.delivered", { inboxID: host.prompts[0].id });
+    host.emit("session.inbox.delivered", {
+      inboxID: required(host.prompts[0]).id,
+    });
     host.emit("session.step.started", { assistantMessageID: "m1" });
     host.emit("session.text.started", { assistantMessageID: "m1", ordinal: 0 });
     host.emit("session.text.delta", {
@@ -388,12 +398,10 @@ describe("OpenCode session bridge", () => {
     expect(sink.deltas).toEqual(["Because "]);
 
     controller.abort();
-    await expect(Promise.resolve(bridge.interrupt?.())).rejects.toThrow(
-      TAKEN_OVER_INTERRUPT_TEXT
-    );
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    expect(
+      await rejection(Promise.resolve(bridge.interrupt?.()))
+    ).toMatchObject({ message: TAKEN_OVER_INTERRUPT_TEXT });
+    await Bun.sleep(20);
     expect(host.interrupts).toBe(0);
 
     // Once that execution ends, interrupting the session works again.
@@ -422,7 +430,9 @@ describe("OpenCode session bridge", () => {
       });
     }
     host.emit("session.inbox.delivered", { inboxID: "msg_notice" });
-    host.emit("session.inbox.delivered", { inboxID: host.prompts[0].id });
+    host.emit("session.inbox.delivered", {
+      inboxID: required(host.prompts[0]).id,
+    });
     host.emit("session.inbox.delivered", { inboxID: "msg_notice_after" });
     host.emit("session.step.started", { assistantMessageID: "m1" });
     host.emit("session.text.started", { assistantMessageID: "m1", ordinal: 0 });
@@ -440,44 +450,51 @@ describe("OpenCode session bridge", () => {
   // The failure this guards: a synthetic notice or a compaction delivered
   // mid-answer cut the answer off with a take-over note.
   test("only a USER row takes the run over: synthetic, compaction, move and unseen rows do not", async () => {
-    for (const kind of ["synthetic", "compaction", "move", null]) {
-      const host = fakeHost();
-      const bridge = bridgeFor(host);
-      const sink = recordingSink();
-      bridge.ask(
-        { askId: "a1", text: "q", mode: "turn" },
-        sink.sink,
-        new AbortController().signal
-      );
-      await waitFor(() => host.prompts.length === 1);
-      host.emit("session.execution.started");
-      host.emit("session.inbox.delivered", { inboxID: host.prompts[0].id });
-      host.emit("session.step.started", { assistantMessageID: "m1" });
-      host.emit("session.text.delta", {
-        assistantMessageID: "m1",
-        ordinal: 0,
-        delta: "Because ",
-      });
-      if (kind) {
-        host.emit("session.inbox.enqueued", {
-          inboxID: "msg_row",
-          item: { type: kind, delivery: "steer", payload: {} },
+    await runInOrder(
+      ["synthetic", "compaction", "move", null],
+      async (kind) => {
+        const host = fakeHost();
+        const bridge = bridgeFor(host);
+        const sink = recordingSink();
+        bridge.ask(
+          { askId: "a1", text: "q", mode: "turn" },
+          sink.sink,
+          new AbortController().signal
+        );
+        await waitFor(() => host.prompts.length === 1);
+        host.emit("session.execution.started");
+        host.emit("session.inbox.delivered", {
+          inboxID: required(host.prompts[0]).id,
         });
+        host.emit("session.step.started", { assistantMessageID: "m1" });
+        host.emit("session.text.delta", {
+          assistantMessageID: "m1",
+          ordinal: 0,
+          delta: "Because ",
+        });
+        if (hasText(kind)) {
+          host.emit("session.inbox.enqueued", {
+            inboxID: "msg_row",
+            item: { type: kind, delivery: "steer", payload: {} },
+          });
+        }
+        host.emit("session.inbox.delivered", { inboxID: "msg_row" });
+        host.emit("session.text.delta", {
+          assistantMessageID: "m1",
+          ordinal: 0,
+          delta: "of X.",
+        });
+        host.emit("session.execution.succeeded");
+        await waitFor(
+          () => sink.done !== undefined || sink.error !== undefined
+        );
+        expect([kind, sink.done, sink.error]).toEqual([
+          kind,
+          "Because of X.",
+          undefined,
+        ]);
       }
-      host.emit("session.inbox.delivered", { inboxID: "msg_row" });
-      host.emit("session.text.delta", {
-        assistantMessageID: "m1",
-        ordinal: 0,
-        delta: "of X.",
-      });
-      host.emit("session.execution.succeeded");
-      await waitFor(() => sink.done !== undefined || sink.error !== undefined);
-      expect([kind, sink.done, sink.error]).toEqual([
-        kind,
-        "Because of X.",
-        undefined,
-      ]);
-    }
+    );
   });
 
   test("a user row arriving after the answer finished (last step stopped, no tool calls) settles the answer as done", async () => {
@@ -491,7 +508,9 @@ describe("OpenCode session bridge", () => {
     );
     await waitFor(() => host.prompts.length === 1);
     host.emit("session.execution.started");
-    host.emit("session.inbox.delivered", { inboxID: host.prompts[0].id });
+    host.emit("session.inbox.delivered", {
+      inboxID: required(host.prompts[0]).id,
+    });
     host.emit("session.step.started", { assistantMessageID: "m1" });
     host.emit("session.text.delta", {
       assistantMessageID: "m1",
@@ -532,7 +551,9 @@ describe("OpenCode session bridge", () => {
     );
     await waitFor(() => host.prompts.length === 1);
     host.emit("session.execution.started");
-    host.emit("session.inbox.delivered", { inboxID: host.prompts[0].id });
+    host.emit("session.inbox.delivered", {
+      inboxID: required(host.prompts[0]).id,
+    });
     host.emit("session.step.started", { assistantMessageID: "m1" });
     host.emit("session.text.delta", {
       assistantMessageID: "m1",
@@ -573,7 +594,9 @@ describe("OpenCode session bridge", () => {
     const host = fakeHost();
     const bridge = bridgeFor(host);
     releases.push(markPlanReviewPending(SESSION));
-    await expect(Promise.resolve(bridge.interrupt?.())).rejects.toThrow();
+    expect(
+      await rejection(Promise.resolve(bridge.interrupt?.()))
+    ).toBeInstanceOf(Error);
     expect(host.interrupts).toBe(0);
   });
 
@@ -621,9 +644,7 @@ describe("OpenCode session bridge", () => {
     await waitFor(() => host.generates.length === 2);
     controller.abort();
     host.resolveGenerate({ text: "late" });
-    await new Promise((resolve) => {
-      setTimeout(resolve, 20);
-    });
+    await Bun.sleep(20);
     expect(dropped.done).toBeUndefined();
     expect(dropped.error).toBeUndefined();
   });
@@ -638,7 +659,7 @@ describe("OpenCode session bridge", () => {
       new AbortController().signal
     );
     await waitFor(() => host.prompts.length === 1);
-    const { id } = host.prompts[0];
+    const { id } = required(host.prompts[0]);
     host.setContext([
       {
         id: "msg_old",
@@ -663,7 +684,7 @@ describe("OpenCode message ids", () => {
     const b = createOpenCodeMessageId(1_791_000_000_000);
     const c = createOpenCodeMessageId(1_791_000_000_001);
     expect(a).toMatch(/^msg_[0-9a-f]{12}[0-9A-Za-z]{14}$/u);
-    expect([c, b, a].sort()).toEqual([a, b, c]);
+    expect([c, b, a].toSorted()).toEqual([a, b, c]);
   });
 
   test("readAnswerAfter stops at the next user message", () => {

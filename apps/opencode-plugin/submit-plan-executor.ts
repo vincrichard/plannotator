@@ -22,6 +22,7 @@ import {
   validateEdits,
 } from "./plan-edits";
 import type { PlanEdit } from "./plan-edits";
+import { hasText } from "./values";
 import {
   shouldRejectSubmitPlanForAgent,
   shouldStartImplementationForAgent,
@@ -49,20 +50,20 @@ export interface SubmitPlanInvocation {
 }
 
 export interface SubmitPlanHost {
-  reviewPlan(input: {
+  reviewPlan: (input: {
     planContent: string;
     abortSignal?: AbortSignal;
-  }): Promise<SubmitPlanReviewResult>;
-  resolveTargetAgent(input: {
+  }) => Promise<SubmitPlanReviewResult>;
+  resolveTargetAgent: (input: {
     requestedAgent?: string;
     directory: string;
     delivery: "plan-approval";
-  }): Promise<string | undefined>;
-  sendApprovalHandoff(input: {
+  }) => Promise<string | undefined>;
+  sendApprovalHandoff: (input: {
     sessionId: string;
     targetAgent: string;
     text: string;
-  }): Promise<void>;
+  }) => Promise<void>;
 }
 
 export const executeSubmitPlan = async (
@@ -87,7 +88,7 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
   }
 
   const project =
-    sanitizeTag(path.basename(invocation.directory)) || "_unknown";
+    (sanitizeTag(path.basename(invocation.directory)) ?? "") || "_unknown";
   const backingPath = getPlanBackingPath(project);
   mkdirSync(path.dirname(backingPath), { recursive: true });
 
@@ -96,7 +97,7 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
     : "";
   const existingLines = existingContent ? existingContent.split("\n") : [];
   const validationError = validateEdits(existingLines, invocation.edits);
-  if (validationError) {
+  if (hasText(validationError)) {
     return `Error: ${validationError}`;
   }
 
@@ -117,6 +118,14 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
 
   writeFileSync(backingPath, planContent, "utf-8");
 
+  return await reviewAndDeliver(invocation, host, planContent, backingPath);
+};
+const reviewAndDeliver = async (
+  invocation: SubmitPlanInvocation,
+  host: SubmitPlanHost,
+  planContent: string,
+  backingPath: string
+): Promise<string> => {
   let reviewResult: SubmitPlanReviewResult;
   try {
     reviewResult = await host.reviewPlan({
@@ -139,7 +148,9 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
       {
         toolName: getPlanToolName("opencode"),
         planFileRule: "",
-        feedback: reviewResult.feedback || "Plan changes requested",
+        feedback: hasText(reviewResult.feedback)
+          ? reviewResult.feedback
+          : "Plan changes requested",
       },
       reviewResult.answersOnly === undefined
         ? {}
@@ -160,11 +171,11 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
     directory: invocation.directory,
     delivery: "plan-approval",
   });
-  const shouldStartImplementation = targetAgent
+  const shouldStartImplementation = hasText(targetAgent)
     ? shouldStartImplementationForAgent(targetAgent, invocation.workflowOptions)
     : false;
 
-  if (targetAgent) {
+  if (hasText(targetAgent)) {
     try {
       await host.sendApprovalHandoff({
         sessionId: invocation.sessionId,
@@ -178,10 +189,10 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
     }
   }
 
-  if (reviewResult.feedback) {
+  if (hasText(reviewResult.feedback)) {
     return getPlanApprovedWithNotesPrompt("opencode", undefined, {
       planFilePath: backingPath,
-      doneMsg: reviewResult.savedPath
+      doneMsg: hasText(reviewResult.savedPath)
         ? `Saved to: ${reviewResult.savedPath}`
         : "",
       feedback: reviewResult.feedback,
@@ -193,7 +204,7 @@ Use /plannotator-last or /plannotator-annotate for manual review, or set workflo
 
   return getPlanApprovedPrompt("opencode", undefined, {
     planFilePath: backingPath,
-    doneMsg: reviewResult.savedPath
+    doneMsg: hasText(reviewResult.savedPath)
       ? ` Saved to: ${reviewResult.savedPath}`
       : "",
   });

@@ -34,6 +34,14 @@ import {
 } from "../../tests/helpers/inbox-world";
 import type { InboxWorld } from "../../tests/helpers/inbox-world";
 import PlannotatorPlugin from "./index";
+import {
+  runInOrder,
+  invokeHook,
+  objectValue,
+  stringValue,
+  required,
+} from "./test-utils";
+import { parseObject } from "./values";
 
 let stubs: string[] = [];
 const worlds: InboxWorld[] = [];
@@ -52,25 +60,35 @@ afterEach(async () => {
     "PLANNOTATOR_BIN",
   ]) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
   }
-  for (const w of worlds.splice(0)) {
-    await destroyInboxWorld(w);
-  }
+  await runInOrder(worlds.splice(0), destroyInboxWorld);
 });
 
+const isPlugin = (
+  value: unknown
+): value is Awaited<ReturnType<typeof PlannotatorPlugin>> =>
+  typeof value === "object" &&
+  value !== null &&
+  ("tool" in value || "config" in value);
 const loadPlugin = async (
   w: InboxWorld,
   client: Record<string, unknown> = {}
-): Promise<Record<string, any>> => {
+): Promise<Awaited<ReturnType<typeof PlannotatorPlugin>>> => {
   process.env.PLANNOTATOR_DATA_DIR = w.dataDir;
   process.env.PLANNOTATOR_BIN = path.join(w.bin, "plannotator");
-  return (await PlannotatorPlugin({ client, directory: w.project } as never, {
-    workflow: "manual",
-  })) as Record<string, any>;
+  const hooks = await invokeHook(
+    PlannotatorPlugin,
+    { client, directory: w.project },
+    { workflow: "manual" }
+  );
+  if (!isPlugin(hooks)) {
+    throw new TypeError("Invalid plugin");
+  }
+  return hooks;
 };
 
 // The world's `plannotator` wrapper is a /bin/sh script.
@@ -90,41 +108,42 @@ describe.skipIf(process.platform === "win32")(
         JSON.stringify({ inboxTool: { opencode: true } })
       );
 
-      expect((await loadPlugin(w)).tool?.plannotator_inbox).toBeUndefined();
+      const withoutRegistry = await loadPlugin(w);
+      expect(withoutRegistry.tool?.plannotator_inbox).toBeUndefined();
       w.proof("switch on, no inbox/inbox.json: no plannotator_inbox");
 
       startInbox(w);
       writeFileSync(path.join(w.dataDir, "config.json"), "{}");
-      expect((await loadPlugin(w)).tool?.plannotator_inbox).toBeUndefined();
+      const disabled = await loadPlugin(w);
+      expect(disabled.tool?.plannotator_inbox).toBeUndefined();
       w.proof(
         "Inbox running, switch at its OpenCode default (off): no plannotator_inbox"
       );
 
       process.env.PLANNOTATOR_INBOX_TOOL = "1";
-      const inbox = (await loadPlugin(w)).tool?.plannotator_inbox;
+      const plugin = await loadPlugin(w);
+      const inbox = required(plugin.tool?.plannotator_inbox);
       expect(inbox).toBeDefined();
       expect(inbox.description).not.toContain(INBOX_TOOL_WAKE_NOTE);
-      const schema = tool.schema.toJSONSchema(
-        tool.schema.object(inbox.args)
-      ) as {
-        properties: Record<string, { enum?: string[] }>;
-        required: string[];
-      };
+      const schema = tool.schema.toJSONSchema(tool.schema.object(inbox.args));
+      const properties = objectValue(schema.properties);
+      const action = objectValue(properties.action);
       expect(schema.required).toEqual(["action"]);
-      expect(schema.properties.action?.enum).toContain("send_message");
-      expect(Object.keys(schema.properties)).not.toContain("agent_session");
+      expect(action.enum).toContain("send_message");
+      expect(Object.keys(properties)).not.toContain("agent_session");
       w.proof(
-        `PLANNOTATOR_INBOX_TOOL=1: plannotator_inbox with actions ${JSON.stringify(schema.properties.action?.enum)}; the description carries no wake line\n\n${inbox.description}`
+        `PLANNOTATOR_INBOX_TOOL=1: plannotator_inbox with actions ${JSON.stringify(action.enum)}; the description carries no wake line\n\n${inbox.description}`
       );
 
-      const answer = await inbox.execute(
-        { action: "send_message", body: QUESTION },
-        { sessionID: "ses_opencode1", directory: w.project }
+      const answer = stringValue(
+        await invokeHook(
+          objectValue(inbox).execute,
+          { action: "send_message", body: QUESTION },
+          { sessionID: "ses_opencode1", directory: w.project }
+        )
       );
-      const sent = JSON.parse(answer.slice(answer.indexOf("{"))) as {
-        thread_id: string;
-      };
-      const t = await thread(w, sent.thread_id);
+      const sent = parseObject(answer.slice(answer.indexOf("{")));
+      const t = await thread(w, stringValue(sent.thread_id));
       expect(t.project.root).toBe(w.project);
       expect(t.messages[0]?.author).toMatchObject({
         kind: "agent",
@@ -157,22 +176,23 @@ describe.skipIf(process.platform === "win32")(
         session: {
           messages: async () => {
             if (lookup.fail) {
-              throw new Error("lookup failed");
+              return await Promise.reject(new Error("lookup failed"));
             }
             return { data: [{ info: { role: "user", agent } }] };
           },
         },
-        app: { agents: async () => ({ data: agents }) },
+        app: { agents: async () => await Promise.resolve({ data: agents }) },
       });
       // OpenCode 1.18 sends the system prompt as ONE part (#1114).
       const HOST = "You are OpenCode.\n\nProject instructions.";
       const system = async (
-        plugin: Record<string, any>,
+        plugin: Awaited<ReturnType<typeof PlannotatorPlugin>>,
         sessionID = "ses_1",
         parts: string[] = [HOST]
       ) => {
         const output = { system: [...parts] };
-        await plugin["experimental.chat.system.transform"]?.(
+        await invokeHook(
+          plugin["experimental.chat.system.transform"],
           { sessionID },
           output
         );
@@ -183,9 +203,8 @@ describe.skipIf(process.platform === "win32")(
         path.join(w.dataDir, "config.json"),
         JSON.stringify({ inboxTool: { opencode: false } })
       );
-      expect(
-        (await system(await loadPlugin(w, client("build")))).join("\n")
-      ).not.toContain(INBOX_REMINDER_TEXT_NO_WAKE);
+      const systemParts = await system(await loadPlugin(w, client("build")));
+      expect(systemParts.join("\n")).not.toContain(INBOX_REMINDER_TEXT_NO_WAKE);
 
       writeFileSync(
         path.join(w.dataDir, "config.json"),
@@ -233,9 +252,8 @@ describe.skipIf(process.platform === "win32")(
       );
       const quiet = await loadPlugin(w, client("build"));
       expect(quiet.tool?.plannotator_inbox).toBeDefined();
-      expect((await system(quiet)).join("\n")).not.toContain(
-        INBOX_REMINDER_TEXT_NO_WAKE
-      );
+      const quietParts = await system(quiet);
+      expect(quietParts.join("\n")).not.toContain(INBOX_REMINDER_TEXT_NO_WAKE);
     }, 60_000);
   }
 );

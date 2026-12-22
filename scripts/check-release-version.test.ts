@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import nodePath from "node:path";
+
+const { dirname, join, resolve } = nodePath;
 
 const scriptPath = resolve(import.meta.dir, "check-release-version.mjs");
 const temporaryRoots: string[] = [];

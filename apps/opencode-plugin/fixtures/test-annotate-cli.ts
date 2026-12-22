@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs";
 const stdin = await Bun.stdin.text();
 
 const recordFile = process.env.PLANNOTATOR_TEST_RECORD_FILE;
-if (recordFile) {
+if (recordFile !== undefined && recordFile !== "") {
   writeFileSync(
     recordFile,
     JSON.stringify({ argv: process.argv.slice(2), stdin }),

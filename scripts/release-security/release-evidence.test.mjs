@@ -10,8 +10,10 @@ import {
   RELEASE_WORKSPACES,
   SBOM_SENTINELS,
 } from "./release-evidence.mjs";
+import { isObject, isArray, field } from "./validation.mjs";
 
 const workspaceLock = () => {
+  /** @type {Record<string,{name:string,dependencies:Record<string,string>,devDependencies?:Record<string,string>}>} */
   const workspaces = Object.fromEntries(
     RELEASE_WORKSPACES.map((workspacePath, index) => [
       workspacePath,
@@ -21,12 +23,14 @@ const workspaceLock = () => {
       },
     ])
   );
+  const [, nested] = RELEASE_WORKSPACES;
+  assert.ok(nested !== undefined && workspaces[nested] && workspaces[""]);
   workspaces[""].dependencies = {
     runtime: "1.0.0",
     "workspace-1": "workspace:*",
   };
   workspaces[""].devDependencies = { development: "1.0.0" };
-  workspaces[RELEASE_WORKSPACES[1]].dependencies = { nested: "1.0.0" };
+  workspaces[nested].dependencies = { nested: "1.0.0" };
   return {
     workspaces,
     packages: {
@@ -38,7 +42,7 @@ const workspaceLock = () => {
   };
 };
 
-test("classifies release production dependency closure conservatively", () => {
+await test("classifies release production dependency closure conservatively", () => {
   const result = buildApplicability(workspaceLock());
   assert.deepEqual(result.runtimePackageNames, [
     "nested",
@@ -48,9 +52,11 @@ test("classifies release production dependency closure conservatively", () => {
   assert.deepEqual(result.developmentOnlyPackageNames, ["development"]);
 });
 
-test("rejects a lock missing a release workspace", () => {
+await test("rejects a lock missing a release workspace", () => {
   const lock = workspaceLock();
-  delete lock.workspaces[RELEASE_WORKSPACES.at(-1)];
+  const last = RELEASE_WORKSPACES.at(-1);
+  assert.ok(last !== undefined);
+  Reflect.deleteProperty(lock.workspaces, last);
   assert.throws(() => buildApplicability(lock), /Release workspace is absent/u);
 });
 
@@ -93,7 +99,7 @@ const sbomFixture = async () => {
   return { directory, cyclonedxPath, syftPath, subjectsPath };
 };
 
-test("finalizes required release metadata and sentinel assertions", async () => {
+await test("finalizes required release metadata and sentinel assertions", async () => {
   const fixture = await sbomFixture();
   const result = await finalizeSbom({
     ...fixture,
@@ -103,21 +109,33 @@ test("finalizes required release metadata and sentinel assertions", async () => 
     syftVersion: "1.51.0",
   });
   assert.equal(result.components, SBOM_SENTINELS.length);
+  /** @type {unknown} */
   const output = JSON.parse(await readFile(fixture.cyclonedxPath, "utf-8"));
+  assert.ok(
+    isObject(output) &&
+      isObject(output.metadata) &&
+      isObject(output.metadata.component) &&
+      isArray(output.metadata.component.properties)
+  );
   assert.equal(output.metadata.component.name, "plannotator-release");
   assert.equal(
-    output.metadata.component.properties.find(
-      (property) => property.name === "plannotator:source:commit"
-    ).value,
+    field(
+      output.metadata.component.properties.find(
+        (property) => field(property, "name") === "plannotator:source:commit"
+      ),
+      "value"
+    ),
     "a".repeat(40)
   );
 });
 
-test("rejects empty and sentinel-incomplete SBOMs", async () => {
+await test("rejects empty and sentinel-incomplete SBOMs", async () => {
   const empty = await sbomFixture();
+  /** @type {unknown} */
   const emptyDocument = JSON.parse(
     await readFile(empty.cyclonedxPath, "utf-8")
   );
+  assert.ok(isObject(emptyDocument));
   emptyDocument.components = [];
   await writeFile(empty.cyclonedxPath, JSON.stringify(emptyDocument));
   await assert.rejects(
@@ -132,8 +150,12 @@ test("rejects empty and sentinel-incomplete SBOMs", async () => {
   );
 
   const incomplete = await sbomFixture();
+  /** @type {unknown} */
   const incompleteDocument = JSON.parse(
     await readFile(incomplete.cyclonedxPath, "utf-8")
+  );
+  assert.ok(
+    isObject(incompleteDocument) && isArray(incompleteDocument.components)
   );
   incompleteDocument.components.pop();
   await writeFile(incomplete.cyclonedxPath, JSON.stringify(incompleteDocument));

@@ -1,3 +1,7 @@
+import { existsSync } from "node:fs";
+
+import type { tool } from "@opencode-ai/plugin";
+import { loadConfig, resolveInboxTool } from "@plannotator/shared/config";
 /**
  * The OpenCode connection to the Plannotator Inbox (plan step 7): the
  * `plannotator_inbox` tool on both runtimes, and the reply wake on OpenCode 2
@@ -27,10 +31,6 @@
  * the session in a process touch the session's lease in `InboxWake` there;
  * the other process defers while it is live.
  */
-
-import { existsSync } from "node:fs";
-
-import { loadConfig, resolveInboxTool } from "@plannotator/shared/config";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import {
   discoverInboxTools,
@@ -47,6 +47,7 @@ import {
 
 import { createOpenCodeMessageId } from "./opencode-session-bridge";
 import type { V2ContextLike } from "./v2-client";
+import { isRecord, isList, hasText } from "./values";
 
 export const OPENCODE_INBOX_HOST = "opencode";
 export const OPENCODE_INBOX_AGENT_NAME = "OpenCode";
@@ -101,9 +102,10 @@ export const addInboxReminderOpenCode1 = (system: string[]): void => {
     system.push(INBOX_REMINDER_TEXT_NO_WAKE);
     return;
   }
-  system[last] = system[last]
-    ? `${system[last]}\n\n${INBOX_REMINDER_TEXT_NO_WAKE}`
-    : INBOX_REMINDER_TEXT_NO_WAKE;
+  system[last] =
+    (system[last] ?? "")
+      ? `${system[last]}\n\n${INBOX_REMINDER_TEXT_NO_WAKE}`
+      : INBOX_REMINDER_TEXT_NO_WAKE;
 };
 
 /** A name against an OpenCode tool-switch key, which may hold `*` wildcards. */
@@ -115,7 +117,7 @@ const toolKeyMatches = (key: string, name: string): boolean => {
     .split("*")
     .map((part) => part.replaceAll(/[.+?^${}()|[\]\\]/gu, "\\$&"))
     .join(".*");
-  return new RegExp(`^${pattern}$`).test(name);
+  return new RegExp(`^${pattern}$`, "u").test(name);
 };
 
 /**
@@ -134,10 +136,7 @@ export const openCode1AgentHasInbox = (
   if (agent.mode === "subagent") {
     return false;
   }
-  const tools =
-    agent.tools && typeof agent.tools === "object"
-      ? (agent.tools as Record<string, unknown>)
-      : {};
+  const tools = isRecord(agent.tools) ? agent.tools : {};
   let enabled = true;
   for (const [key, value] of Object.entries(tools)) {
     if (typeof value === "boolean" && toolKeyMatches(key, INBOX_TOOL_NAME)) {
@@ -148,10 +147,223 @@ export const openCode1AgentHasInbox = (
 };
 
 /** The part of OpenCode 2's tool domain the tool needs (probed: older hosts differ). */
+export interface InboxDefinition extends Record<string, unknown> {
+  execute: (
+    input: unknown,
+    context: { sessionID: string }
+  ) => Promise<{ content: string }>;
+}
 export interface InboxToolDomainLike {
   transform?: (
-    apply: (tools: { add?: (tool: Record<string, unknown>) => void }) => void
-  ) => Promise<unknown> | unknown;
+    apply: (tools: { add?: (tool: InboxDefinition) => void }) => void
+  ) => unknown;
+}
+
+/** The wakes of the sessions this OpenCode 2 process has seen, and what its events say about them. */
+class OpenCode2Wakes {
+  private readonly wakes = new Map<string, InboxWake>();
+  private readonly states = new Map<string, SessionState>();
+  /** Session ids already looked up (root or child), so each is resolved once. */
+  private readonly seen = new Set<string>();
+  private readonly controller = new AbortController();
+  private eventsAvailable = false;
+
+  private readonly resolveRoot: (
+    sessionID: string
+  ) => Promise<{ root: string }>;
+  private readonly connection: InboxAgentConnection;
+  private readonly v2: V2ContextLike;
+  constructor(
+    v2: V2ContextLike,
+    connection: InboxAgentConnection,
+    resolveRoot: (sessionID: string) => Promise<{ root: string }>
+  ) {
+    this.resolveRoot = resolveRoot;
+    this.connection = connection;
+    this.v2 = v2;
+
+    const subscribe = v2.event?.subscribe;
+    if (typeof subscribe !== "function") {
+      return;
+    }
+    this.eventsAvailable = true;
+    void (async () => {
+      try {
+        for await (const event of subscribe({
+          signal: this.controller.signal,
+        })) {
+          this.onEvent(event);
+        }
+      } catch {
+        // Best effort (#44788): without events, busy is read from `session.wait`.
+      } finally {
+        this.eventsAvailable = false;
+      }
+    })();
+  }
+
+  dispose(): void {
+    this.controller.abort();
+    for (const wake of this.wakes.values()) {
+      wake.dispose();
+    }
+    this.wakes.clear();
+  }
+
+  /** Start the wake for a root session, once; later calls say the session is in use here. */
+  watch(sessionID: string): void {
+    this.seen.add(sessionID);
+    const known = this.wakes.get(sessionID);
+    if (known) {
+      known.touch();
+      return;
+    }
+    const wake = new InboxWake(
+      this.connection,
+      sessionID,
+      this.target(sessionID)
+    );
+    this.wakes.set(sessionID, wake);
+    wake.start();
+  }
+
+  private state(sessionID: string): SessionState {
+    let state = this.states.get(sessionID);
+    if (!state) {
+      state = { running: false, lastEventAt: Date.now() };
+      this.states.set(sessionID, state);
+    }
+    return state;
+  }
+
+  private onEvent(event: unknown): void {
+    if (!isRecord(event)) {
+      return;
+    }
+    const { type } = event;
+    const data = isRecord(event.data) ? event.data : undefined;
+    const sessionID =
+      typeof data?.sessionID === "string" ? data.sessionID : null;
+    if (typeof type !== "string" || !hasText(sessionID)) {
+      return;
+    }
+    const state = this.state(sessionID);
+    state.lastEventAt = Date.now();
+    switch (type) {
+      case "session.execution.started": {
+        state.running = true;
+        this.discover(sessionID);
+        return;
+      }
+      case "session.execution.succeeded":
+      case "session.execution.failed":
+      case "session.execution.interrupted": {
+        state.running = false;
+        return;
+      }
+      case "session.inbox.enqueued": {
+        // A prompt is entering the session (the person, another plugin, or
+        // the wake itself, which no longer waits): any reply still waiting
+        // lets that turn go first, and replies follow the person to this process.
+        if (isRecord(data?.item) && data.item.type === "user") {
+          this.wakes.get(sessionID)?.onForeignPrompt();
+          this.wakes.get(sessionID)?.touch();
+        }
+        return;
+      }
+      case "session.deleted": {
+        this.wakes.get(sessionID)?.dispose();
+        this.wakes.delete(sessionID);
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  }
+
+  /** A session ran here that this process has not seen: watch its root. */
+  private discover(sessionID: string): void {
+    if (this.seen.has(sessionID)) {
+      return;
+    }
+    this.seen.add(sessionID);
+    void (async () => {
+      try {
+        const { root } = await this.resolveRoot(sessionID);
+        this.watch(root);
+      } catch {
+        /* Best effort when session has disappeared. */
+      }
+    })();
+  }
+
+  /** Idle now: `session.wait` answers within the probe bound. */
+  private async idleProbe(sessionID: string): Promise<boolean> {
+    const wait = this.v2.session?.wait;
+    if (typeof wait !== "function") {
+      return true;
+    }
+    const { promise: late, resolve } = Promise.withResolvers<false>();
+    const timer = setTimeout(() => {
+      resolve(false);
+    }, IDLE_PROBE_MS);
+    try {
+      return await Promise.race([
+        wait({ sessionID })
+          .then(() => true)
+          .catch(() => false),
+        late,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private target(sessionID: string): InboxWakeTarget {
+    return {
+      isBusy: async () => {
+        const state = this.state(sessionID);
+        if (!this.eventsAvailable) {
+          return !(await this.idleProbe(sessionID));
+        }
+        if (!state.running) {
+          return false;
+        }
+        // A lost end event must not hold replies forever.
+        if (Date.now() - state.lastEventAt < RUNNING_CROSS_CHECK_MS) {
+          return true;
+        }
+        state.lastEventAt = Date.now();
+        if (!(await this.idleProbe(sessionID))) {
+          return true;
+        }
+        state.running = false;
+        return false;
+      },
+      deliver: async (text) => {
+        const prompt = this.v2.session?.prompt;
+        if (typeof prompt !== "function") {
+          throw new TypeError(
+            "this OpenCode cannot receive a prompt from a plugin"
+          );
+        }
+        // "queue": the decision runs as a turn of its own once the session is
+        // idle. Never "steer" (it would join a run that started this instant,
+        // and an idle session promotes pending steer rows alone, #1734).
+        await prompt({
+          sessionID,
+          id: createOpenCodeMessageId(),
+          text,
+          delivery: "queue",
+          metadata: { source: INBOX_PROMPT_SOURCE },
+        });
+      },
+      notify: (message) => {
+        console.error(`[Plannotator] ${message}`);
+      },
+    };
+  }
 }
 
 /**
@@ -215,20 +427,20 @@ export const registerInboxOpenCode2 = async (
         wakes?.watch(root);
         let cwd = v2.location?.directory ?? process.cwd();
         try {
-          cwd =
-            (await v2.session?.get?.({ sessionID: toolContext.sessionID }))
-              ?.location?.directory ?? cwd;
+          const response = await v2.session?.get?.({
+            sessionID: toolContext.sessionID,
+          });
+          cwd = response?.location?.directory ?? cwd;
         } catch {
           // The plugin's own folder stands.
         }
+        const answer = await connection.callTool(input, {
+          sessionId: root,
+          cwd,
+          wakes: wakes !== null,
+        });
         return {
-          content: (
-            await connection.callTool(input, {
-              sessionId: root,
-              cwd,
-              wakes: wakes !== null,
-            })
-          ).text,
+          content: answer.text,
         };
       },
     });
@@ -241,225 +453,25 @@ interface SessionState {
   lastEventAt: number;
 }
 
-/** The wakes of the sessions this OpenCode 2 process has seen, and what its events say about them. */
-class OpenCode2Wakes {
-  private readonly wakes = new Map<string, InboxWake>();
-  private readonly states = new Map<string, SessionState>();
-  /** Session ids already looked up (root or child), so each is resolved once. */
-  private readonly seen = new Set<string>();
-  private readonly controller = new AbortController();
-  private eventsAvailable = false;
-
-  constructor(
-    private readonly v2: V2ContextLike,
-    private readonly connection: InboxAgentConnection,
-    private readonly resolveRoot: (
-      sessionID: string
-    ) => Promise<{ root: string }>
-  ) {
-    const subscribe = v2.event?.subscribe;
-    if (typeof subscribe !== "function") {
-      return;
-    }
-    this.eventsAvailable = true;
-    void (async () => {
-      try {
-        for await (const event of subscribe({
-          signal: this.controller.signal,
-        })) {
-          this.onEvent(event);
-        }
-      } catch {
-        // Best effort (#44788): without events, busy is read from `session.wait`.
-      } finally {
-        this.eventsAvailable = false;
-      }
-    })();
-  }
-
-  dispose(): void {
-    this.controller.abort();
-    for (const wake of this.wakes.values()) {
-      wake.dispose();
-    }
-    this.wakes.clear();
-  }
-
-  /** Start the wake for a root session, once; later calls say the session is in use here. */
-  watch(sessionID: string): void {
-    this.seen.add(sessionID);
-    const known = this.wakes.get(sessionID);
-    if (known) {
-      known.touch();
-      return;
-    }
-    const wake = new InboxWake(
-      this.connection,
-      sessionID,
-      this.target(sessionID)
-    );
-    this.wakes.set(sessionID, wake);
-    wake.start();
-  }
-
-  private state(sessionID: string): SessionState {
-    let state = this.states.get(sessionID);
-    if (!state) {
-      state = { running: false, lastEventAt: Date.now() };
-      this.states.set(sessionID, state);
-    }
-    return state;
-  }
-
-  private onEvent(event: unknown): void {
-    if (!event || typeof event !== "object") {
-      return;
-    }
-    const { type, data } = event as {
-      type?: unknown;
-      data?: Record<string, unknown>;
-    };
-    const sessionID =
-      typeof data?.sessionID === "string" ? data.sessionID : null;
-    if (typeof type !== "string" || !sessionID) {
-      return;
-    }
-    const state = this.state(sessionID);
-    state.lastEventAt = Date.now();
-    switch (type) {
-      case "session.execution.started": {
-        state.running = true;
-        this.discover(sessionID);
-        return;
-      }
-      case "session.execution.succeeded":
-      case "session.execution.failed":
-      case "session.execution.interrupted": {
-        state.running = false;
-        return;
-      }
-      case "session.inbox.enqueued": {
-        // A prompt is entering the session (the person, another plugin, or
-        // the wake itself, which no longer waits): any reply still waiting
-        // lets that turn go first, and replies follow the person to this process.
-        if ((data?.item as { type?: unknown } | undefined)?.type === "user") {
-          this.wakes.get(sessionID)?.onForeignPrompt();
-          this.wakes.get(sessionID)?.touch();
-        }
-        return;
-      }
-      case "session.deleted": {
-        this.wakes.get(sessionID)?.dispose();
-        this.wakes.delete(sessionID);
-        return;
-      }
-    }
-  }
-
-  /** A session ran here that this process has not seen: watch its root. */
-  private discover(sessionID: string): void {
-    if (this.seen.has(sessionID)) {
-      return;
-    }
-    this.seen.add(sessionID);
-    void this.resolveRoot(sessionID).then(
-      ({ root }) => {
-        this.watch(root);
-      },
-      () => {}
-    );
-  }
-
-  /** Idle now: `session.wait` answers within the probe bound. */
-  private async idleProbe(sessionID: string): Promise<boolean> {
-    const wait = this.v2.session?.wait;
-    if (typeof wait !== "function") {
-      return true;
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<false>((resolve) => {
-      timer = setTimeout(() => {
-        resolve(false);
-      }, IDLE_PROBE_MS);
-    });
-    try {
-      return await Promise.race([
-        wait({ sessionID }).then(
-          () => true,
-          () => false
-        ),
-        late,
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  private target(sessionID: string): InboxWakeTarget {
-    return {
-      isBusy: async () => {
-        const state = this.state(sessionID);
-        if (!this.eventsAvailable) {
-          return !(await this.idleProbe(sessionID));
-        }
-        if (!state.running) {
-          return false;
-        }
-        // A lost end event must not hold replies forever.
-        if (Date.now() - state.lastEventAt < RUNNING_CROSS_CHECK_MS) {
-          return true;
-        }
-        state.lastEventAt = Date.now();
-        if (!(await this.idleProbe(sessionID))) {
-          return true;
-        }
-        state.running = false;
-        return false;
-      },
-      deliver: async (text) => {
-        const prompt = this.v2.session?.prompt;
-        if (typeof prompt !== "function") {
-          throw new TypeError(
-            "this OpenCode cannot receive a prompt from a plugin"
-          );
-        }
-        // "queue": the decision runs as a turn of its own once the session is
-        // idle. Never "steer" (it would join a run that started this instant,
-        // and an idle session promotes pending steer rows alone, #1734).
-        await prompt({
-          sessionID,
-          id: createOpenCodeMessageId(),
-          text,
-          delivery: "queue",
-          metadata: { source: INBOX_PROMPT_SOURCE },
-        });
-      },
-      notify: (message) => {
-        console.error(`[Plannotator] ${message}`);
-      },
-    };
-  }
-}
-
 /**
  * OpenCode 1 takes tool arguments as a zod shape: the agent tool's JSON
  * Schema properties, converted for the types the Inbox's tools use (string,
  * enum, integer, number, boolean, array). Bounds stay with the Inbox, which
  * validates every call; `z` is the plugin package's own `tool.schema`.
  */
+type Schema = typeof tool.schema;
+type Field = InstanceType<Schema["ZodType"]>;
 export const inboxToolArgs = (
   schema: Record<string, unknown>,
-  z: any
-): Record<string, any> => {
-  const properties = (schema.properties ?? {}) as Record<
-    string,
-    Record<string, unknown>
-  >;
-  const required = new Set(
-    Array.isArray(schema.required) ? schema.required : []
-  );
-  const args: Record<string, any> = {};
+  z: Schema
+): Record<string, Field> => {
+  const properties = isRecord(schema.properties) ? schema.properties : {};
+  const required = new Set(isList(schema.required) ? schema.required : []);
+  const args: Record<string, Field> = {};
   for (const [name, property] of Object.entries(properties)) {
+    if (!isRecord(property)) {
+      continue;
+    }
     let type = zodOf(property, z);
     if (typeof property.description === "string" && property.description) {
       type = type.describe(property.description);
@@ -469,9 +481,9 @@ export const inboxToolArgs = (
   return args;
 };
 
-function zodOf(property: Record<string, unknown>, z: any): any {
+const zodOf = (property: Record<string, unknown>, z: Schema): Field => {
   if (
-    Array.isArray(property.enum) &&
+    isList(property.enum) &&
     property.enum.length > 0 &&
     property.enum.every((value) => typeof value === "string")
   ) {
@@ -492,13 +504,11 @@ function zodOf(property: Record<string, unknown>, z: any): any {
     }
     case "array": {
       return z.array(
-        property.items && typeof property.items === "object"
-          ? zodOf(property.items as Record<string, unknown>, z)
-          : z.unknown()
+        isRecord(property.items) ? zodOf(property.items, z) : z.unknown()
       );
     }
     default: {
       return z.unknown();
     }
   }
-}
+};

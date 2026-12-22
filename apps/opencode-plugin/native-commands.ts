@@ -1,3 +1,6 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
+import type { ParsedAnnotateArgs } from "@plannotator/shared/annotate-args";
 /**
  * Native slash commands for OpenCode 2.
  *
@@ -17,8 +20,6 @@
  * translation client, so the two hosts cannot drift.
  */
 
-import type { ParsedAnnotateArgs } from "@plannotator/shared/annotate-args";
-
 import { handleCliCommand } from "./cli-bridge";
 import type {
   CliLaunch,
@@ -35,6 +36,7 @@ import type {
   V2CommandInvocation,
   V2ContextLike,
 } from "./v2-client";
+import { hasText } from "./values";
 
 /**
  * Descriptions are deliberately NOT copies of the markdown stubs' frontmatter.
@@ -75,7 +77,7 @@ const RECLAIM_SCHEDULE_MS = [300, 1200, 4000, 10_000] as const;
 
 export interface CliCommandRequest {
   command: string;
-  client: unknown;
+  client: ReturnType<typeof createV2BridgeClient>;
   sessionId?: string;
   rawArgs: string;
   cwd?: string;
@@ -137,7 +139,9 @@ const resolveDirectory = async (
   } catch {
     // Fall through to the plugin location, then the process cwd.
   }
-  return ctx.location?.directory || process.cwd();
+  return hasText(ctx.location?.directory)
+    ? ctx.location?.directory
+    : process.cwd();
 };
 
 export const runNativeCommand = async (
@@ -182,19 +186,23 @@ export const runNativeCommand = async (
 
   // A slash command's own review is recorded like a tool launch, so the
   // tool's list/close cover it ("opened in this conversation").
-  const described =
-    !tool && deps.launches && sessionID
-      ? commandSubject(command, rawArgs)
-      : null;
-  const tracked =
-    described && deps.launches
+  const trackCommand = () => {
+    const described =
+      !tool && deps.launches && sessionID
+        ? commandSubject(command, rawArgs)
+        : null;
+    return described && deps.launches
       ? deps.launches.begin(sessionID, described.kind, described.subject)
       : undefined;
+  };
+  const tracked = trackCommand();
   const launch = tool?.launch ?? tracked?.observer;
 
   const run =
     deps.runCommand ??
-    ((request: CliCommandRequest) => handleCliCommand(request as never));
+    (async (request: CliCommandRequest) => {
+      await handleCliCommand(request);
+    });
   try {
     await run({
       command,
@@ -218,12 +226,9 @@ export const runNativeCommand = async (
   }
 };
 
-const defaultWait = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    // Never hold the host process open for a background reconciliation.
-    (timer as { unref?: () => void }).unref?.();
-  });
+const defaultWait = async (ms: number): Promise<void> => {
+  await sleep(ms, undefined, { ref: false });
+};
 
 /**
  * Do our definitions currently own all three names?
@@ -294,7 +299,11 @@ export const reclaimNativeCommands = async (input: {
   }
 
   let reclaimed = false;
-  for (const delay of RECLAIM_SCHEDULE_MS) {
+  const attempt = async (index: number): Promise<void> => {
+    const delay = RECLAIM_SCHEDULE_MS[index];
+    if (delay === undefined) {
+      return;
+    }
     await wait(delay);
     // The draft probe only runs when the transform REPLAYS, which under boot
     // batching is at the flush after every plugin has loaded. Plannotator loads
@@ -302,7 +311,8 @@ export const reclaimNativeCommands = async (input: {
     // see this false: skip the tick, never end the loop, or the reclaim would
     // be inert in exactly the shape production has.
     if (!input.isSupported()) {
-      continue;
+      await attempt(index + 1);
+      return;
     }
 
     let owned: boolean;
@@ -318,7 +328,8 @@ export const reclaimNativeCommands = async (input: {
       if (reclaimed) {
         return;
       }
-      continue;
+      await attempt(index + 1);
+      return;
     }
 
     try {
@@ -328,7 +339,9 @@ export const reclaimNativeCommands = async (input: {
     } catch {
       return;
     }
-  }
+    await attempt(index + 1);
+  };
+  await attempt(0);
 };
 
 /**

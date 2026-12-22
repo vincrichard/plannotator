@@ -34,7 +34,7 @@ describe("normalizeEditPermission", () => {
     // user has tools: { edit: false } which produces permission.edit = "deny",
     // and we need to merge in "*.md": "allow" without string-spreading.
     const base = normalizeEditPermission("deny");
-    const merged = { ...base, "*.md": "allow" };
+    const merged: Record<string, string> = { ...base, "*.md": "allow" };
     expect(merged).toEqual({ "*": "deny", "*.md": "allow" });
     // Crucially, no char-index keys like "0", "1", "2", "3"
     expect(Object.keys(merged)).not.toContain("0");

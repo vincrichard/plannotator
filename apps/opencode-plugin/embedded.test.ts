@@ -1,13 +1,15 @@
 import { describe, expect, mock, test } from "bun:test";
 
+import type { SessionPrompt } from "./cli-bridge";
 import { deliverEmbeddedAnnotateMessagePrompt } from "./embedded";
 import { OpenCodePromptDeliveryError } from "./prompt-delivery-error";
+import { required } from "./test-utils";
 
 describe("embedded annotate prompt delivery", () => {
   test("delivers approved message feedback as non-blocking notes", async () => {
     const client = {
       app: { log: mock(() => {}) },
-      session: { prompt: mock(async () => {}) },
+      session: { prompt: mock(async (_input: SessionPrompt) => {}) },
     };
 
     await deliverEmbeddedAnnotateMessagePrompt({
@@ -17,7 +19,8 @@ describe("embedded annotate prompt delivery", () => {
       feedback: "Retain this caveat.",
     });
 
-    const prompt = client.session.prompt.mock.calls[0]?.[0].body.parts[0].text;
+    const prompt = required(client.session.prompt.mock.calls[0])?.[0].body
+      .parts[0].text;
     expect(prompt).toContain("artifact is approved");
     expect(prompt).toContain("non-blocking guidance");
     expect(prompt).toContain("Retain this caveat.");
@@ -28,9 +31,9 @@ describe("embedded annotate prompt delivery", () => {
     const client = {
       app: { log: mock(() => {}) },
       session: {
-        prompt: mock(async () => {
-          throw new Error("session busy");
-        }),
+        prompt: mock(
+          async () => await Promise.reject(new Error("session busy"))
+        ),
       },
     };
 
@@ -49,7 +52,7 @@ describe("embedded annotate prompt delivery", () => {
       level: "error",
       message: expect.stringContaining(
         "Could not deliver approved annotation notes"
-      ),
+      ) as unknown,
     });
   });
 
@@ -58,7 +61,7 @@ describe("embedded annotate prompt delivery", () => {
   test("names the resolved agent, and omits the key when there is none", async () => {
     const named = {
       app: { log: mock(() => {}) },
-      session: { prompt: mock(async (_input: any) => {}) },
+      session: { prompt: mock(async (_input: SessionPrompt) => {}) },
     };
     await deliverEmbeddedAnnotateMessagePrompt({
       client: named,
@@ -73,7 +76,7 @@ describe("embedded annotate prompt delivery", () => {
 
     const unnamed = {
       app: { log: mock(() => {}) },
-      session: { prompt: mock(async (_input: any) => {}) },
+      session: { prompt: mock(async (_input: SessionPrompt) => {}) },
     };
     await deliverEmbeddedAnnotateMessagePrompt({
       client: unnamed,
@@ -81,8 +84,8 @@ describe("embedded annotate prompt delivery", () => {
       approved: false,
       feedback: "Tighten this.",
     });
-    expect("agent" in unnamed.session.prompt.mock.calls[0]?.[0].body).toBe(
-      false
-    );
+    expect(
+      "agent" in required(unnamed.session.prompt.mock.calls[0])[0].body
+    ).toBe(false);
   });
 });

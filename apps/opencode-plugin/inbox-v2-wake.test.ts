@@ -35,7 +35,9 @@ import {
 } from "../../tests/helpers/inbox-world";
 import type { InboxWorld } from "../../tests/helpers/inbox-world";
 import { findInboxConnection, registerInboxOpenCode2 } from "./inbox";
-import type { InboxToolDomainLike } from "./inbox";
+import type { InboxDefinition, InboxToolDomainLike } from "./inbox";
+import { runInOrder, stringValue, required } from "./test-utils";
+import { parseObject } from "./values";
 
 let stubs: string[] = [];
 const worlds: InboxWorld[] = [];
@@ -59,14 +61,12 @@ afterEach(async () => {
     "PLANNOTATOR_BIN",
   ]) {
     if (saved[key] === undefined) {
-      delete process.env[key];
+      Reflect.deleteProperty(process.env, key);
     } else {
       process.env[key] = saved[key];
     }
   }
-  for (const w of worlds.splice(0)) {
-    await destroyInboxWorld(w);
-  }
+  await runInOrder(worlds.splice(0), destroyInboxWorld);
 });
 
 /** An OpenCode 2 event stream the test feeds, ending when the subscriber's signal aborts. */
@@ -86,24 +86,28 @@ const eventStream = () => {
     get aborted() {
       return aborted;
     },
-    subscribe({ signal }: { signal?: AbortSignal } = {}) {
+    subscribe: ({ signal }: { signal?: AbortSignal } = {}) => {
       subscribers += 1;
-      return (async function* subscribe() {
-        while (!signal?.aborted) {
+      const active = () => signal?.aborted !== true;
+      const events = async function* events() {
+        while (active()) {
           if (queue.length > 0) {
-            yield queue.shift();
-            continue;
+            yield { event: queue.shift() };
+          } else {
+            const ready = Promise.withResolvers<undefined>();
+            wake = () => {
+              ready.resolve(undefined);
+            };
+            signal?.addEventListener("abort", wake, { once: true });
+            yield ready.promise;
           }
-          await new Promise<void>((resolve) => {
-            wake = resolve;
-            signal?.addEventListener(
-              "abort",
-              () => {
-                resolve();
-              },
-              { once: true }
-            );
-          });
+        }
+      };
+      return (async function* subscribe() {
+        for await (const item of events()) {
+          if (item !== undefined) {
+            yield item.event;
+          }
         }
         aborted += 1;
       })();
@@ -138,23 +142,27 @@ describe.skipIf(process.platform === "win32")(
         location: { directory: w.project },
         event: { subscribe: events.subscribe },
         session: {
-          get: async () => ({ location: { directory: w.project } }),
+          get: async () =>
+            await Promise.resolve({ location: { directory: w.project } }),
           // The fallback is gone: only the events can say the session is idle.
-          wait: async () => {
-            throw new Error("session.wait is not available on this host");
-          },
+          wait: async () =>
+            await Promise.reject(
+              new Error("session.wait is not available on this host")
+            ),
           prompt: async (input: { sessionID: string; text: string }) => {
             prompts.push({ sessionID: input.sessionID, text: input.text });
+
+            await Promise.resolve();
           },
         },
       };
       // A lazy host: it keeps the callback and applies it when a request builds its tools.
-      let pending:
-        | Parameters<NonNullable<InboxToolDomainLike["transform"]>>[0]
-        | null = null;
+      const transforms: Parameters<
+        NonNullable<InboxToolDomainLike["transform"]>
+      >[0][] = [];
       const toolDomain: InboxToolDomainLike = {
         transform: (apply) => {
-          pending = apply;
+          transforms.push(apply);
         },
       };
       const stop = new AbortController();
@@ -162,37 +170,36 @@ describe.skipIf(process.platform === "win32")(
       await registerInboxOpenCode2(
         toolDomain,
         v2,
-        connection!,
-        async (sessionID) => ({ root: sessionID }),
+        required(connection),
+        async (sessionID) => await Promise.resolve({ root: sessionID }),
         { signal: stop.signal }
       );
       expect(events.subscribers).toBe(1);
       expect(events.aborted).toBe(0);
 
       // The first request builds the tool list: the tool is there, and the agent sends.
-      let tool: {
-        execute: (
-          input: unknown,
-          context: { sessionID: string }
-        ) => Promise<{ content: string }>;
-      } | null = null;
-      pending!({ add: (definition) => (tool = definition as never) });
+      const tools: InboxDefinition[] = [];
+      required(transforms[0])({
+        add: (definition) => {
+          tools.push(definition);
+        },
+      });
+      const tool = required(tools[0]);
       expect(tool).not.toBeNull();
       const sessionID = "ses_events";
       events.emit({ type: "session.execution.started", data: { sessionID } });
-      const sent = await tool!.execute(
+      const sent = await tool.execute(
         { action: "send_message", body: QUESTION },
         { sessionID }
       );
-      const structured = JSON.parse(
+      const structured = parseObject(
         sent.content.slice(sent.content.indexOf("{"))
-      ) as { message_id: string };
-      events.emit({ type: "session.execution.succeeded", data: { sessionID } });
-      w.proof(
-        `sent ${structured.message_id}; the session ran and ended (events only)`
       );
+      const messageId = stringValue(structured.message_id);
+      events.emit({ type: "session.execution.succeeded", data: { sessionID } });
+      w.proof(`sent ${messageId}; the session ran and ended (events only)`);
 
-      await personSends(w, structured.message_id, "Retry with the same key.");
+      await personSends(w, messageId, "Retry with the same key.");
       const delivered = await waitFor(
         "the reply to reach the session",
         () =>
@@ -250,8 +257,8 @@ describe.skipIf(process.platform === "win32")(
       const added = await registerInboxOpenCode2(
         toolDomain,
         v2,
-        connection!,
-        async (sessionID) => ({ root: sessionID }),
+        required(connection),
+        async (sessionID) => await Promise.resolve({ root: sessionID }),
         { signal: stop.signal }
       );
       expect(added).toBe(false);

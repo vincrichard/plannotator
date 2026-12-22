@@ -10,27 +10,44 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type {
+  AnnotateServerOptions,
+  AnnotateServerResult,
+} from "@plannotator/server/annotate";
+import type {
+  ReviewServerOptions,
+  ReviewServerResult,
+} from "@plannotator/server/review";
 import { getReviewDeniedSuffix } from "@plannotator/shared/prompts";
 
+import type { SessionPrompt, Toast } from "./cli-bridge";
 import {
   handleAnnotateCommand,
   handleAnnotateLastCommand,
   handleReviewCommand,
 } from "./commands";
 import { OpenCodePromptDeliveryError } from "./prompt-delivery-error";
+import { required } from "./test-utils";
+import { hasText } from "./values";
 
 // Inject the annotate-server stub through CommandDeps rather than
 // `mock.module`. Bun's module mocks are process-global and cannot be unset,
 // so a `mock.module("@plannotator/server/annotate", ...)` here would leak the
 // stub into every other suite (it previously broke packages/server tests that
 // boot the real annotate server). Dependency injection keeps it local.
-const startAnnotateServerMock = mock(async (_options: any) => ({
-  port: 0,
-  url: "http://localhost",
-  isRemote: false,
-  waitForDecision: async () => ({ feedback: "", annotations: [] }),
-  stop: () => {},
-}));
+const startAnnotateServerMock = mock(
+  async (
+    _options: AnnotateServerOptions
+  ): Promise<Omit<AnnotateServerResult, "hostControl">> =>
+    await Promise.resolve({
+      port: 0,
+      url: "http://localhost",
+      isRemote: false,
+      waitForDecision: async () =>
+        await Promise.resolve({ feedback: "", annotations: [] }),
+      stop: () => {},
+    })
+);
 
 const tempDirs: string[] = [];
 
@@ -46,23 +63,38 @@ const makeTempDir = (): string => {
 const makeDeps = () => ({
   client: {
     app: {
-      log: mock((_entry: unknown) => {}),
+      agents: mock(
+        async (
+          _input?: unknown
+        ): Promise<{ data: { name: string; mode: string }[] }> =>
+          await Promise.resolve({ data: [] })
+      ),
+      log: mock((_entry: { level: string; message: string }) => {}),
     },
     session: {
-      prompt: mock(async (_input: unknown) => {}),
-      messages: mock(async (_input: unknown) => ({ data: [] })),
+      prompt: mock(async (_input: SessionPrompt) => {}),
+      messages: mock(
+        async (_input: unknown): Promise<{ data: unknown[] }> =>
+          await Promise.resolve({ data: [] })
+      ),
     },
     tui: {
-      showToast: mock((_input: any) => {}),
+      showToast: mock((_input: Toast) => {}),
     },
   },
   htmlContent: "<html></html>",
   reviewHtmlContent: "<html></html>",
-  getSharingEnabled: async () => true,
+  getSharingEnabled: async () => await Promise.resolve(true),
   getShareBaseUrl: () => "https://share.example.test",
   getPasteApiUrl: () => "https://paste.example.test",
   directory: undefined as string | undefined,
   startAnnotateServer: startAnnotateServerMock,
+  startReviewServer: mock(
+    async (
+      _options: ReviewServerOptions
+    ): Promise<Omit<ReviewServerResult, "hostControl">> =>
+      await Promise.reject(new Error("unexpected review"))
+  ),
 });
 
 afterEach(() => {
@@ -81,8 +113,8 @@ const git = (cwd: string, args: string[]): void => {
 
 const initGitRepo = (name?: string): string => {
   const root = makeTempDir();
-  const repoDir = name ? path.join(root, name) : root;
-  if (name) {
+  const repoDir = hasText(name) ? path.join(root, name) : root;
+  if (hasText(name)) {
     mkdirSync(repoDir);
   }
   git(repoDir, ["init", "-q"]);
@@ -118,20 +150,24 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
     git(repoDir, ["commit", "-q", "-m", "develop"]);
     git(repoDir, ["checkout", "-q", "-b", "feature/x"]);
 
-    const deps: any = makeDeps();
+    const deps = makeDeps();
     deps.directory = repoDir;
-    const startReviewServerMock = mock(async (_options: any) => ({
-      port: 0,
-      url: "http://localhost",
-      isRemote: false,
-      waitForDecision: async () => ({
-        approved: false,
-        feedback: "",
-        annotations: [],
-        exit: true,
-      }),
-      stop: () => {},
-    }));
+    const startReviewServerMock = mock(
+      async (_options: ReviewServerOptions) =>
+        await Promise.resolve({
+          port: 0,
+          url: "http://localhost",
+          isRemote: false,
+          waitForDecision: async () =>
+            await Promise.resolve({
+              approved: false,
+              feedback: "",
+              annotations: [],
+              exit: true,
+            }),
+          stop: () => {},
+        })
+    );
     deps.startReviewServer = startReviewServerMock;
 
     await handleReviewCommand(
@@ -140,7 +176,7 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
     );
 
     expect(startReviewServerMock).toHaveBeenCalledTimes(1);
-    const options = startReviewServerMock.mock.calls[0]?.[0];
+    const options = required(startReviewServerMock.mock.calls[0]?.[0]);
     expect(options.opencodeSessionId).toBe("session-123");
     expect(options.initialBase).toBe("develop");
     expect(options.initialBaseExplicit).toBe(true);
@@ -155,11 +191,12 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
     // base open a mislabelled merge-base→HEAD diff.
     process.env.PLANNOTATOR_DATA_DIR = makeTempDir();
     const repoDir = initGitRepo();
-    const deps: any = makeDeps();
+    const deps = makeDeps();
     deps.directory = repoDir;
-    const startReviewServerMock = mock(async (_options: any) => {
-      throw new Error("must not be reached");
-    });
+    const startReviewServerMock = mock(
+      async (_options: ReviewServerOptions) =>
+        await Promise.reject(new Error("must not be reached"))
+    );
     deps.startReviewServer = startReviewServerMock;
 
     await handleReviewCommand(
@@ -174,7 +211,7 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
 
     expect(startReviewServerMock).not.toHaveBeenCalled();
     const logged = deps.client.app.log.mock.calls
-      .map((c: any[]) => c[0]?.message ?? "")
+      .map((c) => c[0]?.message ?? "")
       .join("\n");
     expect(logged).toContain("Base ref not found: nope-missing");
   });
@@ -191,17 +228,22 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
     const deps = {
       ...makeDeps(),
       directory: caller,
-      startReviewServer: mock(async (_options: any) => ({
-        port: 0,
-        url: "http://localhost",
-        isRemote: false,
-        waitForDecision: async () => ({
-          feedback: "Please check target.ts.",
-          annotations: [],
-          reviewDirectory: path.join(target, "switched-worktree"),
-        }),
-        stop: () => {},
-      })),
+      startReviewServer: mock(
+        async (_options: ReviewServerOptions) =>
+          await Promise.resolve({
+            port: 0,
+            url: "http://localhost",
+            isRemote: false,
+            waitForDecision: async () =>
+              await Promise.resolve({
+                approved: false,
+                feedback: "Please check target.ts.",
+                annotations: [],
+                reviewDirectory: path.join(target, "switched-worktree"),
+              }),
+            stop: () => {},
+          })
+      ),
     };
     await handleReviewCommand(
       {
@@ -212,15 +254,15 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
           sessionID: "original-session",
         },
       },
-      deps as any
+      deps
     );
-    const options = deps.startReviewServer.mock.calls[0]?.[0];
+    const options = required(deps.startReviewServer.mock.calls[0]?.[0]);
     expect(options.rawPatch).toContain("target-only");
     expect(options.rawPatch).not.toContain("caller-only");
-    expect(options.gitContext.cwd).toBe(target);
+    expect(options.gitContext?.cwd).toBe(target);
     expect(options.project).toBe(path.basename(target));
     expect(options.includeReviewDirectory).toBe(true);
-    const prompt = deps.client.session.prompt.mock.calls[0]?.[0] as any;
+    const prompt = required(deps.client.session.prompt.mock.calls[0]?.[0]);
     expect(prompt.path.id).toBe("original-session");
     expect(prompt.body.parts[0].text).toContain(
       `Review directory: ${path.join(target, "switched-worktree")}`
@@ -235,18 +277,16 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
           sessionID: "original-session",
         },
       },
-      deps as any
+      deps
     );
     expect(deps.startReviewServer).not.toHaveBeenCalled();
     expect(
-      deps.client.app.log.mock.calls
-        .map((call: any[]) => call[0].message)
-        .join("\n")
+      deps.client.app.log.mock.calls.map((call) => call[0].message).join("\n")
     ).toContain("does not exist");
     // app.log never reaches the TUI, so the refusal must also be toasted.
     expect(
       deps.client.tui.showToast.mock.calls
-        .map((call: any[]) => call[0].body.message)
+        .map((call) => call[0].body.message)
         .join("\n")
     ).toContain("does not exist");
 
@@ -259,15 +299,13 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
           sessionID: "original-session",
         },
       },
-      deps as any
+      deps
     );
-    const proseOptions = deps.startReviewServer.mock.calls[0]?.[0];
+    const proseOptions = required(deps.startReviewServer.mock.calls[0]?.[0]);
     expect(proseOptions.rawPatch).toContain("caller-only");
     expect(proseOptions.includeReviewDirectory).toBe(false);
     expect(
-      deps.client.app.log.mock.calls
-        .map((call: any[]) => call[0].message)
-        .join("\n")
+      deps.client.app.log.mock.calls.map((call) => call[0].message).join("\n")
     ).toContain("please review my changes");
   });
 
@@ -278,21 +316,29 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
     const deps = {
       ...makeDeps(),
       directory: caller,
-      startReviewServer: mock(async (_options: any) => ({
-        port: 0,
-        url: "http://localhost",
-        isRemote: false,
-        waitForDecision: async () => ({ feedback: "", annotations: [] }),
-        stop: () => {},
-      })),
+      startReviewServer: mock(
+        async (_options: ReviewServerOptions) =>
+          await Promise.resolve({
+            port: 0,
+            url: "http://localhost",
+            isRemote: false,
+            waitForDecision: async () =>
+              await Promise.resolve({
+                approved: false,
+                feedback: "",
+                annotations: [],
+              }),
+            stop: () => {},
+          })
+      ),
     };
     await handleReviewCommand(
       {
         properties: { arguments: "look at the api/users code", sessionID: "s" },
       },
-      deps as any
+      deps
     );
-    const options = deps.startReviewServer.mock.calls[0]?.[0];
+    const options = required(deps.startReviewServer.mock.calls[0]?.[0]);
     expect(options.rawPatch).toContain("caller-only");
     expect(options.includeReviewDirectory).toBe(false);
     expect(deps.client.tui.showToast).not.toHaveBeenCalled();
@@ -312,25 +358,30 @@ describe("handleReviewCommand open state (--base / --diff-type)", () => {
         const deps = {
           ...makeDeps(),
           directory: caller,
-          startReviewServer: mock(async (_options: any) => ({
-            port: 0,
-            url: "http://localhost",
-            isRemote: false,
-            waitForDecision: async () => ({
-              approved: false,
-              annotations: [],
-              ...decision,
-            }),
-            stop: () => {},
-          })),
+          startReviewServer: mock(
+            async (_options: ReviewServerOptions) =>
+              await Promise.resolve({
+                port: 0,
+                url: "http://localhost",
+                isRemote: false,
+                waitForDecision: async () =>
+                  await Promise.resolve({
+                    approved: false,
+                    feedback: "",
+                    annotations: [],
+                    ...decision,
+                  }),
+                stop: () => {},
+              })
+          ),
         };
         await handleReviewCommand(
           { properties: { arguments: "", sessionID: "s" } },
-          deps as any
+          deps
         );
         expect(deps.client.session.prompt).toHaveBeenCalledTimes(1);
-        return (deps.client.session.prompt.mock.calls[0]?.[0] as any).body
-          .parts[0].text as string;
+        return required(deps.client.session.prompt.mock.calls[0]?.[0]).body
+          .parts[0].text;
       };
 
       const descriptionOnly = await runWith({
@@ -365,7 +416,8 @@ describe("handleAnnotateCommand", () => {
       withSession
     );
     expect(
-      startAnnotateServerMock.mock.calls[0]?.[0].approvalNotesSupported
+      required(startAnnotateServerMock.mock.calls[0]?.[0])
+        .approvalNotesSupported
     ).toBe(true);
 
     startAnnotateServerMock.mockClear();
@@ -376,7 +428,8 @@ describe("handleAnnotateCommand", () => {
       withoutSession
     );
     expect(
-      startAnnotateServerMock.mock.calls[0]?.[0].approvalNotesSupported
+      required(startAnnotateServerMock.mock.calls[0]?.[0])
+        .approvalNotesSupported
     ).toBe(false);
   });
 
@@ -389,19 +442,23 @@ describe("handleAnnotateCommand", () => {
     const mock_ = path.join(projectRoot, "mock.html");
     writeFileSync(spec, "# Spec\n");
     writeFileSync(mock_, "<h1>Mock</h1>");
-    const deps: any = makeDeps();
+    const deps = makeDeps();
     deps.directory = projectRoot;
-    deps.startAnnotateServer = mock(async (options: any) => ({
-      port: 0,
-      url: "http://localhost",
-      isRemote: false,
-      options,
-      waitForDecision: async () => ({
-        feedback: "Two notes.",
-        annotations: [{ id: "a1" }],
-      }),
-      stop: () => {},
-    }));
+    deps.startAnnotateServer = mock(
+      async (options: AnnotateServerOptions) =>
+        await Promise.resolve({
+          port: 0,
+          url: "http://localhost",
+          isRemote: false,
+          options,
+          waitForDecision: async () =>
+            await Promise.resolve({
+              feedback: "Two notes.",
+              annotations: [{ id: "a1" }],
+            }),
+          stop: () => {},
+        })
+    );
 
     await handleAnnotateCommand(
       {
@@ -413,25 +470,25 @@ describe("handleAnnotateCommand", () => {
       deps
     );
 
-    const options = deps.startAnnotateServer.mock.calls[0]?.[0];
+    const options = required(deps.startAnnotateServer.mock.calls[0]?.[0]);
     expect(options.mode).toBe("annotate-bundle");
     expect(options.bundleFiles).toEqual([
       { path: mock_, renderAs: "html" },
       { path: spec, renderAs: "markdown" },
     ]);
-    const prompt =
-      deps.client.session.prompt.mock.calls[0]?.[0].body.parts[0].text;
+    const prompt = required(deps.client.session.prompt.mock.calls[0]?.[0]).body
+      .parts[0].text;
     expect(prompt).toContain(`Files: ${mock_}, ${spec}`);
   });
 
   test("a list of file paths with a missing one opens nothing and names it", async () => {
     const projectRoot = makeTempDir();
     writeFileSync(path.join(projectRoot, "spec.md"), "# Spec\n");
-    const deps: any = makeDeps();
+    const deps = makeDeps();
     deps.directory = projectRoot;
-    deps.startAnnotateServer = mock(async () => {
-      throw new Error("must not start");
-    });
+    deps.startAnnotateServer = mock(
+      async () => await Promise.reject(new Error("must not start"))
+    );
     await handleAnnotateCommand(
       { properties: { arguments: "spec.md typo.md", sessionID: "s" } },
       deps
@@ -447,20 +504,24 @@ describe("handleAnnotateCommand", () => {
     const projectRoot = makeTempDir();
     const filePath = path.join(projectRoot, "plan.md");
     writeFileSync(filePath, "# Plan\n");
-    const deps: any = makeDeps();
+    const deps = makeDeps();
     deps.directory = projectRoot;
-    deps.startAnnotateServer = mock(async (options: any) => ({
-      port: 0,
-      url: "http://localhost",
-      isRemote: false,
-      options,
-      waitForDecision: async () => ({
-        approved: true,
-        feedback: "Keep the retry bounded.",
-        annotations: [{ id: "a1" }],
-      }),
-      stop: () => {},
-    }));
+    deps.startAnnotateServer = mock(
+      async (options: AnnotateServerOptions) =>
+        await Promise.resolve({
+          port: 0,
+          url: "http://localhost",
+          isRemote: false,
+          options,
+          waitForDecision: async () =>
+            await Promise.resolve({
+              approved: true,
+              feedback: "Keep the retry bounded.",
+              annotations: [{ id: "a1" }],
+            }),
+          stop: () => {},
+        })
+    );
 
     await handleAnnotateCommand(
       { properties: { arguments: "plan.md --gate", sessionID: "session-123" } },
@@ -468,8 +529,8 @@ describe("handleAnnotateCommand", () => {
     );
 
     expect(deps.client.session.prompt).toHaveBeenCalledTimes(1);
-    const prompt =
-      deps.client.session.prompt.mock.calls[0]?.[0].body.parts[0].text;
+    const prompt = required(deps.client.session.prompt.mock.calls[0]?.[0]).body
+      .parts[0].text;
     expect(prompt).toContain("artifact is approved");
     expect(prompt).toContain("non-blocking guidance");
     expect(prompt).toContain(`File: ${filePath}`);
@@ -481,22 +542,26 @@ describe("handleAnnotateCommand", () => {
     const projectRoot = makeTempDir();
     const filePath = path.join(projectRoot, "plan.md");
     writeFileSync(filePath, "# Plan\n");
-    const deps: any = makeDeps();
+    const deps = makeDeps();
     deps.directory = projectRoot;
     deps.client.session.prompt = mock(async () => {
-      throw new Error("session busy");
+      await Promise.reject(new Error("session busy"));
     });
-    deps.startAnnotateServer = mock(async () => ({
-      port: 0,
-      url: "http://localhost",
-      isRemote: false,
-      waitForDecision: async () => ({
-        approved: true,
-        feedback: "Keep the retry bounded.",
-        annotations: [{ id: "a1" }],
-      }),
-      stop: () => {},
-    }));
+    deps.startAnnotateServer = mock(
+      async () =>
+        await Promise.resolve({
+          port: 0,
+          url: "http://localhost",
+          isRemote: false,
+          waitForDecision: async () =>
+            await Promise.resolve({
+              approved: true,
+              feedback: "Keep the retry bounded.",
+              annotations: [{ id: "a1" }],
+            }),
+          stop: () => {},
+        })
+    );
 
     try {
       await handleAnnotateCommand(
@@ -517,7 +582,7 @@ describe("handleAnnotateCommand", () => {
       level: "error",
       message: expect.stringContaining(
         "Could not deliver approved annotation notes"
-      ),
+      ) as unknown,
     });
   });
 
@@ -537,7 +602,7 @@ describe("handleAnnotateCommand", () => {
     );
 
     expect(startAnnotateServerMock).toHaveBeenCalledTimes(1);
-    const options = startAnnotateServerMock.mock.calls[0]?.[0];
+    const options = required(startAnnotateServerMock.mock.calls[0]?.[0]);
     expect(options.filePath).toBe(htmlPath);
     expect(options.mode).toBe("annotate");
     expect(options.pasteApiUrl).toBe("https://paste.example.test");
@@ -565,7 +630,7 @@ describe("handleAnnotateCommand", () => {
     );
 
     expect(startAnnotateServerMock).toHaveBeenCalledTimes(1);
-    const options = startAnnotateServerMock.mock.calls[0]?.[0];
+    const options = required(startAnnotateServerMock.mock.calls[0]?.[0]);
     expect(options.filePath).toBe(htmlPath);
     expect(options.markdown).toContain("# Design Spec");
     expect(options.rawHtml).toBeUndefined();
@@ -589,7 +654,7 @@ describe("handleAnnotateCommand", () => {
     );
 
     expect(startAnnotateServerMock).toHaveBeenCalledTimes(1);
-    const options = startAnnotateServerMock.mock.calls[0]?.[0];
+    const options = required(startAnnotateServerMock.mock.calls[0]?.[0]);
     expect(options.filePath).toBe(folderPath);
     expect(options.folderPath).toBe(folderPath);
     expect(options.mode).toBe("annotate-folder");
@@ -600,27 +665,34 @@ describe("handleAnnotateCommand", () => {
 
 describe("handleAnnotateLastCommand", () => {
   test("returns approved feedback and advertises support for an active session", async () => {
-    const deps: any = makeDeps();
-    deps.client.session.messages = mock(async (_input: unknown) => ({
-      data: [
-        {
-          info: { role: "assistant" },
-          parts: [{ type: "text", text: "Latest assistant message" }],
-        },
-      ],
-    }));
-    deps.startAnnotateServer = mock(async (options: any) => ({
-      port: 0,
-      url: "http://localhost",
-      isRemote: false,
-      options,
-      waitForDecision: async () => ({
-        approved: true,
-        feedback: "Retain this caveat.",
-        annotations: [{ id: "a1" }],
-      }),
-      stop: () => {},
-    }));
+    const deps = makeDeps();
+    deps.client.session.messages = mock(
+      async (_input: unknown) =>
+        await Promise.resolve({
+          data: [
+            {
+              info: { role: "assistant" },
+              parts: [{ type: "text", text: "Latest assistant message" }],
+            },
+          ],
+        })
+    );
+    deps.startAnnotateServer = mock(
+      async (options: AnnotateServerOptions) =>
+        await Promise.resolve({
+          port: 0,
+          url: "http://localhost",
+          isRemote: false,
+          options,
+          waitForDecision: async () =>
+            await Promise.resolve({
+              approved: true,
+              feedback: "Retain this caveat.",
+              annotations: [{ id: "a1" }],
+            }),
+          stop: () => {},
+        })
+    );
 
     const outcome = await handleAnnotateLastCommand(
       { properties: { sessionID: "session-123", arguments: "--gate" } },
@@ -628,7 +700,8 @@ describe("handleAnnotateLastCommand", () => {
     );
 
     expect(
-      deps.startAnnotateServer.mock.calls[0]?.[0].approvalNotesSupported
+      required(deps.startAnnotateServer.mock.calls[0]?.[0])
+        .approvalNotesSupported
     ).toBe(true);
     expect(outcome).toEqual({
       approved: true,
@@ -638,14 +711,17 @@ describe("handleAnnotateLastCommand", () => {
 
   test("forwards pasteApiUrl for annotate-last sessions", async () => {
     const deps = makeDeps();
-    deps.client.session.messages = mock(async (_input: unknown) => ({
-      data: [
-        {
-          info: { role: "assistant" },
-          parts: [{ type: "text", text: "Latest assistant message" }],
-        },
-      ],
-    }));
+    deps.client.session.messages = mock(
+      async (_input: unknown) =>
+        await Promise.resolve({
+          data: [
+            {
+              info: { role: "assistant" },
+              parts: [{ type: "text", text: "Latest assistant message" }],
+            },
+          ],
+        })
+    );
 
     await handleAnnotateLastCommand(
       { properties: { sessionID: "session-123" } },
@@ -653,13 +729,52 @@ describe("handleAnnotateLastCommand", () => {
     );
 
     expect(startAnnotateServerMock).toHaveBeenCalledTimes(1);
-    const options = startAnnotateServerMock.mock.calls[0]?.[0];
+    const options = required(startAnnotateServerMock.mock.calls[0]?.[0]);
     expect(options.mode).toBe("annotate-last");
     expect(options.filePath).toBe("last-message");
     expect(options.pasteApiUrl).toBe("https://paste.example.test");
     expect(options.markdown).toBe("Latest assistant message");
   });
 });
+
+const routingDeps = (
+  messages: unknown[],
+  decision: Record<string, unknown>
+) => {
+  const deps = makeDeps();
+  deps.client.session.messages = mock(
+    async (_input: unknown) =>
+      await Promise.resolve({
+        data: messages,
+      })
+  );
+  deps.client.app.agents = mock(
+    async (_input?: unknown) =>
+      await Promise.resolve({
+        data: [
+          { name: "build", mode: "primary" },
+          { name: "agent-engineer", mode: "primary" },
+        ],
+      })
+  );
+  deps.startAnnotateServer = mock(
+    async (options: AnnotateServerOptions) =>
+      await Promise.resolve({
+        port: 0,
+        url: "http://localhost",
+        isRemote: false,
+        options,
+        waitForDecision: async () =>
+          await Promise.resolve({
+            feedback: "",
+            annotations: [{ id: "x" }],
+            ...decision,
+          }),
+        stop: () => {},
+      })
+  );
+  return deps;
+};
 
 // #1612, embedded runtime: feedback is answered by the agent that wrote the
 // annotated message (or, for a file, the agent the user is talking to), not by
@@ -683,34 +798,6 @@ describe("annotate feedback agent routing (embedded runtime)", () => {
       parts: [{ type: "text", text: "Build answer" }],
     },
   ];
-
-  const routingDeps = (
-    messages: unknown[],
-    decision: Record<string, unknown>
-  ) => {
-    const deps: any = makeDeps();
-    deps.client.session.messages = mock(async (_input: unknown) => ({
-      data: messages,
-    }));
-    deps.client.app.agents = mock(async (_input?: unknown) => ({
-      data: [
-        { name: "build", mode: "primary" },
-        { name: "agent-engineer", mode: "primary" },
-      ],
-    }));
-    deps.startAnnotateServer = mock(async (options: any) => ({
-      port: 0,
-      url: "http://localhost",
-      isRemote: false,
-      options,
-      waitForDecision: async () => ({
-        annotations: [{ id: "x" }],
-        ...decision,
-      }),
-      stop: () => {},
-    }));
-    return deps;
-  };
 
   test("/plannotator-last returns the picked message's agent", async () => {
     const deps = routingDeps(MESSAGES, {
@@ -738,7 +825,7 @@ describe("annotate feedback agent routing (embedded runtime)", () => {
     );
 
     expect(outcome).not.toBeNull();
-    expect("agent" in outcome!).toBe(false);
+    expect("agent" in required(outcome)).toBe(false);
   });
 
   test("/plannotator-annotate names the session's current agent", async () => {
@@ -754,9 +841,9 @@ describe("annotate feedback agent routing (embedded runtime)", () => {
       deps
     );
 
-    expect(deps.client.session.prompt.mock.calls[0]?.[0].body.agent).toBe(
-      "agent-engineer"
-    );
+    expect(
+      required(deps.client.session.prompt.mock.calls[0]?.[0]).body.agent
+    ).toBe("agent-engineer");
   });
 
   // #1701: the editor's bare Done posts the zero-state sentence marked
@@ -791,6 +878,37 @@ describe("annotate feedback agent routing (embedded runtime)", () => {
   });
 });
 
+const withoutBrowser = async (run: () => Promise<void>): Promise<void> => {
+  // Remote mode never opens a browser, but the ready file and the skip flag
+  // are read from the environment: pin both for the duration of the test.
+  const skip = process.env.PLANNOTATOR_SKIP_BROWSER_OPEN;
+  const readyFile = process.env.PLANNOTATOR_READY_FILE;
+  const dataDir = process.env.PLANNOTATOR_DATA_DIR;
+  process.env.PLANNOTATOR_SKIP_BROWSER_OPEN = "1";
+  delete process.env.PLANNOTATOR_READY_FILE;
+  process.env.PLANNOTATOR_DATA_DIR = makeTempDir();
+  try {
+    await run();
+  } finally {
+    if (skip === undefined) {
+      delete process.env.PLANNOTATOR_SKIP_BROWSER_OPEN;
+    } else {
+      process.env.PLANNOTATOR_SKIP_BROWSER_OPEN = skip;
+    }
+    if (readyFile !== undefined) {
+      process.env.PLANNOTATOR_READY_FILE = readyFile;
+    }
+    if (dataDir === undefined) {
+      delete process.env.PLANNOTATOR_DATA_DIR;
+    } else {
+      process.env.PLANNOTATOR_DATA_DIR = dataDir;
+    }
+  }
+};
+
+const toastedMessages = (deps: ReturnType<typeof makeDeps>): string[] =>
+  deps.client.tui.showToast.mock.calls.map((call) => call[0].body.message);
+
 // OpenCode 1, embedded runtime: the session URL must reach a VISIBLE surface.
 // `app.log` only lands in OpenCode's log file and the server's ready line goes
 // to stderr, so before 0.28.1 a remote/SSH reviewer running a slash command
@@ -801,55 +919,28 @@ describe("embedded commands toast the session URL", () => {
 
   /** Call the server's ready hook the way the real server does, in remote mode. */
   const readyThenDecide = (decision: Record<string, unknown>) =>
-    mock(async (options: any) => {
-      await options.onReady(REMOTE_URL, true, 19_432);
+    mock(async (options: AnnotateServerOptions | ReviewServerOptions) => {
+      await required(options.onReady)(REMOTE_URL, true, 19_432);
       return {
         port: 19_432,
         url: REMOTE_URL,
         isRemote: true,
-        waitForDecision: async () => ({ annotations: [], ...decision }),
+        waitForDecision: async () =>
+          await Promise.resolve({
+            feedback: "",
+            approved: false,
+            annotations: [],
+            ...decision,
+          }),
         stop: () => {},
       };
     });
-
-  const toastedMessages = (deps: any): string[] =>
-    deps.client.tui.showToast.mock.calls.map(
-      (call: any[]) => call[0].body.message
-    );
-
-  const withoutBrowser = async (run: () => Promise<void>): Promise<void> => {
-    // Remote mode never opens a browser, but the ready file and the skip flag
-    // are read from the environment: pin both for the duration of the test.
-    const skip = process.env.PLANNOTATOR_SKIP_BROWSER_OPEN;
-    const readyFile = process.env.PLANNOTATOR_READY_FILE;
-    const dataDir = process.env.PLANNOTATOR_DATA_DIR;
-    process.env.PLANNOTATOR_SKIP_BROWSER_OPEN = "1";
-    delete process.env.PLANNOTATOR_READY_FILE;
-    process.env.PLANNOTATOR_DATA_DIR = makeTempDir();
-    try {
-      await run();
-    } finally {
-      if (skip === undefined) {
-        delete process.env.PLANNOTATOR_SKIP_BROWSER_OPEN;
-      } else {
-        process.env.PLANNOTATOR_SKIP_BROWSER_OPEN = skip;
-      }
-      if (readyFile !== undefined) {
-        process.env.PLANNOTATOR_READY_FILE = readyFile;
-      }
-      if (dataDir === undefined) {
-        delete process.env.PLANNOTATOR_DATA_DIR;
-      } else {
-        process.env.PLANNOTATOR_DATA_DIR = dataDir;
-      }
-    }
-  };
 
   test("/plannotator-review", async () => {
     await withoutBrowser(async () => {
       const repoDir = initGitRepo();
       writeFileSync(path.join(repoDir, "change.ts"), "x\n");
-      const deps: any = makeDeps();
+      const deps = makeDeps();
       deps.directory = repoDir;
       deps.startReviewServer = readyThenDecide({ exit: true });
 
@@ -868,7 +959,7 @@ describe("embedded commands toast the session URL", () => {
     await withoutBrowser(async () => {
       const projectRoot = makeTempDir();
       writeFileSync(path.join(projectRoot, "notes.md"), "# Notes\n");
-      const deps: any = makeDeps();
+      const deps = makeDeps();
       deps.directory = projectRoot;
       deps.startAnnotateServer = readyThenDecide({ exit: true });
 
@@ -885,15 +976,18 @@ describe("embedded commands toast the session URL", () => {
 
   test("/plannotator-last", async () => {
     await withoutBrowser(async () => {
-      const deps: any = makeDeps();
-      deps.client.session.messages = mock(async (_input: unknown) => ({
-        data: [
-          {
-            info: { role: "assistant" },
-            parts: [{ type: "text", text: "Answer" }],
-          },
-        ],
-      }));
+      const deps = makeDeps();
+      deps.client.session.messages = mock(
+        async (_input: unknown) =>
+          await Promise.resolve({
+            data: [
+              {
+                info: { role: "assistant" },
+                parts: [{ type: "text", text: "Answer" }],
+              },
+            ],
+          })
+      );
       deps.startAnnotateServer = readyThenDecide({ exit: true });
 
       await handleAnnotateLastCommand({ properties: { sessionID: "s" } }, deps);

@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { createTestEnvironment } from "../../tests/helpers/environment";
 import { closeServer, occupyConsecutivePorts } from "../../tests/helpers/ports";
 import { runCliPlanReview } from "./cli-bridge";
+import { rejection, required } from "./test-utils";
+import { hasText } from "./values";
 
 const envKeys = [
   "PLANNOTATOR_BIN",
@@ -27,7 +29,7 @@ afterEach(() => {
 const prepareCliEnvironment = async (): Promise<number> => {
   environment.reset();
   const { start, servers } = await occupyConsecutivePorts(1);
-  await closeServer(servers[0]);
+  await closeServer(required(servers[0]));
   process.env.PLANNOTATOR_BIN = fixturePath;
   process.env.PLANNOTATOR_PORT = String(start);
   process.env.PLANNOTATOR_REMOTE = "0";
@@ -39,16 +41,14 @@ const readyClient = (): {
   client: { app: { log: (entry: { message: string }) => void } };
   ready: Promise<string>;
 } => {
-  let resolveReady: (url: string) => void = () => {};
-  const ready = new Promise<string>((resolve) => {
-    resolveReady = resolve;
-  });
+  const { promise: ready, resolve: resolveReady } =
+    Promise.withResolvers<string>();
   return {
     client: {
       app: {
         log: (entry) => {
           const url = /http:\/\/localhost:\d+/u.exec(entry.message)?.[0];
-          if (url) {
+          if (hasText(url)) {
             resolveReady(url);
           }
         },
@@ -64,14 +64,11 @@ const waitWithTimeout = async <T>(
 ): Promise<T> => {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_resolve, reject) => {
-        timeoutId = setTimeout(() => {
-          reject(new Error("Timed out waiting for CLI fixture"));
-        }, timeoutMs);
-      }),
-    ]);
+    const timeout = Promise.withResolvers<T>();
+    timeoutId = setTimeout(() => {
+      timeout.reject(new Error("Timed out waiting for CLI fixture"));
+    }, timeoutMs);
+    return await Promise.race([promise, timeout.promise]);
   } finally {
     if (timeoutId !== undefined) {
       clearTimeout(timeoutId);
@@ -131,7 +128,9 @@ describe("OpenCode CLI plan-review lifetime", () => {
       abortSignal: new AbortController().signal,
     });
 
-    await expect(review).rejects.toThrow("fixture failed after binding");
+    expect(String(await rejection(review))).toContain(
+      "fixture failed after binding"
+    );
     await expectPortReusable(port);
   });
 });

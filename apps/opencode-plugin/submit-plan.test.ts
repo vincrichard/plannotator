@@ -7,6 +7,7 @@ import {
   getPlanBackingPath,
   validateEdits,
 } from "./plan-edits";
+import { required } from "./test-utils";
 
 // ── applyEdits ─────────────────────────────────────────────────────────────
 
@@ -198,7 +199,7 @@ describe("getPlanBackingPath", () => {
   test("returns path inside data dir active/{project}/_active-plan.md", () => {
     const result = getPlanBackingPath("myproject");
     // The test preload sandboxes the data dir; never compare against the real one.
-    const dataDir = process.env.PLANNOTATOR_DATA_DIR!;
+    const dataDir = required(process.env.PLANNOTATOR_DATA_DIR);
     expect(dataDir).toBeTruthy();
     expect(result).toBe(
       path.join(dataDir, "active", "myproject", "_active-plan.md")

@@ -1,3 +1,4 @@
+import { hasText, isRecord, isList } from "./values";
 /**
  * Which OpenCode agent should answer Plannotator annotate feedback (#1612).
  *
@@ -28,10 +29,10 @@ export interface AnnotateMessageSelection {
 
 /** The `agent` a host message records, when it is a non-empty string. */
 export const readMessageAgent = (info: unknown): string | undefined => {
-  if (!info || typeof info !== "object") {
+  if (!isRecord(info)) {
     return undefined;
   }
-  const { agent } = info as { agent?: unknown };
+  const { agent } = info;
   return typeof agent === "string" && agent.trim() ? agent.trim() : undefined;
 };
 
@@ -48,7 +49,10 @@ export const resolveAnnotatedMessageAgent = (
   messages: readonly AgentTaggedMessage[],
   selection: AnnotateMessageSelection
 ): string | undefined => {
-  if (selection.selectedMessageId && selection.feedbackScope !== "messages") {
+  if (
+    hasText(selection.selectedMessageId) &&
+    selection.feedbackScope !== "messages"
+  ) {
     const selected = messages.find(
       (message) => message.messageId === selection.selectedMessageId
     );
@@ -58,7 +62,7 @@ export const resolveAnnotatedMessageAgent = (
   }
 
   const first = messages[0]?.agent;
-  if (!first) {
+  if (!hasText(first)) {
     return undefined;
   }
   return messages.every((message) => message.agent === first)
@@ -78,13 +82,13 @@ export const readLastUserAgent = (
     return undefined;
   }
   for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const info = (messages[i] as { info?: { role?: unknown } } | undefined)
-      ?.info;
-    if (info?.role !== "user") {
+    const message = messages[i];
+    const info = isRecord(message) ? message.info : undefined;
+    if (!isRecord(info) || info.role !== "user") {
       continue;
     }
     const agent = readMessageAgent(info);
-    if (agent) {
+    if (hasText(agent)) {
       return agent;
     }
   }
@@ -117,7 +121,7 @@ export const resolveAddressableAgent = async (input: {
   directory?: string;
 }): Promise<string | undefined> => {
   const agent = input.agent?.trim();
-  if (!agent) {
+  if (!hasText(agent)) {
     return undefined;
   }
   try {
@@ -140,4 +144,50 @@ export const resolveAddressableAgent = async (input: {
     // Logging is best-effort.
   }
   return undefined;
+};
+
+/** Both host generations expose the same message fields through the bridge. */
+export const assistantMessage = (
+  value: unknown
+):
+  | {
+      info: Record<string, unknown>;
+      textParts: string[];
+      timestamp: string | undefined;
+      id: string | undefined;
+    }
+  | undefined => {
+  const info =
+    isRecord(value) && isRecord(value.info) && value.info.role === "assistant"
+      ? value.info
+      : undefined;
+  if (!info) {
+    return info;
+  }
+  const parts = isRecord(value) ? value.parts : undefined;
+  const created = isRecord(info.time) ? info.time.created : undefined;
+  const textParts: string[] = [];
+  if (isList(parts)) {
+    for (const part of parts) {
+      if (
+        isRecord(part) &&
+        part.type === "text" &&
+        typeof part.text === "string" &&
+        part.text.trim()
+      ) {
+        textParts.push(part.text);
+      }
+    }
+  }
+  const timestamp =
+    (typeof created === "number" || typeof created === "string") &&
+    Boolean(created)
+      ? new Date(created).toISOString()
+      : undefined;
+  return {
+    info,
+    textParts,
+    timestamp,
+    id: typeof info.id === "string" ? info.id : undefined,
+  };
 };

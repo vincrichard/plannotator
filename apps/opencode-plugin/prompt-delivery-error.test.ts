@@ -5,6 +5,7 @@ import {
   OpenCodePromptDeliveryError,
   shouldFallbackAfterEmbeddedError,
 } from "./prompt-delivery-error";
+import { rejection } from "./test-utils";
 
 describe("OpenCode prompt-delivery errors", () => {
   test("never falls back after prompt delivery fails", () => {
@@ -40,12 +41,17 @@ describe("OpenCode prompt-delivery errors", () => {
       session: {},
     };
 
-    await expect(
-      deliverOpenCodePrompt({
-        client,
-        prompt: { path: { id: "session-1" } },
-        failureMessage: "Could not deliver notes.",
-      })
-    ).rejects.toBeInstanceOf(OpenCodePromptDeliveryError);
+    expect(
+      await rejection(
+        deliverOpenCodePrompt({
+          client,
+          prompt: {
+            path: { id: "session-1" },
+            body: { parts: [{ type: "text", text: "notes" }] },
+          },
+          failureMessage: "Could not deliver notes.",
+        })
+      )
+    ).toBeInstanceOf(OpenCodePromptDeliveryError);
   });
 });

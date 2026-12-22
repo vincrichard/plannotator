@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import nodePath from "node:path";
+
+const { resolve } = nodePath;
 
 const JSON_VERSION_PATHS = [
   "package.json",
@@ -13,8 +15,9 @@ const JSON_VERSION_PATHS = [
 ];
 const OPENPACKAGE_PATH = "openpackage.yml";
 const VERSION_PATTERN =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/u;
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/u;
 
+/** @param {string[]} argv - Command line arguments. */
 const parseArguments = (argv) => {
   let root = process.cwd();
   let tag;
@@ -23,12 +26,12 @@ const parseArguments = (argv) => {
     const argument = argv[index];
     const value = argv[index + 1];
 
-    if (argument === "--root" && value) {
+    if (argument === "--root" && value !== undefined && value !== "") {
       root = resolve(value);
       index += 1;
       continue;
     }
-    if (argument === "--tag" && value) {
+    if (argument === "--tag" && value !== undefined && value !== "") {
       tag = value;
       index += 1;
       continue;
@@ -39,12 +42,16 @@ const parseArguments = (argv) => {
   return { root, tag };
 };
 
+/** @param {string} root - Repository root.
+ * @param {string} relativePath - Path relative to the root. */
 const readJsonVersion = (root, relativePath) => {
+  /** @type {unknown} */
   const parsed = JSON.parse(readFileSync(resolve(root, relativePath), "utf-8"));
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error(`${relativePath} must contain a JSON object`);
   }
 
+  /** @type {unknown} */
   const version = Object.getOwnPropertyDescriptor(parsed, "version")?.value;
   if (typeof version !== "string") {
     throw new TypeError(`${relativePath} must contain a string version field`);
@@ -52,19 +59,22 @@ const readJsonVersion = (root, relativePath) => {
   return version;
 };
 
+/** @param {string} root - Repository root. */
 const readOpenpackageVersion = (root) => {
   const contents = readFileSync(resolve(root, OPENPACKAGE_PATH), "utf-8");
   const matches = [
-    ...contents.matchAll(/^version:\s*([^\s#]+)\s*(?:#.*)?$/gmu),
+    ...contents.matchAll(/^version:\s*(?<version>[^\s#]+)\s*(?:#.*)?$/gmu),
   ];
-  if (matches.length !== 1 || !matches[0]?.[1]) {
+  const version = matches[0]?.[1];
+  if (matches.length !== 1 || version === undefined || version === "") {
     throw new Error(
       `${OPENPACKAGE_PATH} must contain exactly one top-level version field`
     );
   }
-  return matches[0][1];
+  return version;
 };
 
+/** @param {{root:string,tag:string|undefined}} options - Inputs for this operation. */
 const checkReleaseVersion = ({ root, tag }) => {
   const versions = [
     ...JSON_VERSION_PATHS.map((relativePath) => ({
@@ -76,7 +86,7 @@ const checkReleaseVersion = ({ root, tag }) => {
       version: readOpenpackageVersion(root),
     },
   ];
-  const expectedVersion = versions[0].version;
+  const expectedVersion = versions[0]?.version ?? "";
 
   if (!VERSION_PATTERN.test(expectedVersion)) {
     throw new Error(

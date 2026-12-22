@@ -7,6 +7,7 @@ import serverPlugin, {
   pushComposedSystemReminder,
   replacePlanningSystemParts,
 } from "./server";
+import { invokeHook, runInOrder, required } from "./test-utils";
 import {
   commandFailureNoticeText,
   createV2BridgeClient,
@@ -44,20 +45,25 @@ const createContext = (
     hidden: boolean;
   }[] = [],
   hostOverrides: {
-    // Pre-#44765 hosts DO expose command.transform, but hand the callback a
+    // Pre-#44765 hosts DO expose command.transform, but hand the handler a
     // draft with no `add`. The adapter must then register nothing, throw
     // nothing, and behave exactly as it did before.
-    command?: { transform: (apply: (draft: any) => void) => Promise<unknown> };
+    command?: {
+      transform: (apply: (draft: unknown) => void) => Promise<unknown>;
+    };
     agentListShape?: "envelope" | "array";
   } = {}
 ) => {
-  let toolDefinition: Record<string, any> | undefined;
+  let toolDefinition: Record<string, unknown> | undefined;
   let sessionContextHook: SessionContextHook | undefined;
   const contextHooks: SessionContextHook[] = [];
   const generateHooks: SessionContextHook[] = [];
-  const sessionGet = mock(async () => ({
-    location: { directory: "/project" },
-  }));
+  const sessionGet = mock(
+    async () =>
+      await Promise.resolve({
+        location: { directory: "/project" },
+      })
+  );
 
   return {
     context: {
@@ -65,36 +71,39 @@ const createContext = (
       ...(hostOverrides.command ? { command: hostOverrides.command } : {}),
       agent: {
         list: async () =>
-          hostOverrides.agentListShape === "array"
-            ? agents
-            : { location: { directory: "/project" }, data: agents },
-        transform: async () => ({ dispose: async () => {} }),
+          await Promise.resolve(
+            hostOverrides.agentListShape === "array"
+              ? agents
+              : { location: { directory: "/project" }, data: agents }
+          ),
+        transform: async () =>
+          await Promise.resolve({ dispose: async () => {} }),
       },
       session: {
         get: sessionGet,
-        hook: async (name: string, callback: SessionContextHook) => {
+        hook: async (name: string, handler: SessionContextHook) => {
           if (name === "context") {
-            sessionContextHook = callback;
-            contextHooks.push(callback);
+            sessionContextHook = handler;
+            contextHooks.push(handler);
           }
           if (name === "generate") {
-            generateHooks.push(callback);
+            generateHooks.push(handler);
           }
-          return { dispose: async () => {} };
+          return await Promise.resolve({ dispose: async () => {} });
         },
       },
       tool: {
         transform: async (
-          callback: (draft: {
-            add: (tool: Record<string, any>) => void;
+          handler: (draft: {
+            add: (tool: Record<string, unknown>) => void;
           }) => void
         ) => {
-          callback({
+          handler({
             add(tool) {
               toolDefinition = tool;
             },
           });
-          return { dispose: async () => {} };
+          return await Promise.resolve({ dispose: async () => {} });
         },
       },
     },
@@ -102,14 +111,14 @@ const createContext = (
     getSessionContextHook: () => sessionContextHook,
     /** Run every registered context hook, in registration order, like the host. */
     runContextHooks: async (event: Parameters<SessionContextHook>[0]) => {
-      for (const hook of contextHooks) {
+      await runInOrder(contextHooks, async (hook) => {
         await hook(event);
-      }
+      });
     },
     runGenerateHooks: async (event: Parameters<SessionContextHook>[0]) => {
-      for (const hook of generateHooks) {
+      await runInOrder(generateHooks, async (hook) => {
         await hook(event);
-      }
+      });
     },
     sessionGet,
   };
@@ -126,15 +135,15 @@ describe("OpenCode V2 server plugin", () => {
   // an unguarded `ctx.session.hook` / `ctx.tool.transform` there.
   for (const workflow of ["plan-agent", "all-agents", "manual"] as const) {
     test(`${workflow}: setup completes on a context without session or tool domains`, async () => {
-      await expect(
-        serverPlugin.setup({ options: { workflow } } as never)
-      ).resolves.toBeUndefined();
+      expect(
+        await invokeHook(serverPlugin.setup, { options: { workflow } })
+      ).toBeUndefined();
     });
   }
 
   test("registers submit_plan with the V2 JSON Schema tool contract", async () => {
     const testContext = createContext();
-    await serverPlugin.setup(testContext.context as never);
+    await invokeHook(serverPlugin.setup, testContext.context);
 
     const tool = testContext.getToolDefinition();
     expect(tool?.name).toBe("submit_plan");
@@ -176,9 +185,10 @@ describe("OpenCode V2 server plugin", () => {
 
   test("resolves cwd from the V2 session and returns V2 tool content", async () => {
     const testContext = createContext();
-    await serverPlugin.setup(testContext.context as never);
+    await invokeHook(serverPlugin.setup, testContext.context);
 
-    const result = await testContext.getToolDefinition()?.execute(
+    const result = await invokeHook(
+      testContext.getToolDefinition()?.execute,
       { edits: [] },
       {
         sessionID: "session-1",
@@ -200,7 +210,7 @@ describe("OpenCode V2 server plugin", () => {
 
   test("uses the context hook for planning prompts and tool visibility", async () => {
     const testContext = createContext();
-    await serverPlugin.setup(testContext.context as never);
+    await invokeHook(serverPlugin.setup, testContext.context);
     const hook = testContext.getSessionContextHook();
     expect(hook).toBeInstanceOf(Function);
 
@@ -231,7 +241,7 @@ describe("OpenCode V2 server plugin", () => {
     // system arrays corrupt Qwen3.x Jinja chat templates). Existing text
     // survives, in order, ahead of the planning prompt.
     expect(planningEvent.system.length).toBe(1);
-    const composedText = planningEvent.system[0].text;
+    const composedText = required(planningEvent.system[0]).text;
     expect(composedText).toContain("Base system prompt");
     expect(composedText).toContain("Earlier plugin prompt");
     expect(composedText).toContain("## Plannotator");
@@ -283,7 +293,7 @@ describe("OpenCode V2 server plugin", () => {
     const testContext = createContext({ workflow: "all-agents" }, [
       { id: "researcher", mode: "subagent", hidden: false },
     ]);
-    await serverPlugin.setup(testContext.context as never);
+    await invokeHook(serverPlugin.setup, testContext.context);
     const event = {
       agent: "researcher",
       system: [{ type: "text" as const, text: "Base system prompt" }],
@@ -306,11 +316,11 @@ describe("OpenCode V2 server plugin", () => {
             add: (definition: { name: string }) =>
               registered.push(definition.name),
           });
-          return { dispose: async () => {} };
+          return await Promise.resolve({ dispose: async () => {} });
         },
       },
     });
-    await serverPlugin.setup(withCommands.context as never);
+    await invokeHook(serverPlugin.setup, withCommands.context);
     expect(registered).toEqual([
       "plannotator-review",
       "plannotator-annotate",
@@ -320,7 +330,7 @@ describe("OpenCode V2 server plugin", () => {
     // No command domain: nothing registered, and the pre-existing submit_plan
     // contract is untouched.
     const withoutCommands = createContext();
-    await serverPlugin.setup(withoutCommands.context as never);
+    await invokeHook(serverPlugin.setup, withoutCommands.context);
     expect(withoutCommands.getToolDefinition()?.name).toBe("submit_plan");
   });
 
@@ -339,12 +349,12 @@ describe("OpenCode V2 server plugin", () => {
             update: () => {},
             remove: () => {},
           });
-          return { dispose: async () => {} };
+          return await Promise.resolve({ dispose: async () => {} });
         },
       },
     });
 
-    await serverPlugin.setup(testContext.context as never);
+    await invokeHook(serverPlugin.setup, testContext.context);
     expect(applied).toBe(true);
     expect(testContext.getToolDefinition()?.name).toBe("submit_plan");
   });
@@ -354,15 +364,14 @@ describe("OpenCode V2 server plugin", () => {
     // integration going down for it would not.
     const testContext = createContext({}, [], {
       command: {
-        transform: async () => {
-          throw new Error("command domain unavailable");
-        },
+        transform: async () =>
+          await Promise.reject(new Error("command domain unavailable")),
       },
     });
     const originalError = console.error;
     console.error = () => {};
     try {
-      await serverPlugin.setup(testContext.context as never);
+      await invokeHook(serverPlugin.setup, testContext.context);
     } finally {
       console.error = originalError;
     }
@@ -380,11 +389,11 @@ describe("OpenCode V2 server plugin", () => {
             add: (definition: { name: string }) =>
               registered.push(definition.name),
           });
-          return { dispose: async () => {} };
+          return await Promise.resolve({ dispose: async () => {} });
         },
       },
     });
-    await serverPlugin.setup(testContext.context as never);
+    await invokeHook(serverPlugin.setup, testContext.context);
 
     expect(registered).toHaveLength(3);
     expect(testContext.getToolDefinition()).toBeUndefined();
@@ -400,7 +409,7 @@ describe("OpenCode V2 server plugin", () => {
       [{ id: "researcher", mode: "subagent", hidden: false }],
       { agentListShape: "array" }
     );
-    await serverPlugin.setup(testContext.context as never);
+    await invokeHook(serverPlugin.setup, testContext.context);
     const event = {
       agent: "researcher",
       system: [{ type: "text" as const, text: "Base system prompt" }],
@@ -417,7 +426,7 @@ describe("OpenCode V2 server plugin", () => {
     const testContext = createContext({ workflow: "all-agents" }, [
       { id: "helper", mode: "primary", hidden: false },
     ]);
-    await serverPlugin.setup(testContext.context as never);
+    await invokeHook(serverPlugin.setup, testContext.context);
     const event = {
       agent: "helper",
       system: [{ type: "text" as const, text: "Base system prompt" }],
@@ -430,10 +439,12 @@ describe("OpenCode V2 server plugin", () => {
     await testContext.getSessionContextHook()?.(event);
     // #1114: a second system part corrupts Qwen3.x Jinja templates.
     expect(event.system.length).toBe(1);
-    expect(event.system[0].text).toContain("Base system prompt");
-    expect(event.system[0].text).toContain("## Plan Submission");
-    expect(event.system[0].text.indexOf("Base system prompt")).toBeLessThan(
-      event.system[0].text.indexOf("## Plan Submission")
+    expect(required(event.system[0]).text).toContain("Base system prompt");
+    expect(required(event.system[0]).text).toContain("## Plan Submission");
+    expect(
+      required(event.system[0]).text.indexOf("Base system prompt")
+    ).toBeLessThan(
+      required(event.system[0]).text.indexOf("## Plan Submission")
     );
   });
 });
@@ -453,7 +464,7 @@ describe("system part consolidation (#1114 regression class)", () => {
     ];
     replacePlanningSystemParts(system, ["## Plannotator planning prompt"]);
     expect(system.length).toBe(1);
-    const { text } = system[0];
+    const { text } = required(system[0]);
     // Pre-existing prompt text survives the consolidation (compose ran first).
     expect(text).toContain("Host base rules");
     expect(text).toContain("Keep plans concise.");
@@ -475,7 +486,7 @@ describe("system part consolidation (#1114 regression class)", () => {
     ];
     pushComposedSystemReminder(system, "## Plan Submission reminder");
     expect(system.length).toBe(1);
-    const { text } = system[0];
+    const { text } = required(system[0]);
     expect(text).toContain("Host base rules");
     expect(text).toContain("Second host part");
     expect(text.endsWith("## Plan Submission reminder")).toBe(true);
@@ -493,10 +504,12 @@ describe("V2 plan review URL delivery", () => {
   // submit_plan still saw nothing: no browser is opened for them, and the
   // plugin's console output is discarded by the host.
   test("the embedded plan path posts the session URL as a transcript notice", async () => {
-    const synthetic = mock(async (_input: unknown) => ({}));
+    const synthetic = mock(
+      async (_input: unknown) => await Promise.resolve({})
+    );
     const client = createV2BridgeClient({
       ctx: { session: { synthetic } },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
 
@@ -504,7 +517,7 @@ describe("V2 plan review URL delivery", () => {
     await Promise.resolve();
 
     expect(synthetic).toHaveBeenCalledTimes(1);
-    expect(synthetic.mock.calls[0][0]).toMatchObject({
+    expect(required(synthetic.mock.calls[0])[0]).toMatchObject({
       sessionID: "session-1",
       description: formatSessionUrlNotice(SESSION_URL),
       resume: false,
@@ -525,7 +538,7 @@ describe("V2 plan review URL delivery", () => {
     const log = mock((_entry: unknown) => {});
     const client = createV2BridgeClient({
       ctx: { session: {} },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
     client.app.log = log;
@@ -579,12 +592,11 @@ describe("V2 plan review URL delivery", () => {
     const client = createV2BridgeClient({
       ctx: {
         session: {
-          synthetic: async () => {
-            throw new Error("session gone");
-          },
+          synthetic: async () =>
+            await Promise.reject(new Error("session gone")),
         },
       },
-      getAgents: async () => [],
+      getAgents: async () => await Promise.resolve([]),
       sessionID: "session-1",
     });
 
@@ -596,35 +608,38 @@ describe("V2 plan review URL delivery", () => {
   });
 });
 
+const toolResult = (text: string) => ({
+  role: "tool",
+  content: [
+    {
+      type: "tool-result",
+      id: "call_1",
+      name: "submit_plan",
+      result: { type: "text", value: text },
+    },
+  ],
+});
+
+const assistant = (text: string) => ({
+  role: "assistant",
+  content: [{ type: "text", text }],
+});
+
+const user = (text: string) => ({
+  role: "user",
+  content: [{ type: "text", text }],
+});
+
+const notice = (url = "http://localhost:19432") => ({
+  role: "user",
+  content: [{ type: "text", text: formatSessionUrlNotice(url) }],
+});
+
 // After a plan decision the still-pending session-URL notice (a steer) is
 // promoted at the boundary right after the tool result, so the model read the
 // notice LAST and could answer it instead of the decision (seen live on
 // 2.0.22). The notice is for the person; the model never needs it.
 describe("session-URL notices stay out of the model context", () => {
-  const notice = (url = "http://localhost:19432") => ({
-    role: "user",
-    content: [{ type: "text", text: formatSessionUrlNotice(url) }],
-  });
-  const user = (text: string) => ({
-    role: "user",
-    content: [{ type: "text", text }],
-  });
-  const assistant = (text: string) => ({
-    role: "assistant",
-    content: [{ type: "text", text }],
-  });
-  const toolResult = (text: string) => ({
-    role: "tool",
-    content: [
-      {
-        type: "tool-result",
-        id: "call_1",
-        name: "submit_plan",
-        result: { type: "text", value: text },
-      },
-    ],
-  });
-
   test("a notice promoted after the decision is dropped, so the decision is read last", () => {
     const messages: unknown[] = [
       user("make a plan"),
@@ -730,7 +745,7 @@ describe("session-URL notices stay out of the model context", () => {
   for (const workflow of ["plan-agent", "manual"] as const) {
     test(`${workflow}: the plugin filters every model request`, async () => {
       const testContext = createContext({ workflow });
-      await serverPlugin.setup(testContext.context as never);
+      await invokeHook(serverPlugin.setup, testContext.context);
       const event = {
         agent: "build",
         system: [{ type: "text" as const, text: "system" }],
@@ -757,7 +772,7 @@ describe("session-URL notices stay out of the model context", () => {
   // request, built through the `generate` hook rather than `context`.
   test("session.generate requests (plan review quick answers) are filtered too", async () => {
     const testContext = createContext({ workflow: "plan-agent" });
-    await serverPlugin.setup(testContext.context as never);
+    await invokeHook(serverPlugin.setup, testContext.context);
     const event = {
       agent: "plan",
       system: [{ type: "text" as const, text: "system" }],

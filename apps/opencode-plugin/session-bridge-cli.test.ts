@@ -6,6 +6,7 @@ import path from "node:path";
 import type { SessionBridge } from "@plannotator/ai/session-bridge";
 
 import { handleCliCommand } from "./cli-bridge";
+import { parseObject, isList, isRecord } from "./values";
 
 const AI_INDEX = path.join(
   import.meta.dir,
@@ -75,7 +76,9 @@ console.log(JSON.stringify({ decision: "dismissed" }));
       };
       const client = {
         app: { log: mock((_entry: { message: string }) => {}) },
-        session: { prompt: mock(async (_input: unknown) => ({})) },
+        session: {
+          prompt: mock(async (_input: unknown) => await Promise.resolve({})),
+        },
       };
       const previous = process.env.PLANNOTATOR_BIN;
       try {
@@ -88,7 +91,7 @@ console.log(JSON.stringify({ decision: "dismissed" }));
           rawArgs: doc,
           createSessionBridge: () => hostBridge,
         });
-        const result = JSON.parse(readFileSync(out, "utf-8"));
+        const result = parseObject(readFileSync(out, "utf-8"));
         expect(result.config).toEqual({
           host: "opencode",
           modes: { turn: true, transient: true },
@@ -98,12 +101,17 @@ console.log(JSON.stringify({ decision: "dismissed" }));
         expect(result.tokenLeft).toBeNull();
         expect(asked).toHaveLength(1);
         expect(asked[0]).toContain("What is this file?");
-        const text = result.messages
-          .filter((m: any) => m.type === "text_delta")
-          .map((m: any) => m.delta)
+        const { messages } = result;
+        if (!isList(messages)) {
+          throw new Error("Missing messages");
+        }
+        const text = messages
+          .filter(isRecord)
+          .filter((m) => m.type === "text_delta")
+          .map((m) => m.delta)
           .join("");
         expect(text).toBe("A notes file.");
-        expect(result.messages.at(-1)).toMatchObject({
+        expect(messages.at(-1)).toMatchObject({
           type: "result",
           result: "A notes file.",
         });
@@ -141,7 +149,7 @@ console.log(JSON.stringify({ decision: "dismissed" }));
       );
       const client = {
         app: { log: mock((_entry: { message: string }) => {}) },
-        session: { prompt: mock(async () => ({})) },
+        session: { prompt: mock(async () => await Promise.resolve({})) },
       };
       const previous = process.env.PLANNOTATOR_BIN;
       try {

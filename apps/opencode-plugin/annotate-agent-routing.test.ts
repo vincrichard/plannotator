@@ -4,8 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createTestEnvironment } from "../../tests/helpers/environment";
+import type { OpenCodeClient, SessionPrompt } from "./cli-bridge";
 import { handleCliCommand } from "./cli-bridge";
+import { stringValue, required } from "./test-utils";
 import { createV2BridgeClient } from "./v2-client";
+import { parseObject, isRecord, isList } from "./values";
 
 // #1612, CLI-bridge runtime (the reporter's `cli` plugin runtime, and the path
 // OpenCode 2's native commands run through): feedback from /plannotator-last is
@@ -63,17 +66,22 @@ const AGENTS = [
 
 const v1Client = (
   messages: unknown[] = V1_MESSAGES,
-  agents: unknown[] = AGENTS
+  agents: { name: string; mode?: string; hidden?: boolean }[] = AGENTS
 ) => ({
   app: {
     log: mock((_entry: unknown) => {}),
-    agents: mock(async (_input?: unknown) => ({ data: agents as never[] })),
+    agents: mock(
+      async (_input?: unknown) => await Promise.resolve({ data: agents })
+    ),
   },
   session: {
-    messages: mock(async (_input: unknown) => ({
-      data: messages as never[],
-    })),
-    prompt: mock(async (_input: unknown) => ({})),
+    messages: mock(
+      async (_input: unknown) =>
+        await Promise.resolve({
+          data: messages,
+        })
+    ),
+    prompt: mock(async (_input: SessionPrompt) => await Promise.resolve({})),
   },
 });
 
@@ -81,15 +89,13 @@ const deliveredBody = (
   client: ReturnType<typeof v1Client>
 ): Record<string, unknown> => {
   expect(client.session.prompt).toHaveBeenCalledTimes(1);
-  return (
-    client.session.prompt.mock.calls[0][0] as { body: Record<string, unknown> }
-  ).body;
+  return required(client.session.prompt.mock.calls[0])[0].body;
 };
 
-const runLast = async (client: unknown) => {
+const runLast = async (client: OpenCodeClient) => {
   await handleCliCommand({
     command: "plannotator-last",
-    client: client as never,
+    client,
     sessionId: "session-1",
     rawArgs: "",
   });
@@ -108,12 +114,18 @@ describe("/plannotator-last over the CLI bridge (OpenCode 1)", () => {
 
     expect(deliveredBody(client).agent).toBe("agent-engineer");
     // The agent stays plugin-side: the binary's payload is unchanged.
-    const stdin = JSON.parse(
-      JSON.parse(readFileSync(recordFile, "utf-8")).stdin
+    const stdin = parseObject(
+      stringValue(parseObject(readFileSync(recordFile, "utf-8")).stdin)
     );
+    if (
+      !isList(stdin.recentMessages) ||
+      !stdin.recentMessages.every(isRecord)
+    ) {
+      throw new Error("Missing messages");
+    }
     expect(
       stdin.recentMessages.map((m: Record<string, unknown>) =>
-        Object.keys(m).sort()
+        Object.keys(m).toSorted()
       )
     ).toEqual([
       ["messageId", "text"],
@@ -200,19 +212,20 @@ describe("/plannotator-last over the CLI bridge (OpenCode 2)", () => {
 
   const v2Client = (sessionAgent: string) => {
     const switchAgent = mock(
-      async (_input: { sessionID: string; agent: string }) => ({})
+      async (_input: { sessionID: string; agent: string }) =>
+        await Promise.resolve({})
     );
-    const prompt = mock(async (_input: unknown) => ({}));
+    const prompt = mock(async (_input: unknown) => await Promise.resolve({}));
     const client = createV2BridgeClient({
       ctx: {
         session: {
-          context: async () => V2_CONTEXT,
-          get: async () => ({ agent: sessionAgent }) as never,
+          context: async () => await Promise.resolve(V2_CONTEXT),
+          get: async () => await Promise.resolve({ agent: sessionAgent }),
           switchAgent,
           prompt,
         },
       },
-      getAgents: async () => AGENTS,
+      getAgents: async () => await Promise.resolve(AGENTS),
       warn: () => {},
     });
     return { client, switchAgent, prompt };

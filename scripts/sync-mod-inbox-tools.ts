@@ -14,11 +14,13 @@
  */
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { format } from "oxfmt";
 
 import oxfmtConfig from "../oxfmt.config";
+
+const { join, resolve } = nodePath;
 
 const dataDir = realpathSync(
   mkdtempSync(join(tmpdir(), "plannotator-sync-mod-tools-"))

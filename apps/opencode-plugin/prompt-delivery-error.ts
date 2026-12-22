@@ -1,3 +1,5 @@
+import type { OpenCodeClient, SessionPrompt } from "./cli-bridge";
+
 const OPENCODE_PROMPT_DELIVERY_ERROR_CODE =
   "PLANNOTATOR_OPENCODE_PROMPT_DELIVERY";
 
@@ -15,8 +17,8 @@ export const isOpenCodePromptDeliveryError = (
 ): error is OpenCodePromptDeliveryError =>
   error instanceof OpenCodePromptDeliveryError ||
   (error instanceof Error &&
-    (error as Error & { code?: string }).code ===
-      OPENCODE_PROMPT_DELIVERY_ERROR_CODE);
+    "code" in error &&
+    error.code === OPENCODE_PROMPT_DELIVERY_ERROR_CODE);
 
 export const shouldFallbackAfterEmbeddedError = (
   runtime: string,
@@ -24,8 +26,8 @@ export const shouldFallbackAfterEmbeddedError = (
 ): boolean => runtime !== "embedded" && !isOpenCodePromptDeliveryError(error);
 
 export const deliverOpenCodePrompt = async (input: {
-  client: any;
-  prompt: unknown;
+  client: OpenCodeClient;
+  prompt: SessionPrompt;
   failureMessage: string;
 }): Promise<void> => {
   try {
